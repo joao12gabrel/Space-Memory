@@ -153,3 +153,8 @@ embeddings locais, voz de saída, PWA instalável e, mais tarde, LoRA.
 Abre no telemóvel e testa as perguntas e as imagens. Nesse link, sem servidor, a app funciona em **modo local**: responde a perguntas simples, guarda memórias neste aparelho e gera a prévia bonita da imagem no navegador, com prompt PT/EN para o Google AI Studio. Para a IA completa e a memória partilhada, liga o servidor (`python server/app.py`).
 
 Perguntas de teste: `Olá! Quem és tu?` · `lembra: gosto de imagens espaciais bonitas` · `O que lembras de mim?` · `ajuda`
+
+
+## Aprendizagem com vídeos de referência
+
+Ver [docs/APRENDIZAGEM-VIDEOS.md](docs/APRENDIZAGEM-VIDEOS.md): fila de referências por tema na app e pipeline de estudo (metadados, legendas, transcrição, destilação) com worker backend/Kaggle.
