@@ -1,0 +1,12 @@
+# Deploy gratuito no Render: New > Blueprint > este repositorio.
+# Define SPACE_MEMORY_TOKEN nas Environment Variables (nunca no Git).
+services:
+  - type: web
+    name: space-memory
+    env: python
+    plan: free
+    buildCommand: "true"
+    startCommand: "python server/app.py"
+    envVars:
+      - key: SPACE_MEMORY_TOKEN
+        sync: false
