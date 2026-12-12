@@ -156,7 +156,7 @@ window.buildPrompt = function () {
 const panel = $('images');
 if (panel) {
   const styleEl = document.createElement('style');
-  styleEl.textContent = '.smed{margin-top:18px;background:#0b0f0a;border:1px solid #26351f;border-radius:18px;padding:16px;color:#eef7e6}.smed h3{margin:0 0 4px;color:#a6f750}.smed p{color:#b9c9ae;font-size:14px}.smed canvas{width:100%;aspect-ratio:1;background:#050505;border:1px solid #33482a;border-radius:14px;touch-action:none;cursor:grab}.smed .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.smed button,.smed select,.smed input[type=text]{background:#14200f;color:#eef7e6;border:1px solid #3c5a2e;border-radius:10px;padding:9px 11px}.smed button.on{background:#a6f750;color:#0a1405;font-weight:700}.smed label{font-size:13px;color:#b9c9ae;display:flex;flex-direction:column;gap:4px;flex:1 1 130px}.smed input[type=range]{width:100%}.smed .layers{display:flex;flex-direction:column;gap:6px;margin:10px 0}.smed .layer{display:flex;gap:8px;align-items:center;background:#101a0c;border:1px solid #26351f;border-radius:10px;padding:8px 10px;cursor:pointer}.smed .layer.sel{border-color:#a6f750;background:#1a2b12}.smed .layer b{flex:1;font-size:14px}.smed .layer span{font-size:12px;color:#9db48f}.smed .ai{background:#0e1a12;border:1px dashed #3c5a2e;border-radius:12px;padding:12px;margin-top:12px}.smed a{color:#a6f750}';
+  styleEl.textContent = '.smed{margin-top:18px;background:#0b0f0a;border:1px solid #26351f;border-radius:18px;padding:16px;color:#eef7e6}.smed h3{margin:0 0 4px;color:#a6f750}.smed p{color:#b9c9ae;font-size:14px}.smed canvas{width:100%;aspect-ratio:1;background:#050505;border:1px solid #33482a;border-radius:14px;touch-action:none;cursor:grab}.smed .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.smed button,.smed select,.smed input[type=text]{background:#14200f;color:#eef7e6;border:1px solid #3c5a2e;border-radius:10px;padding:9px 11px}.smed button.on{background:#a6f750;color:#0a1405;font-weight:700}.smed label{font-size:13px;color:#b9c9ae;display:flex;flex-direction:column;gap:4px;flex:1 1 130px}.smed input[type=range]{width:100%}.smed .layers{display:flex;flex-direction:column;gap:6px;margin:10px 0}.smed .layer{display:flex;gap:8px;align-items:center;background:#101a0c;border:1px solid #26351f;border-radius:10px;padding:8px 10px;cursor:pointer}.smed .layer.sel{border-color:#a6f750;background:#1a2b12}.smed .layer b{flex:1;font-size:14px}.smed .layer span{font-size:12px;color:#9db48f}.smed .ai{background:#0e1a12;border:1px dashed #3c5a2e;border-radius:12px;padding:12px;margin-top:12px}.smed a{color:#a6f750}.smed input[type=color]{width:54px;height:42px;padding:2px;background:#14200f;border:1px solid #3c5a2e;border-radius:10px}#sm-new-chat,#sm-what-know{background:#101a05;color:#a6f750;border:1px solid #84cc16;border-radius:999px;padding:9px 13px;font-weight:700;margin-right:8px}';
   document.head.appendChild(styleEl);
   const box = document.createElement('section');
   box.className = 'smed';
@@ -185,7 +185,7 @@ if (panel) {
   }
   function defaults() {
     seq = 1;
-    return [mk('bg', 'Fundo espacial', { x: 0, y: 0 }), mk('stars', 'Estrelas'), mk('mascot', 'Mascote robô', { y: 500 }), mk('legend', 'Legenda', { y: 955, text: 'SPACE MEMORY' }), mk('frame', 'Moldura e brilho', { x: 0, y: 0 })];
+    return [mk('bg', 'Fundo espacial', { x: 0, y: 0 }), mk('stars', 'Estrelas'), mk('mascot', 'Mascote robô', { y: 520, scale: 0.86 }), mk('legend', 'Legenda', { y: 955, text: 'SPACE MEMORY' }), mk('frame', 'Moldura e brilho', { x: 0, y: 0 })];
   }
   let layers = defaults();
   try { const saved = JSON.parse(localStorage.getItem(EDITOR_KEY) || 'null'); if (Array.isArray(saved) && saved.length) layers = saved; } catch (e) {}
@@ -203,10 +203,10 @@ if (panel) {
   function drawMascot(c, x, y, s) {
     c.save(); c.translate(x, y); c.scale(s, s);
     c.strokeStyle = '#9ca3af'; c.lineWidth = 13; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(0, -238); c.lineTo(0, -318); c.stroke();
+    c.beginPath(); c.moveTo(0, -380); c.lineTo(0, -428); c.stroke();
     c.fillStyle = '#a6f750'; c.strokeStyle = '#111'; c.lineWidth = 7;
     c.beginPath();
-    for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5; const rad = i % 2 ? 24 : 54; const px = Math.cos(ang) * rad; const py = -360 + Math.sin(ang) * rad; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
+    for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5; const rad = i % 2 ? 24 : 54; const px = Math.cos(ang) * rad; const py = -462 + Math.sin(ang) * rad; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
     c.closePath(); c.fill(); c.stroke();
     c.fillStyle = '#ffffff'; c.strokeStyle = '#111'; c.lineWidth = 13;
     rr(c, -235, -245, 470, 500, 150); c.fill(); c.stroke();
