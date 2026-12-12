@@ -114,7 +114,7 @@ def image_prompt(idea: str, reference: dict | None = None) -> dict:
         )
     return {
         "idea": idea,
-        "prompt_pt": f"{idea}. {STYLE_LOCK} Mascote centrado e grande, espaco livre em baixo.{ref}",
+        "prompt_pt": f"{idea}. {STYLE_LOCK} Mascote centrado e grande, composicao vertical 9:16 salvo formato pedido na cena, espaco livre em baixo.{ref}",
         "prompt_en": f"{idea}. EXACT SPACE MEMORY AESTHETIC, DO NOT CHANGE: small round robot mascot, white #FFFFFF head and body in one rounded block with thick clean black outline, green #65A30D cap with lime #A6F750 brim, thin grey antenna with lime star on top, big shiny black eyes with white highlight, pink #FFB3A7 cheeks, small smile, orange #F58220 scarf with #D96C12 shadow; black space background #050505 with subtle grid, white and lime stars, soft lime glow; clean vector illustration, flat colours, same proportions as the reference, no photorealism, no 3D, no extra characters, no extra text, no logos, no watermark. Mascot centred and large, free space at the bottom." + (" Attached reference image: use it as the main visual source and preserve exactly its pose, proportions, cap, star antenna, scarf, colours, outline and composition; change only what the scene asks." if reference else ""),
         "negative": "blurry, deformed, extra limbs, extra characters, unreadable text, watermark, logo, photorealistic, 3d render, different mascot, different colours",
         "checklist": ["Mesmo robo: bone verde, antena com estrela, lenco laranja", "Cores exatas #FFFFFF #65A30D #A6F750 #F58220 #050505", "Referencia anexada no Flow/Nano Banana quando existir", "Sem texto extra nem marca de agua"],
