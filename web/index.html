@@ -136,7 +136,7 @@ const label=scene.length>92?scene.slice(0,89)+'…':scene;
 x.fillStyle='rgba(4,16,31,.82)';roundRect(x,34,H-118,W-68,84,24);x.fill();
 x.fillStyle='#ffffff';x.font='700 '+Math.max(25,Math.min(W,H)*.032)+'px system-ui';x.textAlign='center';x.textBaseline='middle';
 const words=label.split(' ');let line='',lines=[];for(const w of words){if((line+' '+w).trim().length>42){lines.push(line);line=w}else line=(line+' '+w).trim()}if(line)lines.push(line);
-lines.slice(0,2).forEach((l,i)=>x.fillText(l,W/2,H-82+i*34));
+lines.slice(0,3).forEach((l,i)=>x.fillText(l,W/2,H-96+i*30));
 const stylePt=$('#style').selectedOptions[0].textContent,formatPt=$('#format').selectedOptions[0].textContent;
 const mascotPt=mascot?' Inclui a mascote Space Memory: robô branco pequeno e fofo, boné verde, cachecol laranja, bochechas rosadas.':'';
 const prompt='PT: '+scene+'. Estilo: '+stylePt+'. Formato: '+formatPt+'.'+mascotPt+' Céu espacial escuro com estrelas, lua e planeta com anel, luz suave e acolhedora, cores bonitas, composição centrada, muitos detalhes, sem texto na imagem.\n\nEN: '+scene+'. Style: '+style+'. Format: '+format+'.'+(mascot?' Include the Space Memory mascot: a small cute white robot with a green cap, orange scarf and rosy cheeks.':'')+' Dark starry space sky, moon and ringed planet, soft warm light, beautiful colours, centred composition, highly detailed, no text in the image.\n\nNegativo / Negative: texto, letras, marca de água, desfocado, deformado, mãos extra, baixa qualidade / text, letters, watermark, blurry, deformed, extra hands, low quality.';
