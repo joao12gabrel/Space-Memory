@@ -88,7 +88,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <path d="M27 74h46l-6 12H33z" fill="#f58220"/><rect x="59" y="80" width="10" height="16" rx="4" fill="#d96c12"/>
 </svg>
 <h1>Space Memory</h1>
-<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
+<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span> <span class="small">· v7</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
 </header>
 <main>
 <section id="chat" class="panel active">
@@ -158,18 +158,7 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.query
 function addMsg(text,who='assistant'){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;$('messages').appendChild(d);
 if(who==='assistant'){const f=document.createElement('div');f.className='feedback';f.innerHTML='<button aria-label="Boa resposta">👍</button><button aria-label="Resposta fraca">👎</button>';f.children[0].onclick=()=>{feedback.add('up');f.remove()};f.children[1].onclick=()=>{feedback.add('down');f.remove()};d.appendChild(f)}
 d.scrollIntoView({behavior:'smooth',block:'end'});return d}
-function localReply(q){const low=q.toLowerCase().trim();
-const save=(kind,prefix,label)=>{const text=q.slice(prefix.length).trim();if(!text)return 'Escreve o texto depois de “'+prefix.trim()+'”.';const n=store.add(kind,text);return 'Guardado, João ✅ '+label+': “'+text+'”. Já tenho '+n+' itens na memória deste aparelho.'};
-if(low.startsWith('lembra que'))return save('lembra','lembra que','Memória');
-if(low.startsWith('tarefa:'))return save('tarefa','tarefa:','Tarefa');
-if(low.startsWith('skill:'))return save('skill','skill:','Skill');
-if(low.startsWith('regra:'))return save('regra','regra:','Regra');
-if(low.startsWith('ideia:'))return save('ideia','ideia:','Ideia');
-if(low.startsWith('imagem:')){const scene=q.slice(7).trim()||'mascote no espaço';$('scene').value=scene;renderImages(false);document.querySelector('[data-tab="images"]').click();return 'Preparei a imagem na aba Imagens 🖼️ Cena: “'+scene+'”. Ajusta as camadas e compara o antes/depois.'}
-if(/quem és|quem es|o teu nome/.test(low))return 'Sou o Space Memory, o teu assistente pessoal, João 🤖 Guardo memórias, tarefas, skills e regras, analiso o que aprendo contigo e crio imagens com a mascote.';
-if(/olá|ola|bom dia|boa tarde|boa noite/.test(low))return 'Olá, João! 👋 Como posso ajudar? Podes perguntar-me qualquer coisa ou usar os comandos lembra que…, tarefa:, skill:, regra: e imagem:.';
-if(/o que sabes|memória|memoria|lembras/.test(low)){const a=store.all();return a.length?'Neste aparelho guardei '+a.length+' itens:\n'+a.slice(-8).map(i=>'• '+i.kind+': '+i.text).join('\n'):'Ainda não guardei nada neste aparelho. Diz “lembra que…” e começo a aprender.'}
-return 'Boa pergunta, João. Em modo local guardo memórias e tarefas e preparo imagens; com o servidor ligado respondo com o modelo completo. Experimenta “lembra que…”, “tarefa: …” ou “imagem: …”.'}
+function localReply(q){return 'O modelo de IA não respondeu agora. Tenta outra vez daqui a pouco.'}
 async function send(q){q=(q||$('text').value).trim();if(!q)return;$('text').value='';addMsg(q,'user');const wait=addMsg('A pensar… ✨');
 if(API){try{const r=await fetch(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,user:'joao'})});if(!r.ok)throw new Error(r.status);const d=await r.json();wait.firstChild.textContent=d.reply||d.answer||JSON.stringify(d);$('status').textContent='Servidor ligado';return}catch(e){$('status').textContent='Modo local (servidor indisponível)'}}
 wait.firstChild.textContent=localReply(q)}
@@ -209,8 +198,8 @@ $('makeImage').onclick=()=>renderImages(true);
 $('compare').addEventListener('input',()=>{$('canvasBefore').style.clipPath='inset(0 '+(100-$('compare').value)+'% 0 0)'});
 $('downloadImage').onclick=()=>{const a=document.createElement('a');a.download='space-memory-joao.png';a.href=$('canvas').toDataURL('image/png');a.click()};
 async function checkServer(){if(!API){$('status').textContent='Modo local · pronto';return}try{const r=await fetch(API+'/api/health');$('status').textContent=r.ok?'Servidor ligado':'Modo local'}catch(e){$('status').textContent='Modo local · pronto'}}
-addMsg('Estou aqui, João. Sou o Space Memory. Pergunta-me qualquer coisa aqui na Conversa — a caixa de pergunta vive só nesta aba.');
+
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script src="app-v2.js?v=4"></script><script src="app-v3.js?v=2"></script><script src="app-v4.js?v=1"></script><script src="app-v5.js?v=1"></script><script src="https://js.puter.com/v2/"></script><script src="app-v6.js?v=1"></script></body>
+<script src="app-v2.js?v=7"></script><script src="app-v3.js?v=7"></script><script src="app-v4.js?v=7"></script><script src="app-v5.js?v=7"></script><script src="https://js.puter.com/v2/"></script><script src="app-v6.js?v=7"></script><script src="app-v7.js?v=7"></script></body>
 </html>

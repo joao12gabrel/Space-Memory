@@ -23,6 +23,8 @@ function memoriesText() {
   if (items.length) t += '\nMemórias guardadas do João: ' + items.map(i => i.kind + ': ' + i.text).join(' | ');
   if (learned.length) t += '\nFactos aprendidos na web: ' + learned.map(l => l.query).join(' | ');
   if (refs.length) t += '\nReferências de vídeo na fila: ' + refs.map(r => (r.title || r.url) + (r.theme ? ' (' + r.theme + ')' : '')).join(' | ');
+  const learn = load('sm_learnings', []).slice(-8);
+  if (learn.length) t += '\nAprendizagens automáticas (usa-as): ' + learn.map(l => l.text || l).join(' | ');
   return t;
 }
 function systemPrompt(extra) {
@@ -32,28 +34,35 @@ function systemPrompt(extra) {
     'Se o João pedir imagem sem dizer o quê, confirma que consegues e pergunta o tema com 2-3 sugestões curtas. Não inventes capacidades que não tens.' +
     memoriesText() + (extra || '');
 }
+/* Router multi-modelo v7: provedor escolhido nas Definições primeiro,
+   depois gratuitos anónimos. Chaves só em localStorage do utilizador. */
+function providerCfg(){ return load('sm_providers', {}); }
+async function oai(url, key, model, messages, label){
+  const h={'Content-Type':'application/json'}; if(key) h.Authorization='Bearer '+key;
+  const r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages})});
+  if(!r.ok) throw new Error(r.status);
+  const j=await r.json();
+  const txt=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+  if(!txt||!txt.trim()) throw new Error('vazio');
+  return {text:txt.trim(),model:label};
+}
 async function llm(messages) {
-  // 1) LLM7 — gratuito anónimo, CORS aberto
-  try {
-    const r = await fetch('https://api.llm7.io/v1/chat/completions', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'gpt-oss:20b', messages: messages })
-    });
-    if (r.ok) {
-      const j = await r.json();
-      const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-      if (txt && txt.trim()) return { text: txt.trim(), model: 'gpt-oss:20b (LLM7)' };
-    }
-  } catch (e) {}
-  // 2) Puter.js — modelo real no browser
-  try {
-    if (window.puter && puter.ai && puter.ai.chat) {
-      const resp = await puter.ai.chat(messages, { model: 'gpt-4o-mini' });
-      const txt = (resp && resp.message && resp.message.content) || (resp && resp.text) || '';
-      const s = Array.isArray(txt) ? txt.map(p => p.text || '').join('') : String(txt);
-      if (s.trim()) return { text: s.trim(), model: 'gpt-4o-mini (Puter)' };
-    }
-  } catch (e) {}
+  const c=providerCfg(), tries=[];
+  const P={
+    ollama:()=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
+    groq:()=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',messages,'Llama 3.3 70B (Groq)');},
+    nvidia:()=>{if(!c.nvidiaKey)throw new Error('sem chave');return oai('https://integrate.api.nvidia.com/v1/chat/completions',c.nvidiaKey,'meta/llama-3.3-70b-instruct',messages,'Llama 3.3 70B (NVIDIA NIM)');},
+    openrouter:()=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',messages,'Llama 3.3 free (OpenRouter)');},
+    llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
+    puter:async()=>{ if(!(window.puter&&puter.ai&&puter.ai.chat)) throw new Error('sem puter');
+      const resp=await puter.ai.chat(messages,{model:'gpt-4o-mini'});
+      const txt=(resp&&resp.message&&resp.message.content)||(resp&&resp.text)||'';
+      const t=Array.isArray(txt)?txt.map(x=>x.text||'').join(''):String(txt);
+      if(!t.trim()) throw new Error('vazio'); return {text:t.trim(),model:'gpt-4o-mini (Puter)'}; }
+  };
+  const order=[c.provider,'llm7','puter','ollama','groq','openrouter','nvidia'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
+  for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
+  window.__smLastProviderErrors=tries;
   return null;
 }
 async function askModel(userText, extraSystem) {
@@ -235,6 +244,7 @@ window.send = async function (q) {
 
 window.__smImageIntent = imageIntent;
 window.__smAskModel = askModel;
+window.__smLlm = llm;
 /* galeria nova já no arranque */
 try { window.renderGallery(); } catch (e) {}
 const st = $('status'); if (st) st.textContent = 'IA ligada · modelo real';
