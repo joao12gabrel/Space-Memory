@@ -204,8 +204,8 @@ $('makeImage').onclick=()=>renderImages(true);
 $('compare').addEventListener('input',()=>{$('canvasBefore').style.clipPath='inset(0 '+(100-$('compare').value)+'% 0 0)'});
 $('downloadImage').onclick=()=>{const a=document.createElement('a');a.download='space-memory-joao.png';a.href=$('canvas').toDataURL('image/png');a.click()};
 async function checkServer(){if(!API){$('status').textContent='Modo local · pronto';return}try{const r=await fetch(API+'/api/health');$('status').textContent=r.ok?'Servidor ligado':'Modo local'}catch(e){$('status').textContent='Modo local · pronto'}}
-addMsg('Olá, João! 👋 Sou o Space Memory. Pergunta-me qualquer coisa aqui na Conversa — a caixa de pergunta vive só nesta aba.');
+addMsg('Estou aqui, João. Sou o Space Memory. Pergunta-me qualquer coisa aqui na Conversa — a caixa de pergunta vive só nesta aba.');
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script src="app-v2.js?v=1"></script></body>
+<script src="app-v2.js?v=2"></script></body>
 </html>
