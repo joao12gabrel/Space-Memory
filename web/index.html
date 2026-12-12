@@ -74,6 +74,15 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 .learned li{display:flex;justify-content:space-between;gap:8px;align-items:center}.learned button{background:transparent;border:0;cursor:pointer;font-size:16px}
 .idea{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#111;border:1px solid var(--line);border-radius:14px;padding:11px;margin:8px 0}
 .idea button{background:var(--gray);color:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 9px;cursor:pointer}
+.studioHead{display:flex;justify-content:space-between;align-items:center;margin:6px 2px 10px}.studioHead h2{margin:0;font-size:24px}
+.createBar{display:flex;gap:8px}.createBar input{flex:1;margin:0;border-radius:999px;padding:14px 16px}.createBar .btn{width:auto;border-radius:999px;padding:0 20px}
+.styleChips{display:flex;gap:8px;overflow-x:auto;padding:10px 2px;scrollbar-width:none}.styleChips button{flex:0 0 auto;border:1px solid var(--line);background:#141414;color:#eee;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}.styleChips button.sel{background:var(--lime);color:#0a1400;border-color:var(--lime)}
+.libGrid{columns:2;column-gap:10px}.libCard{break-inside:avoid;margin:0 0 10px;border-radius:18px;overflow:hidden;background:#141414;border:1px solid var(--line);cursor:pointer;padding:0;width:100%;text-align:left;color:#fff}
+.libCard img{width:100%;display:block}.libCard .cap{padding:8px 10px}.libCard .cap b{display:block;font-size:13px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.libCard .cap span{font-size:11px;color:#aaa}
+#libSearch{border-radius:999px;margin:2px 0 10px}
+.emptyLib{text-align:center;padding:34px 10px;color:#bbb}.emptyLib .chips{justify-content:center}
+#imgModal{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:20;display:none;overflow:auto;padding:16px}#imgModal.open{display:block}
+#imgModal img{width:100%;border-radius:20px}#imgModal .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#imgModal .row button,#imgModal .row a{flex:1;min-width:30%;text-align:center;text-decoration:none}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -88,7 +97,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <path d="M27 74h46l-6 12H33z" fill="#f58220"/><rect x="59" y="80" width="10" height="16" rx="4" fill="#d96c12"/>
 </svg>
 <h1>Space Memory</h1>
-<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span> <span class="small">· v7</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
+<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span> <span class="small">· v8</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
 </header>
 <main>
 <section id="chat" class="panel active">
@@ -103,8 +112,14 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <div id="messages" aria-live="polite"></div>
 </section>
 <section id="images" class="panel">
-<div class="card hero"><h2>🖼️ Imagens</h2><p>Galeria e editor: escolhe uma cena, liga ou desliga camadas e compara o antes e o depois com o cursor.</p></div>
-<div class="card"><h3>Galeria</h3><div class="gallery" id="gallery"></div>
+<div class="studioHead"><h2>🖼️ Estúdio</h2><span class="small" id="libCount"></span></div>
+<div class="createBar"><input id="libPrompt" placeholder="Descreve a imagem…" aria-label="Descreve a imagem"><button class="btn" id="libCreate">Criar</button></div>
+<div class="styleChips" id="styleChips"></div>
+<input id="libSearch" placeholder="🔎 Procurar na biblioteca…" aria-label="Procurar na biblioteca">
+<div class="libGrid" id="libGrid"></div>
+<div class="emptyLib" id="libEmpty" hidden><p>A tua biblioteca está vazia.<br>Cria a primeira imagem 👆</p><div class="chips" id="libExamples"></div></div>
+<details id="toolsBox"><summary>🛠️ Ferramentas (editor de camadas, compressor, SVG)</summary>
+<div class="card"><h3>Editor de camadas</h3><div class="gallery" id="gallery"></div>
 <label>Cena</label><input id="scene" value="mascote no espaço com planetas">
 <label>Estilo</label><select id="style"><option value="cartoon">Cartoon fofo</option><option value="poster">Poster espacial</option><option value="neon">Neon</option><option value="pastel">Pastel</option></select>
 <label>Formato</label><select id="format"><option value="square">Quadrado</option><option value="portrait">Retrato</option><option value="wide">Largo</option></select>
@@ -119,7 +134,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <label>Antes ↔ Depois</label><input type="range" id="compare" min="0" max="100" value="50">
 <div class="actions"><button class="btn" id="makeImage">Gerar imagem</button><button class="btn secondary" id="downloadImage">Descarregar PNG</button></div>
 <div class="feedback" id="imageFeedback"><span class="small">Esta imagem ficou boa?</span> <button type="button" data-imgfb="up" aria-label="Imagem boa">👍</button><button type="button" data-imgfb="down" aria-label="Imagem fraca">👎</button><span class="reason" id="imageReason" hidden></span></div>
-<details><summary>Ver detalhes (prompt, ferramentas externas e dados de treino)</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar dados de treino (JSON)</button><pre id="promptOut"></pre><p class="small">Prompt para geradores externos (AI Studio, Google Flow, Gemini). A imagem acima é gerada aqui, neste aparelho.</p></details></div>
+<details><summary>Ver detalhes (prompt, ferramentas externas e dados de treino)</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar dados de treino (JSON)</button><pre id="promptOut"></pre><p class="small">Prompt para geradores externos (AI Studio, Google Flow, Gemini). A imagem acima é gerada aqui, neste aparelho.</p></details></div><div id="toolsExtra"></div></details>
 </section>
 <section id="video" class="panel">
 <div class="card hero"><h2>🎬 Vídeo</h2><p>Geração de vídeo em breve. Por agora guarda aqui as tuas ideias: ficam neste aparelho, prontas a usar quando o gerador chegar.</p></div>
@@ -135,6 +150,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <div id="composerRow"><button type="button" class="icon secondary" id="mic" aria-label="Ditar por voz">🎤</button><textarea id="text" rows="1" placeholder="Escreve, dita ou pede…" aria-label="A tua pergunta"></textarea><button class="icon" aria-label="Enviar">➤</button></div>
 <div class="small hint">Fala comigo normalmente: <b>“cria uma imagem de…”</b> · <b>“o que é…”</b> · <b>“lembra que…”</b></div>
 </form>
+<div id="imgModal" role="dialog" aria-label="Imagem"><button class="btn secondary" id="modalClose" style="width:auto;margin-bottom:12px">✕ Fechar</button><img id="modalImg" alt=""><p id="modalCap" style="line-height:1.5"></p><p class="small" id="modalMeta"></p><div class="row"><a class="btn" id="modalDownload" target="_blank" rel="noopener">⬇ Descarregar</a><button class="btn secondary" id="modalCopy">Copiar prompt</button><button class="btn secondary" id="modalRef">📌 Usar como referência</button><button class="btn secondary" id="modalUp">👍</button><button class="btn secondary" id="modalDown">👎</button><button class="btn secondary" id="modalDelete">🗑️ Apagar</button></div></div>
 <nav aria-label="Abas">
 <button data-tab="chat" class="active"><span class="ico">💬</span>Conversa</button>
 <button data-tab="images"><span class="ico">🖼️</span>Imagens</button>
@@ -201,5 +217,5 @@ async function checkServer(){if(!API){$('status').textContent='Modo local · pro
 
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script src="app-v2.js?v=7"></script><script src="app-v3.js?v=7"></script><script src="app-v4.js?v=7"></script><script src="app-v5.js?v=7"></script><script src="https://js.puter.com/v2/"></script><script src="app-v6.js?v=7"></script><script src="app-v7.js?v=7"></script></body>
+<script src="app-v2.js?v=8"></script><script src="app-v3.js?v=8"></script><script src="app-v4.js?v=8"></script><script src="app-v5.js?v=8"></script><script src="https://js.puter.com/v2/"></script><script src="app-v6.js?v=8"></script><script src="app-v7.js?v=8"></script><script src="app-v8.js?v=8"></script></body>
 </html>
