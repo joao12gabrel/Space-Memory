@@ -1,0 +1,24 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Sintaxe
+        run: python -m py_compile server/app.py training/kaggle_train.py tests/test_server.py
+      - name: JSON valido
+        run: python -c "import json; json.load(open('data/seed.json')); json.load(open('training/space_memory_kaggle.ipynb')); print('json ok')"
+      - name: Testes
+        run: python -m unittest discover -s tests -v
+      - name: Servidor arranca e responde
+        run: |
+          PORT=8765 python server/app.py &
+          sleep 2
+          curl -fs http://127.0.0.1:8765/api/health
+          curl -fs -X POST http://127.0.0.1:8765/api/chat -H 'Content-Type: application/json' -d '{"message":"ideia de video stickman","client_id":"ci1"}'
