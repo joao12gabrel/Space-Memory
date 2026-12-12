@@ -3,144 +3,148 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Space Memory</title>
+<title>Space Memory — João</title>
 <meta name="theme-color" content="#07111f">
+<meta name="description" content="Assistente pessoal do João, com memória, análise e imagens. Link de teste com modo local.">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07111f;color:#eef6ff}
-header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:12px 16px;background:rgba(7,17,31,.94);border-bottom:1px solid #1d3557}
-.mascot{width:54px;height:54px;flex:0 0 auto}h1{font-size:20px;margin:0}.sub{font-size:13px;color:#9fc3e8}
-nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:10px 12px;position:sticky;top:79px;z-index:4;background:#07111f}
-nav button,.btn{background:#122a4a;color:#fff;border:1px solid #2b5285;border-radius:14px;padding:12px;font-size:15px;cursor:pointer}
-nav button.active{background:#1f7a4d;border-color:#35c47c}main{padding:6px 12px 118px;max-width:860px;margin:auto}
-.panel{display:none}.panel.active{display:block}.card{background:#0d1d33;border:1px solid #1d3557;border-radius:18px;padding:14px;margin:10px 0}
-.msg{max-width:92%;padding:11px 13px;border-radius:18px;margin:9px 0;white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere}
-.user{margin-left:auto;background:#14532d}.assistant{background:#122a4a}.small{font-size:12px;color:#9fc3e8}
-.feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
-#composer{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:8px;padding:10px;background:rgba(7,17,31,.97);border-top:1px solid #1d3557}
-#text{flex:1;min-height:48px;max-height:120px;border-radius:16px;border:1px solid #2b5285;background:#0d1d33;color:#fff;padding:12px;font-size:16px}
-.icon{width:52px;border-radius:16px;border:0;background:#1f7a4d;color:#fff;font-size:20px;cursor:pointer}.icon.secondary{background:#122a4a}
-input,select,textarea.field{width:100%;margin:6px 0 10px;padding:12px;border-radius:12px;border:1px solid #2b5285;background:#07111f;color:#fff;font-size:16px}
-canvas{width:100%;max-width:420px;display:block;margin:auto;background:#dff3ff;border-radius:18px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
-@media(min-width:700px){main{padding-bottom:130px}.msg{max-width:78%}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f4f8ff;min-height:100vh;background:radial-gradient(900px 520px at 85% -10%,#1d4e79 0,transparent 60%),radial-gradient(700px 480px at -10% 25%,#123d2e 0,transparent 55%),linear-gradient(180deg,#07111f,#0a1a30 55%,#07111f)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.75;background-image:radial-gradient(2px 2px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 12%,#cfeaff 50%,transparent 51%),radial-gradient(2px 2px at 62% 34%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 28% 52%,#ffe2b8 50%,transparent 51%),radial-gradient(2px 2px at 90% 58%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 45% 78%,#cfeaff 50%,transparent 51%),radial-gradient(2px 2px at 8% 88%,#fff 50%,transparent 51%)}
+header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:12px 16px;background:rgba(7,17,31,.86);backdrop-filter:blur(14px);border-bottom:1px solid rgba(126,184,255,.18)}
+.mascot{width:58px;height:58px;flex:0 0 auto;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))}
+h1{font-size:21px;margin:0;letter-spacing:.2px}.sub{font-size:13px;color:#a9c8e8;margin-top:3px;display:flex;align-items:center;gap:7px}
+.dot{width:9px;height:9px;border-radius:50%;background:#35c47c;box-shadow:0 0 0 4px rgba(53,196,124,.16)}
+nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:10px 12px;position:sticky;top:83px;z-index:4;background:rgba(7,17,31,.72);backdrop-filter:blur(12px)}
+nav button,.btn{background:linear-gradient(180deg,#17365e,#122a4a);color:#fff;border:1px solid #2b5285;border-radius:16px;padding:12px 8px;font-weight:750;cursor:pointer;box-shadow:0 8px 22px rgba(0,0,0,.18)}
+nav button.active{background:linear-gradient(180deg,#27a866,#1f7a4d);border-color:#4be095}
+main{position:relative;padding:8px 12px 126px;max-width:860px;margin:auto}
+.panel{display:none}.panel.active{display:block}
+.card{background:linear-gradient(180deg,rgba(18,42,74,.92),rgba(13,29,51,.94));border:1px solid rgba(90,150,220,.28);border-radius:22px;padding:18px;margin:12px 0;box-shadow:0 18px 44px rgba(0,0,0,.28)}
+.hero h2{margin:0 0 8px;font-size:24px}.hero p{color:#c7dcf5;line-height:1.55;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.chip{border:1px solid #35679f;background:#0d2442;color:#eaf4ff;border-radius:999px;padding:9px 12px;cursor:pointer;font-weight:650}
+.msg{max-width:92%;padding:12px 14px;border-radius:20px;margin:10px 0;white-space:pre-wrap;line-height:1.5;box-shadow:0 10px 26px rgba(0,0,0,.2)}
+.user{margin-left:auto;background:linear-gradient(180deg,#1c6b43,#14532d);border-bottom-right-radius:7px}
+.assistant{background:linear-gradient(180deg,#17365e,#122a4a);border:1px solid rgba(90,150,220,.22);border-bottom-left-radius:7px}
+.small{font-size:12px;color:#9fc3e8;line-height:1.5}.feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
+#composer{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:10px;background:rgba(7,17,31,.9);backdrop-filter:blur(14px);border-top:1px solid rgba(126,184,255,.16)}
+#composerRow{display:flex;gap:8px;max-width:860px;margin:auto}
+#text{flex:1;min-height:50px;max-height:120px;border-radius:17px;border:1px solid #2b5285;background:#0d1d33;color:#fff;padding:13px;font:inherit;resize:none}
+.icon{width:54px;border-radius:17px;border:0;background:linear-gradient(180deg,#27a866,#1f7a4d);color:#fff;font-size:20px;cursor:pointer}
+.icon.secondary{background:#17365e;border:1px solid #2b5285}
+label{font-weight:700}input,select,textarea.field{width:100%;margin:7px 0 12px;padding:13px;border-radius:14px;border:1px solid #2b5285;background:#08172b;color:#fff;font:inherit}
+canvas{width:100%;max-width:430px;display:block;margin:14px auto;background:#dff3ff;border-radius:22px;box-shadow:0 20px 48px rgba(0,0,0,.35)}
+pre{white-space:pre-wrap;background:#08172b;border:1px solid #1d3557;border-radius:16px;padding:14px;line-height:1.55;color:#e7f2ff}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.actions .btn{width:100%}
+@media(min-width:700px){main{padding-bottom:136px}.msg{max-width:78%}}
 </style>
 </head>
 <body>
 <header>
-<svg class="mascot" viewBox="0 0 100 100" role="img" aria-label="Mascote Space Memory: robo branco com bone verde e cachecol laranja">
-<circle cx="50" cy="50" r="47" fill="#0d2b4c"/><circle cx="22" cy="24" r="2" fill="#fff"/><circle cx="80" cy="20" r="2" fill="#fff"/><circle cx="84" cy="68" r="2" fill="#fff"/>
-<rect x="25" y="30" width="50" height="42" rx="16" fill="#fff"/><path d="M25 36a25 18 0 0 1 50 0z" fill="#22a35a"/><rect x="18" y="34" width="64" height="8" rx="4" fill="#177245"/>
-<circle cx="40" cy="52" r="5" fill="#07111f"/><circle cx="60" cy="52" r="5" fill="#07111f"/><path d="M40 64q10 7 20 0" stroke="#07111f" stroke-width="4" fill="none" stroke-linecap="round"/>
-<path d="M28 74h44l-6 12H34z" fill="#f58220"/><rect x="58" y="80" width="10" height="16" rx="4" fill="#d96c12"/></svg>
-<div><h1>Space Memory</h1><div class="sub" id="status">A ligar...</div></div>
+<svg class="mascot" viewBox="0 0 100 100" role="img" aria-label="Mascote Space Memory: robô branco pequeno, boné verde e cachecol laranja">
+<circle cx="50" cy="50" r="47" fill="#0d2b4c"/><circle cx="20" cy="22" r="2" fill="#fff"/><circle cx="82" cy="18" r="2.4" fill="#ffe2b8"/><circle cx="86" cy="42" r="1.7" fill="#fff"/>
+<path d="M50 12v10" stroke="#9fc3e8" stroke-width="3" stroke-linecap="round"/><path d="M50 5l2.4 4.8L58 11l-4 3.8.9 5.5L50 17.7l-4.9 2.6L46 14.8 42 11l5.6-1.2z" fill="#ffd166"/>
+<rect x="24" y="29" width="52" height="44" rx="17" fill="#fff"/><path d="M24 37a26 19 0 0 1 52 0z" fill="#22a866"/><path d="M58 30q18-3 24 5-12 5-24 1z" fill="#178754"/>
+<circle cx="40" cy="53" r="5" fill="#07111f"/><circle cx="60" cy="53" r="5" fill="#07111f"/><circle cx="41.6" cy="51.4" r="1.5" fill="#fff"/><circle cx="61.6" cy="51.4" r="1.5" fill="#fff"/>
+<circle cx="32" cy="62" r="4" fill="#ffb3a7" opacity=".85"/><circle cx="68" cy="62" r="4" fill="#ffb3a7" opacity=".85"/><path d="M41 64q9 7 18 0" stroke="#07111f" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M27 74h46l-6 12H33z" fill="#f58220"/><rect x="59" y="80" width="10" height="16" rx="4" fill="#d96c12"/>
+</svg>
+<div><h1>Space Memory</h1><div class="sub"><span class="dot"></span><span id="status">A ligar…</span></div></div>
 </header>
 <nav aria-label="Abas">
-<button data-tab="chat" class="active">Conversa</button>
-<button data-tab="analysis">Analise IA</button>
-<button data-tab="images">Imagens</button>
+<button data-tab="chat" class="active">💬 Conversa</button>
+<button data-tab="analysis">📊 Análise</button>
+<button data-tab="images">🖼️ Imagens</button>
 </nav>
 <main>
-<section id="panel-chat" class="panel active">
-<div class="card small">Comandos: <b>lembra:</b> ... · <b>tarefa:</b> ... · <b>regra:</b> ... · <b>ideia:</b> ...<br>Pedidos um de cada vez; sem internet, ficam guardados neste telemovel e sao enviados depois.</div>
+<section id="chat" class="panel active">
+<div class="card hero"><h2>Olá, João! 👋</h2><p>Sou a tua mascote espacial. Faz-me uma pergunta, pede-me para lembrar algo ou cria uma imagem bonita. Neste link de teste, se o servidor não estiver ligado, respondo em <strong>modo local</strong> e guardo a memória neste aparelho.</p>
+<div class="chips">
+<button class="chip" data-ask="Olá! Quem és tu?">👋 Quem és tu?</button>
+<button class="chip" data-ask="lembra: gosto de imagens espaciais bonitas">🧠 Lembrar algo</button>
+<button class="chip" data-ask="O que lembras de mim?">✨ O que lembras?</button>
+<button class="chip" data-ask="ajuda">❓ Ajuda</button>
+</div></div>
 <div id="messages" aria-live="polite"></div>
 </section>
-<section id="panel-analysis" class="panel">
-<div class="card"><h2>Analise IA</h2><div id="analysis">A carregar...</div>
-<p><button class="btn" id="refreshAnalysis">Atualizar</button> <button class="btn" id="exportBtn">Exportar memoria</button></p>
-<label>Importar exportacao JSON<input type="file" id="importFile" accept="application/json"></label></div>
-<div class="card"><h2>Guardar na memoria</h2>
-<select id="kind"><option value="memory">Memoria</option><option value="task">Tarefa</option><option value="rule">Regra</option><option value="skill">Skill</option><option value="idea">Ideia</option><option value="reference">Referencia</option></select>
-<input id="itemTitle" placeholder="Titulo curto"><textarea class="field" id="itemBody" placeholder="Detalhes"></textarea>
-<button class="btn" id="saveItem">Guardar</button><div id="items"></div></div>
-</section>
-<section id="panel-images" class="panel">
-<div class="card"><h2>Imagens e stickman</h2>
-<input id="imageIdea" placeholder="Ex.: stickman a descobrir um planeta de gelado">
-<button class="btn" id="makePrompt">Criar prompt + previa</button>
-<pre id="promptOut"></pre><canvas id="canvas" width="540" height="960"></canvas>
-<p><button class="btn" id="downloadPng">Descarregar previa PNG</button></p>
-<p class="small">A previa e gerada no telemovel, sem custos. Usa o prompt no teu gerador de imagens gratuito favorito.</p></div>
-</section>
+<section id="analysis" class="panel"><div class="card"><h2>Análise IA</h2><p class="small">Vê o que já foi guardado e recebe sugestões simples. Com o servidor ligado, usa a análise completa.</p><button class="btn" id="analyze">Analisar agora</button><div id="analysisOut"></div></div></section>
+<section id="images" class="panel"><div class="card">
+<h2>Imagens bonitas ✨</h2>
+<label for="scene">O que queres ver?</label>
+<textarea class="field" id="scene" rows="3">a mascote robô branco de boné verde e cachecol laranja numa floresta nevada, a olhar para as estrelas</textarea>
+<label for="style">Estilo</label>
+<select id="style"><option value="cartoon">Cartoon fofo</option><option value="realistic">Realista</option><option value="anime">Anime</option><option value="watercolour">Aguarela</option><option value="3d">3D</option></select>
+<label for="format">Formato</label>
+<select id="format"><option value="vertical">Vertical — telemóvel</option><option value="square">Quadrado</option><option value="horizontal">Horizontal</option></select>
+<label><input type="checkbox" id="mascot" checked style="width:auto"> Incluir a mascote</label>
+<div class="actions" style="margin-top:12px"><button class="btn" id="makeImage">Gerar prévia</button><button class="btn" id="downloadImage">⬇️ Guardar PNG</button></div>
+<canvas id="canvas" width="900" height="1100" aria-label="Prévia da imagem gerada"></canvas>
+<h3>Prompt para colar no Google AI Studio / gerador</h3><pre id="promptOut">Toca em “Gerar prévia”.</pre>
+</div></section>
 </main>
-<form id="composer">
-<button type="button" class="icon secondary" id="mic" aria-label="Falar">🎤</button>
-<textarea id="text" rows="1" placeholder="Escreve a tua mensagem..." autocomplete="off"></textarea>
-<button class="icon" aria-label="Enviar">➤</button>
-</form>
+<form id="composer"><div id="composerRow"><button type="button" class="icon secondary" id="mic" aria-label="Falar">🎙️</button><textarea id="text" placeholder="Pergunta-me qualquer coisa…" aria-label="Mensagem"></textarea><button class="icon" aria-label="Enviar">➤</button></div><div class="small" style="max-width:860px;margin:6px auto 0">Comandos: <b>lembra:</b> · <b>tarefa:</b> · <b>regra:</b> · <b>ideia:</b> · <b>o que lembras de mim?</b></div></form>
 <script>
-'use strict';
-const $=s=>document.querySelector(s);
-const token=localStorage.getItem('spaceToken')||'';
-const headers=()=>({'Content-Type':'application/json',...(token?{'X-Space-Token':token}:{})});
-let queue=JSON.parse(localStorage.getItem('spaceQueue')||'[]');
-let sending=false;
-function saveQueue(){localStorage.setItem('spaceQueue',JSON.stringify(queue));$('#status').textContent=queue.length?queue.length+' mensagem(ns) na fila':'Ligado · fila vazia';}
-function addMsg(role,body,id){
- const d=document.createElement('div');d.className='msg '+role;d.textContent=body;
- if(role==='assistant'&&id){const f=document.createElement('div');f.className='feedback';
-  f.innerHTML='<button aria-label="Boa resposta">👍</button><button aria-label="Mau resposta">👎</button>';
-  f.children[0].onclick=()=>feedback(id,1);f.children[1].onclick=()=>feedback(id,-1);d.appendChild(f);}
- $('#messages').appendChild(d);window.scrollTo(0,document.body.scrollHeight);return d;}
-async function feedback(id,rating){try{await fetch('/api/feedback',{method:'POST',headers:headers(),body:JSON.stringify({message_id:id,rating})});}catch(e){}}
-async function processQueue(){
- if(sending||!queue.length||!navigator.onLine)return;sending=true;saveQueue();
- const job=queue[0];
- try{
-  const r=await fetch('/api/chat',{method:'POST',headers:headers(),body:JSON.stringify(job)});
-  if(r.status===401){const t=prompt('Token do Space Memory');if(t){localStorage.setItem('spaceToken',t);location.reload();}throw new Error('token');}
-  if(!r.ok)throw new Error('servidor');
-  const data=await r.json();queue.shift();saveQueue();addMsg('assistant',data.reply,data.message_id);
- }catch(e){$('#status').textContent='Sem ligacao: mensagem guardada na fila';}
- sending=false;
- if(queue.length&&navigator.onLine)setTimeout(processQueue,600); // sequencial, nunca em paralelo
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const staticHost=location.hostname.endsWith('github.io')||location.protocol==='file:';
+let serverOnline=false;
+const store={get(){try{return JSON.parse(localStorage.getItem('space-memory-items')||'[]')}catch(e){return[]}},set(v){localStorage.setItem('space-memory-items',JSON.stringify(v))},add(kind,text){const v=this.get();v.push({kind,text,at:new Date().toISOString()});this.set(v);return v}};
+function setStatus(t){$('#status').textContent=t}
+async function api(path,opt){const r=await fetch(path,opt);if(!r.ok)throw new Error(r.status);return r.json()}
+async function check(){if(staticHost){setStatus('Modo de teste local — pronto para perguntas');return}try{const h=await api('/api/health');serverOnline=true;setStatus('Servidor ligado · '+(h.model||'IA local'))}catch(e){serverOnline=false;setStatus('Modo local — servidor desligado')}}
+$$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('active',x===b));$$('.panel').forEach(p=>p.classList.toggle('active',p.id===b.dataset.tab));window.scrollTo({top:0,behavior:'smooth'})});
+function addMsg(text,who='assistant',id=null){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;$('#messages').appendChild(d);if(who==='assistant'){const f=document.createElement('div');f.className='feedback';f.innerHTML='<button aria-label="Boa resposta">👍</button><button aria-label="Resposta fraca">👎</button>';[...f.children].forEach((btn,i)=>btn.onclick=async()=>{btn.textContent=i?'👎✓':'👍✓';if(serverOnline&&id){try{await api('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message_id:id,rating:i?-1:1})})}catch(e){}}});d.appendChild(f)}d.scrollIntoView({behavior:'smooth',block:'end'});return d}
+function localReply(raw){
+const text=raw.trim(),low=text.toLocaleLowerCase('pt-PT');
+const m=text.match(/^(lembra|tarefa|regra|skill|ideia)\s*:\s*(.+)$/i);
+if(m){const kind=m[1].toLowerCase(),value=m[2].trim();store.add(kind,value);const labels={lembra:'🧠 Guardado na memória',tarefa:'✅ Tarefa guardada',regra:'📌 Regra guardada',skill:'🛠️ Skill guardada',ideia:'💡 Ideia guardada'};return labels[kind]+': “'+value+'”\n\nPergunta-me “o que lembras de mim?” para veres tudo.'}
+if(/o que lembras|que lembras|memória|memoria/.test(low)){const items=store.get();if(!items.length)return 'Ainda não guardei nada neste aparelho, João. Experimenta: “lembra: gosto de imagens espaciais bonitas”.';return '✨ Isto é o que lembro neste aparelho:\n\n'+items.map((x,i)=>(i+1)+'. ['+x.kind+'] '+x.text).join('\n')}
+if(/^(olá|ola|oi|bom dia|boa tarde|boa noite)\b/.test(low))return 'Olá, João! 👋 Sou o Space Memory, o teu assistente com a mascote robô de boné verde e cachecol laranja. Queres conversar, guardar uma memória ou criar uma imagem?';
+if(/quem és|quem es|o que és|o que es/.test(low))return 'Sou o Space Memory 🤖✨ — um assistente pessoal com memória persistente, análise e imagens. Neste link de teste funciono em modo local; com o teu servidor ou o Google AI Studio, fico ligado à IA completa.';
+if(/ajuda|o que sabes fazer|comandos/.test(low))return 'Posso ajudar-te assim:\n\n💬 Conversa — faz-me perguntas\n🧠 lembra: … — guardo uma memória\n✅ tarefa: … — guardo uma tarefa\n📌 regra: … / 💡 ideia: …\n🖼️ Aba Imagens — crio uma prévia bonita e o prompt para o AI Studio\n📊 Aba Análise — resumo do que guardaste';
+if(/imagem|desenha|foto|wallpaper/.test(low))return 'Vamos a isso! 🖼️ Abre a aba “Imagens”, descreve a cena e toca em “Gerar prévia”. Eu desenho a mascote, preparo o prompt em português e inglês e podes guardar o PNG.';
+if(/capital de portugal/.test(low))return 'A capital de Portugal é Lisboa. 🇵🇹';
+if(/que horas|hora é|hora e/.test(low))return 'Agora são '+new Date().toLocaleTimeString('pt-PT',{hour:'2-digit',minute:'2-digit'})+'. 🕒';
+if(/que dia|data de hoje|hoje é/.test(low))return 'Hoje é '+new Date().toLocaleDateString('pt-PT',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'. 📅';
+const math=low.replace(/\s/g,'').match(/^(-?\d+(?:[.,]\d+)?)([+\-x*\/])(-?\d+(?:[.,]\d+)?)$/);
+if(math){const a=parseFloat(math[1].replace(',','.')),b=parseFloat(math[3].replace(',','.'));let r;if(math[2]==='+')r=a+b;else if(math[2]==='-')r=a-b;else if(math[2]==='/')r=b===0?'indefinido (divisão por zero)':a/b;else r=a*b;return '🧮 '+text+' = '+r}
+if(/obrigad/.test(low))return 'De nada, João! 😊 Estou aqui para o que precisares.';
+return 'Boa pergunta, João! 💬\n\nNeste link de teste estou em modo local, por isso respondo de forma simples e guardo memórias neste aparelho. Para uma resposta completa de IA, liga o servidor Space-Memory ou usa o prompt do Google AI Studio.\n\nEntretanto, experimenta “ajuda”, “lembra: …” ou cria uma imagem na aba 🖼️.';
 }
-$('#composer').addEventListener('submit',e=>{e.preventDefault();const text=$('#text').value.trim();if(!text)return;
- $('#text').value='';addMsg('user',text);
- queue.push({message:text,client_id:Date.now()+'-'+Math.random().toString(16).slice(2)});saveQueue();processQueue();});
-window.addEventListener('online',processQueue);
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
- document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
- document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+b.dataset.tab));
- $('#composer').style.display=b.dataset.tab==='chat'?'flex':'none';
- if(b.dataset.tab==='analysis')loadAnalysis();});
-const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-$('#mic').onclick=()=>{if(!SR){alert('Reconhecimento de voz nao disponivel neste navegador.');return;}
- const rec=new SR();rec.lang='pt-PT';rec.interimResults=false;
- rec.onresult=e=>{$('#text').value=e.results[0][0].transcript;$('#text').focus();}; // confirma antes de enviar
- rec.onerror=()=>alert('Nao consegui ouvir. Tenta outra vez.');rec.start();};
-async function loadState(){try{const r=await fetch('/api/state',{headers:headers()});if(!r.ok)throw 0;const d=await r.json();
- $('#messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.body,m.id));
- $('#items').innerHTML=d.items.slice(0,40).map(i=>'<p><b>'+escapeHtml(i.kind)+'</b> · '+escapeHtml(i.title)+'<br><span class="small">'+escapeHtml(i.body)+'</span></p>').join('');
- $('#status').textContent='Ligado';}catch(e){$('#status').textContent='Offline: podes escrever, fica na fila';}saveQueue();processQueue();}
-function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-async function loadAnalysis(){try{const r=await fetch('/api/analysis',{method:'POST',headers:headers(),body:'{}'});const d=await r.json();
- $('#analysis').innerHTML='<p><b>Guardados:</b> '+escapeHtml(JSON.stringify(d.counts))+'</p><p><b>Feedback positivo:</b> '+(d.feedback_positive_pct??'sem dados')+'%</p><p><b>Temas:</b> '+escapeHtml(JSON.stringify(d.top_tags))+'</p><ul>'+d.suggestions.map(s=>'<li>'+escapeHtml(s)+'</li>').join('')+'</ul>';
- loadState();}catch(e){$('#analysis').textContent='Sem ligacao ao servidor.';}}
-$('#refreshAnalysis').onclick=loadAnalysis;
-$('#saveItem').onclick=async()=>{await fetch('/api/items',{method:'POST',headers:headers(),body:JSON.stringify({kind:$('#kind').value,title:$('#itemTitle').value,body:$('#itemBody').value})});
- $('#itemTitle').value='';$('#itemBody').value='';loadAnalysis();};
-$('#exportBtn').onclick=async()=>{const r=await fetch('/api/export',{headers:headers()});const blob=await r.blob();
- const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='space-memory-export.json';a.click();};
-$('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const data=JSON.parse(await f.text());
- await fetch('/api/import',{method:'POST',headers:headers(),body:JSON.stringify(data)});loadAnalysis();};
-function drawStickman(idea){const c=$('#canvas'),x=c.getContext('2d');
- const g=x.createLinearGradient(0,0,0,960);g.addColorStop(0,'#07111f');g.addColorStop(1,'#155e8a');x.fillStyle=g;x.fillRect(0,0,540,960);
- x.fillStyle='#fff';for(let i=0;i<90;i++){x.beginPath();x.arc(Math.random()*540,Math.random()*700,Math.random()*2+1,0,7);x.fill();}
- x.fillStyle='#35c47c';x.beginPath();x.arc(430,170,72,0,7);x.fill();x.strokeStyle='#f58220';x.lineWidth=14;x.beginPath();x.ellipse(430,180,118,30,-.35,0,7);x.stroke();
- x.fillStyle='#e8f6ff';x.fillRect(0,790,540,170);
- x.strokeStyle='#07111f';x.lineWidth=16;x.lineCap='round';
- x.beginPath();x.arc(250,430,62,0,7);x.stroke(); // cabeca
- x.beginPath();x.moveTo(250,492);x.lineTo(250,650);x.moveTo(250,545);x.lineTo(160,610);x.moveTo(250,545);x.lineTo(350,470);
- x.moveTo(250,650);x.lineTo(180,790);x.moveTo(250,650);x.lineTo(330,790);x.stroke();
- x.fillStyle='#07111f';x.beginPath();x.arc(228,420,8,0,7);x.arc(272,420,8,0,7);x.fill();
- x.strokeStyle='#07111f';x.lineWidth=8;x.beginPath();x.arc(250,445,28,.15*Math.PI,.85*Math.PI);x.stroke();
- x.fillStyle='#fff';x.font='bold 34px system-ui';x.textAlign='center';
- const words=(idea||'Space Memory').split(' ');let line='',y=875;
- words.forEach(w=>{if((line+' '+w).length>26){x.fillText(line,270,y);y+=42;line=w;}else line=(line+' '+w).trim();});x.fillText(line,270,y);}
-$('#makePrompt').onclick=async()=>{const idea=$('#imageIdea').value.trim();drawStickman(idea);
- try{const r=await fetch('/api/image-prompt',{method:'POST',headers:headers(),body:JSON.stringify({idea})});const d=await r.json();
- $('#promptOut').textContent=d.prompt_pt+'\n\n'+d.prompt_en+'\n\nNegative: '+d.negative;}catch(e){$('#promptOut').textContent='Offline: previa criada; prompt disponivel quando houver ligacao.';}};
-$('#downloadPng').onclick=()=>{const a=document.createElement('a');a.href=$('#canvas').toDataURL('image/png');a.download='space-memory-stickman.png';a.click();};
-drawStickman('Space Memory');loadState();
+async function send(text){text=(text||'').trim();if(!text)return;addMsg(text,'user');$('#text').value='';const waiting=addMsg('A pensar… ✨');if(!staticHost){try{const r=await api('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});serverOnline=true;setStatus('Servidor ligado');waiting.remove();addMsg(r.reply||r.response||'Sem resposta.','assistant',r.message_id);return}catch(e){serverOnline=false;setStatus('Modo local — servidor desligado')}}setTimeout(()=>{waiting.remove();addMsg(localReply(text))},350)}
+$('#composer').onsubmit=e=>{e.preventDefault();send($('#text').value)};
+$$('.chip').forEach(c=>c.onclick=()=>send(c.dataset.ask));
+$('#mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMsg('O reconhecimento de voz não está disponível neste navegador. Escreve a pergunta, por favor.');return}const r=new SR();r.lang='pt-PT';r.onresult=e=>{$('#text').value=e.results[0][0].transcript;send($('#text').value)};r.start()};
+$('#analyze').onclick=async()=>{const out=$('#analysisOut');out.innerHTML='<p class="small">A analisar…</p>';if(!staticHost){try{const r=await api('/api/analysis');out.innerHTML='';const pre=document.createElement('pre');pre.textContent=JSON.stringify(r,null,2);out.appendChild(pre);return}catch(e){}}const items=store.get(),counts={};items.forEach(x=>counts[x.kind]=(counts[x.kind]||0)+1);const lines=['📊 Análise local','',items.length?('Tens '+items.length+' registo(s) guardado(s) neste aparelho.'):'Ainda não há registos neste aparelho.'];Object.entries(counts).forEach(([k,v])=>lines.push('• '+k+': '+v));lines.push('','Sugestões:');lines.push(items.length?'• Pergunta “o que lembras de mim?” e revê as tuas memórias.':'• Começa com “lembra: …” na aba Conversa.');lines.push('• Cria uma imagem bonita na aba Imagens e guarda o PNG.');lines.push('• Com o servidor ligado, esta análise usa a IA completa.');out.innerHTML='';const pre=document.createElement('pre');pre.textContent=lines.join('\n');out.appendChild(pre)};
+function seedFrom(s){let h=2166136261;for(const ch of s){h^=ch.codePointAt(0);h=Math.imul(h,16777619)}return()=>{h=Math.imul(h^h>>>15,2246822507);h^=h>>>13;return(h>>>0)/4294967296}}
+function roundRect(x,a,b,w,h,r){x.beginPath();x.moveTo(a+r,b);x.arcTo(a+w,b,a+w,b+h,r);x.arcTo(a+w,b+h,a,b+h,r);x.arcTo(a,b+h,a,b,r);x.arcTo(a,b,a+w,b,r);x.closePath()}
+function drawImage(){
+const scene=$('#scene').value.trim()||'a mascote numa noite estrelada',style=$('#style').value,format=$('#format').value,mascot=$('#mascot').checked;
+const c=$('#canvas'),x=c.getContext('2d');
+if(format==='square'){c.width=1000;c.height=1000}else if(format==='horizontal'){c.width=1200;c.height=800}else{c.width=900;c.height=1100}
+const W=c.width,H=c.height,rnd=seedFrom(scene+style);
+const palettes={cartoon:['#071a38','#14507e','#7ed0c9'],realistic:['#030914','#10263f','#31506b'],anime:['#17113d','#4b2a7a','#e88bb0'],watercolour:['#274b73','#6fa8b8','#f2d8b3'],'3d':['#06152b','#173f73','#35c47c']};
+const p=palettes[style]||palettes.cartoon;
+const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,p[0]);g.addColorStop(.62,p[1]);g.addColorStop(1,p[2]);x.fillStyle=g;x.fillRect(0,0,W,H);
+for(let i=0;i<190;i++){x.globalAlpha=.35+rnd()*.65;x.fillStyle=rnd()>.85?'#ffe2b8':'#ffffff';x.beginPath();x.arc(rnd()*W,rnd()*H*.72,1+rnd()*2.6,0,7);x.fill()}
+x.globalAlpha=1;
+x.fillStyle='#fff3cf';x.beginPath();x.arc(W*.82,H*.16,Math.min(W,H)*.075,0,7);x.fill();x.fillStyle=p[1];x.beginPath();x.arc(W*.85,H*.145,Math.min(W,H)*.065,0,7);x.fill();
+x.fillStyle='#f2a65a';x.beginPath();x.arc(W*.16,H*.22,Math.min(W,H)*.055,0,7);x.fill();x.strokeStyle='rgba(255,226,184,.9)';x.lineWidth=10;x.beginPath();x.ellipse(W*.16,H*.22,Math.min(W,H)*.11,Math.min(W,H)*.032,-.35,0,7);x.stroke();
+x.fillStyle='rgba(10,35,61,.72)';x.beginPath();x.moveTo(0,H*.68);x.lineTo(W*.24,H*.48);x.lineTo(W*.46,H*.68);x.lineTo(W*.68,H*.52);x.lineTo(W,H*.7);x.lineTo(W,H);x.lineTo(0,H);x.fill();
+x.fillStyle='#eaf7ff';x.beginPath();x.moveTo(0,H*.78);x.quadraticCurveTo(W*.35,H*.68,W*.62,H*.79);x.quadraticCurveTo(W*.85,H*.87,W,H*.8);x.lineTo(W,H);x.lineTo(0,H);x.fill();
+for(let i=0;i<14;i++){const tx=(i+.5)*W/14+(rnd()-.5)*36,ty=H*(.76+rnd()*.1),s=54+rnd()*70;x.fillStyle='#6b4423';x.fillRect(tx-5,ty,10,26);x.fillStyle='#14532d';for(let j=0;j<3;j++){x.beginPath();x.moveTo(tx,ty-s+j*22);x.lineTo(tx-s*.42+j*7,ty+j*8);x.lineTo(tx+s*.42-j*7,ty+j*8);x.fill()}x.fillStyle='rgba(255,255,255,.85)';x.beginPath();x.arc(tx,ty-s+8,7,0,7);x.fill()}
+if(mascot){const cx=W/2,cy=H*.56,s=Math.min(W,H)/430;x.save();x.translate(cx,cy);x.scale(s,s);x.fillStyle='rgba(7,17,31,.22)';x.beginPath();x.ellipse(0,178,132,28,0,0,7);x.fill();x.fillStyle='#ffffff';roundRect(x,-112,-92,224,196,72);x.fill();x.fillStyle='#22a866';x.beginPath();x.arc(0,-62,112,Math.PI,0);x.quadraticCurveTo(112,-28,70,-34);x.lineTo(-70,-34);x.quadraticCurveTo(-112,-28,-112,-62);x.fill();x.fillStyle='#178754';x.beginPath();x.ellipse(112,-48,58,20,.18,0,7);x.fill();x.strokeStyle='#9fc3e8';x.lineWidth=9;x.beginPath();x.moveTo(0,-148);x.lineTo(0,-188);x.stroke();x.fillStyle='#ffd166';x.beginPath();x.arc(0,-202,17,0,7);x.fill();x.fillStyle='#07111f';x.beginPath();x.arc(-42,8,17,0,7);x.arc(42,8,17,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(-36,2,5,0,7);x.arc(48,2,5,0,7);x.fill();x.fillStyle='rgba(255,163,150,.9)';x.beginPath();x.arc(-76,42,17,0,7);x.arc(76,42,17,0,7);x.fill();x.strokeStyle='#07111f';x.lineWidth=9;x.lineCap='round';x.beginPath();x.arc(0,34,38,.25,Math.PI-.25);x.stroke();x.fillStyle='#f58220';roundRect(x,-104,92,208,48,24);x.fill();roundRect(x,48,126,46,92,18);x.fill();x.fillStyle='#d96c12';roundRect(x,48,190,46,28,12);x.fill();x.restore()}
+const label=scene.length>92?scene.slice(0,89)+'…':scene;
+x.fillStyle='rgba(4,16,31,.82)';roundRect(x,34,H-118,W-68,84,24);x.fill();
+x.fillStyle='#ffffff';x.font='700 '+Math.max(25,Math.min(W,H)*.032)+'px system-ui';x.textAlign='center';x.textBaseline='middle';
+const words=label.split(' ');let line='',lines=[];for(const w of words){if((line+' '+w).trim().length>42){lines.push(line);line=w}else line=(line+' '+w).trim()}if(line)lines.push(line);
+lines.slice(0,2).forEach((l,i)=>x.fillText(l,W/2,H-82+i*34));
+const stylePt=$('#style').selectedOptions[0].textContent,formatPt=$('#format').selectedOptions[0].textContent;
+const mascotPt=mascot?' Inclui a mascote Space Memory: robô branco pequeno e fofo, boné verde, cachecol laranja, bochechas rosadas.':'';
+const prompt='PT: '+scene+'. Estilo: '+stylePt+'. Formato: '+formatPt+'.'+mascotPt+' Céu espacial escuro com estrelas, lua e planeta com anel, luz suave e acolhedora, cores bonitas, composição centrada, muitos detalhes, sem texto na imagem.\n\nEN: '+scene+'. Style: '+style+'. Format: '+format+'.'+(mascot?' Include the Space Memory mascot: a small cute white robot with a green cap, orange scarf and rosy cheeks.':'')+' Dark starry space sky, moon and ringed planet, soft warm light, beautiful colours, centred composition, highly detailed, no text in the image.\n\nNegativo / Negative: texto, letras, marca de água, desfocado, deformado, mãos extra, baixa qualidade / text, letters, watermark, blurry, deformed, extra hands, low quality.';
+$('#promptOut').textContent=prompt;return prompt;
+}
+$('#makeImage').onclick=async()=>{const localPrompt=drawImage();if(!staticHost){try{const r=await api('/api/image-prompt',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scene:$('#scene').value,style:$('#style').value,format:$('#format').value,mascot:$('#mascot').checked})});$('#promptOut').textContent=(r.prompt_pt||'')+'\n\n'+(r.prompt_en||'')+'\n\nNegativo: '+(r.negative||'')}catch(e){$('#promptOut').textContent=localPrompt}}};
+$('#downloadImage').onclick=()=>{drawImage();const a=document.createElement('a');a.download='space-memory.png';a.href=$('#canvas').toDataURL('image/png');a.click()};
+drawImage();check();
 </script>
 </body>
 </html>
