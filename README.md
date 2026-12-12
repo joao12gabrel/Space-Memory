@@ -19,6 +19,7 @@ organização do dia a dia, em **português de Portugal**.
 | Notebook | `training/space_memory_kaggle.ipynb` | Importar no Kaggle e **Run All** (CPU chega) |
 | AI Studio | `ai-studio/PROMPT.md` | Prompt completo para colar em *System instructions* + prompts de arranque |
 | Ideias/arquitectura | `docs/IDEIAS_E_ARQUITETURA.md` | Decisões, roadmap e opções de servidor gratuito |
+| Arquitetura híbrida | `docs/ARQUITETURA-HIBRIDA.md` | Camada própria (~30%) + modelos abertos (~70%), Kaggle, licenças UE |
 | Testes | `tests/test_server.py` | `python -m unittest discover -s tests -v` |
 | Deploy | `Dockerfile`, `render.yaml` | Docker ou Render (free tier) |
 

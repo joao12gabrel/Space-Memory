@@ -8,7 +8,7 @@
 <meta name="description" content="Assistente pessoal do João, com memória, análise IA e imagens. Link de teste com modo local.">
 <style>
 *{box-sizing:border-box}
-:root{--lime:#a6f750;--lime2:#84cc16;--gray:#2b2b2b;--gray2:#1c1c1c;--line:#333;--muted:#b8b8b8}
+:root{--lime:#a6f750;--lime2:#84cc16;--gray:#2b2b2b;--gray2:#1c1c1c;--line:#333;--muted:#d2d2d2}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;background:#000;min-height:100vh}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;background-image:radial-gradient(2px 2px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 12%,var(--lime) 50%,transparent 51%),radial-gradient(1.5px 1.5px at 32% 72%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 88% 64%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 58% 38%,#fff 50%,transparent 51%)}
 header{position:relative;text-align:center;padding:26px 16px 8px}
@@ -16,7 +16,7 @@ header{position:relative;text-align:center;padding:26px 16px 8px}
 h1{font-size:32px;margin:8px 0 4px;letter-spacing:.3px}
 .sub{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);background:var(--gray2);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
 .dot{width:9px;height:9px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px rgba(166,247,80,.16)}
-main{position:relative;padding:10px 14px 190px;max-width:760px;margin:auto}
+main{position:relative;padding:10px 14px 215px;max-width:760px;margin:auto}
 body:not([data-tab="chat"]) main{padding-bottom:104px}
 .panel{display:none}.panel.active{display:block}
 .card{background:var(--gray2);border:1px solid var(--line);border-radius:24px;padding:18px;margin:12px 0}
@@ -28,7 +28,7 @@ body:not([data-tab="chat"]) main{padding-bottom:104px}
 .assistant{background:var(--gray);color:#fff;border-bottom-left-radius:7px}
 .small{font-size:12px;color:var(--muted);line-height:1.5}
 .feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 nav button{background:transparent;color:var(--muted);border:0;border-radius:16px;padding:8px 4px;font-weight:750;cursor:pointer;font-size:14px;line-height:1.25}
 nav button .ico{display:block;font-size:21px}
 nav button.active{background:rgba(166,247,80,.14);color:var(--lime)}
@@ -64,6 +64,16 @@ input[type=range]{accent-color:var(--lime);padding:0}
 .layers label{display:flex;gap:8px;align-items:center;background:#111;border:1px solid var(--line);border-radius:14px;padding:11px;font-weight:650}
 .layers input{width:auto;margin:0;accent-color:var(--lime)}
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+body:not([data-tab="chat"]) header{padding:12px 16px 2px}
+body:not([data-tab="chat"]) .mascot{width:56px;height:56px}
+body:not([data-tab="chat"]) h1{font-size:22px;margin:2px 0}
+.chips{display:grid;grid-template-columns:1fr 1fr}
+.chip{text-align:left}
+details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800;padding:10px 2px}
+.reason{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.reason button{background:#101a05;color:var(--lime);border:1px solid var(--lime2);border-radius:999px;padding:6px 10px;cursor:pointer;font-weight:700}
+.learned li{display:flex;justify-content:space-between;gap:8px;align-items:center}.learned button{background:transparent;border:0;cursor:pointer;font-size:16px}
+.idea{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#111;border:1px solid var(--line);border-radius:14px;padding:11px;margin:8px 0}
+.idea button{background:var(--gray);color:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 9px;cursor:pointer}
 @media(max-width:560px){.grid{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,1fr)}}
 </style>
 </head>
@@ -78,7 +88,7 @@ input[type=range]{accent-color:var(--lime);padding:0}
 <path d="M27 74h46l-6 12H33z" fill="#f58220"/><rect x="59" y="80" width="10" height="16" rx="4" fill="#d96c12"/>
 </svg>
 <h1>Space Memory</h1>
-<div class="sub"><span class="dot"></span><span id="status">A ligar…</span></div>
+<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
 </header>
 <main>
 <section id="chat" class="panel active">
@@ -88,6 +98,7 @@ input[type=range]{accent-color:var(--lime);padding:0}
 <button class="chip" data-ask="lembra que gosto de desenhar robôs">🧠 Guardar memória</button>
 <button class="chip" data-ask="tarefa: testar a app Space Memory">✅ Criar tarefa</button>
 <button class="chip" data-ask="imagem: mascote no espaço">🖼️ Pedir imagem</button>
+<button class="chip" id="wipeMemory">🗑️ Apaga memória</button>
 </div></div>
 <div id="messages" aria-live="polite"></div>
 </section>
@@ -100,7 +111,10 @@ input[type=range]{accent-color:var(--lime);padding:0}
 <div class="card" id="cardRefs"></div>
 <div class="card" id="cardTasks"></div>
 <div class="card" id="cardFeedback"></div>
+<div class="card" id="cardRecent"></div>
 </div>
+<div class="card" id="cardLearned"></div>
+<div class="card"><h3>🎓 Dados de treino</h3><p class="small">Exporta conversas, memórias e feedback em JSON para treinar ou testar modelos (ex.: no Kaggle).</p><button class="btn secondary" id="exportTraining">Exportar dados de treino (JSON)</button></div>
 <div class="card"><button class="btn" id="analyze">Analisar agora</button><pre id="analysisOut">Prime “Analisar agora” para veres o resumo do que aprendi contigo.</pre></div>
 </section>
 <section id="images" class="panel">
@@ -119,7 +133,17 @@ input[type=range]{accent-color:var(--lime);padding:0}
 <div class="compare"><span class="tag antes">Antes</span><span class="tag depois">Depois</span><canvas id="canvas" width="900" height="900"></canvas><canvas id="canvasBefore" width="900" height="900"></canvas></div>
 <label>Antes ↔ Depois</label><input type="range" id="compare" min="0" max="100" value="50">
 <div class="actions"><button class="btn" id="makeImage">Gerar imagem</button><button class="btn secondary" id="downloadImage">Descarregar PNG</button></div>
-<pre id="promptOut"></pre></div>
+<div class="feedback" id="imageFeedback"><span class="small">Esta imagem ficou boa?</span> <button type="button" data-imgfb="up" aria-label="Imagem boa">👍</button><button type="button" data-imgfb="down" aria-label="Imagem fraca">👎</button><span class="reason" id="imageReason" hidden></span></div>
+<details><summary>Ver detalhes (prompt e ferramentas externas)</summary><pre id="promptOut"></pre><p class="small">Prompt para geradores externos (AI Studio, Google Flow, Gemini). A imagem acima é gerada aqui, neste aparelho.</p></details></div>
+</section>
+<section id="video" class="panel">
+<div class="card hero"><h2>🎬 Vídeo</h2><p>Geração de vídeo em breve. Por agora guarda aqui as tuas ideias: ficam neste aparelho, prontas a usar quando o gerador chegar.</p></div>
+<div class="card"><h3>Nova ideia de vídeo</h3>
+<label>Descreve o vídeo</label><input id="videoPrompt" placeholder="Ex.: mascote a plantar uma árvore na Lua, câmara lenta">
+<label>Formato</label><select id="videoFormat"><option value="9:16">Vertical 9:16 (Reels/Shorts)</option><option value="1:1">Quadrado 1:1</option><option value="16:9">Largo 16:9</option></select>
+<label>Duração</label><select id="videoDuration"><option value="5s">5 segundos</option><option value="10s" selected>10 segundos</option><option value="30s">30 segundos</option></select>
+<button class="btn" id="saveVideoIdea">Guardar ideia</button>
+<h3 style="margin-top:18px">Ideias guardadas</h3><div id="videoIdeas"></div></div>
 </section>
 </main>
 <form id="composer">
@@ -130,6 +154,7 @@ input[type=range]{accent-color:var(--lime);padding:0}
 <button data-tab="chat" class="active"><span class="ico">💬</span>Conversa</button>
 <button data-tab="analysis"><span class="ico">📊</span>Análise IA</button>
 <button data-tab="images"><span class="ico">🖼️</span>Imagens</button>
+<button data-tab="video"><span class="ico">🎬</span>Vídeo</button>
 </nav>
 <script>
 const API=(localStorage.getItem('space-memory-api')||'').replace(/\/$/,'');
@@ -189,7 +214,7 @@ ctx.fillStyle='#000';[-38,38].forEach(x=>{ctx.beginPath();ctx.arc(x,2,17,0,7);ct
 ctx.fillStyle='#ffb3a7';[-66,66].forEach(x=>{ctx.beginPath();ctx.arc(x,38,15,0,7);ctx.fill()});
 ctx.strokeStyle='#000';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.arc(0,30,28,.15*Math.PI,.85*Math.PI);ctx.stroke();
 ctx.fillStyle='#f58220';ctx.beginPath();ctx.moveTo(-88,88);ctx.lineTo(88,88);ctx.lineTo(64,132);ctx.lineTo(-64,132);ctx.closePath();ctx.fill();ctx.fillStyle='#d96c12';ctx.beginPath();ctx.roundRect(38,112,38,66,14);ctx.fill();ctx.restore()}
-if(layers.legend){ctx.fillStyle='rgba(0,0,0,.68)';ctx.beginPath();ctx.roundRect(36,H-118,W-72,82,24);ctx.fill();ctx.fillStyle='#fff';ctx.font='700 '+Math.round(W*.038)+'px system-ui';ctx.textAlign='center';ctx.fillText($('scene').value.slice(0,46),W/2,H-66);ctx.fillStyle=pal[2];ctx.font='600 '+Math.round(W*.028)+'px system-ui';ctx.fillText('Space Memory · João',W/2,H-32)}}
+if(layers.legend){ctx.fillStyle='rgba(0,0,0,.68)';ctx.beginPath();ctx.roundRect(36,H-118,W-72,82,24);ctx.fill();ctx.fillStyle='#fff';ctx.font='700 '+Math.round(W*.038)+'px system-ui';ctx.textAlign='center';{let txt=$('scene').value.trim(),fs=Math.round(W*.038);ctx.font='700 '+fs+'px system-ui';while(ctx.measureText(txt).width>W-110&&fs>16){fs-=2;ctx.font='700 '+fs+'px system-ui'}if(ctx.measureText(txt).width>W-110){const words=txt.split(' ');let l1='',l2='';for(const w of words){if(ctx.measureText(l1+' '+w).width<=W-110)l1=(l1+' '+w).trim();else l2=(l2+' '+w).trim()}ctx.fillText(l1,W/2,H-82);ctx.fillText(l2.slice(0,60),W/2,H-52)}else ctx.fillText(txt,W/2,H-66)}ctx.fillStyle=pal[2];ctx.font='600 '+Math.round(W*.028)+'px system-ui';ctx.fillText('Space Memory · João',W/2,H-32)}}
 function renderImages(snapshot){const fmt=$('format').value,dims={square:[900,900],portrait:[810,1080],wide:[1200,675]}[fmt];
 ['canvas','canvasBefore'].forEach(id=>{$(id).width=dims[0];$(id).height=dims[1]});
 const layers={bg:$('layerBg').checked,stars:$('layerStars').checked,mascot:$('mascot').checked,legend:$('layerLegend').checked};
@@ -207,5 +232,5 @@ async function checkServer(){if(!API){$('status').textContent='Modo local · pro
 addMsg('Estou aqui, João. Sou o Space Memory. Pergunta-me qualquer coisa aqui na Conversa — a caixa de pergunta vive só nesta aba.');
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script src="app-v2.js?v=3"></script></body>
+<script src="app-v2.js?v=4"></script><script src="app-v3.js?v=1"></script></body>
 </html>
