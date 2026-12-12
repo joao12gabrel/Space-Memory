@@ -1,0 +1,142 @@
+"""Space Memory API — servidor próprio, gratuito, só biblioteca padrão Python.
+
+Endpoints:
+  GET  /health      estado + provedores configurados
+  POST /chat        {messages:[{role,content}]} ou {message:"..."}
+  POST /image       {prompt:"..."} -> {url}
+  GET  /references  lista referências de vídeo guardadas
+  POST /references  {url,title,author,theme,notes}
+  POST /learn       {kind, text, context} feedback/aprendizagens
+  GET  /export      dataset de destilação (referências+aprendizagens)
+
+Chaves SÓ por variáveis de ambiente (nunca no código/Git):
+  NVIDIA_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY (opcionais)
+  SPACE_MEMORY_TOKEN (opcional: exige header X-Space-Token)
+  PORT, API_STORE (ficheiro JSON de dados)
+Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
+se todos os provedores falharem devolve 502 com o erro.
+"""
+from __future__ import annotations
+import json, os, threading, urllib.parse, urllib.request
+from datetime import datetime, timezone
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STORE = Path(os.environ.get("API_STORE", ROOT / "data" / "api_store.json"))
+TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
+LOCK = threading.Lock()
+PROVIDERS = [
+    ("nvidia", "https://integrate.api.nvidia.com/v1/chat/completions",
+     os.environ.get("NVIDIA_API_KEY", ""), os.environ.get("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct"),
+     "Llama 3.3 70B (NVIDIA NIM)"),
+    ("groq", "https://api.groq.com/openai/v1/chat/completions",
+     os.environ.get("GROQ_API_KEY", ""), "llama-3.3-70b-versatile", "Llama 3.3 70B (Groq)"),
+    ("openrouter", "https://openrouter.ai/api/v1/chat/completions",
+     os.environ.get("OPENROUTER_API_KEY", ""), "meta-llama/llama-3.3-70b-instruct:free",
+     "Llama 3.3 free (OpenRouter)"),
+    ("llm7", "https://api.llm7.io/v1/chat/completions", "", "gpt-oss:20b", "gpt-oss:20b (LLM7)"),
+]
+
+def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
+def load_store():
+    try: return json.loads(STORE.read_text(encoding="utf-8"))
+    except Exception: return {"references": [], "learnings": []}
+def save_store(data):
+    STORE.parent.mkdir(parents=True, exist_ok=True)
+    STORE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+def call_provider(url, key, model, messages):
+    body = json.dumps({"model": model, "messages": messages}).encode()
+    req = urllib.request.Request(url, data=body, headers={
+        "Content-Type": "application/json",
+        **({"Authorization": "Bearer " + key} if key else {})})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        j = json.loads(r.read().decode("utf-8"))
+    txt = j["choices"][0]["message"]["content"]
+    if not txt or not txt.strip(): raise ValueError("resposta vazia")
+    return txt.strip()
+
+def chat(messages):
+    errors = []
+    for name, url, key, model, label in PROVIDERS:
+        if name != "llm7" and not key: continue
+        try: return {"text": call_provider(url, key, model, messages), "model": label, "provider": name}
+        except Exception as e: errors.append(f"{name}: {e}")
+    raise RuntimeError("nenhum provedor respondeu (" + "; ".join(errors) + ")")
+
+def image_url(prompt, seed=0, w=768, h=768):
+    q = urllib.parse.urlencode({"width": w, "height": h, "seed": seed, "nologo": "true", "model": "turbo"})
+    return "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) + "?" + q
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send_json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Content-Length", str(len(body))); self.end_headers()
+        self.wfile.write(body)
+    def do_OPTIONS(self): self.send_json(200, {"ok": True})
+    def authorized(self):
+        return not TOKEN or self.headers.get("X-Space-Token") == TOKEN
+    def body_json(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        if p in ("/", "/health"):
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 1,
+                "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
+                "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
+        if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
+        if p == "/references":
+            with LOCK: return self.send_json(200, {"references": load_store()["references"]})
+        if p == "/export":
+            with LOCK: data = load_store()
+            return self.send_json(200, {"exportedAt": now(), **data})
+        return self.send_json(404, {"error": "endpoint não existe"})
+    def do_POST(self):
+        p = self.path.split("?")[0]
+        if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
+        try: data = self.body_json()
+        except Exception: return self.send_json(400, {"error": "JSON inválido"})
+        try:
+            if p == "/chat":
+                msgs = data.get("messages") or [{"role": "user", "content": str(data.get("message", ""))}]
+                if not msgs or not str(msgs[-1].get("content", "")).strip():
+                    return self.send_json(400, {"error": "mensagem vazia"})
+                return self.send_json(200, chat(msgs))
+            if p == "/image":
+                prompt = str(data.get("prompt", "")).strip()
+                if not prompt: return self.send_json(400, {"error": "prompt vazio"})
+                return self.send_json(200, {"url": image_url(prompt, int(data.get("seed", 0))),
+                                            "model": "Pollinations turbo"})
+            if p == "/references":
+                ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
+                if not ref["url"]: return self.send_json(400, {"error": "url em falta"})
+                ref["addedAt"] = now()
+                with LOCK:
+                    s = load_store(); s["references"].append(ref); save_store(s)
+                return self.send_json(201, {"saved": ref})
+            if p == "/learn":
+                item = {"kind": str(data.get("kind", "feedback"))[:50],
+                        "text": str(data.get("text", ""))[:2000],
+                        "context": str(data.get("context", ""))[:2000], "addedAt": now()}
+                if not item["text"]: return self.send_json(400, {"error": "text em falta"})
+                with LOCK:
+                    s = load_store(); s["learnings"].append(item); save_store(s)
+                return self.send_json(201, {"saved": item})
+            return self.send_json(404, {"error": "endpoint não existe"})
+        except RuntimeError as e:
+            return self.send_json(502, {"error": str(e)})
+        except Exception as e:
+            return self.send_json(500, {"error": str(e)})
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    print(f"Space Memory API em http://0.0.0.0:{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

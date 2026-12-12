@@ -21,18 +21,20 @@ if (chatSec) {
   card.innerHTML = '<h3>⚙️ Modelos de IA <span class="small">v7</span></h3>' +
     '<p class="small">Escolhe quem responde. Grátis sem chave por omissão; Ollama corre no teu PC (Llama local); Groq/NVIDIA/OpenRouter usam a tua chave gratuita, guardada só neste aparelho.</p>' +
     '<label>Provedor principal</label><select id="provSel">' +
-    [['', 'Automático grátis (LLM7 → Puter)'], ['ollama', 'Ollama local (Llama no meu PC)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nvidia', 'NVIDIA NIM (Llama 3.3 70B)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['puter', 'Puter (gpt-4o-mini)']]
+    [['', 'Automático grátis (LLM7 → Puter)'], ['ollama', 'Ollama local (Llama no meu PC)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nvidia', 'NVIDIA NIM (Llama 3.3 70B)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['puter', 'Puter (gpt-4o-mini)'], ['nossaapi', 'Nossa API (Space Memory)']]
       .map(([v, l]) => '<option value="' + v + '"' + (cfg.provider === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label>Chave Groq (grátis em console.groq.com)</label><input type="password" id="keyGroq" placeholder="gsk_…" value="' + esc(cfg.groqKey || '') + '">' +
     '<label>Chave NVIDIA NIM (grátis em build.nvidia.com)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '">' +
     '<label>Chave OpenRouter (modelos :free)</label><input type="password" id="keyOR" placeholder="sk-or-…" value="' + esc(cfg.openrouterKey || '') + '">' +
+    '<label>URL da nossa API (Space Memory API no Render, opcional)</label><input id="apiUrl" placeholder="https://space-memory-api.onrender.com" value="' + esc(cfg.apiUrl || '') + '">' +
+    '<p class="small">Chave NVIDIA grátis: 1) build.nvidia.com → Sign up; 2) escolhe um modelo (ex.: Llama 3.3 70B) → Get API Key; 3) cola a chave nvapi-… aqui em cima. Fica só neste aparelho. Nunca envies a chave por chat a ninguém.</p>' +
     '<label>Modelo Ollama</label><input id="ollamaModel" placeholder="llama3.2" value="' + esc(cfg.ollamaModel || '') + '">' +
     '<div class="actions"><button class="btn" id="saveProv">Guardar modelos</button><button class="btn secondary" id="testOllama">Detetar Ollama</button></div>' +
     '<p class="small" id="provStatus"></p>' +
     '<button class="btn secondary" id="exportAll">Exportar destilação completa (JSON)</button>';
   chatSec.appendChild(card);
   $('saveProv').onclick = () => {
-    save('sm_providers', { provider: $('provSel').value, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), ollamaModel: $('ollamaModel').value.trim() });
+    save('sm_providers', { provider: $('provSel').value, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() });
     $('provStatus').textContent = 'Guardado neste aparelho ✅ A próxima resposta já usa este provedor (com reserva automática se falhar).';
   };
   $('testOllama').onclick = async () => {

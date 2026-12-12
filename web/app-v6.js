@@ -49,6 +49,10 @@ async function oai(url, key, model, messages, label){
 async function llm(messages) {
   const c=providerCfg(), tries=[];
   const P={
+    nossaapi:async()=>{ if(!c.apiUrl) throw new Error('sem URL da nossa API');
+      const r=await fetch(c.apiUrl.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages})});
+      if(!r.ok) throw new Error('API '+r.status); const j=await r.json();
+      if(!j.text) throw new Error('vazio'); return {text:j.text,model:(j.model||'Space Memory API')}; },
     ollama:()=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
     groq:()=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',messages,'Llama 3.3 70B (Groq)');},
     nvidia:()=>{if(!c.nvidiaKey)throw new Error('sem chave');return oai('https://integrate.api.nvidia.com/v1/chat/completions',c.nvidiaKey,'meta/llama-3.3-70b-instruct',messages,'Llama 3.3 70B (NVIDIA NIM)');},
@@ -60,7 +64,7 @@ async function llm(messages) {
       const t=Array.isArray(txt)?txt.map(x=>x.text||'').join(''):String(txt);
       if(!t.trim()) throw new Error('vazio'); return {text:t.trim(),model:'gpt-4o-mini (Puter)'}; }
   };
-  const order=[c.provider,'llm7','puter','ollama','groq','openrouter','nvidia'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
+  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','openrouter','nvidia'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
   for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
   window.__smLastProviderErrors=tries;
   return null;

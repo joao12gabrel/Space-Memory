@@ -1,6 +1,22 @@
 # Deploy gratuito no Render: New > Blueprint > este repositorio.
-# Define SPACE_MEMORY_TOKEN nas Environment Variables (nunca no Git).
+# Chaves nas Environment Variables (nunca no Git).
 services:
+  - type: web
+    name: space-memory-api
+    env: python
+    plan: free
+    buildCommand: "true"
+    startCommand: "python api/app.py"
+    healthCheckPath: /health
+    envVars:
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: SPACE_MEMORY_TOKEN
+        sync: false
   - type: web
     name: space-memory
     env: python

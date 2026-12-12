@@ -157,5 +157,5 @@ if (toolsExtra && imgSec) {
 }
 renderLibrary();
 const st = $('status');
-if (st) st.textContent = st.textContent.replace(/v\d+/, 'v8');
+if (st) st.textContent = st.textContent.replace(/v\d+/, 'v9');
 })();
