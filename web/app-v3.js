@@ -214,5 +214,5 @@ renderVideoIdeas();
 const prevRenderAnalysis = window.renderAnalysis;
 if (typeof prevRenderAnalysis === 'function') window.renderAnalysis = function () { prevRenderAnalysis(); renderPanel(); };
 renderPanel();
-setInterval(() => { if (document.body.dataset.tab === 'analysis') renderPanel(); }, 2000);
+/* aprendizagem automática em segundo plano, sem painel */
 })();

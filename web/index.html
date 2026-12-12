@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Space Memory — João</title>
 <meta name="theme-color" content="#000000">
-<meta name="description" content="Assistente pessoal do João, com memória, análise IA e imagens. Link de teste com modo local.">
+<meta name="description" content="Assistente pessoal do João: conversa, memória, pesquisa na internet, imagens e vídeo.">
 <style>
 *{box-sizing:border-box}
 :root{--lime:#a6f750;--lime2:#84cc16;--gray:#2b2b2b;--gray2:#1c1c1c;--line:#333;--muted:#d2d2d2}
@@ -28,7 +28,7 @@ body:not([data-tab="chat"]) main{padding-bottom:104px}
 .assistant{background:var(--gray);color:#fff;border-bottom-left-radius:7px}
 .small{font-size:12px;color:var(--muted);line-height:1.5}
 .feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 nav button{background:transparent;color:var(--muted);border:0;border-radius:16px;padding:8px 4px;font-weight:750;cursor:pointer;font-size:14px;line-height:1.25}
 nav button .ico{display:block;font-size:21px}
 nav button.active{background:rgba(166,247,80,.14);color:var(--lime)}
@@ -92,7 +92,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 </header>
 <main>
 <section id="chat" class="panel active">
-<div class="card hero"><h2>Olá, João! 👋</h2><p>Sou a tua mascote espacial. Faz-me uma pergunta, pede-me para lembrar, cria uma tarefa ou gera uma imagem. Se o servidor não responder, continuo em modo local neste telemóvel.</p>
+<div class="card hero"><h2>Olá, João! 👋</h2><p>Sou a tua mascote espacial, ligada à internet. Pergunta-me qualquer coisa, pede uma imagem, uma pesquisa ou guarda uma memória — eu aprendo contigo em segundo plano.</p>
 <div class="chips">
 <button class="chip" data-ask="Olá! Quem és tu?">👋 Quem és tu?</button>
 <button class="chip" data-ask="lembra que gosto de desenhar robôs">🧠 Guardar memória</button>
@@ -101,21 +101,6 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <button class="chip" id="wipeMemory">🗑️ Apaga memória</button>
 </div></div>
 <div id="messages" aria-live="polite"></div>
-</section>
-<section id="analysis" class="panel">
-<div class="card hero"><h2>📊 Análise IA</h2><p>O teu painel: nível, skills, memórias, referências, tarefas e feedback — tudo o que vou aprendendo contigo.</p></div>
-<div class="grid">
-<div class="card" id="cardLevel"></div>
-<div class="card" id="cardSkills"></div>
-<div class="card" id="cardMemories"></div>
-<div class="card" id="cardRefs"></div>
-<div class="card" id="cardTasks"></div>
-<div class="card" id="cardFeedback"></div>
-<div class="card" id="cardRecent"></div>
-</div>
-<div class="card" id="cardLearned"></div>
-<div class="card"><h3>🎓 Dados de treino</h3><p class="small">Exporta conversas, memórias e feedback em JSON para treinar ou testar modelos (ex.: no Kaggle).</p><button class="btn secondary" id="exportTraining">Exportar dados de treino (JSON)</button></div>
-<div class="card"><button class="btn" id="analyze">Analisar agora</button><pre id="analysisOut">Prime “Analisar agora” para veres o resumo do que aprendi contigo.</pre></div>
 </section>
 <section id="images" class="panel">
 <div class="card hero"><h2>🖼️ Imagens</h2><p>Galeria e editor: escolhe uma cena, liga ou desliga camadas e compara o antes e o depois com o cursor.</p></div>
@@ -134,7 +119,7 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <label>Antes ↔ Depois</label><input type="range" id="compare" min="0" max="100" value="50">
 <div class="actions"><button class="btn" id="makeImage">Gerar imagem</button><button class="btn secondary" id="downloadImage">Descarregar PNG</button></div>
 <div class="feedback" id="imageFeedback"><span class="small">Esta imagem ficou boa?</span> <button type="button" data-imgfb="up" aria-label="Imagem boa">👍</button><button type="button" data-imgfb="down" aria-label="Imagem fraca">👎</button><span class="reason" id="imageReason" hidden></span></div>
-<details><summary>Ver detalhes (prompt e ferramentas externas)</summary><pre id="promptOut"></pre><p class="small">Prompt para geradores externos (AI Studio, Google Flow, Gemini). A imagem acima é gerada aqui, neste aparelho.</p></details></div>
+<details><summary>Ver detalhes (prompt, ferramentas externas e dados de treino)</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar dados de treino (JSON)</button><pre id="promptOut"></pre><p class="small">Prompt para geradores externos (AI Studio, Google Flow, Gemini). A imagem acima é gerada aqui, neste aparelho.</p></details></div>
 </section>
 <section id="video" class="panel">
 <div class="card hero"><h2>🎬 Vídeo</h2><p>Geração de vídeo em breve. Por agora guarda aqui as tuas ideias: ficam neste aparelho, prontas a usar quando o gerador chegar.</p></div>
@@ -148,11 +133,10 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 </main>
 <form id="composer">
 <div id="composerRow"><button type="button" class="icon secondary" id="mic" aria-label="Ditar por voz">🎤</button><textarea id="text" rows="1" placeholder="Escreve, dita ou pede…" aria-label="A tua pergunta"></textarea><button class="icon" aria-label="Enviar">➤</button></div>
-<div class="small hint">Comandos: <b>lembra que…</b> · <b>tarefa: …</b> · <b>skill: …</b> · <b>regra: …</b> · <b>imagem: …</b></div>
+<div class="small hint">Fala comigo normalmente: <b>“cria uma imagem de…”</b> · <b>“o que é…”</b> · <b>“lembra que…”</b></div>
 </form>
 <nav aria-label="Abas">
 <button data-tab="chat" class="active"><span class="ico">💬</span>Conversa</button>
-<button data-tab="analysis"><span class="ico">📊</span>Análise IA</button>
 <button data-tab="images"><span class="ico">🖼️</span>Imagens</button>
 <button data-tab="video"><span class="ico">🎬</span>Vídeo</button>
 </nav>
@@ -163,14 +147,14 @@ const store={all(){try{return JSON.parse(localStorage.getItem('space-memory-item
 const feedback={all(){try{return JSON.parse(localStorage.getItem('space-memory-feedback')||'{"up":0,"down":0}')}catch(e){return{up:0,down:0}}},add(k){const f=this.all();f[k]++;localStorage.setItem('space-memory-feedback',JSON.stringify(f));renderAnalysis()}};
 function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function listCard(title,icon,items,empty){return '<h3>'+icon+' '+title+'</h3>'+(items.length?'<ul>'+items.slice(-6).map(i=>'<li>'+esc(i.text)+'</li>').join('')+'</ul>':'<p class="small">'+empty+'</p>')}
-function renderAnalysis(){const a=store.all(),f=feedback.all(),level=1+Math.floor(a.length/5),prog=(a.length%5)/5*100;
+function renderAnalysis(){if(!$('cardLevel'))return;const a=store.all(),f=feedback.all(),level=1+Math.floor(a.length/5),prog=(a.length%5)/5*100;
 $('cardLevel').innerHTML='<h3>⭐ Nível</h3><div class="big">Nível '+level+'</div><p class="small">'+a.length+' itens aprendidos · faltam '+(5-a.length%5)+' para o próximo nível</p><div class="bar"><i style="width:'+prog+'%"></i></div>';
 $('cardSkills').innerHTML=listCard('Skills','🛠️',a.filter(i=>i.kind==='skill'),'Ainda sem skills. Diz “skill: …” na Conversa.');
 $('cardMemories').innerHTML=listCard('Memórias','🧠',a.filter(i=>i.kind==='lembra'),'Ainda sem memórias. Diz “lembra que…”.');
 $('cardRefs').innerHTML=listCard('Referências','📌',a.filter(i=>i.kind==='regra'||i.kind==='ideia'),'Regras e ideias que me deres aparecem aqui.');
 $('cardTasks').innerHTML=listCard('Tarefas','✅',a.filter(i=>i.kind==='tarefa'),'Sem tarefas. Diz “tarefa: …”.');
 $('cardFeedback').innerHTML='<h3>💬 Feedback</h3><div class="big">👍 '+f.up+' · 👎 '+f.down+'</div><p class="small">O teu feedback ajuda-me a responder melhor.</p>'}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active');document.body.dataset.tab=b.dataset.tab;if(b.dataset.tab==='analysis')renderAnalysis();window.scrollTo({top:0,behavior:'smooth'})});
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');$(b.dataset.tab).classList.add('active');document.body.dataset.tab=b.dataset.tab;window.scrollTo({top:0,behavior:'smooth'})});
 function addMsg(text,who='assistant'){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;$('messages').appendChild(d);
 if(who==='assistant'){const f=document.createElement('div');f.className='feedback';f.innerHTML='<button aria-label="Boa resposta">👍</button><button aria-label="Resposta fraca">👎</button>';f.children[0].onclick=()=>{feedback.add('up');f.remove()};f.children[1].onclick=()=>{feedback.add('down');f.remove()};d.appendChild(f)}
 d.scrollIntoView({behavior:'smooth',block:'end'});return d}
@@ -193,10 +177,6 @@ $('composer').onsubmit=e=>{e.preventDefault();send()};
 $('text').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
 document.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>send(b.dataset.ask));
 $('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMsg('Este navegador não suporta ditado por voz. Escreve a pergunta, por favor.');return}const r=new SR();r.lang='pt-PT';r.onresult=e=>{$('text').value=e.results[0][0].transcript;send()};r.onerror=()=>addMsg('Não consegui ouvir. Tenta outra vez 🎤');r.start();$('status').textContent='A ouvir… 🎤'};
-$('analyze').onclick=async()=>{const a=store.all(),f=feedback.all();
-if(API){try{const r=await fetch(API+'/api/analysis');if(r.ok){$('analysisOut').textContent=JSON.stringify(await r.json(),null,2);return}}catch(e){}}
-const by={};a.forEach(i=>by[i.kind]=(by[i.kind]||0)+1);
-$('analysisOut').textContent='Análise local\nItens guardados: '+a.length+'\n'+Object.entries(by).map(([k,v])=>'• '+k+': '+v).join('\n')+'\nFeedback: 👍 '+f.up+' · 👎 '+f.down+'\nÚltimos itens:\n'+a.slice(-6).map(i=>'• '+i.kind+': '+i.text).join('\n')};
 const presets=[['mascote no espaço com planetas','🚀','linear-gradient(160deg,#000,#1a2b05)'],['mascote na Lua','🌙','linear-gradient(160deg,#111,#333)'],['mascote entre estrelas e cometas','☄️','linear-gradient(160deg,#000,#3a2b00)'],['mascote a plantar uma árvore em Marte','🌱','linear-gradient(160deg,#1a0500,#3a1500)']];
 function renderGallery(){const g=$('gallery');g.innerHTML='';presets.forEach(([scene,ico,bg])=>{const b=document.createElement('button');b.className='thumb'+($('scene').value===scene?' sel':'');b.innerHTML='<div class="art" style="background:'+bg+'">'+ico+'</div><span>'+esc(scene.replace('mascote ',''))+'</span>';b.onclick=()=>{$('scene').value=scene;renderImages(false)};g.appendChild(b)})}
 function drawImage(cv,layers){const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,style=$('style').value;
@@ -232,5 +212,5 @@ async function checkServer(){if(!API){$('status').textContent='Modo local · pro
 addMsg('Estou aqui, João. Sou o Space Memory. Pergunta-me qualquer coisa aqui na Conversa — a caixa de pergunta vive só nesta aba.');
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script src="app-v2.js?v=4"></script><script src="app-v3.js?v=1"></script></body>
+<script src="app-v2.js?v=4"></script><script src="app-v3.js?v=2"></script><script src="app-v4.js?v=1"></script></body>
 </html>
