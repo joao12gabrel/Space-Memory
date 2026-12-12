@@ -11,9 +11,9 @@ Variaveis de ambiente opcionais:
     AI_API_KEY            chave desse endpoint (nunca guardar no Git)
     AI_MODEL              nome do modelo externo
 
-Sem IA externa, responde localmente com memoria, regras, skills e tarefas.
-Os pedidos de conversa sao processados um de cada vez (fila sequencial),
-para funcionar bem em telemoveis e servidores pequenos/gratuitos.
+Sem IA externa, responde localmente com memoria da conversa, respostas
+de vida, regras, skills e tarefas. Nunca repete a saudacao: o cabecalho
+da app ja sauda o Joao uma vez.
 """
 from __future__ import annotations
 
@@ -32,12 +32,25 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB_FILE = ROOT / "web" / "index.html"
+APP_JS_FILE = ROOT / "web" / "app-v2.js"
 SEED_FILE = ROOT / "data" / "seed.json"
 DB_PATH = Path(os.environ.get("SPACE_MEMORY_DB", ROOT / "data" / "space_memory.db"))
 TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
 CHAT_LOCK = threading.Lock()
 KINDS = {"memory", "skill", "rule", "task", "idea", "reference"}
 STOP = {"a", "o", "e", "de", "do", "da", "em", "no", "na", "para", "por", "com", "que", "um", "uma", "os", "as", "ao", "se", "me", "te", "eu", "tu", "ele", "ela", "isto", "isso"}
+STYLE_LOCK = (
+    "ESTETICA EXATA SPACE MEMORY, NAO ALTERAR: mascote robo pequeno e redondo, "
+    "cabeca e corpo brancos #FFFFFF num so bloco arredondado com contorno preto "
+    "grosso e limpo, bone verde #65A30D com pala lima #A6F750, antena cinzenta "
+    "fina com estrela lima #A6F750 na ponta, olhos pretos grandes e brilhantes "
+    "com reflexo branco, bochechas rosa #FFB3A7, sorriso pequeno, lenco laranja "
+    "#F58220 com sombra #D96C12 ao pescoco; fundo preto espacial #050505 com "
+    "grelha subtil, estrelas brancas e lima e brilho lima suave; ilustracao "
+    "vetorial limpa, cores planas, proporcoes iguais as da referencia, sem "
+    "fotorealismo, sem 3D, sem personagens extra, sem texto extra, sem "
+    "logotipos, sem marca de agua."
+)
 
 
 def now() -> str:
@@ -51,6 +64,12 @@ def normalize(text: str) -> str:
 
 def tokenize(text: str) -> list[str]:
     return [w for w in re.findall(r"[a-z0-9]+", normalize(text)) if len(w) > 2 and w not in STOP]
+
+
+def strip_greeting(text: str) -> str:
+    t = re.sub(r"^(ola|olá|oi|bom dia|boa tarde|boa noite)(\s*,?\s*(joao|joão))?\s*[!.,:—-]*\s*", "", (text or "").strip(), flags=re.I)
+    t = re.sub(r"^👋\s*", "", t)
+    return t[:1].upper() + t[1:] if t else t
 
 
 def classify(text: str) -> str:
@@ -79,14 +98,26 @@ def relevance(query: str, item: dict) -> float:
     return sum(min(q[w], hay.get(w, 0)) for w in q) + float(item.get("score") or 0) * 0.05
 
 
-def image_prompt(idea: str) -> dict:
-    idea = (idea or "uma aventura no espaco").strip()
+def image_prompt(idea: str, reference: dict | None = None) -> dict:
+    idea = (idea or "mascote no espaco com planetas").strip()
+    ref = ""
+    if reference:
+        palette = ", ".join(str(c) for c in reference.get("palette", [])[:5])
+        ref = (
+            f" IMAGEM DE REFERENCIA ANEXA ({reference.get('count', 1)} ficheiro(s), "
+            f"{reference.get('orientation', 'quadrada')}, cores dominantes {palette}): "
+            "usa-a como fonte visual principal - preserva exatamente a pose, "
+            "proporcoes, bone, antena com estrela, lenco, cores, contorno e "
+            "composicao da referencia; muda apenas o que a cena pede; nao "
+            "redesenhes o mascote noutro estilo. Anexa a referencia no Google "
+            "Flow ou no Gemini (Nano Banana) e cola este prompt."
+        )
     return {
         "idea": idea,
-        "prompt_pt": f"Ilustracao simples e expressiva: {idea}. Personagens stickman claros, fundo limpo, cores vivas, composicao vertical 9:16, sem texto, sem marcas de agua.",
-        "prompt_en": f"Simple expressive illustration: {idea}. Clear stickman characters, clean background, vivid colours, vertical 9:16 composition, no text, no watermark.",
-        "negative": "blurry, deformed hands, extra limbs, unreadable text, watermark, logo",
-        "checklist": ["Uma ideia por imagem", "Personagem grande e legivel no telemovel", "Contraste forte", "Sem texto dentro da imagem"],
+        "prompt_pt": f"{idea}. {STYLE_LOCK} Mascote centrado e grande, espaco livre em baixo.{ref}",
+        "prompt_en": f"{idea}. EXACT SPACE MEMORY AESTHETIC, DO NOT CHANGE: small round robot mascot, white #FFFFFF head and body in one rounded block with thick clean black outline, green #65A30D cap with lime #A6F750 brim, thin grey antenna with lime star on top, big shiny black eyes with white highlight, pink #FFB3A7 cheeks, small smile, orange #F58220 scarf with #D96C12 shadow; black space background #050505 with subtle grid, white and lime stars, soft lime glow; clean vector illustration, flat colours, same proportions as the reference, no photorealism, no 3D, no extra characters, no extra text, no logos, no watermark. Mascot centred and large, free space at the bottom." + (" Attached reference image: use it as the main visual source and preserve exactly its pose, proportions, cap, star antenna, scarf, colours, outline and composition; change only what the scene asks." if reference else ""),
+        "negative": "blurry, deformed, extra limbs, extra characters, unreadable text, watermark, logo, photorealistic, 3d render, different mascot, different colours",
+        "checklist": ["Mesmo robo: bone verde, antena com estrela, lenco laranja", "Cores exatas #FFFFFF #65A30D #A6F750 #F58220 #050505", "Referencia anexada no Flow/Nano Banana quando existir", "Sem texto extra nem marca de agua"],
     }
 
 
@@ -146,7 +177,13 @@ def relevant(con, query, limit=6) -> list[dict]:
 def command(con, text: str) -> str | None:
     m = re.match(r"(?i)^(lembra|memoria|tarefa|regra|skill|ideia)\s*:\s*(.+)$", text.strip())
     if not m:
-        return None
+        m2 = re.match(r"(?i)^lembra que\s+(.+)$", text.strip())
+        if not m2:
+            return None
+        body = m2.group(1).strip()
+        add_item(con, "memory", body[:80], body, classify(body))
+        con.commit()
+        return f"Guardado na memoria: {body}"
     kind = {"lembra": "memory", "memoria": "memory", "tarefa": "task", "regra": "rule", "skill": "skill", "ideia": "idea"}[normalize(m.group(1))]
     body = m.group(2).strip()
     add_item(con, kind, body[:80], body, classify(body))
@@ -154,15 +191,59 @@ def command(con, text: str) -> str | None:
     return f"Guardado como {kind}: {body}"
 
 
-def local_reply(text: str, items: list[dict]) -> str:
+def life_reply(text: str, items: list[dict], history: list[dict] | None = None) -> str | None:
+    t = normalize(text).strip(" !.,")
+    history = history or []
+    user_texts = [str(m.get("text") or m.get("body") or "") for m in history if m.get("role") == "user"]
+    memories = [it for it in items if it["kind"] == "memory"]
+    if re.fullmatch(r"(ola|oi|bom dia|boa tarde|boa noite)(,? joao)?", t) or t.startswith("ola quem es"):
+        return "Estou aqui, Joao. Como estas hoje - e o que queres fazer?"
+    if "como estas" in t or "tudo bem" in t:
+        return "Estou pronto para te ajudar. E tu, como estas hoje, a serio?"
+    if "o que sabes" in t and ("mim" in t or "vida" in t):
+        if memories:
+            return "Do que me disseste e guardei:\n" + "\n".join(f"- {it['body'][:220]}" for it in memories[:10]) + "\nSe alguma coisa mudou, diz-me e eu atualizo."
+        return "Ainda nao guardei factos sobre a tua vida. Conta-me onde vives, o que fazes, do que gostas e o que queres alcancar - eu memorizo."
+    if "o que falamos" in t or "resume" in t and "conversa" in t:
+        prev = [x for x in user_texts[-7:] if normalize(x) != t]
+        if prev:
+            return "Na nossa conversa falaste disto:\n" + "\n".join(f"- {x[:180]}" for x in prev) + "\nQueres continuar algum destes assuntos?"
+        return "Ainda falamos pouco nesta conversa. Diz-me por onde queres comecar."
+    if "cansad" in t or "exausto" in t or "sem energia" in t:
+        return "Isso pesa, Joao. Agua, uma pausa curta sem ecra e, se puderes, 20 minutos de descanso. O cansaco e mais do corpo, da cabeca ou de dormir mal?"
+    if "triste" in t or "em baixo" in t or "sinto-me mal" in t:
+        return "Lamento que estejas assim. Nao tens de carregar isso sozinho. Queres contar-me o que aconteceu, ou pensamos juntos num passo pequeno para hoje? Se alguma vez sentires que podes magoar-te, procura ajuda imediata junto de alguem de confianca ou dos servicos de emergencia."
+    if "ansios" in t or "stress" in t or "preocupad" in t:
+        return "Vamos abrandar: o que esta sob o teu controlo hoje, e o que nao esta? Diz-me a preocupacao principal numa frase e tratamos dela passo a passo."
+    if "dormi mal" in t or "insonia" in t or "nao consigo dormir" in t:
+        return "Dormir mal estraga o dia seguinte. Hoje: luz do dia, menos cafeina a tarde e ecras fora da cama. Ha quanto tempo isto anda assim?"
+    if "feliz" in t or "contente" in t or "correu bem" in t or "consegui" in t:
+        return "Boa, Joao. O que correu bem e o que fizeste para isso acontecer? Assim repetimos a receita."
+    if "sem motivacao" in t or "procrastin" in t:
+        return "Motivacao costuma vir depois de comecar. Escolhe a versao de 5 minutos da tarefa. Qual e a tarefa que estas a adiar?"
+    if "nao sei o que fazer" in t or "ajuda-me a decidir" in t:
+        return "Vamos decidir com calma: diz-me as opcoes, o que ganhas e perdes em cada uma, e o que a tua vida precisa mais agora."
+    if "mudar de vida" in t or "melhorar a minha vida" in t or "habitos" in t or "rotina" in t:
+        return "Mudanca que dura e pequena e repetida: escolhe uma area - sono, corpo, trabalho, dinheiro ou relacoes - e um habito de 10 minutos por dia durante uma semana. Qual atacamos primeiro?"
+    if "obrigado" in t:
+        return "De nada, Joao. Estou aqui para o proximo passo."
+    if t in ("adeus", "ate logo"):
+        return "Ate ja, Joao. A conversa e as memorias ficam guardadas."
+    return None
+
+
+def local_reply(text: str, items: list[dict], history: list[dict] | None = None) -> str:
+    life = life_reply(text, items, history)
+    if life:
+        return life
     intent = classify(text)
     useful = [it for it in items if it["kind"] != "rule"][:4]
     lines = []
     if intent == "conteudo":
-        lines += ["Plano rapido de conteudo:", "1. Gancho nos primeiros 2 segundos (pergunta ou conflito).", "2. Uma ideia por video, cenas curtas stickman.", "3. Final com pergunta para comentarios.", "4. Titulo curto + thumbnail com 2-3 palavras."]
+        lines += ["Plano rapido de conteudo:", "1. Gancho nos primeiros 2 segundos (pergunta ou conflito).", "2. Uma ideia por video, cenas curtas.", "3. Final com pergunta para comentarios.", "4. Titulo curto + thumbnail com 2-3 palavras."]
     elif intent == "imagem":
         p = image_prompt(text)
-        lines += ["Prompt de imagem pronto:", p["prompt_pt"], "", "English:", p["prompt_en"]]
+        lines += ["Prompt de imagem pronto (estetica exata, para Flow/Nano Banana):", p["prompt_pt"], "", "English:", p["prompt_en"]]
     elif intent == "codigo":
         lines += ["Vamos por passos pequenos:", "1. Reproduzir o problema.", "2. Isolar a causa (mensagem de erro exacta).", "3. Corrigir so o necessario.", "4. Testar no telemovel e guardar no GitHub."]
     elif intent == "treino_ia":
@@ -170,28 +251,42 @@ def local_reply(text: str, items: list[dict]) -> str:
     elif intent == "tarefas":
         lines += ["Organiza assim: escreve 'tarefa: ...' para guardar, e escolhe no maximo 3 tarefas para hoje."]
     else:
-        lines += ["Percebi. Vou usar a tua memoria e regras guardadas para responder de forma pratica e directa."]
+        lines += ["Percebi. Vou usar a nossa conversa, a tua memoria e as regras guardadas para responder de forma pratica e directa."]
     if useful:
         lines += ["", "Da tua memoria/skills:"] + [f"- {it['title']}: {it['body'][:220]}" for it in useful]
-    lines += ["", "Dica: escreve 'lembra: ...', 'tarefa: ...', 'regra: ...' ou 'ideia: ...' para eu guardar."]
-    return "\n".join(lines)
+    lines += ["", "Dica: escreve 'lembra que ...', 'tarefa: ...', 'regra: ...' ou 'ideia: ...' para eu guardar."]
+    return strip_greeting("\n".join(lines))
 
 
-def external_reply(text: str, items: list[dict]) -> str | None:
+def external_reply(text: str, items: list[dict], history: list[dict] | None = None) -> str | None:
     url, key, model = os.environ.get("AI_API_URL"), os.environ.get("AI_API_KEY"), os.environ.get("AI_MODEL")
     if not (url and key and model):
         return None
     context = "\n".join(f"[{it['kind']}] {it['title']}: {it['body']}" for it in items)
-    payload = {"model": model, "messages": [
-        {"role": "system", "content": "Es o Space Memory, assistente pessoal em portugues de Portugal. Responde de forma pratica, curta e honesta. Nunca inventes que viste a internet. Usa esta memoria:\n" + context},
-        {"role": "user", "content": text}], "temperature": 0.6}
+    messages = [{"role": "system", "content": "Es o Space Memory, assistente pessoal do Joao, em portugues de Portugal. A saudacao ja foi feita no cabecalho da app: nunca comeces com Ola, Bom dia ou outra saudacao, e nao a repitas em mensagens seguintes. Usa o historico da conversa e a memoria para responder sobre a vida do Joao de forma pratica, curta e honesta, sem inventar factos. Memoria:\n" + context}]
+    for m in (history or [])[-12:]:
+        role = "user" if m.get("role") == "user" else "assistant"
+        body = str(m.get("text") or m.get("body") or "")[:2000]
+        if body:
+            messages.append({"role": role, "content": body})
+    messages.append({"role": "user", "content": text})
+    payload = {"model": model, "messages": messages, "temperature": 0.6}
     req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             data = json.loads(r.read().decode())
-        return data["choices"][0]["message"]["content"].strip()
+        return strip_greeting(data["choices"][0]["message"]["content"].strip())
     except Exception:
-        return None  # cai para a resposta local; nunca bloqueia o utilizador
+        return None
+
+
+def analysis_payload(con) -> dict:
+    items = all_items(con)
+    fb = [r[0] for r in con.execute("SELECT rating FROM feedback")]
+    tags = Counter(t.strip() for it in items for t in it["tags"].split(",") if t.strip())
+    return {"counts": dict(Counter(it["kind"] for it in items)), "top_tags": tags.most_common(10),
+            "feedback_positive_pct": round(100 * sum(1 for x in fb if x > 0) / len(fb), 1) if fb else None,
+            "suggestions": ["Guardar 3 tarefas maximo por dia", "Dar feedback as respostas para treinar no Kaggle", "Exportar a memoria semanalmente"]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -222,12 +317,19 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return {}
 
+    def send_file(self, path: Path, content_type: str):
+        body = path.read_bytes() if path.exists() else b"Space Memory"
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
-            body = WEB_FILE.read_bytes() if WEB_FILE.exists() else b"Space Memory"
-            self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body); return
+            return self.send_file(WEB_FILE, "text/html; charset=utf-8")
+        if path == "/app-v2.js":
+            return self.send_file(APP_JS_FILE, "text/javascript; charset=utf-8")
         if path == "/api/health":
             return self.send_json({"ok": True, "service": "space-memory", "time": now(), "external_ai": bool(os.environ.get("AI_API_URL"))})
         if not self.authorized():
@@ -236,6 +338,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/state":
             msgs = [dict(r) for r in con.execute("SELECT * FROM messages ORDER BY id DESC LIMIT 60")][::-1]
             return self.send_json({"items": all_items(con), "messages": msgs})
+        if path == "/api/analysis":
+            return self.send_json(analysis_payload(con))
         if path == "/api/export":
             return self.send_json({"exported_at": now(), "items": all_items(con),
                 "messages": [dict(r) for r in con.execute("SELECT * FROM messages ORDER BY id")],
@@ -263,36 +367,36 @@ class Handler(BaseHTTPRequestHandler):
             con.execute("INSERT INTO feedback(message_id,rating,note,created_at) VALUES(?,?,?,?)", (data.get("message_id"), rating, str(data.get("note", ""))[:500], now()))
             con.commit(); return self.send_json({"ok": True})
         if path == "/api/image-prompt":
-            return self.send_json(image_prompt(str(data.get("idea", ""))))
+            reference = data.get("reference") if isinstance(data.get("reference"), dict) else None
+            return self.send_json(image_prompt(str(data.get("idea", "")), reference))
         if path == "/api/import":
             n = 0
             for it in data.get("items", []):
                 add_item(con, it.get("kind", "memory"), it.get("title", ""), it.get("body", ""), it.get("tags", "")); n += 1
             con.commit(); return self.send_json({"ok": True, "imported": n})
         if path == "/api/analysis":
-            items = all_items(con)
-            fb = [r[0] for r in con.execute("SELECT rating FROM feedback")]
-            tags = Counter(t.strip() for it in items for t in it["tags"].split(",") if t.strip())
-            return self.send_json({"counts": Counter(it["kind"] for it in items), "top_tags": tags.most_common(10),
-                "feedback_positive_pct": round(100 * sum(1 for x in fb if x > 0) / len(fb), 1) if fb else None,
-                "suggestions": ["Guardar 3 tarefas maximo por dia", "Dar feedback as respostas para treinar no Kaggle", "Exportar a memoria semanalmente"]})
+            return self.send_json(analysis_payload(con))
         if path == "/api/chat":
-            text = str(data.get("message", "")).strip()[:4000]
+            text = str(data.get("message") or data.get("text") or "").strip()[:4000]
             if not text:
                 return self.send_json({"error": "empty_message"}, 400)
             client_id = str(data.get("client_id") or "")[:100] or None
-            with CHAT_LOCK:  # um pedido de cada vez: estavel em telemovel/servidor gratis
+            client_history = data.get("history") if isinstance(data.get("history"), list) else []
+            with CHAT_LOCK:
                 if client_id:
                     old = con.execute("SELECT id FROM messages WHERE client_id=? AND role='assistant'", (client_id + ":a",)).fetchone()
                     if old:
                         row = con.execute("SELECT * FROM messages WHERE id=?", (old[0],)).fetchone()
-                        return self.send_json({"reply": row["body"], "message_id": row["id"], "deduplicated": True})
+                        return self.send_json({"reply": strip_greeting(row["body"]), "message_id": row["id"], "deduplicated": True})
+                db_history = [{"role": r["role"], "text": r["body"]} for r in con.execute("SELECT role, body FROM messages ORDER BY id DESC LIMIT 12")][::-1]
+                history = client_history[-12:] if client_history else db_history
                 intent = classify(text)
                 con.execute("INSERT OR IGNORE INTO messages(client_id,role,body,intent,created_at) VALUES(?,?,?,?,?)", (client_id, "user", text, intent, now()))
                 reply = command(con, text)
                 if reply is None:
                     items = relevant(con, text)
-                    reply = external_reply(text, items) or local_reply(text, items)
+                    reply = external_reply(text, items, history) or local_reply(text, items, history)
+                reply = strip_greeting(reply) or "Estou aqui."
                 cur = con.execute("INSERT OR IGNORE INTO messages(client_id,role,body,intent,created_at) VALUES(?,?,?,?,?)", ((client_id + ":a") if client_id else None, "assistant", reply, intent, now()))
                 con.commit()
                 return self.send_json({"reply": reply, "intent": intent, "message_id": cur.lastrowid})
