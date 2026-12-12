@@ -1,0 +1,3 @@
+# Space Memory usa apenas a biblioteca padrão do Python 3.11+.
+# Sem dependências pagas e sem pip install obrigatório.
+# O treino opcional no Kaggle usa pacotes já presentes no Kaggle (ver training/).
