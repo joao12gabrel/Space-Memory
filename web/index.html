@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Space Memory</title>
+<meta name="theme-color" content="#07111f">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#07111f;color:#eef6ff}
+header{position:sticky;top:0;z-index:5;display:flex;gap:12px;align-items:center;padding:12px 16px;background:rgba(7,17,31,.94);border-bottom:1px solid #1d3557}
+.mascot{width:54px;height:54px;flex:0 0 auto}h1{font-size:20px;margin:0}.sub{font-size:13px;color:#9fc3e8}
+nav{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:10px 12px;position:sticky;top:79px;z-index:4;background:#07111f}
+nav button,.btn{background:#122a4a;color:#fff;border:1px solid #2b5285;border-radius:14px;padding:12px;font-size:15px;cursor:pointer}
+nav button.active{background:#1f7a4d;border-color:#35c47c}main{padding:6px 12px 118px;max-width:860px;margin:auto}
+.panel{display:none}.panel.active{display:block}.card{background:#0d1d33;border:1px solid #1d3557;border-radius:18px;padding:14px;margin:10px 0}
+.msg{max-width:92%;padding:11px 13px;border-radius:18px;margin:9px 0;white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere}
+.user{margin-left:auto;background:#14532d}.assistant{background:#122a4a}.small{font-size:12px;color:#9fc3e8}
+.feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
+#composer{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;gap:8px;padding:10px;background:rgba(7,17,31,.97);border-top:1px solid #1d3557}
+#text{flex:1;min-height:48px;max-height:120px;border-radius:16px;border:1px solid #2b5285;background:#0d1d33;color:#fff;padding:12px;font-size:16px}
+.icon{width:52px;border-radius:16px;border:0;background:#1f7a4d;color:#fff;font-size:20px;cursor:pointer}.icon.secondary{background:#122a4a}
+input,select,textarea.field{width:100%;margin:6px 0 10px;padding:12px;border-radius:12px;border:1px solid #2b5285;background:#07111f;color:#fff;font-size:16px}
+canvas{width:100%;max-width:420px;display:block;margin:auto;background:#dff3ff;border-radius:18px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(min-width:700px){main{padding-bottom:130px}.msg{max-width:78%}}
+</style>
+</head>
+<body>
+<header>
+<svg class="mascot" viewBox="0 0 100 100" role="img" aria-label="Mascote Space Memory: robo branco com bone verde e cachecol laranja">
+<circle cx="50" cy="50" r="47" fill="#0d2b4c"/><circle cx="22" cy="24" r="2" fill="#fff"/><circle cx="80" cy="20" r="2" fill="#fff"/><circle cx="84" cy="68" r="2" fill="#fff"/>
+<rect x="25" y="30" width="50" height="42" rx="16" fill="#fff"/><path d="M25 36a25 18 0 0 1 50 0z" fill="#22a35a"/><rect x="18" y="34" width="64" height="8" rx="4" fill="#177245"/>
+<circle cx="40" cy="52" r="5" fill="#07111f"/><circle cx="60" cy="52" r="5" fill="#07111f"/><path d="M40 64q10 7 20 0" stroke="#07111f" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M28 74h44l-6 12H34z" fill="#f58220"/><rect x="58" y="80" width="10" height="16" rx="4" fill="#d96c12"/></svg>
+<div><h1>Space Memory</h1><div class="sub" id="status">A ligar...</div></div>
+</header>
+<nav aria-label="Abas">
+<button data-tab="chat" class="active">Conversa</button>
+<button data-tab="analysis">Analise IA</button>
+<button data-tab="images">Imagens</button>
+</nav>
+<main>
+<section id="panel-chat" class="panel active">
+<div class="card small">Comandos: <b>lembra:</b> ... · <b>tarefa:</b> ... · <b>regra:</b> ... · <b>ideia:</b> ...<br>Pedidos um de cada vez; sem internet, ficam guardados neste telemovel e sao enviados depois.</div>
+<div id="messages" aria-live="polite"></div>
+</section>
+<section id="panel-analysis" class="panel">
+<div class="card"><h2>Analise IA</h2><div id="analysis">A carregar...</div>
+<p><button class="btn" id="refreshAnalysis">Atualizar</button> <button class="btn" id="exportBtn">Exportar memoria</button></p>
+<label>Importar exportacao JSON<input type="file" id="importFile" accept="application/json"></label></div>
+<div class="card"><h2>Guardar na memoria</h2>
+<select id="kind"><option value="memory">Memoria</option><option value="task">Tarefa</option><option value="rule">Regra</option><option value="skill">Skill</option><option value="idea">Ideia</option><option value="reference">Referencia</option></select>
+<input id="itemTitle" placeholder="Titulo curto"><textarea class="field" id="itemBody" placeholder="Detalhes"></textarea>
+<button class="btn" id="saveItem">Guardar</button><div id="items"></div></div>
+</section>
+<section id="panel-images" class="panel">
+<div class="card"><h2>Imagens e stickman</h2>
+<input id="imageIdea" placeholder="Ex.: stickman a descobrir um planeta de gelado">
+<button class="btn" id="makePrompt">Criar prompt + previa</button>
+<pre id="promptOut"></pre><canvas id="canvas" width="540" height="960"></canvas>
+<p><button class="btn" id="downloadPng">Descarregar previa PNG</button></p>
+<p class="small">A previa e gerada no telemovel, sem custos. Usa o prompt no teu gerador de imagens gratuito favorito.</p></div>
+</section>
+</main>
+<form id="composer">
+<button type="button" class="icon secondary" id="mic" aria-label="Falar">🎤</button>
+<textarea id="text" rows="1" placeholder="Escreve a tua mensagem..." autocomplete="off"></textarea>
+<button class="icon" aria-label="Enviar">➤</button>
+</form>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const token=localStorage.getItem('spaceToken')||'';
+const headers=()=>({'Content-Type':'application/json',...(token?{'X-Space-Token':token}:{})});
+let queue=JSON.parse(localStorage.getItem('spaceQueue')||'[]');
+let sending=false;
+function saveQueue(){localStorage.setItem('spaceQueue',JSON.stringify(queue));$('#status').textContent=queue.length?queue.length+' mensagem(ns) na fila':'Ligado · fila vazia';}
+function addMsg(role,body,id){
+ const d=document.createElement('div');d.className='msg '+role;d.textContent=body;
+ if(role==='assistant'&&id){const f=document.createElement('div');f.className='feedback';
+  f.innerHTML='<button aria-label="Boa resposta">👍</button><button aria-label="Mau resposta">👎</button>';
+  f.children[0].onclick=()=>feedback(id,1);f.children[1].onclick=()=>feedback(id,-1);d.appendChild(f);}
+ $('#messages').appendChild(d);window.scrollTo(0,document.body.scrollHeight);return d;}
+async function feedback(id,rating){try{await fetch('/api/feedback',{method:'POST',headers:headers(),body:JSON.stringify({message_id:id,rating})});}catch(e){}}
+async function processQueue(){
+ if(sending||!queue.length||!navigator.onLine)return;sending=true;saveQueue();
+ const job=queue[0];
+ try{
+  const r=await fetch('/api/chat',{method:'POST',headers:headers(),body:JSON.stringify(job)});
+  if(r.status===401){const t=prompt('Token do Space Memory');if(t){localStorage.setItem('spaceToken',t);location.reload();}throw new Error('token');}
+  if(!r.ok)throw new Error('servidor');
+  const data=await r.json();queue.shift();saveQueue();addMsg('assistant',data.reply,data.message_id);
+ }catch(e){$('#status').textContent='Sem ligacao: mensagem guardada na fila';}
+ sending=false;
+ if(queue.length&&navigator.onLine)setTimeout(processQueue,600); // sequencial, nunca em paralelo
+}
+$('#composer').addEventListener('submit',e=>{e.preventDefault();const text=$('#text').value.trim();if(!text)return;
+ $('#text').value='';addMsg('user',text);
+ queue.push({message:text,client_id:Date.now()+'-'+Math.random().toString(16).slice(2)});saveQueue();processQueue();});
+window.addEventListener('online',processQueue);
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+ document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+b.dataset.tab));
+ $('#composer').style.display=b.dataset.tab==='chat'?'flex':'none';
+ if(b.dataset.tab==='analysis')loadAnalysis();});
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$('#mic').onclick=()=>{if(!SR){alert('Reconhecimento de voz nao disponivel neste navegador.');return;}
+ const rec=new SR();rec.lang='pt-PT';rec.interimResults=false;
+ rec.onresult=e=>{$('#text').value=e.results[0][0].transcript;$('#text').focus();}; // confirma antes de enviar
+ rec.onerror=()=>alert('Nao consegui ouvir. Tenta outra vez.');rec.start();};
+async function loadState(){try{const r=await fetch('/api/state',{headers:headers()});if(!r.ok)throw 0;const d=await r.json();
+ $('#messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.body,m.id));
+ $('#items').innerHTML=d.items.slice(0,40).map(i=>'<p><b>'+escapeHtml(i.kind)+'</b> · '+escapeHtml(i.title)+'<br><span class="small">'+escapeHtml(i.body)+'</span></p>').join('');
+ $('#status').textContent='Ligado';}catch(e){$('#status').textContent='Offline: podes escrever, fica na fila';}saveQueue();processQueue();}
+function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadAnalysis(){try{const r=await fetch('/api/analysis',{method:'POST',headers:headers(),body:'{}'});const d=await r.json();
+ $('#analysis').innerHTML='<p><b>Guardados:</b> '+escapeHtml(JSON.stringify(d.counts))+'</p><p><b>Feedback positivo:</b> '+(d.feedback_positive_pct??'sem dados')+'%</p><p><b>Temas:</b> '+escapeHtml(JSON.stringify(d.top_tags))+'</p><ul>'+d.suggestions.map(s=>'<li>'+escapeHtml(s)+'</li>').join('')+'</ul>';
+ loadState();}catch(e){$('#analysis').textContent='Sem ligacao ao servidor.';}}
+$('#refreshAnalysis').onclick=loadAnalysis;
+$('#saveItem').onclick=async()=>{await fetch('/api/items',{method:'POST',headers:headers(),body:JSON.stringify({kind:$('#kind').value,title:$('#itemTitle').value,body:$('#itemBody').value})});
+ $('#itemTitle').value='';$('#itemBody').value='';loadAnalysis();};
+$('#exportBtn').onclick=async()=>{const r=await fetch('/api/export',{headers:headers()});const blob=await r.blob();
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='space-memory-export.json';a.click();};
+$('#importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const data=JSON.parse(await f.text());
+ await fetch('/api/import',{method:'POST',headers:headers(),body:JSON.stringify(data)});loadAnalysis();};
+function drawStickman(idea){const c=$('#canvas'),x=c.getContext('2d');
+ const g=x.createLinearGradient(0,0,0,960);g.addColorStop(0,'#07111f');g.addColorStop(1,'#155e8a');x.fillStyle=g;x.fillRect(0,0,540,960);
+ x.fillStyle='#fff';for(let i=0;i<90;i++){x.beginPath();x.arc(Math.random()*540,Math.random()*700,Math.random()*2+1,0,7);x.fill();}
+ x.fillStyle='#35c47c';x.beginPath();x.arc(430,170,72,0,7);x.fill();x.strokeStyle='#f58220';x.lineWidth=14;x.beginPath();x.ellipse(430,180,118,30,-.35,0,7);x.stroke();
+ x.fillStyle='#e8f6ff';x.fillRect(0,790,540,170);
+ x.strokeStyle='#07111f';x.lineWidth=16;x.lineCap='round';
+ x.beginPath();x.arc(250,430,62,0,7);x.stroke(); // cabeca
+ x.beginPath();x.moveTo(250,492);x.lineTo(250,650);x.moveTo(250,545);x.lineTo(160,610);x.moveTo(250,545);x.lineTo(350,470);
+ x.moveTo(250,650);x.lineTo(180,790);x.moveTo(250,650);x.lineTo(330,790);x.stroke();
+ x.fillStyle='#07111f';x.beginPath();x.arc(228,420,8,0,7);x.arc(272,420,8,0,7);x.fill();
+ x.strokeStyle='#07111f';x.lineWidth=8;x.beginPath();x.arc(250,445,28,.15*Math.PI,.85*Math.PI);x.stroke();
+ x.fillStyle='#fff';x.font='bold 34px system-ui';x.textAlign='center';
+ const words=(idea||'Space Memory').split(' ');let line='',y=875;
+ words.forEach(w=>{if((line+' '+w).length>26){x.fillText(line,270,y);y+=42;line=w;}else line=(line+' '+w).trim();});x.fillText(line,270,y);}
+$('#makePrompt').onclick=async()=>{const idea=$('#imageIdea').value.trim();drawStickman(idea);
+ try{const r=await fetch('/api/image-prompt',{method:'POST',headers:headers(),body:JSON.stringify({idea})});const d=await r.json();
+ $('#promptOut').textContent=d.prompt_pt+'\n\n'+d.prompt_en+'\n\nNegative: '+d.negative;}catch(e){$('#promptOut').textContent='Offline: previa criada; prompt disponivel quando houver ligacao.';}};
+$('#downloadPng').onclick=()=>{const a=document.createElement('a');a.href=$('#canvas').toDataURL('image/png');a.download='space-memory-stickman.png';a.click();};
+drawStickman('Space Memory');loadState();
+</script>
+</body>
+</html>
