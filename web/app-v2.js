@@ -1,24 +1,27 @@
-/* Space Memory v2: memória de conversa, respostas de vida sem repetir a saudação, estética exata e editor de camadas Canvas com referências para Google Flow / Nano Banana. */
+/* Space Memory v2: memória de conversa persistente, respostas de vida sem repetir a saudação, estética exata do robô e editor de camadas Canvas com referências para Google Flow / Nano Banana (Gemini). */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
 const CHAT_KEY = 'sm_chat_v2';
-const EDITOR_KEY = 'sm_editor_v1';
+const EDITOR_KEY = 'sm_editor_v2';
 const origAddMsg = window.addMsg;
-const origSend = window.send;
+const origLocalReply = window.localReply;
 let chat = [];
 try { chat = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch (e) { chat = []; }
 if (!Array.isArray(chat)) chat = [];
+chat = chat.filter(m => m && (m.role === 'user' || m.role === 'assistant') && m.text);
 function persistChat() { try { localStorage.setItem(CHAT_KEY, JSON.stringify(chat.slice(-120))); } catch (e) {} }
 function stripGreeting(text) {
   let t = String(text || '').trim();
   t = t.replace(/^(olá|ola|oi|bom dia|boa tarde|boa noite)(\s*,?\s*(joão|joao))?\s*[!.,:—-]*\s*/i, '');
+  t = t.replace(/^👋\s*/, '');
   if (t) t = t.charAt(0).toUpperCase() + t.slice(1);
   return t;
 }
+function memories() { try { return store.all().filter(i => i.kind === 'lembra').map(i => i.text); } catch (e) { return []; } }
 function extractFacts(text) {
   const t = String(text || '').trim();
-  if (!t || t.endsWith('?') || typeof mem === 'undefined') return;
+  if (!t || t.endsWith('?')) return;
   const rules = [
     [/^(?:eu\s+)?gosto\s+(?:muito\s+)?de\s+(.+)/i, 'Gosta de $1'],
     [/^(?:eu\s+)?não gosto\s+de\s+(.+)/i, 'Não gosta de $1'],
@@ -39,31 +42,34 @@ function extractFacts(text) {
     [/^(?:eu\s+)?quero\s+(ser|aprender|criar|construir|melhorar)\s+(.+)/i, 'Quer $1 $2'],
     [/^(?:eu\s+)?sou\s+(?:de|do|da)\s+(.+)/i, 'É de $1']
   ];
-  let changed = false;
+  const existing = memories().map(x => x.toLowerCase());
   for (const pair of rules) {
     const m = t.match(pair[0]);
     if (!m) continue;
     const fact = pair[1].replace('$1', m[1] || '').replace('$2', m[2] || '').replace(/[.!?]+$/, '').trim().slice(0, 160);
-    if (fact && !mem.some(x => x.toLowerCase() === fact.toLowerCase())) { mem.push(fact); changed = true; }
+    if (fact && !existing.includes(fact.toLowerCase())) { try { store.add('lembra', fact); } catch (e) {} existing.push(fact.toLowerCase()); }
   }
-  if (changed && typeof saveMem === 'function') { saveMem(); if (typeof renderMem === 'function') renderMem(); }
 }
-window.addMsg = function (role, text) {
-  let t = String(text || '').trim();
-  if (!t) return;
-  if (role === 'bot') {
-    if (chat.some(m => m.role === 'bot')) t = stripGreeting(t) || 'Estou aqui.';
-    const last = chat[chat.length - 1];
-    if (last && last.role === 'bot' && last.text === t) return;
-  }
-  origAddMsg(role, t);
-  chat.push({ role: role, text: t, ts: Date.now() });
+function record(role, text) {
+  const last = chat[chat.length - 1];
+  if (last && last.role === role && last.text === text) return;
+  chat.push({ role: role, text: text, ts: Date.now() });
   chat = chat.slice(-120);
   persistChat();
+}
+window.addMsg = function (text, who) {
+  const role = who === 'user' ? 'user' : 'assistant';
+  let t = String(text || '').trim();
+  if (!t) return null;
+  if (role === 'assistant') t = stripGreeting(t) || 'Estou aqui.';
+  const el = origAddMsg(t, role);
+  record(role, t);
   if (role === 'user') extractFacts(t);
+  return el;
 };
 function relevantMemories(query) {
-  if (typeof mem === 'undefined' || !mem.length) return [];
+  const mem = memories();
+  if (!mem.length) return [];
   const words = String(query).toLowerCase().split(/[^a-zà-ÿ0-9]+/).filter(w => w.length > 3);
   return mem.filter(m => words.some(w => m.toLowerCase().includes(w))).slice(0, 5);
 }
@@ -76,12 +82,14 @@ function lastMood() {
 window.localReply = function (text) {
   const raw = String(text || '').trim();
   const t = raw.toLowerCase();
+  if (/^(lembra que|tarefa:|skill:|regra:|ideia:|imagem:|análise)/.test(t)) return stripGreeting(origLocalReply(raw));
   const rel = relevantMemories(raw);
+  const mem = memories();
   const mood = lastMood();
-  if (/^(olá|ola|oi|bom dia|boa tarde|boa noite)[!. ]*$/.test(t)) return mood ? 'Estou aqui, João. Da última vez disseste que estavas ' + mood + '. Como estás agora?' : 'Estou aqui, João. Como estás hoje — e o que queres fazer?';
+  if (/^(olá|ola|oi|bom dia|boa tarde|boa noite)[!., ]*$/.test(t) || /^olá[!., ]*quem és/.test(t)) return mood ? 'Estou aqui, João. Da última vez disseste que estavas ' + mood + '. Como estás agora?' : 'Estou aqui, João. Sou o Space Memory: guardo a nossa conversa e o que me pedes para lembrar. Como estás hoje — e o que queres fazer?';
   if (/como estás|tudo bem|como vai/.test(t)) return mood ? 'Estou pronto para te ajudar. E tu: continuas ' + mood + ', ou já estás melhor?' : 'Estou pronto para te ajudar. E tu, como estás hoje, a sério?';
   if (/o que sabes (sobre|de) mim|o que sabes da minha vida|quem sou eu/.test(t)) {
-    if (typeof mem !== 'undefined' && mem.length) return 'Do que me disseste e guardei:\n• ' + mem.join('\n• ') + '\nSe alguma coisa mudou, diz-me e eu atualizo.';
+    if (mem.length) return 'Do que me disseste e guardei:\n• ' + mem.join('\n• ') + '\nSe alguma coisa mudou, diz-me e eu atualizo.';
     return 'Ainda não guardei factos sobre a tua vida. Conta-me o essencial — onde vives, o que fazes, do que gostas e o que queres alcançar — e eu memorizo.';
   }
   if (/o que falámos|o que falamos|lembras-te da conversa|resume.*conversa|resumo.*conversa/.test(t)) {
@@ -96,7 +104,7 @@ window.localReply = function (text) {
   if (/sem motivação|sem motivacao|não me apetece nada|procrastin/.test(t)) return 'Motivação costuma vir depois de começar, não antes. Escolhe a versão de 5 minutos da tarefa e faz só isso. Qual é a tarefa que estás a adiar?';
   if (/não sei o que fazer|nao sei o que fazer|ajuda-me a decidir|devo ou não/.test(t)) return 'Vamos decidir com calma: diz-me as opções, o que ganhas e perdes em cada uma, e o que a tua vida precisa mais agora. Eu ajudo-te a pesar — a decisão continua tua.';
   if (/mudar de vida|melhorar a minha vida|hábitos|habitos|rotina/.test(t)) {
-    const base = (typeof mem !== 'undefined' && mem.length) ? ' Tendo em conta o que sei de ti (' + mem.slice(0, 3).join('; ') + '),' : '';
+    const base = mem.length ? ' Tendo em conta o que sei de ti (' + mem.slice(0, 3).join('; ') + '),' : '';
     return 'Mudança que dura é pequena e repetida.' + base + ' escolhe uma área — sono, corpo, trabalho, dinheiro ou relações — e um hábito de 10 minutos por dia durante uma semana. Qual área atacamos primeiro?';
   }
   if (/trabalho|emprego|chefe|carreira/.test(t) && /cans|stress|mal|problema|mudar|deixar/.test(t)) return 'O trabalho está a custar-te. É a carga, as pessoas, o salário ou a falta de futuro? Se me disseres qual, pensamos num plano realista — sem decisões a quente.';
@@ -105,35 +113,47 @@ window.localReply = function (text) {
   if (/obrigado|obrigada|valeu/.test(t)) return 'De nada, João. Estou aqui para o próximo passo.';
   if (/adeus|até logo|ate logo/.test(t)) return 'Até já, João. A conversa e as memórias ficam guardadas para quando voltares.';
   if (rel.length) return 'Ligando ao que já sei de ti (' + rel.join('; ') + '): ' + (raw.endsWith('?') ? 'a minha leitura é que deves decidir pelo que serve o teu objetivo, não só pelo imediato.' : 'guardei o contexto e junto-o ao que já tinha.') + ' Queres que aprofunde, que faça um plano, ou que guarde isto como memória?';
-  if (raw.endsWith('?')) return 'Boa pergunta. Com o que tenho guardado ainda não consigo responder com certeza sem inventar. Dá-me um pouco mais de contexto — ou diz-me «lembra-te que…» com o facto — e respondo a partir da tua vida, não de generalidades.';
-  return 'Percebi: «' + raw.slice(0, 140) + '». Queres que guarde isto como memória, que transforme num plano, ou só precisavas de desabafar?';
+  return stripGreeting(origLocalReply(raw));
 };
-window.send = async function () {
+window.send = async function (q) {
+  q = String(q || ($('text') ? $('text').value : '') || '').trim();
+  if (!q) return;
+  if ($('text')) $('text').value = '';
+  window.addMsg(q, 'user');
+  const wait = origAddMsg('A pensar…', 'assistant');
+  let reply = '';
   try {
-    if (typeof history !== 'undefined' && Array.isArray(history)) {
-      history.length = 0;
-      chat.slice(-12).forEach(m => history.push({ role: m.role, text: m.text }));
+    if (typeof API !== 'undefined' && API) {
+      const r = await fetch(API + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, memories: store.all(), history: chat.slice(-12) }) });
+      if (!r.ok) throw new Error('api');
+      const data = await r.json();
+      reply = data.reply || '';
     }
-  } catch (e) {}
-  return origSend();
+  } catch (e) { reply = ''; }
+  if (!reply) reply = window.localReply(q);
+  reply = stripGreeting(reply) || 'Estou aqui.';
+  if (wait && wait.firstChild) wait.firstChild.textContent = reply;
+  record('assistant', reply);
+  try { speak(reply); } catch (e) {}
+  const msg = $('messages');
+  if (msg) msg.scrollTop = msg.scrollHeight;
 };
-const STYLE_LOCK = 'ESTÉTICA EXATA SPACE MEMORY, NÃO ALTERAR: fundo preto espacial #050505 com grelha subtil e brilho lima suave; mascote astronauta chibi de cabeça grande e corpo pequeno, fato branco puro #FFFFFF, viseira preta brilhante com reflexo branco, contorno preto grosso e limpo, detalhes lima #A6F750, faixa e mochila laranja #F58220, botas lima, bochechas rosa suaves, braços curtos; estrelas brancas e lima; ilustração vetorial limpa, cores planas, sem fotorealismo, sem 3D, sem personagens extra, sem texto extra, sem logótipos, sem marca de água.';
-const ACCESSORIES = { normal: 'mascote sem acessórios extra', capacete: 'mascote com capacete espacial transparente e detalhes lima', oculos: 'mascote com óculos de sol pretos sobre a viseira', fones: 'mascote com auscultadores laranja sobre o capacete', cachecol: 'mascote com cachecol laranja', mochila: 'mascote com mochila laranja bem visível e insígnia lima' };
+const STYLE_LOCK = 'ESTÉTICA EXATA SPACE MEMORY, NÃO ALTERAR: mascote robô pequeno e redondo, cabeça e corpo brancos #FFFFFF num só bloco arredondado com contorno preto grosso e limpo, boné verde #65A30D com pala lima #A6F750, antena cinzenta fina com estrela lima #A6F750 na ponta, olhos pretos grandes e brilhantes com reflexo branco, bochechas rosa #FFB3A7, sorriso pequeno, lenço laranja #F58220 com sombra #D96C12 ao pescoço; fundo preto espacial #050505 com grelha subtil, estrelas brancas e lima e brilho lima suave; ilustração vetorial limpa, cores planas, proporções iguais às da referência, sem fotorealismo, sem 3D, sem personagens extra, sem texto extra, sem logótipos, sem marca de água.';
+const STYLE_VARIANTS = { cartoon: 'estilo cartoon limpo', poster: 'estilo poster com contraste forte e formas grandes', neon: 'estilo neon com brilho lima e laranja sobre preto', pastel: 'estilo pastel suave mantendo exatamente as cores do mascote' };
 window.__smReference = null;
 window.buildPrompt = function () {
-  const scene = ($('imgScene') || {}).value || 'mascote no espaço';
-  const style = ($('imgStyle') || {}).value || 'normal';
-  const caption = (($('imgCaption') || {}).value || '').trim();
+  const scene = ($('scene') || {}).value || 'mascote no espaço';
+  const style = ($('style') || {}).value || 'cartoon';
+  const format = ($('format') || {}).value || 'quadrado';
   const ref = window.__smReference;
-  let p = scene + '. ' + (ACCESSORIES[style] || ACCESSORIES.normal) + '. ' + STYLE_LOCK + ' Composição quadrada 1:1, mascote centrado e grande, espaço livre em baixo para a legenda.';
-  if (caption) p += ' Legenda exata, sem erros, em letras maiúsculas lima #A6F750 na parte inferior: "' + caption + '".';
-  if (ref) p += ' IMAGEM DE REFERÊNCIA ANEXA (' + ref.count + ' ficheiro(s), ' + ref.orientation + ', cores dominantes ' + ref.palette.join(', ') + '): usa-a como fonte visual principal — preserva exatamente a pose, proporções, cores, contorno e composição da referência; muda apenas o que a cena pede; não redesenhes o mascote noutro estilo.';
-  const box = $('imgPrompt');
-  if (box) box.value = p;
+  let p = scene + '. ' + (STYLE_VARIANTS[style] || STYLE_VARIANTS.cartoon) + ', formato ' + format + '. ' + STYLE_LOCK + ' Mascote centrado e grande, espaço livre em baixo.';
+  if (ref) p += ' IMAGEM DE REFERÊNCIA ANEXA (' + ref.count + ' ficheiro(s), ' + ref.orientation + ', cores dominantes ' + ref.palette.join(', ') + '): usa-a como fonte visual principal — preserva exatamente a pose, proporções, boné, antena com estrela, lenço, cores, contorno e composição da referência; muda apenas o que a cena pede; não redesenhes o mascote noutro estilo.';
+  const out = $('promptOut');
+  if (out) out.textContent = 'Prompt exato para Google Flow / Nano Banana (Gemini) / AI Studio:\n"' + p + '"';
   if (window.__smSyncEditor) window.__smSyncEditor();
   return p;
 };
-const panel = $('panel-images');
+const panel = $('images');
 if (panel) {
   const styleEl = document.createElement('style');
   styleEl.textContent = '.smed{margin-top:18px;background:#0b0f0a;border:1px solid #26351f;border-radius:18px;padding:16px;color:#eef7e6}.smed h3{margin:0 0 4px;color:#a6f750}.smed p{color:#b9c9ae;font-size:14px}.smed canvas{width:100%;aspect-ratio:1;background:#050505;border:1px solid #33482a;border-radius:14px;touch-action:none;cursor:grab}.smed .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.smed button,.smed select,.smed input[type=text]{background:#14200f;color:#eef7e6;border:1px solid #3c5a2e;border-radius:10px;padding:9px 11px}.smed button.on{background:#a6f750;color:#0a1405;font-weight:700}.smed label{font-size:13px;color:#b9c9ae;display:flex;flex-direction:column;gap:4px;flex:1 1 130px}.smed input[type=range]{width:100%}.smed .layers{display:flex;flex-direction:column;gap:6px;margin:10px 0}.smed .layer{display:flex;gap:8px;align-items:center;background:#101a0c;border:1px solid #26351f;border-radius:10px;padding:8px 10px;cursor:pointer}.smed .layer.sel{border-color:#a6f750;background:#1a2b12}.smed .layer b{flex:1;font-size:14px}.smed .layer span{font-size:12px;color:#9db48f}.smed .ai{background:#0e1a12;border:1px dashed #3c5a2e;border-radius:12px;padding:12px;margin-top:12px}.smed a{color:#a6f750}';
@@ -144,13 +164,13 @@ if (panel) {
     + '<p>Camadas como no Photoshop: seleciona, arrasta no canvas, muda ordem, opacidade, mistura, escala e rotação. Junta imagens de referência e usa o prompt exato na IA auxiliar (Google Flow / Nano Banana no Gemini).</p>'
     + '<div class="row"><button type="button" data-tool="move" class="on">✋ Mover</button><button type="button" data-tool="brush">🖌️ Pincel</button><button type="button" data-tool="erase">🧽 Borracha</button><input type="color" id="smed-brush-color" value="#a6f750" aria-label="Cor do pincel"><label style="flex:0 1 150px">Tamanho do pincel<input type="range" id="smed-brush-size" min="4" max="90" value="22"></label></div>'
     + '<canvas id="smed-canvas" width="1080" height="1080" aria-label="Canvas do editor de camadas"></canvas>'
-    + '<div class="row"><button type="button" id="smed-add-ref">🖼️ + Referência</button><input type="file" id="smed-ref-file" accept="image/*" multiple hidden><button type="button" id="smed-add-text">T + Texto</button><button type="button" id="smed-add-draw">✏️ + Desenho</button><button type="button" id="smed-add-mascot">🚀 + Mascote</button><button type="button" id="smed-undo">↩️ Anular</button><button type="button" id="smed-redo">↪️ Refazer</button><button type="button" id="smed-export">⬇️ Exportar PNG</button><button type="button" id="smed-reset">♻️ Repor</button></div>'
+    + '<div class="row"><button type="button" id="smed-add-ref">🖼️ + Referência</button><input type="file" id="smed-ref-file" accept="image/*" multiple hidden><button type="button" id="smed-add-text">T + Texto</button><button type="button" id="smed-add-draw">✏️ + Desenho</button><button type="button" id="smed-add-mascot">🤖 + Mascote</button><button type="button" id="smed-undo">↩️ Anular</button><button type="button" id="smed-redo">↪️ Refazer</button><button type="button" id="smed-export">⬇️ Exportar PNG</button><button type="button" id="smed-reset">♻️ Repor</button></div>'
     + '<div class="layers" id="smed-layers" aria-label="Camadas"></div>'
     + '<div class="row"><label>Nome da camada<input type="text" id="smed-name"></label><label>Texto da camada<input type="text" id="smed-text"></label><label>Cor do texto<input type="color" id="smed-color" value="#a6f750"></label></div>'
     + '<div class="row"><label>Opacidade<input type="range" id="smed-opacity" min="0" max="100" value="100"></label><label>Escala<input type="range" id="smed-scale" min="20" max="250" value="100"></label><label>Rotação<input type="range" id="smed-rotation" min="-180" max="180" value="0"></label><label>Modo de mistura<select id="smed-blend"><option value="source-over">Normal</option><option value="screen">Screen</option><option value="overlay">Overlay</option><option value="multiply">Multiply</option><option value="lighten">Lighten</option><option value="soft-light">Soft light</option></select></label></div>'
     + '<div class="row"><label>Brilho (referência)<input type="range" id="smed-bright" min="0" max="200" value="100"></label><label>Contraste<input type="range" id="smed-contrast" min="0" max="200" value="100"></label><label>Saturação<input type="range" id="smed-sat" min="0" max="200" value="100"></label></div>'
     + '<div class="row"><button type="button" id="smed-up">⬆️ Subir camada</button><button type="button" id="smed-down">⬇️ Descer camada</button><button type="button" id="smed-dup">📄 Duplicar</button><button type="button" id="smed-del">🗑️ Apagar</button><button type="button" id="smed-save">💾 Guardar projeto</button></div>'
-    + '<div class="ai"><b>🤖 IA auxiliar com imagens de referência</b><p id="smed-ai-info">Ainda sem referência. Toca em «+ Referência»: analiso localmente as cores e o formato, junto a referência como camada e escrevo no prompt a ordem de preservar exatamente pose, proporções, cores e contorno.</p>'
+    + '<div class="ai"><b>🤖 IA auxiliar com imagens de referência</b><p id="smed-ai-info">Ainda sem referência. Toca em «+ Referência»: analiso localmente as cores e o formato, junto a referência como camada e escrevo no prompt a ordem de preservar exatamente pose, proporções, boné, antena, lenço, cores e contorno.</p>'
     + '<div class="row"><button type="button" id="smed-copy-prompt">📋 Copiar prompt exato</button><button type="button" id="smed-use-ref">⬇️ Exportar composição p/ referência</button><a href="https://flow.google.com/" target="_blank" rel="noopener">Abrir Google Flow ↗</a><a href="https://gemini.google/" target="_blank" rel="noopener">Abrir Gemini (Nano Banana) ↗</a></div>'
     + '<p>Fluxo: exporta a composição, anexa-a (e a referência original) no Flow ou no Gemini, cola o prompt copiado e pede só a alteração da cena — a estética fica bloqueada pelo prompt.</p></div>';
   panel.appendChild(box);
@@ -165,7 +185,7 @@ if (panel) {
   }
   function defaults() {
     seq = 1;
-    return [mk('bg', 'Fundo espacial', { x: 0, y: 0 }), mk('stars', 'Estrelas'), mk('mascot', 'Mascote', { y: 500 }), mk('legend', 'Legenda', { y: 955, text: (($('imgCaption') || {}).value || 'SPACE MEMORY') }), mk('frame', 'Moldura e brilho', { x: 0, y: 0 })];
+    return [mk('bg', 'Fundo espacial', { x: 0, y: 0 }), mk('stars', 'Estrelas'), mk('mascot', 'Mascote robô', { y: 500 }), mk('legend', 'Legenda', { y: 955, text: 'SPACE MEMORY' }), mk('frame', 'Moldura e brilho', { x: 0, y: 0 })];
   }
   let layers = defaults();
   try { const saved = JSON.parse(localStorage.getItem(EDITOR_KEY) || 'null'); if (Array.isArray(saved) && saved.length) layers = saved; } catch (e) {}
@@ -180,32 +200,38 @@ if (panel) {
   function restore(json) { layers = JSON.parse(json); if (!layers.find(l => l.id === selectedId)) selectedId = layers[layers.length - 1].id; layers.forEach(ensureImage); draw(); renderList(); syncControls(); }
   layers.forEach(ensureImage);
   function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-  function drawMascot(c, x, y, s, accessory) {
-    c.save(); c.translate(x, y); c.scale(s, s); c.lineWidth = 10; c.strokeStyle = '#111';
-    c.fillStyle = '#f58220'; rr(c, -205, -40, 95, 230, 34); c.fill(); c.stroke();
-    c.fillStyle = '#a6f750'; rr(c, -190, 15, 65, 70, 16); c.fill(); c.stroke();
-    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, 105, 150, 155, 0, 0, 7); c.fill(); c.stroke();
-    c.fillStyle = '#a6f750'; rr(c, -58, 35, 116, 78, 20); c.fill(); c.stroke();
-    c.fillStyle = '#f58220'; c.fillRect(-58, 88, 116, 18);
-    c.strokeStyle = '#111'; c.lineWidth = 34; c.lineCap = 'round';
-    c.beginPath(); c.moveTo(-135, 70); c.quadraticCurveTo(-215, 130, -190, 205); c.stroke();
-    c.beginPath(); c.moveTo(135, 70); c.quadraticCurveTo(220, 20, 235, -55); c.stroke();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(-190, 212, 34, 0, 7); c.fill(); c.beginPath(); c.arc(238, -62, 34, 0, 7); c.fill();
-    c.fillStyle = '#a6f750'; rr(c, -145, 238, 105, 52, 22); c.fill(); rr(c, 42, 238, 105, 52, 22); c.fill();
-    c.fillStyle = '#fff'; c.lineWidth = 10; c.beginPath(); c.arc(0, -105, 185, 0, 7); c.fill(); c.stroke();
-    c.fillStyle = '#0b0f14'; c.beginPath(); c.ellipse(0, -100, 142, 122, 0, 0, 7); c.fill();
-    c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.ellipse(-58, -158, 48, 24, -0.6, 0, 7); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(-45, -92, 17, 0, 7); c.arc(52, -92, 17, 0, 7); c.fill();
-    c.strokeStyle = '#fff'; c.lineWidth = 9; c.beginPath(); c.arc(3, -58, 42, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
-    c.fillStyle = 'rgba(255,179,193,.85)'; c.beginPath(); c.ellipse(-105, -48, 27, 15, 0, 0, 7); c.ellipse(112, -48, 27, 0, 7); c.fill();
-    if (accessory === 'oculos') { c.fillStyle = '#111'; rr(c, -130, -132, 112, 58, 24); c.fill(); rr(c, 20, -132, 112, 58, 24); c.fill(); c.fillRect(-22, -112, 46, 14); }
-    if (accessory === 'fones') { c.strokeStyle = '#f58220'; c.lineWidth = 30; c.beginPath(); c.arc(0, -105, 198, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); c.fillStyle = '#f58220'; rr(c, -225, -130, 58, 120, 24); c.fill(); rr(c, 167, -130, 58, 120, 24); c.fill(); }
-    if (accessory === 'cachecol') { c.fillStyle = '#f58220'; rr(c, -125, 48, 250, 58, 28); c.fill(); rr(c, 58, 92, 62, 145, 24); c.fill(); }
-    if (accessory === 'capacete') { c.strokeStyle = 'rgba(166,247,80,.9)'; c.lineWidth = 14; c.beginPath(); c.arc(0, -105, 205, 0, 7); c.stroke(); c.fillStyle = '#a6f750'; c.beginPath(); c.arc(150, -255, 20, 0, 7); c.fill(); }
+  function drawMascot(c, x, y, s) {
+    c.save(); c.translate(x, y); c.scale(s, s);
+    c.strokeStyle = '#9ca3af'; c.lineWidth = 13; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(0, -238); c.lineTo(0, -318); c.stroke();
+    c.fillStyle = '#a6f750'; c.strokeStyle = '#111'; c.lineWidth = 7;
+    c.beginPath();
+    for (let i = 0; i < 10; i++) { const ang = -Math.PI / 2 + i * Math.PI / 5; const rad = i % 2 ? 24 : 54; const px = Math.cos(ang) * rad; const py = -360 + Math.sin(ang) * rad; if (i) c.lineTo(px, py); else c.moveTo(px, py); }
+    c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ffffff'; c.strokeStyle = '#111'; c.lineWidth = 13;
+    rr(c, -235, -245, 470, 500, 150); c.fill(); c.stroke();
+    c.fillStyle = '#65a30d';
+    c.beginPath(); c.arc(0, -150, 235, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#a6f750'; rr(c, -270, -178, 540, 58, 29); c.fill(); c.stroke();
+    c.fillStyle = '#111';
+    c.beginPath(); c.ellipse(-92, -10, 42, 58, 0, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(92, -10, 42, 58, 0, 0, 7); c.fill();
+    c.fillStyle = '#ffffff';
+    c.beginPath(); c.arc(-78, -32, 15, 0, 7); c.fill();
+    c.beginPath(); c.arc(106, -32, 15, 0, 7); c.fill();
+    c.fillStyle = '#ffb3a7';
+    c.beginPath(); c.ellipse(-158, 62, 44, 26, 0, 0, 7); c.fill();
+    c.beginPath(); c.ellipse(158, 62, 44, 26, 0, 0, 7); c.fill();
+    c.strokeStyle = '#111'; c.lineWidth = 11;
+    c.beginPath(); c.arc(0, 38, 58, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+    c.fillStyle = '#f58220'; c.strokeStyle = '#111'; c.lineWidth = 10;
+    c.beginPath(); c.moveTo(-215, 168); c.lineTo(215, 168); c.lineTo(160, 262); c.lineTo(-160, 262); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#d96c12';
+    c.beginPath(); c.moveTo(62, 248); c.lineTo(168, 248); c.lineTo(196, 398); c.lineTo(112, 398); c.closePath(); c.fill(); c.stroke();
     c.restore();
   }
   function layerBounds(l) {
-    if (l.type === 'mascot') return { w: 470 * l.scale, h: 600 * l.scale };
+    if (l.type === 'mascot') return { w: 560 * l.scale, h: 830 * l.scale };
     if (l.type === 'reference') { const im = imgCache[l.id]; const ar = im && im.naturalWidth ? im.naturalHeight / im.naturalWidth : 1; return { w: 760 * l.scale, h: 760 * ar * l.scale }; }
     if (l.type === 'legend' || l.type === 'text') return { w: Math.max(260, (l.text || '').length * 34) * l.scale, h: 90 * l.scale };
     return { w: W, h: H };
@@ -213,12 +239,12 @@ if (panel) {
   function drawLayer(l) {
     if (!l.visible) return;
     ctx.save(); ctx.globalAlpha = l.opacity; ctx.globalCompositeOperation = l.blend || 'source-over';
-    const accessory = ($('imgStyle') || {}).value || 'normal';
+    const variant = ($('style') || {}).value || 'cartoon';
     if (l.type === 'bg') {
       const g = ctx.createRadialGradient(540, 430, 80, 540, 540, 900);
-      g.addColorStop(0, '#12240c'); g.addColorStop(0.55, '#050505'); g.addColorStop(1, '#000');
+      g.addColorStop(0, variant === 'pastel' ? '#23301c' : '#12240c'); g.addColorStop(0.55, '#050505'); g.addColorStop(1, '#000');
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(166,247,80,.07)'; ctx.lineWidth = 1;
+      ctx.strokeStyle = variant === 'neon' ? 'rgba(166,247,80,.16)' : 'rgba(166,247,80,.07)'; ctx.lineWidth = 1;
       for (let i = 0; i <= W; i += 72) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke(); }
     } else if (l.type === 'stars') {
       let seed = 1234567;
@@ -233,14 +259,14 @@ if (panel) {
       if (im && im.complete && im.naturalWidth) { rr(ctx, -b.w / 2, -b.h / 2, b.w, b.h, 28); ctx.save(); ctx.clip(); ctx.drawImage(im, -b.w / 2, -b.h / 2, b.w, b.h); ctx.restore(); }
       else { ctx.fillStyle = '#14200f'; rr(ctx, -b.w / 2, -b.h / 2, b.w, b.h, 28); ctx.fill(); ctx.fillStyle = '#a6f750'; ctx.font = '700 34px system-ui'; ctx.textAlign = 'center'; ctx.fillText('referência a carregar…', 0, 0); }
     } else if (l.type === 'mascot') {
-      ctx.translate(l.x, l.y); ctx.rotate(l.rotation * Math.PI / 180); drawMascot(ctx, 0, 0, l.scale, accessory);
+      ctx.translate(l.x, l.y); ctx.rotate(l.rotation * Math.PI / 180); drawMascot(ctx, 0, 0, l.scale);
     } else if (l.type === 'legend' || l.type === 'text') {
       ctx.translate(l.x, l.y); ctx.rotate(l.rotation * Math.PI / 180); ctx.scale(l.scale, l.scale);
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       let size = l.type === 'legend' ? 58 : 64;
       ctx.font = '900 ' + size + 'px system-ui,sans-serif';
       while (ctx.measureText(l.text || '').width > 940 && size > 22) { size -= 4; ctx.font = '900 ' + size + 'px system-ui,sans-serif'; }
-      ctx.shadowColor = 'rgba(166,247,80,.65)'; ctx.shadowBlur = 24; ctx.fillStyle = l.color || '#a6f750';
+      ctx.shadowColor = 'rgba(166,247,80,.65)'; ctx.shadowBlur = variant === 'neon' ? 42 : 24; ctx.fillStyle = l.color || '#a6f750';
       ctx.fillText(l.text || '', 0, 0);
     } else if (l.type === 'draw') {
       const off = document.createElement('canvas'); off.width = W; off.height = H;
@@ -374,7 +400,7 @@ if (panel) {
     const palette = Object.values(buckets).sort((a, b) => b.c - a.c).slice(0, 5).map(o => '#' + [o.r / o.c, o.g / o.c, o.b / o.c].map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase());
     const orientation = im.naturalWidth === im.naturalHeight ? 'quadrada 1:1' : (im.naturalWidth > im.naturalHeight ? 'horizontal' : 'vertical');
     window.__smReference = { count: count, palette: palette, orientation: orientation };
-    $('smed-ai-info').textContent = 'Referência analisada localmente: ' + im.naturalWidth + '×' + im.naturalHeight + ' (' + orientation + '), luminosidade média ' + Math.round(lum / n) + '/255, cores dominantes ' + palette.join(', ') + '. O prompt já manda a IA auxiliar preservar exatamente pose, proporções, cores e contorno desta referência.';
+    $('smed-ai-info').textContent = 'Referência analisada localmente: ' + im.naturalWidth + '×' + im.naturalHeight + ' (' + orientation + '), luminosidade média ' + Math.round(lum / n) + '/255, cores dominantes ' + palette.join(', ') + '. O prompt já manda a IA auxiliar preservar exatamente pose, proporções, boné, antena, lenço, cores e contorno desta referência.';
     window.buildPrompt();
   }
   $('smed-add-ref').onclick = () => $('smed-ref-file').click();
@@ -410,7 +436,7 @@ if (panel) {
   $('smed-copy-prompt').onclick = async () => {
     const p = window.buildPrompt();
     try { await navigator.clipboard.writeText(p); $('smed-copy-prompt').textContent = '✅ Prompt copiado'; }
-    catch (e) { const b = $('imgPrompt'); if (b) { b.focus(); b.select(); } $('smed-copy-prompt').textContent = 'Prompt selecionado acima'; }
+    catch (e) { $('smed-copy-prompt').textContent = 'Prompt visível acima, pronto a copiar'; }
     setTimeout(() => { $('smed-copy-prompt').textContent = '📋 Copiar prompt exato'; }, 2500);
   };
   let drag = null;
@@ -438,44 +464,36 @@ if (panel) {
     else if (stroke) { const l = sel(); stroke.points.push([x - (l.x - 540), y - (l.y - 540)]); draw(); }
   });
   ['pointerup', 'pointercancel'].forEach(e => cv.addEventListener(e, () => { drag = null; stroke = null; }));
-  window.__smSyncEditor = function () {
-    const legend = layers.find(l => l.type === 'legend');
-    const cap = (($('imgCaption') || {}).value || '').trim();
-    if (legend && cap) legend.text = cap;
-    draw();
-    if (sel() && sel().type === 'legend') syncControls();
-  };
-  ['imgCaption', 'imgScene', 'imgStyle'].forEach(id => { const el = $(id); if (el) { el.addEventListener('input', () => window.buildPrompt()); el.addEventListener('change', () => window.buildPrompt()); } });
+  window.__smSyncEditor = function () { draw(); };
+  ['scene', 'style', 'format'].forEach(id => { const el = $(id); if (el) { el.addEventListener('input', () => window.buildPrompt()); el.addEventListener('change', () => window.buildPrompt()); } });
+  const makeBtn = $('makeImage');
+  if (makeBtn) makeBtn.addEventListener('click', () => setTimeout(() => window.buildPrompt(), 0));
   draw(); renderList(); syncControls();
 }
-const chatEl = $('chat');
-if (chatEl && origAddMsg) {
-  chatEl.innerHTML = '';
+const messagesEl = $('messages');
+if (messagesEl && origAddMsg) {
+  messagesEl.innerHTML = '';
   if (chat.length) {
-    chat.forEach(m => origAddMsg(m.role, m.role === 'bot' ? (stripGreeting(m.text) || 'Estou aqui.') : m.text));
+    chat.forEach(m => origAddMsg(m.role === 'assistant' ? (stripGreeting(m.text) || 'Estou aqui.') : m.text, m.role));
   } else {
     const t = 'Estou aqui, João. Diz-me o que queres guardar, perguntar ou criar.';
-    origAddMsg('bot', t);
-    chat = [{ role: 'bot', text: t, ts: Date.now() }];
+    origAddMsg(t, 'assistant');
+    chat = [{ role: 'assistant', text: t, ts: Date.now() }];
     persistChat();
   }
-  const composer = document.querySelector('#panel-chat .composer');
-  if (composer) {
-    const tools = document.createElement('div');
-    tools.className = 'row';
-    tools.style.margin = '8px 0';
-    tools.innerHTML = '<button type="button" id="sm-new-chat">🆕 Nova conversa</button><button type="button" id="sm-what-know">🧠 O que sabes de mim?</button>';
-    composer.parentNode.insertBefore(tools, composer);
-    $('sm-new-chat').onclick = () => {
-      chat = []; persistChat(); chatEl.innerHTML = '';
-      const t = 'Nova conversa. As tuas memórias continuam guardadas — diz-me por onde começamos.';
-      origAddMsg('bot', t);
-      chat = [{ role: 'bot', text: t, ts: Date.now() }];
-      persistChat();
-      try { if (Array.isArray(history)) history.length = 0; } catch (e) {}
-    };
-    $('sm-what-know').onclick = () => { const i = $('chatInput'); if (i) { i.value = 'O que sabes da minha vida?'; window.send(); } };
-  }
+  const tools = document.createElement('div');
+  tools.className = 'row';
+  tools.style.margin = '8px 0';
+  tools.innerHTML = '<button type="button" id="sm-new-chat">🆕 Nova conversa</button><button type="button" id="sm-what-know">🧠 O que sabes de mim?</button>';
+  messagesEl.parentNode.insertBefore(tools, messagesEl);
+  $('sm-new-chat').onclick = () => {
+    chat = []; persistChat(); messagesEl.innerHTML = '';
+    const t = 'Nova conversa. As tuas memórias continuam guardadas — diz-me por onde começamos.';
+    origAddMsg(t, 'assistant');
+    chat = [{ role: 'assistant', text: t, ts: Date.now() }];
+    persistChat();
+  };
+  $('sm-what-know').onclick = () => window.send('O que sabes da minha vida?');
 }
 window.buildPrompt();
 })();
