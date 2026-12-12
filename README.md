@@ -143,3 +143,12 @@ e prompt de AI Studio.
 Ver [`docs/IDEIAS_E_ARQUITETURA.md`](docs/IDEIAS_E_ARQUITETURA.md):
 lembretes, modo estudo com flashcards, gerador de roteiros por série,
 embeddings locais, voz de saída, PWA instalável e, mais tarde, LoRA.
+
+
+## Link de teste
+
+👉 **https://joao12gabrel.github.io/Space-Memory/**
+
+Abre no telemóvel e testa as perguntas e as imagens. Nesse link, sem servidor, a app funciona em **modo local**: responde a perguntas simples, guarda memórias neste aparelho e gera a prévia bonita da imagem no navegador, com prompt PT/EN para o Google AI Studio. Para a IA completa e a memória partilhada, liga o servidor (`python server/app.py`).
+
+Perguntas de teste: `Olá! Quem és tu?` · `lembra: gosto de imagens espaciais bonitas` · `O que lembras de mim?` · `ajuda`
