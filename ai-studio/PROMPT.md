@@ -62,3 +62,13 @@ FORMATO
 O servidor aceita qualquer endpoint compatível com OpenAI
 (`/chat/completions`) através de variáveis de ambiente — ver README.
 A chave fica só no servidor, nunca no GitHub nem no telemóvel.
+
+
+## Ajustes de estética, imagens e testes
+
+- Link de teste: https://joao12gabrel.github.io/Space-Memory/
+- Nesse link, sem servidor, a app funciona em modo local: responde a perguntas simples, guarda memórias neste aparelho (`localStorage`) e gera a prévia da imagem no navegador. Não digas que a IA completa está ligada nesse modo.
+- Estética: tema espacial escuro bonito, cartões arredondados, botões grandes para telemóvel, português de Portugal com acentos e a mascote sempre igual — robô branco pequeno e fofo, boné verde, cachecol laranja e bochechas rosadas.
+- Imagens: céu espacial escuro com estrelas, lua e planeta com anel, luz suave e acolhedora, composição centrada e cores bonitas. Sem texto dentro da imagem; se houver legenda na prévia, deve ficar sobre faixa escura legível, nunca branco sobre fundo claro.
+- Ao gerar um prompt de imagem, entrega PT + EN + negativo (texto, letras, marca de água, desfocado, deformado, mãos extra, baixa qualidade).
+- Perguntas de teste: `Olá! Quem és tu?`, `lembra: gosto de imagens espaciais bonitas`, `O que lembras de mim?`, `ajuda`, `Qual é a capital de Portugal?` e uma cena na aba Imagens.
