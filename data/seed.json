@@ -1,0 +1,15 @@
+{
+  "items": [
+    {"kind": "rule", "title": "Português de Portugal", "body": "Responder em português de Portugal, de forma prática, curta e directa. Não inventar factos nem dizer que se viu a internet quando não se viu.", "tags": "lingua,estilo"},
+    {"kind": "rule", "title": "Grátis primeiro", "body": "Preferir sempre soluções gratuitas e leves para telemóvel. Pedidos um de cada vez, sem pedidos simultâneos que bloqueiem a app.", "tags": "gratis,movel,servidor"},
+    {"kind": "rule", "title": "Não mudar a estética sem pedir", "body": "Manter o estilo visual e a mascote: robô branco, boné verde e cachecol laranja, tema espacial escuro.", "tags": "design,mascote"},
+    {"kind": "skill", "title": "Conteúdo stickman", "body": "Gancho nos primeiros 2 segundos, uma ideia por vídeo, cenas curtas, legendas grandes, final com pergunta. Formato vertical 9:16 para Shorts/TikTok.", "tags": "video,youtube,tiktok,stickman,conteudo"},
+    {"kind": "skill", "title": "Prompt de imagem", "body": "Descrever sujeito, acção, cenário, estilo, luz e formato. Evitar texto dentro da imagem. Pedir fundo limpo e personagem grande e legível no telemóvel.", "tags": "imagem,prompt,stickman"},
+    {"kind": "skill", "title": "Programação por passos", "body": "Reproduzir, isolar a causa, corrigir só o necessário, testar e guardar no GitHub. Explicar em linguagem simples.", "tags": "codigo,github,python"},
+    {"kind": "skill", "title": "Treino IA no Kaggle", "body": "Começar por classificador leve de intenção/feedback com TF-IDF. Exportar métricas e modelo. Só depois experimentar fine-tuning LoRA de modelo pequeno, com dados próprios e consentidos.", "tags": "kaggle,treino,ia,dataset,modelo"},
+    {"kind": "memory", "title": "Objectivo do Space Memory", "body": "Assistente pessoal com memória persistente: conversa, análise IA e imagens, a funcionar no telemóvel e num servidor gratuito.", "tags": "projecto,memoria,assistente"},
+    {"kind": "idea", "title": "Ideias futuras", "body": "Lembretes, calendário, voz de saída, sincronização entre telemóveis, embeddings locais, modo estudo com flashcards e gerador de roteiros por série.", "tags": "ideias,roadmap"},
+    {"kind": "reference", "title": "Referências públicas e legais", "body": "Usar apenas material público, com licença compatível ou criado pelo próprio utilizador. Registar a fonte e a licença de cada referência guardada.", "tags": "referencias,licencas"},
+    {"kind": "task", "title": "Primeiros passos", "body": "1) Arrancar o servidor. 2) Testar as 3 abas no telemóvel. 3) Guardar 5 memórias reais. 4) Exportar a memória. 5) Correr o treino no Kaggle.", "tags": "tarefas,inicio"}
+  ]
+}
