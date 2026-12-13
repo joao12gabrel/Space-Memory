@@ -298,3 +298,34 @@ if(gal&&!$('studyBtn')){
 studyOnce();setInterval(studyOnce,15*60*1000);
 document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v16';});
 })();
+
+/* v17: exportações stack de treino Harness²+DSPy+Unsloth+Axolotl */
+(() => {
+'use strict';
+const load=(k,f)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?f:v}catch(e){return f}};
+function dl(name,text){const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();}
+function pairs(){
+  const chat=load('sm_chat',[]),out=[];
+  for(let i=0;i<chat.length-1;i++)if(chat[i].role==='user'&&chat[i+1].role==='assistant')
+    out.push({q:chat[i].content,a:chat[i+1].content});
+  load('sm_lessons',[]).forEach(l=>out.push({q:'Tema: '+l.theme,a:l.text}));
+  return out;
+}
+const gal=document.getElementById('galActions');
+if(gal&&!document.getElementById('trainStack')){
+  const box=document.createElement('div');box.id='trainStack';
+  box.innerHTML='<p class="small" style="margin:10px 2px 4px">🎓 Treino: Harness² + DSPy + Unsloth + Axolotl (grátis, Kaggle)</p>'+
+   '<div class="v14tools"><button id="expDspy">DSPy</button><button id="expUnsloth">Unsloth</button><button id="expAxolotl">Axolotl</button></div>';
+  gal.after(box);
+  document.getElementById('expDspy').onclick=()=>dl('space-memory-dspy.json',
+    JSON.stringify({train:pairs().map(p=>({question:p.q,answer:p.a})),
+      lessons:load('sm_lessons',[])},null,2));
+  const jsonl=()=>pairs().map(p=>JSON.stringify({messages:[
+    {role:'system',content:'És o Space Memory, assistente do João em pt-PT.'},
+    {role:'user',content:p.q},{role:'assistant',content:p.a}]})).join('\n');
+  document.getElementById('expUnsloth').onclick=()=>dl('space-memory-unsloth.jsonl',jsonl());
+  document.getElementById('expAxolotl').onclick=()=>dl('space-memory-axolotl.jsonl',jsonl());
+}
+document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v17';});
+})();
