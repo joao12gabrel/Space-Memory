@@ -58,6 +58,12 @@ async function llm(messages) {
     nvidia:()=>{if(!c.nvidiaKey)throw new Error('sem chave');return oai('https://integrate.api.nvidia.com/v1/chat/completions',c.nvidiaKey,'meta/llama-3.3-70b-instruct',messages,'Llama 3.3 70B (NVIDIA NIM)');},
     openrouter:()=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',messages,'Llama 3.3 free (OpenRouter)');},
     nemotron:()=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'nvidia/nemotron-3-ultra-550b-a55b:free',messages,'Nemotron 3 Ultra free (OpenRouter)');},
+    cerebras:()=>{if(!c.cerebrasKey)throw new Error('sem chave');return oai('https://api.cerebras.ai/v1/chat/completions',c.cerebrasKey,'gpt-oss-120b',messages,'GPT-OSS 120B (Cerebras)');},
+    sambanova:()=>{if(!c.sambanovaKey)throw new Error('sem chave');return oai('https://api.sambanova.ai/v1/chat/completions',c.sambanovaKey,'Meta-Llama-3.3-70B-Instruct',messages,'Llama 3.3 70B (SambaNova)');},
+    mistral:()=>{if(!c.mistralKey)throw new Error('sem chave');return oai('https://api.mistral.ai/v1/chat/completions',c.mistralKey,'mistral-small-latest',messages,'Mistral Small (Mistral)');},
+    gemini:()=>{if(!c.geminiKey)throw new Error('sem chave');return oai('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',c.geminiKey,'gemini-2.5-flash',messages,'Gemini 2.5 Flash (Google)');},
+    huggingface:()=>{if(!c.hfKey)throw new Error('sem chave');return oai('https://router.huggingface.co/v1/chat/completions',c.hfKey,'meta-llama/Llama-3.3-70B-Instruct',messages,'Llama 3.3 70B (Hugging Face)');},
+    together:()=>{if(!c.togetherKey)throw new Error('sem chave');return oai('https://api.together.xyz/v1/chat/completions',c.togetherKey,'meta-llama/Llama-3.3-70B-Instruct-Turbo',messages,'Llama 3.3 70B (Together)');},
     llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
     puter:async()=>{ if(!(window.puter&&puter.ai&&puter.ai.chat)) throw new Error('sem puter');
       const resp=await puter.ai.chat(messages,{model:'gpt-4o-mini'});
@@ -65,7 +71,7 @@ async function llm(messages) {
       const t=Array.isArray(txt)?txt.map(x=>x.text||'').join(''):String(txt);
       if(!t.trim()) throw new Error('vazio'); return {text:t.trim(),model:'gpt-4o-mini (Puter)'}; }
   };
-  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','nemotron','openrouter','nvidia'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
+  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','cerebras','sambanova','nemotron','openrouter','nvidia','mistral','gemini','huggingface','together'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
   for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
   window.__smLastProviderErrors=tries;
   return null;

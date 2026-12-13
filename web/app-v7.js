@@ -34,7 +34,7 @@ if (chatSec) {
     '<button class="btn secondary" id="exportAll">Exportar destilação completa (JSON)</button>';
   chatSec.appendChild(card);
   $('saveProv').onclick = () => {
-    save('sm_providers', { provider: $('provSel').value, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() });
+    save('sm_providers', Object.assign({}, load('sm_providers',{}), { provider: $('provSel').value, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() }));
     $('provStatus').textContent = 'Guardado neste aparelho ✅ A próxima resposta já usa este provedor (com reserva automática se falhar).';
   };
   $('testOllama').onclick = async () => {
