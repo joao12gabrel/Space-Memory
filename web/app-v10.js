@@ -1,7 +1,7 @@
 /* Space Memory v10: inteligência dentro da inteligência.
    Crítico visual (pontos bons/maus/nota) + Melhorar sem mudar contexto
    + editor por camadas a partir da galeria + prompt refinado pelo modelo.
-   Visão real só com chave do utilizador (Groq/OpenRouter/NVIDIA);
+   Visão real só com chave do utilizador (Groq/OpenRouter);
    sem chave, a crítica é só ao prompt e diz isso claramente. */
 (() => {
 'use strict';
@@ -26,7 +26,6 @@ async function oai(url, key, model, messages) {
 async function textModel(messages) {
   const c = cfg(), tries = [
     () => c.groqKey && oai('https://api.groq.com/openai/v1/chat/completions', c.groqKey, 'llama-3.3-70b-versatile', messages),
-    () => c.nvidiaKey && oai('https://integrate.api.nvidia.com/v1/chat/completions', c.nvidiaKey, 'meta/llama-3.3-70b-instruct', messages),
     () => c.openrouterKey && oai('https://openrouter.ai/api/v1/chat/completions', c.openrouterKey, 'meta-llama/llama-3.3-70b-instruct:free', messages),
     () => oai('https://api.llm7.io/v1/chat/completions', '', 'gpt-oss:20b', messages)
   ];
@@ -43,14 +42,13 @@ async function visionModel(imageUrl, prompt) {
   const tries = [
     ['Groq visão (Llama 4 Scout)', () => c.groqKey && oai('https://api.groq.com/openai/v1/chat/completions', c.groqKey, 'meta-llama/llama-4-scout-17b-16e-instruct', msgs)],
     ['OpenRouter visão (Qwen VL free)', () => c.openrouterKey && oai('https://openrouter.ai/api/v1/chat/completions', c.openrouterKey, 'qwen/qwen2.5-vl-72b-instruct:free', msgs)],
-    ['NVIDIA visão (Llama 3.2 Vision)', () => c.nvidiaKey && oai('https://integrate.api.nvidia.com/v1/chat/completions', c.nvidiaKey, 'meta/llama-3.2-90b-vision-instruct', msgs)]
   ];
   for (const [label, t] of tries) {
     try { const r = await t(); if (r) return { text: r, model: label }; } catch (e) {}
   }
   return null;
 }
-const hasVisionKey = () => { const c = cfg(); return !!(c.groqKey || c.openrouterKey || c.nvidiaKey); };
+const hasVisionKey = () => { const c = cfg(); return !!(c.groqKey || c.openrouterKey); };
 
 /* ---------- prompt refinado (pt -> en detalhado) ---------- */
 async function refinePrompt(prompt, styleHint) {
@@ -73,7 +71,7 @@ async function critique(item) {
   const txt = await textModel([{ role: 'user', content: ask + '\n(Não consegues ver a imagem; critica apenas o prompt e diz isso na primeira linha.)' }]);
   return { text: (hasVisionKey()
       ? '⚠️ O modelo de visão não respondeu agora; crítica só ao prompt.\n'
-      : '⚠️ Sem chave com visão (Groq/OpenRouter/NVIDIA nas Definições), esta crítica é só ao prompt, não vi a imagem.\n') +
+      : '⚠️ Sem chave com visão (Groq/OpenRouter nas Definições), esta crítica é só ao prompt, não vi a imagem.\n') +
       (txt || 'Não consegui criticar agora — serviço ocupado.'), real: false, model: 'texto' };
 }
 async function improve(item, critiqueText, statusEl) {

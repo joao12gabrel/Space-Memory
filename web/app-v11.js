@@ -6,9 +6,7 @@
   const load = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? fb : v; } catch (e) { return fb; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
-  /* Fiabilidade: se há chave Groq e nenhum provedor escolhido, Groq primeiro */
-  const cfg = load('sm_providers', {});
-  if (cfg.groqKey && !cfg.provider) { cfg.provider = 'groq'; save('sm_providers', cfg); }
+  /* v39: provedor vazio = Automático (Groq principal no router v6). */
 
   const css = document.createElement('style');
   css.textContent = [
@@ -47,7 +45,6 @@
     const c = load('sm_providers', {});
     return [
       ['Groq', !!c.groqKey, 'https://api.groq.com/openai/v1/models', c.groqKey],
-      ['NVIDIA NIM', !!c.nvidiaKey, 'https://integrate.api.nvidia.com/v1/models', c.nvidiaKey],
       ['OpenRouter', !!c.openrouterKey, 'https://openrouter.ai/api/v1/auth/key', c.openrouterKey],
       ['Nossa API', !!c.apiUrl, c.apiUrl ? c.apiUrl.replace(/\/$/, '') + '/health' : '', '']
     ];
@@ -56,7 +53,6 @@
     const dismissed = load('sm_checklist_dismissed', false);
     const c = load('sm_providers', {});
     const missing = [];
-    if (!c.nvidiaKey) missing.push('colar a chave <b>NVIDIA</b> (build.nvidia.com → Get API Key)');
     if (!c.openrouterKey) missing.push('colar a chave <b>OpenRouter</b> (openrouter.ai → Keys)');
     let html = '';
     if (!dismissed && missing.length) {
@@ -92,9 +88,9 @@
     try {
       const r = await fetch(url, { headers: key ? { Authorization: 'Bearer ' + key } : {} });
       out.textContent = r.ok ? '✅ ' + name + ' respondeu bem. Ligação a funcionar.' :
-        '⚠️ ' + name + ' respondeu ' + r.status + '. Confirma a chave ou tenta mais tarde.';
+        'ℹ️ ' + name + ' respondeu ' + r.status + '. Confirma a chave ou tenta mais tarde; as reservas continuam ativas.';
     } catch (e) {
-      out.textContent = '⚠️ ' + name + ': sem resposta (rede ou CORS). A app usa a reserva automática.';
+      out.textContent = 'ℹ️ ' + name + ' guardada, mas sem resposta direta agora. A app usa Groq/OpenRouter de reserva, sem bloquear.';
     }
   }
   gear.onclick = () => { renderSheet(); sheet.classList.add('open'); };

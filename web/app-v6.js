@@ -35,10 +35,16 @@ function systemPrompt(extra) {
 }
 /* Router multi-modelo v7: provedor escolhido nas Definições primeiro,
    depois gratuitos anónimos. Chaves só em localStorage do utilizador. */
-function providerCfg(){ const c=load('sm_providers', {}); if(c.apiUrl===undefined) c.apiUrl='https://space-memory-api.onrender.com'; return c; }
-async function oai(url, key, model, messages, label){
+function providerCfg(){ const c=load('sm_providers', {}); if(c.apiUrl===undefined) c.apiUrl='https://space-memory-api.onrender.com';
+  /* v39: Ollama escolhido mas não detetado (telemóvel) nunca bloqueia:
+     volta a Automático e mantém todas as chaves intactas. */
+  if((c.provider==='nvidia'||(c.provider==='ollama' && localStorage.getItem('sm_ollama_detected')!=='1')) && (c.groqKey||c.openrouterKey)){
+    c.provider=''; save('sm_providers',c); try{localStorage.setItem('sm_provider_migrated_v39','1')}catch(e){}
+  }
+  return c; }
+async function oai(url, key, model, messages, label, timeoutMs){
   const h={'Content-Type':'application/json'}; if(key) h.Authorization='Bearer '+key;
-  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
+  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),timeoutMs||25000);
   let r; try{ r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
   if(!r.ok) throw new Error(r.status);
   const j=await r.json();
@@ -55,7 +61,6 @@ async function llm(messages) {
       if(!j.text) throw new Error('vazio'); return {text:j.text,model:(j.model||'Space Memory API')}; },
     ollama:()=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
     groq:()=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',messages,'Llama 3.3 70B (Groq)');},
-    nvidia:()=>{if(!c.nvidiaKey)throw new Error('sem chave');return oai('https://integrate.api.nvidia.com/v1/chat/completions',c.nvidiaKey,'meta/llama-3.3-70b-instruct',messages,'Llama 3.3 70B (NVIDIA NIM)');},
     openrouter:()=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',messages,'Llama 3.3 free (OpenRouter)');},
     nemotron:()=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'nvidia/nemotron-3-ultra-550b-a55b:free',messages,'Nemotron 3 Ultra free (OpenRouter)');},
     cerebras:()=>{if(!c.cerebrasKey)throw new Error('sem chave');return oai('https://api.cerebras.ai/v1/chat/completions',c.cerebrasKey,'gpt-oss-120b',messages,'GPT-OSS 120B (Cerebras)');},
@@ -66,7 +71,9 @@ async function llm(messages) {
     together:()=>{if(!c.togetherKey)throw new Error('sem chave');return oai('https://api.together.xyz/v1/chat/completions',c.togetherKey,'meta-llama/Llama-3.3-70B-Instruct-Turbo',messages,'Llama 3.3 70B (Together)');},
     llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
   };
-  const order=[c.provider,'groq','nvidia','nemotron','cerebras','sambanova','openrouter','mistral','gemini','huggingface','together','llm7','ollama'].filter((v,i,a)=>v&&v!=='nossaapi'&&P[v]&&a.indexOf(v)===i);
+  const ollamaReady=localStorage.getItem('sm_ollama_detected')==='1';
+  const preferred=(c.provider==='ollama'&&!ollamaReady)?'':c.provider;
+  const order=[preferred,'groq','nemotron','openrouter','cerebras','sambanova','mistral','gemini','huggingface','together','llm7','ollama'].filter((v,i,a)=>v&&v!=='nossaapi'&&P[v]&&a.indexOf(v)===i);
   async function chain(names){ for(const name of names){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } } throw new Error('sem rota direta'); }
   /* v38: Render pode demorar ~38s a acordar. Nunca bloquear o chat:
      rota direta e nossa API correm em paralelo, ganha a primeira;

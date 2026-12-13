@@ -21,31 +21,35 @@ if (chatSec) {
   card.innerHTML = '<h3>⚙️ Modelos de IA <span class="small">v7</span></h3>' +
     '' +
     '<label>Provedor principal</label><select id="provSel">' +
-    [['', 'Automático grátis (LLM7 + reservas)'], ['ollama', 'Ollama local (Llama no meu PC)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nvidia', 'NVIDIA NIM (Llama 3.3 70B / Nemotron)'], ['nemotron', 'NVIDIA Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['nossaapi', 'Nossa API (Space Memory)']]
+    [['', 'Automático (Groq principal + Nemotron reserva)'], ['ollama', 'Ollama local (só PC com Ollama detetado)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nemotron', 'NVIDIA Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['nossaapi', 'Nossa API (Space Memory)']]
       .map(([v, l]) => '<option value="' + v + '"' + (cfg.provider === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label>Chave Groq (grátis em console.groq.com)</label><input type="password" id="keyGroq" placeholder="gsk_…" value="' + esc(cfg.groqKey || '') + '">' +
-    '<label>Chave NVIDIA NIM (grátis em build.nvidia.com)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '">' +
+    '<details class="small" style="margin:10px 0"><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">Opcional: NVIDIA (só reserva via Render, se um dia houver chave no servidor)</summary><label>Chave NVIDIA guardada (não usada diretamente no telemóvel)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '"></details>' +
     '<label>Chave OpenRouter (modelos :free)</label><input type="password" id="keyOR" placeholder="sk-or-…" value="' + esc(cfg.openrouterKey || '') + '">' +
     '<label>URL da nossa API (Space Memory API no Render, opcional)</label><input id="apiUrl" placeholder="https://space-memory-api.onrender.com" value="' + esc(cfg.apiUrl === undefined ? 'https://space-memory-api.onrender.com' : cfg.apiUrl) + '">' +
     '' +
-    '<label>Modelo Ollama</label><input id="ollamaModel" placeholder="llama3.2" value="' + esc(cfg.ollamaModel || '') + '">' +
-    '<div class="actions"><button class="btn" id="saveProv">Guardar modelos</button><button class="btn secondary" id="testOllama">Detetar Ollama</button></div>' +
+    '<details class="small" style="margin:10px 0"><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">Opcional: Ollama no PC</summary><label>Modelo Ollama</label><input id="ollamaModel" placeholder="llama3.2" value="' + esc(cfg.ollamaModel || '') + '"></details>' +
+    '<div class="actions"><button class="btn" id="saveProv">Guardar modelos</button><button class="btn secondary" id="testOllama">Detetar Ollama (PC)</button></div>' +
     '<p class="small" id="provStatus"></p>' +
     '<button class="btn secondary" id="exportAll">Exportar destilação completa (JSON)</button>';
   chatSec.appendChild(card);
   $('saveProv').onclick = () => {
-    save('sm_providers', Object.assign({}, load('sm_providers',{}), { provider: $('provSel').value, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() }));
-    $('provStatus').textContent = 'Guardado neste aparelho ✅ A próxima resposta já usa este provedor (com reserva automática se falhar).';
+    const chosen=($('provSel').value==='ollama'&&localStorage.getItem('sm_ollama_detected')!=='1')?'':$('provSel').value;
+    if(chosen!==$('provSel').value) $('provSel').value=chosen;
+    save('sm_providers', Object.assign({}, load('sm_providers',{}), { provider: chosen, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() }));
+    $('provStatus').textContent = chosen===''?'Guardado ✅ Automático: Groq principal, Nemotron/OpenRouter reserva. Ollama só entra se for detetado num PC.':'Guardado neste aparelho ✅ A próxima resposta já usa este provedor (com reserva automática se falhar).';
   };
   $('testOllama').onclick = async () => {
     $('provStatus').textContent = 'A procurar Ollama em localhost:11434…';
     try {
       const r = await fetch('http://localhost:11434/api/tags');
       const j = await r.json();
-      const names = (j.models || []).map(m => m.name);
+      const names = (j.models || []).map(m => m.name); try{localStorage.setItem('sm_ollama_detected',names.length?'1':'0')}catch(e){}
       $('provStatus').textContent = names.length ? 'Ollama encontrado ✅ Modelos: ' + names.join(', ') : 'Ollama respondeu mas sem modelos. Corre: ollama pull llama3.2';
       if (names.length && !$('ollamaModel').value) $('ollamaModel').value = names[0];
-    } catch (e) { $('provStatus').textContent = 'Ollama não detetado neste aparelho (normal no telemóvel). Instala em ollama.com no PC e permite origem web: OLLAMA_ORIGINS=*'; }
+    } catch (e) { try{localStorage.setItem('sm_ollama_detected','0')}catch(_){}
+      if($('provSel').value==='ollama'){ $('provSel').value=''; const c=load('sm_providers',{}); c.provider=''; save('sm_providers',c); }
+      $('provStatus').textContent = 'Ollama não detetado neste aparelho (normal no telemóvel). Ficou Automático: Groq principal e Nemotron/OpenRouter de reserva, sem bloquear.'; }
   };
   $('exportAll').onclick = () => download('space-memory-destilacao.json', {
     exportedAt: new Date().toISOString(), memories: load('space-memory-items', []),
