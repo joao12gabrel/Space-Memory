@@ -10,7 +10,7 @@ Endpoints:
   GET  /export      dataset de destilação (referências+aprendizagens)
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
-  GROQ_API_KEY, NVIDIA_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
+  GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
   SPACE_MEMORY_TOKEN (opcional: exige header X-Space-Token)
   PORT, API_STORE (ficheiro JSON de dados)
 Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
@@ -27,14 +27,11 @@ STORE = Path(os.environ.get("API_STORE", ROOT / "data" / "api_store.json"))
 TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
 LOCK = threading.Lock()
 PROVIDERS = [
-    ("nvidia", "https://integrate.api.nvidia.com/v1/chat/completions",
-     os.environ.get("NVIDIA_API_KEY", ""), os.environ.get("NVIDIA_MODEL", "meta/llama-3.3-70b-instruct"),
-     "Llama 3.3 70B (NVIDIA NIM)"),
     ("groq", "https://api.groq.com/openai/v1/chat/completions",
      os.environ.get("GROQ_API_KEY", ""), "llama-3.3-70b-versatile", "Llama 3.3 70B (Groq)"),
     ("openrouter", "https://openrouter.ai/api/v1/chat/completions",
-     os.environ.get("OPENROUTER_API_KEY", ""), "meta-llama/llama-3.3-70b-instruct:free",
-     "Llama 3.3 free (OpenRouter)"),
+     os.environ.get("OPENROUTER_API_KEY", ""), "nvidia/nemotron-3-ultra-550b-a55b:free",
+     "Nemotron 3 Ultra free (OpenRouter)"),
     ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
      os.environ.get("GEMINI_API_KEY", ""), "gemini-2.5-flash", "Gemini 2.5 Flash (Google)"),
     ("llm7", "https://api.llm7.io/v1/chat/completions", "", "gpt-oss:20b", "gpt-oss:20b (LLM7)"),
@@ -70,13 +67,8 @@ def chat(messages):
     raise RuntimeError("nenhum provedor respondeu (" + "; ".join(errors) + ")")
 
 def image_route(prompt, seed=0):
-    # Sem os geradores removidos (ordem do Joao). A geracao principal vive na app. O servidor so gera imagem se tiver
-    # chave NVIDIA no ambiente; sem ela responde honestamente, sem fingir.
-    if os.environ.get("NVIDIA_API_KEY"):
-        return {"url": None, "model": "NVIDIA SD3.5 Large (chave no servidor)",
-                "note": "chave NVIDIA presente; geracao direta na app com a mesma chave"}
-    return {"url": None, "model": "Gemini/NVIDIA/Cloudflare/HF (na app, chave grátis)",
-            "note": "servidor sem chave de imagem; a app gera com chave grátis ou arte programada"}
+    return {"url": None, "model": "Cloudflare/Hugging Face (na app, chave grátis)",
+            "note": "servidor sem gerador de imagem; a app gera com chave grátis ou stickman/arte programada"}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass

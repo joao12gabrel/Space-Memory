@@ -4,7 +4,7 @@
       selecionar, remover aprox., exportar). Falha -> aproximação atual.
    2) Vetores: quantização de cor + traçado por faixas -> SVG com grupos
       nomeados por cor (aproximação no aparelho; verdadeiro = Unlimited-SVG GPU).
-   3) CFG/seed/passos: Nano Banana expõe seed+model, NÃO expõe CFG/passos;
+   3) CFG/seed/passos: geradores grátis não expõem CFG/passos;
       CFG mapeia para força do prompt + fica guardado p/ fila ComfyUI/Kaggle.
    4) Estúdio programado: arte por código (canvas, seed) + vídeo WebM
       animado quando o telemóvel suporta. Rotulado "programado", não IA. */
@@ -162,7 +162,7 @@ function injectAdvanced(){
   const p=Object.assign({cfg:7,seed:'',steps:28,model:'nano'},load('sm_gen_params',{}));
   const d=document.createElement('details');d.id='v28adv';
   d.innerHTML='<summary>🎛️ Avançado — CFG, seed, passos &amp; arte programada</summary>'+
-   '<label>Modelo <select id="v28model"><option value="nano">Nano Banana (qualidade)</option><option value="sd35">SD3.5 (qualidade)</option></select></label>'+
+   '<label>Modelo <select id="v28model"><option value="auto">Automático grátis (Cloudflare/HF)</option><option value="stickman">Stickman por código</option><option value="programmed">Arte programada</option></select></label>'+
    '<label>CFG (força do prompt): <b id="v28cfgv">'+p.cfg+'</b> — o serviço grátis não expõe CFG; mapeia p/ força do prompt e fica guardado p/ ComfyUI/Kaggle</label>'+
    '<input type="range" id="v28cfg" min="1" max="15" step="0.5" value="'+p.cfg+'">'+
    '<label>Passos: <b id="v28stepsv">'+p.steps+'</b> (idem: guardado p/ Kaggle)</label>'+

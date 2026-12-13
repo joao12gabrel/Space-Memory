@@ -211,35 +211,30 @@ const bar=document.querySelector('#images .createBar');
 if(bar&&!$('genProvider')){
   const sel=document.createElement('select');sel.id='genProvider';
   sel.style.cssText='margin:8px 0;border-radius:999px';
-  sel.innerHTML='<option value="nano">🎨 Gerador: Nano Banana (rápido)</option>'+
-   '<option value="sd35">✨ Gerador: SD3.5 (qualidade, Nano Banana)</option>'+
-   '<option value="kaggle">🖥️ Gerador: ComfyUI/SD3.5 no Kaggle (fila)</option>';
-  sel.value=localStorage.getItem('sm_gen_provider')||'nano';
+  sel.innerHTML='<option value="auto">🎨 Gerador: Automático grátis (Cloudflare/HF)</option>'+
+   '<option value="stickman">🧍 Gerador: Stickman por código</option>'+
+   '<option value="programmed">🎨 Gerador: Arte programada</option>';
+  sel.value=['auto','stickman','programmed'].includes(localStorage.getItem('sm_gen_provider'))?localStorage.getItem('sm_gen_provider'):'auto';
   sel.onchange=()=>localStorage.setItem('sm_gen_provider',sel.value);
   bar.after(sel);
   const note=document.createElement('p');note.className='small';note.style.margin='0 2px 6px';
-  note.textContent='Meta/Google não têm API de imagem grátis aberta para ligar aqui — SD3.5 aberto é a rota profissional gratuita.';
+  note.textContent='Imagem grátis: Cloudflare/Hugging Face com chave grátis; sem chave, stickman e arte programada. Gemini imagem na API é pago, por isso não está ligado.';
   sel.after(note);
 }
-/* Intercepta Criar quando SD3.5/Kaggle escolhidos */
+/* Intercepta Criar quando stickman/programada escolhidos */
 document.addEventListener('click',e=>{
   if(e.target.id!=='libCreate')return;
-  const prov=localStorage.getItem('sm_gen_provider')||'nano';
-  if(prov==='nano')return;
+  const prov=localStorage.getItem('sm_gen_provider')||'auto';
+  if(prov==='auto')return;
   const prompt=($('libPrompt').value||'').trim();if(!prompt)return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(prov==='kaggle'){
-    const q=load('sm_kaggle_queue',[]);q.push({prompt,at:new Date().toISOString(),kind:'image-sd35'});
-    save('sm_kaggle_queue',q);alert('Pedido guardado na fila ComfyUI/SD3.5 do Kaggle 🖥️ Exporta em Vídeo → fila Kaggle.');
-    return;
-  }
-  const btn=$('libCreate');btn.disabled=true;btn.textContent='A criar SD3.5… ✨';
-  const url='https://sm-gen.local/?p='+encodeURIComponent(prompt)+'&seed='+Math.floor(Math.random()*99999);
+  const btn=$('libCreate');btn.disabled=true;btn.textContent='A criar por código… ✨';
+  const url='https://sm-gen.local/?p='+encodeURIComponent(prov==='stickman'?'stickman '+prompt:prompt)+'&seed='+Math.floor(Math.random()*99999);
   const img=new Image();
   img.onload=()=>{btn.disabled=false;btn.textContent='Criar';
-    if(window.__smAddToLibrary)window.__smAddToLibrary(url,prompt,'estúdio SD3.5');};
+    if(window.__smAddToLibrary)window.__smAddToLibrary(url,prov==='stickman'?'Stickman: '+prompt:prompt,prov==='stickman'?'stickman código':'arte programada');};
   img.onerror=()=>{btn.disabled=false;btn.textContent='Criar';
-    alert('SD3.5 ocupado agora 😕 Tenta outra vez ou outra vez daqui a pouco.');};
+    alert('Não consegui desenhar agora 😕 Tenta outra vez daqui a pouco.');};
   img.src=url;
 },true);
 

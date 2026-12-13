@@ -1,6 +1,6 @@
 /* Space Memory v35: nossa API no Render ligada por omissão.
    URL editável nas Definições; chat usa-a como reserva com timeout,
-   imagem principal continua Nano Banana na app. Estado honesto. */
+   imagem Cloudflare/HF ou stickman/programada na app. Estado honesto. */
 (() => {
 'use strict';
 const DEFAULT_API = 'https://space-memory-api.onrender.com';
@@ -42,7 +42,7 @@ setTimeout(()=>obs.disconnect(),15000);
 try{
   const L=load('sm_learnings',[]);
   if(!L.some(x=>(x.text||x).includes('Render Treinar'))){
-    L.push({kind:'sistema',text:'Render Treinar: nossa API ativa em space-memory-api.onrender.com (health ok); sem chaves no servidor usa LLM7 e pode demorar a acordar; imagem principal Nano Banana na app; editor com luz/contraste/efeitos/camadas/SVG/stickman testado elemento a elemento.'});
+    L.push({kind:'sistema',text:'Render Treinar: nossa API ativa em space-memory-api.onrender.com (health ok); sem chaves no servidor usa LLM7 e pode demorar a acordar; imagem Cloudflare/HF ou stickman/programada na app; editor com luz/contraste/efeitos/camadas/SVG/stickman testado elemento a elemento.'});
     save('sm_learnings',L.slice(-60));
   }
 }catch(e){}

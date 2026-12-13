@@ -1,17 +1,4 @@
-/* Space Memory v33 — HOTFIX + novo gerador de imagem.
-   Causa do congelamento v32: o clarify() do v27 reescrevia o mesmo texto
-   ("sem URL") a cada mutação -> ciclo infinito de MutationObserver que
-   congelava a página (menu/definições nunca apareciam, loading infinito).
-   Corrigido na fonte (v27 idempotente) + guardas aqui.
-   Gerador novo (sem o antigo, por pedido do Joao), qualidade primeiro,
-   Android/browser:
-   1) Gemini imagem direto (chave grátis Google AI Studio).
-      async com timeout (nunca bloqueia o arranque).
-   2) NVIDIA SD3.5 Large (chave NVIDIA do Joao, protótipo grátis).
-   3) Cloudflare Workers AI Leonardo Phoenix (conta+token, 10k Neurons/dia).
-   4) Hugging Face SDXL (token, crédito mensal pequeno).
-   5) Arte programada por código (sempre funciona, rotulada).
-   Meta: Muse Image API é paga sem free tier -> não ligada (só grátis). */
+/* Space Memory v33/v40 — gerador de imagem grátis: Cloudflare Leonardo + Hugging Face SDXL (chaves grátis) e arte programada/stickman/SVG sempre. Gemini imagem na API não tem free tier, não ligado. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -21,9 +8,9 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 /* ---------- migrações de valores antigos ---------- */
 try {
   const gp = localStorage.getItem('sm_gen_provider');
-  if (gp && gp !== 'nano' && gp !== 'kaggle') localStorage.setItem('sm_gen_provider', 'nano');
+  if (gp && !['auto','stickman','programmed'].includes(gp)) localStorage.setItem('sm_gen_provider', 'auto');
   const p = load('sm_gen_params', {});
-  if (p.model && p.model !== 'nano' && p.model !== 'sd35') { p.model = 'nano'; save('sm_gen_params', p); }
+  if (p.model && !['auto','stickman','programmed'].includes(p.model)) { p.model = 'auto'; save('sm_gen_params', p); }
 } catch (e) {}
 
 /* ---------- UI restaurada: menu/gear visíveis, sem overlay preso ---------- */
@@ -42,7 +29,7 @@ function healUI() {
   if (!overlayOpen && document.body.classList.contains('sm-overlay-open')) document.body.classList.remove('sm-overlay-open');
   /* cartões de APIs dentro da folha visível das Definições */
   const body = $('sheetBody');
-  if (body) ['v29card','v30apis','v31pair','v32meta','v33img'].forEach(id => {
+  if (body) ['v30apis','v33img'].forEach(id => {
     const el = $(id);
     if (el && el.parentElement !== body) body.appendChild(el);
   });
@@ -80,30 +67,6 @@ function toast(msg) {
 const withTimeout = (p, ms, label) => Promise.race([p,
   new Promise((_, rej) => setTimeout(() => rej(new Error(label + ' timeout')), ms))]);
 
-async function viaGemini(prompt, key) {
-  const r = await withTimeout(fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',
-    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) }), 90000, 'Gemini imagem');
-  if (!r.ok) throw new Error('Gemini ' + r.status);
-  const d = await r.json();
-  const parts = (((d.candidates || [])[0] || {}).content || {}).parts || [];
-  const inline = parts.find(x => x.inlineData && x.inlineData.data);
-  if (!inline) throw new Error('Gemini sem imagem');
-  return 'data:' + (inline.inlineData.mimeType || 'image/png') + ';base64,' + inline.inlineData.data;
-}
-async function viaNvidia(prompt, key) {
-  const r = await withTimeout(fetch(
-    'https://ai.api.nvidia.com/v1/genai/stabilityai/stable-diffusion-3.5-large',
-    { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, Accept: 'application/json' },
-      body: JSON.stringify({ prompt, mode: 'text-to-image', aspect_ratio: '1:1', seed: Math.floor(Math.random() * 99999), steps: 28, cfg_scale: 4.5 }) }),
-    90000, 'NVIDIA');
-  if (!r.ok) throw new Error('NVIDIA ' + r.status);
-  const d = await r.json();
-  const b64 = d.image || (d.artifacts && d.artifacts[0] && d.artifacts[0].base64);
-  if (!b64) throw new Error('NVIDIA sem imagem');
-  return 'data:image/jpeg;base64,' + b64;
-}
 async function viaCloudflare(prompt, cfg) {
   const r = await withTimeout(fetch(
     'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(cfg.cfAccount) +
@@ -144,7 +107,7 @@ function programmedArt(prompt, seed) {
 }
 async function generate(prompt, seed) {
   const cfg = load('sm_providers', {});
-  const routes = []; if (cfg.geminiKey) routes.push(['Gemini imagem', () => viaGemini(prompt, cfg.geminiKey)]);
+  const routes = [];
   if (cfg.cfAccount && cfg.cfToken) routes.push(['Cloudflare Leonardo', () => viaCloudflare(prompt, cfg)]);
   if (cfg.hfKey) routes.push(['Hugging Face SDXL', () => viaHF(prompt, cfg.hfKey)]);
   const errors = [];
@@ -195,7 +158,7 @@ function injectImgCard() {
   card.id = 'v33img'; card.className = 'card';
   card.style.cssText = 'border:2px solid var(--lime)';
   card.innerHTML = '<h3>🎨 Gerador de imagem (novo)</h3>' +
-    '<p class="small"><b>Geradores grátis no Android:</b> Gemini imagem (chave grátis Google AI Studio), Cloudflare Leonardo Phoenix (10.000 Neurons/dia grátis), Hugging Face SDXL (token). Sem chave: arte programada/stickman/SVG sempre funcionam.</p>' +
+    '<p class="small"><b>Geradores grátis no Android:</b> Cloudflare Leonardo Phoenix (10.000 Neurons/dia grátis) e Hugging Face SDXL (token). Sem chave: stickman, arte programada e SVG sempre funcionam. Gemini imagem na API é pago, não ligado.</p>' +
     '<p class="small">Meta: a API de imagem da Meta é paga sem plano grátis, por isso não está ligada — só usamos grátis.</p>' +
     '<label>Cloudflare Account ID <input id="cfAccount" placeholder="account id" value="' + (cfg.cfAccount || '') + '"></label>' +
     '<label>Cloudflare Workers AI Token <input id="cfToken" type="password" placeholder="token…" value="' + (cfg.cfToken || '') + '"></label>' +
@@ -219,7 +182,7 @@ if ('serviceWorker' in navigator) {
 }
 const lessons = load('sm_lessons', []);
 if (!lessons.some(l => l.src === 'v33')) {
-  lessons.push({ t: 'Gerador imagem: Gemini/Cloudflare/HF com chave grátis; Cloudflare Leonardo e HF SDXL reservas; arte programada sempre. Meta image API paga, nao ligar.', at: Date.now(), src: 'v33' });
+  lessons.push({ t: 'Gerador imagem: Cloudflare/HF com chave grátis; stickman/arte programada/SVG sem chave; arte programada sempre. Meta image API paga, nao ligar.', at: Date.now(), src: 'v33' });
   save('sm_lessons', lessons.slice(-80));
 }
 })();

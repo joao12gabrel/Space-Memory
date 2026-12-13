@@ -21,10 +21,9 @@ if (chatSec) {
   card.innerHTML = '<h3>⚙️ Modelos de IA <span class="small">v7</span></h3>' +
     '' +
     '<label>Provedor principal</label><select id="provSel">' +
-    [['', 'Automático (Groq principal + Nemotron reserva)'], ['ollama', 'Ollama local (só PC com Ollama detetado)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nemotron', 'NVIDIA Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['nossaapi', 'Nossa API (Space Memory)']]
+    [['', 'Automático (Groq principal + Nemotron reserva)'], ['ollama', 'Ollama local (só PC com Ollama detetado)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nemotron', 'Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['nossaapi', 'Nossa API (Space Memory)']]
       .map(([v, l]) => '<option value="' + v + '"' + (cfg.provider === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label>Chave Groq (grátis em console.groq.com)</label><input type="password" id="keyGroq" placeholder="gsk_…" value="' + esc(cfg.groqKey || '') + '">' +
-    '<details class="small" style="margin:10px 0"><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer">Opcional: NVIDIA (só reserva via Render, se um dia houver chave no servidor)</summary><label>Chave NVIDIA guardada (não usada diretamente no telemóvel)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '"></details>' +
     '<label>Chave OpenRouter (modelos :free)</label><input type="password" id="keyOR" placeholder="sk-or-…" value="' + esc(cfg.openrouterKey || '') + '">' +
     '<label>URL da nossa API (Space Memory API no Render, opcional)</label><input id="apiUrl" placeholder="https://space-memory-api.onrender.com" value="' + esc(cfg.apiUrl === undefined ? 'https://space-memory-api.onrender.com' : cfg.apiUrl) + '">' +
     '' +
@@ -36,7 +35,7 @@ if (chatSec) {
   $('saveProv').onclick = () => {
     const chosen=($('provSel').value==='ollama'&&localStorage.getItem('sm_ollama_detected')!=='1')?'':$('provSel').value;
     if(chosen!==$('provSel').value) $('provSel').value=chosen;
-    save('sm_providers', Object.assign({}, load('sm_providers',{}), { provider: chosen, groqKey: $('keyGroq').value.trim(), nvidiaKey: $('keyNvidia').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() }));
+    save('sm_providers', Object.assign({}, load('sm_providers',{}), { provider: chosen, groqKey: $('keyGroq').value.trim(), openrouterKey: $('keyOR').value.trim(), apiUrl: $('apiUrl').value.trim(), ollamaModel: $('ollamaModel').value.trim() }));
     $('provStatus').textContent = chosen===''?'Guardado ✅ Automático: Groq principal, Nemotron/OpenRouter reserva. Ollama só entra se for detetado num PC.':'Guardado neste aparelho ✅ A próxima resposta já usa este provedor (com reserva automática se falhar).';
   };
   $('testOllama').onclick = async () => {

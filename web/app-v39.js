@@ -1,6 +1,5 @@
 /* Space Memory v39: Definições simples.
    Principal: Automático = Groq Llama + OpenRouter Nemotron.
-   NVIDIA só reserva opcional via Render (chave no servidor, um dia);
    Ollama só PC opcional. Sem avisos assustadores nem cartões repetidos. */
 (() => {
 'use strict';
@@ -43,7 +42,7 @@ function clean(){
     guide.innerHTML='<h3>🔑 APIs — o essencial</h3>'+
     '<p class="small"><b>Principal:</b> Automático = <b>Groq Llama</b> primeiro, <b>OpenRouter Nemotron</b> de reserva. É só isto que precisas no telemóvel.</p>'+
     '<p class="small"><b>Groq:</b> console.groq.com → API Keys. <b>OpenRouter:</b> openrouter.ai → Keys. Cola cada chave no campo com o mesmo nome e toca Testar. Ficam só neste aparelho; nunca as envies no chat.</p>'+
-    '<p class="small"><b>Opcional:</b> Gemini/Cloudflare/Hugging Face para imagem. NVIDIA só entra um dia como reserva pela nossa API no Render, com chave no servidor — sem avisos nem bloqueios no telemóvel. Ollama só num PC.</p>'+
+    '<p class="small"><b>Imagem:</b> Cloudflare/Hugging Face com chave grátis; sem chave, stickman/arte programada/SVG. Gemini é texto de reserva (imagem na API é paga). Ollama só num PC.</p>'+
     '<p class="small"><b>Render:</b> space-memory-api → Environment. Nomes: <code>GROQ_API_KEY</code>, <code>OPENROUTER_API_KEY</code>, <code>GEMINI_API_KEY</code>. Confirmar em space-memory-api.onrender.com/health.</p>';
   }
   const img=$('v36imgKeys');
@@ -64,7 +63,7 @@ function clean(){
     if(sel.value==='ollama'&&localStorage.getItem('sm_ollama_detected')!=='1') sel.value='';
   }
   const out=$('testOut');
-  if(out&&/NVIDIA|CORS/.test(out.textContent)) out.textContent='';
+  if(out&&/CORS/.test(out.textContent)) out.textContent='';
   document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v39';});
 }
 clean();
@@ -77,7 +76,7 @@ const st=$('status'); if(st) st.textContent=st.textContent.replace(/v\d+/,'v39')
 try{
   const L=load('sm_learnings',[]);
   if(!L.some(x=>(x.text||x).includes('v39 simples'))){
-    L.push({kind:'direcao',text:'v39 simples: principal Automatico Groq Llama + OpenRouter Nemotron; NVIDIA so reserva opcional via Render com chave no servidor, sem aviso/bloqueio; Ollama so PC opcional recolhido; Definicoes limpas.'});
+    L.push({kind:'direcao',text:'v39 simples: principal Automatico Groq Llama + OpenRouter Nemotron; Ollama so PC opcional recolhido; Definicoes limpas.'});
     save('sm_learnings',L.slice(-60));
   }
 }catch(e){}
