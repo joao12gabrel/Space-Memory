@@ -1,11 +1,11 @@
-/* Space Memory — service worker v41.
+/* Space Memory — service worker v42.
    Objetivo: abrir rápido no telemóvel e nunca ficar preso numa versão antiga.
    - Navegação (HTML): rede primeiro; só usa cache se estiver offline.
    - Ficheiros da app (JS/ícones/manifest, mesma origem): cache rápido +
      atualização em segundo plano.
    - Nunca guarda respostas de APIs nem pedidos a outros sites (chaves,
      modelos, imagens geradas ficam fora da cache). */
-const CACHE = 'space-memory-v41';
+const CACHE = 'space-memory-v42';
 const SHELL = [
   './',
   'index.html',
