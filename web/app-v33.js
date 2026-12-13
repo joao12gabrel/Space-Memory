@@ -40,7 +40,7 @@ document.head.appendChild(css);
 function healUI() {
   const overlayOpen = document.querySelector('#imgModal.open,#settingsSheet.open') ||
     ($('smDrawer') && $('smDrawer').classList.contains('open'));
-  if (!overlayOpen) document.body.classList.remove('sm-overlay-open');
+  if (!overlayOpen && document.body.classList.contains('sm-overlay-open')) document.body.classList.remove('sm-overlay-open');
   /* cartões de APIs dentro da folha visível das Definições */
   const body = $('sheetBody');
   if (body) ['v29card','v30apis','v31pair','v32meta','v33img'].forEach(id => {

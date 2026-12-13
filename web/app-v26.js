@@ -31,7 +31,7 @@ document.head.appendChild(css);
 function syncOverlay() {
   const open = document.querySelector('#imgModal.open,#settingsSheet.open') ||
     ($('smDrawer') && $('smDrawer').classList.contains('open'));
-  document.body.classList.toggle('sm-overlay-open', !!open);
+  const want=!!open; if(document.body.classList.contains('sm-overlay-open')!==want) document.body.classList.toggle('sm-overlay-open', want);
 }
 new MutationObserver(syncOverlay).observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class'] });
 syncOverlay();

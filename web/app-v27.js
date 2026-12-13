@@ -58,7 +58,7 @@ function clarify() {
     card.appendChild(p);
   }
   /* ☰/⚙️ nunca por cima das Definições */
-  if (sheet.classList.contains('open')) document.body.classList.add('sm-overlay-open');
+  if (sheet.classList.contains('open') && !document.body.classList.contains('sm-overlay-open')) document.body.classList.add('sm-overlay-open');
 }
 new MutationObserver(clarify).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 clarify();

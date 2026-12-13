@@ -133,7 +133,7 @@ setTimeout(measure, 60); setTimeout(measure, 600);
   const lock = () => {
     const open = (modal && modal.classList.contains('open')) ||
                  (sheet && sheet.classList.contains('open'));
-    document.body.style.overflow = open ? 'hidden' : '';
+    const want=open?'hidden':''; if(document.body.style.overflow!==want) document.body.style.overflow=want;
   };
   [modal, sheet].forEach(el => {
     if (!el) return;

@@ -72,8 +72,11 @@
       '<h3>🧠 Modelos e chaves</h3><div id="sheetSettingsSlot"></div>' +
       '<h3>🎓 Aprendizagem</h3><p class="small">Automática e invisível: conversas, feedback, imagens, vídeos e referências alimentam a memória e o dataset de destilação. Sem painel, como pediste.</p>' +
       '<h3>💾 Dados</h3><button class="testBtn" id="sheetExport" type="button" style="margin:0">Exportar dados de treino (JSON)</button>';
+    const stash=[...body.children].filter(el=>el.id&&/^(smApiCard|v29card|v30apis|v31pair|v32meta|v33img|v34)/.test(el.id));
+    const stashCard=$('settingsCard');
     body.innerHTML = html;
-    const card = $('settingsCard');
+    stash.forEach(el=>body.appendChild(el));
+    const card = stashCard || $('settingsCard');
     if (card) $('sheetSettingsSlot').appendChild(card);
     const dis = $('checkDismiss');
     if (dis) dis.onclick = () => { save('sm_checklist_dismissed', true); renderSheet(); };
