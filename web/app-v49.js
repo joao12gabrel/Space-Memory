@@ -84,7 +84,6 @@ function buildPro(){const ed=$('v14editor');if(!ed||$('v49pro'))return;
 }
 const iv=setInterval(()=>{buildPro();if($('v49pro'))clearInterval(iv);},600);setTimeout(()=>clearInterval(iv),20000);
 document.addEventListener('click',e=>{if(e.target.closest('#galEdit,#mLayers'))setTimeout(buildPro,300);});
-document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
 try{const L=JSON.parse(localStorage.getItem('sm_lessons')||'[]');
  if(!L.some(x=>(x.text||x).includes('v49 estudio')))L.push({kind:'correcao',text:'v49 estudio: sem prompt instalar; geracao blur shimmer progressiva sem overlay longo; editor pro contraste/luz/efeitos/camada imagem/blend multiply overlay screen soft-light/opacidade/mover redimensionar/camadas/assunto; galeria studio profissional mobile.'});
  localStorage.setItem('sm_lessons',JSON.stringify(L.slice(-80)));}catch(e){}

@@ -128,8 +128,6 @@ if(desc&&desc.set&&!desc.set.__v48){
 }
 
 function fixVersion(){
- document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
- const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v51');if(nv!==st.textContent)st.textContent=nv;}
 }
 fixVersion();setInterval(fixVersion,2000);
 if('serviceWorker' in navigator){

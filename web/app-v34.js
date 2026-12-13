@@ -467,9 +467,6 @@ let tries=0;
 const iv=setInterval(()=>{boot();if(++tries>30)clearInterval(iv);},1000);
 document.addEventListener('click',()=>setTimeout(boot,150),true);
 
-document.querySelectorAll('.small').forEach(el=>{
-  if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v34';});
-const st=$('status');if(st)st.textContent=st.textContent.replace(/v\d+/,'v34');
 if('serviceWorker' in navigator){
   navigator.serviceWorker.getRegistration().then(r=>{if(r)r.update();}).catch(()=>{});
 }

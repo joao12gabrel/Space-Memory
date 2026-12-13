@@ -12,7 +12,6 @@
 
   /* versão visível */
   document.querySelectorAll('#statusBtn .small').forEach(function (el) {
-    if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51');
   });
 
   var style = document.createElement('style');

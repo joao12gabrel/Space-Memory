@@ -143,6 +143,5 @@ panel();
 let queued=false;
 new MutationObserver(()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;panel();});})
  .observe(document.body,{childList:true,subtree:true});
-document.querySelectorAll('#statusBtn .small').forEach(el=>{if(el.textContent!=='· v51')el.textContent!== '· v51' && (el.textContent='· v51');});
 try{lesson('v41: olho IA Gemini visao/HF/local, pesquisa com fontes, referencias video publicas com miniatura/contexto/estilo, teste Gemini imagem explicito sem iframe AI Studio.','v41');}catch(e){}
 })();

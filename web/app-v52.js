@@ -15,7 +15,7 @@ const css=document.createElement('style');css.textContent=`
 #v52attachPreview img{width:52px;height:52px;object-fit:cover;border-radius:11px}#v52attachPreview span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #v52attachBtn{min-width:50px;min-height:50px;border-radius:50%;font-size:22px}`;
 document.head.appendChild(css);
-document.querySelectorAll('#statusBtn .small').forEach(el=>{if(el.textContent!=='· v52')el.textContent='· v52';});
+fixVer();setInterval(fixVer,1500);
 /* ---------- quota / qualidade ---------- */
 function quotaText(){const q=load('sm_cf_quota',null),today=new Date().toISOString().slice(0,10);
  const used=q&&q.day===today?q.neurons:0,imgs=q&&q.day===today?q.images:0;

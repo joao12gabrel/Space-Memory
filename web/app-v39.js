@@ -64,7 +64,6 @@ function clean(){
   }
   const out=$('testOut');
   if(out&&/CORS/.test(out.textContent)) out.textContent='';
-  document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 }
 clean();
 let queued=false;
@@ -72,7 +71,6 @@ new MutationObserver(()=>{
   if(queued) return; queued=true;
   requestAnimationFrame(()=>{queued=false; clean();});
 }).observe(document.body,{childList:true,subtree:true});
-const st=$('status'); if(st){const nv=st.textContent.replace(/v\d+/,'v51');if(nv!==st.textContent)st.textContent=nv;}
 try{
   const L=load('sm_learnings',[]);
   if(!L.some(x=>(x.text||x).includes('v39 simples'))){

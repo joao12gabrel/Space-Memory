@@ -142,7 +142,7 @@ function mountKaggle(force){
    fr.readAsDataURL(f);});};
 }
 function boot(){mountKeys();mountKaggle(false);
- document.querySelectorAll('#statusBtn .small').forEach(el=>{if(el.textContent!=='· v53')el.textContent='· v53';});}
+}
 boot();setInterval(boot,3000);
 try{const L=load('sm_learnings',[]);
  if(!L.some(x=>(x.text||x).includes('v53 imagem >20'))){

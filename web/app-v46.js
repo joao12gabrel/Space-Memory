@@ -146,7 +146,6 @@ function personalNote(){
   p.innerHTML='<b>Uso pessoal:</b> esta ferramenta é só para ti, não é pública. As APIs correm diretamente no teu browser e as chaves ficam neste aparelho — não são divulgadas nem partilhadas.';
   guide.appendChild(p);
  }
- document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
 }
 ensureGuide(false);personalNote();
 let q=false;new MutationObserver(()=>{if(q)return;q=true;requestAnimationFrame(()=>{q=false;ensureGuide(false);personalNote();});})

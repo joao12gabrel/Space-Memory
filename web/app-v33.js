@@ -175,7 +175,6 @@ injectImgCard();
 setInterval(injectImgCard, 1500);
 
 /* versão + SW: atualizar sem ficar preso */
-document.querySelectorAll('.small').forEach(el => { if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51'); });
 const st = $('status'); if (st) st.textContent = st.textContent.replace(/v\d+/, 'v33');
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistration().then(r => { if (r) r.update(); }).catch(() => {});

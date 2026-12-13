@@ -312,5 +312,4 @@ if(!lessons.some(l=>l.src==='v28-cfg')){
   lessons.push({t:'Arte programada por código (canvas+seed) é grátis e instantânea; rotular sempre programado vs modelo IA.',at:Date.now(),src:'v28-cfg'});
   save('sm_lessons',lessons.slice(-80));
 }
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 })();

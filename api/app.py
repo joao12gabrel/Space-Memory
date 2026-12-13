@@ -225,6 +225,19 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             msg=j["choices"][0]["message"]
             return done(_extract_image(msg.get("images") or msg.get("content")),"Imagem OpenRouter (pago; free é texto)",0)
         except Exception as e:errors.append(f"OpenRouter imagem: {e}")
+    # Meta Muse Image: PAGO $0.01/img, só com useMeta+confirmação+orçamento
+    if keys.get("metaKey") and keys.get("useMeta"):
+        spent=int(keys.get("metaSpentCents") or 0); cap=int(keys.get("metaCapCents") or 200)
+        if cap>200:cap=200
+        if spent+1>cap:raise RuntimeError(f"orçamento Meta atingido ({spent}/{cap} cêntimos) — não gasto mais")
+        try:
+            j=_req_json("https://api.meta.ai/v1/images/generations",
+                {"model":"muse-image-1.0","prompt":prompt,"n":1},
+                {"Authorization":"Bearer "+keys["metaKey"]})
+            out=done(_extract_image(j),"Muse Image (Meta, $0.01)",0)
+            out["costCents"]=1;out["metaSpentCents"]=spent+1;out["metaCapCents"]=cap
+            return out
+        except Exception as e:errors.append(f"Meta Muse Image: {e}")
     if hf_key:
         try:
             url=_img_post("https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",hf_key,{"inputs":prompt})
@@ -255,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 53,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 54,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
@@ -289,8 +302,10 @@ class Handler(BaseHTTPRequestHandler):
                     str(data.get("cfAccount", ""))[:64],
                     str(data.get("cfToken", ""))[:300],
                     str(data.get("hfKey", ""))[:300], str(data.get("quality","eco"))[:10],
-                    {k:(str(data.get(k,""))[:300] if k!="ovh" else bool(data.get("ovh",True)))
-                     for k in ("ovh","ovhKey","stabilityKey","novitaKey","togetherKey","replicateKey","falKey","segmindKey","openrouterKey","openrouterImageModel")}))
+                    {**{k:(str(data.get(k,""))[:300] if k!="ovh" else bool(data.get("ovh",True)))
+                     for k in ("ovh","ovhKey","metaKey","stabilityKey","novitaKey","togetherKey","replicateKey","falKey","segmindKey","openrouterKey","openrouterImageModel")},
+                     "useMeta":bool(data.get("useMeta")),"metaSpentCents":int(data.get("metaSpentCents") or 0),
+                     "metaCapCents":min(200,int(data.get("metaCapCents") or 200))}))
             if p == "/references":
                 ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
                 if not ref["url"].startswith(("http://", "https://")):

@@ -59,5 +59,4 @@ if(!lessons.some(l=>l.src==='v29')){
   lessons.push({t:'Imagem open-source: SD3.5 Large Apache-2.0 qualidade; SDXL alternativa; CFG/passos reais só ComfyUI/Kaggle.',at:Date.now(),src:'v29'});
   save('sm_lessons',lessons.slice(-80));
 }
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v29';});
 })();

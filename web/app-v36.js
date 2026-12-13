@@ -34,8 +34,6 @@ function injectKeys(){
   body.appendChild(card);
 }
 injectKeys(); setInterval(injectKeys,2000);
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
-const st=$('status'); if(st) st.textContent=st.textContent.replace(/v\d+/,'v36');
 try{
   const L=load('sm_learnings',[]);
   if(!L.some(x=>(x.text||x).includes('foco imagem + conversa'))){

@@ -25,5 +25,4 @@ if(!lessons.some(l=>l.src==='v31')){
   lessons.push({t:'Par principal: Llama Groq rápido p/ chat; NVIDIA/Nemotron p/ planeamento e tarefas fundas; restantes APIs reservas.',at:Date.now(),src:'v31'});
   save('sm_lessons',lessons.slice(-80));
 }
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v31';});
 })();

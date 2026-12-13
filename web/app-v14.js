@@ -196,7 +196,6 @@ new MutationObserver(()=>{
 }).observe(document.body,{childList:true,subtree:true});
 
 /* Versão */
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 })();
 
 /* v16: geradores, remover texto/objeto, estudo autónomo */
@@ -290,7 +289,6 @@ if(gal&&!$('studyBtn')){
   gal.after(b);
 }
 studyOnce();setInterval(studyOnce,15*60*1000);
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 })();
 
 /* v17: exportações stack de treino Harness²+DSPy+Unsloth+Axolotl */
@@ -321,5 +319,4 @@ if(gal&&!document.getElementById('trainStack')){
   document.getElementById('expUnsloth').onclick=()=>dl('space-memory-unsloth.jsonl',jsonl());
   document.getElementById('expAxolotl').onclick=()=>dl('space-memory-axolotl.jsonl',jsonl());
 }
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 })();

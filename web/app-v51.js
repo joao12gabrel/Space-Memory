@@ -7,7 +7,6 @@
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 /* versão guardada: só escreve se mudar (nunca gerar mutações em ciclo) */
-document.querySelectorAll('#statusBtn .small').forEach(el=>{if(el.textContent!=='· v51')el.textContent!== '· v51' && (el.textContent='· v51');});
 /* watchdog: nenhum overlay de loading pode ficar preso */
 setTimeout(()=>{document.querySelectorAll('.loading,#loading,.splash,#splash').forEach(e=>{e.style.display='none';});},4000);
 const KEYS=['sm_memory','sm_memories','sm_learnings','sm_lessons','sm_harness_lessons','sm_references','sm_rules','sm_projects','sm_library','sm_feedback'];

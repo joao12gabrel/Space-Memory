@@ -102,7 +102,6 @@ function clean(){
   /* versão uma só vez */
   const st=$('status');
   if(st){const nv=st.textContent.replace(/\s*·\s*v\d+\s*$/,'').replace(/\s+v\d+\s*$/,'');if(nv!==st.textContent)st.textContent=nv;}
-  document.querySelectorAll('#statusBtn .small').forEach(el=>{if(el.textContent!=='· v51')el.textContent!== '· v51' && (el.textContent='· v51');});
   /* etiquetas de gerador limpas */
   const gen=$('genProvider');
   if(gen&&![...gen.options].some(o=>o.value==='auto')){

@@ -25,5 +25,4 @@ if(!lessons.some(l=>l.src==='v32')){
   lessons.push({t:'Meta Muse Image API existe mas é paga sem free tier; gerador principal grátis SD3.5 schnell Apache. SAM2/DINOv2 Meta open p/ visão.',at:Date.now(),src:'v32'});
   save('sm_lessons',lessons.slice(-80));
 }
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v32';});
 })();

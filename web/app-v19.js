@@ -12,7 +12,6 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 
 /* versão visível correta */
 document.querySelectorAll('.small').forEach(el => {
-  if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51');
 });
 
 /* design/a11y: foco visível, alvos de toque, menos ruído */

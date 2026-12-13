@@ -15,7 +15,6 @@ const load = (k, f) => { try { const v = JSON.parse(localStorage.getItem(k) || '
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
 
 document.querySelectorAll('.small').forEach(el => {
-  if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51');
 });
 
 /* ---------- CSS mobile ---------- */

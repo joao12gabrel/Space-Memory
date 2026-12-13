@@ -60,5 +60,4 @@ if(!lessons.some(l=>l.src==='v30')){
   lessons.push({t:'APIs grátis: Groq Llama principal; Cerebras rápido 1M tok/dia; SambaNova 20 req/dia; Nemotron OpenRouter; Mistral/Gemini/HF com caveats; Together trial. Router salta quotas.',at:Date.now(),src:'v30'});
   save('sm_lessons',lessons.slice(-80));
 }
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 })();
