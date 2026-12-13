@@ -63,6 +63,7 @@ async function llm(messages) {
     groq:(m)=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',m||messages,'Llama 3.3 70B (Groq)',65000);},
     openrouter:(m)=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',m||messages,'Llama 3.3 free (OpenRouter)',65000);},
     nemotron:(m)=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'nvidia/nemotron-3-ultra-550b-a55b:free',m||messages,'Nemotron 3 Ultra free (OpenRouter)',65000);},
+    ember:(m)=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta/muse-ember-1.1:free',m||messages,'Muse Ember 1.1 free (OpenRouter)',90000);},
     cerebras:(m)=>{if(!c.cerebrasKey)throw new Error('sem chave');return oai('https://api.cerebras.ai/v1/chat/completions',c.cerebrasKey,'gpt-oss-120b',m||messages,'GPT-OSS 120B (Cerebras)');},
     sambanova:(m)=>{if(!c.sambanovaKey)throw new Error('sem chave');return oai('https://api.sambanova.ai/v1/chat/completions',c.sambanovaKey,'Meta-Llama-3.3-70B-Instruct',m||messages,'Llama 3.3 70B (SambaNova)');},
     mistral:(m)=>{if(!c.mistralKey)throw new Error('sem chave');return oai('https://api.mistral.ai/v1/chat/completions',c.mistralKey,'mistral-small-latest',m||messages,'Mistral Small (Mistral)');},
@@ -73,12 +74,12 @@ async function llm(messages) {
   };
   const ollamaReady=localStorage.getItem('sm_ollama_detected')==='1';
   const preferred=(c.provider==='ollama'&&!ollamaReady)?'':c.provider;
-  const order=[preferred,'groq','nemotron','openrouter','cerebras','sambanova','mistral','gemini','huggingface','together','llm7','ollama'].filter((v,i,a)=>v&&v!=='nossaapi'&&P[v]&&a.indexOf(v)===i);
+  const order=[preferred,'groq','ember','nemotron','openrouter','cerebras','sambanova','mistral','gemini','huggingface','together','llm7','ollama'].filter((v,i,a)=>v&&v!=='nossaapi'&&P[v]&&a.indexOf(v)===i);
   /* v45: corrida escalonada — Groq já, Nemotron/OpenRouter entram se
      demorar, reservas depois. Tarefa complicada/código não fica presa
      num provedor lento nem aborta aos 25s. Retry com contexto curto. */
   async function chain(names, msgs){
-    const delays={groq:0,nemotron:3500,openrouter:6500,cerebras:14000,sambanova:18000,mistral:22000,gemini:26000,huggingface:30000,together:34000,llm7:38000,ollama:42000};
+    const delays={groq:0,ember:2500,nemotron:4500,openrouter:6500,cerebras:14000,sambanova:18000,mistral:22000,gemini:26000,huggingface:30000,together:34000,llm7:38000,ollama:42000};
     let done=false;
     const jobs=names.map(name=>(async()=>{
       const d=delays[name]||0; if(d) await new Promise(r=>setTimeout(r,d));
@@ -109,7 +110,7 @@ async function llm(messages) {
     catch(e){
       /* última tentativa: contexto curto nos dois principais */
       const short=[messages[0],messages[messages.length-1]];
-      winner=await chain(order.filter(n=>['groq','nemotron','openrouter','llm7'].includes(n)),short);
+      winner=await chain(order.filter(n=>['groq','ember','nemotron','openrouter','llm7'].includes(n)),short);
     }
     if(winner && !/Space Memory API|Render/i.test(winner.model||'')){
       /* aprendizagem em fundo, sem travar a resposta */

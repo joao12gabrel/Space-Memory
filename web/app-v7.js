@@ -21,7 +21,7 @@ if (chatSec) {
   card.innerHTML = '<h3>⚙️ Modelos de IA <span class="small">v7</span></h3>' +
     '' +
     '<label>Provedor principal</label><select id="provSel">' +
-    [['', 'Automático (Groq principal + Nemotron reserva)'], ['ollama', 'Ollama local (só PC com Ollama detetado)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nemotron', 'Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['nossaapi', 'Nossa API (Space Memory)']]
+    [['', 'Automático (Groq principal + Nemotron reserva)'], ['ollama', 'Ollama local (só PC com Ollama detetado)'], ['groq', 'Groq (Llama 3.3 70B)'], ['ember', 'Muse Ember 1.1 free (OpenRouter, até 15 dez)'], ['nemotron', 'Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['nossaapi', 'Nossa API (Space Memory)']]
       .map(([v, l]) => '<option value="' + v + '"' + (cfg.provider === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label>Chave Groq (grátis em console.groq.com)</label><input type="password" id="keyGroq" placeholder="gsk_…" value="' + esc(cfg.groqKey || '') + '">' +
     '<label>Chave OpenRouter (modelos :free)</label><input type="password" id="keyOR" placeholder="sk-or-…" value="' + esc(cfg.openrouterKey || '') + '">' +
