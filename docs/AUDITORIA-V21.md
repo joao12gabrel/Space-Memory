@@ -36,3 +36,12 @@ Testes do projeto: 9/9 OK.
 Camadas/remoção = aproximações no aparelho (GPU/Kaggle para perfeito);
 vídeo = fila Wan/Kaggle; voz clonada = PC/Kaggle; quotas gratuitas variam.
 Passos do Joao: confirmar chave NVIDIA, buscar OpenRouter, Render opcional.
+
+## v22 — sessão profunda de treino (mensagens/tarefas reais à IA)
+Cenários multi-turno testados com modelo simulado no harness (só teste):
+saudação→modelo, "lembra que…" guarda, recall entra no contexto, pesquisa com
+fontes+lição, imagem no chat auto-guardada na galeria, vídeo→fila,
+referência→guardada, intenções sem tema/conversa: 12/12 PASS.
+Desencontros corrigidos: memória podia falhar em silêncio (store global
+frágil + try/catch) → window.store robusto; pesquisa devolvia {text} mas
+consumidores liam r.answer → alias; 👍 também vira lição Harness.
