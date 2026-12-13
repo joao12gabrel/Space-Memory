@@ -53,7 +53,7 @@ def call_provider(url, key, model, messages):
     req = urllib.request.Request(url, data=body, headers={
         "Content-Type": "application/json",
         **({"Authorization": "Bearer " + key} if key else {})})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with urllib.request.urlopen(req, timeout=25) as r:
         j = json.loads(r.read().decode("utf-8"))
     txt = j["choices"][0]["message"]["content"]
     if not txt or not txt.strip(): raise ValueError("resposta vazia")
@@ -67,9 +67,15 @@ def chat(messages):
         except Exception as e: errors.append(f"{name}: {e}")
     raise RuntimeError("nenhum provedor respondeu (" + "; ".join(errors) + ")")
 
-def image_url(prompt, seed=0, w=768, h=768):
-    q = urllib.parse.urlencode({"width": w, "height": h, "seed": seed, "nologo": "true", "model": "turbo"})
-    return "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt) + "?" + q
+def image_route(prompt, seed=0):
+    # Sem os geradores removidos (ordem do Joao). A geracao principal vive na app
+    # (Nano Banana via Puter, sem chave). O servidor so gera imagem se tiver
+    # chave NVIDIA no ambiente; sem ela responde honestamente, sem fingir.
+    if os.environ.get("NVIDIA_API_KEY"):
+        return {"url": None, "model": "NVIDIA SD3.5 Large (chave no servidor)",
+                "note": "chave NVIDIA presente; geracao direta na app com a mesma chave"}
+    return {"url": None, "model": "Nano Banana (na app, sem chave)",
+            "note": "servidor sem chave de imagem; a app gera com Nano Banana e reservas"}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -124,8 +130,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt: return self.send_json(400, {"error": "prompt vazio"})
                 try: seed = int(data.get("seed", 0))
                 except (TypeError, ValueError): return self.send_json(400, {"error": "seed inválida"})
-                return self.send_json(200, {"url": image_url(prompt[:500], seed),
-                                            "model": "Pollinations turbo"})
+                return self.send_json(200, image_route(prompt[:500], seed))
             if p == "/references":
                 ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
                 if not ref["url"].startswith(("http://", "https://")):

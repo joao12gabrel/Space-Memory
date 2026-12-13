@@ -26,7 +26,7 @@ if (chatSec) {
     '<label>Chave Groq (grátis em console.groq.com)</label><input type="password" id="keyGroq" placeholder="gsk_…" value="' + esc(cfg.groqKey || '') + '">' +
     '<label>Chave NVIDIA NIM (grátis em build.nvidia.com)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '">' +
     '<label>Chave OpenRouter (modelos :free)</label><input type="password" id="keyOR" placeholder="sk-or-…" value="' + esc(cfg.openrouterKey || '') + '">' +
-    '<label>URL da nossa API (Space Memory API no Render, opcional)</label><input id="apiUrl" placeholder="https://space-memory-api.onrender.com" value="' + esc(cfg.apiUrl || '') + '">' +
+    '<label>URL da nossa API (Space Memory API no Render, opcional)</label><input id="apiUrl" placeholder="https://space-memory-api.onrender.com" value="' + esc(cfg.apiUrl === undefined ? 'https://space-memory-api.onrender.com' : cfg.apiUrl) + '">' +
     '' +
     '<label>Modelo Ollama</label><input id="ollamaModel" placeholder="llama3.2" value="' + esc(cfg.ollamaModel || '') + '">' +
     '<div class="actions"><button class="btn" id="saveProv">Guardar modelos</button><button class="btn secondary" id="testOllama">Detetar Ollama</button></div>' +

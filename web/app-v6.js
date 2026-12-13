@@ -36,7 +36,7 @@ function systemPrompt(extra) {
 }
 /* Router multi-modelo v7: provedor escolhido nas Definições primeiro,
    depois gratuitos anónimos. Chaves só em localStorage do utilizador. */
-function providerCfg(){ return load('sm_providers', {}); }
+function providerCfg(){ const c=load('sm_providers', {}); if(c.apiUrl===undefined) c.apiUrl='https://space-memory-api.onrender.com'; return c; }
 async function oai(url, key, model, messages, label){
   const h={'Content-Type':'application/json'}; if(key) h.Authorization='Bearer '+key;
   const r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages})});
@@ -50,7 +50,7 @@ async function llm(messages) {
   const c=providerCfg(), tries=[];
   const P={
     nossaapi:async()=>{ if(!c.apiUrl) throw new Error('sem URL da nossa API');
-      const r=await fetch(c.apiUrl.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages})});
+      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),15000); let r; try{ r=await fetch(c.apiUrl.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
       if(!r.ok) throw new Error('API '+r.status); const j=await r.json();
       if(!j.text) throw new Error('vazio'); return {text:j.text,model:(j.model||'Space Memory API')}; },
     ollama:()=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
