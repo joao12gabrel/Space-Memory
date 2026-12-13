@@ -1,4 +1,4 @@
-/* Space Memory v4: chat que faz coisas — imagem real (Pollinations, grátis sem chave),
+/* Space Memory v4: chat que faz coisas — imagem real (Nano Banana, grátis sem chave),
    pesquisa na internet (Wikipedia PT + DuckDuckGo) com fontes, aprendizagem automática
    em segundo plano (sem painel). Sem APIs pagas, sem chaves no código. */
 (() => {
@@ -31,8 +31,7 @@ function detectIntent(raw) {
 
 /* ---------- imagem real, grátis, sem chave ---------- */
 function imageUrl(prompt, seed) {
-  return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-    '?width=768&height=768&seed=' + (seed || Math.floor(Math.random() * 99999)) + '&nologo=true&model=turbo';
+  return 'https://sm-gen.local/?p=' + encodeURIComponent(prompt) + '&seed=' + Math.floor(Math.random()*99999) + (seed || Math.floor(Math.random() * 99999)) + '&nologo=true&model=turbo';
 }
 function addImageMsg(prompt, waitEl) {
   const url = imageUrl(prompt);

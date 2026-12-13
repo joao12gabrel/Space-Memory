@@ -4,7 +4,7 @@
       selecionar, remover aprox., exportar). Falha -> aproximação atual.
    2) Vetores: quantização de cor + traçado por faixas -> SVG com grupos
       nomeados por cor (aproximação no aparelho; verdadeiro = Unlimited-SVG GPU).
-   3) CFG/seed/passos: Pollinations expõe seed+model, NÃO expõe CFG/passos;
+   3) CFG/seed/passos: Nano Banana expõe seed+model, NÃO expõe CFG/passos;
       CFG mapeia para força do prompt + fica guardado p/ fila ComfyUI/Kaggle.
    4) Estúdio programado: arte por código (canvas, seed) + vídeo WebM
       animado quando o telemóvel suporta. Rotulado "programado", não IA. */
@@ -159,10 +159,10 @@ function vectorize(){
 /* ---------- CFG/seed/passos + estúdio programado ---------- */
 function injectAdvanced(){
   const bar=$('galActions');if(!bar||$('v28adv'))return;
-  const p=Object.assign({cfg:7,seed:'',steps:28,model:'turbo'},load('sm_gen_params',{}));
+  const p=Object.assign({cfg:7,seed:'',steps:28,model:'nano'},load('sm_gen_params',{}));
   const d=document.createElement('details');d.id='v28adv';
   d.innerHTML='<summary>🎛️ Avançado — CFG, seed, passos &amp; arte programada</summary>'+
-   '<label>Modelo <select id="v28model"><option value="turbo">Turbo (rápido)</option><option value="flux">FLUX (qualidade)</option></select></label>'+
+   '<label>Modelo <select id="v28model"><option value="nano">Nano Banana (qualidade)</option><option value="sd35">SD3.5 (qualidade)</option></select></label>'+
    '<label>CFG (força do prompt): <b id="v28cfgv">'+p.cfg+'</b> — o serviço grátis não expõe CFG; mapeia p/ força do prompt e fica guardado p/ ComfyUI/Kaggle</label>'+
    '<input type="range" id="v28cfg" min="1" max="15" step="0.5" value="'+p.cfg+'">'+
    '<label>Passos: <b id="v28stepsv">'+p.steps+'</b> (idem: guardado p/ Kaggle)</label>'+
@@ -194,13 +194,12 @@ function genParams(){
   if(!prompt.trim()){$('v28advmsg').textContent='Escreve a descrição na barra da galeria primeiro 👆';return;}
   const cfg=+$('v28cfg').value,seed=$('v28seed').value.trim()||String(Math.floor(Math.random()*999999));
   const strength=cfg>=10?', ultra detailed, exact composition, sharp focus':cfg>=6?', detailed, sharp focus':'';
-  const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt+strength)+
-    '?width=1024&height=1024&seed='+encodeURIComponent(seed)+'&nologo=true&model='+$('v28model').value;
+  const url='https://sm-gen.local/?p='+encodeURIComponent(prompt+strength)+'&seed='+encodeURIComponent(seed);
   $('v28advmsg').textContent='A criar (seed '+seed+', CFG '+cfg+' como força do prompt)… respeita a fila grátis.';
   const img=new Image();img.crossOrigin='anonymous';
   img.onload=()=>{if(window.__smAddToLibrary)window.__smAddToLibrary(url,prompt+' [seed '+seed+' CFG '+cfg+']','estúdio parâmetros');
     $('v28advmsg').textContent='✅ Na galeria (seed '+seed+'). Mesma seed + prompt repete o estilo.';};
-  img.onerror=()=>{$('v28advmsg').textContent='😕 Serviço ocupado/limite — espera ~45s e tenta outra vez.';};
+  img.onerror=()=>{$('v28advmsg').textContent='😕 Serviço ocupado/limite — espera ~60s e tenta outra vez.';};
   img.src=url;
 }
 

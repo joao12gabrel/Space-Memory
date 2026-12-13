@@ -104,9 +104,8 @@ if (exBox) EXAMPLES.forEach(ex => {
   b.onclick = () => { $('libPrompt').value = ex; createImage(); };
   exBox.appendChild(b);
 });
-function pollinationsUrl(prompt, seed) {
-  return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-    '?width=768&height=768&seed=' + seed + '&nologo=true&model=turbo';
+function smGenUrl(prompt, seed) {
+  return 'https://sm-gen.local/?p=' + encodeURIComponent(prompt) + '&seed=' + Math.floor(Math.random()*99999) + seed + '&nologo=true&model=turbo';
 }
 async function createImage() {
   const prompt = ($('libPrompt').value || '').trim();
@@ -114,7 +113,7 @@ async function createImage() {
   const btn = $('libCreate');
   btn.disabled = true; btn.textContent = 'A criar… 🎨';
   const full = style ? prompt + ', ' + style : prompt;
-  const url = pollinationsUrl(full, Math.floor(Math.random() * 99999));
+  const url = smGenUrl(full, Math.floor(Math.random() * 99999));
   const ok = await new Promise(res => {
     const img = new Image();
     img.onload = () => res(true); img.onerror = () => res(false); img.src = url;

@@ -1,6 +1,6 @@
 /* Space Memory v26 — correções do teste do Joao no telemóvel:
    1) ☰/⚙️ nunca sobrepostos a modal/definições (somem com overlay aberto).
-   2) Imagem: fila com espera de 45s do serviço grátis, deteção de limite/
+   2) Imagem: fila com espera de 60s do serviço grátis, deteção de limite/
       placeholder (resposta não-imagem), nunca guarda falha na galeria,
       contagem honesta e nova tentativa automática uma vez.
    3) Feedback 👍/👎 uma só vez + caixa de texto livre que vira lição.
@@ -51,10 +51,10 @@ function toast(msg, ms) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* ---------- 2) fila de imagens com limite de 45s ---------- */
+/* ---------- 2) fila de imagens com limite de 60s ---------- */
 const failedUrls = new Set();
 let queue = Promise.resolve();
-const isGen = (img, url) => /image\.pollinations\.ai/.test(url) &&
+const isGen = (img, url) => /image\.nano-banana\.ai/.test(url) &&
   !img.closest('.libCard') && img.id !== 'modalImg' && img.loading !== 'lazy' &&
   (/width=(768|1024)/.test(url) || /^Imagem gerada/.test(img.alt || ''));
 async function fetchImage(url) {

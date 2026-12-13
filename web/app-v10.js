@@ -60,8 +60,7 @@ async function refinePrompt(prompt, styleHint) {
   ]);
   return out && out.length > 10 ? out.replace(/^"|"$/g, '') : null;
 }
-const imgUrl = (prompt, seed) => 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-  '?width=1024&height=1024&seed=' + seed + '&nologo=true&model=turbo';
+const imgUrl = (prompt, seed) => 'https://sm-gen.local/?p=' + encodeURIComponent(prompt) + '&seed=' + (seed||Math.floor(Math.random()*99999));
 const loadImg = url => new Promise(res => { const i = new Image(); i.onload = () => res(true); i.onerror = () => res(false); i.src = url; });
 
 /* ---------- crítico de qualidade ---------- */

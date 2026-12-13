@@ -1,6 +1,6 @@
 /* Space Memory v27 — passo 1 do Joao: chat + imagem primeiro.
    Chat: Groq = Llama 3.3 70B como motor principal nomeado (chave já guardada),
-   reservas automáticas. Imagem: Pollinations (fila 45s v26) -> Puter txt2img.
+   reservas automáticas. Imagem: Nano Banana (fila 60s v26) -> Puter txt2img.
    Definições: estados claros (Nossa API local ativa; servidor sem URL é
    opcional, não é erro) + botão Render 1 toque. ☰ escondido nas Definições
    (v26) confirmado também aqui. */
@@ -14,7 +14,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const cfg = load('sm_providers', {});
 if (cfg.groqKey && cfg.provider !== 'groq' && !cfg.provider) { cfg.provider = 'groq'; save('sm_providers', cfg); }
 
-/* Imagem reserva: se Pollinations falhar (limite), Puter txt2img entra */
+/* Imagem reserva: se Nano Banana falhar (limite), Puter txt2img entra */
 document.addEventListener('error', async e => {
   const img = e.target;
   if (!img || img.tagName !== 'IMG' || !img.dataset.smQueued || img.dataset.smPuter) return;
@@ -40,7 +40,7 @@ function clarify() {
     const t = el.textContent.trim();
     if (t === 'Groq') el.textContent = 'Groq · Llama 3.3 70B (motor principal do chat)';
     if (t === 'Nossa API') el.textContent = 'Nossa API · motor local ativo ✅';
-    if (/sem chave|sem URL/i.test(t) && /api/i.test(el.parentElement ? el.parentElement.textContent : '')) {
+    if (/^(sem chave|sem URL)$/i.test(t) && /api/i.test(el.parentElement ? el.parentElement.textContent : '')) {
       el.textContent = 'servidor 24h opcional — sem URL (motor local ativo)';
     }
   });
@@ -66,7 +66,7 @@ clarify();
 /* Lições passo 1: chat e imagem bem feitos */
 const lessons = load('sm_lessons', []);
 [['chat Llama', 'Chat principal: Llama 3.3 70B via Groq quando há chave; respostas diretas em pt-PT, sem texto a mais, com memória e lições no contexto.'],
- ['imagem fiável', 'Imagem: respeitar fila de 45s do gerador grátis, nunca guardar placeholder/limite na galeria, reserva automática e mensagem honesta com contagem.']]
+ ['imagem fiável', 'Imagem: respeitar fila de 60s do gerador grátis, nunca guardar placeholder/limite na galeria, reserva automática e mensagem honesta com contagem.']]
  .forEach(([theme, text]) => { if (!lessons.some(l => l.text === text)) lessons.unshift({ theme, text, at: new Date().toISOString() }); });
 save('sm_lessons', lessons.slice(0, 60));
 

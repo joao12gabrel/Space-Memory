@@ -211,36 +211,35 @@ const bar=document.querySelector('#images .createBar');
 if(bar&&!$('genProvider')){
   const sel=document.createElement('select');sel.id='genProvider';
   sel.style.cssText='margin:8px 0;border-radius:999px';
-  sel.innerHTML='<option value="turbo">🎨 Gerador: Pollinations Turbo (rápido)</option>'+
-   '<option value="flux">✨ Gerador: FLUX (qualidade, Pollinations)</option>'+
-   '<option value="kaggle">🖥️ Gerador: ComfyUI/FLUX no Kaggle (fila)</option>';
-  sel.value=localStorage.getItem('sm_gen_provider')||'turbo';
+  sel.innerHTML='<option value="nano">🎨 Gerador: Nano Banana (rápido)</option>'+
+   '<option value="sd35">✨ Gerador: SD3.5 (qualidade, Nano Banana)</option>'+
+   '<option value="kaggle">🖥️ Gerador: ComfyUI/SD3.5 no Kaggle (fila)</option>';
+  sel.value=localStorage.getItem('sm_gen_provider')||'nano';
   sel.onchange=()=>localStorage.setItem('sm_gen_provider',sel.value);
   bar.after(sel);
   const note=document.createElement('p');note.className='small';note.style.margin='0 2px 6px';
-  note.textContent='Meta/Google não têm API de imagem grátis aberta para ligar aqui — FLUX aberto é a rota profissional gratuita.';
+  note.textContent='Meta/Google não têm API de imagem grátis aberta para ligar aqui — SD3.5 aberto é a rota profissional gratuita.';
   sel.after(note);
 }
-/* Intercepta Criar quando FLUX/Kaggle escolhidos */
+/* Intercepta Criar quando SD3.5/Kaggle escolhidos */
 document.addEventListener('click',e=>{
   if(e.target.id!=='libCreate')return;
-  const prov=localStorage.getItem('sm_gen_provider')||'turbo';
-  if(prov==='turbo')return;
+  const prov=localStorage.getItem('sm_gen_provider')||'nano';
+  if(prov==='nano')return;
   const prompt=($('libPrompt').value||'').trim();if(!prompt)return;
   e.preventDefault();e.stopImmediatePropagation();
   if(prov==='kaggle'){
-    const q=load('sm_kaggle_queue',[]);q.push({prompt,at:new Date().toISOString(),kind:'image-flux'});
-    save('sm_kaggle_queue',q);alert('Pedido guardado na fila ComfyUI/FLUX do Kaggle 🖥️ Exporta em Vídeo → fila Kaggle.');
+    const q=load('sm_kaggle_queue',[]);q.push({prompt,at:new Date().toISOString(),kind:'image-sd35'});
+    save('sm_kaggle_queue',q);alert('Pedido guardado na fila ComfyUI/SD3.5 do Kaggle 🖥️ Exporta em Vídeo → fila Kaggle.');
     return;
   }
-  const btn=$('libCreate');btn.disabled=true;btn.textContent='A criar FLUX… ✨';
-  const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+
-    '?width=1024&height=1024&seed='+Math.floor(Math.random()*99999)+'&nologo=true&model=flux';
+  const btn=$('libCreate');btn.disabled=true;btn.textContent='A criar SD3.5… ✨';
+  const url='https://sm-gen.local/?p='+encodeURIComponent(prompt)+'&seed='+Math.floor(Math.random()*99999);
   const img=new Image();
   img.onload=()=>{btn.disabled=false;btn.textContent='Criar';
-    if(window.__smAddToLibrary)window.__smAddToLibrary(url,prompt,'estúdio FLUX');};
+    if(window.__smAddToLibrary)window.__smAddToLibrary(url,prompt,'estúdio SD3.5');};
   img.onerror=()=>{btn.disabled=false;btn.textContent='Criar';
-    alert('FLUX ocupado agora 😕 Tenta Turbo ou outra vez daqui a pouco.');};
+    alert('SD3.5 ocupado agora 😕 Tenta outra vez ou outra vez daqui a pouco.');};
   img.src=url;
 },true);
 

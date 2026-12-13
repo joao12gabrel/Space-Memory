@@ -2,7 +2,7 @@
    - Texto: LLM7 (OpenAI-compatível, CORS *, quota anónima gratuita por IP,
      modelo gpt-oss:20b) -> reserva Puter.js (puter.ai.chat, gpt-4o-mini,
      modelo "user-pays" gratuito para o programador, pode pedir login Puter).
-   - Imagem: Pollinations turbo (sem chave) -> reserva Puter txt2img.
+   - Imagem: Nano Banana turbo (sem chave) -> reserva Puter txt2img.
    - Vídeo: sem modelo gratuito sem chave verificado; o LLM refina prompt/
      storyboard e a ideia fica na fila (honesto, sem fingir geração).
    Regras só executam ações explícitas (guardar memória/referência/exportar);
@@ -103,12 +103,11 @@ function imageIntent(raw) {
   if (!p || /^(consegue|consegues|podes|criar|gera|faz)/i.test(p) || p.length < 3) return { subject: '' };
   return { subject: p };
 }
-function pollinationsUrl(prompt, seed, w, h) {
-  return 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) +
-    '?width=' + (w || 768) + '&height=' + (h || 768) + '&seed=' + seed + '&nologo=true&model=turbo';
+function smGenUrl(prompt, seed, w, h) {
+  return 'https://sm-gen.local/?p=' + encodeURIComponent(prompt) + '&seed=' + Math.floor(Math.random()*99999) + (w || 768) + '&height=' + (h || 768) + '&seed=' + seed + '&nologo=true&model=turbo';
 }
 async function generateImage(prompt, waitEl) {
-  const url = pollinationsUrl(prompt, Math.floor(Math.random() * 99999));
+  const url = smGenUrl(prompt, Math.floor(Math.random() * 99999));
   const ok = await new Promise(res => {
     const img = new Image();
     img.alt = 'Imagem gerada: ' + prompt;
@@ -165,7 +164,7 @@ window.renderGallery = function () {
     const img = document.createElement('img');
     img.loading = 'lazy'; img.alt = scene;
     img.style.cssText = 'width:100%;aspect-ratio:4/3;object-fit:cover;display:block';
-    img.src = pollinationsUrl(prompt, seed, 512, 384);
+    img.src = smGenUrl(prompt, seed, 512, 384);
     img.onerror = () => { img.remove(); const d = document.createElement('div'); d.className = 'art'; d.textContent = '🤖'; b.prepend(d); };
     const s = document.createElement('span');
     s.textContent = scene.replace('mascote ', '');
