@@ -50,3 +50,15 @@ com atribuição (Wikipedia CC BY-SA).
 - Voz clonada: PC/Kaggle (VoiceStudio/Qwen3-TTS), não no browser.
 - Arquitetura de scripts em camadas (v2…v19) funciona mas pede consolidação
   futura num único app.js quando houver janela sem pressa.
+
+## v20 — segunda vaga (auditorias galeria/editor + conversa)
+- Editor antigo da mascote (.smed) continuava visível no fundo da galeria:
+  escondido; fica um só editor (o da imagem do utilizador, por camadas).
+- Botões de treino/estudo autónomo saíram da galeria para Definições.
+- Lições Harness/estudo passam também para `sm_learnings`, que é o que o
+  system prompt realmente lê — antes nunca chegavam ao modelo.
+- "Nova conversa" limpa o contexto do modelo; "Apagar memória" (com
+  confirmação) apaga memórias/lições/contexto, mantendo chaves.
+- Histórico gravado sem bolhas "A pensar…"; Definições deixam de desaparecer
+  à segunda abertura; modal não morre após "Variação"; apagar imagem confirma;
+  estado inicial honesto.
