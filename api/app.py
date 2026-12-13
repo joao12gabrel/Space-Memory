@@ -68,14 +68,13 @@ def chat(messages):
     raise RuntimeError("nenhum provedor respondeu (" + "; ".join(errors) + ")")
 
 def image_route(prompt, seed=0):
-    # Sem os geradores removidos (ordem do Joao). A geracao principal vive na app
-    # (Nano Banana via Puter, sem chave). O servidor so gera imagem se tiver
+    # Sem os geradores removidos (ordem do Joao). A geracao principal vive na app. O servidor so gera imagem se tiver
     # chave NVIDIA no ambiente; sem ela responde honestamente, sem fingir.
     if os.environ.get("NVIDIA_API_KEY"):
         return {"url": None, "model": "NVIDIA SD3.5 Large (chave no servidor)",
                 "note": "chave NVIDIA presente; geracao direta na app com a mesma chave"}
-    return {"url": None, "model": "Nano Banana (na app, sem chave)",
-            "note": "servidor sem chave de imagem; a app gera com Nano Banana e reservas"}
+    return {"url": None, "model": "Gemini/NVIDIA/Cloudflare/HF (na app, chave grátis)",
+            "note": "servidor sem chave de imagem; a app gera com chave grátis ou arte programada"}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass

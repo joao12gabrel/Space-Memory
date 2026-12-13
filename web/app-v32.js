@@ -15,7 +15,7 @@ new MutationObserver(()=>{
   const card=document.createElement('div');card.id='v32meta';card.className='card';
   card.innerHTML='<h3>🔵 Meta e criação de imagens</h3>'+
    '<p class="small">O Llama em si não cria imagens. A Meta tem API de imagem para programadores (<b>Muse Image</b>, na Meta Model API), mas é <b>paga</b> (~1 cêntimo por imagem, cartão obrigatório, sem plano grátis). Como definiste só grátis, <b>não</b> é o nosso gerador principal.</p>'+
-   '<p class="small"><b>Gerador principal grátis: SD3.5 Large</b> (open-source Apache-2.0), com Turbo rápido e Puter de reserva.</p>'+
+   '<p class="small"><b>Gerador principal grátis: SD3.5 Large</b> (open-source Apache-2.0), com reservas gratuitas.</p>'+
    '<p class="small">Da Meta aproveitamos o grátis/open: <b>Llama</b> no chat, <b>SAM 2</b> (segmentação de objetos, Apache-2.0, rota Kaggle) e <b>DINOv2</b> para visão. O Movie Gen da Meta nunca foi lançado para programadores.</p>'+
    '<p class="small">Se um dia quiseres pagar cêntimos por imagem Meta, a conta faz-se em developer.meta.com — a decisão é tua, não ligo nada pago sozinho.</p>';
   sheet.appendChild(card);

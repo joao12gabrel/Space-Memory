@@ -5,8 +5,7 @@
    Corrigido na fonte (v27 idempotente) + guardas aqui.
    Gerador novo (sem o antigo, por pedido do Joao), qualidade primeiro,
    Android/browser:
-   1) Nano Banana (Gemini 2.5 Flash Image) via Puter.js — sem chave,
-      allowance grátis da conta Puter do utilizador; script carregado
+   1) Gemini imagem direto (chave grátis Google AI Studio).
       async com timeout (nunca bloqueia o arranque).
    2) NVIDIA SD3.5 Large (chave NVIDIA do Joao, protótipo grátis).
    3) Cloudflare Workers AI Leonardo Phoenix (conta+token, 10k Neurons/dia).
@@ -81,24 +80,17 @@ function toast(msg) {
 const withTimeout = (p, ms, label) => Promise.race([p,
   new Promise((_, rej) => setTimeout(() => rej(new Error(label + ' timeout')), ms))]);
 
-let puterLoading = null;
-function loadPuter() {
-  if (window.puter && window.puter.ai) return Promise.resolve(window.puter);
-  if (!puterLoading) puterLoading = withTimeout(new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://js.puter.com/v2/'; s.async = true;
-    s.onload = () => res(window.puter); s.onerror = rej;
-    document.head.appendChild(s);
-  }), 10000, 'Puter').catch(e => { puterLoading = null; throw e; });
-  return puterLoading;
-}
-async function viaPuter(prompt) {
-  const puter = await loadPuter();
-  const img = await withTimeout(
-    puter.ai.txt2img(prompt, { model: 'google/gemini-2.5-flash-image' }), 90000, 'Nano Banana');
-  const src = img && (img.src || img);
-  if (!src || typeof src !== 'string') throw new Error('sem imagem');
-  return src;
+async function viaGemini(prompt, key) {
+  const r = await withTimeout(fetch(
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent',
+    { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) }), 90000, 'Gemini imagem');
+  if (!r.ok) throw new Error('Gemini ' + r.status);
+  const d = await r.json();
+  const parts = (((d.candidates || [])[0] || {}).content || {}).parts || [];
+  const inline = parts.find(x => x.inlineData && x.inlineData.data);
+  if (!inline) throw new Error('Gemini sem imagem');
+  return 'data:' + (inline.inlineData.mimeType || 'image/png') + ';base64,' + inline.inlineData.data;
 }
 async function viaNvidia(prompt, key) {
   const r = await withTimeout(fetch(
@@ -152,7 +144,7 @@ function programmedArt(prompt, seed) {
 }
 async function generate(prompt, seed) {
   const cfg = load('sm_providers', {});
-  const routes = [['Nano Banana', () => viaPuter(prompt)]];
+  const routes = []; if (cfg.geminiKey) routes.push(['Gemini imagem', () => viaGemini(prompt, cfg.geminiKey)]);
   if (cfg.nvidiaKey) routes.push(['NVIDIA SD3.5', () => viaNvidia(prompt, cfg.nvidiaKey)]);
   if (cfg.cfAccount && cfg.cfToken) routes.push(['Cloudflare Leonardo', () => viaCloudflare(prompt, cfg)]);
   if (cfg.hfKey) routes.push(['Hugging Face SDXL', () => viaHF(prompt, cfg.hfKey)]);
@@ -204,7 +196,7 @@ function injectImgCard() {
   card.id = 'v33img'; card.className = 'card';
   card.style.cssText = 'border:2px solid var(--lime)';
   card.innerHTML = '<h3>🎨 Gerador de imagem (novo)</h3>' +
-    '<p class="small"><b>Principal: Nano Banana</b> (Gemini 2.5 Flash Image via Puter) — qualidade alta, sem chave, allowance grátis da tua conta Puter, funciona no Android. Reservas: NVIDIA SD3.5 (tua chave), Cloudflare Leonardo Phoenix (10.000 Neurons/dia grátis), Hugging Face SDXL, arte programada.</p>' +
+    '<p class="small"><b>Geradores grátis no Android:</b> Gemini imagem (chave grátis Google AI Studio), NVIDIA SD3.5 (tua chave), Cloudflare Leonardo Phoenix (10.000 Neurons/dia grátis), Hugging Face SDXL (token). Sem chave: arte programada/stickman/SVG sempre funcionam.</p>' +
     '<p class="small">Meta: a API de imagem da Meta é paga sem plano grátis, por isso não está ligada — só usamos grátis.</p>' +
     '<label>Cloudflare Account ID <input id="cfAccount" placeholder="account id" value="' + (cfg.cfAccount || '') + '"></label>' +
     '<label>Cloudflare Workers AI Token <input id="cfToken" type="password" placeholder="token…" value="' + (cfg.cfToken || '') + '"></label>' +
@@ -228,7 +220,7 @@ if ('serviceWorker' in navigator) {
 }
 const lessons = load('sm_lessons', []);
 if (!lessons.some(l => l.src === 'v33')) {
-  lessons.push({ t: 'Gerador imagem: Nano Banana via Puter principal; NVIDIA SD3.5, Cloudflare Leonardo, HF SDXL reservas; arte programada sempre. Meta image API paga, nao ligar.', at: Date.now(), src: 'v33' });
+  lessons.push({ t: 'Gerador imagem: Gemini/NVIDIA/Cloudflare/HF com chave grátis; NVIDIA SD3.5, Cloudflare Leonardo, HF SDXL reservas; arte programada sempre. Meta image API paga, nao ligar.', at: Date.now(), src: 'v33' });
   save('sm_lessons', lessons.slice(-80));
 }
 })();

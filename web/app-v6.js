@@ -1,8 +1,7 @@
 /* Space Memory v6: MODELO REAL no chat. Sem respostas por regra.
    - Texto: LLM7 (OpenAI-compatível, CORS *, quota anónima gratuita por IP,
-     modelo gpt-oss:20b) -> reserva Puter.js (puter.ai.chat, gpt-4o-mini,
-     modelo "user-pays" gratuito para o programador, pode pedir login Puter).
-   - Imagem: Nano Banana turbo (sem chave) -> reserva Puter txt2img.
+     modelo gpt-oss:20b) -> reservas com chave do utilizador.
+   - Imagem: geradores com chave gratuita + arte programada.
    - Vídeo: sem modelo gratuito sem chave verificado; o LLM refina prompt/
      storyboard e a ideia fica na fila (honesto, sem fingir geração).
    Regras só executam ações explícitas (guardar memória/referência/exportar);
@@ -65,13 +64,8 @@ async function llm(messages) {
     huggingface:()=>{if(!c.hfKey)throw new Error('sem chave');return oai('https://router.huggingface.co/v1/chat/completions',c.hfKey,'meta-llama/Llama-3.3-70B-Instruct',messages,'Llama 3.3 70B (Hugging Face)');},
     together:()=>{if(!c.togetherKey)throw new Error('sem chave');return oai('https://api.together.xyz/v1/chat/completions',c.togetherKey,'meta-llama/Llama-3.3-70B-Instruct-Turbo',messages,'Llama 3.3 70B (Together)');},
     llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
-    puter:async()=>{ if(!(window.puter&&puter.ai&&puter.ai.chat)) throw new Error('sem puter');
-      const resp=await puter.ai.chat(messages,{model:'gpt-4o-mini'});
-      const txt=(resp&&resp.message&&resp.message.content)||(resp&&resp.text)||'';
-      const t=Array.isArray(txt)?txt.map(x=>x.text||'').join(''):String(txt);
-      if(!t.trim()) throw new Error('vazio'); return {text:t.trim(),model:'gpt-4o-mini (Puter)'}; }
   };
-  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','nvidia','nemotron','cerebras','sambanova','openrouter','mistral','gemini','huggingface','together'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
+  const order=[c.provider,'nossaapi','llm7','ollama','groq','nvidia','nemotron','cerebras','sambanova','openrouter','mistral','gemini','huggingface','together'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
   for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
   window.__smLastProviderErrors=tries;
   return null;
@@ -125,15 +119,6 @@ async function generateImage(prompt, waitEl) {
     try { localStorage.setItem('sm_images_generated', String((parseInt(localStorage.getItem('sm_images_generated') || '0', 10) || 0) + 1)); } catch (e) {}
     return true;
   }
-  // Reserva: Puter txt2img (modelo real)
-  try {
-    if (window.puter && puter.ai && puter.ai.txt2img) {
-      const img = await puter.ai.txt2img(prompt);
-      img.style.cssText = 'width:100%;border-radius:16px;display:block;margin-top:8px';
-      waitEl.appendChild(img);
-      return true;
-    }
-  } catch (e) {}
   return false;
 }
 function addChips(waitEl, labels) {

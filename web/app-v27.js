@@ -1,6 +1,6 @@
 /* Space Memory v27 — passo 1 do Joao: chat + imagem primeiro.
    Chat: Groq = Llama 3.3 70B como motor principal nomeado (chave já guardada),
-   reservas automáticas. Imagem: Nano Banana (fila 60s v26) -> Puter txt2img.
+   reservas automáticas. Imagem: geradores com chave gratuita + arte programada.
    Definições: estados claros (Nossa API local ativa; servidor sem URL é
    opcional, não é erro) + botão Render 1 toque. ☰ escondido nas Definições
    (v26) confirmado também aqui. */
@@ -14,23 +14,6 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const cfg = load('sm_providers', {});
 if (cfg.groqKey && cfg.provider !== 'groq' && !cfg.provider) { cfg.provider = 'groq'; save('sm_providers', cfg); }
 
-/* Imagem reserva: se Nano Banana falhar (limite), Puter txt2img entra */
-document.addEventListener('error', async e => {
-  const img = e.target;
-  if (!img || img.tagName !== 'IMG' || !img.dataset.smQueued || img.dataset.smPuter) return;
-  img.dataset.smPuter = '1';
-  const prompt = (img.alt || '').replace(/^Imagem gerada:\s*/i, '') ||
-    (($('libPrompt') && $('libPrompt').value) || 'imagem');
-  try {
-    if (window.puter && puter.ai && puter.ai.txt2img) {
-      const alt = await puter.ai.txt2img(prompt);
-      alt.style.cssText = img.style.cssText || 'width:100%;border-radius:16px;display:block;margin-top:8px';
-      alt.alt = 'Imagem gerada: ' + prompt;
-      if (img.parentNode) img.parentNode.replaceChild(alt, img);
-      if (window.__smAddToLibrary && alt.src) window.__smAddToLibrary(alt.src, prompt, 'chat (reserva)');
-    }
-  } catch (err) { /* mensagem honesta já mostrada pela fila v26 */ }
-}, true);
 
 /* Definições claras + Render 1 toque */
 function clarify() {

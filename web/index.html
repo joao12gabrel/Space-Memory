@@ -34,7 +34,7 @@ body:not([data-tab="chat"]) main{padding-bottom:104px}
 .assistant{background:var(--gray);color:#fff;border-bottom-left-radius:7px}
 .small{font-size:12px;color:var(--muted);line-height:1.5}
 .feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 nav button{background:transparent;color:var(--muted);border:0;border-radius:16px;padding:8px 4px;font-weight:750;cursor:pointer;font-size:14px;line-height:1.25}
 nav button .ico{display:block;font-size:21px}
 nav button.active{background:rgba(166,247,80,.14);color:var(--lime)}
@@ -142,15 +142,6 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <div class="feedback" id="imageFeedback"><span class="small">Esta imagem ficou boa?</span> <button type="button" data-imgfb="up" aria-label="Imagem boa">👍</button><button type="button" data-imgfb="down" aria-label="Imagem fraca">👎</button><span class="reason" id="imageReason" hidden></span></div>
 <details><summary>Dados de treino</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar (JSON)</button><pre id="promptOut" hidden></pre></details></div><div id="toolsExtra"></div></details>
 </section>
-<section id="video" class="panel">
-<div class="studioHead"><h2>🎬 Vídeo</h2></div>
-<div class="card"><h3>Nova ideia de vídeo</h3>
-<label>Descreve o vídeo</label><input id="videoPrompt" placeholder="Ex.: mascote a plantar uma árvore na Lua, câmara lenta">
-<label>Formato</label><select id="videoFormat"><option value="9:16">Vertical 9:16 (Reels/Shorts)</option><option value="1:1">Quadrado 1:1</option><option value="16:9">Largo 16:9</option></select>
-<label>Duração</label><select id="videoDuration"><option value="5s">5 segundos</option><option value="10s" selected>10 segundos</option><option value="30s">30 segundos</option></select>
-<button class="btn" id="saveVideoIdea">Guardar ideia</button>
-<h3 style="margin-top:18px">Ideias guardadas</h3><div id="videoIdeas"></div></div>
-</section>
 </main>
 <form id="composer">
 <div id="composerRow"><button type="button" class="icon secondary" id="mic" aria-label="Ditar por voz">🎤</button><textarea id="text" rows="1" placeholder="Escreve, dita ou pede…" aria-label="A tua pergunta"></textarea><button class="icon" aria-label="Enviar">➤</button></div>
@@ -160,7 +151,6 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <nav aria-label="Abas">
 <button data-tab="chat" class="active"><span class="ico">💬</span>Conversa</button>
 <button data-tab="images"><span class="ico">🖼️</span>Imagens</button>
-<button data-tab="video"><span class="ico">🎬</span>Vídeo</button>
 </nav>
 <script>
 const API=(localStorage.getItem('space-memory-api')||'').replace(/\/$/,'');
@@ -223,5 +213,5 @@ async function checkServer(){if(!API){$('status').textContent='Modo local · pro
 
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script defer src="app-v2.js?v=35"></script><script defer src="app-v3.js?v=35"></script><script defer src="app-v4.js?v=35"></script><script defer src="app-v5.js?v=35"></script><script defer src="app-v6.js?v=35"></script><script defer src="app-v7.js?v=35"></script><script defer src="app-v8.js?v=35"></script><script defer src="app-v10.js?v=35"></script><script defer src="app-v11.js?v=35"></script><script defer src="app-v12.js?v=35"></script><script defer src="app-v13.js?v=35"></script><script defer src="app-v14.js?v=35"></script><script defer src="app-v18.js?v=35"></script><script defer src="app-v19.js?v=35"></script><script defer src="app-v20.js?v=35"></script><script defer src="app-v21.js?v=35"></script><script defer src="app-v22.js?v=35"></script><script defer src="app-v23.js?v=35"></script><script defer src="app-v24.js?v=35"></script><script defer src="app-v25.js?v=35"></script><script defer src="app-v26.js?v=35"></script><script defer src="app-v27.js?v=35"></script><script defer src="app-v28.js?v=35"></script><script defer src="app-v29.js?v=35"></script><script defer src="app-v30.js?v=35"></script><script defer src="app-v31.js?v=35"></script><script defer src="app-v32.js?v=35"></script><script defer src="app-v33.js?v=35"></script><script defer src="app-v35.js?v=35"></script></body>
+<script defer src="app-v2.js?v=36"></script><script defer src="app-v3.js?v=36"></script><script defer src="app-v4.js?v=36"></script><script defer src="app-v5.js?v=36"></script><script defer src="app-v6.js?v=36"></script><script defer src="app-v7.js?v=36"></script><script defer src="app-v8.js?v=36"></script><script defer src="app-v10.js?v=36"></script><script defer src="app-v11.js?v=36"></script><script defer src="app-v12.js?v=36"></script><script defer src="app-v13.js?v=36"></script><script defer src="app-v14.js?v=36"></script><script defer src="app-v18.js?v=36"></script><script defer src="app-v19.js?v=36"></script><script defer src="app-v20.js?v=36"></script><script defer src="app-v21.js?v=36"></script><script defer src="app-v22.js?v=36"></script><script defer src="app-v23.js?v=36"></script><script defer src="app-v24.js?v=36"></script><script defer src="app-v25.js?v=36"></script><script defer src="app-v26.js?v=36"></script><script defer src="app-v27.js?v=36"></script><script defer src="app-v28.js?v=36"></script><script defer src="app-v29.js?v=36"></script><script defer src="app-v30.js?v=36"></script><script defer src="app-v31.js?v=36"></script><script defer src="app-v32.js?v=36"></script><script defer src="app-v33.js?v=36"></script><script defer src="app-v35.js?v=36"></script><script defer src="app-v36.js?v=36"></script></body>
 </html>
