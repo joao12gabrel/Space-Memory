@@ -10,7 +10,7 @@ Endpoints:
   GET  /export      dataset de destilação (referências+aprendizagens)
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
-  NVIDIA_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY (opcionais)
+  GROQ_API_KEY, NVIDIA_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
   SPACE_MEMORY_TOKEN (opcional: exige header X-Space-Token)
   PORT, API_STORE (ficheiro JSON de dados)
 Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
@@ -35,6 +35,8 @@ PROVIDERS = [
     ("openrouter", "https://openrouter.ai/api/v1/chat/completions",
      os.environ.get("OPENROUTER_API_KEY", ""), "meta-llama/llama-3.3-70b-instruct:free",
      "Llama 3.3 free (OpenRouter)"),
+    ("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+     os.environ.get("GEMINI_API_KEY", ""), "gemini-2.5-flash", "Gemini 2.5 Flash (Google)"),
     ("llm7", "https://api.llm7.io/v1/chat/completions", "", "gpt-oss:20b", "gpt-oss:20b (LLM7)"),
 ]
 
