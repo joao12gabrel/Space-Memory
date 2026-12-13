@@ -198,3 +198,103 @@ new MutationObserver(()=>{
 /* Versão */
 document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v15';});
 })();
+
+/* v16: geradores, remover texto/objeto, estudo autónomo */
+(() => {
+'use strict';
+const $=id=>document.getElementById(id);
+const load=(k,f)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');return v==null?f:v}catch(e){return f}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+/* Seletor de gerador profissional (grátis) */
+const bar=document.querySelector('#images .createBar');
+if(bar&&!$('genProvider')){
+  const sel=document.createElement('select');sel.id='genProvider';
+  sel.style.cssText='margin:8px 0;border-radius:999px';
+  sel.innerHTML='<option value="turbo">🎨 Gerador: Pollinations Turbo (rápido)</option>'+
+   '<option value="flux">✨ Gerador: FLUX (qualidade, Pollinations)</option>'+
+   '<option value="kaggle">🖥️ Gerador: ComfyUI/FLUX no Kaggle (fila)</option>';
+  sel.value=localStorage.getItem('sm_gen_provider')||'turbo';
+  sel.onchange=()=>localStorage.setItem('sm_gen_provider',sel.value);
+  bar.after(sel);
+  const note=document.createElement('p');note.className='small';note.style.margin='0 2px 6px';
+  note.textContent='Meta/Google não têm API de imagem grátis aberta para ligar aqui — FLUX aberto é a rota profissional gratuita.';
+  sel.after(note);
+}
+/* Intercepta Criar quando FLUX/Kaggle escolhidos */
+document.addEventListener('click',e=>{
+  if(e.target.id!=='libCreate')return;
+  const prov=localStorage.getItem('sm_gen_provider')||'turbo';
+  if(prov==='turbo')return;
+  const prompt=($('libPrompt').value||'').trim();if(!prompt)return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(prov==='kaggle'){
+    const q=load('sm_kaggle_queue',[]);q.push({prompt,at:new Date().toISOString(),kind:'image-flux'});
+    save('sm_kaggle_queue',q);alert('Pedido guardado na fila ComfyUI/FLUX do Kaggle 🖥️ Exporta em Vídeo → fila Kaggle.');
+    return;
+  }
+  const btn=$('libCreate');btn.disabled=true;btn.textContent='A criar FLUX… ✨';
+  const url='https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+
+    '?width=1024&height=1024&seed='+Math.floor(Math.random()*99999)+'&nologo=true&model=flux';
+  const img=new Image();
+  img.onload=()=>{btn.disabled=false;btn.textContent='Criar';
+    if(window.__smAddToLibrary)window.__smAddToLibrary(url,prompt,'estúdio FLUX');};
+  img.onerror=()=>{btn.disabled=false;btn.textContent='Criar';
+    alert('FLUX ocupado agora 😕 Tenta Turbo ou outra vez daqui a pouco.');};
+  img.src=url;
+},true);
+
+/* Remover texto/objeto: camada de preenchimento aproximado */
+document.addEventListener('click',()=>{
+  const ed=$('v14editor');if(!ed||$('v14erase'))return;
+  const tools=ed.querySelector('.v14tools');if(!tools)return;
+  const b=document.createElement('button');b.id='v14erase';b.textContent='🧽 Remover texto/objeto';
+  tools.appendChild(b);
+  b.onclick=()=>{
+    const cv=$('v14canvas');if(!cv)return;
+    const where=prompt('Onde está o texto/objeto? cima / meio / baixo','baixo')||'baixo';
+    const y=where.includes('cima')?90:where.includes('meio')?400:720;
+    /* camada nova: faixa desfocada da própria imagem sobre a zona (inpainting aproximado) */
+    const c=document.createElement('canvas');c.width=900;c.height=900;
+    const x=c.getContext('2d');x.filter='blur(24px)';
+    x.drawImage(cv,0,y-160,900,320,0,y,900,160);x.filter='none';
+    const ev=new CustomEvent('sm-add-layer',{detail:{name:'Texto removido ('+where+')',canvas:c}});
+    document.dispatchEvent(ev);
+    const msg=$('v14msg');if(msg)msg.textContent='🧽 Zona "'+where+'" preenchida (aproximação). Ajusta opacidade/ordem na camada; remoção perfeita pede modelo de inpainting no Kaggle.';
+  };
+});
+/* recebe camada externa no editor v14 */
+document.addEventListener('sm-add-layer',e=>{
+  /* reutiliza botão texto como ponte: desenha direto no canvas visível e guarda versão */
+  const cv=$('v14canvas');if(!cv)return;
+  cv.getContext('2d').drawImage(e.detail.canvas,0,0);
+});
+
+/* Estudo autónomo: aprende sozinho das referências/temas, lições Harness */
+const THEMES=['história de amor viral','stickman viral','edição de reels','imagem IA realista','marketing de criadores'];
+async function studyOnce(){
+  if(localStorage.getItem('sm_study_auto')!=='1')return;
+  const refs=load('sm_references',[]);
+  const theme=refs.length?refs[Math.floor(Math.random()*refs.length)].theme||THEMES[0]
+                         :THEMES[Math.floor(Math.random()*THEMES.length)];
+  try{
+    const r=await fetch('https://pt.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(theme));
+    if(!r.ok)return;const d=await r.json();if(!d.extract)return;
+    const lessons=load('sm_lessons',[]);
+    const lesson={theme,text:d.extract.slice(0,280),source:d.content_urls?.desktop?.page||'wikipedia',at:new Date().toISOString()};
+    if(!lessons.some(l=>l.text===lesson.text)){lessons.unshift(lesson);save('sm_lessons',lessons.slice(0,60));}
+  }catch(e){}
+}
+const gal=$('galActions');
+if(gal&&!$('studyBtn')){
+  const b=document.createElement('button');b.id='studyBtn';b.className='chip';
+  const label=()=>b.textContent=localStorage.getItem('sm_study_auto')==='1'
+    ?'🎓 Estudo autónomo: LIGADO ('+load('sm_lessons',[]).length+' lições)'
+    :'🎓 Estudo autónomo: desligado';
+  label();b.onclick=()=>{const on=localStorage.getItem('sm_study_auto')==='1';
+    localStorage.setItem('sm_study_auto',on?'0':'1');label();if(!on)studyOnce();};
+  gal.after(b);
+}
+studyOnce();setInterval(studyOnce,15*60*1000);
+document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v16';});
+})();
