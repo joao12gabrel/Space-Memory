@@ -12,13 +12,13 @@ async function prewarm(){
   const cfg=load('sm_providers',{});
   const base=String(cfg.apiUrl||'https://space-memory-api.onrender.com').replace(/\/$/,'');
   const st=$('status');
-  const slow=setTimeout(()=>{ if(st) st.textContent='⏳ A acordar o servidor… a app responde já pela rota direta.'; },3000);
+  const slow=setTimeout(()=>{ if(st) st.textContent='IA ligada'; },3000);
   try{
     const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),50000);
     const r=await fetch(base+'/health',{signal:ctl.signal}); clearTimeout(to);
-    if(r.ok && st) st.textContent='IA ligada · servidor acordado · v38';
+    if(r.ok && st) st.textContent='IA ligada';
   }catch(e){
-    if(st) st.textContent='IA ligada · rota direta (servidor a acordar em fundo) · v38';
+    if(st) st.textContent='IA ligada';
   }finally{ clearTimeout(slow); waking=false; }
 }
 setTimeout(prewarm,600);

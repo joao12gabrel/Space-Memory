@@ -45,7 +45,7 @@ function providerCfg(){ const c=load('sm_providers', {}); if(c.apiUrl===undefine
 async function oai(url, key, model, messages, label, timeoutMs){
   const h={'Content-Type':'application/json'}; if(key) h.Authorization='Bearer '+key;
   const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),timeoutMs||25000);
-  let r; try{ r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
+  let r; try{ r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages,max_tokens:4096,temperature:0.7}),signal:ctl.signal}); }finally{ clearTimeout(to); }
   if(!r.ok) throw new Error(r.status);
   const j=await r.json();
   const txt=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
@@ -59,22 +59,35 @@ async function llm(messages) {
       const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),45000); let r; try{ r=await fetch(c.apiUrl.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
       if(!r.ok) throw new Error('API '+r.status); const j=await r.json();
       if(!j.text) throw new Error('vazio'); return {text:j.text,model:(j.model||'Space Memory API')}; },
-    ollama:()=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
-    groq:()=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',messages,'Llama 3.3 70B (Groq)');},
-    openrouter:()=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',messages,'Llama 3.3 free (OpenRouter)');},
-    nemotron:()=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'nvidia/nemotron-3-ultra-550b-a55b:free',messages,'Nemotron 3 Ultra free (OpenRouter)');},
-    cerebras:()=>{if(!c.cerebrasKey)throw new Error('sem chave');return oai('https://api.cerebras.ai/v1/chat/completions',c.cerebrasKey,'gpt-oss-120b',messages,'GPT-OSS 120B (Cerebras)');},
-    sambanova:()=>{if(!c.sambanovaKey)throw new Error('sem chave');return oai('https://api.sambanova.ai/v1/chat/completions',c.sambanovaKey,'Meta-Llama-3.3-70B-Instruct',messages,'Llama 3.3 70B (SambaNova)');},
-    mistral:()=>{if(!c.mistralKey)throw new Error('sem chave');return oai('https://api.mistral.ai/v1/chat/completions',c.mistralKey,'mistral-small-latest',messages,'Mistral Small (Mistral)');},
-    gemini:()=>{if(!c.geminiKey)throw new Error('sem chave');return oai('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',c.geminiKey,'gemini-2.5-flash',messages,'Gemini 2.5 Flash (Google)');},
-    huggingface:()=>{if(!c.hfKey)throw new Error('sem chave');return oai('https://router.huggingface.co/v1/chat/completions',c.hfKey,'meta-llama/Llama-3.3-70B-Instruct',messages,'Llama 3.3 70B (Hugging Face)');},
-    together:()=>{if(!c.togetherKey)throw new Error('sem chave');return oai('https://api.together.xyz/v1/chat/completions',c.togetherKey,'meta-llama/Llama-3.3-70B-Instruct-Turbo',messages,'Llama 3.3 70B (Together)');},
-    llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
+    ollama:(m)=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
+    groq:(m)=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',m||messages,'Llama 3.3 70B (Groq)',65000);},
+    openrouter:(m)=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',m||messages,'Llama 3.3 free (OpenRouter)',65000);},
+    nemotron:(m)=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'nvidia/nemotron-3-ultra-550b-a55b:free',m||messages,'Nemotron 3 Ultra free (OpenRouter)',65000);},
+    cerebras:(m)=>{if(!c.cerebrasKey)throw new Error('sem chave');return oai('https://api.cerebras.ai/v1/chat/completions',c.cerebrasKey,'gpt-oss-120b',m||messages,'GPT-OSS 120B (Cerebras)');},
+    sambanova:(m)=>{if(!c.sambanovaKey)throw new Error('sem chave');return oai('https://api.sambanova.ai/v1/chat/completions',c.sambanovaKey,'Meta-Llama-3.3-70B-Instruct',m||messages,'Llama 3.3 70B (SambaNova)');},
+    mistral:(m)=>{if(!c.mistralKey)throw new Error('sem chave');return oai('https://api.mistral.ai/v1/chat/completions',c.mistralKey,'mistral-small-latest',m||messages,'Mistral Small (Mistral)');},
+    gemini:(m)=>{if(!c.geminiKey)throw new Error('sem chave');return oai('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',c.geminiKey,'gemini-2.5-flash',m||messages,'Gemini 2.5 Flash (Google)');},
+    huggingface:(m)=>{if(!c.hfKey)throw new Error('sem chave');return oai('https://router.huggingface.co/v1/chat/completions',c.hfKey,'meta-llama/Llama-3.3-70B-Instruct',m||messages,'Llama 3.3 70B (Hugging Face)');},
+    together:(m)=>{if(!c.togetherKey)throw new Error('sem chave');return oai('https://api.together.xyz/v1/chat/completions',c.togetherKey,'meta-llama/Llama-3.3-70B-Instruct-Turbo',m||messages,'Llama 3.3 70B (Together)');},
+    llm7:(m)=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',m||messages,'gpt-oss:20b (LLM7)'),
   };
   const ollamaReady=localStorage.getItem('sm_ollama_detected')==='1';
   const preferred=(c.provider==='ollama'&&!ollamaReady)?'':c.provider;
   const order=[preferred,'groq','nemotron','openrouter','cerebras','sambanova','mistral','gemini','huggingface','together','llm7','ollama'].filter((v,i,a)=>v&&v!=='nossaapi'&&P[v]&&a.indexOf(v)===i);
-  async function chain(names){ for(const name of names){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } } throw new Error('sem rota direta'); }
+  /* v45: corrida escalonada — Groq já, Nemotron/OpenRouter entram se
+     demorar, reservas depois. Tarefa complicada/código não fica presa
+     num provedor lento nem aborta aos 25s. Retry com contexto curto. */
+  async function chain(names, msgs){
+    const delays={groq:0,nemotron:3500,openrouter:6500,cerebras:14000,sambanova:18000,mistral:22000,gemini:26000,huggingface:30000,together:34000,llm7:38000,ollama:42000};
+    let done=false;
+    const jobs=names.map(name=>(async()=>{
+      const d=delays[name]||0; if(d) await new Promise(r=>setTimeout(r,d));
+      if(done) throw new Error('já respondido');
+      try{ const out=await P[name](msgs); done=true; return out; }
+      catch(e){ tries.push(name+':'+e.message); throw e; }
+    })());
+    return Promise.any(jobs);
+  }
   /* v38: Render pode demorar ~38s a acordar. Nunca bloquear o chat:
      rota direta e nossa API correm em paralelo, ganha a primeira;
      o Render continua em fundo a acordar/aprender. */
@@ -82,21 +95,26 @@ async function llm(messages) {
   const progress=setInterval(()=>{
     const s=Math.round((Date.now()-started)/1000);
     if(s<3) return;
-    const txt='⏳ A acordar o servidor… ('+s+'s) A responder pela rota direta entretanto.';
-    const st=$('status'); if(st) st.textContent=txt;
-    const waits=[...document.querySelectorAll('#messages .msg.assistant')].filter(el=>/^(A pensar|⏳ A acordar)/.test(el.textContent.trim()));
+    const txt=s<6?'A pensar…':s<15?'A preparar a resposta…':s<30?'Ainda a trabalhar nisto…':'Quase lá — tarefas maiores demoram um pouco mais…';
+    const st=$('status'); if(st) st.textContent='A pensar…';
+    const waits=[...document.querySelectorAll('#messages .msg.assistant')].filter(el=>/^(A pensar|A preparar|Ainda a trabalhar|Quase lá|⏳)/.test(el.textContent.trim()));
     const w=waits[waits.length-1];
     if(w){ if(w.firstChild&&w.firstChild.nodeType===3) w.firstChild.textContent=txt; else w.textContent=txt; }
   },1000);
   try{
     const direct=chain(order);
-    if(!c.apiUrl) return await direct;
-    const render=P.nossaapi().catch(e=>{ tries.push('nossaapi:'+e.message); throw e; });
-    const winner=await Promise.any([direct,render]);
+    const render=c.apiUrl?P.nossaapi().catch(e=>{ tries.push('nossaapi:'+e.message); throw e; }):Promise.reject(new Error('sem API'));
+    let winner;
+    try{ winner=await Promise.any([direct,render]); }
+    catch(e){
+      /* última tentativa: contexto curto nos dois principais */
+      const short=[messages[0],messages[messages.length-1]];
+      winner=await chain(order.filter(n=>['groq','nemotron','openrouter','llm7'].includes(n)),short);
+    }
     if(winner && !/Space Memory API|Render/i.test(winner.model||'')){
       /* aprendizagem em fundo, sem travar a resposta */
       const lastUser=[...messages].reverse().find(m=>m.role==='user');
-      fetch(c.apiUrl.replace(/\/$/,'')+'/learn',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+      if(c.apiUrl) fetch(c.apiUrl.replace(/\/$/,'')+'/learn',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
         body:JSON.stringify({kind:'conversa',text:'Pergunta: '+String(lastUser?lastUser.content:'').slice(0,500)+' | Resposta ('+winner.model+'): '+winner.text.slice(0,800)})}).catch(()=>{});
       render.catch(()=>{});
     }
