@@ -57,6 +57,7 @@ async function llm(messages) {
     groq:()=>{if(!c.groqKey)throw new Error('sem chave');return oai('https://api.groq.com/openai/v1/chat/completions',c.groqKey,'llama-3.3-70b-versatile',messages,'Llama 3.3 70B (Groq)');},
     nvidia:()=>{if(!c.nvidiaKey)throw new Error('sem chave');return oai('https://integrate.api.nvidia.com/v1/chat/completions',c.nvidiaKey,'meta/llama-3.3-70b-instruct',messages,'Llama 3.3 70B (NVIDIA NIM)');},
     openrouter:()=>{if(!c.openrouterKey)throw new Error('sem chave');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'meta-llama/llama-3.3-70b-instruct:free',messages,'Llama 3.3 free (OpenRouter)');},
+    nemotron:()=>{if(!c.openrouterKey)throw new Error('sem chave OpenRouter');return oai('https://openrouter.ai/api/v1/chat/completions',c.openrouterKey,'nvidia/nemotron-3-ultra-550b-a55b:free',messages,'Nemotron 3 Ultra free (OpenRouter)');},
     llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
     puter:async()=>{ if(!(window.puter&&puter.ai&&puter.ai.chat)) throw new Error('sem puter');
       const resp=await puter.ai.chat(messages,{model:'gpt-4o-mini'});
@@ -64,7 +65,7 @@ async function llm(messages) {
       const t=Array.isArray(txt)?txt.map(x=>x.text||'').join(''):String(txt);
       if(!t.trim()) throw new Error('vazio'); return {text:t.trim(),model:'gpt-4o-mini (Puter)'}; }
   };
-  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','openrouter','nvidia'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
+  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','nemotron','openrouter','nvidia'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
   for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
   window.__smLastProviderErrors=tries;
   return null;

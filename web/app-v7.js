@@ -21,7 +21,7 @@ if (chatSec) {
   card.innerHTML = '<h3>⚙️ Modelos de IA <span class="small">v7</span></h3>' +
     '' +
     '<label>Provedor principal</label><select id="provSel">' +
-    [['', 'Automático grátis (LLM7 → Puter)'], ['ollama', 'Ollama local (Llama no meu PC)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nvidia', 'NVIDIA NIM (Llama 3.3 70B)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['puter', 'Puter (gpt-4o-mini)'], ['nossaapi', 'Nossa API (Space Memory)']]
+    [['', 'Automático grátis (LLM7 → Puter)'], ['ollama', 'Ollama local (Llama no meu PC)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nvidia', 'NVIDIA NIM (Llama 3.3 70B / Nemotron)'], ['nemotron', 'NVIDIA Nemotron 3 Ultra free (OpenRouter)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['puter', 'Puter (gpt-4o-mini)'], ['nossaapi', 'Nossa API (Space Memory)']]
       .map(([v, l]) => '<option value="' + v + '"' + (cfg.provider === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<label>Chave Groq (grátis em console.groq.com)</label><input type="password" id="keyGroq" placeholder="gsk_…" value="' + esc(cfg.groqKey || '') + '">' +
     '<label>Chave NVIDIA NIM (grátis em build.nvidia.com)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '">' +
