@@ -26,10 +26,12 @@ class TestApi(unittest.TestCase):
     def test_image_url(self):
         # sem chaves Cloudflare/HF: erro honesto 502, nunca sucesso falso
         try:
-            self.req("/image", {"prompt": "gato astronauta"}); self.fail("devia dar 502")
+            self.req("/image", {"prompt": "gato astronauta", "ovh": False}); self.fail("devia dar 502")
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code, 502)
             self.assertIn("sem chaves", e.read().decode())
+    def test_extract_image(self):
+        self.assertTrue(api._extract_image({"data":[{"b64_json":"x"*200}]}).startswith("data:image/png"))
     def test_references_e_learn_e_export(self):
         self.assertEqual(self.req("/references", {"url": "https://youtube.com/watch?v=x", "theme": "stickman"})[0], 201)
         self.assertEqual(self.req("/learn", {"kind": "feedback", "text": "gostei"})[0], 201)

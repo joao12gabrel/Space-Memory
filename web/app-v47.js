@@ -136,8 +136,8 @@ function fixGuide(){
   if(el.children.length===0&&/New token \(Read\)/.test(el.textContent))
    el.textContent=el.textContent.replace('New token (Read)','New token → preset Inference');
  });
- document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v52' && (el.textContent='· v52'));
- const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v52');if(nv!==st.textContent)st.textContent=nv;}
+ document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v53' && (el.textContent='· v53'));
+ const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v53');if(nv!==st.textContent)st.textContent=nv;}
 }
 fixGuide();setInterval(fixGuide,2000);
 /* atualização: SW novo assume e recarrega uma vez, sem ficar na v41 */

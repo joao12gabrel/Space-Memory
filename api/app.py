@@ -17,7 +17,7 @@ Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
 se todos os provedores falharem devolve 502 com o erro.
 """
 from __future__ import annotations
-import base64, hashlib, json, os, re, threading, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -84,8 +84,49 @@ def _img_post(url, key, payload, timeout=110):
     except Exception: pass
     raise RuntimeError(f"resposta sem imagem ({ctype}): {body[:200]!r}")
 
+
+def _req_json(url, payload, headers=None, timeout=110):
+    req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json",**(headers or {})})
+    try:
+        with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read().decode("utf-8","replace"))
+    except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {e.read().decode('utf-8','replace')[:300]}")
+def _fetch_data(url,headers=None):
+    req=urllib.request.Request(url,headers=headers or {})
+    with urllib.request.urlopen(req,timeout=110) as r:
+        body,ctype=r.read(),r.headers.get_content_type()
+    if not ctype.startswith("image/"):raise RuntimeError(f"URL sem imagem ({ctype})")
+    return "data:"+ctype+";base64,"+base64.b64encode(body).decode()
+def _extract_image(j):
+    if isinstance(j,str):
+        if j.startswith("data:image/"):return j
+        if j.startswith("http"):return _fetch_data(j)
+    if isinstance(j,list):
+        for x in j:
+            try:return _extract_image(x)
+            except Exception:pass
+    if isinstance(j,dict):
+        for k in ("b64_json","base64","image_base64"):
+            if isinstance(j.get(k),str) and len(j[k])>100:return "data:image/png;base64,"+j[k]
+        for k in ("url","image_url","image","output","data","images","artifacts","result"):
+            if k in j:
+                try:return _extract_image(j[k])
+                except Exception:pass
+    raise RuntimeError("resposta sem imagem reconhecível")
+def _multipart(url,key,fields):
+    boundary="sm"+uuid.uuid4().hex;chunks=[]
+    for k,v in fields.items():
+        chunks.append(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode())
+    chunks.append(f"--{boundary}--\r\n".encode())
+    req=urllib.request.Request(url,data=b"".join(chunks),headers={"Authorization":"Bearer "+key,"Accept":"image/*","Content-Type":"multipart/form-data; boundary="+boundary})
+    try:
+        with urllib.request.urlopen(req,timeout=110) as r:body,ctype=r.read(),r.headers.get_content_type()
+    except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {e.read().decode('utf-8','replace')[:300]}")
+    if ctype.startswith("image/"):return "data:"+ctype+";base64,"+base64.b64encode(body).decode()
+    return _extract_image(json.loads(body.decode("utf-8","replace")))
+
 _IMG_CACHE={}
-def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="eco"):
+def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="eco", keys=None):
+    keys=keys or {}
     """Imagem económica por omissão. Leonardo Phoenix 1024/25 passos custava
     ~2370 neurons (só ~4/dia nos 10000 grátis). Eco tenta SDXL-Lightning
     768/4 passos e modelos SD baratos; se estiverem descontinuados, Phoenix
@@ -118,12 +159,78 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
         for model,payload,label,neurons in tries:
             try:return done(_img_post(base+model,cf_token,payload),label,neurons)
             except Exception as e:errors.append(f"{label}: {e}")
+    # OVHcloud SDXL: grátis sem chave, 2 req/min/IP (modelo retira 2027-02-10)
+    if keys.get("ovh", True):
+        try:
+            hdr={"Authorization":"Bearer "+keys["ovhKey"]} if keys.get("ovhKey") else {}
+            j=_req_json("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations",
+                {"model":"stable-diffusion-xl-base-v10","prompt":prompt,"n":1,"size":"1024x1024","response_format":"b64_json"},hdr)
+            return done(_extract_image(j),"SDXL base (OVHcloud grátis, 2/min sem chave)",0)
+        except Exception as e:errors.append(f"OVHcloud SDXL: {e}")
+    if keys.get("stabilityKey"):
+        try:return done(_multipart("https://api.stability.ai/v2beta/stable-image/generate/core",keys["stabilityKey"],
+            {"prompt":prompt,"output_format":"jpeg","aspect_ratio":"1:1"}),"Stable Image Core (Stability, 25 créditos grátis uma vez)",0)
+        except Exception as e:errors.append(f"Stability: {e}")
+    if keys.get("novitaKey"):
+        try:
+            h={"Authorization":"Bearer "+keys["novitaKey"]}
+            j=_req_json("https://api.novita.ai/v3/async/txt2img",{"model_name":"sd_xl_base_1.0.safetensors","prompt":prompt,
+                "width":1024,"height":1024,"image_num":1,"steps":25,"guidance_scale":7.5,"seed":seed or -1},h)
+            tid=j.get("task_id") or (j.get("data") or {}).get("task_id")
+            if not tid:raise RuntimeError("sem task_id")
+            for _ in range(30):
+                time.sleep(3)
+                req=urllib.request.Request("https://api.novita.ai/v3/async/task-result?task_id="+urllib.parse.quote(tid),headers=h)
+                with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
+                st=((res.get("task") or {}).get("status") or res.get("status") or "").upper()
+                if st in ("TASK_STATUS_SUCCEED","SUCCEEDED","SUCCESS"):return done(_extract_image(res),"SDXL (Novita, voucher novo utilizador variável)",0)
+                if "FAIL" in st:raise RuntimeError("tarefa falhou")
+            raise RuntimeError("timeout a aguardar Novita")
+        except Exception as e:errors.append(f"Novita: {e}")
+    if keys.get("togetherKey"):
+        try:
+            j=_req_json("https://api.together.ai/v1/images/generations",{"model":"stabilityai/stable-diffusion-xl-base-1.0",
+                "prompt":prompt,"width":1024,"height":1024,"steps":25,"n":1,"response_format":"base64"},
+                {"Authorization":"Bearer "+keys["togetherKey"]})
+            return done(_extract_image(j),"SDXL (Together, pago/sem trial atual)",0)
+        except Exception as e:errors.append(f"Together: {e}")
+    if keys.get("replicateKey"):
+        try:
+            j=_req_json("https://api.replicate.com/v1/models/stability-ai/sdxl/predictions",
+                {"input":{"prompt":prompt,"width":1024,"height":1024,"num_inference_steps":25}},
+                {"Authorization":"Bearer "+keys["replicateKey"],"Prefer":"wait=60"})
+            return done(_extract_image(j.get("output") or j),"SDXL (Replicate, pago/free runs não garantidos)",0)
+        except Exception as e:errors.append(f"Replicate: {e}")
+    if keys.get("falKey"):
+        try:
+            j=_req_json("https://queue.fal.run/fal-ai/fast-sdxl",{"prompt":prompt,"image_size":"square_hd","num_inference_steps":25},
+                {"Authorization":"Key "+keys["falKey"]})
+            return done(_extract_image(j),"Fast SDXL (fal, pago/sem free tier)",0)
+        except Exception as e:errors.append(f"fal: {e}")
+    if keys.get("segmindKey"):
+        try:
+            req=urllib.request.Request("https://api.segmind.com/v1/sdxl1.0-txt2img",
+                data=json.dumps({"prompt":prompt,"samples":1,"scheduler":"UniPC","num_inference_steps":25,"guidance_scale":7.5,"seed":seed or 42,"img_width":1024,"img_height":1024,"base64":True}).encode(),
+                headers={"Content-Type":"application/json","x-api-key":keys["segmindKey"]})
+            with urllib.request.urlopen(req,timeout=110) as r:body,ctype=r.read(),r.headers.get_content_type()
+            if ctype.startswith("image/"):return done("data:"+ctype+";base64,"+base64.b64encode(body).decode(),"SDXL (Segmind, pago a partir $10)",0)
+            return done(_extract_image(json.loads(body.decode("utf-8","replace"))),"SDXL (Segmind, pago a partir $10)",0)
+        except Exception as e:errors.append(f"Segmind: {e}")
+    if keys.get("openrouterKey"):
+        try:
+            j=_req_json("https://openrouter.ai/api/v1/chat/completions",
+                {"model":keys.get("openrouterImageModel") or "google/gemini-2.5-flash-image",
+                 "messages":[{"role":"user","content":prompt}],"modalities":["image","text"]},
+                {"Authorization":"Bearer "+keys["openrouterKey"]})
+            msg=j["choices"][0]["message"]
+            return done(_extract_image(msg.get("images") or msg.get("content")),"Imagem OpenRouter (pago; free é texto)",0)
+        except Exception as e:errors.append(f"OpenRouter imagem: {e}")
     if hf_key:
         try:
             url=_img_post("https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",hf_key,{"inputs":prompt})
             return done(url,"Stable Diffusion 3 Medium (Hugging Face)",0)
         except Exception as e:errors.append(f"Hugging Face: {e}")
-    raise RuntimeError("imagem real falhou ("+("; ".join(errors) or "sem chaves Cloudflare/HF")+")")
+    raise RuntimeError("imagem real falhou ("+("; ".join(errors) or "sem chaves Cloudflare/HF e OVH indisponível")+")")
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -148,7 +255,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 1,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 53,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
@@ -181,7 +288,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, image_route(prompt[:500], seed,
                     str(data.get("cfAccount", ""))[:64],
                     str(data.get("cfToken", ""))[:300],
-                    str(data.get("hfKey", ""))[:300], str(data.get("quality","eco"))[:10]))
+                    str(data.get("hfKey", ""))[:300], str(data.get("quality","eco"))[:10],
+                    {k:(str(data.get(k,""))[:300] if k!="ovh" else bool(data.get("ovh",True)))
+                     for k in ("ovh","ovhKey","stabilityKey","novitaKey","togetherKey","replicateKey","falKey","segmindKey","openrouterKey","openrouterImageModel")}))
             if p == "/references":
                 ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
                 if not ref["url"].startswith(("http://", "https://")):
