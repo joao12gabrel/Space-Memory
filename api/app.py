@@ -17,7 +17,7 @@ Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
 se todos os provedores falharem devolve 502 com o erro.
 """
 from __future__ import annotations
-import json, os, threading, urllib.parse, urllib.request
+import base64, json, os, re, threading, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -66,9 +66,45 @@ def chat(messages):
         except Exception as e: errors.append(f"{name}: {e}")
     raise RuntimeError("nenhum provedor respondeu (" + "; ".join(errors) + ")")
 
-def image_route(prompt, seed=0):
-    return {"url": None, "model": "Cloudflare/Hugging Face (na app, chave grátis)",
-            "note": "servidor sem gerador de imagem; a app gera com chave grátis ou stickman/arte programada"}
+def _img_post(url, key, payload, timeout=110):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={
+        "Content-Type": "application/json", "Authorization": "Bearer " + key})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body, ctype = r.read(), r.headers.get_content_type()
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"HTTP {e.code} {detail}")
+    if not ctype.startswith("image/"):
+        raise RuntimeError(f"resposta sem imagem ({ctype}): {body[:200]!r}")
+    return "data:" + ctype + ";base64," + base64.b64encode(body).decode()
+
+def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key=""):
+    """Proxy de imagem: Cloudflare nao tem CORS no browser; HF SD3 Medium e o
+    modelo text-to-image servido por hf-inference. Chaves do corpo sao
+    transitorias (uso pessoal, nunca guardadas nem registadas); em alternativa
+    variaveis de ambiente CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN/HF_TOKEN."""
+    cf_account = cf_account or os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
+    cf_token = cf_token or os.environ.get("CLOUDFLARE_API_TOKEN", "")
+    hf_key = hf_key or os.environ.get("HF_TOKEN", "")
+    errors = []
+    if cf_account and cf_token and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", cf_account):
+        try:
+            url = _img_post(
+                "https://api.cloudflare.com/client/v4/accounts/" + cf_account +
+                "/ai/run/@cf/leonardo/phoenix-1.0", cf_token,
+                {"prompt": prompt, "num_steps": 25})
+            return {"url": url, "model": "Leonardo Phoenix (Cloudflare)"}
+        except Exception as e: errors.append(f"Cloudflare: {e}")
+    if hf_key:
+        try:
+            url = _img_post(
+                "https://router.huggingface.co/hf-inference/models/"
+                "stabilityai/stable-diffusion-3-medium-diffusers", hf_key,
+                {"inputs": prompt})
+            return {"url": url, "model": "Stable Diffusion 3 Medium (Hugging Face)"}
+        except Exception as e: errors.append(f"Hugging Face: {e}")
+    raise RuntimeError("imagem real falhou (" + ("; ".join(errors) or "sem chaves Cloudflare/HF") + ")")
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -123,7 +159,10 @@ class Handler(BaseHTTPRequestHandler):
                 if not prompt: return self.send_json(400, {"error": "prompt vazio"})
                 try: seed = int(data.get("seed", 0))
                 except (TypeError, ValueError): return self.send_json(400, {"error": "seed inválida"})
-                return self.send_json(200, image_route(prompt[:500], seed))
+                return self.send_json(200, image_route(prompt[:500], seed,
+                    str(data.get("cfAccount", ""))[:64],
+                    str(data.get("cfToken", ""))[:300],
+                    str(data.get("hfKey", ""))[:300]))
             if p == "/references":
                 ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
                 if not ref["url"].startswith(("http://", "https://")):

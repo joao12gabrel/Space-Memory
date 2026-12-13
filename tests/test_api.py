@@ -24,8 +24,12 @@ class TestApi(unittest.TestCase):
     def test_health(self):
         code, j = self.req("/health"); self.assertEqual(code, 200); self.assertTrue(j["ok"])
     def test_image_url(self):
-        code, j = self.req("/image", {"prompt": "gato astronauta"})
-        self.assertEqual(code, 200); self.assertIn("Cloudflare", j["model"])
+        # sem chaves Cloudflare/HF: erro honesto 502, nunca sucesso falso
+        try:
+            self.req("/image", {"prompt": "gato astronauta"}); self.fail("devia dar 502")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code, 502)
+            self.assertIn("sem chaves", e.read().decode())
     def test_references_e_learn_e_export(self):
         self.assertEqual(self.req("/references", {"url": "https://youtube.com/watch?v=x", "theme": "stickman"})[0], 201)
         self.assertEqual(self.req("/learn", {"kind": "feedback", "text": "gostei"})[0], 201)
