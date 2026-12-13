@@ -1,4 +1,4 @@
-/* Space Memory v2: memória de conversa persistente, respostas de vida sem repetir a saudação, estética exata do robô e editor de camadas Canvas com referências para Google Flow / Nano Banana (Gemini). */
+/* Space Memory v2: memória de conversa persistente, respostas de vida sem repetir a saudação, estética exata do robô e editor de camadas Canvas. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -149,7 +149,7 @@ window.buildPrompt = function () {
   let p = scene + '. ' + (STYLE_VARIANTS[style] || STYLE_VARIANTS.cartoon) + ', formato ' + format + '. ' + STYLE_LOCK + ' Mascote centrado e grande, espaço livre em baixo.';
   if (ref) p += ' IMAGEM DE REFERÊNCIA ANEXA (' + ref.count + ' ficheiro(s), ' + ref.orientation + ', cores dominantes ' + ref.palette.join(', ') + '): usa-a como fonte visual principal — preserva exatamente a pose, proporções, boné, antena com estrela, lenço, cores, contorno e composição da referência; muda apenas o que a cena pede; não redesenhes o mascote noutro estilo.';
   const out = $('promptOut');
-  if (out) out.textContent = 'Prompt exato para Google Flow / Nano Banana (Gemini) / AI Studio:\n"' + p + '"';
+  if (out) out.textContent = 'Prompt:\n"' + p + '"';
   if (window.__smSyncEditor) window.__smSyncEditor();
   return p;
 };
@@ -161,7 +161,7 @@ if (panel) {
   const box = document.createElement('section');
   box.className = 'smed';
   box.innerHTML = '<h3>🎛️ Editor de camadas — Canvas</h3>'
-    + '<p>Camadas como no Photoshop: seleciona, arrasta no canvas, muda ordem, opacidade, mistura, escala e rotação. Junta imagens de referência e usa o prompt exato na IA auxiliar (Google Flow / Nano Banana no Gemini).</p>'
+    + ''
     + '<div class="row"><button type="button" data-tool="move" class="on">✋ Mover</button><button type="button" data-tool="brush">🖌️ Pincel</button><button type="button" data-tool="erase">🧽 Borracha</button><input type="color" id="smed-brush-color" value="#a6f750" aria-label="Cor do pincel"><label style="flex:0 1 150px">Tamanho do pincel<input type="range" id="smed-brush-size" min="4" max="90" value="22"></label></div>'
     + '<canvas id="smed-canvas" width="1080" height="1080" aria-label="Canvas do editor de camadas"></canvas>'
     + '<div class="row"><button type="button" id="smed-add-ref">🖼️ + Referência</button><input type="file" id="smed-ref-file" accept="image/*" multiple hidden><button type="button" id="smed-add-text">T + Texto</button><button type="button" id="smed-add-draw">✏️ + Desenho</button><button type="button" id="smed-add-mascot">🤖 + Mascote</button><button type="button" id="smed-undo">↩️ Anular</button><button type="button" id="smed-redo">↪️ Refazer</button><button type="button" id="smed-export">⬇️ Exportar PNG</button><button type="button" id="smed-reset">♻️ Repor</button></div>'
@@ -169,10 +169,7 @@ if (panel) {
     + '<div class="row"><label>Nome da camada<input type="text" id="smed-name"></label><label>Texto da camada<input type="text" id="smed-text"></label><label>Cor do texto<input type="color" id="smed-color" value="#a6f750"></label></div>'
     + '<div class="row"><label>Opacidade<input type="range" id="smed-opacity" min="0" max="100" value="100"></label><label>Escala<input type="range" id="smed-scale" min="20" max="250" value="100"></label><label>Rotação<input type="range" id="smed-rotation" min="-180" max="180" value="0"></label><label>Modo de mistura<select id="smed-blend"><option value="source-over">Normal</option><option value="screen">Ecrã (clarear)</option><option value="overlay">Sobrepor</option><option value="multiply">Multiplicar (escurecer)</option><option value="lighten">Só mais claro</option><option value="soft-light">Luz suave</option></select></label></div>'
     + '<div class="row"><label>Brilho (referência)<input type="range" id="smed-bright" min="0" max="200" value="100"></label><label>Contraste<input type="range" id="smed-contrast" min="0" max="200" value="100"></label><label>Saturação<input type="range" id="smed-sat" min="0" max="200" value="100"></label></div>'
-    + '<div class="row"><button type="button" id="smed-up">⬆️ Subir camada</button><button type="button" id="smed-down">⬇️ Descer camada</button><button type="button" id="smed-dup">📄 Duplicar</button><button type="button" id="smed-del">🗑️ Apagar</button><button type="button" id="smed-save">💾 Guardar projeto</button></div>'
-    + '<div class="ai"><b>🤖 IA auxiliar com imagens de referência</b><p id="smed-ai-info">Ainda sem referência. Toca em «+ Referência»: analiso localmente as cores e o formato, junto a referência como camada e escrevo no prompt a ordem de preservar exatamente pose, proporções, boné, antena, lenço, cores e contorno.</p>'
-    + '<div class="row"><button type="button" id="smed-copy-prompt">📋 Copiar prompt exato</button><button type="button" id="smed-use-ref">⬇️ Exportar composição p/ referência</button><a href="https://flow.google.com/" target="_blank" rel="noopener">Abrir Google Flow ↗</a><a href="https://gemini.google/" target="_blank" rel="noopener">Abrir Gemini (Nano Banana) ↗</a></div>'
-    + '<p>Fluxo: exporta a composição, anexa-a (e a referência original) no Flow ou no Gemini, cola o prompt copiado e pede só a alteração da cena — a estética fica bloqueada pelo prompt.</p></div>';
+    + '<div class="row"><button type="button" id="smed-up">⬆️ Subir camada</button><button type="button" id="smed-down">⬇️ Descer camada</button><button type="button" id="smed-dup">📄 Duplicar</button><button type="button" id="smed-del">🗑️ Apagar</button><button type="button" id="smed-save">💾 Guardar projeto</button></div>';
   panel.appendChild(box);
   const cv = $('smed-canvas');
   const ctx = cv.getContext('2d');
@@ -368,9 +365,9 @@ if (panel) {
   $('smed-redo').onclick = () => { if (!redoStack.length) return; undoStack.push(snapshot()); restore(redoStack.pop()); };
   $('smed-reset').onclick = () => { pushUndo(); layers = defaults(); selectedId = layers[2].id; window.__smReference = null; window.buildPrompt(); changed(); syncControls(); };
   $('smed-save').onclick = () => {
-    try { localStorage.setItem(EDITOR_KEY, snapshot()); $('smed-ai-info').textContent = 'Projeto guardado neste aparelho, com camadas e referências.'; }
+    try { localStorage.setItem(EDITOR_KEY, snapshot()); ( $('smed-ai-info')||{} ).textContent = 'Projeto guardado neste aparelho, com camadas e referências.'; }
     catch (e) {
-      try { localStorage.setItem(EDITOR_KEY, JSON.stringify(layers.map(l => Object.assign({}, l, { src: null })))); $('smed-ai-info').textContent = 'Projeto guardado sem os ficheiros de referência (demasiado grandes para o armazenamento local). Exporta o PNG para conservar a composição.'; } catch (e2) {}
+      try { localStorage.setItem(EDITOR_KEY, JSON.stringify(layers.map(l => Object.assign({}, l, { src: null })))); ( $('smed-ai-info')||{} ).textContent = 'Projeto guardado sem os ficheiros de referência (demasiado grandes para o armazenamento local). Exporta o PNG para conservar a composição.'; } catch (e2) {}
     }
   };
   function addLayer(l) {
@@ -400,7 +397,6 @@ if (panel) {
     const palette = Object.values(buckets).sort((a, b) => b.c - a.c).slice(0, 5).map(o => '#' + [o.r / o.c, o.g / o.c, o.b / o.c].map(v => Math.round(v).toString(16).padStart(2, '0')).join('').toUpperCase());
     const orientation = im.naturalWidth === im.naturalHeight ? 'quadrada 1:1' : (im.naturalWidth > im.naturalHeight ? 'horizontal' : 'vertical');
     window.__smReference = { count: count, palette: palette, orientation: orientation };
-    $('smed-ai-info').textContent = 'Referência analisada localmente: ' + im.naturalWidth + '×' + im.naturalHeight + ' (' + orientation + '), luminosidade média ' + Math.round(lum / n) + '/255, cores dominantes ' + palette.join(', ') + '. O prompt já manda a IA auxiliar preservar exatamente pose, proporções, boné, antena, lenço, cores e contorno desta referência.';
     window.buildPrompt();
   }
   $('smed-add-ref').onclick = () => $('smed-ref-file').click();
@@ -432,13 +428,6 @@ if (panel) {
     }, 'image/png');
   }
   $('smed-export').onclick = exportPNG;
-  $('smed-use-ref').onclick = () => { window.buildPrompt(); exportPNG(); $('smed-ai-info').textContent = 'Composição exportada. Anexa esse PNG (e a referência original) no Google Flow ou no Gemini/Nano Banana e cola o prompt exato.'; };
-  $('smed-copy-prompt').onclick = async () => {
-    const p = window.buildPrompt();
-    try { await navigator.clipboard.writeText(p); $('smed-copy-prompt').textContent = '✅ Prompt copiado'; }
-    catch (e) { $('smed-copy-prompt').textContent = 'Prompt visível acima, pronto a copiar'; }
-    setTimeout(() => { $('smed-copy-prompt').textContent = '📋 Copiar prompt exato'; }, 2500);
-  };
   let drag = null;
   let stroke = null;
   function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) * W / r.width, (ev.clientY - r.top) * H / r.height]; }

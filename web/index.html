@@ -11,7 +11,7 @@
 :root{--lime:#a6f750;--lime2:#84cc16;--gray:#2b2b2b;--gray2:#1c1c1c;--line:#333;--muted:#d2d2d2}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;background:#000;min-height:100vh}
 body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;background-image:radial-gradient(2px 2px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 12%,var(--lime) 50%,transparent 51%),radial-gradient(1.5px 1.5px at 32% 72%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 88% 64%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 58% 38%,#fff 50%,transparent 51%)}
-header{position:relative;text-align:center;padding:26px 16px 8px}
+header{position:relative;text-align:center;padding:26px 64px 8px}
 .mascot{width:128px;height:128px;filter:drop-shadow(0 10px 26px rgba(166,247,80,.22))}
 h1{font-size:32px;margin:8px 0 4px;letter-spacing:.3px}
 .sub{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);background:var(--gray2);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
@@ -97,11 +97,11 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <path d="M27 74h46l-6 12H33z" fill="#f58220"/><rect x="59" y="80" width="10" height="16" rx="4" fill="#d96c12"/>
 </svg>
 <h1>Space Memory</h1>
-<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span> <span class="small">· v11</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
+<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span> <span class="small">· v13</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
 </header>
 <main>
 <section id="chat" class="panel active">
-<div class="card hero"><h2>Olá, João! 👋</h2><p>Sou a tua mascote espacial, ligada à internet. Pergunta-me qualquer coisa, pede uma imagem, uma pesquisa ou guarda uma memória — eu aprendo contigo em segundo plano.</p>
+<div class="card hero"><h2>Olá, João! 👋</h2><p>Pergunta, pede uma imagem ou guarda uma memória.</p>
 <div class="chips">
 <button class="chip" data-ask="Olá! Quem és tu?">👋 Quem és tu?</button>
 <button class="chip" data-ask="lembra que gosto de desenhar robôs">🧠 Guardar memória</button>
@@ -134,10 +134,10 @@ details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800
 <label>Antes ↔ Depois</label><input type="range" id="compare" min="0" max="100" value="50">
 <div class="actions"><button class="btn" id="makeImage">Gerar imagem</button><button class="btn secondary" id="downloadImage">Descarregar PNG</button></div>
 <div class="feedback" id="imageFeedback"><span class="small">Esta imagem ficou boa?</span> <button type="button" data-imgfb="up" aria-label="Imagem boa">👍</button><button type="button" data-imgfb="down" aria-label="Imagem fraca">👎</button><span class="reason" id="imageReason" hidden></span></div>
-<details><summary>Ver detalhes (prompt, ferramentas externas e dados de treino)</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar dados de treino (JSON)</button><pre id="promptOut"></pre><p class="small">Prompt para geradores externos (AI Studio, Google Flow, Gemini). A imagem acima é gerada aqui, neste aparelho.</p></details></div><div id="toolsExtra"></div></details>
+<details><summary>Dados de treino</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar (JSON)</button><pre id="promptOut" hidden></pre></details></div><div id="toolsExtra"></div></details>
 </section>
 <section id="video" class="panel">
-<div class="card hero"><h2>🎬 Vídeo</h2><p>Geração de vídeo em breve. Por agora guarda aqui as tuas ideias: ficam neste aparelho, prontas a usar quando o gerador chegar.</p></div>
+<div class="studioHead"><h2>🎬 Vídeo</h2></div>
 <div class="card"><h3>Nova ideia de vídeo</h3>
 <label>Descreve o vídeo</label><input id="videoPrompt" placeholder="Ex.: mascote a plantar uma árvore na Lua, câmara lenta">
 <label>Formato</label><select id="videoFormat"><option value="9:16">Vertical 9:16 (Reels/Shorts)</option><option value="1:1">Quadrado 1:1</option><option value="16:9">Largo 16:9</option></select>
@@ -217,5 +217,5 @@ async function checkServer(){if(!API){$('status').textContent='Modo local · pro
 
 renderAnalysis();renderImages(false);checkServer();
 </script>
-<script src="app-v2.js?v=12"></script><script src="app-v3.js?v=12"></script><script src="app-v4.js?v=12"></script><script src="app-v5.js?v=12"></script><script src="https://js.puter.com/v2/"></script><script src="app-v6.js?v=12"></script><script src="app-v7.js?v=12"></script><script src="app-v8.js?v=12"></script><script src="app-v10.js?v=12"></script><script src="app-v11.js?v=12"></script><script src="app-v12.js?v=12"></script></body>
+<script src="app-v2.js?v=13"></script><script src="app-v3.js?v=13"></script><script src="app-v4.js?v=13"></script><script src="app-v5.js?v=13"></script><script src="https://js.puter.com/v2/"></script><script src="app-v6.js?v=13"></script><script src="app-v7.js?v=13"></script><script src="app-v8.js?v=13"></script><script src="app-v10.js?v=13"></script><script src="app-v11.js?v=13"></script><script src="app-v12.js?v=13"></script><script src="app-v13.js?v=13"></script></body>
 </html>

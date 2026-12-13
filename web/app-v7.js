@@ -19,7 +19,7 @@ const chatSec = $('chat');
 if (chatSec) {
   const card = document.createElement('div'); card.className = 'card'; card.id = 'settingsCard';
   card.innerHTML = '<h3>⚙️ Modelos de IA <span class="small">v7</span></h3>' +
-    '<p class="small">Escolhe quem responde. Grátis sem chave por omissão; Ollama corre no teu PC (Llama local); Groq/NVIDIA/OpenRouter usam a tua chave gratuita, guardada só neste aparelho.</p>' +
+    '' +
     '<label>Provedor principal</label><select id="provSel">' +
     [['', 'Automático grátis (LLM7 → Puter)'], ['ollama', 'Ollama local (Llama no meu PC)'], ['groq', 'Groq (Llama 3.3 70B)'], ['nvidia', 'NVIDIA NIM (Llama 3.3 70B)'], ['openrouter', 'OpenRouter free (Llama 3.3)'], ['llm7', 'LLM7 (gpt-oss:20b)'], ['puter', 'Puter (gpt-4o-mini)'], ['nossaapi', 'Nossa API (Space Memory)']]
       .map(([v, l]) => '<option value="' + v + '"' + (cfg.provider === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
@@ -27,7 +27,7 @@ if (chatSec) {
     '<label>Chave NVIDIA NIM (grátis em build.nvidia.com)</label><input type="password" id="keyNvidia" placeholder="nvapi-…" value="' + esc(cfg.nvidiaKey || '') + '">' +
     '<label>Chave OpenRouter (modelos :free)</label><input type="password" id="keyOR" placeholder="sk-or-…" value="' + esc(cfg.openrouterKey || '') + '">' +
     '<label>URL da nossa API (Space Memory API no Render, opcional)</label><input id="apiUrl" placeholder="https://space-memory-api.onrender.com" value="' + esc(cfg.apiUrl || '') + '">' +
-    '<p class="small">Chave NVIDIA grátis: 1) build.nvidia.com → Sign up; 2) escolhe um modelo (ex.: Llama 3.3 70B) → Get API Key; 3) cola a chave nvapi-… aqui em cima. Fica só neste aparelho. Nunca envies a chave por chat a ninguém.</p>' +
+    '' +
     '<label>Modelo Ollama</label><input id="ollamaModel" placeholder="llama3.2" value="' + esc(cfg.ollamaModel || '') + '">' +
     '<div class="actions"><button class="btn" id="saveProv">Guardar modelos</button><button class="btn secondary" id="testOllama">Detetar Ollama</button></div>' +
     '<p class="small" id="provStatus"></p>' +
@@ -91,10 +91,10 @@ const imgSec = $('images');
 if (imgSec) {
   const c = document.createElement('div'); c.className = 'card';
   c.innerHTML = '<h3>✒️ Foto → SVG editável (Unlimited-SVG)</h3>' +
-    '<p class="small">Tecnologia do Reel: modelo aberto da Baidu (MIT) que redesenha uma imagem como SVG em camadas nomeadas e editáveis — mover, recolorir, apagar peças e ampliar sem perder nitidez. Corre com GPU (Kaggle/PC) ou na demo gratuita.</p>' +
+    '' +
     '<div class="actions"><a class="btn" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://huggingface.co/spaces/akhaliq/Unlimited-SVG-ZeroGPU">Abrir demo grátis</a>' +
     '<a class="btn secondary" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://github.com/baidu/Unlimited-SVG">Código (MIT)</a></div>' +
-    '<p class="small">Fotos viram ilustração; gráficos e desenhos técnicos ficam muito fiéis. Sem GPU aqui no browser — honesto, sem fingir conversão local.</p>';
+    '';
   imgSec.appendChild(c);
 }
 
@@ -104,7 +104,7 @@ if (vidSec) {
   const st = load('sm_style_sheet', { captionColor: '#a6f750', captionPos: 'baixo', rhythm: 'cortes a cada 2-3s', transitions: 'corte seco' });
   const c = document.createElement('div'); c.className = 'card';
   c.innerHTML = '<h3>🎞️ Estúdio de Reels (folha de estilo)</h3>' +
-    '<p class="small">Estilo aprendido dos teus Reels de referência, aplicado sempre (ideia HyperFrames: animar por código + legendas sincronizadas). Cola as legendas, uma frase por linha, e pré-visualiza.</p>' +
+    '' +
     '<label>Cor das legendas</label><input type="color" id="stColor" value="' + esc(st.captionColor) + '">' +
     '<label>Posição</label><select id="stPos"><option value="baixo">Baixo</option><option value="centro">Centro</option><option value="topo">Topo</option></select>' +
     '<label>Ritmo</label><input id="stRhythm" value="' + esc(st.rhythm) + '">' +
@@ -113,7 +113,7 @@ if (vidSec) {
     '<div id="stPreview" style="aspect-ratio:9/16;max-height:420px;margin:12px auto;border-radius:20px;background:linear-gradient(180deg,#0a1400,#000);display:flex;padding:18px;text-align:center"></div>' +
     '<div class="actions"><button class="btn" id="stPlay">▶ Pré-visualizar</button><button class="btn secondary" id="stSave">Guardar estilo</button></div>' +
     '<h3 style="margin-top:18px">🎬 Fila Wan 2.2 / Kaggle</h3>' +
-    '<p class="small">Sem modelo de vídeo grátis sem chave credível no browser. Exporta ideias + referências e gera no Kaggle (GPU T4 grátis) com Wan 2.2 quantizado (Apache 2.0).</p>' +
+    '' +
     '<button class="btn secondary" id="exportWan">Exportar fila para Kaggle (JSON)</button>';
   vidSec.appendChild(c);
   $('stPos').value = st.captionPos || 'baixo';
@@ -150,7 +150,7 @@ if (vid) {
   const c = document.createElement('div'); c.className = 'card';
   c.innerHTML = '<h3>💻 FreeVideo — vídeo pesado em PC comum</h3>' +
     '<p class="small">Tecnologia do Reel: motor aberto (Apache 2.0) que corre o MiniMax H3 com só 8 GB de VRAM + 16 GB RAM, carregando os pesos aos poucos (streaming + quantização int8/FP8) em vez do modelo inteiro. Precisa de RTX 30+ ou Mac Apple Silicon.</p>' +
-    '<p class="small">⚠️ Atenção honesta: o código é livre, mas os pesos do H3 têm licença comunitária com restrições territoriais que excluem a UE. Por isso a nossa rota principal continua Wan 2.2 (Apache 2.0, sem restrição) no Kaggle; FreeVideo fica como referência técnica de baixo consumo de memória.</p>' +
+    '' +
     '<a class="btn secondary" style="display:block;text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://github.com/FlashML-org/FreeVideo">Ver FreeVideo (GitHub)</a>';
   vid.appendChild(c);
 }
