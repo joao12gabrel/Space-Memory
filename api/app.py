@@ -44,7 +44,9 @@ def load_store():
     except Exception: return {"references": [], "learnings": []}
 def save_store(data):
     STORE.parent.mkdir(parents=True, exist_ok=True)
-    STORE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp = STORE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(STORE)
 
 def call_provider(url, key, model, messages):
     body = json.dumps({"model": model, "messages": messages}).encode()
@@ -85,7 +87,10 @@ class Handler(BaseHTTPRequestHandler):
         return not TOKEN or self.headers.get("X-Space-Token") == TOKEN
     def body_json(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
+        if n > 200_000: raise ValueError("pedido demasiado grande")
+        data = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
+        if not isinstance(data, dict): raise ValueError("JSON tem de ser um objeto")
+        return data
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
@@ -103,24 +108,31 @@ class Handler(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
         try: data = self.body_json()
-        except Exception: return self.send_json(400, {"error": "JSON inválido"})
+        except Exception: return self.send_json(400, {"error": "JSON inválido ou demasiado grande"})
         try:
             if p == "/chat":
                 msgs = data.get("messages") or [{"role": "user", "content": str(data.get("message", ""))}]
-                if not msgs or not str(msgs[-1].get("content", "")).strip():
+                if (not isinstance(msgs, list) or len(msgs) > 40 or
+                        any(not isinstance(m, dict) or not isinstance(m.get("content"), str) for m in msgs)):
+                    return self.send_json(400, {"error": "messages inválidas"})
+                msgs = [{"role": str(m.get("role", "user"))[:20], "content": m["content"][:8000]} for m in msgs]
+                if not msgs or not msgs[-1]["content"].strip():
                     return self.send_json(400, {"error": "mensagem vazia"})
                 return self.send_json(200, chat(msgs))
             if p == "/image":
                 prompt = str(data.get("prompt", "")).strip()
                 if not prompt: return self.send_json(400, {"error": "prompt vazio"})
-                return self.send_json(200, {"url": image_url(prompt, int(data.get("seed", 0))),
+                try: seed = int(data.get("seed", 0))
+                except (TypeError, ValueError): return self.send_json(400, {"error": "seed inválida"})
+                return self.send_json(200, {"url": image_url(prompt[:500], seed),
                                             "model": "Pollinations turbo"})
             if p == "/references":
                 ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
-                if not ref["url"]: return self.send_json(400, {"error": "url em falta"})
+                if not ref["url"].startswith(("http://", "https://")):
+                    return self.send_json(400, {"error": "url tem de ser http(s)"})
                 ref["addedAt"] = now()
                 with LOCK:
-                    s = load_store(); s["references"].append(ref); save_store(s)
+                    s = load_store(); s["references"]=(s["references"]+[ref])[-500:]; save_store(s)
                 return self.send_json(201, {"saved": ref})
             if p == "/learn":
                 item = {"kind": str(data.get("kind", "feedback"))[:50],
@@ -128,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
                         "context": str(data.get("context", ""))[:2000], "addedAt": now()}
                 if not item["text"]: return self.send_json(400, {"error": "text em falta"})
                 with LOCK:
-                    s = load_store(); s["learnings"].append(item); save_store(s)
+                    s = load_store(); s["learnings"]=(s["learnings"]+[item])[-1000:]; save_store(s)
                 return self.send_json(201, {"saved": item})
             return self.send_json(404, {"error": "endpoint não existe"})
         except RuntimeError as e:

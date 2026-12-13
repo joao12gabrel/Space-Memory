@@ -306,7 +306,7 @@ const load=(k,f)=>{try{const v=JSON.parse(localStorage.getItem(k)||'null');retur
 function dl(name,text){const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();}
 function pairs(){
-  const chat=load('sm_chat',[]),out=[];
+  const chat=load('sm_chat_v6',[]),out=[];
   for(let i=0;i<chat.length-1;i++)if(chat[i].role==='user'&&chat[i+1].role==='assistant')
     out.push({q:chat[i].content,a:chat[i+1].content});
   load('sm_lessons',[]).forEach(l=>out.push({q:'Tema: '+l.theme,a:l.text}));

@@ -27,7 +27,7 @@
   document.querySelectorAll('.msg.bot,.msg.assistant').forEach(addBtn);
 
   // Cartão Voz na aba Vídeo: narração + fila VoiceStudio/Kaggle
-  const video=document.getElementById('tab-video')||document.querySelector('[data-tab="video"]');
+  const video=document.getElementById('video');
   if(video && !document.getElementById('smVoiceCard')){
     const card=document.createElement('section'); card.id='smVoiceCard'; card.className='card';
     card.innerHTML='<h3>🎙️ Voz — narração grátis</h3>'+
