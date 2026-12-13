@@ -38,7 +38,8 @@ function systemPrompt(extra) {
 function providerCfg(){ const c=load('sm_providers', {}); if(c.apiUrl===undefined) c.apiUrl='https://space-memory-api.onrender.com'; return c; }
 async function oai(url, key, model, messages, label){
   const h={'Content-Type':'application/json'}; if(key) h.Authorization='Bearer '+key;
-  const r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages})});
+  const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),25000);
+  let r; try{ r=await fetch(url,{method:'POST',headers:h,body:JSON.stringify({model:model,messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
   if(!r.ok) throw new Error(r.status);
   const j=await r.json();
   const txt=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
@@ -49,7 +50,7 @@ async function llm(messages) {
   const c=providerCfg(), tries=[];
   const P={
     nossaapi:async()=>{ if(!c.apiUrl) throw new Error('sem URL da nossa API');
-      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),15000); let r; try{ r=await fetch(c.apiUrl.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
+      const ctl=new AbortController(); const to=setTimeout(()=>ctl.abort(),45000); let r; try{ r=await fetch(c.apiUrl.replace(/\/$/,'')+'/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:messages}),signal:ctl.signal}); }finally{ clearTimeout(to); }
       if(!r.ok) throw new Error('API '+r.status); const j=await r.json();
       if(!j.text) throw new Error('vazio'); return {text:j.text,model:(j.model||'Space Memory API')}; },
     ollama:()=>oai('http://localhost:11434/v1/chat/completions','',c.ollamaModel||'llama3.2',messages,(c.ollamaModel||'llama3.2')+' (Ollama local)'),
@@ -65,10 +66,38 @@ async function llm(messages) {
     together:()=>{if(!c.togetherKey)throw new Error('sem chave');return oai('https://api.together.xyz/v1/chat/completions',c.togetherKey,'meta-llama/Llama-3.3-70B-Instruct-Turbo',messages,'Llama 3.3 70B (Together)');},
     llm7:()=>oai('https://api.llm7.io/v1/chat/completions','','gpt-oss:20b',messages,'gpt-oss:20b (LLM7)'),
   };
-  const order=[c.provider,'nossaapi','llm7','ollama','groq','nvidia','nemotron','cerebras','sambanova','openrouter','mistral','gemini','huggingface','together'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
-  for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
-  window.__smLastProviderErrors=tries;
-  return null;
+  const order=[c.provider,'groq','nvidia','nemotron','cerebras','sambanova','openrouter','mistral','gemini','huggingface','together','llm7','ollama'].filter((v,i,a)=>v&&v!=='nossaapi'&&P[v]&&a.indexOf(v)===i);
+  async function chain(names){ for(const name of names){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } } throw new Error('sem rota direta'); }
+  /* v38: Render pode demorar ~38s a acordar. Nunca bloquear o chat:
+     rota direta e nossa API correm em paralelo, ganha a primeira;
+     o Render continua em fundo a acordar/aprender. */
+  const started=Date.now();
+  const progress=setInterval(()=>{
+    const s=Math.round((Date.now()-started)/1000);
+    if(s<3) return;
+    const txt='⏳ A acordar o servidor… ('+s+'s) A responder pela rota direta entretanto.';
+    const st=$('status'); if(st) st.textContent=txt;
+    const waits=[...document.querySelectorAll('#messages .msg.assistant')].filter(el=>/^(A pensar|⏳ A acordar)/.test(el.textContent.trim()));
+    const w=waits[waits.length-1];
+    if(w){ if(w.firstChild&&w.firstChild.nodeType===3) w.firstChild.textContent=txt; else w.textContent=txt; }
+  },1000);
+  try{
+    const direct=chain(order);
+    if(!c.apiUrl) return await direct;
+    const render=P.nossaapi().catch(e=>{ tries.push('nossaapi:'+e.message); throw e; });
+    const winner=await Promise.any([direct,render]);
+    if(winner && !/Space Memory API|Render/i.test(winner.model||'')){
+      /* aprendizagem em fundo, sem travar a resposta */
+      const lastUser=[...messages].reverse().find(m=>m.role==='user');
+      fetch(c.apiUrl.replace(/\/$/,'')+'/learn',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,
+        body:JSON.stringify({kind:'conversa',text:'Pergunta: '+String(lastUser?lastUser.content:'').slice(0,500)+' | Resposta ('+winner.model+'): '+winner.text.slice(0,800)})}).catch(()=>{});
+      render.catch(()=>{});
+    }
+    return winner;
+  }catch(e){
+    window.__smLastProviderErrors=tries;
+    return null;
+  }finally{ clearInterval(progress); }
 }
 async function askModel(userText, extraSystem) {
   const hist = load(HISTORY_KEY, []).slice(-10);
