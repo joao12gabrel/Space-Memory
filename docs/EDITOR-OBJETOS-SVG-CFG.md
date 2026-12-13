@@ -1,0 +1,6 @@
+# v28 — Objetos, vetores SVG, CFG e arte programada
+
+- **Identificar objetos**: COCO-SSD (TensorFlow.js, Apache-2.0, lite_mobilenet_v2) com lazy-load só ao tocar no editor (~5 MB). Objetos viram regiões nomeadas em pt-PT com caixa sobre a imagem, mostrar/ocultar, selecionar, remover (preenchimento aproximado) e exportar PNG da região. Sem rede/modelo: ficam Fundo/Assunto aproximados, dito na app.
+- **Vetorizar SVG**: quantização para 8 cores + traçado por faixas horizontais, grupos nomeados `cor-1…cor-8` editáveis. Editor de código SVG com pré-visualização ao vivo, copiar, descarregar e guardar na galeria. Fluxo galeria: imagem IA → modal → "Gerar SVG (código)" → editor → código. Aproximação no aparelho; camadas nomeadas verdadeiras pedem Unlimited-SVG com GPU.
+- **CFG/seed/passos**: Pollinations expõe `seed` e `model` (turbo/flux), não expõe CFG/passos. CFG mapeia para força do prompt; CFG/passos ficam guardados para a fila ComfyUI/FLUX no Kaggle. Seed repetível.
+- **Arte programada**: canvas determinístico por seed+prompt (gradientes, formas, partículas, texto), guardado na galeria, rotulado "programada". Vídeo programado WebM 4s via captureStream/MediaRecorder quando o browser suporta.
