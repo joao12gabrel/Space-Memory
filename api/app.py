@@ -268,7 +268,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 54,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 55,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
