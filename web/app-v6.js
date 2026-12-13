@@ -71,7 +71,7 @@ async function llm(messages) {
       const t=Array.isArray(txt)?txt.map(x=>x.text||'').join(''):String(txt);
       if(!t.trim()) throw new Error('vazio'); return {text:t.trim(),model:'gpt-4o-mini (Puter)'}; }
   };
-  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','cerebras','sambanova','nemotron','openrouter','nvidia','mistral','gemini','huggingface','together'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
+  const order=[c.provider,'nossaapi','llm7','puter','ollama','groq','nvidia','nemotron','cerebras','sambanova','openrouter','mistral','gemini','huggingface','together'].filter((v,i,a)=>v&&P[v]&&a.indexOf(v)===i);
   for(const name of order){ try{ return await P[name](); }catch(e){ tries.push(name+':'+e.message); } }
   window.__smLastProviderErrors=tries;
   return null;
