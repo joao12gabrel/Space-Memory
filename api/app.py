@@ -17,7 +17,7 @@ Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
 se todos os provedores falharem devolve 502 com o erro.
 """
 from __future__ import annotations
-import base64, json, os, re, threading, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, json, os, re, threading, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -75,36 +75,55 @@ def _img_post(url, key, payload, timeout=110):
     except urllib.error.HTTPError as e:
         detail = e.read().decode("utf-8", "replace")[:300]
         raise RuntimeError(f"HTTP {e.code} {detail}")
-    if not ctype.startswith("image/"):
-        raise RuntimeError(f"resposta sem imagem ({ctype}): {body[:200]!r}")
-    return "data:" + ctype + ";base64," + base64.b64encode(body).decode()
+    if ctype.startswith("image/"):
+        return "data:" + ctype + ";base64," + base64.b64encode(body).decode()
+    try:
+        j=json.loads(body.decode("utf-8","replace"))
+        img=(j.get("result") or {}).get("image") or j.get("image")
+        if img: return "data:image/png;base64," + img
+    except Exception: pass
+    raise RuntimeError(f"resposta sem imagem ({ctype}): {body[:200]!r}")
 
-def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key=""):
-    """Proxy de imagem: Cloudflare nao tem CORS no browser; HF SD3 Medium e o
-    modelo text-to-image servido por hf-inference. Chaves do corpo sao
-    transitorias (uso pessoal, nunca guardadas nem registadas); em alternativa
-    variaveis de ambiente CLOUDFLARE_ACCOUNT_ID/CLOUDFLARE_API_TOKEN/HF_TOKEN."""
+_IMG_CACHE={}
+def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="eco"):
+    """Imagem económica por omissão. Leonardo Phoenix 1024/25 passos custava
+    ~2370 neurons (só ~4/dia nos 10000 grátis). Eco tenta SDXL-Lightning
+    768/4 passos e modelos SD baratos; se estiverem descontinuados, Phoenix
+    512/12 passos (~650 neurons, ~15/dia). Alta = Phoenix 1024/25.
+    Cache em memória: mesmo prompt+qualidade não gasta outra vez."""
+    quality = quality if quality in ("eco","alta") else "eco"
     cf_account = cf_account or os.environ.get("CLOUDFLARE_ACCOUNT_ID", "")
     cf_token = cf_token or os.environ.get("CLOUDFLARE_API_TOKEN", "")
     hf_key = hf_key or os.environ.get("HF_TOKEN", "")
-    errors = []
+    key=hashlib.sha256((quality+"|"+prompt.strip().lower()).encode()).hexdigest()
+    if key in _IMG_CACHE:
+        return {**_IMG_CACHE[key], "cached": True, "neuronsEstimate": 0}
+    errors=[]
+    def done(url,model,neurons):
+        out={"url":url,"model":model,"quality":quality,"neuronsEstimate":neurons,
+             "quota":"10000 neurons/dia grátis; repõe às 00:00 UTC","cached":False}
+        if len(_IMG_CACHE)>=20:_IMG_CACHE.pop(next(iter(_IMG_CACHE)))
+        _IMG_CACHE[key]=out;return out
     if cf_account and cf_token and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", cf_account):
-        try:
-            url = _img_post(
-                "https://api.cloudflare.com/client/v4/accounts/" + cf_account +
-                "/ai/run/@cf/leonardo/phoenix-1.0", cf_token,
-                {"prompt": prompt, "num_steps": 25})
-            return {"url": url, "model": "Leonardo Phoenix (Cloudflare)"}
-        except Exception as e: errors.append(f"Cloudflare: {e}")
+        base="https://api.cloudflare.com/client/v4/accounts/"+cf_account+"/ai/run/"
+        tries=[]
+        if quality=="alta":
+            tries=[("@cf/leonardo/phoenix-1.0",{"prompt":prompt,"width":1024,"height":1024,"num_steps":25},"Leonardo Phoenix alta 1024 (Cloudflare)",2370)]
+        else:
+            tries=[
+             ("@cf/bytedance/stable-diffusion-xl-lightning",{"prompt":prompt,"width":768,"height":768,"num_steps":4,"guidance":1.5},"SDXL-Lightning eco 768/4 passos (Cloudflare)",0),
+             ("@cf/lykon/dreamshaper-8-lcm",{"prompt":prompt,"width":768,"height":768,"num_steps":8,"guidance":2},"DreamShaper LCM eco (Cloudflare)",0),
+             ("@cf/stabilityai/stable-diffusion-xl-base-1.0",{"prompt":prompt,"width":768,"height":768,"num_steps":12},"SDXL eco 768/12 passos (Cloudflare)",0),
+             ("@cf/leonardo/phoenix-1.0",{"prompt":prompt,"width":512,"height":512,"num_steps":12},"Leonardo Phoenix eco 512/12 passos (Cloudflare)",650)]
+        for model,payload,label,neurons in tries:
+            try:return done(_img_post(base+model,cf_token,payload),label,neurons)
+            except Exception as e:errors.append(f"{label}: {e}")
     if hf_key:
         try:
-            url = _img_post(
-                "https://router.huggingface.co/hf-inference/models/"
-                "stabilityai/stable-diffusion-3-medium-diffusers", hf_key,
-                {"inputs": prompt})
-            return {"url": url, "model": "Stable Diffusion 3 Medium (Hugging Face)"}
-        except Exception as e: errors.append(f"Hugging Face: {e}")
-    raise RuntimeError("imagem real falhou (" + ("; ".join(errors) or "sem chaves Cloudflare/HF") + ")")
+            url=_img_post("https://router.huggingface.co/hf-inference/models/stabilityai/stable-diffusion-3-medium-diffusers",hf_key,{"inputs":prompt})
+            return done(url,"Stable Diffusion 3 Medium (Hugging Face)",0)
+        except Exception as e:errors.append(f"Hugging Face: {e}")
+    raise RuntimeError("imagem real falhou ("+("; ".join(errors) or "sem chaves Cloudflare/HF")+")")
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -162,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(200, image_route(prompt[:500], seed,
                     str(data.get("cfAccount", ""))[:64],
                     str(data.get("cfToken", ""))[:300],
-                    str(data.get("hfKey", ""))[:300]))
+                    str(data.get("hfKey", ""))[:300], str(data.get("quality","eco"))[:10]))
             if p == "/references":
                 ref = {k: str(data.get(k, ""))[:500] for k in ("url", "title", "author", "theme", "notes")}
                 if not ref["url"].startswith(("http://", "https://")):

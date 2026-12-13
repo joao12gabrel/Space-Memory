@@ -36,25 +36,27 @@ async function viaHF(prompt,key){
  }
  throw new Error('Hugging Face ocupado (503 repetido)');
 }
+function trackQuota(j){try{const day=new Date().toISOString().slice(0,10);let q=load('sm_cf_quota',{day,neurons:0,images:0});
+ if(q.day!==day)q={day,neurons:0,images:0};q.neurons+=+(j.neuronsEstimate||0);q.images++;q.model=j.model||'';q.cached=!!j.cached;save('sm_cf_quota',q);
+ window.dispatchEvent(new CustomEvent('sm-quota'));}catch(e){}}
 async function viaRender(prompt,cfg){
  const base=(cfg.ownApiUrl||'https://space-memory-api.onrender.com').replace(/\/+$/,'');
  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),120000);
  let r;try{r=await fetch(base+'/image',{method:'POST',signal:ctl.signal,
   headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({prompt,cfAccount:cfg.cfAccount||'',cfToken:cfg.cfToken||'',hfKey:cfg.hfKey||''})});}
+  body:JSON.stringify({prompt,quality:localStorage.getItem('sm_image_quality')||'eco',cfAccount:cfg.cfAccount||'',cfToken:cfg.cfToken||'',hfKey:cfg.hfKey||''})});}
  catch(e){clearTimeout(to);throw new Error('Nossa API (Render) rede: '+(e.name==='AbortError'?'timeout 120s (servidor a acordar?)':e.message));}
  clearTimeout(to);
  if(!r.ok)throw new Error('Nossa API (Render) '+await errText(r));
  const j=await r.json().catch(()=>({}));
  if(!j.url||!/^data:image\//.test(j.url))throw new Error('Nossa API (Render): '+(j.note||j.error||'sem imagem na resposta'));
- return j.url;
+ window.__smLastImageMeta=j;trackQuota(j);return j.url;
 }
 async function generateReal(prompt){
  const cfg=load('sm_providers',{});
  const routes=[];
+ if(cfg.cfAccount&&cfg.cfToken)routes.push(['Cloudflare '+(localStorage.getItem('sm_image_quality')==='alta'?'Leonardo alta':'eco SDXL-Lightning/Phoenix 512')+' (via nossa API)',()=>viaRender(prompt,cfg)]);
  if(cfg.hfKey)routes.push(['Hugging Face SD3',()=>viaHF(prompt,cfg.hfKey)]);
- if(cfg.cfAccount&&cfg.cfToken)routes.push(['Cloudflare Leonardo (via nossa API)',()=>viaRender(prompt,cfg)]);
- else if(cfg.hfKey)routes.push(['Nossa API (Render)',()=>viaRender(prompt,cfg)]);
  const errors=[];
  for(const[name,fn]of routes){
   try{toast('🎨 A criar imagem real com '+name+'…',0);const url=await fn();
@@ -75,7 +77,14 @@ function honestFallback(prompt){
  x.fillText('Isto NÃO é a imagem pedida.',360,440);x.fillText('Vê o erro e toca Tentar outra vez.',360,490);
  return c.toDataURL('image/jpeg',.92);
 }
+function friendly(e){let m=String(e&&e.message||e);
+ if(/10000 neurons|daily free allocation|AiError/i.test(m))return 'Quota Cloudflare de hoje esgotada (10000 neurons). Repõe às 00:00 UTC (01:00 em Lisboa no inverno). O modo Eco novo gasta muito menos; imagens repetidas são reutilizadas sem gastar.';
+ if(/402|pre-paid credits|Purchase/i.test(m))return 'Crédito grátis Hugging Face esgotado. Cloudflare Eco continua a ser a rota principal; repõe conforme a conta HF.';
+ return m.slice(0,500);}
 async function generate(prompt,seed){
+ const norm=String(prompt||'').trim().toLowerCase();
+ const hit=load('sm_library',[]).find(i=>i&&i.url&&String(i.prompt||'').trim().toLowerCase()===norm);
+ if(hit&&!/varia|outra versão|nova versão/.test(norm)){toast('♻️ Imagem reutilizada da galeria — 0 créditos gastos. Pede “variação” para gerar outra.');return hit.url;}
  const cfg=load('sm_providers',{});
  const hasKeys=!!((cfg.cfAccount&&cfg.cfToken)||cfg.hfKey);
  if(!hasKeys){const u=honestFallback(prompt);failedUrls.add(u);
@@ -83,7 +92,7 @@ async function generate(prompt,seed){
  try{return await generateReal(prompt);}
  catch(e){
   const u=honestFallback(prompt);failedUrls.add(u);
-  const t=toast('😕 <b>Imagem real falhou.</b><br>'+String(e.message).replace(/</g,'&lt;')+
+  const t=toast('😕 <b>Imagem real falhou.</b><br>'+friendly(e).replace(/</g,'&lt;')+
    '<br><button type="button" id="smRetry47" class="chip" style="margin-top:8px;min-height:44px">🔄 Tentar outra vez</button> '+
    '<button type="button" id="smClose47" class="chip" style="margin-top:8px;min-height:44px">Fechar</button>',0);
   const rb=$('smRetry47'),cb=$('smClose47');
@@ -93,7 +102,7 @@ async function generate(prompt,seed){
     document.querySelectorAll('img').forEach(im=>{if(failedUrls.has(im.src))im.src=real;});
     if(window.__smAddToLibrary)window.__smAddToLibrary(real,prompt,'imagem IA (retry)');
     t.style.display='none';}
-   catch(e2){toast('😕 <b>Outra vez falhou.</b><br>'+String(e2.message).replace(/</g,'&lt;'),0);}};
+   catch(e2){toast('😕 <b>Outra vez falhou.</b><br>'+friendly(e2).replace(/</g,'&lt;'),0);}};
   return u;
  }
 }
@@ -127,8 +136,8 @@ function fixGuide(){
   if(el.children.length===0&&/New token \(Read\)/.test(el.textContent))
    el.textContent=el.textContent.replace('New token (Read)','New token → preset Inference');
  });
- document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
- const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v51');if(nv!==st.textContent)st.textContent=nv;}
+ document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v52' && (el.textContent='· v52'));
+ const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v52');if(nv!==st.textContent)st.textContent=nv;}
 }
 fixGuide();setInterval(fixGuide,2000);
 /* atualização: SW novo assume e recarrega uma vez, sem ficar na v41 */
