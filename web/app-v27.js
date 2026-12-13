@@ -54,6 +54,6 @@ const lessons = load('sm_lessons', []);
 save('sm_lessons', lessons.slice(0, 60));
 
 const st = $('status'); if (st) st.textContent = st.textContent.replace(/v\d+/, 'v27');
-document.querySelectorAll('.small').forEach(el => { if (/· v\d+$/.test(el.textContent.trim())) el.textContent = '· v27'; });
+document.querySelectorAll('.small').forEach(el => { if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51'); });
 if (window.SpaceMemoryAPI) window.SpaceMemoryAPI.version = 'v27';
 })();

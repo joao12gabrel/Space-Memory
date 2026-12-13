@@ -348,7 +348,7 @@ function queue() {
 new MutationObserver(queue).observe(document.body, { childList: true, subtree: true });
 decorateCards(); wireEntries();
 syncContext(rulesState());
-document.querySelectorAll('#statusBtn .small').forEach(el => { el.textContent = '· v43'; });
+document.querySelectorAll('#statusBtn .small').forEach(el => { el.textContent!== '· v51' && (el.textContent='· v51'); });
 try {
   if (!localStorage.getItem('sm_v43_lesson')) {
     const text = 'v43: código estilo Gemini (explicação em cima, cartão em baixo, Copiar/Editar/Testar/Descarregar) e Instruções e regras por projeto/chat editáveis no menu/Definições, auto-adaptáveis da conversa e injetadas no contexto.';

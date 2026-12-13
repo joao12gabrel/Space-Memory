@@ -267,7 +267,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') closePreview(); });
 
 /* ---------- versão + lição (treino) ---------- */
-document.querySelectorAll('#statusBtn .small').forEach(el => { el.textContent = '· v42'; });
+document.querySelectorAll('#statusBtn .small').forEach(el => { el.textContent!== '· v51' && (el.textContent='· v51'); });
 try {
   if (!localStorage.getItem('sm_v42_lesson')) {
     const text = 'v42 chat profissional: respostas em markdown formatado (títulos, negrito, listas); código sempre em cartão com linguagem, Copiar, Testar em pré-visualização isolada, Descarregar e expandir/recolher código longo. Nunca despejar HTML/markdown cru no telemóvel; quando deres código HTML/CSS/JS, apresenta-o num bloco cercado com a linguagem para a app o mostrar bonito e testável.';

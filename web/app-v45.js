@@ -9,7 +9,7 @@ const load = (k, f) => { try { const v = JSON.parse(localStorage.getItem(k) || '
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
 document.querySelectorAll('#statusBtn .small').forEach(el => {
-  if (/· v\d+$/.test(el.textContent.trim())) el.textContent = '· v45';
+  if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51');
 });
 const st0 = $('status');
 if (st0 && /servidor|rota direta/i.test(st0.textContent)) st0.textContent = 'IA ligada';

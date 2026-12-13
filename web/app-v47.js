@@ -127,16 +127,14 @@ function fixGuide(){
   if(el.children.length===0&&/New token \(Read\)/.test(el.textContent))
    el.textContent=el.textContent.replace('New token (Read)','New token → preset Inference');
  });
- document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent='· v47');
- const st=$('status');if(st)st.textContent=st.textContent.replace(/v\d+/g,'v47');
+ document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
+ const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v51');if(nv!==st.textContent)st.textContent=nv;}
 }
 fixGuide();setInterval(fixGuide,2000);
 /* atualização: SW novo assume e recarrega uma vez, sem ficar na v41 */
 if('serviceWorker' in navigator){
  let reloaded=false;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{
-  if(reloaded||sessionStorage.getItem('smV47Reload'))return;
-  sessionStorage.setItem('smV47Reload','1');reloaded=true;location.reload();});
+ /* v51: sem reload em controllerchange (evita loop de carregamento) */
  navigator.serviceWorker.getRegistration().then(r=>{if(r)r.update();}).catch(()=>{});
 }
 try{const L=load('sm_learnings',[]);

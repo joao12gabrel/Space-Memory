@@ -24,7 +24,7 @@ document.head.appendChild(css);
 /* sem instalar */
 const killInstall=()=>{document.querySelectorAll('#smInstallCard').forEach(e=>e.remove());
  document.querySelectorAll('body *').forEach(e=>{if(e.children.length===0&&/instalar o Space Memory|instalar.*app|APK/i.test(e.textContent||'')){const t=e.closest('.toast,#toast,[role=status]');if(t)t.remove();}});};
-killInstall();new MutationObserver(killInstall).observe(document.body,{childList:true,subtree:true});
+killInstall();let _kiQ=false;new MutationObserver(()=>{if(_kiQ||!document.querySelector('#smInstallCard'))return;_kiQ=true;setTimeout(()=>{_kiQ=false;killInstall();},400);}).observe(document.body,{childList:true,subtree:true});
 /* geração blur */
 let gen=$('v49gen');if(!gen){gen=document.createElement('div');gen.id='v49gen';gen.innerHTML='<span>✨ A criar imagem…</span>';
  const grid=$('libGrid');if(grid)grid.before(gen);else $('images')?.appendChild(gen);}
@@ -84,7 +84,7 @@ function buildPro(){const ed=$('v14editor');if(!ed||$('v49pro'))return;
 }
 const iv=setInterval(()=>{buildPro();if($('v49pro'))clearInterval(iv);},600);setTimeout(()=>clearInterval(iv),20000);
 document.addEventListener('click',e=>{if(e.target.closest('#galEdit,#mLayers'))setTimeout(buildPro,300);});
-document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent='· v49');
+document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
 try{const L=JSON.parse(localStorage.getItem('sm_lessons')||'[]');
  if(!L.some(x=>(x.text||x).includes('v49 estudio')))L.push({kind:'correcao',text:'v49 estudio: sem prompt instalar; geracao blur shimmer progressiva sem overlay longo; editor pro contraste/luz/efeitos/camada imagem/blend multiply overlay screen soft-light/opacidade/mover redimensionar/camadas/assunto; galeria studio profissional mobile.'});
  localStorage.setItem('sm_lessons',JSON.stringify(L.slice(-80)));}catch(e){}

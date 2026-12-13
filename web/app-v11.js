@@ -178,5 +178,5 @@
   }
 
   /* Versão visível */
-  document.querySelectorAll('.small').forEach(el => { if (/· v\d+$/.test(el.textContent.trim())) el.textContent = '· v11'; });
+  document.querySelectorAll('.small').forEach(el => { if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51'); });
 })();

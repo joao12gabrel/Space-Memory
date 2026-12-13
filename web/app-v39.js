@@ -57,14 +57,14 @@ function clean(){
   if(sel){
     [...sel.options].forEach(o=>{ if(o.value==='nvidia') o.remove(); });
     const auto=[...sel.options].find(o=>o.value==='');
-    if(auto) auto.textContent='Automático (Groq principal + Nemotron reserva)';
+    if(auto&&auto.textContent!=='Automático (Groq principal + Nemotron reserva)') auto.textContent='Automático (Groq principal + Nemotron reserva)';
     const cfg=load('sm_providers',{});
     if(!cfg.provider) sel.value='';
     if(sel.value==='ollama'&&localStorage.getItem('sm_ollama_detected')!=='1') sel.value='';
   }
   const out=$('testOut');
   if(out&&/CORS/.test(out.textContent)) out.textContent='';
-  document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v39';});
+  document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 }
 clean();
 let queued=false;
@@ -72,7 +72,7 @@ new MutationObserver(()=>{
   if(queued) return; queued=true;
   requestAnimationFrame(()=>{queued=false; clean();});
 }).observe(document.body,{childList:true,subtree:true});
-const st=$('status'); if(st) st.textContent=st.textContent.replace(/v\d+/,'v39');
+const st=$('status'); if(st){const nv=st.textContent.replace(/v\d+/,'v51');if(nv!==st.textContent)st.textContent=nv;}
 try{
   const L=load('sm_learnings',[]);
   if(!L.some(x=>(x.text||x).includes('v39 simples'))){

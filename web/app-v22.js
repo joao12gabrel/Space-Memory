@@ -11,7 +11,7 @@ const load = (k, f) => { try { const v = JSON.parse(localStorage.getItem(k) || '
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
 document.querySelectorAll('.small').forEach(el => {
-  if (/· v\d+$/.test(el.textContent.trim())) el.textContent = '· v22';
+  if (/· v\d+$/.test(el.textContent.trim())) el.textContent!== '· v51' && (el.textContent='· v51');
 });
 
 /* 1) store robusto (memória nunca falha em silêncio) */

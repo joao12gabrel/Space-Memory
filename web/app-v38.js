@@ -23,7 +23,7 @@ async function prewarm(){
 }
 setTimeout(prewarm,600);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) prewarm(); });
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v38';});
+document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent!== '· v51' && (el.textContent='· v51');});
 try{
   const L=load('sm_learnings',[]);
   if(!L.some(x=>(x.text||x).includes('cold start Render'))){

@@ -101,8 +101,8 @@ function clean(){
   ensureStickman();overlayState();
   /* versão uma só vez */
   const st=$('status');
-  if(st) st.textContent=st.textContent.replace(/\s*·\s*v\d+\s*$/,'').replace(/\s+v\d+\s*$/,'');
-  document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent='· v41');
+  if(st){const nv=st.textContent.replace(/\s*·\s*v\d+\s*$/,'').replace(/\s+v\d+\s*$/,'');if(nv!==st.textContent)st.textContent=nv;}
+  document.querySelectorAll('#statusBtn .small').forEach(el=>{if(el.textContent!=='· v51')el.textContent!== '· v51' && (el.textContent='· v51');});
   /* etiquetas de gerador limpas */
   const gen=$('genProvider');
   if(gen&&![...gen.options].some(o=>o.value==='auto')){
@@ -118,7 +118,7 @@ function clean(){
   document.querySelectorAll('#settingsSheet .keyRow').forEach(row=>{
     if(/Nossa API/.test(row.textContent)){
       const small=row.querySelector('.small');
-      if(small) small.textContent='URL guardado';
+      if(small&&small.textContent!=='URL guardado') small.textContent='URL guardado';
     }
   });
   const guide=$('v37guide');

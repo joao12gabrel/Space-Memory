@@ -128,15 +128,13 @@ if(desc&&desc.set&&!desc.set.__v48){
 }
 
 function fixVersion(){
- document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent='· v48');
- const st=$('status');if(st)st.textContent=st.textContent.replace(/v\d+/g,'v48');
+ document.querySelectorAll('#statusBtn .small').forEach(el=>el.textContent!== '· v51' && (el.textContent='· v51'));
+ const st=$('status');if(st){const nv=st.textContent.replace(/v\d+/g,'v51');if(nv!==st.textContent)st.textContent=nv;}
 }
 fixVersion();setInterval(fixVersion,2000);
 if('serviceWorker' in navigator){
  let reloaded=false;
- navigator.serviceWorker.addEventListener('controllerchange',()=>{
-  if(reloaded||sessionStorage.getItem('smV48Reload'))return;
-  sessionStorage.setItem('smV48Reload','1');reloaded=true;location.reload();});
+ /* v51: sem reload em controllerchange (evita loop de carregamento) */
  navigator.serviceWorker.getRegistration().then(r=>{if(r)r.update();}).catch(()=>{});
 }
 try{const L=load('sm_learnings',[]);
