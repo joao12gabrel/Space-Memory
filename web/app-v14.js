@@ -1,4 +1,4 @@
-/* Space Memory v14: a imagem gerada entra no editor por camadas;
+/* Space Memory v15: a imagem gerada entra no editor por camadas;
    galeria limpa como as referências do Joao. */
 (() => {
 'use strict';
@@ -38,6 +38,9 @@ const clearBtn=$('libClear'); if(clearBtn) clearBtn.style.display='none';
 /* Cabeçalho galeria: GALERIA + contador */
 const head=document.querySelector('#images .studioHead h2');
 if(head) head.textContent='GALERIA';
+if(!$('studioSub')){const sub=document.createElement('p');sub.id='studioSub';sub.className='small';
+sub.style.cssText='text-align:center;margin:0 0 8px;font-size:14px';sub.textContent='Estúdio — Imagens';
+const sh=document.querySelector('#images .studioHead');if(sh)sh.before(sub);}
 
 /* Botões referência no fundo da galeria */
 const grid=$('libGrid');
@@ -100,13 +103,26 @@ function buildEditor(){
   editor=document.createElement('div');editor.id='v14editor';
   editor.innerHTML='<div style="display:flex;justify-content:space-between;align-items:center"><b>🎚️ Editor por camadas</b><button class="chip" id="v14close">✕ Fechar</button></div>'+
   '<p class="small" id="v14note">A tua imagem separada em camadas (aproximação no aparelho). Camadas nomeadas verdadeiras: rota Unlimited-SVG com GPU.</p>'+
-  '<canvas id="v14canvas" width="900" height="900"></canvas>'+
+  '<div style="position:relative"><span class="tag antes">ANTES</span><span class="tag depois">DEPOIS ✓</span><canvas id="v14canvas" width="900" height="900"></canvas><canvas id="v14before" width="900" height="900" style="position:absolute;inset:0;width:100%;height:100%;border-radius:16px;pointer-events:none"></canvas></div>'+
+  '<label class="small">Antes ↔ Depois</label><input type="range" id="v14compare" min="0" max="100" value="0">'+
   '<div class="v14tools"><button id="v14text">T + Texto</button><button id="v14draw">✏️ + Desenho</button><button id="v14frame">🖼️ Moldura</button></div>'+
   '<b style="color:var(--lime);letter-spacing:1px">CAMADAS</b><div id="v14layers"></div>'+
   '<div class="v14tools"><button class="pri" id="v14save">💾 Guardar na galeria</button><button id="v14dl">⬇ PNG</button></div>'+
+  '<div class="v14tools" style="border-top:1px solid var(--line);padding-top:10px"><button data-tool="edit">✨ Editar</button><button data-tool="sel">⬚ Seleção</button><button data-tool="ai">🧠 Análise IA</button><button data-tool="layers">🗂️ Camadas</button><button data-tool="exp">⬇ Exportar</button></div>'+
   '<p class="small" id="v14msg"></p>';
   const bar=$('galActions'); if(bar) bar.after(editor); else $('images').appendChild(editor);
   $('v14close').onclick=()=>editor.classList.remove('open');
+  const cmp=$('v14compare'),bef=$('v14before');
+  const setCmp=()=>{bef.style.clipPath='inset(0 '+(100-cmp.value)+'% 0 0)';bef.style.display=cmp.value>0?'block':'none';};
+  cmp.oninput=setCmp;setCmp();
+  editor.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
+    const t=b.dataset.tool;
+    if(t==='layers')$('v14layers').scrollIntoView({behavior:'smooth'});
+    else if(t==='exp')$('v14dl').click();
+    else if(t==='sel'){cmp.value=50;setCmp();$('v14msg').textContent='Seleção: arrasta Antes ↔ Depois para comparar.';}
+    else if(t==='ai'){const c=[...document.querySelectorAll('button')].find(x=>/Analisar qualidade/.test(x.textContent));
+      $('v14msg').textContent=c?'Abre a imagem na galeria e toca Analisar qualidade 🧠':'Crítico disponível na galeria 🧠';}
+    else $('v14canvas').scrollIntoView({behavior:'smooth'});});
   $('v14text').onclick=()=>{const t=prompt('Texto da camada:','Space Memory');if(!t)return;
     const c=mkCanvas(900,900),x=c.getContext('2d');x.font='900 64px system-ui';x.textAlign='center';
     x.shadowColor='rgba(0,0,0,.8)';x.shadowBlur=12;x.fillStyle='#a6f750';x.fillText(t,450,820);
@@ -132,7 +148,7 @@ function openEditor(item){
   currentPrompt=it.prompt||'imagem';
   $('v14msg').textContent='A carregar "'+currentPrompt.slice(0,40)+'"…';
   const img=new Image();img.crossOrigin='anonymous';
-  img.onload=()=>{baseImg=img;layers=splitLayers(img);sel=layers.length-1;render();
+  img.onload=()=>{baseImg=img;const bc=$('v14before');if(bc){const bx=bc.getContext('2d');const sc=Math.max(900/img.width,900/img.height);bx.drawImage(img,(900-img.width*sc)/2,(900-img.height*sc)/2,img.width*sc,img.height*sc);}layers=splitLayers(img);sel=layers.length-1;render();
     $('v14msg').textContent='✅ "'+currentPrompt.slice(0,40)+'" no canvas, separada em camadas. Mexe nas camadas abaixo.';
     editor.scrollIntoView({behavior:'smooth'});};
   img.onerror=()=>{ /* tenta sem CORS (canvas pode ficar protegido p/ exportar) */
@@ -180,5 +196,5 @@ new MutationObserver(()=>{
 }).observe(document.body,{childList:true,subtree:true});
 
 /* Versão */
-document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v14';});
+document.querySelectorAll('.small').forEach(el=>{if(/· v\d+$/.test(el.textContent.trim()))el.textContent='· v15';});
 })();
