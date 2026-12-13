@@ -68,7 +68,7 @@ generate53.__v53=true;window.__smGenerateImage=generate53;
 function keysCard(){
  const cfg=load('sm_providers',{});
  const d=document.createElement('section');d.id='v53keys';d.className='card';
- d.innerHTML='<h3>🔑 Chaves de imagem — todas visíveis</h3>'+
+ d.innerHTML='<details><summary style="min-height:48px;display:flex;align-items:center;font-weight:850;cursor:pointer">🔑 Chaves de imagem</summary>'+
  '<p class="small"><b>Sem chave já gera:</b> OVHcloud SDXL grátis 2/min (lento) + Cloudflare eco com a tua chave rende &gt;20/dia. '+
  'Web grátis (Leonardo/Ideogram/Recraft) <b>não</b> é API grátis. Chaves ficam só neste telemóvel, nunca no chat.</p>'+
  FIELDS.map(([k,label,note])=>'<label style="display:block;margin:10px 0">'+esc(label)+
@@ -76,7 +76,7 @@ function keysCard(){
   '" autocomplete="off" placeholder="cola aqui" value="'+esc(cfg[k]||'')+'" style="width:100%;min-height:48px">'+
   '<span class="small">'+esc(note)+'</span></label>').join('')+
  '<button type="button" id="v53save" class="btn" style="min-height:48px">💾 Guardar chaves neste aparelho</button> '+
- '<span class="small" id="v53msg"></span>';
+ '<span class="small" id="v53msg"></span></details>';
  d.querySelector('#v53save').onclick=()=>{
   const c=load('sm_providers',{});
   FIELDS.forEach(([k])=>{const v=$('v53_'+k).value.trim();if(v)c[k]=v;else delete c[k];});
@@ -85,11 +85,11 @@ function keysCard(){
  return d;
 }
 function mountKeys(){
- const images=$('images');
- if(images&&!images.querySelector('#v53keys'))images.prepend(keysCard());
- document.querySelectorAll('[id*=settings],.settings,.sheet,section,div').forEach(el=>{
-  if(el.querySelector&&/Definições|Configura/.test(el.textContent||'')&&el.offsetParent&&!el.querySelector('#v53keys')){
-   const c=keysCard();c.id='v53keysSettings';el.appendChild(c);}});
+ document.querySelectorAll('#images #v53keys,#images #v53keysSettings').forEach(x=>x.remove());
+ const sheet=document.querySelector('#settingsSheet .sheet');
+ if(sheet&&!sheet.querySelector('#v53keys'))sheet.appendChild(keysCard());
+ const all=[...document.querySelectorAll('#v53keys,#v53keysSettings')];
+ all.slice(1).forEach(x=>x.remove());
 }
 /* ---- fila Kaggle SDXL (a nossa, ~30h GPU/semana) ---- */
 function kaggleQueue(){return load('sm_kaggle_queue',[]);}

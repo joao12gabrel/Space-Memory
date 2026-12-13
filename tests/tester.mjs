@@ -77,6 +77,15 @@ let refused = false;
 try { E.sanitizeSVG('sem svg'); } catch (e) { refused = true; }
 check('SVG inválido recusado (fallback local)', refused);
 
+// 6) v59 Recraft + regressões (painel v56, chaves duplicadas)
+const v56 = fs.readFileSync(path.join(webDir, 'app-v56.js'), 'utf8');
+check('Painel v56 lê campos no elemento (regressão)', v56.includes("d.querySelector('#v56preview')") && !v56.includes("$('v56format')"));
+const v53 = fs.readFileSync(path.join(webDir, 'app-v53.js'), 'utf8');
+check('Chaves só Definições colapsadas', v53.includes('#settingsSheet .sheet') && v53.includes('<details>') && !v53.includes('images.prepend(keysCard())'));
+const v59 = fs.readFileSync(path.join(webDir, 'app-v59.js'), 'utf8');
+check('Estúdio Recraft v59', ['O que vais criar?','v59composer','v59chips','Logo vetorial','v59big'].every(t=>v59.includes(t)));
+check('Index liga v59', index.includes('app-v59.js?v=59'));
+
 // 5) docs Meta
 const metaDoc = path.join(root, 'docs', 'FERRAMENTAS-META.md');
 const metaTxt = fs.existsSync(metaDoc) ? fs.readFileSync(metaDoc, 'utf8') : '';

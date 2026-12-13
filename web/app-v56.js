@@ -247,12 +247,12 @@ function panel(){
  '<div id="v56preview" style="border-radius:16px;overflow:hidden;background:#020617"></div>'+
  '<p class="small" id="v56msg"></p>';
  let current='';
- function opts(){const [w,h]=$('v56format').value.split('x').map(Number);
-  const prompt=$('v56prompt').value.trim()||'um gato e um cão';
-  return{w,h,prompt,text:$('v56text').value,seed:hash(prompt+'|'+$('v56seed').value)};}
+ function opts(){const q=id=>d.querySelector('#'+id);const [w,h]=q('v56format').value.split('x').map(Number);
+  const prompt=q('v56prompt').value.trim()||'um gato e um cão';
+  return{w,h,prompt,text:q('v56text').value,seed:hash(prompt+'|'+q('v56seed').value)};}
  function render(){const o=opts();const r=buildSVG(o);current=r.svg;
-  $('v56preview').innerHTML=current.replace('<svg ','<svg style="width:100%;height:auto;display:block" ');
-  $('v56msg').textContent='✅ Desenhei: '+r.subjects.map(s=>s.kind).join(' + ')+' · fundo '+r.parsed.bg+
+  d.querySelector('#v56preview').innerHTML=current.replace('<svg ','<svg style="width:100%;height:auto;display:block" ');
+  d.querySelector('#v56msg').textContent='✅ Desenhei: '+r.subjects.map(s=>s.kind).join(' + ')+' · fundo '+r.parsed.bg+
    (r.parsed.action?' · ação '+r.parsed.action:'')+'.';
   return o;}
  function download(name,href){const a=document.createElement('a');a.download=name;a.href=href;a.click();}
@@ -262,7 +262,7 @@ function panel(){
   img.onerror=rej;img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(current||buildSVG(o).svg);});}
  d.querySelector('#v56make').onclick=render;
  d.querySelector('#v56prompt').addEventListener('keydown',e=>{if(e.key==='Enter')render();});
- d.querySelector('#v56var').onclick=()=>{$('v56seed').value=(+$('v56seed').value||1)+1;render();};
+ d.querySelector('#v56var').onclick=()=>{const sd=d.querySelector('#v56seed');sd.value=(+sd.value||1)+1;render();};
  d.querySelector('#v56svg').onclick=()=>{render();download('space-memory-desenho-codigo.svg',
   'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(current));};
  d.querySelector('#v56png').onclick=async()=>{render();download('space-memory-desenho-codigo.png',await pngURL());};
@@ -271,7 +271,7 @@ function panel(){
   if(window.__smAddToLibrary)window.__smAddToLibrary(url,prompt,'desenho por código 🧩');
   else{const items=load('sm_library',[]);items.unshift({id:Date.now()+'',url,prompt,date:new Date().toISOString(),source:'desenho por código 🧩'});
    save('sm_library',items.slice(0,200));if(window.__smRenderLibrary)window.__smRenderLibrary();}
-  $('v56msg').textContent='✅ Guardado na galeria como desenho por código.';};
+  d.querySelector('#v56msg').textContent='✅ Guardado na galeria como desenho por código.';};
  render();
  return d;
 }
