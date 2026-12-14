@@ -829,6 +829,8 @@ export function exportKaggleImages(gallery: GalleryItem[] = []): string {
       composition: img.composition ?? null,
       colors: img.colors ?? [],
       objects: img.objects ?? [],
+      object_boxes: img.objectBoxes ?? [],
+      object_memory: { task:'detection_segmentation_recolor', mask_source:'vision_box_approx_until_sam2_kaggle', layer_roles:['background','foreground_object','part','text'] },
       context: img.context ?? null,
       source_kind: img.sourceKind ?? 'generated',
       original_file_name: img.originalFileName ?? null,
@@ -858,11 +860,12 @@ export function kaggleImageConfig(gallery: GalleryItem[] = []): string {
   const approved = gallery.filter((g)=>g.feedback==='ok'||g.pinned).length;
   const rejected = gallery.filter((g)=>g.feedback==='nok').length;
   return JSON.stringify({
-    version: 95,
+    version: 96,
     task: 'image_lora_style_and_preference',
     manifest: 'space_memory_imagens.jsonl',
     counts: { total: gallery.length, approved_or_pinned: approved, rejected, unrated: gallery.length-approved-rejected, external_learned_pairs: gallery.filter((g)=>g.learningStatus==='learned').length, meta_ai_external: gallery.filter((g)=>g.sourceKind==='meta-ai').length },
     caption_priority: ['recreation_prompt','description','prompt'],
+    object_memory_sources: [{name:'COCO',annotations:'CC BY 4.0',images:'Flickr individual'},{name:'Open Images',annotations:'CC BY 4.0',images:'CC BY 2.0 com atribuição'},{name:'Visual Genome',annotations:'CC BY 4.0',images:'Flickr individual'},{name:'Wikidata',annotations:'CC0'}],
     external_image_learning: 'Imagem externa/Meta AI importada -> visão descreve contexto/estilo/tags/objetos/cores -> par imagem+prompt na galeria -> caption Kaggle. Feedback OK aprova; Não OK só preferência negativa.',
     prepare: { extract_images: true, captions_txt: true, dedupe_sha256: true, resize_max: 768, validation_fraction: 0.12, approved_repeat: 2, rejected_positive_training: false },
     lora: { enabled_by_default: false, base_model: 'stabilityai/stable-diffusion-xl-base-1.0', resolution: 768, rank: 16, learning_rate: 0.0001, epochs: 8, batch_size: 1, gradient_accumulation: 4, mixed_precision: 'fp16', checkpoint_every_epochs: 2 },

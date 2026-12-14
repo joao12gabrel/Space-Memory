@@ -1,0 +1,1633 @@
+{
+  "version": 96,
+  "purpose": "Memória fotográfica/objetos: conceitos sem imagens redistribuídas",
+  "sources": [
+    {
+      "name": "COCO",
+      "use": "80 categorias, caixas/máscaras/captions para treino Kaggle",
+      "annotations_license": "CC BY 4.0",
+      "images": "Flickr, licença individual de cada imagem; não redistribuir sem verificar",
+      "url": "https://cocodataset.org/"
+    },
+    {
+      "name": "Open Images",
+      "use": "categorias, caixas e máscaras em larga escala",
+      "annotations_license": "CC BY 4.0",
+      "images": "CC BY 2.0 verificadas na recolha; manter atribuição",
+      "url": "https://storage.googleapis.com/openimages/web/index.html"
+    },
+    {
+      "name": "Visual Genome",
+      "use": "objetos, atributos, relações e regiões",
+      "annotations_license": "CC BY 4.0",
+      "images": "Flickr/COCO/YFCC, licença individual",
+      "url": "https://visualgenome.org/"
+    },
+    {
+      "name": "Wikidata/Wikipedia",
+      "use": "conhecimento factual de conceitos e partes",
+      "annotations_license": "Wikidata CC0; texto Wikipedia CC BY-SA",
+      "images": "verificar cada ficheiro Wikimedia Commons",
+      "url": "https://www.wikidata.org/"
+    }
+  ],
+  "concepts": [
+    {
+      "id": "person",
+      "label_en": "person",
+      "label_pt": "pessoa",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "boca",
+        "braços",
+        "mãos",
+        "pernas",
+        "roupa"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bicycle",
+      "label_en": "bicycle",
+      "label_pt": "bicicleta",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "car",
+      "label_en": "car",
+      "label_pt": "carro",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "motorcycle",
+      "label_en": "motorcycle",
+      "label_pt": "motocicleta",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "airplane",
+      "label_en": "airplane",
+      "label_pt": "avião",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bus",
+      "label_en": "bus",
+      "label_pt": "autocarro",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "train",
+      "label_en": "train",
+      "label_pt": "comboio",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "truck",
+      "label_en": "truck",
+      "label_pt": "camião",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "boat",
+      "label_en": "boat",
+      "label_pt": "barco",
+      "parts_pt": [
+        "carroçaria",
+        "janelas",
+        "rodas",
+        "faróis",
+        "portas"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "traffic_light",
+      "label_en": "traffic light",
+      "label_pt": "semáforo",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "fire_hydrant",
+      "label_en": "fire hydrant",
+      "label_pt": "boca de incêndio",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "stop_sign",
+      "label_en": "stop sign",
+      "label_pt": "sinal stop",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "parking_meter",
+      "label_en": "parking meter",
+      "label_pt": "parquímetro",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bench",
+      "label_en": "bench",
+      "label_pt": "banco",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bird",
+      "label_en": "bird",
+      "label_pt": "pássaro",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "cat",
+      "label_en": "cat",
+      "label_pt": "gato",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "dog",
+      "label_en": "dog",
+      "label_pt": "cão",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "horse",
+      "label_en": "horse",
+      "label_pt": "cavalo",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "sheep",
+      "label_en": "sheep",
+      "label_pt": "ovelha",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "cow",
+      "label_en": "cow",
+      "label_pt": "vaca",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "elephant",
+      "label_en": "elephant",
+      "label_pt": "elefante",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bear",
+      "label_en": "bear",
+      "label_pt": "urso",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "zebra",
+      "label_en": "zebra",
+      "label_pt": "zebra",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "giraffe",
+      "label_en": "giraffe",
+      "label_pt": "girafa",
+      "parts_pt": [
+        "cabeça",
+        "olhos",
+        "orelhas",
+        "focinho/bico",
+        "corpo/pelo",
+        "patas",
+        "cauda"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "backpack",
+      "label_en": "backpack",
+      "label_pt": "mochila",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "umbrella",
+      "label_en": "umbrella",
+      "label_pt": "guarda-chuva",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "handbag",
+      "label_en": "handbag",
+      "label_pt": "mala",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "tie",
+      "label_en": "tie",
+      "label_pt": "gravata",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "suitcase",
+      "label_en": "suitcase",
+      "label_pt": "mala de viagem",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "frisbee",
+      "label_en": "frisbee",
+      "label_pt": "frisbee",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "skis",
+      "label_en": "skis",
+      "label_pt": "esquis",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "snowboard",
+      "label_en": "snowboard",
+      "label_pt": "snowboard",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "sports_ball",
+      "label_en": "sports ball",
+      "label_pt": "bola",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "kite",
+      "label_en": "kite",
+      "label_pt": "papagaio de papel",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "baseball_bat",
+      "label_en": "baseball bat",
+      "label_pt": "taco de basebol",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "baseball_glove",
+      "label_en": "baseball glove",
+      "label_pt": "luva de basebol",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "skateboard",
+      "label_en": "skateboard",
+      "label_pt": "skate",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "surfboard",
+      "label_en": "surfboard",
+      "label_pt": "prancha de surf",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "tennis_racket",
+      "label_en": "tennis racket",
+      "label_pt": "raquete de ténis",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bottle",
+      "label_en": "bottle",
+      "label_pt": "garrafa",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "wine_glass",
+      "label_en": "wine glass",
+      "label_pt": "copo de vinho",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "cup",
+      "label_en": "cup",
+      "label_pt": "chávena",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "fork",
+      "label_en": "fork",
+      "label_pt": "garfo",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "knife",
+      "label_en": "knife",
+      "label_pt": "faca",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "spoon",
+      "label_en": "spoon",
+      "label_pt": "colher",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bowl",
+      "label_en": "bowl",
+      "label_pt": "taça",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "banana",
+      "label_en": "banana",
+      "label_pt": "banana",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "apple",
+      "label_en": "apple",
+      "label_pt": "maçã",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "sandwich",
+      "label_en": "sandwich",
+      "label_pt": "sanduíche",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "orange",
+      "label_en": "orange",
+      "label_pt": "laranja",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "broccoli",
+      "label_en": "broccoli",
+      "label_pt": "brócolos",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "carrot",
+      "label_en": "carrot",
+      "label_pt": "cenoura",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "hot_dog",
+      "label_en": "hot dog",
+      "label_pt": "cachorro-quente",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "pizza",
+      "label_en": "pizza",
+      "label_pt": "pizza",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "donut",
+      "label_en": "donut",
+      "label_pt": "donut",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "cake",
+      "label_en": "cake",
+      "label_pt": "bolo",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "chair",
+      "label_en": "chair",
+      "label_pt": "cadeira",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "couch",
+      "label_en": "couch",
+      "label_pt": "sofá",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "potted_plant",
+      "label_en": "potted plant",
+      "label_pt": "planta em vaso",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "bed",
+      "label_en": "bed",
+      "label_pt": "cama",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "dining_table",
+      "label_en": "dining table",
+      "label_pt": "mesa",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "toilet",
+      "label_en": "toilet",
+      "label_pt": "sanita",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "tv",
+      "label_en": "tv",
+      "label_pt": "televisão",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "laptop",
+      "label_en": "laptop",
+      "label_pt": "portátil",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "mouse",
+      "label_en": "mouse",
+      "label_pt": "rato",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "remote",
+      "label_en": "remote",
+      "label_pt": "comando",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "keyboard",
+      "label_en": "keyboard",
+      "label_pt": "teclado",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "cell_phone",
+      "label_en": "cell phone",
+      "label_pt": "telemóvel",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "microwave",
+      "label_en": "microwave",
+      "label_pt": "micro-ondas",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "oven",
+      "label_en": "oven",
+      "label_pt": "forno",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "toaster",
+      "label_en": "toaster",
+      "label_pt": "torradeira",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "sink",
+      "label_en": "sink",
+      "label_pt": "lava-loiça",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "refrigerator",
+      "label_en": "refrigerator",
+      "label_pt": "frigorífico",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "book",
+      "label_en": "book",
+      "label_pt": "livro",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "clock",
+      "label_en": "clock",
+      "label_pt": "relógio",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "vase",
+      "label_en": "vase",
+      "label_pt": "jarra",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "scissors",
+      "label_en": "scissors",
+      "label_pt": "tesoura",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "teddy_bear",
+      "label_en": "teddy bear",
+      "label_pt": "urso de peluche",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "hair_drier",
+      "label_en": "hair drier",
+      "label_pt": "secador",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    },
+    {
+      "id": "toothbrush",
+      "label_en": "toothbrush",
+      "label_pt": "escova de dentes",
+      "parts_pt": [
+        "contorno",
+        "superfície",
+        "cor principal",
+        "detalhes"
+      ],
+      "layer_role": "foreground_object",
+      "colors_pt": [
+        "cor principal",
+        "cor secundária",
+        "sombras",
+        "brilhos"
+      ]
+    }
+  ],
+  "free_image_sources": [
+    {
+      "name": "Openverse",
+      "kind": "api_search",
+      "use": "procurar imagens CC por conceito para Aprender imagem",
+      "license": "por imagem CC0/CC BY/CC BY-SA; guardar autor, licença e URL",
+      "attribution_required": true,
+      "url": "https://api.openverse.org/v1/images/",
+      "tools": [
+        "vision_learning",
+        "lessons"
+      ]
+    },
+    {
+      "name": "Wikimedia Commons",
+      "kind": "api_search",
+      "use": "imagens livres e metadados por conceito",
+      "license": "por ficheiro, filtrar CC0/CC BY; guardar autor/licença",
+      "attribution_required": true,
+      "url": "https://commons.wikimedia.org/w/api.php",
+      "tools": [
+        "vision_learning",
+        "lessons"
+      ]
+    },
+    {
+      "name": "DOCCI",
+      "kind": "dataset_captions",
+      "use": "captions detalhadas imagem-texto",
+      "license": "CC BY 4.0 imagens e anotações Google",
+      "attribution_required": true,
+      "url": "https://google.github.io/docci/",
+      "tools": [
+        "lessons",
+        "kaggle"
+      ]
+    },
+    {
+      "name": "Localized Narratives",
+      "kind": "dataset_captions_objects",
+      "use": "narrações ligadas a regiões/objetos",
+      "license": "anotações CC BY 4.0; imagens conforme fonte",
+      "attribution_required": true,
+      "url": "https://google.github.io/localized-narratives/",
+      "tools": [
+        "vision_learning",
+        "lessons",
+        "kaggle"
+      ]
+    },
+    {
+      "name": "COCO",
+      "kind": "dataset_objects_masks_captions",
+      "use": "80 objetos, caixas, máscaras, captions",
+      "license": "anotações CC BY 4.0; imagens Flickr licença individual",
+      "attribution_required": true,
+      "url": "https://cocodataset.org/",
+      "tools": [
+        "lessons",
+        "kaggle"
+      ]
+    },
+    {
+      "name": "Open Images",
+      "kind": "dataset_objects_masks",
+      "use": "objetos/caixas/máscaras larga escala",
+      "license": "anotações CC BY 4.0; imagens CC BY 2.0",
+      "attribution_required": true,
+      "url": "https://storage.googleapis.com/openimages/web/index.html",
+      "tools": [
+        "lessons",
+        "kaggle"
+      ]
+    },
+    {
+      "name": "Visual Genome",
+      "kind": "dataset_objects_relations",
+      "use": "objetos, atributos, relações, regiões",
+      "license": "anotações CC BY 4.0; imagens Flickr individual",
+      "attribution_required": true,
+      "url": "https://visualgenome.org/",
+      "tools": [
+        "lessons",
+        "kaggle"
+      ]
+    },
+    {
+      "name": "Wikidata",
+      "kind": "knowledge",
+      "use": "conceitos, partes e relações factuais",
+      "license": "CC0",
+      "attribution_required": false,
+      "url": "https://www.wikidata.org/",
+      "tools": [
+        "lessons"
+      ]
+    }
+  ],
+  "automatic_learning_tools": [
+    {
+      "id": "vision_learning",
+      "name": "Aprender imagem (visão)",
+      "feeds": "objectBoxes/partes/cores/galeria"
+    },
+    {
+      "id": "lessons",
+      "name": "Lições/memória de conceitos",
+      "feeds": "chat e prompts com conceitos/partes"
+    },
+    {
+      "id": "kaggle",
+      "name": "Kaggle treino",
+      "feeds": "captions/objetos/máscaras/LoRA/SAM2"
+    }
+  ],
+  "attribution_rule": "Guardar sempre source, author, license, source_url por imagem; sem licença verificada não redistribuir nem treinar positivo."
+}

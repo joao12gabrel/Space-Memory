@@ -171,6 +171,7 @@ export interface ImageAdjustments {
   flipH: boolean;
 }
 
+export interface ObjectBox { label:string; labelPt?:string; parts?:string[]; colors?:string[]; confidence?:number; layerRole?:string; box:{x:number;y:number;w:number;h:number}; }
 export interface GalleryItem {
   id: string;
   projectId?: string;
@@ -197,6 +198,7 @@ export interface GalleryItem {
   composition?: string;
   colors?: string[];
   objects?: string[];
+  objectBoxes?: ObjectBox[];
   context?: string;
   visionProvider?: string;
   learnedAt?: number;

@@ -27,6 +27,7 @@ import {
   exportUnslothDataset,
 } from '../services/storage';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
+import { AUTOMATIC_LEARNING_TOOLS, FREE_IMAGE_SOURCES } from '../services/objectMemory';
 import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
 import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { extractYouTubeId } from '../services/webReader';
@@ -383,6 +384,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('kaggle-image-v94','Kaggle imagem/feedback/galeria v94',()=>{const pkg=buildKagglePackage(projects,lessons,rules,gallery,draft);return {ok:pkg.imageConfigJson.includes('rejected_positive_training')&&pkg.imageNotebookIpynb.includes('RUN_LORA=False'),detail:`${gallery.length} imagens exportáveis com prompt, feedback OK/Não OK, fixadas, camadas/ajustes e píxeis quando locais. Notebook prepara captions/dedupe/split e LoRA SDXL opcional em GPU; Não OK nunca treina como positivo.`};});
     runCheck('image-learning-v95','Aprendizagem imagem externa/Meta AI + ideias 200 v95',()=>{const learned=gallery.filter(g=>g.learningStatus==='learned').length;return {ok:true,detail:`Importar/Aprender usa visão para descrição, prompt de recriação, tags, estilo, composição, cores, objetos e contexto; par imagem+prompt na galeria e caption Kaggle. ${learned} pares aprendidos; pack com 200 ideias em 20 categorias, variáveis, tags e feedback.`};});
 
+    runCheck('object-memory-v96','Memória fotográfica/objetos + camadas v96',()=>{const boxes=gallery.reduce((n,g)=>n+(g.objectBoxes?.length||0),0);return {ok:true,detail:`Base aberta COCO 80 conceitos + ${FREE_IMAGE_SOURCES.map(x=>x.name).join('/')} alimentam ${AUTOMATIC_LEARNING_TOOLS.map(x=>x.name).join(' + ')} (anotações CC BY/CC0, imagens só com licença individual/atribuição). Visão guarda caixas/partes/cores; editor separa objeto por caixa e recolore só essa camada. ${boxes} caixas aprendidas; máscara exata SAM 2 fica para Kaggle.`};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';

@@ -39,7 +39,7 @@ import {
   svgToDataUrl,
   vectorizeCanvasToFullSvg,
 } from '../services/svgStudio';
-import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments } from '../types/spaceMemory';
+import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from '../types/spaceMemory';
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -1276,6 +1276,22 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     };
   };
 
+  const handleSemanticObjectLayer = async (ob: ObjectBox) => {
+    const off = await composeRasterLayersToCanvas(layers);
+    if (!off) { setObjectStatus('Sem imagem base para separar este objeto.'); return; }
+    const crop = document.createElement('canvas');
+    crop.width = Math.max(24, Math.round(off.width * ob.box.w));
+    crop.height = Math.max(24, Math.round(off.height * ob.box.h));
+    const cctx = crop.getContext('2d')!;
+    // Máscara aproximada elíptica dentro da caixa da visão; SAM 2/Kaggle dá máscara exata depois.
+    cctx.save(); cctx.beginPath(); cctx.ellipse(crop.width/2,crop.height/2,crop.width/2,crop.height/2,0,0,Math.PI*2); cctx.clip();
+    cctx.drawImage(off, off.width*ob.box.x, off.height*ob.box.y, off.width*ob.box.w, off.height*ob.box.h, 0, 0, crop.width, crop.height); cctx.restore();
+    const layer: EditorLayer = { id:`object_${Date.now()}`, name:`Objeto: ${ob.labelPt || ob.label}`, type:'object', visible:true, opacity:1, blendMode:'source-over', dataUrl:crop.toDataURL('image/png'), x:512*(ob.box.x+ob.box.w/2), y:512*(ob.box.y+ob.box.h/2), width:crop.width, height:crop.height, scale:1, rotation:0, hueRotate:0, brightness:0, contrast:0, saturation:0, blur:0, sourcePrompt:`${ob.label} partes:${(ob.parts||[]).join(',')} cores:${(ob.colors||[]).join(',')}` };
+    const next=[...layers,layer]; setLayers(next); setActiveLayerId(layer.id); setActiveTool('objects');
+    setObjectStatus(`Objeto ${ob.labelPt || ob.label} separado por caixa da visão. Usa Cor/Matiz para recolore só ele.`);
+    pushHistory(next, adjustments, `Separar ${ob.labelPt || ob.label}`);
+  };
+
   const handleDetectObjects = async () => {
     const res = await computeDetectedObjectsLayers(layers);
     if (res.nextLayers === layers) {
@@ -2133,6 +2149,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 <Plus className="w-3.5 h-3.5" /> Criar
               </button>
             </div>
+
+            {(item.objectBoxes || []).length > 0 && (
+              <div className="space-y-1"><span className="text-[11px] text-zinc-400 block">Memória fotográfica: objetos com caixa/partes/cores — toca para separar e recolore só esse objeto:</span>
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">{item.objectBoxes!.map((ob,i)=>(<button key={i} type="button" onClick={()=>void handleSemanticObjectLayer(ob)} className="min-h-[36px] px-2.5 rounded-xl bg-violet-500/15 border border-violet-400/35 text-violet-100 text-[11px] shrink-0">{ob.labelPt||ob.label} · {(ob.parts||[]).slice(0,3).join('/')} · {(ob.colors||[])[0]||''}</button>))}</div></div>
+            )}
 
             {objectLayers.length > 0 && (
               <div className="space-y-1">

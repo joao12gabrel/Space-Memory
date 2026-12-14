@@ -3,7 +3,8 @@
 // galeria, lições de estilo e dataset Kaggle. Sem modelo de visão a responder,
 // o erro é honesto e a imagem fica guardada como pendente, nunca como aprendida.
 import { sendChatMessage } from './aiRouter';
-import type { AppSettings, GalleryItem } from '../types/spaceMemory';
+import type { AppSettings, GalleryItem, ObjectBox } from '../types/spaceMemory';
+import { conceptForLabel, objectMemoryPromptHint } from './objectMemory';
 
 export interface ImageLearningResult {
   description: string;
@@ -13,6 +14,7 @@ export interface ImageLearningResult {
   composition: string;
   colors: string[];
   objects: string[];
+  objectBoxes: ObjectBox[];
   context: string;
   visionProvider: string;
 }
@@ -25,6 +27,21 @@ const cleanList = (value: unknown, maxItems = 12): string[] => {
   return Array.from(new Set(raw.map((item) => clean(item, 60).toLowerCase()).filter(Boolean))).slice(0, maxItems);
 };
 
+export function parseObjectBoxes(raw: unknown): ObjectBox[] {
+  if (!Array.isArray(raw)) return [];
+  const num=(v:unknown)=>{const n=Number(v);return Number.isFinite(n)?n:NaN;};
+  return raw.slice(0,24).flatMap((entry)=>{
+    if(!entry||typeof entry!=='object')return [];
+    const e=entry as Record<string,unknown>; const b=(e.box||e.bbox||e) as Record<string,unknown>;
+    let x=num(b.x??b.xmin),y=num(b.y??b.ymin),w=num(b.w??b.width),h=num(b.h??b.height);
+    if([x,y,w,h].some(Number.isNaN))return [];
+    if(Math.max(x,y,w,h)>1.5){x/=1000;y/=1000;w/=1000;h/=1000;}
+    x=Math.max(0,Math.min(.98,x));y=Math.max(0,Math.min(.98,y));w=Math.max(.02,Math.min(1-x,w));h=Math.max(.02,Math.min(1-y,h));
+    const label=clean(e.label||e.name||e.objeto,60).toLowerCase(); if(!label)return [];
+    const concept=conceptForLabel(label);
+    return [{label,labelPt:clean(e.labelPt||e.label_pt,60)||concept?.label_pt,parts:cleanList(e.parts||e.partes,10).length?cleanList(e.parts||e.partes,10):concept?.parts_pt,colors:cleanList(e.colors||e.cores,6),confidence:Math.max(0,Math.min(1,num(e.confidence)||0))||undefined,layerRole:clean(e.layerRole||e.layer_role,40)||concept?.layer_role,box:{x,y,w,h}}];
+  });
+}
 export function parseImageLearningResponse(text: string, visionProvider = ''): ImageLearningResult {
   const start = text.indexOf('{');
   const end = text.lastIndexOf('}');
@@ -51,6 +68,7 @@ export function parseImageLearningResponse(text: string, visionProvider = ''): I
     composition: clean(parsed.composition || parsed.composicao, 420),
     colors: cleanList(parsed.colors || parsed.cores, 8),
     objects: cleanList(parsed.objects || parsed.objetos, 16),
+    objectBoxes: parseObjectBoxes(parsed.objectBoxes || parsed.object_boxes || parsed.boxes),
     context: clean(parsed.context || parsed.contexto, 700),
     visionProvider,
   };
@@ -70,7 +88,9 @@ export async function analyzeExternalImage(params: {
     prompt: [
       'Analisa esta imagem externa para aprendizagem visual da Space Memory.',
       'Responde APENAS com JSON válido, sem markdown e sem texto fora do JSON, neste formato:',
-      '{"description":"descrição fiel e detalhada em português de Portugal","recreationPrompt":"prompt completo para recriar uma imagem semelhante, com sujeito, ação, cenário, luz, câmara, estilo e qualidade","tags":["tag1","tag2"],"style":"estilo visual","composition":"composição e enquadramento","colors":["cor principal"],"objects":["objeto ou elemento visível"],"context":"contexto, ambiente, emoção e uso provável da imagem"}',
+      '{"objectBoxes":[{"label":"cat","labelPt":"gato","parts":["olhos","orelhas","pelo","cauda"],"colors":["laranja"],"confidence":0.9,"layerRole":"foreground_object","box":{"x":100,"y":200,"w":400,"h":500}}],"description":"descrição fiel e detalhada em português de Portugal","recreationPrompt":"prompt completo para recriar uma imagem semelhante, com sujeito, ação, cenário, luz, câmara, estilo e qualidade","tags":["tag1","tag2"],"style":"estilo visual","composition":"composição e enquadramento","colors":["cor principal"],"objects":["objeto ou elemento visível"],"context":"contexto, ambiente, emoção e uso provável da imagem"}',
+      objectMemoryPromptHint(),
+      'Para cada objeto principal devolve objectBoxes com caixa x/y/w/h em escala 0-1000, partes visíveis, cores e confiança. Não inventes objetos.',
       'Não inventes texto, pessoas, marcas ou objetos que não estejam visíveis. Se houver texto visível, transcreve-o na descrição.',
       userNote ? `Nota do utilizador sobre a origem/contexto: ${userNote}` : '',
     ].filter(Boolean).join('\n'),
@@ -104,6 +124,7 @@ export function applyImageLearning(item: GalleryItem, result: ImageLearningResul
     composition: result.composition,
     colors: result.colors,
     objects: result.objects,
+    objectBoxes: result.objectBoxes,
     context: result.context,
     visionProvider: result.visionProvider,
     learnedAt: Date.now(),
