@@ -743,6 +743,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     placeholder="Chave AI Horde grátis (opcional, padrão anónimo)"
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
+                  <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Bancos de imagens grandes (pesquisa web)</b> — chaves grátis tuas, só neste telemóvel e fora dos backups. Sem chave, a pesquisa usa Openverse/Wikimedia CC. Imagens destes bancos servem para usar/editar/desenhar e ficam fora de dataset/treino IA (termos das fontes).</p>
+                  {([
+                    ['pexelsKey', 'Pexels — chave grátis', 'https://www.pexels.com/api/', 'pexels.com/api'],
+                    ['pixabayKey', 'Pixabay — chave grátis', 'https://pixabay.com/api/docs/', 'pixabay.com/api/docs'],
+                    ['unsplashKey', 'Unsplash — Access Key grátis', 'https://unsplash.com/oauth/applications', 'unsplash.com/oauth/applications'],
+                  ] as const).map(([field, label, url, host]) => (
+                    <div key={field} className="space-y-1">
+                      <label className="text-[11px] font-medium text-zinc-400">{label} · <a href={url} target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">criar em {host} ↗</a>{draft[field]?.trim() ? ' · ✓ guardada' : ''}</label>
+                      <input type="password" value={draft[field]} onChange={(e) => updateDraft({ [field]: e.target.value } as Partial<AppSettings>)} placeholder={`${label} (cola só aqui)`} autoComplete="off" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-sky-400/25 text-xs font-mono text-zinc-100" />
+                    </div>
+                  ))}
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-white/8">

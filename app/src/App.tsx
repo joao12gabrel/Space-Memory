@@ -995,6 +995,9 @@ export default function App() {
   };
 
   const learnGalleryImage = async (item: GalleryItem): Promise<GalleryItem> => {
+    if (item.trainingExcluded) {
+      return { ...item, learningStatus: undefined, learningError: 'Banco de imagens stock: uso pessoal/edição; fora de aprendizagem/dataset pelos termos da fonte.' };
+    }
     if (!item.imageUrl.startsWith('data:image/')) {
       return { ...item, learningStatus: 'error', learningError: 'Só imagens locais/importadas podem ser analisadas por visão.' };
     }
@@ -1303,7 +1306,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v129
+            Space Memory · v130
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

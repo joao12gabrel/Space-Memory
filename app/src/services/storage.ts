@@ -59,6 +59,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   kaggleLastTransferStatus: '',
   hfToken: '',
   aiHordeKey: '',
+  pexelsKey: '',
+  pixabayKey: '',
+  unsplashKey: '',
   webSearchEnabled: true,
   reasoningMode: 'medium',
   saveGemmaDualAi: true,
@@ -567,6 +570,9 @@ export function exportFullBackup(
     hfToken: _hf,
     aiHordeKey: _ah,
     customEndpointKey: _ce,
+    pexelsKey: _px,
+    pixabayKey: _pb,
+    unsplashKey: _un,
     ...safeSettings
   } = settings;
   return {
@@ -633,7 +639,13 @@ export function imageTrainingRecord(img: GalleryItem) {
   };
 }
 
-export function exportPreferencePairs(gallery: GalleryItem[] = [], projects: Project[] = []): string {
+// v130: imagens de bancos stock ficam fora de qualquer export de treino/dataset.
+export function trainableGallery(gallery: GalleryItem[] = []): GalleryItem[] {
+  return gallery.filter((g) => !g.trainingExcluded);
+}
+
+export function exportPreferencePairs(galleryIn: GalleryItem[] = [], projects: Project[] = []): string {
+  const gallery = trainableGallery(galleryIn);
   const lines: string[] = [];
   const approved = gallery.filter((g) => g.feedback === 'ok' || g.pinned);
   const rejected = gallery.filter((g) => g.feedback === 'nok');
@@ -678,7 +690,8 @@ export function exportPreferencePairs(gallery: GalleryItem[] = [], projects: Pro
   return lines.join('\n');
 }
 
-export function buildSelfEvolutionReport(projects: Project[], lessons: LearnedLesson[], gallery: GalleryItem[] = []) {
+export function buildSelfEvolutionReport(projects: Project[], lessons: LearnedLesson[], galleryIn: GalleryItem[] = []) {
+  const gallery = trainableGallery(galleryIn);
   const byTask = (t: ImageTrainingTask) => gallery.filter((g) => imageTrainingTask(g) === t).length;
   const approved = gallery.filter((g) => g.feedback === 'ok' || g.pinned).length;
   const rejected = gallery.filter((g) => g.feedback === 'nok').length;
@@ -720,6 +733,7 @@ export function exportTrainingJsonl(
   gallery: GalleryItem[] = [],
   memoryProfile?: MemoryProfile
 ): string {
+  gallery = trainableGallery(gallery); // v130 stock fora do treino
   const lines: string[] = [];
   const activeRules = rules.filter((r) => r.active).map((r) => r.text);
 
@@ -833,6 +847,7 @@ export function exportDspyBundle(
   rules: UserRule[],
   gallery: GalleryItem[] = []
 ): string {
+  gallery = trainableGallery(gallery); // v130 stock fora do treino
   const activeRules = rules.filter((r) => r.active).map((r) => r.text);
   const demos: Array<{ question: string; context_rules: string[]; answer: string; score: number }> = [];
 
@@ -897,6 +912,7 @@ export function exportUnslothDataset(
   rules: UserRule[],
   gallery: GalleryItem[] = []
 ): string {
+  gallery = trainableGallery(gallery); // v130 stock fora do treino
   const systemText = [
     'És a Space Memory, assistente pessoal em português de Portugal.',
     ...rules.filter((r) => r.active).map((r) => `- ${r.text}`),
@@ -1011,6 +1027,7 @@ export function exportAxolotlConfig(
   rules: UserRule[],
   gallery: GalleryItem[] = []
 ): string {
+  gallery = trainableGallery(gallery); // v130 stock fora do treino
   const datasetJsonl = exportUnslothDataset(projects, lessons, rules, gallery);
   const report = buildSelfEvolutionReport(projects, lessons, gallery);
   return [
@@ -1055,6 +1072,7 @@ export function exportAxolotlConfig(
 }
 
 export function exportKaggleImages(gallery: GalleryItem[] = []): string {
+  gallery = trainableGallery(gallery); // v130 stock fora do treino
   return gallery.slice(0, GALLERY_MAX_ITEMS).map((img, index) => {
     const ext = img.svgCode ? 'svg' : img.imageUrl.startsWith('data:image/jpeg') ? 'jpg' : img.imageUrl.startsWith('data:image/webp') ? 'webp' : 'png';
     return JSON.stringify({
@@ -1108,6 +1126,7 @@ export function exportKaggleImages(gallery: GalleryItem[] = []): string {
 }
 
 export function kaggleImageConfig(gallery: GalleryItem[] = []): string {
+  gallery = trainableGallery(gallery); // v130 stock fora do treino
   const approved = gallery.filter((g)=>g.feedback==='ok'||g.pinned).length;
   const rejected = gallery.filter((g)=>g.feedback==='nok').length;
   return JSON.stringify({

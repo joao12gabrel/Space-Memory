@@ -4,11 +4,11 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/imageLearning.ts','app/src/services/objectMemory.ts','app/src/services/promptIdeas.ts','app/src/services/storage.ts','app/src/services/seededLessons.ts','app/src/services/answerQuality.ts','app/src/services/productivityTools.ts','app/src/services/promptSuggestions.ts','app/src/services/distillation.ts','app/src/components/ProductivityPanel.tsx','app/src/components/DrawingStudio.tsx','app/src/services/sketchAssist.ts','app/src/services/studioTemplates.ts','app/src/services/naturalEdit.ts','app/src/services/projectIdeas.ts','app/src/services/skills.ts','app/src/services/imageWebSearch.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v121 visível',src.includes('Space Memory · v129'));
+c('Versão v121 visível',src.includes('Space Memory · v130'));
 c('Resposta sem clutter v117',has('hasCode','extrasRelevant','Confiança {quality.level} · {quality.confidence}%','quality.confidence < 45'));
 c('Compositor largura total botões abaixo v114',has('w-full max-h-36 min-h-[40px]','Escreve, cola um link/YouTube ou dita','flex flex-col gap-0.5 p-2 rounded-[26px]'));
 c('Página principal compacta v113',has('grid grid-cols-2 gap-2','text-[22px]','Escreve, cola um link/YouTube ou dita','Começar','min-h-[62px]'));
-c('Index React v121',index.includes('.js?v=129')&&index.includes('.css?v=129'));
+c('Index React v121',index.includes('.js?v=130')&&index.includes('.css?v=130'));
 c('Chat estilo ChatGPT v117',has('max-w-[768px]','rounded-[22px]','Space Memory pode errar','Modo de raciocínio'));
 c('Teclado visualViewport v117',has('visualViewport','--kb','kb-open','kb-nav','sm-composer-input'));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
@@ -43,7 +43,7 @@ c('Lição diária jogos mobile seed-merge v103',has('seed_daily_2026_12_14_mobi
 c('Agente web snapshot Obscura/GitHub/consola v103',has('buildAgentSnapshot','Snapshot do agente','readGitHubRepo','api.github.com/repos','__smConsole','Consola / erros','Telemóvel','Desktop','obscura-agent-v103'));
 c('Qualidade resposta v104',has('buildAnswerQuality','Confiança','Factos vs suposições','Fontes e citações','Pesquisar e verificar','followUps','researchPrompt','answer-quality-v104','cita inline [1], [2]'));
 c('Produtividade tutoriais/tarefas/gráfico/PDF v108',has('buildTutorialSuggestions','youtube.com/results','tiktok.com/search','instagram.com/explore/search','extractAnswerTasks','sm_task_checks_v105','createTasksIcs','extractAnswerChart','createAnswerPdfBlob','Pré-visualizar PDF','Descarregar PDF','productivity-v106'));
-c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=129')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','só reserva rápida'));
+c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=130')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','só reserva rápida'));
 c('Pesquisa internet automática sem negação v108',has('stripInternetDenial','INTERNET/FONTES','explicitResearch','pesquisa foi executada'));
 c('Lâmpada sugestões contextuais v109',has('buildPromptSuggestions','improvePrompt','recentTopics','Melhorar o meu pedido','Próximos pedidos neste tema','Completar o que estás a escrever','prompt-suggestions-v109'));
 c('Endpoint próprio FreeLLMAPI/local v109',has('customEndpointUrl','customEndpointKey','Endpoint próprio (FreeLLMAPI/local)','customEndpointKey: _ce'));
@@ -81,8 +81,9 @@ c('Galeria/desenho/editor auditados v127',has('svgItem','localItem','render(true
 c('Skills auto/custom/desenho v127',has('deriveAutoSkills','selectSkillsForPrompt','buildSkillsPromptBlock','recordSkillUse','Criar skill','auto-skills','Skill de desenho','ASSISTE, não faças tudo','skills-v127'));
 c('Desenho sem overlap header/landscape v127',has('[&>*]:shrink-0','landscape:grid-cols-[minmax(0,1fr)_300px]','100dvh - 150px','min-[430px]:inline','overscroll-contain scroll-pt-3'));
 c('Guia passo a passo + linha fantasma v128',has('buildDrawingGuide','drawing-guide-v128','Guia passo a passo','Linha-guia fantasma','Aceitar guia','Dispensar','previewGhost','acceptGhost','tracejado na folha, não exporta','Contornos grandes primeiro','Forma grande'));
-c('Pesquisa imagens web licenciadas v129',has('searchLicensedImages','parseOpenverseResults','parseWikimediaResults','isAllowedLicense','Pesquisar imagens na web','Importar selecionadas','Na biblioteca','Sem raspar Google Imagens/Bing','image-web-search-v129','license=cc0,by,by-sa','commons.wikimedia.org/w/api.php'));
+c('Pesquisa imagens web licenciadas v129',has('searchLicensedImages','parseOpenverseResults','parseWikimediaResults','isAllowedLicense','Pesquisar imagens na web','Importar selecionadas','Na biblioteca','Sem raspar Google Imagens/Bing','image-web-search-v130','license=cc0,by,by-sa','commons.wikimedia.org/w/api.php'));
+c('Bancos stock Pexels/Pixabay/Unsplash v130',has('parsePexelsResults','parsePixabayResults','parseUnsplashResults','triggerUnsplashDownload','STOCK_IMAGE_SOURCES','api.pexels.com/v1/search','pixabay.com/api/','api.unsplash.com/search/photos','Client-ID','trainingExcluded','trainableGallery','Bancos de imagens grandes','image-web-search-v130'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v129',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v128\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v130',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v130\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

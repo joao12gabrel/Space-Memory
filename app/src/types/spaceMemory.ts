@@ -236,6 +236,8 @@ export interface GalleryItem {
   originalUrl?: string;
   drawingGuess?: string;
   swipeReviewedAt?: number;
+  // v130: bancos stock (Pexels/Pixabay/Unsplash) — uso pessoal/edição, fora de dataset/treino IA.
+  trainingExcluded?: boolean;
 }
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';
@@ -279,6 +281,10 @@ export interface AppSettings {
   kaggleLastTransferStatus?: string;
   hfToken: string;
   aiHordeKey: string;
+  // v130: chaves grátis opcionais de bancos de imagens (só neste aparelho, fora dos backups).
+  pexelsKey: string;
+  pixabayKey: string;
+  unsplashKey: string;
   webSearchEnabled: boolean;
   reasoningMode: ReasoningMode;
   saveGemmaDualAi: boolean;

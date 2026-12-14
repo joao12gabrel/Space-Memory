@@ -18,7 +18,7 @@ import {
 import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
 import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
 import { FREE_DATASET_CATALOG, searchOpenverseFreeImages } from '../services/distillation';
-import { searchLicensedImages, type LicensedImageResult, type LicensedImageSource } from '../services/imageWebSearch';
+import { searchLicensedImages, triggerUnsplashDownload, STOCK_IMAGE_SOURCES, STOCK_SOURCE_INFO, type LicensedImageResult, type LicensedImageSource } from '../services/imageWebSearch';
 import { DrawingStudio, type DrawingSavePayload } from './DrawingStudio';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemplates, saveCustomPromptTemplates, type PromptTemplate } from '../services/studioTemplates';
@@ -107,7 +107,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [datasetNotice, setDatasetNotice] = useState('');
   const [webOpen, setWebOpen] = useState(false);
   const [webQuery, setWebQuery] = useState('');
-  const [webSources, setWebSources] = useState<LicensedImageSource[]>(['Openverse', 'Wikimedia Commons']);
+  const [webSources, setWebSources] = useState<LicensedImageSource[]>(() => [
+    'Openverse', 'Wikimedia Commons',
+    ...(settings.pexelsKey?.trim() ? ['Pexels' as const] : []),
+    ...(settings.pixabayKey?.trim() ? ['Pixabay' as const] : []),
+    ...(settings.unsplashKey?.trim() ? ['Unsplash' as const] : []),
+  ]);
   const [webBusy, setWebBusy] = useState(false);
   const [webResults, setWebResults] = useState<LicensedImageResult[]>([]);
   const [webSelected, setWebSelected] = useState<string[]>([]);
@@ -206,17 +211,20 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     projectId: activeProject.id, prompt: r.title, mode: 'real',
     provider: `${r.source} · ${r.license}`, imageUrl: r.imageUrl, createdAt: Date.now(),
     width: r.width || 512, height: r.height || 512, sourceKind: 'imported', tags: r.tags,
-    description: r.attribution, context: `Pesquisa web licenciada (${r.source}): ${r.attribution}`,
+    description: r.attribution, context: r.trainingExcluded ? `Banco de imagens ${r.source} (uso pessoal/edição; fora de dataset/treino IA): ${r.attribution}` : `Pesquisa web licenciada (${r.source}): ${r.attribution}`,
     sourceUrl: r.sourceUrl, creator: r.creator, license: r.license, attribution: r.attribution,
-    learningStatus: 'pending',
+    // v130: bancos stock servem para usar/editar/desenhar; termos restringem treino IA.
+    learningStatus: r.trainingExcluded ? undefined : 'pending',
+    trainingExcluded: r.trainingExcluded || undefined,
   });
   const importWebResults = (list: LicensedImageResult[]) => {
     const fresh = list.filter((r) => !gallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl));
     if (!fresh.length) { setWebNotice('Essas imagens já estão na tua biblioteca.'); return []; }
     const items = fresh.map(webResultToGalleryItem);
+    for (const r of fresh) if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || '');
     onImportGalleryItems?.(items);
     setWebSelected([]);
-    setWebNotice(`${items.length} imagem(ns) importada(s) para “${activeProject.name}” com atribuição; a visão vai aprender (dataset/Kaggle).`);
+    setWebNotice(`${items.length} imagem(ns) importada(s) para “${activeProject.name}” com atribuição.${fresh.some((r) => r.trainingExcluded) ? ' Bancos stock ficam fora de dataset/treino IA (termos da fonte); CC a visão aprende.' : ' A visão vai aprender (dataset/Kaggle).'}`);
     return items;
   };
   const runWebSearch = async () => {
@@ -225,10 +233,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     if (!webSources.length) { setWebNotice('Escolhe pelo menos uma fonte licenciada.'); return; }
     setWebBusy(true); setWebNotice('A pesquisar imagens licenciadas…'); setWebSelected([]);
     try {
-      const { results, errors } = await searchLicensedImages(q, { sources: webSources, limit: 18 });
+      const { results, errors } = await searchLicensedImages(q, { sources: webSources, limit: 18, keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey } });
       setWebResults(results);
       setWebNotice(results.length
-        ? `${results.length} resultado(s) CC/domínio público. Seleciona e importa, edita ou desenha por cima.${errors.length ? ` (${errors.join('; ')})` : ''}`
+        ? `${results.length} resultado(s) licenciados. Seleciona e importa, edita ou desenha por cima.${errors.length ? ` (${errors.join('; ')})` : ''}`
         : `Sem resultados licenciados para “${q}”. Tenta em inglês ou outro termo.${errors.length ? ` (${errors.join('; ')})` : ''}`);
     } catch (e) {
       setWebResults([]);
@@ -439,17 +447,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       {webOpen && (
         <section aria-label="Pesquisar imagens licenciadas na web" className="mx-3 mt-2 shrink-0 max-h-[62dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
-          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Só fontes licenciadas com API pública — <b className="text-zinc-200">Openverse</b> e <b className="text-zinc-200">Wikimedia Commons</b> (CC0/CC BY/CC BY-SA/domínio público). Sem raspar Google Imagens/Bing: cada imagem entra com autor, licença e atribuição guardados para biblioteca e dataset.</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Só fontes licenciadas com API pública, sem raspar Google Imagens/Bing: <b className="text-zinc-200">Openverse/Wikimedia</b> CC sem chave (entram no dataset) + <b className="text-zinc-200">Pexels/Pixabay/Unsplash</b>, bancos enormes com a tua chave grátis em Definições ⚙️ (usar/editar/desenhar; fora de treino IA pelos termos). Autor/licença/atribuição sempre guardados.</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
             <input value={webQuery} onChange={(e) => setWebQuery(e.target.value)} placeholder="Pesquisar, ex.: Lisbon tram, cat, astronaut" aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
             <button type="submit" disabled={webBusy || !webQuery.trim()} className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold disabled:opacity-40 shrink-0">{webBusy ? 'A pesquisar…' : '🔍 Pesquisar'}</button>
           </form>
           <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Fontes licenciadas">
-            {(['Openverse', 'Wikimedia Commons'] as LicensedImageSource[]).map((src) => {
+            {(['Openverse', 'Wikimedia Commons', ...STOCK_IMAGE_SOURCES] as LicensedImageSource[]).map((src) => {
               const on = webSources.includes(src);
-              return <button key={src} type="button" aria-pressed={on} onClick={() => setWebSources((prev) => on ? prev.filter((x) => x !== src) : [...prev, src])} className={`min-h-[36px] px-3 rounded-full text-[11px] font-bold ${on ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{on ? '✓ ' : ''}{src}</button>;
+              const needsKey = STOCK_IMAGE_SOURCES.includes(src) && !({ Pexels: settings.pexelsKey, Pixabay: settings.pixabayKey, Unsplash: settings.unsplashKey } as Record<string, string>)[src]?.trim();
+              return <button key={src} type="button" aria-pressed={on} onClick={() => { if (!on && needsKey) setWebNotice(`${src}: cola a tua chave grátis em Definições ⚙️ → Bancos de imagens. ${STOCK_SOURCE_INFO[src]?.note || ''}`); setWebSources((prev) => on ? prev.filter((x) => x !== src) : [...prev, src]); }} className={`min-h-[36px] px-3 rounded-full text-[11px] font-bold ${on ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{on ? '✓ ' : ''}{src}{needsKey ? ' 🔑' : ''}</button>;
             })}
-            <span className="text-[11px] text-zinc-500">Termos em inglês costumam dar mais resultados.</span>
+            <span className="text-[11px] text-zinc-500">🔑 = falta chave grátis (Definições ⚙️). Termos em inglês dão mais resultados.</span>
           </div>
           {webNotice && <p role="status" className="mt-2 text-xs text-sky-200">{webNotice}</p>}
           {!!webResults.length && (

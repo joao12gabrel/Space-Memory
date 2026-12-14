@@ -24,7 +24,7 @@ export function buildSelfEvalPack(lessons: LearnedLesson[], gallery: GalleryItem
     if (expected.length < 12) continue;
     items.push({ id: `eval_lesson_${l.id}`, kind: 'lesson', question: `O que aprendeste sobre ${l.category === 'fact' ? 'este facto' : l.category === 'style' ? 'este estilo' : 'esta preferência/feedback'} e como o aplicas sem inventar?`, expected, keywords: words(expected), source: `lição:${l.id}` });
   }
-  for (const g of gallery.filter((x) => x.learningStatus === 'learned' || x.description || x.recreationPrompt).slice(0, 12)) {
+  for (const g of gallery.filter((x) => !x.trainingExcluded && (x.learningStatus === 'learned' || x.description || x.recreationPrompt)).slice(0, 12)) {
     const expected = clip(g.recreationPrompt || g.description || g.prompt);
     items.push({ id: `eval_image_${g.id}`, kind: 'image', question: `Descreve os objetos, cores, composição e prompt de recriação desta imagem aprendida: ${clip(g.prompt, 90)}`, expected, keywords: words(`${expected} ${(g.tags || []).join(' ')} ${(g.objects || []).join(' ')}`), source: g.sourceUrl || `galeria:${g.id}` });
   }
