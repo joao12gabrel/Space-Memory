@@ -530,6 +530,10 @@ async function streamOpenAICompatibleChat(params: {
 // --- v85: Gemma 4 principal -> OpenRouter crítico -> Groq terceira rota ---
 export const GEMMA_AI_STUDIO_MODELS = ['gemma-4-31b-it','gemma-4-26b-a4b-it'] as const;
 export const GEMMA_OPENROUTER_FREE_MODELS = ['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free'] as const;
+// v91: NVIDIA Nemotron 3 Ultra (Reel 2026-12-14) via OpenRouter :free com a chave OpenRouter já guardada.
+// 550B MoE / 55B ativos, contexto 1M, text-only, OpenMDW-1.1. Sem chave NVIDIA direta nem CORS novo.
+export const NEMOTRON_OPENROUTER_FREE_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
+export function openRouterModelLabel(model:string):string{return model===NEMOTRON_OPENROUTER_FREE_MODEL?'OpenRouter Nemotron 3 Ultra 550B (free)':model.includes('gemma-4')?`OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)`:'OpenRouter';}
 export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','render','ollama'] as const;
 
 // --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
@@ -574,11 +578,13 @@ export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere'];
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
   const primaryIsOpenRouter = /openrouter/i.test(primaryLabel);
+  const primaryIsNemotron = /nemotron/i.test(primaryLabel);
   const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
-  // v85: OpenRouter é o verificador/analista principal; se ele próprio gerou, Groq verifica para não ser o mesmo juiz.
-  if (!primaryIsOpenRouter && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter crítico (modelo livre)'});
+  // v91: Nemotron 3 Ultra :free é o crítico OpenRouter nomeado (código/raciocínio, 1M contexto, text-only).
+  // Se o próprio Nemotron gerou, Groq verifica para não ser o mesmo juiz; openrouter/free fica último fallback.
+  if (!primaryIsNemotron && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:NEMOTRON_OPENROUTER_FREE_MODEL,label:'OpenRouter Nemotron 3 Ultra crítico (free)'});
   if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B'});
-  if (primaryIsOpenRouter && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (outro modelo livre)'});
+  if (settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter crítico (modelo livre)'});
   const seen=new Set<string>();
   // Reservas só depois de OpenRouter/Groq, para respeitar a ordem pedida.
   const reserveKindsAfterCritic: ReserveKind[] = [];
@@ -902,8 +908,8 @@ export async function sendChatMessage(params: {
       const primaryOr = settings.openRouterModel || GEMMA_OPENROUTER_FREE_MODELS[0];
       const economyOpenRouter = !dualDecision.useGemmaFirst && settings.saveGemmaDualAi !== false;
       const orModels = economyOpenRouter
-        ? Array.from(new Set([/gemma-4/i.test(primaryOr) ? 'openrouter/free' : primaryOr, 'openrouter/free']))
-        : Array.from(new Set([primaryOr, ...GEMMA_OPENROUTER_FREE_MODELS, 'openrouter/free']));
+        ? Array.from(new Set([/gemma-4/i.test(primaryOr) ? NEMOTRON_OPENROUTER_FREE_MODEL : primaryOr, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']))
+        : Array.from(new Set([primaryOr, ...GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']));
 
       for (let mIdx = 0; mIdx < orModels.length; mIdx++) {
         const model = orModels[mIdx];
@@ -916,6 +922,8 @@ export async function sendChatMessage(params: {
             a.videoFrames.slice(0, 4).forEach((f) => visionUrls.push(f.dataUrl));
           }
         }
+        // Nemotron 3 Ultra é text-only: com imagem/vídeo anexado salta para modelo com visão, nunca finge que viu.
+        if (model === NEMOTRON_OPENROUTER_FREE_MODEL && visionUrls.length > 0) continue;
         const userPayload =
           visionUrls.length > 0
             ? [
@@ -948,7 +956,7 @@ export async function sendChatMessage(params: {
               { role: 'user', content: userPayload },
             ],
           },
-          providerLabel: model.includes('gemma-4') ? `OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)` : 'OpenRouter',
+          providerLabel: openRouterModelLabel(model),
           usageKind: 'openrouter',
           connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
@@ -957,7 +965,7 @@ export async function sendChatMessage(params: {
 
         if (res.ok && res.content) {
           markProviderHealthy('openrouter');
-          return finalizeAnswer(res.content, model.includes('gemma-4') ? `OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)` : 'OpenRouter');
+          return finalizeAnswer(res.content, openRouterModelLabel(model));
         }
         failureReasons.push(res.status ? `OpenRouter HTTP ${res.status}` : 'OpenRouter lento');
         if (res.errorKind === 'auth') {

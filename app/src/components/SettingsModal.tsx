@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, REASONING_PROFILES, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, REASONING_PROFILES, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
@@ -365,6 +365,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('usage-v86','Contadores de uso Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===3&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('dual-ai-v88','Dual AI Economizar Gemma ~30% v88',()=>{const simple=classifyDualAiRoute({prompt:'olá, tudo bem?',reasoningMode:'basic',saveGemma:true});const complex=classifyDualAiRoute({prompt:'corrige este código do jogo para telemóvel',reasoningMode:'basic',correctionRequest:true,saveGemma:true});const over=classifyDualAiRoute({prompt:'explica vantagens e riscos disto com detalhe',reasoningMode:'medium',saveGemma:true,gemmaShare:60,totalRequests:20});const off=classifyDualAiRoute({prompt:'olá',reasoningMode:'basic',saveGemma:false});const bal=gemmaShareToday();return {ok:!simple.useGemmaFirst&&simple.order[0]==='groq'&&complex.useGemmaFirst&&!over.useGemmaFirst&&off.useGemmaFirst&&bal.target===30,detail:'Simples/Básico: Groq/OpenRouter/reservas primeiro e OpenRouter evita Gemma; complexo/código/correção/Super/anexos: Gemma primeiro + verificador. Contadores mostram equilíbrio Gemma hoje vs meta ~30%; memória/anti-repetição intactos.'};});
+    runCheck('nemotron-v91','Nemotron 3 Ultra crítico/reserva v91',()=>({ok:NEMOTRON_OPENROUTER_FREE_MODEL==='nvidia/nemotron-3-ultra-550b-a55b:free',detail:'OpenRouter :free com a chave já guardada: crítico de código/raciocínio e reserva de texto (550B MoE, 1M contexto, text-only — salta com imagem anexada, OpenMDW-1.1). Limites :free 20/min e 50/dia partilhados; sem dados confidenciais, prompts podem ser retidos. Dual AI/Gemma ~30% intacto.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
@@ -568,7 +569,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
-                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX, Puter, NVIDIA ou Meta paga. Chaves só neste telemóvel.</p></div>
+                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX, Puter ou Meta paga. NVIDIA só Nemotron 3 Ultra texto via OpenRouter :free, como o Joao pediu. Chaves só neste telemóvel.</p></div>
                 {/* Ligação ao Kaggle */}
                 <div className="pt-2 border-t border-white/8 space-y-2">
                   <label className="text-xs font-medium text-sky-300">
@@ -703,7 +704,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="sambanova">SambaNova reserva primeiro</option>
                     <option value="cohere">Cohere reserva primeiro</option>
                     <option value="groq">Groq primeiro (terceira rota, mais rápido)</option>
-                    <option value="openrouter">OpenRouter Gemma 4 :free primeiro</option>
+                    <option value="openrouter">OpenRouter Gemma 4 / Nemotron 3 Ultra :free primeiro</option>
                     <option value="render">API Render primeiro</option>
                     <option value="ollama">Ollama no PC primeiro</option>
                   </select>
@@ -727,7 +728,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="gemma-4-31b-it">gemma-4-31b-it (31B, mais forte)</option>
                     <option value="gemma-4-26b-a4b-it">gemma-4-26b-a4b-it (26B MoE, mais rápido)</option>
                   </select>
-                  <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico OpenRouter usa outro modelo livre; Groq é a terceira rota.</p>
+                  <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico OpenRouter: Nemotron 3 Ultra 550B :free (text-only, 1M contexto); Groq é a terceira rota.</p>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Modelo Groq</label>
@@ -753,7 +754,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <p className="text-xs text-zinc-400">
                   Ordem de imagem real gratuita:{' '}
-                  <span className="text-zinc-200">OVH grátis direto → Kavel → AI Horde (sem Pollinations/FLUX/Puter/NVIDIA)</span>.
+                  <span className="text-zinc-200">OVH grátis direto → Kavel → AI Horde (sem Pollinations/FLUX/Puter; NVIDIA só texto Nemotron)</span>.
                 </p>
               </div>
             )}

@@ -12,7 +12,7 @@ export function buildMultimodalLesson(prompt:string, attachments:ChatAttachment[
 }
 export const FREE_API_PRIORITY=[
  ['1 · Gemma 4 principal','AI Studio gemma-4-31b-it / gemma-4-26b-a4b-it com a chave Google guardada; Apache 2.0, quotas por projeto no painel Rate Limits (não garantidas). Sem chave Google, OpenRouter google/gemma-4-31b-it:free.'],
- ['2 · OpenRouter :free crítico','Verifica/analisa a resposta do Gemma e ajuda a aprender; modelos :free 20/min e 50/dia (1.000/dia após 10 créditos comprados), conforme conta.'],
+ ['2 · OpenRouter Nemotron 3 Ultra :free crítico','nvidia/nemotron-3-ultra-550b-a55b:free verifica/analisa código e raciocínio (550B MoE, 1M contexto, text-only, OpenMDW-1.1) com a chave OpenRouter já guardada; :free 20/min e 50/dia partilhados (1.000/dia após 10 créditos), prompts podem ser retidos/usados para melhorar produtos NVIDIA — sem dados confidenciais.'],
  ['3 · Groq','Terceira rota/reserva rápida texto/código e voz Whisper; chave grátis já guardada.'],
  ['4 · OVH SDXL','Imagem real grátis sem chave, direto do telemóvel.'],
  ['5 · Kavel + AI Horde','Reserva grátis de imagem; AI Horde melhora com chave grátis opcional.'],
