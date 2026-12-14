@@ -187,6 +187,8 @@ export interface GalleryItem {
   pinned?: boolean;
 }
 
+export type ReasoningMode = 'basic' | 'medium' | 'super';
+
 export type ChatProviderPreference = 'auto' | 'render' | 'groq' | 'openrouter' | 'ollama' | 'local';
 
 export type FreeImageEngineId = 'ovh' | 'kavel' | 'aihorde' | 'render';
@@ -209,6 +211,7 @@ export interface AppSettings {
   hfToken: string;
   aiHordeKey: string;
   webSearchEnabled: boolean;
+  reasoningMode: ReasoningMode;
   autoLearnEnabled: boolean;
   imagePriority: FreeImageEngineId[];
 }

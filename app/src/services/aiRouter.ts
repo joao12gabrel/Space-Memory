@@ -5,6 +5,7 @@ import {
   LearnedLesson,
   MemoryProfile,
   Project,
+  ReasoningMode,
   UserRule,
   WebPreviewItem,
   WebSource,
@@ -340,15 +341,23 @@ export async function searchWebWithSources(
   return finalResult;
 }
 
+export const REASONING_PROFILES: Record<ReasoningMode,{label:string;deadlineMs:number;history:number;lessons:number;sourceChars:number;maxTokens:number;temperature:number;instruction:string}> = {
+  basic:{label:'Básico',deadlineMs:9000,history:6,lessons:4,sourceChars:2200,maxTokens:900,temperature:0.35,instruction:'MODO BÁSICO: responde direto e curto. Uma ideia principal, sem rodeios. Só pesquisa/verifica se o pedido exigir factos atuais ou fontes.'},
+  medium:{label:'Médio',deadlineMs:18000,history:10,lessons:8,sourceChars:3800,maxTokens:1800,temperature:0.5,instruction:'MODO MÉDIO: pensa antes de responder. Organiza em passos quando ajudar, compara opções relevantes, indica riscos e termina com recomendação prática.'},
+  super:{label:'Super raciocínio',deadlineMs:45000,history:16,lessons:14,sourceChars:6500,maxTokens:3200,temperature:0.25,instruction:'MODO SUPER RACIOCÍNIO — pensamento crítico avançado: 1) define o problema e o objetivo real; 2) separa factos, pressupostos e incertezas; 3) procura contra-argumentos e alternativas; 4) compara fontes quando existirem e assinala conflitos; 5) avalia riscos, custos, limites e consequências; 6) faz auto-verificação de lógica, números, código e coerência antes de concluir; 7) apresenta conclusão, grau de confiança e próximo passo. Não inventes fontes nem certeza. Não mostres raciocínio interno bruto; mostra a análise útil e verificável.'},
+};
+
 function buildSystemInstruction(
   userName: string,
   rules: UserRule[],
   lessons: LearnedLesson[],
   sources: WebSource[],
-  memoryBlock: string
+  memoryBlock: string,
+  reasoningMode: ReasoningMode = 'medium'
 ): string {
   const activeRules = rules.filter((r) => r.active).map((r) => `- (${r.scope}) ${r.text}`);
-  const recentLessons = lessons.slice(0, 8).map((l) => `- [${l.sentiment}] ${l.summary}`);
+  const profile = REASONING_PROFILES[reasoningMode];
+  const recentLessons = lessons.slice(0, profile.lessons).map((l) => `- [${l.sentiment}] ${l.summary}`);
   const sourceBlock =
     sources.length > 0
       ? `\nConteúdo real lido de sites, links ou vídeos (${formatPtDate()}):\n${sources
@@ -356,7 +365,7 @@ function buildSystemInstruction(
             (s, i) =>
               `[${i + 1}] (${s.origin || 'Web'}) ${s.title} — ${s.url}\nConteúdo extraído:\n${(
                 s.fullContent || s.snippet
-              ).slice(0, 3800)}`
+              ).slice(0, profile.sourceChars)}`
           )
           .join('\n\n')}`
       : '';
@@ -367,6 +376,7 @@ function buildSystemInstruction(
     'Usa a memória persistente abaixo para nunca fazeres perguntas repetidas sobre como o utilizador trabalha ou sobre o projeto atual.',
     'Quando forem fornecidos links, páginas web, vídeos do YouTube ou transcrições de vídeo abaixo, explica claramente o conteúdo completo do início ao fim com base nos factos extraídos.',
     'Nunca peças chaves API no chat. Se faltar ligação externa, responde com honestidade.',
+    profile.instruction,
     'SEMPRE que apresentares código (HTML, CSS, JS, Python, etc.): escreve uma explicação curta antes, coloca o código dentro de um bloco ```linguagem\n...\n``` com quebras de linha normais e termina com os passos objetivos em baixo.',
     memoryBlock ? `\n${memoryBlock}` : '',
     activeRules.length > 0 ? `\nRegras ativas do utilizador:\n${activeRules.join('\n')}` : '',
@@ -536,7 +546,9 @@ export async function sendChatMessage(params: {
   } = params;
 
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  if (settings.providerPreference === 'local' || isOffline || isInstantLocalQuery(prompt, attachments)) {
+  const reasoningMode = settings.reasoningMode || 'medium';
+  const profile = REASONING_PROFILES[reasoningMode];
+  if (settings.providerPreference === 'local' || isOffline || (reasoningMode === 'basic' && isInstantLocalQuery(prompt, attachments))) {
     return buildLocalIntelligentResponse(
       prompt,
       attachments,
@@ -558,11 +570,11 @@ export async function sendChatMessage(params: {
   let searchNote: string | undefined;
   const hasExplicitUrls = extractUrlsFromText(prompt).length > 0;
 
-  if (hasExplicitUrls || (settings.webSearchEnabled && shouldRunWebSearch(prompt))) {
+  if (hasExplicitUrls || (settings.webSearchEnabled && (shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24)))) {
     onStatus?.(
       hasExplicitUrls
         ? 'A ler o conteúdo completo do link / vídeo…'
-        : 'A pesquisar referências na internet…'
+        : reasoningMode === 'super' ? 'Super raciocínio: a pesquisar e comparar fontes…' : 'A pesquisar referências na internet…'
     );
     const searchResult = await searchWebWithSources(prompt, settings, signal);
     sources = searchResult.sources;
@@ -580,10 +592,11 @@ export async function sendChatMessage(params: {
     rules,
     lessons,
     sources,
-    memoryBlock
+    memoryBlock,
+    reasoningMode
   );
 
-  const formattedHistory = history.slice(-8).map((msg) => ({
+  const formattedHistory = history.slice(-profile.history).map((msg) => ({
     role: msg.role,
     content: msg.content,
   }));
@@ -609,7 +622,7 @@ export async function sendChatMessage(params: {
   const finalUserText = `${prompt}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
   const startedAt = Date.now();
-  const TOTAL_DEADLINE_MS = 7800;
+  const TOTAL_DEADLINE_MS = profile.deadlineMs;
   const remainingBudget = (capMs: number) =>
     Math.max(1800, Math.min(capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
   const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
@@ -625,7 +638,7 @@ export async function sendChatMessage(params: {
       throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
     }
     if (candidate !== 'local' && isOutOfBudget()) {
-      failureReasons.push('Limite rápido (7.8s)');
+      failureReasons.push(`Limite do modo ${profile.label}`);
       break;
     }
 
@@ -651,11 +664,11 @@ export async function sendChatMessage(params: {
               ...formattedHistory,
               { role: 'user', content: finalUserText },
             ],
-            temperature: 0.5,
-            max_tokens: 1800,
+            temperature: profile.temperature,
+            max_tokens: profile.maxTokens,
           },
           providerLabel: label,
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? 3600 : 2800),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText,
         });
@@ -716,7 +729,8 @@ export async function sendChatMessage(params: {
           },
           body: {
             model,
-            max_tokens: 1800,
+            max_tokens: profile.maxTokens,
+            temperature: profile.temperature,
             messages: [
               { role: 'system', content: systemPrompt },
               ...formattedHistory,
@@ -724,7 +738,7 @@ export async function sendChatMessage(params: {
             ],
           },
           providerLabel: 'OpenRouter',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? 3600 : 2800),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText,
         });
@@ -758,9 +772,12 @@ export async function sendChatMessage(params: {
               message: finalUserText,
               system: systemPrompt,
               history: formattedHistory,
+              reasoningMode,
+              maxTokens: profile.maxTokens,
+              temperature: profile.temperature,
             }),
           },
-          remainingBudget(2400),
+          remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?8000:2400),
           signal
         );
         if (res.ok) {
@@ -812,7 +829,7 @@ export async function sendChatMessage(params: {
               ],
             }),
           },
-          remainingBudget(2600),
+          remainingBudget(reasoningMode==='super'?20000:8000),
           signal
         );
         if (res.ok) {

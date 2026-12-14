@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import {
   buildKagglePackage,
   exportAxolotlConfig,
@@ -24,6 +24,7 @@ import {
   exportTrainingJsonl,
   exportUnslothDataset,
 } from '../services/storage';
+import { extractYouTubeId } from '../services/webReader';
 import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
 import {
   AppSettings,
@@ -34,6 +35,7 @@ import {
   MemoryFact,
   MemoryProfile,
   Project,
+  ReasoningMode,
   RuleScope,
   SpaceMemoryBackup,
   UserRule,
@@ -337,6 +339,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       };
     });
 
+    runCheck('reasoning', 'Raciocínio Básico / Médio / Super', () => {
+      const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;
+      const ok=b.deadlineMs<m.deadlineMs && m.deadlineMs<x.deadlineMs && x.maxTokens>m.maxTokens && x.instruction.includes('pensamento crítico');
+      return {ok,detail:`Básico ${b.deadlineMs/1000}s · Médio ${m.deadlineMs/1000}s · Super ${x.deadlineMs/1000}s com verificação e fontes.`};
+    });
+    runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
+      const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
+      return {ok,detail:'Deteção de pesquisa, link YouTube, transcrição/metadados e fontes ativa.'};
+    });
     runCheck('viewport', `Layout móvel (${previewWidth}px)`, () => {
       const targetTouch = 44;
       return {
@@ -604,6 +615,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </select>
                 </div>
 
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Pensamento crítico / raciocínio</label>
+                  <select value={draft.reasoningMode} onChange={(e)=>updateDraft({reasoningMode:e.target.value as ReasoningMode})} className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100">
+                    <option value="basic">⚡ Básico — rápido e direto</option>
+                    <option value="medium">🧠 Médio — equilibrado</option>
+                    <option value="super">🔬 Super raciocínio — crítico, fontes e verificação</option>
+                  </select>
+                </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Modelo Groq</label>
                   <select

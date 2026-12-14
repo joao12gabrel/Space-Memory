@@ -548,7 +548,7 @@ export default function App() {
     chatAbortRef.current = abortCtrl;
     forcedLocalAbortRef.current = false;
     setIsThinking(true);
-    setThinkingStatus('A pensar…');
+    setThinkingStatus(settings.reasoningMode === 'super' ? 'Super raciocínio: a analisar e verificar…' : settings.reasoningMode === 'basic' ? 'A responder rápido…' : 'A pensar…');
     setStreamingMessage(null);
 
     const scopedRules = updatedRules.filter(
@@ -1125,7 +1125,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v71
+            Space Memory · v72
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
@@ -1157,6 +1157,8 @@ export default function App() {
             lessonsCount={lessons.length}
             memoryFactsCount={memoryProfile.facts.length}
             webSearchEnabled={settings.webSearchEnabled}
+            reasoningMode={settings.reasoningMode}
+            onReasoningModeChange={(reasoningMode) => setSettings((prev) => ({ ...prev, reasoningMode }))}
             isThinking={isThinking}
             thinkingStatus={thinkingStatus}
             streamingMessage={streamingMessage}

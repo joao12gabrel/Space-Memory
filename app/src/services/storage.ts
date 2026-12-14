@@ -40,6 +40,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   hfToken: '',
   aiHordeKey: '',
   webSearchEnabled: true,
+  reasoningMode: 'medium',
   autoLearnEnabled: true,
   imagePriority: ['ovh', 'kavel', 'aihorde', 'render'],
 };
@@ -430,6 +431,7 @@ export function loadSettings(): AppSettings {
     ...parsed,
     hfToken: parsed.hfToken || '',
     aiHordeKey: parsed.aiHordeKey || '',
+    reasoningMode: ['basic','medium','super'].includes(parsed.reasoningMode as string) ? parsed.reasoningMode! : 'medium',
     imagePriority: upgradedPriority,
   };
 }

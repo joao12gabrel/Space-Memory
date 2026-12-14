@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
 import { analyzeLocalVideoFile, getSessionVideoUrl } from '../services/webReader';
-import { ChatAttachment, ChatMessage, Conversation, Project, WebPreviewItem } from '../types/spaceMemory';
+import { ChatAttachment, ChatMessage, Conversation, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
 import { CodeBlockCard } from './CodeBlockCard';
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
@@ -40,6 +40,8 @@ interface ChatViewProps {
   lessonsCount: number;
   memoryFactsCount: number;
   webSearchEnabled: boolean;
+  reasoningMode: ReasoningMode;
+  onReasoningModeChange: (mode: ReasoningMode) => void;
   isThinking: boolean;
   thinkingStatus?: string;
   streamingMessage?: { content: string; providerLabel: string } | null;
@@ -769,6 +771,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   lessonsCount,
   memoryFactsCount,
   webSearchEnabled,
+  reasoningMode,
+  onReasoningModeChange,
   isThinking,
   thinkingStatus,
   streamingMessage,
@@ -1654,6 +1658,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
               ))}
             </div>
           )}
+
+          <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#0e1512]/95 border border-white/10" role="group" aria-label="Modo de raciocínio">
+            {([
+              ['basic','⚡ Básico'],
+              ['medium','🧠 Médio'],
+              ['super','🔬 Super raciocínio'],
+            ] as [ReasoningMode,string][]).map(([mode,label]) => (
+              <button key={mode} type="button" onClick={() => onReasoningModeChange(mode)} aria-pressed={reasoningMode===mode}
+                className={`flex-1 min-h-[38px] px-2 rounded-xl text-xs font-semibold transition-colors ${reasoningMode===mode ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:bg-white/8'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
 
           <div className="flex items-end gap-1.5 p-1.5 rounded-[26px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
