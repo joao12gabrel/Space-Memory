@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Brush, Download, Eraser, Eye, EyeOff, Layers, PenTool, Pencil, Plus, Redo2, Save, Trash2, Undo2, Upload, X } from 'lucide-react';
+import { Brush, Download, Eraser, Eye, EyeOff, Layers, Maximize2, Minimize2, PenTool, Pencil, Plus, Redo2, Save, Trash2, Undo2, Upload, X } from 'lucide-react';
 import { extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
 
@@ -7,7 +7,8 @@ type Tool = 'pencil' | 'pen' | 'brush' | 'eraser' | 'picker';
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[] }
 interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[] }
 
-const SIZE = 1024;
+const FORMATS = { square: { label: '⬜ Quadrado', w: 1024, h: 1024 }, landscape: { label: '▭ Paisagem 16:9', w: 1280, h: 720 }, portrait: { label: '▯ Vertical 9:16', w: 720, h: 1280 } } as const;
+type FormatKey = keyof typeof FORMATS;
 const COLORS = ['#111827', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff'];
 const uid = () => `layer_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -20,10 +21,17 @@ export const DrawingStudio: React.FC<{
   onSave: (p: DrawingSavePayload) => void;
 }> = ({ initialTraceUrl, initialPrompt, onClose, onSave }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [format, setFormat] = useState<FormatKey>('square');
+  const W = FORMATS[format].w; const H = FORMATS[format].h;
+  const [wide, setWide] = useState(false);
   const drawingRef = useRef<Stroke | null>(null);
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState('#111827');
-  const [size, setSize] = useState(8);
+  const [sizes, setSizes] = useState<Record<'pencil'|'pen'|'brush'|'eraser', number>>({ pencil: 6, pen: 8, brush: 14, eraser: 24 });
+  const size = tool === 'picker' ? sizes.pen : sizes[tool];
+  const setSize = (v: number) => setSizes((p) => ({ ...p, [tool === 'picker' ? 'pen' : tool]: v }));
+  const toolLabel = tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'eraser' ? 'Borracha' : 'Caneta';
   const [bg, setBg] = useState<'paper' | 'white' | 'dark'>('paper');
   const [layers, setLayers] = useState<DrawLayer[]>([{ id: uid(), name: 'Camada 1', visible: true, opacity: 1, strokes: [] }]);
   const [activeLayer, setActiveLayer] = useState(0);
@@ -34,6 +42,8 @@ export const DrawingStudio: React.FC<{
   const [showTraceLines, setShowTraceLines] = useState(false);
   const [compare, setCompare] = useState(50);
   const [showCompare, setShowCompare] = useState(false);
+  const [linesOpacity, setLinesOpacity] = useState(0.85);
+  const [includeTrace, setIncludeTrace] = useState(false);
   const [notice, setNotice] = useState('');
   const [smooth, setSmooth] = useState(true);
   const [symmetry, setSymmetry] = useState(false);
@@ -51,31 +61,31 @@ export const DrawingStudio: React.FC<{
   const [, force] = useState(0);
 
   const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => l.strokes.filter((s) => s.tool !== 'eraser')), [layers]);
-  const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / SIZE, y: p.y / SIZE })) }))), [allStrokes]);
+  const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / W, y: p.y / H })) }))), [allStrokes]);
 
   const render = useCallback(() => {
     const canvas = canvasRef.current; if (!canvas) return;
     const ctx = canvas.getContext('2d'); if (!ctx) return;
-    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
-    ctx.fillRect(0, 0, SIZE, SIZE);
+    ctx.fillRect(0, 0, W, H);
     const drawCover = (img: HTMLImageElement | null, alpha: number) => {
       if (!img || !img.complete || !img.naturalWidth) return;
-      const scale = Math.max(SIZE / img.naturalWidth, SIZE / img.naturalHeight);
+      const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
       const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-      ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h); ctx.restore();
+      ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); ctx.restore();
     };
-    if (traceUrl && !showCompare) drawCover(traceImgRef.current, traceOpacity);
-    if (showTraceLines && traceLinesUrl) drawCover(linesImgRef.current, 0.85);
+    if (traceUrl && !showCompare && !(exportingRef.current && !includeTrace)) drawCover(traceImgRef.current, traceOpacity);
+    if (showTraceLines && traceLinesUrl && !exportingRef.current) drawCover(linesImgRef.current, linesOpacity);
     if (template && showGuide && !exportingRef.current) {
       ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
-      for (const [x1, y1, x2, y2] of template.lines) { ctx.beginPath(); ctx.moveTo(x1 * SIZE, y1 * SIZE); ctx.lineTo(x2 * SIZE, y2 * SIZE); ctx.stroke(); }
-      for (const [cx, cy, r] of template.circles) { ctx.beginPath(); ctx.arc(cx * SIZE, cy * SIZE, r * SIZE, 0, Math.PI * 2); ctx.stroke(); }
+      for (const [x1, y1, x2, y2] of template.lines) { ctx.beginPath(); ctx.moveTo(x1 * W, y1 * H); ctx.lineTo(x2 * W, y2 * H); ctx.stroke(); }
+      for (const [cx, cy, r] of template.circles) { ctx.beginPath(); ctx.arc(cx * W, cy * H, r * Math.min(W, H), 0, Math.PI * 2); ctx.stroke(); }
       ctx.restore();
     }
     for (const layer of layers) {
       if (!layer.visible) continue;
-      const off = document.createElement('canvas'); off.width = SIZE; off.height = SIZE;
+      const off = document.createElement('canvas'); off.width = W; off.height = H;
       const octx = off.getContext('2d'); if (!octx) continue;
       for (const stroke of layer.strokes) {
         if (stroke.points.length < 1) continue;
@@ -96,14 +106,14 @@ export const DrawingStudio: React.FC<{
     if (showCompare && traceUrl) {
       // Antes/depois: original à esquerda do cursor, desenho à direita.
       ctx.save();
-      ctx.beginPath(); ctx.rect(0, 0, (SIZE * compare) / 100, SIZE); ctx.clip();
+      ctx.beginPath(); ctx.rect(0, 0, (W * compare) / 100, H); ctx.clip();
       drawCover(traceImgRef.current, 1);
       ctx.restore();
-      ctx.fillStyle = '#10b981'; ctx.fillRect((SIZE * compare) / 100 - 3, 0, 6, SIZE);
+      ctx.fillStyle = '#10b981'; ctx.fillRect((W * compare) / 100 - 3, 0, 6, H);
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
-      ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', SIZE - 190, 52);
+      ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', W - 190, 52);
     }
-  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, showCompare, compare, template, showGuide]);
+  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, W, H]);
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
@@ -120,7 +130,7 @@ export const DrawingStudio: React.FC<{
 
   const pos = (e: React.PointerEvent): SketchPoint => {
     const r = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
-    return { x: ((e.clientX - r.left) / r.width) * SIZE, y: ((e.clientY - r.top) / r.height) * SIZE };
+    return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
   };
   const addStroke = (stroke: Stroke) => {
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes, stroke] } : l)));
@@ -129,7 +139,7 @@ export const DrawingStudio: React.FC<{
   const onDown = (e: React.PointerEvent) => {
     if (tool === 'picker') {
       const p = pos(e); const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) { const d = ctx.getImageData(Math.min(SIZE - 1, Math.max(0, Math.floor(p.x))), Math.min(SIZE - 1, Math.max(0, Math.floor(p.y))), 1, 1).data; setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')); setTool('pen'); setNotice('Cor apanhada com o conta-gotas.'); }
+      if (ctx) { const d = ctx.getImageData(Math.min(W - 1, Math.max(0, Math.floor(p.x))), Math.min(H - 1, Math.max(0, Math.floor(p.y))), 1, 1).data; setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')); setTool('pen'); setNotice('Cor apanhada com o conta-gotas.'); }
       return;
     }
     setDrawingNow(true); setIdle(false); if (idleTimer.current) window.clearTimeout(idleTimer.current);
@@ -161,7 +171,7 @@ export const DrawingStudio: React.FC<{
     }
     // Simetria (princípio Krita): espelha o traço na vertical central.
     if (symmetry && stroke.tool !== 'eraser') {
-      const mirrored: Stroke = { ...stroke, points: stroke.points.map((pt) => ({ x: SIZE - pt.x, y: pt.y })) };
+      const mirrored: Stroke = { ...stroke, points: stroke.points.map((pt) => ({ x: W - pt.x, y: pt.y })) };
       setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes, mirrored] } : l)));
     }
     force((v) => v + 1);
@@ -181,25 +191,64 @@ export const DrawingStudio: React.FC<{
 
   const addShape = (kind: string) => {
     const b = guess.bbox;
-    const cx = b ? (b.x + b.w / 2) * SIZE : SIZE / 2;
-    const cy = b ? (b.y + b.h / 2) * SIZE : SIZE / 2;
-    const r = b ? Math.max(60, Math.max(b.w, b.h) * SIZE * 0.42) : 180;
-    const mk = (pts: SketchPoint[], c = color, s = size): Stroke => ({ tool: 'pen', color: c, size: s, points: pts });
-    const norm = (pts: SketchPoint[]) => pts.map((p) => ({ x: p.x * SIZE, y: p.y * SIZE }));
-    if (['star', 'circle', 'square', 'triangle', 'heart'].includes(kind)) { addStroke(mk(norm(shapePoints(kind, cx / SIZE, cy / SIZE, r / SIZE)))); return; }
+    const cx = b ? (b.x + b.w / 2) * W : W / 2;
+    const cy = b ? (b.y + b.h / 2) * H : H / 2;
+    const r = b ? Math.max(60, Math.max(b.w * W, b.h * H) * 0.42) : Math.min(W, H) * 0.18;
+    const mk = (pts: SketchPoint[], c = color, sz = size): Stroke => ({ tool: 'pen', color: c, size: sz, points: pts });
+    if (['star', 'circle', 'square', 'triangle', 'heart'].includes(kind)) { addStroke(mk(shapePoints(kind, cx, cy, r))); return; }
     if (kind === 'rays') { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; addStroke(mk([{ x: cx + Math.cos(a) * r * 1.15, y: cy + Math.sin(a) * r * 1.15 }, { x: cx + Math.cos(a) * r * 1.55, y: cy + Math.sin(a) * r * 1.55 }], '#f59e0b')); } return; }
-    if (kind === 'eyes') { addStroke(mk(norm(shapePoints('circle', (cx - r * 0.35) / SIZE, (cy - r * 0.2) / SIZE, r * 0.12 / SIZE)), '#111827')); addStroke(mk(norm(shapePoints('circle', (cx + r * 0.35) / SIZE, (cy - r * 0.2) / SIZE, r * 0.12 / SIZE)), '#111827')); const smile: SketchPoint[] = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.15 + 0.7 * (i / 20)); smile.push({ x: cx + Math.cos(a) * r * 0.5, y: cy + Math.sin(a) * r * 0.45 }); } addStroke(mk(smile, '#111827')); return; }
-    if (kind === 'petals') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; addStroke(mk(norm(shapePoints('circle', (cx + Math.cos(a) * r * 1.25) / SIZE, (cy + Math.sin(a) * r * 1.25) / SIZE, r * 0.45 / SIZE)), '#ec4899')); } return; }
-    if (kind === 'roof' || kind === 'house') { addStroke(mk([{ x: cx - r * 1.15, y: cy - r * 0.7 }, { x: cx, y: cy - r * 1.7 }, { x: cx + r * 1.15, y: cy - r * 0.7 }], '#b45309')); if (kind === 'house') { addStroke(mk(norm(shapePoints('square', cx / SIZE, (cy + r * 0.3) / SIZE, r / SIZE)))); addStroke(mk(norm(shapePoints('square', cx / SIZE, (cy + r * 0.75) / SIZE, r * 0.32 / SIZE)), '#92400e')); } return; }
-    if (kind === 'window') { addStroke(mk(norm(shapePoints('square', cx / SIZE, cy / SIZE, r * 0.4 / SIZE)), '#0284c7')); addStroke(mk([{ x: cx - r * 0.4, y: cy }, { x: cx + r * 0.4, y: cy }], '#0284c7')); addStroke(mk([{ x: cx, y: cy - r * 0.4 }, { x: cx, y: cy + r * 0.4 }], '#0284c7')); return; }
-    if (kind === 'wheels') { addStroke(mk(norm(shapePoints('circle', (cx - r * 0.6) / SIZE, (cy + r) / SIZE, r * 0.28 / SIZE)), '#111827')); addStroke(mk(norm(shapePoints('circle', (cx + r * 0.6) / SIZE, (cy + r) / SIZE, r * 0.28 / SIZE)), '#111827')); return; }
-    if (kind === 'ground') { addStroke(mk([{ x: 60, y: Math.min(SIZE - 60, cy + r * 1.15) }, { x: SIZE - 60, y: Math.min(SIZE - 60, cy + r * 1.15) }], '#16a34a')); return; }
+    if (kind === 'eyes') { addStroke(mk(shapePoints('circle', cx - r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); addStroke(mk(shapePoints('circle', cx + r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); const smile: SketchPoint[] = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.15 + 0.7 * (i / 20)); smile.push({ x: cx + Math.cos(a) * r * 0.5, y: cy + Math.sin(a) * r * 0.45 }); } addStroke(mk(smile, '#111827')); return; }
+    if (kind === 'petals') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; addStroke(mk(shapePoints('circle', cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r * 1.25, r * 0.45), '#ec4899')); } return; }
+    if (kind === 'roof' || kind === 'house') { addStroke(mk([{ x: cx - r * 1.15, y: cy - r * 0.7 }, { x: cx, y: cy - r * 1.7 }, { x: cx + r * 1.15, y: cy - r * 0.7 }], '#b45309')); if (kind === 'house') { addStroke(mk(shapePoints('square', cx, cy + r * 0.3, r))); addStroke(mk(shapePoints('square', cx, cy + r * 0.75, r * 0.32), '#92400e')); } return; }
+    if (kind === 'window') { addStroke(mk(shapePoints('square', cx, cy, r * 0.4), '#0284c7')); addStroke(mk([{ x: cx - r * 0.4, y: cy }, { x: cx + r * 0.4, y: cy }], '#0284c7')); addStroke(mk([{ x: cx, y: cy - r * 0.4 }, { x: cx, y: cy + r * 0.4 }], '#0284c7')); return; }
+    if (kind === 'wheels') { addStroke(mk(shapePoints('circle', cx - r * 0.6, cy + r, r * 0.28), '#111827')); addStroke(mk(shapePoints('circle', cx + r * 0.6, cy + r, r * 0.28), '#111827')); return; }
+    if (kind === 'ground') { addStroke(mk([{ x: 60, y: Math.min(H - 60, cy + r * 1.15) }, { x: W - 60, y: Math.min(H - 60, cy + r * 1.15) }], '#16a34a')); return; }
     if (kind === 'trunk') { addStroke(mk([{ x: cx, y: cy + r * 0.7 }, { x: cx, y: cy + r * 1.8 }], '#92400e', Math.max(10, size * 2))); return; }
-    if (kind === 'canopy') { addStroke(mk(norm(shapePoints('circle', cx / SIZE, (cy - r * 0.4) / SIZE, r * 0.9 / SIZE)), '#16a34a')); return; }
-    if (kind === 'sun') { addStroke(mk(norm(shapePoints('circle', 0.82, 0.18, 0.09)), '#f59e0b')); return; }
-    if (kind === 'sparkles') { [[0.2, 0.2], [0.85, 0.3], [0.75, 0.8]].forEach(([x, y]) => addStroke(mk(norm(shapePoints('star', x, y, 0.05)), '#facc15'))); return; }
-    if (kind === 'person') { addStroke(mk(norm(shapePoints('circle', cx / SIZE, (cy - r * 0.9) / SIZE, r * 0.35 / SIZE)))); addStroke(mk([{ x: cx - r * 0.6, y: cy - r * 0.1 }, { x: cx + r * 0.6, y: cy - r * 0.1 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx - r * 0.55, y: cy + r * 1.5 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx + r * 0.55, y: cy + r * 1.5 }])); }
+    if (kind === 'canopy') { addStroke(mk(shapePoints('circle', cx, cy - r * 0.4, r * 0.9), '#16a34a')); return; }
+    if (kind === 'sun') { addStroke(mk(shapePoints('circle', W * 0.82, H * 0.18, Math.min(W, H) * 0.09), '#f59e0b')); return; }
+    if (kind === 'sparkles') { [[0.2, 0.2], [0.85, 0.3], [0.75, 0.8]].forEach(([x, y]) => addStroke(mk(shapePoints('star', x * W, y * H, Math.min(W, H) * 0.05), '#facc15'))); return; }
+    if (kind === 'person') { addStroke(mk(shapePoints('circle', cx, cy - r * 0.9, r * 0.35))); addStroke(mk([{ x: cx - r * 0.6, y: cy - r * 0.1 }, { x: cx + r * 0.6, y: cy - r * 0.1 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx - r * 0.55, y: cy + r * 1.5 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx + r * 0.55, y: cy + r * 1.5 }])); }
   };
+
+  // Assistente: troca o último traço pela forma perfeita reconhecida.
+  const perfectKind = guess.guess.startsWith('círculo') ? 'circle' : guess.guess.startsWith('quadrado') ? 'square' : guess.guess.startsWith('triângulo') ? 'triangle' : guess.guess.startsWith('estrela') ? 'star' : null;
+  const perfectify = () => {
+    if (!perfectKind || !guess.bbox) return;
+    const b = guess.bbox;
+    const cx = (b.x + b.w / 2) * W, cy = (b.y + b.h / 2) * H;
+    const r = Math.max(b.w * W, b.h * H) / 2;
+    setLayers((prev) => prev.map((l, i) => {
+      if (i !== activeLayer || !l.strokes.length) return l;
+      const last = l.strokes[l.strokes.length - 1];
+      return { ...l, strokes: [...l.strokes.slice(0, -1), { ...last, tool: 'pen' as Tool, points: shapePoints(perfectKind, cx, cy, r) }] };
+    }));
+    setNotice('Forma aperfeiçoada pelo assistente. Desfazer volta atrás.');
+  };
+
+  const changeFormat = (f: FormatKey) => {
+    if (f === format) return;
+    const nw = FORMATS[f].w, nh = FORMATS[f].h;
+    setLayers((prev) => prev.map((l) => ({ ...l, strokes: l.strokes.map((st) => ({ ...st, points: st.points.map((pt) => ({ x: (pt.x / W) * nw, y: (pt.y / H) * nh })) })) })));
+    setFormat(f);
+    setNotice(`Formato ${FORMATS[f].label}: o desenho foi adaptado sem se perder.`);
+  };
+
+  const toggleWide = async () => {
+    const next = !wide;
+    setWide(next);
+    try {
+      if (next) {
+        await rootRef.current?.requestFullscreen?.();
+        const orient = (screen as unknown as { orientation?: { lock?: (o: string) => Promise<void> } }).orientation;
+        await orient?.lock?.('landscape').catch(() => undefined);
+      } else if (document.fullscreenElement) await document.exitFullscreen();
+    } catch { /* sem fullscreen: fica o modo largo dentro da página */ }
+  };
+  useEffect(() => {
+    const onFs = () => { if (!document.fullscreenElement) setWide((w) => w); };
+    document.addEventListener('fullscreenchange', onFs);
+    return () => document.removeEventListener('fullscreenchange', onFs);
+  }, []);
 
   const makeLines = () => {
     const img = traceImgRef.current;
@@ -225,24 +274,34 @@ export const DrawingStudio: React.FC<{
   );
 
   return (
-    <div role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] bg-[#050706] flex flex-col min-h-0">
+    <div ref={rootRef} role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] bg-[#050706] flex flex-col min-h-0">
       <div className="shrink-0 px-3 py-2 flex items-center gap-2 border-b border-white/10">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => l.strokes.filter((st) => st.tool !== 'eraser').map((st) => `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="none" stroke="${st.color}" stroke-width="${st.size}" stroke-linecap="round" stroke-linejoin="round" opacity="${l.opacity}"/>`)).join(''); const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${SIZE} ${SIZE}"><rect width="${SIZE}" height="${SIZE}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">SVG</button>
+        <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}{wide ? 'Sair' : 'Tela cheia'}</button>
+        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => l.strokes.filter((st) => st.tool !== 'eraser').map((st) => `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="none" stroke="${st.color}" stroke-width="${st.size}" stroke-linecap="round" stroke-linejoin="round" opacity="${l.opacity}"/>`)).join(''); const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">SVG</button>
         <button type="button" onClick={() => exportPng(false)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" />PNG</button>
         <button type="button" onClick={() => exportPng(true)} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><Save className="w-4 h-4" />Guardar</button>
         <button type="button" onClick={onClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center"><X className="w-5 h-5" /></button>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 mx-auto w-full max-w-7xl flex flex-col gap-2.5 lg:grid lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start">
-        <div className="relative mx-auto w-full max-w-[560px] lg:max-w-[min(74dvh,760px)] lg:col-start-1 lg:row-start-1 lg:row-span-6 lg:sticky lg:top-2">
-          <canvas ref={canvasRef} width={SIZE} height={SIZE} aria-label="Folha de desenho: desenha com o dedo ou rato"
-            className="w-full aspect-square rounded-2xl border border-white/15 touch-none select-none"
+      <div className={`flex-1 min-h-0 px-3 py-3 mx-auto w-full flex flex-col gap-2.5 ${wide ? 'overflow-hidden max-w-none [&>section]:hidden [&>.assist]:hidden' : 'overflow-y-auto max-w-7xl lg:grid lg:grid-cols-[minmax(0,1fr)_330px] lg:items-start'}`}>
+        <div className={`relative mx-auto w-full ${wide ? 'flex-1 min-h-0 flex items-center justify-center' : 'max-w-[560px] lg:max-w-[min(74dvh,760px)] lg:col-start-1 lg:row-start-1 lg:row-span-6 lg:sticky lg:top-2'}`}>
+          <canvas ref={canvasRef} width={W} height={H} aria-label="Folha de desenho: desenha com o dedo ou rato"
+            style={{ aspectRatio: `${W} / ${H}` }}
+            className={`${wide ? 'h-full w-auto max-w-full' : 'w-full'} rounded-2xl border border-white/15 touch-none select-none`}
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
           {grid && <div aria-hidden className="pointer-events-none absolute inset-0 rounded-2xl" style={{ backgroundImage: 'linear-gradient(to right, rgba(16,185,129,.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,185,129,.18) 1px, transparent 1px)', backgroundSize: '10% 10%' }} />}
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 lg:col-start-2">
+        {wide && (
+          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+            {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}
+            <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
+            {traceUrl && <label className="flex items-center gap-1.5 text-[11px] text-sky-100 shrink-0">Foto {Math.round(traceOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da foto de referência" className="w-24 accent-sky-400" /></label>}
+            <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0"><Undo2 className="w-4 h-4" />Desfazer</button>
+          </div>
+        )}
+        <div className="assist rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 lg:col-start-2">
           <div className="flex items-center gap-2">
             <p className="flex-1">🤖 <b>Assistente suave (opcional)</b> — sugere, tu decides; só sugere depois de parares de desenhar. Nada é desenhado sem tocares. <span className="text-zinc-500">Princípios open-source (Krita/MyPaint GPL, Excalidraw/Filerobot MIT, Penpot MPL), código próprio, sem copiar.</span></p>
             <button type="button" aria-pressed={gentle} onClick={() => { const next = !gentle; setGentle(next); try { localStorage.setItem('sm_sketch_suggestions_v121', next ? 'on' : 'off'); } catch { /* */ } }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold shrink-0 ${gentle ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{gentle ? 'Sugestões ON' : 'Sugestões OFF'}</button>
@@ -251,12 +310,24 @@ export const DrawingStudio: React.FC<{
             <>
               <p className="mt-1.5">Parece <b>{guess.guess}</b>{guess.confidence ? ` · ${guess.confidence}%` : ''}. <span className="text-violet-200/80">{guess.detail}</span></p>
               <div className="mt-2 flex flex-wrap gap-1.5">
+                {perfectKind && <button type="button" onClick={perfectify} className="min-h-[40px] px-2.5 rounded-full bg-emerald-400/25 border border-emerald-300/40 text-emerald-50 text-[11px] font-bold">✨ Aperfeiçoar forma</button>}
                 {guess.suggestions.slice(0, 3).map((sg) => <button key={sg.id + sg.label} type="button" onClick={() => addShape(sg.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{sg.label}</button>)}
                 <button type="button" onClick={() => setSnoozeUntil(Date.now() + 60000)} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-300 text-[11px] font-semibold">Agora não (1 min)</button>
               </div>
             </>
           ) : <p className="mt-1.5 text-zinc-400">{gentle ? 'Desenha à vontade: as ideias aparecem só numa pausa, sem chatear.' : 'Sugestões desligadas. As formas perfeitas continuam em baixo.'}</p>}
         </div>
+
+        <section aria-label="Formato da folha" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formato da folha · tela maior</p>
+          <div className="flex flex-wrap gap-1.5">
+            {(Object.keys(FORMATS) as FormatKey[]).map((f) => (
+              <button key={f} type="button" aria-pressed={format === f} onClick={() => changeFormat(f)} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-bold ${format === f ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{FORMATS[f].label}</button>
+            ))}
+            <button type="button" onClick={() => void toggleWide()} className="min-h-[44px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-50 text-[11px] font-bold">⛶ Tela cheia / horizontal</button>
+          </div>
+          <p className="mt-1.5 text-[11px] text-zinc-400">Paisagem + tela cheia roda o telemóvel (se o navegador deixar) e esconde os painéis: só folha e ferramentas essenciais. Mudar de formato adapta o desenho, não apaga.</p>
+        </section>
 
         <section aria-label="Templates de canvas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2">
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Templates de canvas (guia, não exporta)</p>
@@ -291,7 +362,9 @@ export const DrawingStudio: React.FC<{
         <section aria-label="Cores e espessura" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Cor e espessura</p><div className="flex flex-wrap items-center gap-1.5">
           {COLORS.map((c) => <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setColor(c)} className={`w-9 h-9 rounded-full border-2 ${color === c ? 'border-emerald-400 scale-110' : 'border-white/25'}`} style={{ background: c }} />)}
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Cor personalizada" className="w-10 h-10 rounded-lg bg-transparent" />
-          <label className="flex-1 min-w-[130px] text-[11px] text-zinc-300">Espessura {size}<input type="range" min={2} max={36} value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-full accent-emerald-400" /></label>
+          <label className="flex-1 min-w-[150px] text-[11px] text-zinc-300">Tamanho {toolLabel}: {size}px <span aria-hidden className="inline-block rounded-full align-middle ml-1" style={{ width: Math.min(36, Math.max(3, size)), height: Math.min(36, Math.max(3, size)), background: color }} /><input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-full accent-emerald-400" /></label>
+          <div className="flex gap-1.5">{[['Fino', 3], ['Médio', 8], ['Grosso', 18], ['Muito grosso', 36]].map(([label, v]) => <button key={label} type="button" onClick={() => setSize(Number(v))} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${size === v ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>)}</div>
+          <p className="w-full text-[11px] text-zinc-500">Cada ferramenta guarda o seu tamanho: lápis {sizes.pencil} · caneta {sizes.pen} · pincel {sizes.brush} · borracha {sizes.eraser}.</p>
         </div></section>
 
         <section aria-label="Formas e fundo" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formas · Fundo</p><div className="flex flex-wrap gap-1.5">
@@ -325,7 +398,16 @@ export const DrawingStudio: React.FC<{
             {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
             {traceUrl && <button type="button" onClick={() => setShowCompare((v) => !v)} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${showCompare ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>◐ Antes / Depois</button>}
           </div>
-          {traceUrl && !showCompare && <label className="block text-[11px] text-sky-100">Foto por baixo: {Math.round(traceOpacity * 100)}%<input type="range" min={5} max={80} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} className="w-full accent-sky-400" /></label>}
+          {traceUrl && !showCompare && (
+            <div className="space-y-1.5">
+              <label className="block text-[11px] text-sky-100">Imagem de referência por baixo: {Math.round(traceOpacity * 100)}%{traceOpacity === 0 ? ' (invisível: desenha de memória)' : ''}<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da imagem de referência" className="w-full accent-sky-400" /></label>
+              <div className="flex flex-wrap gap-1.5">{[0, 25, 50, 75, 100].map((v) => <button key={v} type="button" onClick={() => setTraceOpacity(v / 100)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${Math.round(traceOpacity * 100) === v ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{v}%</button>)}
+                <button type="button" onClick={() => { setTraceUrl(''); setTraceLinesUrl(''); setShowTraceLines(false); setShowCompare(false); }} className="min-h-[40px] px-3 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-100 text-[11px] font-bold">Remover referência</button>
+                <button type="button" aria-pressed={includeTrace} onClick={() => setIncludeTrace((v) => !v)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${includeTrace ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{includeTrace ? 'Foto incluída ao guardar' : 'Guardar só o desenho'}</button>
+              </div>
+              {showTraceLines && <label className="block text-[11px] text-violet-100">Linhas extraídas: {Math.round(linesOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(linesOpacity * 100)} onChange={(e) => setLinesOpacity(Number(e.target.value) / 100)} aria-label="Opacidade das linhas extraídas" className="w-full accent-violet-400" /></label>}
+            </div>
+          )}
           {showCompare && <label className="block text-[11px] text-emerald-100">Antes ↔ Depois<input type="range" min={0} max={100} value={compare} onChange={(e) => setCompare(Number(e.target.value))} className="w-full accent-emerald-400" /></label>}
           {notice && <p className="text-[11px] text-sky-100">{notice}</p>}
         </section>
@@ -333,4 +415,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v121';
+export const drawingStudioVersion = 'drawing-studio-v125';

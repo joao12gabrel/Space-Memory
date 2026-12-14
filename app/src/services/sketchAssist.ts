@@ -86,6 +86,28 @@ export function recognizeSketch(strokes: SketchStroke[]): SketchGuess {
   }
   const circularity = per > 0 ? Math.abs(area / 2) / (per * per) : 0;
 
+  // v125: composições com vários traços (casa, rosto, árvore) antes da
+  // forma isolada — o assistente percebe o conjunto, não só o traço maior.
+  if (strokes.length >= 2) {
+    const boxes = strokes.map((st) => {
+      const px = st.points.map((q) => q.x), py = st.points.map((q) => q.y);
+      return { x: Math.min(...px), y: Math.min(...py), w: Math.max(...px) - Math.min(...px), h: Math.max(...py) - Math.min(...py) };
+    });
+    const inside = boxes.filter((bx, i) => i !== strokes.indexOf(main)
+      && bx.x > bbox.x + bbox.w * 0.08 && bx.y > bbox.y + bbox.h * 0.08
+      && bx.x + bx.w < bbox.x + bbox.w * 0.92 && bx.y + bx.h < bbox.y + bbox.h * 0.92).length;
+    const above = boxes.some((bx) => bx.y + bx.h < bbox.y + bbox.h * 0.45 && bx.w > bbox.w * 0.4);
+    if (closed && circularity > 0.055 && inside >= 2) {
+      return { guess: 'rosto/personagem — forma redonda com detalhes dentro', confidence: 78, detail: 'Detetei detalhes dentro da forma principal.', bbox, suggestions: [{ id: 'sparkles', label: '✨ Adicionar brilhos' }, { id: 'ground', label: '➖ Adicionar chão' }, { id: 'sun', label: '☀️ Adicionar sol' }] };
+    }
+    if (closed && corners >= 2 && corners <= 6 && above) {
+      return { guess: 'casa — base com telhado por cima', confidence: 76, detail: 'Há uma forma por cima da base, como um telhado.', bbox, suggestions: [{ id: 'window', label: '🪟 Adicionar janela' }, { id: 'ground', label: '➖ Adicionar chão' }, { id: 'sun', label: '☀️ Adicionar sol' }] };
+    }
+    if (strokes.length >= 4 && bbox.w > 0.35 && bbox.h > 0.35) {
+      return { guess: 'cena em construção', confidence: 58, detail: `${strokes.length} traços a formar uma cena. Posso completar o cenário.`, bbox, suggestions: [{ id: 'ground', label: '➖ Adicionar chão' }, { id: 'sun', label: '☀️ Adicionar sol' }, { id: 'sparkles', label: '✨ Adicionar brilhos' }] };
+    }
+  }
+
   if (closed && circularity > 0.065 && corners <= 3 && aspect > 0.6 && aspect < 1.6) {
     return { guess: 'círculo — pode ser sol, rosto, bola ou roda', confidence: 82, detail: 'Forma fechada e redonda detetada.', bbox, suggestions: [{ id: 'rays', label: '☀️ Adicionar raios de sol' }, { id: 'eyes', label: '😊 Adicionar olhos e sorriso' }, { id: 'petals', label: '🌸 Adicionar pétalas' }] };
   }
