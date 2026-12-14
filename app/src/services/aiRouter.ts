@@ -530,16 +530,20 @@ async function streamOpenAICompatibleChat(params: {
 // --- v85: Gemma 4 principal -> OpenRouter crítico -> Groq terceira rota ---
 export const GEMMA_AI_STUDIO_MODELS = ['gemma-4-31b-it','gemma-4-26b-a4b-it'] as const;
 export const GEMMA_OPENROUTER_FREE_MODELS = ['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free'] as const;
-// v91: NVIDIA Nemotron 3 Ultra (Reel 2026-12-14) via OpenRouter :free com a chave OpenRouter já guardada.
-// 550B MoE / 55B ativos, contexto 1M, text-only, OpenMDW-1.1. Sem chave NVIDIA direta nem CORS novo.
+// v91/v93: NVIDIA Nemotron 3 Ultra. Direto opcional com chave NVIDIA do Joao;
+// sem chave direta/falha, OpenRouter :free é o fallback com a chave já guardada.
+// 550B MoE / 55B ativos, contexto 1M, text-only, OpenMDW-1.1.
+// A API NVIDIA bloqueia chamadas diretas do browser (CORS), por isso a rota
+// direta passa pelo nosso Render (/nvidia/chat), que não guarda a chave.
+export const NEMOTRON_DIRECT_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b';
 export const NEMOTRON_OPENROUTER_FREE_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
 export function openRouterModelLabel(model:string):string{return model===NEMOTRON_OPENROUTER_FREE_MODEL?'OpenRouter Nemotron 3 Ultra 550B (free)':model.includes('gemma-4')?`OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)`:'OpenRouter';}
-export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','zro','render','ollama'] as const;
+export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','zro','nvidia','render','ollama'] as const;
 
 // --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
-export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'render' | 'ollama';
-export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['groq','openrouter','gemini','sambanova','cohere','zro','render','ollama','gemma'];
+export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama';
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['groq','openrouter','gemini','sambanova','cohere','zro','nvidia','render','ollama','gemma'];
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -566,24 +570,38 @@ export function gemmaRoute(settings: AppSettings): {url:string;key:string;model:
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
-export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro';
+export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia';
 export function reserveRoute(settings: AppSettings, kind: ReserveKind): {url:string;key:string;model:string;label:string}|null {
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
   if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
   // v92 Zro/MoonMath: free diário oficial só DeepSeek V4.1 Flash, CORS * verificado; free pode reter pedidos/logs.
   if (kind==='zro' && settings.zroKey?.trim()) return {url:'https://zro.moonmath.ai/v1/chat/completions',key:settings.zroKey.trim(),model:'deepseek-v4.1-flash',label:'Zro DeepSeek V4.1 Flash (free diário)'};
+  // v93 NVIDIA direto opcional: chave nvapi- só no telemóvel; pedido passa pelo
+  // nosso Render porque integrate.api.nvidia.com não envia CORS para browser.
+  if (kind==='nvidia' && settings.nvidiaKey?.trim() && settings.renderApiUrl?.trim()) return {url:`${settings.renderApiUrl.trim().replace(/\/$/,'')}/nvidia/chat`,key:settings.nvidiaKey.trim(),model:NEMOTRON_DIRECT_MODEL,label:'NVIDIA Nemotron 3 Ultra direto (trial)'};
   return null;
 }
-export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro'];
+export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro','nvidia'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
   const primaryIsOpenRouter = /openrouter/i.test(primaryLabel);
   const primaryIsNemotron = /nemotron/i.test(primaryLabel);
   const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
-  // v91: Nemotron 3 Ultra :free é o crítico OpenRouter nomeado (código/raciocínio, 1M contexto, text-only).
-  // Se o próprio Nemotron gerou, Groq verifica para não ser o mesmo juiz; openrouter/free fica último fallback.
+  // v93: crítico Nemotron direto NVIDIA primeiro se houver chave; sem chave/falha,
+  // OpenRouter Nemotron :free é o fallback. Se Nemotron gerou, Groq verifica.
+  if (!primaryIsNemotron) {
+    const nv = reserveRoute(settings,'nvidia');
+    if (nv) {
+      const res = await streamOpenAICompatibleChat({
+        url:nv.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${nv.key}`},
+        body:{model:nv.model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
+        providerLabel:'NVIDIA Nemotron 3 Ultra crítico direto (trial)', connectTimeoutMs:timeoutMs, signal,
+      });
+      if (res.ok && res.content) return { text:res.content, label:'NVIDIA Nemotron 3 Ultra crítico direto (trial)' };
+    }
+  }
   if (!primaryIsNemotron && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:NEMOTRON_OPENROUTER_FREE_MODEL,label:'OpenRouter Nemotron 3 Ultra crítico (free)'});
   if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B'});
   if (settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter crítico (modelo livre)'});
@@ -981,7 +999,7 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro') && !isProviderCoolingDown(candidate)) {
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia') && !isProviderCoolingDown(candidate)) {
       const rr = reserveRoute(settings, candidate);
       if (rr) {
         onStatus?.(`A tentar reserva grátis ${rr.label}…`);
@@ -1490,7 +1508,7 @@ export async function syncTrainingToKaggle(
 }
 
 export async function testConnection(
-  kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'render' | 'ollama' | 'kaggle',
+  kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle',
   settings: AppSettings
 ): Promise<{ ok: boolean; message: string }> {
   resetProviderCooldowns();
@@ -1528,9 +1546,9 @@ export async function testConnection(
         : { ok: false, message: `OpenRouter respondeu HTTP ${res.status}.` };
     }
 
-    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere' || kind === 'zro') {
+    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere' || kind === 'zro' || kind === 'nvidia') {
       const rr = reserveRoute(settings, kind);
-      if (!rr) return { ok: false, message: `Sem chave ${kind} guardada.` };
+      if (!rr) return { ok: false, message: kind==='nvidia' ? 'Sem chave NVIDIA guardada (ou sem URL Render). Cria a chave grátis em build.nvidia.com e cola-a só aqui.' : `Sem chave ${kind} guardada.` };
       const res = await streamOpenAICompatibleChat({
         url: rr.url, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}` },
         body: { model: rr.model, temperature: 0, max_tokens: 16, messages: [{ role: 'user', content: 'Responde só: OK' }] },
@@ -1538,7 +1556,7 @@ export async function testConnection(
       });
       return res.ok
         ? { ok: true, message: `${rr.label} ligado e a responder.` }
-        : { ok: false, message: res.status ? `${rr.label} respondeu HTTP ${res.status}.` : `${rr.label} sem resposta direta (CORS/rede/quota).` };
+        : { ok: false, message: res.status ? `${rr.label} respondeu HTTP ${res.status}${kind==='nvidia' ? ' (chave/quota trial/modelo; confirma em build.nvidia.com)' : ''}.` : `${rr.label} sem resposta (Render a acordar/rede/quota trial). Sem chave direta a funcionar, o OpenRouter Nemotron :free continua como fallback.` };
     }
 
     if (kind === 'render') {

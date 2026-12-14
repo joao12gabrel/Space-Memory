@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, REASONING_PROFILES, RESERVE_KINDS, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_DIRECT_MODEL, NEMOTRON_OPENROUTER_FREE_MODEL, REASONING_PROFILES, RESERVE_KINDS, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
@@ -136,7 +136,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
-  const handleTest = async (kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'render' | 'ollama' | 'kaggle') => {
+  const handleTest = async (kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle') => {
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
       ...prev,
@@ -366,6 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('dual-ai-v88','Dual AI Economizar Gemma ~30% v88',()=>{const simple=classifyDualAiRoute({prompt:'olá, tudo bem?',reasoningMode:'basic',saveGemma:true});const complex=classifyDualAiRoute({prompt:'corrige este código do jogo para telemóvel',reasoningMode:'basic',correctionRequest:true,saveGemma:true});const over=classifyDualAiRoute({prompt:'explica vantagens e riscos disto com detalhe',reasoningMode:'medium',saveGemma:true,gemmaShare:60,totalRequests:20});const off=classifyDualAiRoute({prompt:'olá',reasoningMode:'basic',saveGemma:false});const bal=gemmaShareToday();return {ok:!simple.useGemmaFirst&&simple.order[0]==='groq'&&complex.useGemmaFirst&&!over.useGemmaFirst&&off.useGemmaFirst&&bal.target===30,detail:'Simples/Básico: Groq/OpenRouter/reservas primeiro e OpenRouter evita Gemma; complexo/código/correção/Super/anexos: Gemma primeiro + verificador. Contadores mostram equilíbrio Gemma hoje vs meta ~30%; memória/anti-repetição intactos.'};});
     runCheck('nemotron-v91','Nemotron 3 Ultra crítico/reserva v91',()=>({ok:NEMOTRON_OPENROUTER_FREE_MODEL==='nvidia/nemotron-3-ultra-550b-a55b:free',detail:'OpenRouter :free com a chave já guardada: crítico de código/raciocínio e reserva de texto (550B MoE, 1M contexto, text-only — salta com imagem anexada, OpenMDW-1.1). Limites :free 20/min e 50/dia partilhados; sem dados confidenciais, prompts podem ser retidos. Dual AI/Gemma ~30% intacto.'}));
+    runCheck('nvidia-v93','NVIDIA Nemotron direto opcional v93',()=>({ok:NEMOTRON_DIRECT_MODEL==='nvidia/nemotron-3-ultra-550b-a55b'&&RESERVE_KINDS.includes('nvidia' as never),detail:'Slot nvapi- nas Definições com Testar e guia build.nvidia.com; direto via nosso Render (NVIDIA bloqueia CORS no browser, chave não guardada no servidor). Sem chave/falha: OpenRouter Nemotron :free fallback. Trial só prototipagem/teste interno, não produção; limite exato não publicado (relatos até ~40/min partilhados); sem dados confidenciais.'}));
     runCheck('zro-v92','Zro DeepSeek reserva free diário v92',()=>({ok:RESERVE_KINDS.includes('zro' as never),detail:'Slot opcional Zro/MoonMath: base https://zro.moonmath.ai/v1, modelo deepseek-v4.1-flash, CORS * verificado, free diário oficial (quantidade não publicada). Aviso: free pode reter pedidos/logs, sem dados confidenciais. Entra na cadeia depois de Cohere, antes do Render.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
@@ -529,6 +530,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
+                <div className="space-y-1.5 rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-3">
+                  <label className="text-xs font-semibold text-emerald-300">Chave NVIDIA — Nemotron 3 Ultra direto (opcional)</label>
+                  <div className="flex gap-2">
+                    <input type="password" value={draft.nvidiaKey} onChange={(e)=>updateDraft({nvidiaKey:e.target.value})} placeholder="nvapi-..." autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
+                    <button type="button" onClick={()=>handleTest('nvidia')} className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold shrink-0">Testar</button>
+                  </div>
+                  {testStatuses.nvidia && <p className={`text-xs ${testStatuses.nvidia.ok?'text-emerald-400':'text-amber-400'}`}>{testStatuses.nvidia.message}</p>}
+                  <ol className="list-decimal pl-5 space-y-1 text-[11px] leading-relaxed text-zinc-400">
+                    <li>Abre <a className="text-emerald-300 underline break-all" href="https://build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b" target="_blank" rel="noreferrer">build.nvidia.com/nvidia/nemotron-3-ultra-550b-a55b</a>.</li>
+                    <li>Toca <b>Sign in</b> / entra no NVIDIA Developer Program: grátis, sem cartão; pode pedir verificação por telemóvel.</li>
+                    <li>No modelo toca <b>Get API Key</b> / <b>Generate API Key</b> (ou vai a <a className="text-emerald-300 underline break-all" href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noreferrer">build.nvidia.com/settings/api-keys</a>).</li>
+                    <li>Nome: <b>Space Memory</b>. Gera e copia a chave <b>nvapi-…</b> (pode ser mostrada uma vez).</li>
+                    <li>Cola só aqui e toca <b>Testar</b>. Nunca mandes a chave no chat.</li>
+                  </ol>
+                  <p className="text-[11px] leading-relaxed text-zinc-500"><b>Limite:</b> trial grátis para prototipagem/teste interno/avaliação, <b>não produção</b>. A NVIDIA não publica o limite exato por modelo; relatos de até ~40 pedidos/min partilhados, teto da conta visível no topo do build.nvidia.com depois do login, pode mudar ou ser removido. Sem chave ou se falhar, continua o fallback OpenRouter Nemotron :free (20/min e 50/dia partilhados).</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-500"><b>Privacidade:</b> não envies dados confidenciais/pessoais; pelos termos trial, a NVIDIA pode registar e usar conteúdo/respostas para melhorar produtos/modelos e segurança. A chave fica só neste telemóvel e fora dos backups; como a NVIDIA bloqueia chamadas diretas do browser (CORS), o pedido passa pelo nosso Render, que não guarda a chave.</p>
+                </div>
 
                 {([
                   ['sambanova','sambaNovaKey','Chave SambaNova (reserva grátis, sem cartão)','...','20 pedidos/dia por modelo, 200 mil tokens/dia/modelo.'],
@@ -571,7 +589,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
-                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX, Puter ou Meta paga. NVIDIA só Nemotron 3 Ultra texto via OpenRouter :free, como o Joao pediu. Chaves só neste telemóvel.</p></div>
+                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX, Puter ou Meta paga. NVIDIA Nemotron 3 Ultra texto: direto opcional com chave nvapi- (trial) e OpenRouter :free como fallback, como o Joao pediu. Chaves só neste telemóvel.</p></div>
                 {/* Ligação ao Kaggle */}
                 <div className="pt-2 border-t border-white/8 space-y-2">
                   <label className="text-xs font-medium text-sky-300">
@@ -706,6 +724,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="sambanova">SambaNova reserva primeiro</option>
                     <option value="cohere">Cohere reserva primeiro</option>
                     <option value="zro">Zro DeepSeek free diário primeiro</option>
+                    <option value="nvidia">NVIDIA Nemotron 3 Ultra direto primeiro (trial)</option>
                     <option value="groq">Groq primeiro (terceira rota, mais rápido)</option>
                     <option value="openrouter">OpenRouter Gemma 4 / Nemotron 3 Ultra :free primeiro</option>
                     <option value="render">API Render primeiro</option>
@@ -731,7 +750,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="gemma-4-31b-it">gemma-4-31b-it (31B, mais forte)</option>
                     <option value="gemma-4-26b-a4b-it">gemma-4-26b-a4b-it (26B MoE, mais rápido)</option>
                   </select>
-                  <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico OpenRouter: Nemotron 3 Ultra 550B :free (text-only, 1M contexto); Groq é a terceira rota.</p>
+                  <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico Nemotron 3 Ultra 550B: direto NVIDIA trial se houver chave, senão OpenRouter :free (text-only, 1M contexto); Groq é a terceira rota.</p>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Modelo Groq</label>

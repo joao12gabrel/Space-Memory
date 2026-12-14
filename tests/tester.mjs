@@ -4,8 +4,8 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v92 visível',src.includes('Space Memory · v92'));
-c('Index React v92',/assets\/index-[^\"]+\.js\?v=92/.test(index));
+c('Versão v93 visível',src.includes('Space Memory · v93'));
+c('Index React v93',/assets\/index-[^\"]+\.js\?v=93/.test(index));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -17,7 +17,7 @@ c('Desenho por código SVG',has('Desenho por código','svg')||has('Desenho por c
 c('Galeria + editor por imagem',has('galeria','Editar')||has('Galeria','Editar'));
 c('Definições chaves/testador/Kaggle',has('Chaves API','Testador','Kaggle'));
 c('Sem enlatadas',!src.includes('Motor local instantâneo')&&!src.includes('Recebi o teu pedido'));
-c('Sem rotas removidas ativas',!/(pollinations\.ai|puter\.js|integrate\.api\.nvidia)/i.test(src));
+c('Sem rotas removidas ativas',!/(pollinations\.ai|puter\.js)/i.test(src));
 c('Layout fluxo sem fixed composer',!src.includes('fixed bottom'));
 c('Menu profissional v84',has('Ações rápidas','Zona de perigo','aria-current','Projeto ativo','Pesquisar conversas','sm_pinned_conversations','treino automático ativo'));
 c('Contadores uso Gemma/OpenRouter/Groq v90',has('Uso hoje','sm_usage_v1','Repor contadores','não é a quota oficial','recordUsage'));
@@ -27,8 +27,9 @@ c('Anti-template título fora do código + timeout honesto v90',has('resposta in
 c('Sandbox timeout não é sucesso + YouTube fallback v90',has('sandbox não confirmou','noembed.com'));
 c('Nemotron 3 Ultra crítico/reserva v91',has('nvidia/nemotron-3-ultra-550b-a55b:free','NEMOTRON_OPENROUTER_FREE_MODEL','text-only'));
 c('Zro DeepSeek reserva v92',has('zro.moonmath.ai/v1','deepseek-v4.1-flash','zroKey'));
+c('NVIDIA direto slot/guia/fallback v93',has('nvidiaKey','nvapi-','build.nvidia.com/settings/api-keys','não produção','OpenRouter Nemotron :free')&&api.includes('/nvidia/chat')&&api.includes('integrate.api.nvidia.com/v1/chat/completions'));
 c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v92',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v92\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v93',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v93\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

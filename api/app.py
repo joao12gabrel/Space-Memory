@@ -3,6 +3,7 @@
 Endpoints:
   GET  /health      estado + provedores configurados
   POST /chat        {messages:[{role,content}]} ou {message:"..."}
+  POST /nvidia/chat {messages:[...]} + Authorization Bearer nvapi- (proxy CORS, chave não guardada)
   POST /image       {prompt:"..."} -> {url}
   GET  /references  lista referências de vídeo guardadas
   POST /references  {url,title,author,theme,notes}
@@ -59,6 +60,38 @@ def call_provider(url, key, model, messages):
     txt = j["choices"][0]["message"]["content"]
     if not txt or not txt.strip(): raise ValueError("resposta vazia")
     return txt.strip()
+
+def nvidia_chat(key, messages, temperature=0.2, max_tokens=1800):
+    """Proxy CORS para NVIDIA Nemotron 3 Ultra direto (trial do utilizador).
+
+    A chave vem só no header deste pedido, nunca é guardada nem registada.
+    Modelo e destino são fixos para isto não virar proxy aberto genérico.
+    """
+    key = (key or "").strip()
+    if not key.startswith("nvapi-") or len(key) > 300 or any(c.isspace() for c in key):
+        raise PermissionError("chave NVIDIA inválida (esperado nvapi-...)")
+    try: max_tokens = max(16, min(3200, int(max_tokens)))
+    except Exception: max_tokens = 1800
+    try: temperature = max(0.0, min(1.0, float(temperature)))
+    except Exception: temperature = 0.2
+    effort = "none" if max_tokens <= 64 else "medium" if max_tokens <= 2000 else "high"
+    j = _req_json("https://integrate.api.nvidia.com/v1/chat/completions", {
+        "model": "nvidia/nemotron-3-ultra-550b-a55b",
+        "messages": messages,
+        "temperature": temperature,
+        "top_p": 0.95,
+        "max_tokens": max_tokens,
+        "reasoning_effort": effort,
+        "stream": False,
+    }, {"Authorization": "Bearer " + key}, timeout=70)
+    choices = j.get("choices") or []
+    content = ((choices[0].get("message") or {}).get("content") if choices else "")
+    if isinstance(content, list):
+        content = "".join(str(x.get("text", "")) if isinstance(x, dict) else str(x) for x in content)
+    if not isinstance(content, str) or not content.strip():
+        raise RuntimeError("NVIDIA Nemotron respondeu sem texto")
+    return {"choices": [{"message": {"role": "assistant", "content": content.strip()}}],
+            "model": "nvidia/nemotron-3-ultra-550b-a55b", "provider": "nvidia-direct"}
 
 def chat(messages):
     errors = []
@@ -370,7 +403,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Content-Length", str(len(body))); self.end_headers()
         self.wfile.write(body)
@@ -386,9 +419,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 90,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 93,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
+                "endpoints": ["/health", "/chat", "/nvidia/chat", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
         if p == "/search":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self.send_json(200, search_web((qs.get("q") or [""])[0]))
@@ -414,6 +447,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not msgs or not msgs[-1]["content"].strip():
                     return self.send_json(400, {"error": "mensagem vazia"})
                 return self.send_json(200, chat(msgs))
+            if p == "/nvidia/chat":
+                auth = self.headers.get("Authorization", "")
+                key = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+                msgs = data.get("messages")
+                if (not isinstance(msgs, list) or not msgs or len(msgs) > 40 or
+                        any(not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant") or not isinstance(m.get("content"), str) for m in msgs) or
+                        sum(len(m["content"]) for m in msgs) > 120_000):
+                    return self.send_json(400, {"error": "messages inválidas para NVIDIA"})
+                msgs = [{"role": m["role"], "content": m["content"][:30000]} for m in msgs]
+                try:
+                    return self.send_json(200, nvidia_chat(key, msgs, data.get("temperature", 0.2), data.get("max_tokens", 1800)))
+                except PermissionError as e:
+                    return self.send_json(401, {"error": str(e)})
             if p == "/image":
                 prompt = str(data.get("prompt", "")).strip()
                 if not prompt: return self.send_json(400, {"error": "prompt vazio"})

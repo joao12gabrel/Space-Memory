@@ -12,7 +12,7 @@ export function buildMultimodalLesson(prompt:string, attachments:ChatAttachment[
 }
 export const FREE_API_PRIORITY=[
  ['1 · Gemma 4 principal','AI Studio gemma-4-31b-it / gemma-4-26b-a4b-it com a chave Google guardada; Apache 2.0, quotas por projeto no painel Rate Limits (não garantidas). Sem chave Google, OpenRouter google/gemma-4-31b-it:free.'],
- ['2 · OpenRouter Nemotron 3 Ultra :free crítico','nvidia/nemotron-3-ultra-550b-a55b:free verifica/analisa código e raciocínio (550B MoE, 1M contexto, text-only, OpenMDW-1.1) com a chave OpenRouter já guardada; :free 20/min e 50/dia partilhados (1.000/dia após 10 créditos), prompts podem ser retidos/usados para melhorar produtos NVIDIA — sem dados confidenciais.'],
+ ['2 · NVIDIA Nemotron 3 Ultra direto + OpenRouter :free','Direto opcional com chave nvapi- criada em build.nvidia.com (trial só prototipagem/teste interno, não produção; limite exato não publicado, relatos até ~40/min partilhados; via nosso Render por CORS, chave só no telemóvel). Sem chave/falha: nvidia/nemotron-3-ultra-550b-a55b:free no OpenRouter verifica/analisa (550B MoE, 1M contexto, text-only, OpenMDW-1.1; :free 20/min e 50/dia partilhados). Sem dados confidenciais: conteúdo pode ser registado/usado para melhorar produtos/modelos.'],
  ['3 · Groq','Terceira rota/reserva rápida texto/código e voz Whisper; chave grátis já guardada.'],
  ['4 · OVH SDXL','Imagem real grátis sem chave, direto do telemóvel.'],
  ['5 · Kavel + AI Horde','Reserva grátis de imagem; AI Horde melhora com chave grátis opcional.'],

@@ -37,6 +37,27 @@ class TestApi(unittest.TestCase):
         self.assertEqual(self.req("/learn", {"kind": "feedback", "text": "gostei"})[0], 201)
         code, j = self.req("/export")
         self.assertEqual(len(j["references"]), 1); self.assertEqual(len(j["learnings"]), 1)
+    def test_nvidia_proxy_fixo_sem_guardar_chave(self):
+        seen={}
+        old=api._req_json
+        def fake(url,payload,headers=None,timeout=110):
+            seen.update(url=url,payload=payload,headers=headers)
+            return {"choices":[{"message":{"content":"OK"}}]}
+        api._req_json=fake
+        try:
+            out=api.nvidia_chat("nvapi-teste",[{"role":"user","content":"olá"}],0,16)
+        finally:
+            api._req_json=old
+        self.assertEqual(out["choices"][0]["message"]["content"],"OK")
+        self.assertEqual(seen["url"],"https://integrate.api.nvidia.com/v1/chat/completions")
+        self.assertEqual(seen["payload"]["model"],"nvidia/nemotron-3-ultra-550b-a55b")
+        self.assertEqual(seen["payload"]["reasoning_effort"],"none")
+    def test_nvidia_sem_chave_401(self):
+        r=urllib.request.Request(self.base+"/nvidia/chat",data=json.dumps({"messages":[{"role":"user","content":"olá"}]}).encode(),headers={"Content-Type":"application/json"})
+        try:
+            urllib.request.urlopen(r,timeout=10); self.fail("devia dar 401")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code,401)
     def test_chat_vazio_400(self):
         try: self.req("/chat", {"message": ""}); self.fail("devia dar 400")
         except urllib.error.HTTPError as e: self.assertEqual(e.code, 400)
