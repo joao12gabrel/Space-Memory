@@ -1,218 +1,36 @@
 <!doctype html>
-<html lang="pt-PT">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Space Memory — João</title>
-<meta name="theme-color" content="#000000">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" type="image/svg+xml" href="icon.svg">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Space Memory">
-<meta name="description" content="Assistente pessoal do João: conversa, memória, pesquisa na internet, imagens e vídeo.">
-<style>
-*{box-sizing:border-box}
-:root{--lime:#a6f750;--lime2:#84cc16;--gray:#2b2b2b;--gray2:#1c1c1c;--line:#333;--muted:#d2d2d2}
-body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff;background:#000;min-height:100vh}
-body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.55;background-image:radial-gradient(2px 2px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 78% 12%,var(--lime) 50%,transparent 51%),radial-gradient(1.5px 1.5px at 32% 72%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 88% 64%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 58% 38%,#fff 50%,transparent 51%)}
-header{position:relative;text-align:center;padding:26px 64px 8px}
-.mascot{width:128px;height:128px;filter:drop-shadow(0 10px 26px rgba(166,247,80,.22))}
-h1{font-size:32px;margin:8px 0 4px;letter-spacing:.3px}
-.sub{display:inline-flex;align-items:center;gap:7px;font-size:13px;color:var(--muted);background:var(--gray2);border:1px solid var(--line);border-radius:999px;padding:6px 12px}
-.dot{width:9px;height:9px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px rgba(166,247,80,.16)}
-main{position:relative;padding:10px 14px 215px;max-width:760px;margin:auto}
-body:not([data-tab="chat"]) main{padding-bottom:104px}
-.panel{display:none}.panel.active{display:block}
-.card{background:var(--gray2);border:1px solid var(--line);border-radius:24px;padding:18px;margin:12px 0}
-.hero h2{margin:0 0 8px;font-size:24px}.hero p{color:#d8d8d8;line-height:1.55;margin:0}
-.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.chip{border:1px solid var(--lime2);background:#101a05;color:var(--lime);border-radius:999px;padding:9px 12px;cursor:pointer;font-weight:650}
-.msg{max-width:88%;padding:12px 15px;border-radius:22px;margin:10px 0;white-space:pre-wrap;line-height:1.5}
-.user{margin-left:auto;background:var(--lime);color:#0a1400;font-weight:600;border-bottom-right-radius:7px}
-.assistant{background:var(--gray);color:#fff;border-bottom-left-radius:7px}
-.small{font-size:12px;color:var(--muted);line-height:1.5}
-.feedback button{background:transparent;border:0;font-size:18px;cursor:pointer;padding:4px}
-nav{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:1fr 1fr;background:#050505;border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
-nav button{background:transparent;color:var(--muted);border:0;border-radius:16px;padding:8px 4px;font-weight:750;cursor:pointer;font-size:14px;line-height:1.25}
-nav button .ico{display:block;font-size:21px}
-nav button.active{background:rgba(166,247,80,.14);color:var(--lime)}
-#composer{position:fixed;left:0;right:0;bottom:74px;z-index:6;padding:10px 12px;background:rgba(0,0,0,.92);border-top:1px solid #222}
-body:not([data-tab="chat"]) #composer{display:none}
-#composerRow{display:flex;gap:8px;max-width:760px;margin:auto;align-items:flex-end}
-#text{flex:1;min-height:52px;max-height:120px;border-radius:26px;border:1px solid var(--line);background:var(--gray);color:#fff;padding:14px 16px;font:inherit;resize:none}
-#text::placeholder{color:#9a9a9a}
-.icon{width:52px;height:52px;flex:0 0 auto;border-radius:50%;border:0;background:var(--lime);color:#0a1400;font-size:21px;cursor:pointer;font-weight:900}
-.icon.secondary{background:var(--gray);border:1px solid var(--line);color:#fff}
-.hint{max-width:760px;margin:7px auto 0;text-align:center}
-.btn{background:var(--lime);color:#0a1400;border:0;border-radius:16px;padding:13px 16px;font-weight:850;cursor:pointer;width:100%}
-.btn.secondary{background:var(--gray);color:#fff;border:1px solid var(--line)}
-label{font-weight:700}input,select{width:100%;margin:7px 0 12px;padding:13px;border-radius:14px;border:1px solid var(--line);background:#111;color:#fff;font:inherit}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0}
-.card h3{margin:0 0 8px;font-size:17px}.card ul{margin:6px 0 0;padding-left:18px;color:#ddd;line-height:1.5}
-.big{font-size:30px;font-weight:900;color:var(--lime)}
-.bar{height:10px;background:#333;border-radius:99px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;background:var(--lime);border-radius:99px}
-pre{white-space:pre-wrap;background:#0d0d0d;border:1px solid var(--line);border-radius:16px;padding:14px;line-height:1.55;color:#eee}
-.gallery{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
-.thumb{border:2px solid transparent;border-radius:18px;overflow:hidden;background:#111;color:#fff;cursor:pointer;padding:0;text-align:center}
-.thumb .art{height:74px;display:flex;align-items:center;justify-content:center;font-size:34px}
-.thumb span{display:block;font-size:12px;font-weight:750;padding:7px 2px;background:#161616}
-.thumb.sel{border-color:var(--lime)}
-.thumb img{width:100%;height:74px;object-fit:cover;display:block}
-.compare{position:relative;max-width:430px;margin:14px auto;border-radius:22px;overflow:hidden;background:#111}
-.compare canvas{width:100%;display:block}
-#canvasBefore{position:absolute;inset:0;height:100%}
-.tag{position:absolute;top:10px;background:rgba(0,0,0,.72);color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:5px 10px;z-index:2}
-.tag.antes{left:10px}.tag.depois{right:10px;color:var(--lime)}
-input[type=range]{accent-color:var(--lime);padding:0}
-.layers{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
-.layers label{display:flex;gap:8px;align-items:center;background:#111;border:1px solid var(--line);border-radius:14px;padding:11px;font-weight:650}
-.layers input{width:auto;margin:0;accent-color:var(--lime)}
-.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-body:not([data-tab="chat"]) header{padding:12px 16px 2px}
-body:not([data-tab="chat"]) .mascot{width:56px;height:56px}
-body:not([data-tab="chat"]) h1{font-size:22px;margin:2px 0}
-.chips{display:grid;grid-template-columns:1fr 1fr}
-.chip{text-align:left}
-details{margin-top:12px}summary{cursor:pointer;color:var(--lime);font-weight:800;padding:10px 2px}
-.reason{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.reason button{background:#101a05;color:var(--lime);border:1px solid var(--lime2);border-radius:999px;padding:6px 10px;cursor:pointer;font-weight:700}
-.learned li{display:flex;justify-content:space-between;gap:8px;align-items:center}.learned button{background:transparent;border:0;cursor:pointer;font-size:16px}
-.idea{display:flex;justify-content:space-between;gap:8px;align-items:center;background:#111;border:1px solid var(--line);border-radius:14px;padding:11px;margin:8px 0}
-.idea button{background:var(--gray);color:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 9px;cursor:pointer}
-.studioHead{display:flex;justify-content:space-between;align-items:center;margin:6px 2px 10px}.studioHead h2{margin:0;font-size:24px}
-.createBar{display:flex;gap:8px}.createBar input{flex:1;margin:0;border-radius:999px;padding:14px 16px}.createBar .btn{width:auto;border-radius:999px;padding:0 20px}
-.styleChips{display:flex;gap:8px;overflow-x:auto;padding:10px 2px;scrollbar-width:none}.styleChips button{flex:0 0 auto;border:1px solid var(--line);background:#141414;color:#eee;border-radius:999px;padding:8px 14px;font-weight:700;cursor:pointer}.styleChips button.sel{background:var(--lime);color:#0a1400;border-color:var(--lime)}
-.libGrid{columns:2;column-gap:10px}.libCard{break-inside:avoid;margin:0 0 10px;border-radius:18px;overflow:hidden;background:#141414;border:1px solid var(--line);cursor:pointer;padding:0;width:100%;text-align:left;color:#fff}
-.libCard img{width:100%;display:block}.libCard .cap{padding:8px 10px}.libCard .cap b{display:block;font-size:13px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}.libCard .cap span{font-size:11px;color:#aaa}
-#libSearch{border-radius:999px;margin:2px 0 10px}
-.emptyLib{text-align:center;padding:34px 10px;color:#bbb}.emptyLib .chips{justify-content:center}
-#imgModal{position:fixed;inset:0;background:rgba(0,0,0,.94);z-index:20;display:none;overflow:auto;padding:16px}#imgModal.open{display:block}
-#imgModal img{width:100%;border-radius:20px}#imgModal .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#imgModal .row button,#imgModal .row a{flex:1;min-width:30%;text-align:center;text-decoration:none}
-@media(max-width:560px){.grid{grid-template-columns:1fr}.gallery{grid-template-columns:repeat(2,1fr)}}
-</style>
-</head>
-<body data-tab="chat">
-<header>
-<svg class="mascot" viewBox="0 0 100 100" role="img" aria-label="Mascote Space Memory: robô branco pequeno, boné verde e lenço laranja">
-<circle cx="50" cy="50" r="47" fill="#0a0f05"/><circle cx="20" cy="22" r="2" fill="#fff"/><circle cx="82" cy="18" r="1.7" fill="#a6f750"/><circle cx="86" cy="42" r="1.4" fill="#fff"/>
-<path d="M50 12v10" stroke="#b8b8b8" stroke-width="3" stroke-linecap="round"/><path d="M50 5l2.4 4.8L58 11l-4 3.8 1 5.4-5-2.7-5 2.7 1-5.4-4-3.8 5.6-1.2z" fill="#a6f750"/>
-<rect x="24" y="29" width="52" height="44" rx="17" fill="#fff"/><path d="M24 37a26 19 0 0 1 52 0z" fill="#65a30d"/><path d="M20 39h60" stroke="#a6f750" stroke-width="5" stroke-linecap="round"/>
-<circle cx="40" cy="53" r="5" fill="#000"/><circle cx="60" cy="53" r="5" fill="#000"/><circle cx="41.6" cy="51.4" r="1.6" fill="#fff"/><circle cx="61.6" cy="51.4" r="1.6" fill="#fff"/>
-<circle cx="32" cy="62" r="4" fill="#ffb3a7" opacity=".85"/><circle cx="68" cy="62" r="4" fill="#ffb3a7" opacity=".85"/><path d="M43 63q7 6 14 0" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round"/>
-<path d="M27 74h46l-6 12H33z" fill="#f58220"/><rect x="59" y="80" width="10" height="16" rx="4" fill="#d96c12"/>
-</svg>
-<h1>Space Memory</h1>
-<button type="button" class="sub" id="statusBtn" title="Modo local: funciona neste aparelho, sem servidor. As memórias ficam guardadas aqui."><span class="dot"></span><span id="status">A ligar…</span> <span class="small">· v68</span></button><p class="small" id="localExplain" hidden>Modo local: funciona neste aparelho, sem servidor. Memórias, tarefas e feedback ficam guardados aqui e não saem do telemóvel.</p>
-</header>
-<main>
-<section id="chat" class="panel active">
-<div class="card hero"><h2>Olá, João! 👋</h2><p>Pergunta, pede uma imagem ou guarda uma memória.</p>
-<div class="chips">
-<button class="chip" data-ask="Olá! Quem és tu?">👋 Quem és tu?</button>
-<button class="chip" data-ask="lembra que gosto de desenhar robôs">🧠 Guardar memória</button>
-<button class="chip" data-ask="tarefa: testar a app Space Memory">✅ Criar tarefa</button>
-<button class="chip" data-ask="imagem: mascote no espaço">🖼️ Pedir imagem</button>
-<button class="chip" id="wipeMemory">🗑️ Apaga memória</button>
-</div></div>
-<div id="messages" aria-live="polite"></div>
-</section>
-<section id="images" class="panel">
-<div class="studioHead"><h2>🖼️ Estúdio</h2><span class="small" id="libCount"></span></div>
-<div class="createBar"><input id="libPrompt" placeholder="Descreve a imagem…" aria-label="Descreve a imagem"><button class="btn" id="libCreate">Criar</button></div>
-<div class="styleChips" id="styleChips"></div>
-<input id="libSearch" placeholder="🔎 Procurar na biblioteca…" aria-label="Procurar na biblioteca">
-<div class="libGrid" id="libGrid"></div>
-<div class="emptyLib" id="libEmpty" hidden><p>A tua biblioteca está vazia.<br>Cria a primeira imagem 👆</p><div class="chips" id="libExamples"></div></div>
-<details id="toolsBox"><summary>🛠️ Ferramentas (editor de camadas, compressor, SVG)</summary>
-<div class="card"><h3>Editor de camadas</h3><div class="gallery" id="gallery"></div>
-<label>Cena</label><input id="scene" value="mascote no espaço com planetas">
-<label>Estilo</label><select id="style"><option value="cartoon">Cartoon fofo</option><option value="poster">Poster espacial</option><option value="neon">Neon</option><option value="pastel">Pastel</option></select>
-<label>Formato</label><select id="format"><option value="square">Quadrado</option><option value="portrait">Retrato</option><option value="wide">Largo</option></select>
-<h3>Camadas do editor</h3>
-<div class="layers">
-<label><input type="checkbox" id="layerBg" checked> 🌌 Fundo espacial</label>
-<label><input type="checkbox" id="layerStars" checked> ✨ Estrelas</label>
-<label><input type="checkbox" id="mascot" checked> 🤖 Mascote</label>
-<label><input type="checkbox" id="layerLegend" checked> 🏷️ Legenda</label>
-</div>
-<div class="compare"><span class="tag antes">Antes</span><span class="tag depois">Depois</span><canvas id="canvas" width="900" height="900"></canvas><canvas id="canvasBefore" width="900" height="900"></canvas></div>
-<label>Antes ↔ Depois</label><input type="range" id="compare" min="0" max="100" value="50">
-<div class="actions"><button class="btn" id="makeImage">Gerar imagem</button><button class="btn secondary" id="downloadImage">Descarregar PNG</button></div>
-<div class="feedback" id="imageFeedback"><span class="small">Esta imagem ficou boa?</span> <button type="button" data-imgfb="up" aria-label="Imagem boa">👍</button><button type="button" data-imgfb="down" aria-label="Imagem fraca">👎</button><span class="reason" id="imageReason" hidden></span></div>
-<details><summary>Dados de treino</summary><button class="btn secondary" id="exportTraining" style="margin:8px 0">Exportar (JSON)</button><pre id="promptOut" hidden></pre></details></div><div id="toolsExtra"></div></details>
-</section>
-</main>
-<form id="composer">
-<div id="composerRow"><button type="button" class="icon secondary" id="mic" aria-label="Ditar por voz">🎤</button><textarea id="text" rows="1" placeholder="Escreve, dita ou pede…" aria-label="A tua pergunta"></textarea><button class="icon" aria-label="Enviar">➤</button></div>
-<div class="small hint">Fala comigo normalmente: <b>“cria uma imagem de…”</b> · <b>“o que é…”</b> · <b>“lembra que…”</b></div>
-</form>
-<div id="imgModal" role="dialog" aria-label="Imagem"><button class="btn secondary" id="modalClose" style="width:auto;margin-bottom:12px">✕ Fechar</button><img id="modalImg" alt=""><p id="modalCap" style="line-height:1.5"></p><p class="small" id="modalMeta"></p><div class="row"><a class="btn" id="modalDownload" target="_blank" rel="noopener">⬇ Descarregar</a><button class="btn secondary" id="modalCopy">Copiar prompt</button><button class="btn secondary" id="modalRef">📌 Usar como referência</button><button class="btn secondary" id="modalUp">👍</button><button class="btn secondary" id="modalDown">👎</button><button class="btn secondary" id="modalDelete">🗑️ Apagar</button></div></div>
-<nav aria-label="Abas">
-<button data-tab="chat" class="active"><span class="ico">💬</span>Conversa</button>
-<button data-tab="images"><span class="ico">🖼️</span>Imagens</button>
-</nav>
-<script>
-const API=(localStorage.getItem('space-memory-api')||'').replace(/\/$/,'');
-const $=id=>document.getElementById(id);
-const store={all(){try{return JSON.parse(localStorage.getItem('space-memory-items')||'[]')}catch(e){return[]}},add(kind,text){const a=this.all();a.push({kind,text,at:new Date().toISOString()});localStorage.setItem('space-memory-items',JSON.stringify(a));renderAnalysis();return a.length}};
-const feedback={all(){try{return JSON.parse(localStorage.getItem('space-memory-feedback')||'{"up":0,"down":0}')}catch(e){return{up:0,down:0}}},add(k){const f=this.all();f[k]++;localStorage.setItem('space-memory-feedback',JSON.stringify(f));renderAnalysis()}};
-function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function listCard(title,icon,items,empty){return '<h3>'+icon+' '+title+'</h3>'+(items.length?'<ul>'+items.slice(-6).map(i=>'<li>'+esc(i.text)+'</li>').join('')+'</ul>':'<p class="small">'+empty+'</p>')}
-function renderAnalysis(){if(!$('cardLevel'))return;const a=store.all(),f=feedback.all(),level=1+Math.floor(a.length/5),prog=(a.length%5)/5*100;
-$('cardLevel').innerHTML='<h3>⭐ Nível</h3><div class="big">Nível '+level+'</div><p class="small">'+a.length+' itens aprendidos · faltam '+(5-a.length%5)+' para o próximo nível</p><div class="bar"><i style="width:'+prog+'%"></i></div>';
-$('cardSkills').innerHTML=listCard('Skills','🛠️',a.filter(i=>i.kind==='skill'),'Ainda sem skills. Diz “skill: …” na Conversa.');
-$('cardMemories').innerHTML=listCard('Memórias','🧠',a.filter(i=>i.kind==='lembra'),'Ainda sem memórias. Diz “lembra que…”.');
-$('cardRefs').innerHTML=listCard('Referências','📌',a.filter(i=>i.kind==='regra'||i.kind==='ideia'),'Regras e ideias que me deres aparecem aqui.');
-$('cardTasks').innerHTML=listCard('Tarefas','✅',a.filter(i=>i.kind==='tarefa'),'Sem tarefas. Diz “tarefa: …”.');
-$('cardFeedback').innerHTML='<h3>💬 Feedback</h3><div class="big">👍 '+f.up+' · 👎 '+f.down+'</div><p class="small">O teu feedback ajuda-me a responder melhor.</p>'}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button,.panel').forEach(x=>x.classList.remove('active'));b.classList.add('active');const p=$(b.dataset.tab); if(p)p.classList.add('active');document.body.dataset.tab=b.dataset.tab;window.scrollTo({top:0,behavior:'smooth'})});
-function addMsg(text,who='assistant'){const d=document.createElement('div');d.className='msg '+who;d.textContent=text;$('messages').appendChild(d);
-if(who==='assistant'){const f=document.createElement('div');f.className='feedback';f.innerHTML='<button aria-label="Boa resposta">👍</button><button aria-label="Resposta fraca">👎</button>';f.children[0].onclick=()=>{feedback.add('up');f.remove()};f.children[1].onclick=()=>{feedback.add('down');f.remove()};d.appendChild(f)}
-d.scrollIntoView({behavior:'smooth',block:'end'});return d}
-function localReply(q){return 'O modelo de IA não respondeu agora. Tenta outra vez daqui a pouco.'}
-async function send(q){q=(q||$('text').value).trim();if(!q)return;$('text').value='';addMsg(q,'user');const wait=addMsg('A pensar… ✨');
-if(API){try{const r=await fetch(API+'/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q,user:'joao'})});if(!r.ok)throw new Error(r.status);const d=await r.json();wait.firstChild.textContent=d.reply||d.answer||JSON.stringify(d);$('status').textContent='Servidor ligado';return}catch(e){$('status').textContent='Modo local (servidor indisponível)'}}
-wait.firstChild.textContent=localReply(q)}
-$('composer').onsubmit=e=>{e.preventDefault();send()};
-$('text').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}});
-document.querySelectorAll('[data-ask]').forEach(b=>b.onclick=()=>send(b.dataset.ask));
-$('mic').onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMsg('Este navegador não suporta ditado por voz. Escreve a pergunta, por favor.');return}const r=new SR();r.lang='pt-PT';r.onresult=e=>{$('text').value=e.results[0][0].transcript;send()};r.onerror=()=>addMsg('Não consegui ouvir. Tenta outra vez 🎤');r.start();$('status').textContent='A ouvir… 🎤'};
-const presets=[['mascote no espaço com planetas','🚀','linear-gradient(160deg,#000,#1a2b05)'],['mascote na Lua','🌙','linear-gradient(160deg,#111,#333)'],['mascote entre estrelas e cometas','☄️','linear-gradient(160deg,#000,#3a2b00)'],['mascote a plantar uma árvore em Marte','🌱','linear-gradient(160deg,#1a0500,#3a1500)']];
-function renderGallery(){const g=$('gallery');g.innerHTML='';presets.forEach(([scene,ico,bg])=>{const b=document.createElement('button');b.className='thumb'+($('scene').value===scene?' sel':'');b.innerHTML='<div class="art" style="background:'+bg+'">'+ico+'</div><span>'+esc(scene.replace('mascote ',''))+'</span>';b.onclick=()=>{$('scene').value=scene;renderImages(false)};g.appendChild(b)})}
-function drawImage(cv,layers){const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,style=$('style').value;
-const pal={cartoon:['#050505','#1c2b08','#a6f750'],poster:['#000','#14240a','#d9f99d'],neon:['#020202','#0a1a05','#a6f750'],pastel:['#151515','#2b2b2b','#bef264']}[style];
-ctx.fillStyle=layers.bg?pal[0]:'#222';ctx.fillRect(0,0,W,H);
-if(layers.bg){const g=ctx.createRadialGradient(W*.78,H*.2,40,W*.78,H*.2,W*.75);g.addColorStop(0,pal[1]);g.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-ctx.fillStyle='#f58220';ctx.beginPath();ctx.arc(W*.8,H*.22,W*.11,0,7);ctx.fill();ctx.strokeStyle=pal[2];ctx.lineWidth=10;ctx.beginPath();ctx.ellipse(W*.8,H*.22,W*.19,W*.055,-.35,0,7);ctx.stroke();
-ctx.fillStyle='#3f6212';ctx.beginPath();ctx.arc(W*.16,H*.8,W*.13,0,7);ctx.fill()}
-if(layers.stars){let seed=42;const rnd=()=>{seed=(seed*1103515245+12345)%2147483648;return seed/2147483648};for(let i=0;i<150;i++){ctx.fillStyle=i%7?'#fff':pal[2];ctx.globalAlpha=.35+rnd()*.65;ctx.beginPath();ctx.arc(rnd()*W,rnd()*H,1+rnd()*2.6,0,7);ctx.fill()}ctx.globalAlpha=1}
-if(layers.mascot){const cx=W/2,cy=H*.47,s=Math.min(W,H)/430;ctx.save();ctx.translate(cx,cy);ctx.scale(s,s);
-ctx.fillStyle='#fff';ctx.beginPath();ctx.roundRect(-95,-80,190,165,62);ctx.fill();
-ctx.fillStyle='#65a30d';ctx.beginPath();ctx.arc(0,-62,96,Math.PI,0);ctx.fill();ctx.fillStyle='#a6f750';ctx.beginPath();ctx.roundRect(-112,-72,224,20,10);ctx.fill();
-ctx.strokeStyle='#b8b8b8';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(0,-150);ctx.lineTo(0,-118);ctx.stroke();ctx.fillStyle='#a6f750';ctx.beginPath();ctx.arc(0,-162,17,0,7);ctx.fill();
-ctx.fillStyle='#000';[-38,38].forEach(x=>{ctx.beginPath();ctx.arc(x,2,17,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x+6,-5,5,0,7);ctx.fill();ctx.fillStyle='#000'});
-ctx.fillStyle='#ffb3a7';[-66,66].forEach(x=>{ctx.beginPath();ctx.arc(x,38,15,0,7);ctx.fill()});
-ctx.strokeStyle='#000';ctx.lineWidth=9;ctx.lineCap='round';ctx.beginPath();ctx.arc(0,30,28,.15*Math.PI,.85*Math.PI);ctx.stroke();
-ctx.fillStyle='#f58220';ctx.beginPath();ctx.moveTo(-88,88);ctx.lineTo(88,88);ctx.lineTo(64,132);ctx.lineTo(-64,132);ctx.closePath();ctx.fill();ctx.fillStyle='#d96c12';ctx.beginPath();ctx.roundRect(38,112,38,66,14);ctx.fill();ctx.restore()}
-if(layers.legend){ctx.fillStyle='rgba(0,0,0,.68)';ctx.beginPath();ctx.roundRect(36,H-118,W-72,82,24);ctx.fill();ctx.fillStyle='#fff';ctx.font='700 '+Math.round(W*.038)+'px system-ui';ctx.textAlign='center';{let txt=$('scene').value.trim(),fs=Math.round(W*.038);ctx.font='700 '+fs+'px system-ui';while(ctx.measureText(txt).width>W-110&&fs>16){fs-=2;ctx.font='700 '+fs+'px system-ui'}if(ctx.measureText(txt).width>W-110){const words=txt.split(' ');let l1='',l2='';for(const w of words){if(ctx.measureText(l1+' '+w).width<=W-110)l1=(l1+' '+w).trim();else l2=(l2+' '+w).trim()}ctx.fillText(l1,W/2,H-82);ctx.fillText(l2.slice(0,60),W/2,H-52)}else ctx.fillText(txt,W/2,H-66)}ctx.fillStyle=pal[2];ctx.font='600 '+Math.round(W*.028)+'px system-ui';ctx.fillText('Space Memory · João',W/2,H-32)}}
-function renderImages(snapshot){const fmt=$('format').value,dims={square:[900,900],portrait:[810,1080],wide:[1200,675]}[fmt];
-['canvas','canvasBefore'].forEach(id=>{$(id).width=dims[0];$(id).height=dims[1]});
-const layers={bg:$('layerBg').checked,stars:$('layerStars').checked,mascot:$('mascot').checked,legend:$('layerLegend').checked};
-drawImage($('canvas'),layers);
-drawImage($('canvasBefore'),{bg:layers.bg,stars:layers.stars,mascot:false,legend:false});
-$('canvasBefore').style.clipPath='inset(0 '+(100-$('compare').value)+'% 0 0)';
-$('promptOut').textContent='Prompt para AI Studio / gerador de imagens:\n"'+$('scene').value+', robô branco pequeno de boné verde e lenço laranja, estilo '+$('style').selectedOptions[0].text+', fundo preto espacial, detalhes verde-lima, fofo e limpo, sem texto"';
-renderGallery();
-if(snapshot){const b=document.createElement('button');b.className='thumb sel';b.innerHTML='<img alt="Imagem gerada"><span>Depois ✓</span>';b.querySelector('img').src=$('canvas').toDataURL('image/png');b.onclick=()=>$('downloadImage').click();$('gallery').prepend(b)}}
-$('makeImage').onclick=()=>renderImages(true);
-['scene','style','format','layerBg','layerStars','mascot','layerLegend'].forEach(id=>$(id).addEventListener('change',()=>renderImages(false)));
-$('compare').addEventListener('input',()=>{$('canvasBefore').style.clipPath='inset(0 '+(100-$('compare').value)+'% 0 0)'});
-$('downloadImage').onclick=()=>{const a=document.createElement('a');a.download='space-memory-joao.png';a.href=$('canvas').toDataURL('image/png');a.click()};
-async function checkServer(){if(!API){$('status').textContent='Modo local · pronto';return}try{const r=await fetch(API+'/api/health');$('status').textContent=r.ok?'Servidor ligado':'Modo local'}catch(e){$('status').textContent='Modo local · pronto'}}
-
-renderAnalysis();renderImages(false);checkServer();
-</script>
-<script defer src="app-v2.js?v=70"></script><script defer src="app-v3.js?v=70"></script><script defer src="app-v4.js?v=70"></script><script defer src="app-v5.js?v=70"></script><script defer src="app-v6.js?v=70"></script><script defer src="app-v7.js?v=70"></script><script defer src="app-v8.js?v=70"></script><script defer src="app-v10.js?v=70"></script><script defer src="app-v11.js?v=70"></script><script defer src="app-v12.js?v=70"></script><script defer src="app-v13.js?v=70"></script><script defer src="app-v14.js?v=70"></script><script defer src="app-v18.js?v=70"></script><script defer src="app-v19.js?v=70"></script><script defer src="app-v20.js?v=70"></script><script defer src="app-v21.js?v=70"></script><script defer src="app-v22.js?v=70"></script><script defer src="app-v23.js?v=70"></script><script defer src="app-v24.js?v=70"></script><script defer src="app-v25.js?v=70"></script><script defer src="app-v26.js?v=70"></script><script defer src="app-v27.js?v=70"></script><script defer src="app-v28.js?v=70"></script><script defer src="app-v30.js?v=70"></script><script defer src="app-v33.js?v=70"></script><script defer src="app-v35.js?v=70"></script><script defer src="app-v36.js?v=70"></script><script defer src="app-v37.js?v=70"></script><script defer src="app-v38.js?v=70"></script><script defer src="app-v39.js?v=70"></script><script defer src="app-v40.js?v=70"></script><script defer src="app-v41.js?v=70"></script><script defer src="app-v42.js?v=70"></script><script defer src="app-v43.js?v=70"></script><script defer src="app-v44.js?v=70"></script><script defer src="app-v45.js?v=70"></script><script defer src="app-v46.js?v=70"></script><script defer src="app-v47.js?v=70"></script><script defer src="app-v48.js?v=70"></script><script defer src="app-v49.js?v=70"></script><script defer src="app-v50.js?v=70"></script><script defer src="app-v51.js?v=70"></script><script defer src="app-v52.js?v=70"></script><script defer src="app-v53.js?v=70"></script><script defer src="app-v54.js?v=70"></script><script defer src="app-v55.js?v=70"></script><script defer src="app-v56.js?v=70"></script><script defer src="app-v57.js?v=70"></script><script defer src="app-v58.js?v=70"></script><script defer src="app-v59.js?v=70"></script><script defer src="app-v60.js?v=70"></script><script defer src="app-v61.js?v=70"></script><script defer src="app-v62.js?v=70"></script><script defer src="app-v63.js?v=70"></script><script defer src="app-v64.js?v=70"></script><script defer src="app-v65.js?v=70"></script><script defer src="app-v66.js?v=70"></script><script defer src="app-v67.js?v=70"></script><script defer src="app-v68.js?v=70"></script>
-<script defer src="app-v69.js?v=70"></script><script defer src="app-v70.js?v=70"></script></body>
+<html lang="pt-PT" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#050706" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Space Memory · v71</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="icon.svg">
+    <meta
+      name="description"
+      content="Assistente pessoal com memória persistente, estúdio de imagem gratuito, desenho por código e editor visual mobile-first em português de Portugal."
+    />
+    <meta property="og:title" content="Space Memory" />
+    <meta
+      property="og:description"
+      content="Assistente pessoal com memória persistente, estúdio de imagem gratuito, desenho por código e editor visual mobile-first."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-Ybhdpv4w.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CjeudC-e.css">
+  </head>
+  <body class="bg-[#050706] text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
+    <div id="root"></div>
+  </body>
 </html>
