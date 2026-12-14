@@ -453,11 +453,13 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
     () => !showTools ? null : (msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel })),
     [showTools, msg]
   );
+  const hasCode = !!segments?.some((seg) => seg.type === 'code');
+  const extrasRelevant = !hasCode && !!quality && (!!quality.tasks?.length || !!quality.chart?.points?.length);
 
   return (
     <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
       <div
-        className={`max-w-[94%] sm:max-w-[84%] rounded-2xl px-4 py-3 ${
+        className={`max-w-[94%] sm:max-w-[84%] rounded-2xl px-3.5 py-2.5 ${
           isUser
             ? 'bg-emerald-500/15 border border-emerald-500/25 text-zinc-100'
             : 'bg-[#0c120f] border border-white/8 text-zinc-100 w-full sm:w-auto'
@@ -711,8 +713,19 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
-        {!isUser && quality && (
-          <div className="mt-3 pt-2.5 border-t border-white/8 space-y-2.5" aria-label="Qualidade da resposta">
+        {!isUser && quality && !hasCode && quality.needsClarification && quality.clarificationQuestion && quality.confidence < 45 && (
+          <p className="mt-2 rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs leading-relaxed text-amber-100">❓ {quality.clarificationQuestion}</p>
+        )}
+        {!isUser && quality && hasCode && !!msg.sources?.length && (
+          <details className="mt-2 rounded-xl bg-black/35 border border-white/8 px-3 py-1.5">
+            <summary className="min-h-[32px] flex items-center cursor-pointer text-[11px] font-semibold text-sky-300">Fontes ({msg.sources.length})</summary>
+            <div className="pb-2 space-y-1">{msg.sources.map((src, i) => (<a key={`${src.url}_${i}`} href={src.url} target="_blank" rel="noopener noreferrer" className="block truncate text-[11px] text-zinc-400 hover:text-sky-300">[{i + 1}] {src.title}</a>))}</div>
+          </details>
+        )}
+        {!isUser && quality && !hasCode && (
+          <details open={extrasRelevant} className="mt-2 rounded-xl border border-white/8 bg-black/25 px-3 py-1" aria-label="Detalhes da resposta">
+            <summary className="min-h-[36px] flex items-center cursor-pointer text-[11px] font-semibold text-zinc-400">Detalhes · Confiança {quality.level} {quality.confidence}%{msg.sources?.length ? ` · ${msg.sources.length} fonte(s)` : ''}{quality.tasks?.length ? ` · ${quality.tasks.length} tarefa(s)` : ''}</summary>
+          <div className="pb-2.5 pt-1 space-y-2.5" aria-label="Qualidade da resposta">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={`min-h-[28px] px-2.5 rounded-full text-[11px] font-bold flex items-center ${quality.level === 'alta' ? 'bg-emerald-500/15 text-emerald-300' : quality.level === 'média' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300'}`}>
                 Confiança {quality.level} · {quality.confidence}%
@@ -741,20 +754,21 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
               <p className="text-[11px] text-zinc-500">{msg.searchNote || 'Sem fontes web nesta resposta.'}</p>
             )}
             <div className="flex flex-wrap gap-1.5">
-              {quality.needsClarification && quality.clarificationQuestion && <p className="w-full rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs leading-relaxed text-amber-100">❓ {quality.clarificationQuestion}</p>}
+              {quality.needsClarification && quality.clarificationQuestion && quality.confidence >= 45 && <p className="w-full rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs leading-relaxed text-amber-100">❓ {quality.clarificationQuestion}</p>}
               <button type="button" disabled={followUpDisabled} onClick={() => onFollowUp(quality.researchPrompt, msg)} className="min-h-[40px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"><Search className="w-3.5 h-3.5" /> Pesquisar e verificar</button>
               {quality.followUps.map((x) => (
                 <button key={x} type="button" disabled={followUpDisabled} onClick={() => onFollowUp(x, msg)} className="min-h-[40px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-200 disabled:opacity-40">{x}</button>
               ))}
             </div>
           </div>
+          <ProductivityPanel msg={{ ...msg, quality }} />
+          </details>
         )}
-        {!isUser && quality && <ProductivityPanel msg={{ ...msg, quality }} />}
-        <div className="mt-2 flex justify-end">
+        <div className="mt-1 flex justify-end">
           <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[32px] px-2.5 rounded-lg bg-white/4 hover:bg-sky-500/15 text-zinc-400 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
         </div>
         {!isUser && (
-          <div className="mt-3 pt-2 border-t border-white/6 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-2 pt-2 border-t border-white/6 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-zinc-500">
               {msg.providerLabel || 'Space Memory'} ·{' '}
               {new Date(msg.createdAt).toLocaleTimeString('pt-PT', {
