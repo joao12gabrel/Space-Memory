@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Brush, Download, Eraser, Eye, EyeOff, Layers, Maximize2, Minimize2, PenTool, Pencil, Plus, Redo2, Save, Trash2, Undo2, Upload, X } from 'lucide-react';
-import { extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist';
+import { buildDrawingGuide, extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist';
 import { DRAWING_SKILL_ID, loadSkills } from '../services/skills';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
 
@@ -46,6 +46,8 @@ export const DrawingStudio: React.FC<{
   const [linesOpacity, setLinesOpacity] = useState(0.85);
   const [includeTrace, setIncludeTrace] = useState(false);
   const [notice, setNotice] = useState('');
+  const [ghost, setGhost] = useState<{ label: string; strokes: Stroke[] } | null>(null);
+  const [guideStep, setGuideStep] = useState(0);
   const [smooth, setSmooth] = useState(true);
   const [symmetry, setSymmetry] = useState(false);
   const [grid, setGrid] = useState(false);
@@ -105,6 +107,15 @@ export const DrawingStudio: React.FC<{
       }
       ctx.save(); ctx.globalAlpha = layer.opacity; ctx.drawImage(off, 0, 0); ctx.restore();
     }
+    if (ghost && !forExport && !exportingRef.current) {
+      // Linha-guia fantasma v128: tracejado ciano/violeta, nunca exporta.
+      ctx.save(); ctx.setLineDash([18, 12]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const st of ghost.strokes) {
+        ctx.strokeStyle = 'rgba(34,211,238,0.95)'; ctx.lineWidth = Math.max(4, st.size); ctx.shadowColor = 'rgba(167,139,250,0.9)'; ctx.shadowBlur = 10;
+        ctx.beginPath(); st.points.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y))); ctx.stroke();
+      }
+      ctx.restore();
+    }
     if (showCompare && traceUrl && !forExport) {
       // Antes/depois: original à esquerda do cursor, desenho à direita.
       ctx.save();
@@ -115,7 +126,7 @@ export const DrawingStudio: React.FC<{
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
       ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', W - 190, 52);
     }
-  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, W, H]);
+  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, W, H]);
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
@@ -196,25 +207,44 @@ export const DrawingStudio: React.FC<{
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes, first] } : l)));
   };
 
-  const addShape = (kind: string) => {
+  const shapeStrokes = (kind: string): Stroke[] => {
+    const out: Stroke[] = [];
+    const push = (st: Stroke) => { out.push(st); };
     const b = guess.bbox;
     const cx = b ? (b.x + b.w / 2) * W : W / 2;
     const cy = b ? (b.y + b.h / 2) * H : H / 2;
     const r = b ? Math.max(60, Math.max(b.w * W, b.h * H) * 0.42) : Math.min(W, H) * 0.18;
     const mk = (pts: SketchPoint[], c = color, sz = size): Stroke => ({ tool: 'pen', color: c, size: sz, points: pts });
-    if (['star', 'circle', 'square', 'triangle', 'heart'].includes(kind)) { addStroke(mk(shapePoints(kind, cx, cy, r))); return; }
-    if (kind === 'rays') { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; addStroke(mk([{ x: cx + Math.cos(a) * r * 1.15, y: cy + Math.sin(a) * r * 1.15 }, { x: cx + Math.cos(a) * r * 1.55, y: cy + Math.sin(a) * r * 1.55 }], '#f59e0b')); } return; }
-    if (kind === 'eyes') { addStroke(mk(shapePoints('circle', cx - r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); addStroke(mk(shapePoints('circle', cx + r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); const smile: SketchPoint[] = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.15 + 0.7 * (i / 20)); smile.push({ x: cx + Math.cos(a) * r * 0.5, y: cy + Math.sin(a) * r * 0.45 }); } addStroke(mk(smile, '#111827')); return; }
-    if (kind === 'petals') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; addStroke(mk(shapePoints('circle', cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r * 1.25, r * 0.45), '#ec4899')); } return; }
-    if (kind === 'roof' || kind === 'house') { addStroke(mk([{ x: cx - r * 1.15, y: cy - r * 0.7 }, { x: cx, y: cy - r * 1.7 }, { x: cx + r * 1.15, y: cy - r * 0.7 }], '#b45309')); if (kind === 'house') { addStroke(mk(shapePoints('square', cx, cy + r * 0.3, r))); addStroke(mk(shapePoints('square', cx, cy + r * 0.75, r * 0.32), '#92400e')); } return; }
-    if (kind === 'window') { addStroke(mk(shapePoints('square', cx, cy, r * 0.4), '#0284c7')); addStroke(mk([{ x: cx - r * 0.4, y: cy }, { x: cx + r * 0.4, y: cy }], '#0284c7')); addStroke(mk([{ x: cx, y: cy - r * 0.4 }, { x: cx, y: cy + r * 0.4 }], '#0284c7')); return; }
-    if (kind === 'wheels') { addStroke(mk(shapePoints('circle', cx - r * 0.6, cy + r, r * 0.28), '#111827')); addStroke(mk(shapePoints('circle', cx + r * 0.6, cy + r, r * 0.28), '#111827')); return; }
-    if (kind === 'ground') { addStroke(mk([{ x: 60, y: Math.min(H - 60, cy + r * 1.15) }, { x: W - 60, y: Math.min(H - 60, cy + r * 1.15) }], '#16a34a')); return; }
-    if (kind === 'trunk') { addStroke(mk([{ x: cx, y: cy + r * 0.7 }, { x: cx, y: cy + r * 1.8 }], '#92400e', Math.max(10, size * 2))); return; }
-    if (kind === 'canopy') { addStroke(mk(shapePoints('circle', cx, cy - r * 0.4, r * 0.9), '#16a34a')); return; }
-    if (kind === 'sun') { addStroke(mk(shapePoints('circle', W * 0.82, H * 0.18, Math.min(W, H) * 0.09), '#f59e0b')); return; }
-    if (kind === 'sparkles') { [[0.2, 0.2], [0.85, 0.3], [0.75, 0.8]].forEach(([x, y]) => addStroke(mk(shapePoints('star', x * W, y * H, Math.min(W, H) * 0.05), '#facc15'))); return; }
-    if (kind === 'person') { addStroke(mk(shapePoints('circle', cx, cy - r * 0.9, r * 0.35))); addStroke(mk([{ x: cx - r * 0.6, y: cy - r * 0.1 }, { x: cx + r * 0.6, y: cy - r * 0.1 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx - r * 0.55, y: cy + r * 1.5 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx + r * 0.55, y: cy + r * 1.5 }])); }
+    if (['star', 'circle', 'square', 'triangle', 'heart'].includes(kind)) { push(mk(shapePoints(kind, cx, cy, r))); return out; }
+    if (kind === 'rays') { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; push(mk([{ x: cx + Math.cos(a) * r * 1.15, y: cy + Math.sin(a) * r * 1.15 }, { x: cx + Math.cos(a) * r * 1.55, y: cy + Math.sin(a) * r * 1.55 }], '#f59e0b')); } return out; }
+    if (kind === 'eyes') { push(mk(shapePoints('circle', cx - r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); push(mk(shapePoints('circle', cx + r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); const smile: SketchPoint[] = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.15 + 0.7 * (i / 20)); smile.push({ x: cx + Math.cos(a) * r * 0.5, y: cy + Math.sin(a) * r * 0.45 }); } push(mk(smile, '#111827')); return out; }
+    if (kind === 'petals') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; push(mk(shapePoints('circle', cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r * 1.25, r * 0.45), '#ec4899')); } return out; }
+    if (kind === 'roof' || kind === 'house') { push(mk([{ x: cx - r * 1.15, y: cy - r * 0.7 }, { x: cx, y: cy - r * 1.7 }, { x: cx + r * 1.15, y: cy - r * 0.7 }], '#b45309')); if (kind === 'house') { push(mk(shapePoints('square', cx, cy + r * 0.3, r))); push(mk(shapePoints('square', cx, cy + r * 0.75, r * 0.32), '#92400e')); } return out; }
+    if (kind === 'window') { push(mk(shapePoints('square', cx, cy, r * 0.4), '#0284c7')); push(mk([{ x: cx - r * 0.4, y: cy }, { x: cx + r * 0.4, y: cy }], '#0284c7')); push(mk([{ x: cx, y: cy - r * 0.4 }, { x: cx, y: cy + r * 0.4 }], '#0284c7')); return out; }
+    if (kind === 'wheels') { push(mk(shapePoints('circle', cx - r * 0.6, cy + r, r * 0.28), '#111827')); push(mk(shapePoints('circle', cx + r * 0.6, cy + r, r * 0.28), '#111827')); return out; }
+    if (kind === 'ground') { push(mk([{ x: 60, y: Math.min(H - 60, cy + r * 1.15) }, { x: W - 60, y: Math.min(H - 60, cy + r * 1.15) }], '#16a34a')); return out; }
+    if (kind === 'trunk') { push(mk([{ x: cx, y: cy + r * 0.7 }, { x: cx, y: cy + r * 1.8 }], '#92400e', Math.max(10, size * 2))); return out; }
+    if (kind === 'canopy') { push(mk(shapePoints('circle', cx, cy - r * 0.4, r * 0.9), '#16a34a')); return out; }
+    if (kind === 'sun') { push(mk(shapePoints('circle', W * 0.82, H * 0.18, Math.min(W, H) * 0.09), '#f59e0b')); return out; }
+    if (kind === 'sparkles') { [[0.2, 0.2], [0.85, 0.3], [0.75, 0.8]].forEach(([x, y]) => push(mk(shapePoints('star', x * W, y * H, Math.min(W, H) * 0.05), '#facc15'))); return out; }
+    if (kind === 'person') { push(mk(shapePoints('circle', cx, cy - r * 0.9, r * 0.35))); push(mk([{ x: cx - r * 0.6, y: cy - r * 0.1 }, { x: cx + r * 0.6, y: cy - r * 0.1 }])); push(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx - r * 0.55, y: cy + r * 1.5 }])); push(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx + r * 0.55, y: cy + r * 1.5 }])); }
+     return out;
+  };
+
+  const addShape = (kind: string) => { shapeStrokes(kind).forEach(addStroke); };
+  // Linha-guia fantasma v128: pré-visualiza sem desenhar; aceitar converte
+  // em traços reais na camada ativa (desfazível), dispensar apaga a guia.
+  const previewGhost = (kind: string, label: string) => {
+    const strokes = shapeStrokes(kind);
+    if (!strokes.length) { setNotice('Sem linha-guia para esta sugestão.'); return; }
+    setGhost({ label, strokes });
+    setNotice(`Linha-guia fantasma: ${label}. Aceita para desenhar ou dispensa — nada foi desenhado ainda.`);
+  };
+  const acceptGhost = () => {
+    if (!ghost) return;
+    ghost.strokes.forEach(addStroke);
+    setNotice(`Guia aceite: ${ghost.label} entrou na camada ativa. Desfazer remove traço a traço.`);
+    setGhost(null);
   };
 
   // Assistente: troca o último traço pela forma perfeita reconhecida.
@@ -267,6 +297,10 @@ export const DrawingStudio: React.FC<{
     '🌊 Mar': ['#0369a1', '#06b6d4', '#22d3ee', '#fde68a'],
     '🌸 Flor': ['#ec4899', '#f472b6', '#16a34a', '#facc15'],
   };
+
+
+  const guide = buildDrawingGuide({ guess, strokeCount: allStrokes.length, hasTrace: !!traceUrl, hasTraceLines: showTraceLines && !!traceLinesUrl, traceOpacity, compareOn: showCompare, templateName: template?.name, prompt: initialPrompt });
+  const activeGuide = guide[Math.min(guideStep, guide.length - 1)];
 
   const changeFormat = (f: FormatKey) => {
     if (f === format) return;
@@ -353,7 +387,7 @@ export const DrawingStudio: React.FC<{
               <p className="mt-1.5">Parece <b>{guess.guess}</b>{guess.confidence ? ` · ${guess.confidence}%` : ''}. <span className="text-violet-200/80">{guess.detail}</span></p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {perfectKind && <button type="button" onClick={perfectify} className="min-h-[40px] px-2.5 rounded-full bg-emerald-400/25 border border-emerald-300/40 text-emerald-50 text-[11px] font-bold">✨ Aperfeiçoar forma</button>}
-                {guess.suggestions.slice(0, 3).map((sg) => <button key={sg.id + sg.label} type="button" onClick={() => addShape(sg.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{sg.label}</button>)}
+                {guess.suggestions.slice(0, 3).map((sg) => <span key={sg.id + sg.label} className="inline-flex gap-1"><button type="button" onClick={() => addShape(sg.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{sg.label}</button><button type="button" aria-label={`Ver linha-guia fantasma: ${sg.label}`} onClick={() => previewGhost(sg.id, sg.label)} className="min-h-[40px] px-2.5 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-50 text-[11px] font-bold">👻 Guia</button></span>)}
                 <button type="button" onClick={() => setSnoozeUntil(Date.now() + 60000)} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-300 text-[11px] font-semibold">Agora não (1 min)</button>
               </div>
             </>
@@ -375,6 +409,30 @@ export const DrawingStudio: React.FC<{
               </span>
             ))}
           </div>
+
+          <div className="mt-3 rounded-xl border border-cyan-300/25 bg-cyan-400/[0.07] p-2.5" aria-label="Guia passo a passo do assistente">
+            <div className="flex items-center gap-2">
+              <p className="flex-1 min-w-0 text-[11px] font-bold text-cyan-50">🧭 Guia passo a passo {traceUrl ? '(trace)' : '(desenho livre)'} · passo {Math.min(guideStep, guide.length - 1) + 1}/{guide.length}</p>
+              <div className="flex gap-1" aria-hidden>{guide.map((g, i) => <span key={g.id} className={`w-2 h-2 rounded-full ${g.done ? 'bg-emerald-400' : i === guideStep ? 'bg-cyan-300' : 'bg-white/20'}`} />)}</div>
+            </div>
+            <p className="mt-1 text-xs text-zinc-100"><b>{activeGuide.title}:</b> {activeGuide.instruction}</p>
+            <p className="mt-0.5 text-[11px] text-zinc-400">Porquê: {activeGuide.why} · Ferramenta: {activeGuide.toolTip}</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {activeGuide.ghostId && <button type="button" onClick={() => previewGhost(activeGuide.ghostId as string, activeGuide.ghostLabel || activeGuide.title)} className="min-h-[40px] px-2.5 rounded-full bg-cyan-400/25 border border-cyan-300/40 text-cyan-50 text-[11px] font-bold">👻 Ver linha-guia</button>}
+              <button type="button" disabled={guideStep === 0} onClick={() => setGuideStep((v) => Math.max(0, v - 1))} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-200 text-[11px] font-bold disabled:opacity-40">← Anterior</button>
+              <button type="button" onClick={() => setGuideStep((v) => Math.min(guide.length - 1, v + 1))} className="min-h-[40px] px-2.5 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-bold">{guideStep >= guide.length - 1 ? '✓ Último passo' : 'Feito · seguinte →'}</button>
+            </div>
+            <ol className="mt-2 space-y-0.5 text-[11px] text-zinc-400">
+              {guide.map((g, i) => <li key={g.id}><button type="button" onClick={() => setGuideStep(i)} className={`text-left ${i === guideStep ? 'text-cyan-100 font-bold' : ''}`}>{g.done ? '✅' : i === guideStep ? '▶️' : '○'} {g.title}</button></li>)}
+            </ol>
+          </div>
+          {ghost && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-cyan-300/40 bg-cyan-400/10 p-2" role="status">
+              <p className="flex-1 min-w-[140px] text-[11px] text-cyan-50">👻 <b>Linha-guia fantasma:</b> {ghost.label} — tracejado na folha, não exporta nem guarda.</p>
+              <button type="button" onClick={acceptGhost} className="min-h-[40px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-bold">✓ Aceitar guia</button>
+              <button type="button" onClick={() => { setGhost(null); setNotice('Linha-guia dispensada. Nada foi desenhado.'); }} className="min-h-[40px] px-3 rounded-full bg-white/8 border border-white/15 text-zinc-100 text-[11px] font-bold">✕ Dispensar</button>
+            </div>
+          )}
         </div>
 
         <section aria-label="Formato da folha" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2">
@@ -474,4 +532,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v127';
+export const drawingStudioVersion = 'drawing-studio-v128';

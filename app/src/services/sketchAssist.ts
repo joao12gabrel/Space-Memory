@@ -155,4 +155,51 @@ export function extractTraceLines(img: HTMLImageElement, size = 512, threshold =
   ctx.putImageData(out, 0, 0);
   return c.toDataURL('image/png');
 }
-export const sketchAssistVersion = 'drawing-studio-v119';
+export const sketchAssistVersion = 'drawing-studio-v128';
+
+// v128: guia passo a passo contextual + linhas fantasma aceitáveis.
+// Heurística local honesta: lê traços/referência/template e sugere o próximo
+// passo pequeno; quem desenha e decide continua a ser a pessoa.
+export interface DrawingGuideStep {
+  id: string;
+  title: string;
+  instruction: string;
+  why: string;
+  toolTip: string;
+  ghostId?: string;
+  ghostLabel?: string;
+  done: boolean;
+}
+export interface DrawingGuideContext {
+  guess: SketchGuess;
+  strokeCount: number;
+  hasTrace: boolean;
+  hasTraceLines: boolean;
+  traceOpacity: number;
+  compareOn: boolean;
+  templateName?: string;
+  prompt?: string;
+}
+
+export function buildDrawingGuide(ctx: DrawingGuideContext): DrawingGuideStep[] {
+  const { guess, strokeCount, hasTrace, hasTraceLines, traceOpacity, compareOn, templateName, prompt } = ctx;
+  const firstGhost = guess.suggestions[0];
+  const subject = prompt?.trim() ? `“${prompt.trim()}”` : guess.guess;
+  if (hasTrace) {
+    return [
+      { id: 'trace-observe', title: '1 · Observar a referência', instruction: hasTraceLines ? 'Olha só para as linhas principais: onde começa e acaba cada contorno?' : 'Extrai as linhas da foto para veres os contornos sem o ruído das cores.', why: 'Quem sabe o que vai seguir não se perde a meio.', toolTip: hasTraceLines ? 'Linhas extraídas ligadas' : 'Botão “Extrair linhas da foto”', done: hasTraceLines },
+      { id: 'trace-opacity', title: '2 · Baixar a opacidade', instruction: traceOpacity > 0.55 ? `A foto está a ${Math.round(traceOpacity * 100)}%: baixa para 25–35% para veres o teu traço por cima.` : 'Opacidade boa: a referência guia, mas o teu desenho manda.', why: 'Com a foto forte demais copias sem perceber as formas.', toolTip: 'Slider “Imagem de referência” 25–35%', done: traceOpacity <= 0.55 },
+      { id: 'trace-contours', title: '3 · Contornos grandes primeiro', instruction: strokeCount < 3 ? 'Segue só os contornos maiores, devagar, em traços longos. Detalhes vêm depois.' : 'Contornos a nascer. Completa as formas grandes antes dos detalhes pequenos.', why: 'A estrutura certa torna os detalhes fáceis.', toolTip: 'Caneta fina · suavizar traço ON', ghostId: firstGhost?.id, ghostLabel: firstGhost?.label, done: strokeCount >= 3 },
+      { id: 'trace-details', title: '4 · Detalhes por zonas', instruction: 'Trabalha uma zona de cada vez (ex.: cabeça, depois corpo/fundo). Usa a linha-guia fantasma só se ajudar.', why: 'Zonas pequenas evitam erros que obrigam a recomeçar.', toolTip: 'Nova camada para detalhes', ghostId: guess.suggestions[1]?.id, ghostLabel: guess.suggestions[1]?.label, done: strokeCount >= 8 },
+      { id: 'trace-check', title: '5 · Esconder e comparar', instruction: compareOn ? 'Arrasta o Antes/Depois: o que falta ou está torto aparece logo.' : 'Põe a referência a 0% ou abre Antes/Depois para veres o desenho sozinho.', why: 'O desenho tem de funcionar sem a foto por baixo.', toolTip: 'Opacidade 0% · ◐ Antes/Depois', done: compareOn },
+    ];
+  }
+  return [
+    { id: 'free-big', title: '1 · Forma grande', instruction: strokeCount === 0 ? `Começa ${templateName ? `pelo template ${templateName}: ` : ''}com a forma maior de ${subject}, leve e sem apagar.` : `Forma principal de ${subject} a nascer (${guess.confidence}% de certeza local).`, why: 'Proporção primeiro, detalhe depois — como ilustradores.', toolTip: 'Lápis · traço leve', ghostId: strokeCount === 0 ? 'circle' : undefined, ghostLabel: strokeCount === 0 ? '⭕ Círculo-guia' : undefined, done: strokeCount >= 1 },
+    { id: 'free-structure', title: '2 · Estrutura', instruction: 'Marca eixos e partes: onde fica cada elemento em relação aos outros?', why: 'Evita desenho torto ou apertado num canto.', toolTip: 'Grelha guia · simetria se for rosto/objeto', ghostId: firstGhost?.id, ghostLabel: firstGhost?.label, done: strokeCount >= 3 },
+    { id: 'free-contour', title: '3 · Contorno limpo', instruction: 'Passa a caneta por cima das linhas certas, em traços confiantes. A linha fantasma mostra uma opção antes de aceitares.', why: 'Contorno limpo separa esboço de desenho final.', toolTip: 'Caneta · aperfeiçoar forma', ghostId: guess.suggestions[1]?.id, ghostLabel: guess.suggestions[1]?.label, done: strokeCount >= 6 },
+    { id: 'free-colour', title: '4 · Cor e sombra', instruction: 'Pinta as áreas grandes primeiro e só depois sombras/brilhos. Escolhe uma paleta do tema.', why: 'Cor por camadas dá volume sem sujar.', toolTip: 'Pincel grosso · paletas · nova camada', done: strokeCount >= 10 },
+    { id: 'free-review', title: '5 · Rever afastado', instruction: 'Centra/ajusta, limpa pontinhos e olha de longe: lê-se bem em pequeno?', why: 'Se funciona em miniatura, funciona em grande.', toolTip: '⊙ Centrar e ajustar · 🧹 Limpar pontinhos', done: false },
+  ];
+}
+export const drawingGuideVersion = 'drawing-guide-v128';
