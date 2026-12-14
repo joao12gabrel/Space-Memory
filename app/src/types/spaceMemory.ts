@@ -185,7 +185,23 @@ export interface GalleryItem {
   layers?: EditorLayer[];
   adjustments?: ImageAdjustments;
   feedback?: 'ok' | 'nok';
+  feedbackNote?: string;
   pinned?: boolean;
+  // v95: aprendizagem por imagem externa (ex.: gerada no Meta AI e importada).
+  sourceKind?: 'generated' | 'external' | 'meta-ai' | 'imported';
+  originalFileName?: string;
+  description?: string;
+  recreationPrompt?: string;
+  tags?: string[];
+  style?: string;
+  composition?: string;
+  colors?: string[];
+  objects?: string[];
+  context?: string;
+  visionProvider?: string;
+  learnedAt?: number;
+  learningStatus?: 'pending' | 'learned' | 'error';
+  learningError?: string;
 }
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';

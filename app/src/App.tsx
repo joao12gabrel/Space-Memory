@@ -13,6 +13,7 @@ import {
   sendChatMessage,
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
+import { analyzeExternalImage, applyImageLearning } from './services/imageLearning';
 import {
   buildUpdatedProjectSummary,
   detectChatProjectCommand,
@@ -967,8 +968,63 @@ export default function App() {
     }
   };
 
+  const learnGalleryImage = async (item: GalleryItem): Promise<GalleryItem> => {
+    if (!item.imageUrl.startsWith('data:image/')) {
+      return { ...item, learningStatus: 'error', learningError: 'Só imagens locais/importadas podem ser analisadas por visão.' };
+    }
+    try {
+      const result = await analyzeExternalImage({
+        settings,
+        dataUrl: item.imageUrl,
+        fileName: item.originalFileName || `${item.id}.jpg`,
+        userNote: item.sourceKind === 'meta-ai' ? 'Imagem gerada externamente no Meta AI e importada pelo utilizador.' : 'Imagem externa importada pelo utilizador.',
+        onStatus: setImageProgress,
+      });
+      const learned = applyImageLearning(item, result);
+      addLessonSilently({
+        category: 'style',
+        sentiment: 'positive',
+        summary: `Imagem externa aprendida (${learned.sourceKind === 'meta-ai' ? 'Meta AI' : 'externa'}): ${result.description.slice(0, 220)}`,
+        context: `Prompt de recriação: ${result.recreationPrompt.slice(0, 360)} | Estilo: ${result.style} | Tags: ${result.tags.join(', ')} | Contexto: ${result.context.slice(0, 220)}`,
+      });
+      return learned;
+    } catch (err) {
+      return {
+        ...item,
+        learningStatus: 'error',
+        learningError: err instanceof Error ? err.message : 'Falha na análise visual.',
+      };
+    }
+  };
+
+  const handleLearnGalleryItem = async (item: GalleryItem) => {
+    setImageError(null);
+    setIsGeneratingImage(true);
+    setImageProgress('A aprender com esta imagem: contexto, estilo, tags e prompt…');
+    try {
+      const learned = await learnGalleryImage(item);
+      setGallery((prev) => prev.map((g) => (g.id === item.id ? learned : g)));
+      setHighlightedImageId(item.id);
+      if (learned.learningStatus === 'error') {
+        setImageError({
+          message: 'A imagem ficou na galeria, mas ainda não foi aprendida.',
+          details: [learned.learningError || 'Sem modelo de visão a responder. Verifica a chave Gemma/OpenRouter e toca em Aprender outra vez.'],
+          prompt: item.prompt,
+          mode: item.mode,
+        });
+      }
+    } finally {
+      setIsGeneratingImage(false);
+      setImageProgress('');
+    }
+  };
+
   const handleImportFilesToGallery = async (files: File[]) => {
     const imported: GalleryItem[] = [];
+    setImageError(null);
+    setIsGeneratingImage(true);
+    setImageProgress('A importar imagem externa e a aprender com ela…');
+    try {
     for (const file of files.slice(0, 8)) {
       if (file.name.toLowerCase().endsWith('.svg') || file.type === 'image/svg+xml') {
         const svgText = await file.text().catch(() => '');
@@ -989,6 +1045,8 @@ export default function App() {
           createdAt: Date.now(),
           width: 512,
           height: 512,
+          sourceKind: 'imported',
+          originalFileName: file.name,
         });
       } else if (file.type.startsWith('image/')) {
         const dataUrl = await new Promise<string>((resolve) => {
@@ -996,23 +1054,50 @@ export default function App() {
           reader.onload = () => resolve(String(reader.result));
           reader.readAsDataURL(file);
         });
-        imported.push({
-          id: `img_imp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        const dims = await new Promise<{ width: number; height: number }>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve({ width: img.naturalWidth || 512, height: img.naturalHeight || 512 });
+          img.onerror = () => resolve({ width: 512, height: 512 });
+          img.src = dataUrl;
+        });
+        const isMetaAi = /meta|imagine/i.test(file.name);
+        const baseItem: GalleryItem = {
+          id: `img_ext_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           projectId: activeProject.id,
           prompt: file.name.replace(/\.[^.]+$/, ''),
           mode: 'real',
-          provider: 'Importada do aparelho',
+          provider: isMetaAi ? 'Meta AI externa · aprendizagem' : 'Imagem externa · aprendizagem',
           imageUrl: dataUrl,
           createdAt: Date.now(),
-          width: 512,
-          height: 512,
-        });
+          width: dims.width,
+          height: dims.height,
+          sourceKind: isMetaAi ? 'meta-ai' : 'external',
+          originalFileName: file.name,
+          learningStatus: 'pending',
+        };
+        // Guarda primeiro o par na galeria; a visão completa descrição/prompt/tags.
+        setGallery((prev) => [baseItem, ...prev]);
+        setHighlightedImageId(baseItem.id);
+        const learned = await learnGalleryImage(baseItem);
+        imported.push(learned);
+        setGallery((prev) => prev.map((g) => (g.id === baseItem.id ? learned : g)));
+        if (learned.learningStatus === 'error') {
+          setImageError({
+            message: 'Imagem externa guardada na galeria, mas a aprendizagem visual falhou.',
+            details: [learned.learningError || 'Sem modelo de visão a responder. Toca em Aprender no cartão para tentar outra vez.'],
+            prompt: baseItem.prompt,
+            mode: 'real',
+          });
+        }
       }
     }
 
     if (imported.length > 0) {
-      setGallery((prev) => [...imported, ...prev]);
       setHighlightedImageId(imported[0].id);
+    }
+    } finally {
+      setIsGeneratingImage(false);
+      setImageProgress('');
     }
   };
 
@@ -1103,7 +1188,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v94
+            Space Memory · v95
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
@@ -1186,13 +1271,25 @@ export default function App() {
             onCancelGenerate={handleCancelImageGeneration}
             onEditItem={setEditingImage}
             onVectorizeItem={handleVectorizeGalleryItem}
+            onLearnItem={(item) => void handleLearnGalleryItem(item)}
             onDeleteItem={(id) => setGallery((prev) => prev.filter((item) => item.id !== id))}
             onClearError={() => setImageError(null)}
-            onUpdateFeedback={(id, feedback) =>
+            onUpdateFeedback={(id, feedback) => {
+              const target = gallery.find((item) => item.id === id);
               setGallery((prev) =>
                 prev.map((item) => (item.id === id ? { ...item, feedback } : item))
-              )
-            }
+              );
+              if (target && target.feedback !== feedback) {
+                addLessonSilently({
+                  category: 'feedback',
+                  sentiment: feedback === 'ok' ? 'positive' : 'negative',
+                  summary: feedback === 'ok'
+                    ? `Imagem aprovada para aprendizagem/treino: ${(target.description || target.prompt).slice(0, 200)}`
+                    : `Imagem rejeitada como exemplo positivo: ${(target.description || target.prompt).slice(0, 200)}`,
+                  context: `Prompt: ${(target.recreationPrompt || target.prompt).slice(0, 320)} | Estilo: ${target.style || 'não analisado'} | Tags: ${(target.tags || []).join(', ')}`,
+                });
+              }
+            }}
             onTogglePin={(id) =>
               setGallery((prev) =>
                 prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))

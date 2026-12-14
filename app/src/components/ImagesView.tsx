@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
 import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
+import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 
 interface ImagesViewProps {
   projects: Project[];
@@ -35,6 +36,7 @@ interface ImagesViewProps {
   onCancelGenerate?: () => void;
   onEditItem: (item: GalleryItem) => void;
   onVectorizeItem: (item: GalleryItem) => void;
+  onLearnItem?: (item: GalleryItem) => void;
   onDeleteItem: (id: string) => void;
   onClearError: () => void;
   onUpdateFeedback?: (id: string, feedback: 'ok' | 'nok') => void;
@@ -58,6 +60,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onCancelGenerate,
   onEditItem,
   onVectorizeItem,
+  onLearnItem,
   onDeleteItem,
   onClearError,
   onUpdateFeedback,
@@ -73,6 +76,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [renameText, setRenameText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
+  const [ideasOpen, setIdeasOpen] = useState(false);
+  const [ideaCategory, setIdeaCategory] = useState('Todas');
+  const [ideaFeedback, setIdeaFeedback] = useState<PromptIdeaFeedback>(() => loadPromptIdeaFeedback());
+  const visibleIdeas = PROMPT_IDEAS.filter((idea) => ideaCategory === 'Todas' || idea.category === ideaCategory).slice(0, 30);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -81,7 +88,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     : gallery.filter((g) => (g.projectId || 'geral') === activeProject.id);
 
   const filtered = searchQuery.trim()
-    ? projectFiltered.filter((g) => g.prompt.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    ? projectFiltered.filter((g) => [g.prompt, g.description, g.recreationPrompt, g.style, g.context, ...(g.tags || []), ...(g.objects || [])]
+        .filter(Boolean).join(' ').toLowerCase().includes(searchQuery.trim().toLowerCase()))
     : projectFiltered;
 
   const ordered = highlightedId
@@ -199,6 +207,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           Novo
         </button>
       <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} aria-label="Pesquisar ou importar na galeria" className="min-h-[36px] min-w-[36px] rounded-full bg-white/5 border border-white/10 text-zinc-300 flex items-center justify-center shrink-0"><Search className="w-4 h-4" /></button>
+        <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-violet-500/15 border border-violet-400/25 text-violet-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
       </div>
 
       {renameOpen && (
@@ -286,13 +295,43 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           className="min-h-[40px] px-3 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-300 text-xs font-semibold flex items-center gap-1.5 shrink-0"
         >
           <Upload className="w-3.5 h-3.5" />
-          Importar
+          Aprender imagem
         </button>
         <span className="text-xs font-mono text-zinc-400 whitespace-nowrap px-1">
           {ordered.length}
         </span>
       </div>
 
+      )}
+
+      {ideasOpen && (
+        <section aria-label="Pack de 200 ideias de prompts" className="mx-3 mt-2 rounded-2xl border border-violet-400/25 bg-violet-500/8 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-semibold text-violet-100">💡 200 ideias para Meta AI / imagem externa</p>
+            <button type="button" onClick={() => setIdeasOpen(false)} aria-label="Fechar ideias" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button>
+          </div>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Usa a ideia, troca as variáveis {'{assim}'}, gera fora e importa com Aprender imagem: a visão guarda descrição, tags, estilo e prompt na galeria/Kaggle.</p>
+          <div className="mt-2 flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+            {['Todas', ...PROMPT_IDEA_CATEGORIES].map((cat) => (
+              <button key={cat} type="button" onClick={() => setIdeaCategory(cat)} className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 ${ideaCategory === cat ? 'bg-violet-400 text-zinc-950' : 'bg-white/5 text-zinc-300 border border-white/10'}`}>{cat}</button>
+            ))}
+          </div>
+          <div className="mt-2 grid gap-2 max-h-[42dvh] overflow-y-auto pr-1">
+            {visibleIdeas.map((idea) => (
+              <article key={idea.id} className="rounded-xl bg-black/35 border border-white/8 p-2.5">
+                <p className="text-[11px] font-semibold text-violet-200">{idea.category} · {idea.tags.map((t) => `#${t}`).join(' ')}</p>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-200">{idea.prompt}</p>
+                {!!idea.variables.length && <p className="mt-1 text-[11px] text-zinc-500">Variáveis: {idea.variables.map((v) => `{${v}}`).join(' ')}</p>}
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => { setPrompt(idea.prompt); setIdeasOpen(false); }} className="min-h-[36px] px-3 rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">Usar prompt</button>
+                  <button type="button" onClick={() => void navigator.clipboard?.writeText(idea.prompt)} className="min-h-[36px] px-3 rounded-lg bg-white/8 text-zinc-200 text-[11px] font-semibold">Copiar</button>
+                  <button type="button" aria-label="Gosto desta ideia" onClick={() => { const next = { ...ideaFeedback, [idea.id]: 'up' as const }; setIdeaFeedback(next); savePromptIdeaFeedback(next); }} className={`min-h-[36px] px-3 rounded-lg text-[11px] font-semibold ${ideaFeedback[idea.id] === 'up' ? 'bg-emerald-500/30 text-emerald-200' : 'bg-white/5 text-zinc-300'}`}>👍</button>
+                  <button type="button" aria-label="Não gosto desta ideia" onClick={() => { const next = { ...ideaFeedback, [idea.id]: 'down' as const }; setIdeaFeedback(next); savePromptIdeaFeedback(next); }} className={`min-h-[36px] px-3 rounded-lg text-[11px] font-semibold ${ideaFeedback[idea.id] === 'down' ? 'bg-red-500/30 text-red-200' : 'bg-white/5 text-zinc-300'}`}>👎</button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
       )}
 
       {(settings.metaImageEnabled || getMetaImageBudget().count > 0) && (() => { const b=getMetaImageBudget(); return (
@@ -309,8 +348,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </p>
             <p className="mt-1 text-sm text-zinc-400 max-w-sm">
               Gera em <span className="text-emerald-400">Imagem real</span>,{' '}
-              <span className="text-sky-300">Desenho por código</span> ou toca em{' '}
-              <span className="text-sky-300">Importar</span> para adicionar fotos e ficheiros SVG.
+              <span className="text-sky-300">Desenho por código</span> ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e prompt para a galeria e Kaggle.
             </p>
           </div>
         ) : (
@@ -360,6 +398,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           ? `Código · ${item.provider}`
                           : `Real · ${item.provider}`}
                       </p>
+                      {(item.description || item.learningStatus) && (
+                        <div className="mt-2 rounded-xl bg-sky-500/8 border border-sky-400/15 p-2 text-[11px] leading-relaxed text-zinc-300">
+                          <p className="font-semibold text-sky-300">
+                            {item.learningStatus === 'learned' ? '📚 Aprendida por visão' : item.learningStatus === 'error' ? '⚠️ Por aprender' : '⏳ A aprender'}
+                            {item.sourceKind === 'meta-ai' ? ' · Meta AI externa' : item.sourceKind === 'external' ? ' · externa' : ''}
+                          </p>
+                          {item.description && <p className="mt-1 line-clamp-3">{item.description}</p>}
+                          {item.style && <p className="mt-1 text-zinc-400">Estilo: {item.style}</p>}
+                          {!!item.tags?.length && <p className="mt-1 text-sky-200/80">{item.tags.slice(0, 6).map((tag) => `#${tag}`).join(' ')}</p>}
+                          {item.learningError && <p className="mt-1 text-amber-200 line-clamp-2">{item.learningError}</p>}
+                        </div>
+                      )}
                     </div>
 
                     <div className="space-y-1.5">
@@ -397,6 +447,17 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           <Pencil className="w-3.5 h-3.5" />
                           Editar
                         </button>
+
+                        {item.mode === 'real' && onLearnItem && (
+                          <button
+                            type="button"
+                            onClick={() => onLearnItem(item)}
+                            title="Visão descreve contexto, estilo, tags e prompt; guarda par imagem+prompt para Kaggle"
+                            className="min-h-[36px] px-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-[11px] font-semibold flex items-center justify-center gap-1"
+                          >
+                            📚 Aprender
+                          </button>
+                        )}
 
                         <button
                           type="button"
