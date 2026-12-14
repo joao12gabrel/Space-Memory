@@ -190,7 +190,7 @@ export interface GalleryItem {
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';
 
-export type ChatProviderPreference = 'auto' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama' | 'local';
+export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama' | 'local';
 
 export type FreeImageEngineId = 'ovh' | 'kavel' | 'aihorde' | 'render';
 
@@ -202,6 +202,7 @@ export interface AppSettings {
   openRouterKey: string;
   openRouterModel: string;
   geminiKey: string;
+  gemmaModel: string;
   sambaNovaKey: string;
   cohereKey: string;
   renderApiUrl: string;

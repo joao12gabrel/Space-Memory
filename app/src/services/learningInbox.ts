@@ -11,15 +11,16 @@ export function buildMultimodalLesson(prompt:string, attachments:ChatAttachment[
   return { category: style?'style':'fact', summary:`Aprendizagem multimodal: ${clean(parts.join(' · '),360)}`, context:`Pedido: ${clean(prompt,220)} | Síntese aprendida: ${insight}`, notice:'📚 Aprendi com isto e guardei como lição/estilo na memória para usar nas próximas respostas e imagens.' };
 }
 export const FREE_API_PRIORITY=[
- ['1 · Groq','Texto/código/voz mais rápido; chave grátis já guardada.'],
- ['2 · OpenRouter :free / Ember','Segundo cérebro, visão e verificação; chave grátis já guardada.'],
- ['3 · OVH SDXL','Imagem real grátis sem chave, direto do telemóvel.'],
- ['4 · Kavel + AI Horde','Reserva grátis de imagem; AI Horde melhora com chave grátis opcional.'],
- ['5 · Hugging Face','Modelos/datasets/treino abertos; token opcional, verificar licenças.'],
- ['6 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
- ['7 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],
- ['8 · Gemini AI Studio','Reserva texto/visão grátis (Flash-Lite, quotas por projeto no AI Studio); imagem API não é grátis.'],
- ['9 · SambaNova + Cohere','Reservas grátis sem cartão: SambaNova 20 pedidos/dia/modelo; Cohere trial 1.000 chamadas/mês, uso pessoal/não comercial.'],
- ['10 · Cloudflare Workers AI','10.000 neurons/dia grátis para texto, mas partilhados com imagem e sem CORS direto; só via Render.'],
- ['11 · Open source local','Ollama no PC, LibreChat/Mem0/InvokeAI/Excalidraw como referência; licenças verificadas.'],
+ ['1 · Gemma 4 principal','AI Studio gemma-4-31b-it / gemma-4-26b-a4b-it com a chave Google guardada; Apache 2.0, quotas por projeto no painel Rate Limits (não garantidas). Sem chave Google, OpenRouter google/gemma-4-31b-it:free.'],
+ ['2 · OpenRouter :free crítico','Verifica/analisa a resposta do Gemma e ajuda a aprender; modelos :free 20/min e 50/dia (1.000/dia após 10 créditos comprados), conforme conta.'],
+ ['3 · Groq','Terceira rota/reserva rápida texto/código e voz Whisper; chave grátis já guardada.'],
+ ['4 · OVH SDXL','Imagem real grátis sem chave, direto do telemóvel.'],
+ ['5 · Kavel + AI Horde','Reserva grátis de imagem; AI Horde melhora com chave grátis opcional.'],
+ ['6 · Hugging Face','Modelos/datasets/treino abertos; token opcional, verificar licenças.'],
+ ['7 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
+ ['8 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],
+ ['9 · Gemini Flash-Lite','Reserva texto/visão grátis com a mesma chave AI Studio; imagem API não é grátis.'],
+ ['10 · SambaNova + Cohere','Reservas grátis sem cartão: SambaNova 20 pedidos/dia/modelo; Cohere trial 1.000 chamadas/mês, uso pessoal/não comercial.'],
+ ['11 · Cloudflare Workers AI','10.000 neurons/dia grátis para texto, mas partilhados com imagem e sem CORS direto; só via Render.'],
+ ['12 · Open source local','Ollama no PC, LibreChat/Mem0/InvokeAI/Excalidraw como referência; licenças verificadas.'],
 ] as const;

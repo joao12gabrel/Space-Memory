@@ -508,6 +508,15 @@ async function streamOpenAICompatibleChat(params: {
 }
 
 
+// --- v85: Gemma 4 principal -> OpenRouter crítico -> Groq terceira rota ---
+export const GEMMA_AI_STUDIO_MODELS = ['gemma-4-31b-it','gemma-4-26b-a4b-it'] as const;
+export const GEMMA_OPENROUTER_FREE_MODELS = ['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free'] as const;
+export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','render','ollama'] as const;
+export function gemmaRoute(settings: AppSettings): {url:string;key:string;model:string;label:string}|null {
+  if (!settings.geminiKey?.trim()) return null;
+  const model = GEMMA_AI_STUDIO_MODELS.includes(settings.gemmaModel as typeof GEMMA_AI_STUDIO_MODELS[number]) ? settings.gemmaModel : GEMMA_AI_STUDIO_MODELS[0];
+  return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
+}
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
 export type ReserveKind = 'gemini' | 'sambanova' | 'cohere';
 export function reserveRoute(settings: AppSettings, kind: ReserveKind): {url:string;key:string;model:string;label:string}|null {
@@ -520,14 +529,16 @@ export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1): Promise<{text:string;label:string}|null> {
-  const primaryIsGroq = /groq/i.test(primaryLabel);
+  const primaryIsOpenRouter = /openrouter/i.test(primaryLabel);
   const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
-  if (primaryIsGroq && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (modelo livre)'});
-  if (!primaryIsGroq && settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B'});
-  if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B (mesma rota, outro modelo)'});
-  if (settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (modelo livre)'});
+  // v85: OpenRouter é o verificador/analista principal; se ele próprio gerou, Groq verifica para não ser o mesmo juiz.
+  if (!primaryIsOpenRouter && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter crítico (modelo livre)'});
+  if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B'});
+  if (primaryIsOpenRouter && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (outro modelo livre)'});
   const seen=new Set<string>();
-  for (const kind of RESERVE_KINDS) {
+  // Reservas só depois de OpenRouter/Groq, para respeitar a ordem pedida.
+  const reserveKindsAfterCritic: ReserveKind[] = [];
+  for (const kind of reserveKindsAfterCritic) {
     if (new RegExp(kind,'i').test(primaryLabel)) continue;
     const rr = reserveRoute(settings, kind); if (!rr) continue;
     const res = await streamOpenAICompatibleChat({
@@ -546,6 +557,16 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
       providerLabel:r.label, connectTimeoutMs:timeoutMs, signal,
     });
     if (res.ok && res.content) return { text:res.content, label:r.label };
+  }
+  for (const kind of RESERVE_KINDS) {
+    if (new RegExp(kind,'i').test(primaryLabel)) continue;
+    const rr = reserveRoute(settings, kind); if (!rr) continue;
+    const res = await streamOpenAICompatibleChat({
+      url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+      body:{model:rr.model,temperature,max_tokens:2600,messages:[{role:'system',content:system},{role:'user',content:user}]},
+      providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
+    });
+    if (res.ok && res.content) return { text:res.content, label:rr.label };
   }
   return null;
 }
@@ -742,8 +763,8 @@ export async function sendChatMessage(params: {
     return { content, providerLabel: label, sources, previews, searchNote };
   };
 
-  type ProviderSlot = 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama';
-  const autoOrder: ProviderSlot[] = ['groq', 'openrouter', 'gemini', 'sambanova', 'cohere', 'render', 'ollama'];
+  type ProviderSlot = 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama';
+  const autoOrder: ProviderSlot[] = [...AUTO_PROVIDER_ORDER];
   const order: ProviderSlot[] =
     settings.providerPreference === 'auto' || settings.providerPreference === 'local'
       ? autoOrder
@@ -756,6 +777,29 @@ export async function sendChatMessage(params: {
     if (isOutOfBudget()) {
       failureReasons.push(`Limite do modo ${profile.label}`);
       break;
+    }
+
+    if (candidate === 'gemma' && !isProviderCoolingDown('gemma')) {
+      const rr = gemmaRoute(settings);
+      if (rr) {
+        onStatus?.(`A ligar a ${rr.label} (principal)…`);
+        const visionUrls: string[] = [];
+        for (const a of attachments) {
+          if (a.kind === 'image' && a.dataUrl) visionUrls.push(a.dataUrl);
+          if (a.kind === 'video' && a.videoFrames?.length) a.videoFrames.slice(0, 4).forEach((f) => visionUrls.push(f.dataUrl));
+        }
+        const userPayload = visionUrls.length > 0 ? [{type:'text',text:finalUserText || 'Analisa estas imagens/fotogramas em português de Portugal.'}, ...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
+        const res = await streamOpenAICompatibleChat({
+          url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+          body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
+          providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), signal, onPartialText:bufferedPartial,
+        });
+        if (res.ok && res.content) { markProviderHealthy('gemma'); return finalizeAnswer(res.content, rr.label); }
+        failureReasons.push(res.status ? `${rr.label} HTTP ${res.status}` : `${rr.label} sem resposta/CORS/quota`);
+        markProviderFailed('gemma', res.errorKind==='auth' ? 180_000 : 60_000);
+      } else {
+        failureReasons.push('Gemma 4 AI Studio sem chave Google guardada');
+      }
     }
 
     if (candidate === 'groq' && settings.groqKey.trim() && !isProviderCoolingDown('groq')) {
@@ -807,8 +851,8 @@ export async function sendChatMessage(params: {
 
     if (candidate === 'openrouter' && settings.openRouterKey.trim() && !isProviderCoolingDown('openrouter')) {
       onStatus?.('A ligar a OpenRouter (streaming)…');
-      const primaryOr = settings.openRouterModel || 'meta-llama/llama-3.3-70b-instruct:free';
-      const orModels = Array.from(new Set([primaryOr, 'openrouter/free']));
+      const primaryOr = settings.openRouterModel || GEMMA_OPENROUTER_FREE_MODELS[0];
+      const orModels = Array.from(new Set([primaryOr, ...GEMMA_OPENROUTER_FREE_MODELS, 'openrouter/free']));
 
       for (let mIdx = 0; mIdx < orModels.length; mIdx++) {
         const model = orModels[mIdx];
@@ -853,7 +897,7 @@ export async function sendChatMessage(params: {
               { role: 'user', content: userPayload },
             ],
           },
-          providerLabel: 'OpenRouter',
+          providerLabel: model.includes('gemma-4') ? `OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)` : 'OpenRouter',
           connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText: bufferedPartial,
@@ -861,7 +905,7 @@ export async function sendChatMessage(params: {
 
         if (res.ok && res.content) {
           markProviderHealthy('openrouter');
-          return finalizeAnswer(res.content, 'OpenRouter');
+          return finalizeAnswer(res.content, model.includes('gemma-4') ? `OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)` : 'OpenRouter');
         }
         failureReasons.push(res.status ? `OpenRouter HTTP ${res.status}` : 'OpenRouter lento');
         if (res.errorKind === 'auth') {
@@ -1382,11 +1426,22 @@ export async function syncTrainingToKaggle(
 }
 
 export async function testConnection(
-  kind: 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle',
+  kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle',
   settings: AppSettings
 ): Promise<{ ok: boolean; message: string }> {
   resetProviderCooldowns();
   try {
+    if (kind === 'gemma') {
+      const rr = gemmaRoute(settings);
+      if (!rr) return { ok: false, message: 'Sem chave Google AI Studio guardada para o Gemma 4 principal. Cola-a só aqui nas Definições.' };
+      const res = await streamOpenAICompatibleChat({
+        url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+        body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},
+        providerLabel:rr.label, connectTimeoutMs:15000,
+      });
+      return res.ok ? {ok:true,message:`${rr.label} ligado e a responder.`} : {ok:false,message:res.status?`${rr.label} respondeu HTTP ${res.status} (quota/chave/modelo no projeto AI Studio).`:`${rr.label} sem resposta direta (CORS/rede/quota).`};
+    }
+
     if (kind === 'groq') {
       if (!settings.groqKey.trim()) return { ok: false, message: 'Sem chave Groq guardada.' };
       const res = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {

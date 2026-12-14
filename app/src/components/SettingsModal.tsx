@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
@@ -132,7 +132,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
-  const handleTest = async (kind: 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle') => {
+  const handleTest = async (kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle') => {
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
       ...prev,
@@ -354,7 +354,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const blocks=extractCodeBlocks('```js\nconsole.log(1)\n```');
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
-    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===11,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
+    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===12,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Gemma 4/OpenRouter crítico/Groq/OVH/Kavel/HF/Kaggle/reservas/open source.'}));
+    runCheck('gemma4-v85','Gemma 4 principal → OpenRouter crítico → Groq v85',()=>({ok:AUTO_PROVIDER_ORDER.slice(0,3).join(',')==='gemma,openrouter,groq'&&GEMMA_AI_STUDIO_MODELS[0]==='gemma-4-31b-it'&&GEMMA_OPENROUTER_FREE_MODELS[0]==='google/gemma-4-31b-it:free',detail:'AI Studio gemma-4-31b-it/26b-a4b-it principal; OpenRouter :free verifica/analisa; Groq terceira rota. Quotas por projeto/conta, fallback honesto.'}));
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
@@ -428,12 +429,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {renderHeader(
               'connections',
               'Chaves API e Ligações',
-              'Guardadas apenas neste telemóvel (Groq, OpenRouter, Render, Kaggle, Ollama)'
+              'Guardadas apenas neste telemóvel (Gemma/Google, OpenRouter, Groq, Render, Kaggle)'
             )}
             {expanded === 'connections' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-300">Chave Groq (chat + voz Whisper PT)</label>
+                  <label className="text-xs font-medium text-emerald-300">1 · Chave Google AI Studio — Gemma 4 principal</label>
+                  <div className="flex gap-2">
+                    <input type="password" value={draft.geminiKey} onChange={(e)=>updateDraft({geminiKey:e.target.value})} placeholder="AIza..." className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
+                    <button type="button" onClick={()=>handleTest('gemma')} className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold">Testar</button>
+                  </div>
+                  <p className="text-[11px] text-zinc-500">Modelo principal {draft.gemmaModel}. Apache 2.0; quotas/limites por projeto no painel Rate Limits do AI Studio, sem garantia. Sem esta chave, usa Gemma 4 :free via OpenRouter. Cola só aqui, nunca no chat; no free tier não envies dados sensíveis.</p>
+                  {testStatuses.gemma && <p className={`text-xs ${testStatuses.gemma.ok?'text-emerald-400':'text-amber-400'}`}>{testStatuses.gemma.message}</p>}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-zinc-300">3 · Chave Groq (terceira rota + voz Whisper PT)</label>
                   <div className="flex gap-2">
                     <input
                       type="password"
@@ -458,7 +469,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-zinc-300">Chave OpenRouter (:free)</label>
+                  <label className="text-xs font-medium text-zinc-300">2 · Chave OpenRouter (:free — verificador/analista)</label>
                   <div className="flex gap-2">
                     <input
                       type="password"
@@ -484,7 +495,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
 
                 {([
-                  ['gemini','geminiKey','Chave Gemini AI Studio (reserva grátis texto/visão)','AIza...','Flash-Lite grátis, quotas por projeto no AI Studio.'],
                   ['sambanova','sambaNovaKey','Chave SambaNova (reserva grátis, sem cartão)','...','20 pedidos/dia por modelo, 200 mil tokens/dia/modelo.'],
                   ['cohere','cohereKey','Chave Cohere trial (reserva grátis, uso pessoal)','...','1.000 chamadas/mês, 20/min; trial não comercial.'],
                 ] as const).map(([kind,field,label,ph,note]) => (
@@ -653,12 +663,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100"
                   >
-                    <option value="auto">Automático (Groq → OpenRouter → Gemini/SambaNova/Cohere → Render)</option>
-                    <option value="gemini">Gemini reserva primeiro</option>
+                    <option value="auto">Automático (Gemma 4 → OpenRouter crítico → Groq → reservas)</option>
+                    <option value="gemma">Gemma 4 AI Studio principal</option>
+                    <option value="gemini">Gemini Flash-Lite reserva primeiro</option>
                     <option value="sambanova">SambaNova reserva primeiro</option>
                     <option value="cohere">Cohere reserva primeiro</option>
-                    <option value="groq">Groq primeiro (mais rápido)</option>
-                    <option value="openrouter">OpenRouter (:free) primeiro</option>
+                    <option value="groq">Groq primeiro (terceira rota, mais rápido)</option>
+                    <option value="openrouter">OpenRouter Gemma 4 :free primeiro</option>
                     <option value="render">API Render primeiro</option>
                     <option value="ollama">Ollama no PC primeiro</option>
                   </select>
@@ -671,6 +682,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="medium">🧠 Médio — equilibrado</option>
                     <option value="super">🔬 Super raciocínio — crítico, fontes e verificação</option>
                   </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-zinc-300">Modelo Gemma 4 principal (AI Studio)</label>
+                  <select value={draft.gemmaModel} onChange={(e)=>updateDraft({gemmaModel:e.target.value})} className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100">
+                    <option value="gemma-4-31b-it">gemma-4-31b-it (31B, mais forte)</option>
+                    <option value="gemma-4-26b-a4b-it">gemma-4-26b-a4b-it (26B MoE, mais rápido)</option>
+                  </select>
+                  <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico OpenRouter usa outro modelo livre; Groq é a terceira rota.</p>
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Modelo Groq</label>

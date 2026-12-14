@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   openRouterKey: '',
   openRouterModel: 'meta/muse-ember-1.1:free',
   geminiKey: '',
+  gemmaModel: 'gemma-4-31b-it',
   sambaNovaKey: '',
   cohereKey: '',
   renderApiUrl: 'https://space-memory-api.onrender.com',
