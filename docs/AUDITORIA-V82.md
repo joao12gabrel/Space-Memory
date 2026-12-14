@@ -7,3 +7,6 @@ Funções verificadas: chat Básico/Médio/Super, cartão de código, sandbox/co
 Correção: testador antigo ainda esperava a app pré-React e dava 6 falsos negativos; foi atualizado para a estrutura atual e a versão visível passou a v82.
 
 Honesto: sem browser real de telemóvel neste ambiente e sem as chaves do Joao, o clique final e respostas reais com as chaves dele continuam a ser a prova no telemóvel. Kaggle dataset/notebook já transferidos; lições do telemóvel ainda não incluídas.
+
+## Design v83
+Botões mínimo 44px, overflow-x escondido, media max-width 100%.

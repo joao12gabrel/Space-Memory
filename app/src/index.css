@@ -77,3 +77,4 @@
   button { touch-action: manipulation; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
 }
+@layer base{html,body{overflow-x:hidden}button{min-height:44px}button[aria-label]{min-width:44px}img,video,canvas{max-width:100%}}
