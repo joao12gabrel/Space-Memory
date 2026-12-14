@@ -150,7 +150,7 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
         try:
             hdr={"Authorization":"Bearer "+keys["ovhKey"]} if keys.get("ovhKey") else {}
             j=_req_json("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations",
-                {"model":"stable-diffusion-xl-base-v10","prompt":prompt,"n":1,"size":"1024x1024","response_format":"b64_json"},hdr)
+                {"model":"stable-diffusion-xl-base-v10","prompt":prompt,"n":1,"size":"1024x1024","response_format":"b64_json"},hdr,timeout=50)
             return done(_extract_image(j),"SDXL base (OVHcloud grátis, 2/min sem chave)",0)
         except Exception as e:errors.append(f"OVHcloud SDXL: {e}")
     # Kavel: reserva grátis sem chave/conta, ~6 imagens/dia/IP, marca de água
@@ -165,7 +165,7 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             if j.get("code")==-1 or d.get("wall"):raise RuntimeError(str(d.get("reason") or j.get("message") or "quota Kavel"))
             tid=d.get("id") or j.get("id"); prov=d.get("provider") or "kie"
             if not tid:raise RuntimeError("sem task_id Kavel")
-            for _ in range(40):
+            for _ in range(24):
                 time.sleep(5)
                 req=urllib.request.Request("https://www.kavel.ai/api/ai/anon-query?taskId="+urllib.parse.quote(str(tid))+"&provider="+urllib.parse.quote(str(prov))+"&mediaType=image",headers=hdr)
                 with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
@@ -177,6 +177,33 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
                 if st in ("failed","error","rejected"):raise RuntimeError("tarefa Kavel falhou")
             raise RuntimeError("timeout a aguardar Kavel")
         except Exception as e:errors.append(f"Kavel: {e}")
+    # AI Horde: gratis anonimo (chave publica 0000000000), fila voluntarios,
+    # sem Pollinations/Puter/FLUX; SD leve p/ caber no orcamento anonimo.
+    if keys.get("horde", True):
+        try:
+            hdr={"apikey":"0000000000","Client-Agent":"SpaceMemory:68:joao12gabrel","User-Agent":"Mozilla/5.0 (Linux; Android 14) SpaceMemory/68","Accept":"application/json"}
+            j=_req_json("https://aihorde.net/api/v2/generate/async",
+                {"prompt":prompt,"params":{"width":512,"height":512,"steps":20,"cfg_scale":7,
+                 "sampler_name":"k_euler","n":1},"nsfw":False,"censor_nsfw":True,
+                 "models":["DreamShaper","Realistic Vision","Anything Diffusion","Deliberate"],
+                 "r2":True,"shared":False},hdr,timeout=30)
+            tid=j.get("id")
+            if not tid:raise RuntimeError(str(j.get("message") or "sem id AI Horde"))
+            for _ in range(36):
+                time.sleep(5)
+                req=urllib.request.Request("https://aihorde.net/api/v2/generate/check/"+urllib.parse.quote(str(tid)),headers=hdr)
+                with urllib.request.urlopen(req,timeout=30) as r:chk=json.loads(r.read().decode())
+                if chk.get("faulted"):raise RuntimeError("tarefa AI Horde falhou")
+                if chk.get("done"):break
+            else:raise RuntimeError("timeout fila AI Horde (anonimo, prioridade baixa)")
+            req=urllib.request.Request("https://aihorde.net/api/v2/generate/status/"+urllib.parse.quote(str(tid)),headers=hdr)
+            with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
+            gens=res.get("generations") or []
+            if not gens:raise RuntimeError("AI Horde sem geracoes")
+            return done(_extract_image(gens[0].get("img")),"AI Horde gratis anonimo (fila voluntarios)",0)
+        except Exception as e:errors.append(f"AI Horde: {e}")
+    if keys.get("freeOnly"):
+        raise RuntimeError("rotas gratis OVH/Kavel/AI Horde falharam ("+"; ".join(errors)+")")
     if cf_account and cf_token and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", cf_account):
         base="https://api.cloudflare.com/client/v4/accounts/"+cf_account+"/ai/run/"
         tries=[]
@@ -292,7 +319,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 62,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 68,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
@@ -328,6 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                     str(data.get("hfKey", ""))[:300], str(data.get("quality","eco"))[:10],
                     {**{k:(str(data.get(k,""))[:300] if k!="ovh" else bool(data.get("ovh",True)))
                      for k in ("ovh","ovhKey","metaKey","stabilityKey","novitaKey","togetherKey","replicateKey","falKey","segmindKey","openrouterKey","openrouterImageModel")},
+                     "kavel":bool(data.get("kavel",True)),"freeOnly":bool(data.get("freeOnly")),
                      "useMeta":bool(data.get("useMeta")),"metaSpentCents":int(data.get("metaSpentCents") or 0),
                      "metaCapCents":min(200,int(data.get("metaCapCents") or 200))}))
             if p == "/references":

@@ -43,14 +43,15 @@ function parse(prompt){
  }
  found.sort((a,b)=>a.at-b.at);
  const subjects=[];found.forEach(f=>{for(let i=0;i<f.count;i++)subjects.push({kind:f.kind,color:f.color})});
- const bg=/praia|mar|oceano/.test(p)?'praia':/cidade|lisboa|rua|predio/.test(p)?'cidade':
+ const astronaut=/astronauta|cosmonauta/.test(p);
+ const bg=astronaut?'espaco':/praia|mar|oceano/.test(p)?'praia':/cidade|lisboa|rua|predio/.test(p)?'cidade':
   /espaco|planeta|galaxia|lua/.test(p)?'espaco':/floresta|bosque/.test(p)?'floresta':
   /neve|inverno/.test(p)?'neve':/campo|jardim|parque|paisagem/.test(p)?'campo':'campo';
- const mood=/noite|lua|estrelas/.test(p)?'noite':/por do sol|entardecer|sunset/.test(p)?'pordosol':'dia';
+ const mood=astronaut||/noite|lua|estrelas/.test(p)?'noite':/por do sol|entardecer|sunset/.test(p)?'pordosol':'dia';
  const action=/dormir|a dormir|sono/.test(p)?'dormir':/saltar|pular/.test(p)?'saltar':
   /correr|a correr/.test(p)?'correr':/voar|a voar/.test(p)?'voar':/nadar|a nadar/.test(p)?'nadar':
   /brincar|a brincar|jogar/.test(p)?'brincar':/abrac/.test(p)?'abracar':/beij/.test(p)?'beijar':'';
- return{subjects:subjects.slice(0,6),bg,mood,action};
+ return{subjects:subjects.slice(0,6),bg,mood,action,astronaut};
 }
 /* ---- desenhos (origem no centro, chão em y=150, largura ~320) ---- */
 function eyes(x,y,gap){return '<circle cx="'+(x-gap)+'" cy="'+y+'" r="11" fill="#111827"/><circle cx="'+(x+gap)+'" cy="'+y+'" r="11" fill="#111827"/>'}
@@ -212,7 +213,8 @@ function buildSVG(o){
   const sc=baseScale*(['flor','bola','coracao','estrela','livro','relogio'].includes(s.kind)?.72:1);
   body+='<ellipse cx="'+cx+'" cy="'+(groundY+8)+'" rx="'+150*sc+'" ry="'+20*sc+'" fill="#020617" opacity=".22"/>';
   if(parsed.action==='correr')body+='<path d="M'+(cx-190*sc)+' '+(groundY-90*sc)+' h-90 M'+(cx-180*sc)+' '+(groundY-160*sc)+' h-120" stroke="#fff" stroke-width="8" stroke-linecap="round" opacity=".75"/>';
-  body+='<g id="sujeito-'+s.kind+'-'+(i+1)+'" transform="translate('+cx+' '+(groundY-150*sc+lift)+') rotate('+tilt+') scale('+(flip*sc)+' '+sc+')">'+draw(s.kind,s.color)+'</g>';
+  const suit=parsed.astronaut?'<rect x="-132" y="-58" width="42" height="150" rx="18" fill="#cbd5e1"/><ellipse cy="86" rx="92" ry="70" fill="#f8fafc" opacity=".94"/><rect x="-42" y="48" width="84" height="58" rx="14" fill="#e2e8f0"/><circle cx="-20" cy="68" r="10" fill="#ef4444"/><circle cx="12" cy="68" r="10" fill="#38bdf8"/><rect x="-28" y="88" width="56" height="10" rx="5" fill="#94a3b8"/><circle cy="-62" r="118" fill="#bae6fd" opacity=".20" stroke="#f8fafc" stroke-width="13"/><path d="M-72 -142 Q-28 -172 34 -158" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" opacity=".85"/>':'';
+  body+='<g id="sujeito-'+s.kind+'-'+(i+1)+'" transform="translate('+cx+' '+(groundY-150*sc+lift)+') rotate('+tilt+') scale('+(flip*sc)+' '+sc+')">'+draw(s.kind,s.color)+suit+'</g>';
   if(parsed.action==='dormir')body+='<text x="'+(cx+120*sc)+'" y="'+(groundY-330*sc)+'" font-family="system-ui" font-size="'+Math.round(64*sc)+'" font-weight="800" fill="#e0f2fe">Z z z</text>';
  });
  if(parsed.action==='brincar'&&!subjects.some(s=>s.kind==='bola'))

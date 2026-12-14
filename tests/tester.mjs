@@ -58,11 +58,14 @@ const cases = [
   ['dois coelhos e uma borboleta na neve', 'coelho,coelho,borboleta'],
   ['menina e robô na cidade à noite', 'menina,robo'],
   ['três peixes a nadar', 'peixe,peixe,peixe'],
+  ['um gato astronauta', 'gato'],
 ];
 for (const [prompt, want] of cases) {
   const got = A.parse(prompt).subjects.map(s => s.kind).join();
   check('Desenha: ' + prompt, got === want, got);
 }
+const astro = A.buildSVG({w: 1024, h: 1024, prompt: 'um gato astronauta', text: '', seed: 7});
+check('Gato astronauta espaco+capacete', astro.parsed.astronaut && astro.parsed.bg==='espaco' && astro.svg.includes('stroke="#f8fafc"') && !/NaN|undefined/.test(astro.svg));
 const r = A.buildSVG({w: 1024, h: 1024, prompt: 'quero um gato e um cão a brincar', text: '', seed: 42});
 check('SVG gato + cão válido', (r.svg.match(/sujeito-/g) || []).length === 2 && !/NaN|undefined/.test(r.svg),
   Math.round(r.svg.length / 1024) + ' KB');
@@ -84,7 +87,7 @@ const v53 = fs.readFileSync(path.join(webDir, 'app-v53.js'), 'utf8');
 check('Chaves só Definições colapsadas', v53.includes('#settingsSheet .sheet') && v53.includes('<details>') && !v53.includes('images.prepend(keysCard())'));
 const v59 = fs.readFileSync(path.join(webDir, 'app-v59.js'), 'utf8');
 check('Estúdio Recraft v59', ['O que vais criar?','v59composer','v59chips','Logo vetorial','v59big'].every(t=>v59.includes(t)));
-check('Index liga v67', index.includes('app-v67.js?v=67'));
+check('Index liga v68', index.includes('app-v68.js?v=68'));
 const v64=fs.readFileSync(path.join(root,'web','app-v64.js'),'utf8');
 check('Cartao codigo v64', ['sm64card','Copiar','Editar','Testar','Descarregar','extract'].every(x=>v64.includes(x)));
 check('Imagens unificada v64', v64.includes('v64mode')&&v64.includes('Desenho por código')&&v64.includes('#images>#v56code'));
@@ -98,6 +101,10 @@ const v66=fs.readFileSync(path.join(webDir,'app-v66.js'),'utf8');
 check('Estudio limpo v66', ['#images>*:not(#v59hero)','--sm66composer','scroll-padding-bottom','sm64sheet'].every(x=>v66.includes(x)));
 const v67=fs.readFileSync(path.join(webDir,'app-v67.js'),'utf8');
 check('Sem cartoes topo v67', ['#images>#v59hero{display:none','sm67edit','openEditorFor'].every(x=>v67.includes(x)));
+const v68=fs.readFileSync(path.join(webDir,'app-v68.js'),'utf8');
+check('Fluxo direto v68 sem rotas antigas', ['freeOnly:true','drawCode','saveShow','sm_gen_provider','OVH','Kavel'].every(x=>v68.includes(x)) && !v68.includes('cfToken') && !v68.includes('hfKey') && !v68.includes('alert('));
+const api68=fs.readFileSync(path.join(root,'api','app.py'),'utf8');
+check('Servidor freeOnly OVH/Kavel v68', api68.includes('freeOnly') && api68.includes('"version": 68') && api68.indexOf('freeOnly')<api68.indexOf('if cf_account'));
 // 5) docs Meta
 const metaDoc = path.join(root, 'docs', 'FERRAMENTAS-META.md');
 const metaTxt = fs.existsSync(metaDoc) ? fs.readFileSync(metaDoc, 'utf8') : '';
