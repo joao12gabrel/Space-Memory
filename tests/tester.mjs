@@ -4,8 +4,8 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/imageLearning.ts','app/src/services/objectMemory.ts','app/src/services/promptIdeas.ts','app/src/services/storage.ts','app/src/services/seededLessons.ts','app/src/services/answerQuality.ts','app/src/services/productivityTools.ts','app/src/components/ProductivityPanel.tsx'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v107 visível',src.includes('Space Memory · v107'));
-c('Index React v107',index.includes('.js?v=107'));
+c('Versão v108 visível',src.includes('Space Memory · v108'));
+c('Index React v108',index.includes('.js?v=108'));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -37,9 +37,10 @@ c('NVIDIA mesma chave modelos v99',has('NVIDIA_DIRECT_MODELS','nvidiaModelOrder'
 c('Lição diária jogos mobile seed-merge v103',has('seed_daily_2026_12_14_mobile_games','mergeSeededLessons','selectLessonsForPrompt','Pointer Events','pointercancel','setPointerCapture','touch-action:none','devicePixelRatio'));c('Dual colaboração v100/v103',has('shouldDualCollaborate','dual-collab-v100','Dual:','A verificar'));c('Cobra correção tátil anti-repetição',has('isRepeatedAnswer','injectMobileTouchControls','needsTouchControls','hasTouchControls'));c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
 c('Agente web snapshot Obscura/GitHub/consola v103',has('buildAgentSnapshot','Snapshot do agente','readGitHubRepo','api.github.com/repos','__smConsole','Consola / erros','Telemóvel','Desktop','obscura-agent-v103'));
 c('Qualidade resposta v104',has('buildAnswerQuality','Confiança','Factos vs suposições','Fontes e citações','Pesquisar e verificar','followUps','researchPrompt','answer-quality-v104','cita inline [1], [2]'));
-c('Produtividade tutoriais/tarefas/gráfico/PDF v107',has('buildTutorialSuggestions','youtube.com/results','tiktok.com/search','instagram.com/explore/search','extractAnswerTasks','sm_task_checks_v105','createTasksIcs','extractAnswerChart','createAnswerPdfBlob','Pré-visualizar PDF','Descarregar PDF','productivity-v106'));
-c('Anti-cache versão/tabela/memória longa/Dual claro v107',index.includes('version.json')&&index.includes('CURRENT=107')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','só reserva rápida'));
+c('Produtividade tutoriais/tarefas/gráfico/PDF v108',has('buildTutorialSuggestions','youtube.com/results','tiktok.com/search','instagram.com/explore/search','extractAnswerTasks','sm_task_checks_v105','createTasksIcs','extractAnswerChart','createAnswerPdfBlob','Pré-visualizar PDF','Descarregar PDF','productivity-v106'));
+c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=108')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','só reserva rápida'));
+c('Pesquisa internet automática sem negação v108',has('stripInternetDenial','INTERNET/FONTES','explicitResearch','pesquisa foi executada'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v107',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v107\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v108',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v108\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

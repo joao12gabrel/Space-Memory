@@ -128,15 +128,18 @@ function isTechnicalOrCodeQuery(prompt: string): boolean {
 }
 
 export function shouldRunWebSearch(prompt: string): boolean {
-  if (extractUrlsFromText(prompt).length > 0) return true;
-  if (
-    /(pesquisa|procura|busca|internet|na web|fontes|refer[êe]ncias|not[íi]cias|atual|hoje|pre[çc]o|quem [ée]|o que [ée]|quando foi|documenta[çc][ãa]o|melhor(?:es)?\s+(?:forma|motor|biblioteca|ferramenta))/i.test(
-      prompt
-    )
-  ) {
-    return true;
-  }
-  return false;
+  const text = prompt.trim();
+  if (extractUrlsFromText(text).length > 0) return true;
+  if (/^(ol[áa]|oi|bom dia|boa tarde|boa noite|obrigado|ok|fixe)[!. ]*$/i.test(text)) return false;
+  // v108: pesquisa automática ampla — factos, atualidade, tutoriais,
+  // bibliotecas/APIs, comparações e perguntas substantivas.
+  return /(pesquisa|procura|busca|internet|na web|online|fontes|refer[êe]ncias|not[íi]cias|atual|hoje|agora|pre[çc]o|quem|o que|quando|onde|como|porqu[êe]|qual|quais|documenta[çc][ãa]o|tutorial|biblioteca|api|vers[ãa]o|lan[çc]amento|melhor|compar|diferen[çc]a|explica|ensina|aprende|estuda|verifica|confirma)/i.test(text) || text.length >= 90;
+}
+export function stripInternetDenial(text: string): string {
+  return text
+    .replace(/[^.\n]*(n[ãa]o tenho (acesso )?(à |a )?internet|n[ãa]o consigo (aceder|pesquisar|navegar)[^.\n]*internet|sem acesso [àa] internet|n[ãa]o posso pesquisar (na )?(web|internet))[^.\n]*\.?/gi,
+      'A ferramenta de pesquisa da Space Memory está ativa; uso as fontes encontradas nesta resposta e, se nenhuma voltar, digo isso sem inventar.')
+    .trim();
 }
 
 export async function searchWebWithSources(
@@ -344,7 +347,7 @@ export async function searchWebWithSources(
       : {
           sources: [],
           previews: [],
-          note: `Sem fontes públicas retornadas em ${today} (sem ligação ou pesquisa restrita).`,
+          note: `A pesquisa foi executada em ${today}, mas nenhuma fonte pública voltou desta vez; não invento fontes.`,
         };
 
   if (webSearchCache.size >= 24) {
@@ -433,7 +436,7 @@ function buildSystemInstruction(
     'MEMÓRIA PERSISTENTE: usa histórico, factos, regras, lições e resumos de projetos/conversas antigas mesmo após mudança de assunto; quando o utilizador voltar a um tema de 20+ mensagens/chats atrás, retoma esse contexto sem pedir para repetir. Se houver conflito, a instrução mais recente vence.',
     'Usa a memória persistente abaixo para nunca fazeres perguntas repetidas sobre como o utilizador trabalha ou sobre o projeto atual.',
     'Quando forem fornecidos links, páginas web, vídeos do YouTube ou transcrições de vídeo abaixo, explica claramente o conteúdo completo do início ao fim com base nos factos extraídos.',
-    'Nunca peças chaves API no chat. Se faltar ligação externa, responde com honestidade.',
+    'INTERNET/FONTES: tens uma ferramenta de pesquisa ativa na Space Memory. NUNCA digas que não tens internet, que não consegues pesquisar/navegar ou que o teu conhecimento está cortado. As fontes abaixo foram pesquisadas agora; cita-as. Se nenhuma fonte voltar, diz apenas que a pesquisa desta vez não devolveu fontes e responde com incerteza assinalada.',
     sources.length ? 'QUALIDADE/CITAÇÕES: quando usares factos das fontes abaixo, cita inline [1], [2] com o número exato da fonte. Separa factos verificados de suposições/incertezas e não inventes fontes, datas, preços ou certeza.' : 'QUALIDADE: sem fontes web nesta resposta, não apresentes conhecimento do modelo como facto verificado agora; assinala incerteza quando relevante.',
     profile.instruction,
     'SEMPRE que apresentares código (HTML, CSS, JS, Python, etc.): escreve uma explicação curta antes, coloca o código dentro de um bloco ```linguagem\n...\n``` com quebras de linha normais e termina com os passos objetivos em baixo.',
@@ -822,7 +825,8 @@ export async function sendChatMessage(params: {
   let searchNote: string | undefined;
   const hasExplicitUrls = extractUrlsFromText(prompt).length > 0;
 
-  if (hasExplicitUrls || (settings.webSearchEnabled && (shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24)))) {
+  const explicitResearch = /(pesquisa|procura|busca|internet|fontes|refer[êe]ncias|verifica|confirma)/i.test(prompt);
+  if (hasExplicitUrls || explicitResearch || (settings.webSearchEnabled && (shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24)))) {
     onStatus?.(
       hasExplicitUrls
         ? 'A ler o conteúdo completo do link / vídeo…'
@@ -892,7 +896,7 @@ export async function sendChatMessage(params: {
   const bufferedPartial = (likelyCode || reasoningMode === 'super') ? undefined : onPartialText;
 
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
-    let content = rawContent.replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
+    let content = stripInternetDenial(rawContent).replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
     const notes: string[] = [];
     const collaborators: string[] = [];
     const dualCollab = shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});
