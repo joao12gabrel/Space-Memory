@@ -91,7 +91,7 @@ def _req_json(url, payload, headers=None, timeout=110):
         with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read().decode("utf-8","replace"))
     except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {e.read().decode('utf-8','replace')[:300]}")
 def _fetch_data(url,headers=None):
-    req=urllib.request.Request(url,headers=headers or {})
+    req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (Linux; Android 14) SpaceMemory/62",**(headers or {})})
     with urllib.request.urlopen(req,timeout=110) as r:
         body,ctype=r.read(),r.headers.get_content_type()
     if not ctype.startswith("image/"):raise RuntimeError(f"URL sem imagem ({ctype})")
@@ -145,6 +145,38 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
              "quota":"10000 neurons/dia grátis; repõe às 00:00 UTC","cached":False}
         if len(_IMG_CACHE)>=20:_IMG_CACHE.pop(next(iter(_IMG_CACHE)))
         _IMG_CACHE[key]=out;return out
+    # OVHcloud SDXL: grátis sem chave, 2 req/min/IP (modelo retira 2027-02-10)
+    if keys.get("ovh", True):
+        try:
+            hdr={"Authorization":"Bearer "+keys["ovhKey"]} if keys.get("ovhKey") else {}
+            j=_req_json("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations",
+                {"model":"stable-diffusion-xl-base-v10","prompt":prompt,"n":1,"size":"1024x1024","response_format":"b64_json"},hdr)
+            return done(_extract_image(j),"SDXL base (OVHcloud grátis, 2/min sem chave)",0)
+        except Exception as e:errors.append(f"OVHcloud SDXL: {e}")
+    # Kavel: reserva grátis sem chave/conta, ~6 imagens/dia/IP, marca de água
+    if keys.get("kavel", True):
+        try:
+            anon="sm-"+uuid.uuid4().hex
+            hdr={"x-anon-id":anon,"User-Agent":"Mozilla/5.0 (Linux; Android 14) SpaceMemory/62","Accept":"application/json"}
+            j=_req_json("https://www.kavel.ai/api/ai/generate",
+                {"provider":"kie","mediaType":"image","model":"kavel-image-v1","scene":"text-to-image",
+                 "prompt":prompt,"options":{"aspect_ratio":"1:1"}},hdr)
+            d=j.get("data") or {}
+            if j.get("code")==-1 or d.get("wall"):raise RuntimeError(str(d.get("reason") or j.get("message") or "quota Kavel"))
+            tid=d.get("id") or j.get("id"); prov=d.get("provider") or "kie"
+            if not tid:raise RuntimeError("sem task_id Kavel")
+            for _ in range(40):
+                time.sleep(5)
+                req=urllib.request.Request("https://www.kavel.ai/api/ai/anon-query?taskId="+urllib.parse.quote(str(tid))+"&provider="+urllib.parse.quote(str(prov))+"&mediaType=image",headers=hdr)
+                with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
+                dd=res.get("data") or {}
+                if dd.get("wall"):raise RuntimeError(str(dd.get("reason") or "quota Kavel"))
+                imgs=dd.get("images") or res.get("images")
+                if imgs:return done(_extract_image(imgs),"Kavel grátis sem chave (marca de água)",0)
+                st=str(dd.get("status") or res.get("status") or "").lower()
+                if st in ("failed","error","rejected"):raise RuntimeError("tarefa Kavel falhou")
+            raise RuntimeError("timeout a aguardar Kavel")
+        except Exception as e:errors.append(f"Kavel: {e}")
     if cf_account and cf_token and re.fullmatch(r"[A-Za-z0-9_-]{8,64}", cf_account):
         base="https://api.cloudflare.com/client/v4/accounts/"+cf_account+"/ai/run/"
         tries=[]
@@ -159,14 +191,6 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
         for model,payload,label,neurons in tries:
             try:return done(_img_post(base+model,cf_token,payload),label,neurons)
             except Exception as e:errors.append(f"{label}: {e}")
-    # OVHcloud SDXL: grátis sem chave, 2 req/min/IP (modelo retira 2027-02-10)
-    if keys.get("ovh", True):
-        try:
-            hdr={"Authorization":"Bearer "+keys["ovhKey"]} if keys.get("ovhKey") else {}
-            j=_req_json("https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations",
-                {"model":"stable-diffusion-xl-base-v10","prompt":prompt,"n":1,"size":"1024x1024","response_format":"b64_json"},hdr)
-            return done(_extract_image(j),"SDXL base (OVHcloud grátis, 2/min sem chave)",0)
-        except Exception as e:errors.append(f"OVHcloud SDXL: {e}")
     if keys.get("stabilityKey"):
         try:return done(_multipart("https://api.stability.ai/v2beta/stable-image/generate/core",keys["stabilityKey"],
             {"prompt":prompt,"output_format":"jpeg","aspect_ratio":"1:1"}),"Stable Image Core (Stability, 25 créditos grátis uma vez)",0)
@@ -268,7 +292,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 55,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 62,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})

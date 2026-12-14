@@ -84,10 +84,11 @@ const v53 = fs.readFileSync(path.join(webDir, 'app-v53.js'), 'utf8');
 check('Chaves só Definições colapsadas', v53.includes('#settingsSheet .sheet') && v53.includes('<details>') && !v53.includes('images.prepend(keysCard())'));
 const v59 = fs.readFileSync(path.join(webDir, 'app-v59.js'), 'utf8');
 check('Estúdio Recraft v59', ['O que vais criar?','v59composer','v59chips','Logo vetorial','v59big'].every(t=>v59.includes(t)));
-check('Index liga v61', index.includes('app-v61.js?v=61'));
+check('Index liga v62', index.includes('app-v62.js?v=62'));
 const v60=fs.readFileSync(path.join(webDir,'app-v60.js'),'utf8');
 check('Auditoria v60', ['prefers-reduced-motion','visualViewport','v60empty','aria-pressed'].every(t=>v60.includes(t)));
 
+check('Router OVH>Kavel>Cloudflare', (()=>{const a=require=>0;const api=fs.readFileSync(path.join(root,'api','app.py'),'utf8');return api.indexOf('OVHcloud SDXL:')<api.indexOf('# Kavel:')&&api.indexOf('# Kavel:')<api.indexOf('if cf_account');})());
 // 5) docs Meta
 const metaDoc = path.join(root, 'docs', 'FERRAMENTAS-META.md');
 const metaTxt = fs.existsSync(metaDoc) ? fs.readFileSync(metaDoc, 'utf8') : '';
