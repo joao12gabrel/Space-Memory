@@ -1880,12 +1880,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#050706] flex flex-col pt-safe pb-safe">
       {/* Cabeçalho do Editor */}
-      <header className="h-auto min-h-[52px] px-2 py-1.5 border-b border-white/10 bg-[#0a0f0d] flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+      <header className="h-auto min-h-[56px] px-3 py-2 border-b border-white/10 bg-[#0a0f0d] flex flex-wrap items-center justify-between gap-2 shrink-0"><p className="hidden md:block text-sm font-bold text-zinc-100 mr-1">Editor</p>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[38px] px-2.5 rounded-xl bg-white/8 hover:bg-white/14 text-zinc-100 text-xs font-semibold flex items-center gap-1"
+            className="min-h-[44px] px-3 rounded-xl bg-white/8 hover:bg-white/14 text-zinc-100 text-xs font-semibold flex items-center gap-1"
           >
             <X className="w-3.5 h-3.5" />
             Fechar
@@ -1896,7 +1896,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             onClick={() => canUndo && jumpToHistory(historyIndex - 1)}
             disabled={!canUndo}
             aria-label="Desfazer"
-            className="min-h-[36px] min-w-[36px] rounded-xl bg-white/6 disabled:opacity-30 text-zinc-200 flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/6 disabled:opacity-30 text-zinc-200 flex items-center justify-center"
           >
             <Undo2 className="w-3.5 h-3.5" />
           </button>
@@ -1905,7 +1905,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             onClick={() => canRedo && jumpToHistory(historyIndex + 1)}
             disabled={!canRedo}
             aria-label="Refazer"
-            className="min-h-[36px] min-w-[36px] rounded-xl bg-white/6 disabled:opacity-30 text-zinc-200 flex items-center justify-center"
+            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/6 disabled:opacity-30 text-zinc-200 flex items-center justify-center"
           >
             <Redo2 className="w-3.5 h-3.5" />
           </button>
@@ -1913,7 +1913,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             type="button"
             onClick={() => setTimelineOpen((v) => !v)}
             aria-label="Linha do tempo"
-            className={`min-h-[36px] min-w-[36px] rounded-xl flex items-center justify-center ${
+            className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${
               timelineOpen ? 'bg-sky-500/20 text-sky-300' : 'bg-white/6 text-zinc-300'
             }`}
           >
@@ -1930,7 +1930,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               onSave(updated);
             }}
             title={item.pinned ? 'Estética fixada' : 'Fixar estética'}
-            className={`min-h-[36px] px-2 rounded-xl text-[11px] font-bold border flex items-center gap-1 ${
+            className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 ${
               item.pinned
                 ? 'bg-amber-400 text-zinc-950 border-amber-300'
                 : 'bg-white/6 text-zinc-300 border-white/10'
@@ -1946,7 +1946,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               onSave(updated);
             }}
             title="Avaliar edição como OK"
-            className={`min-h-[36px] px-2 rounded-xl text-[11px] font-semibold ${
+            className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-semibold ${
               item.feedback === 'ok' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300'
             }`}
           >
@@ -1960,7 +1960,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               onSave(updated);
             }}
             title="Avaliar edição como Não OK"
-            className={`min-h-[36px] px-2 rounded-xl text-[11px] font-semibold ${
+            className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-semibold ${
               item.feedback === 'nok' ? 'bg-red-500 text-white' : 'bg-white/6 text-zinc-300'
             }`}
           >
@@ -1969,7 +1969,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <button
             type="button"
             onClick={() => void handleExportPng()}
-            className="min-h-[36px] px-2 rounded-xl bg-sky-500/20 text-sky-300 text-[11px] font-semibold flex items-center gap-1"
+            className="min-h-[44px] px-2.5 rounded-xl bg-sky-500/20 text-sky-300 text-[11px] font-semibold flex items-center gap-1"
           >
             <Download className="w-3 h-3" />
             PNG
@@ -1977,7 +1977,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <button
             type="button"
             onClick={() => void handleSaveAndClose()}
-            className="min-h-[36px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1"
+            className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1"
           >
             <Check className="w-3.5 h-3.5" />
             Guardar
@@ -2049,7 +2049,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       </div>
 
       {/* Folha flutuante estilo Photoshop com Edição por Prompt, Objetos Nano Banana 3 e controlos por camadas */}
-      <div className="rounded-t-3xl border-t border-white/15 bg-[#0a0f0d]/95 backdrop-blur-md shadow-[0_-14px_36px_rgba(0,0,0,0.72)] px-3 pt-2 pb-2.5 shrink-0">
+      <div className="rounded-t-3xl border-t border-white/15 bg-[#0a0f0d]/95 backdrop-blur-md shadow-[0_-14px_36px_rgba(0,0,0,0.72)] px-3 pt-2 pb-2.5 shrink-0 w-full max-w-3xl mx-auto">
         <button
           type="button"
           onClick={() => setSheetCollapsed((v) => !v)}
@@ -2060,7 +2060,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         </button>
 
         {!sheetCollapsed && (
-          <div className="max-h-[255px] overflow-y-auto">
+          <div className="max-h-[38dvh] md:max-h-[300px] overflow-y-auto">
         {activeTool === 'prompt' && (
           <div className="max-w-lg mx-auto space-y-2">
             <div className="flex items-center justify-between gap-2">
@@ -3034,7 +3034,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       </div>
 
       {/* Barra de ferramentas inferior do Editor com scroll horizontal suave */}
-      <div className="border-t border-white/10 bg-[#070a09] px-1.5 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
+      <nav aria-label="Ferramentas do editor" className="border-t border-white/10 bg-[#070a09] px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 md:justify-center">
         {(
           [
             { id: 'prompt', label: 'Prompt', icon: Wand2 },
@@ -3067,7 +3067,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             </button>
           );
         })}
-      </div>
+      </nav>
     </div>
   );
 };

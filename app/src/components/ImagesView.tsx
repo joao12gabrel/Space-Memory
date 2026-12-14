@@ -98,6 +98,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [ideaCategory, setIdeaCategory] = useState('Todas');
   const [ideaFeedback, setIdeaFeedback] = useState<PromptIdeaFeedback>(() => loadPromptIdeaFeedback());
   const visibleIdeas = PROMPT_IDEAS.filter((idea) => ideaCategory === 'Todas' || idea.category === ideaCategory).slice(0, 30);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [studio, setStudio] = useState<{ traceUrl?: string; prompt?: string } | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewedIds, setReviewedIds] = useState<string[]>([]);
@@ -172,8 +173,21 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 w-full max-w-5xl mx-auto">
-      {/* Barra de projetos estilo Google Flow */}
+    <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto">
+      <div className="px-3 pt-3 pb-1 flex items-center gap-2">
+        <div className="flex-1 min-w-0"><h2 className="text-base font-bold text-zinc-50 leading-tight">Estúdio</h2><p className="text-[11px] text-zinc-500 truncate">{ordered.length} imagem(ns) · galeria, desenho e edição num só lugar</p></div>
+        <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-3.5 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
+        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3.5 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
+        <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
+      </div>
+      {moreOpen && (
+        <div className="px-3 pb-2 flex flex-wrap gap-1.5" aria-label="Ferramentas secundárias">
+          <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🔍 Pesquisar / Aprender imagem</button>
+          <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">💡 Ideias 200</button>
+          <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🗂️ Datasets grátis</button>
+        </div>
+      )}
+      {/* Barra de projetos */}
       <div className="px-3 pt-2 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/6">
         {projects.map((proj) => {
           const active = !showAllProjects && proj.id === activeProject.id;
@@ -233,11 +247,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <Plus className="w-3.5 h-3.5" />
           Novo
         </button>
-      <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} aria-label="Pesquisar ou importar na galeria" className="min-h-[36px] min-w-[36px] rounded-full bg-white/5 border border-white/10 text-zinc-300 flex items-center justify-center shrink-0"><Search className="w-4 h-4" /></button>
-        <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-violet-500/15 border border-violet-400/25 text-violet-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
-        <button type="button" onClick={() => setStudio({})} className="min-h-[36px] px-3 rounded-full bg-pink-500/15 border border-pink-400/25 text-pink-200 text-xs font-semibold whitespace-nowrap shrink-0">🎨 Desenhar</button>
-        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[36px] px-3 rounded-full bg-amber-500/15 border border-amber-400/25 text-amber-200 text-xs font-semibold whitespace-nowrap shrink-0">👆 Rever swipe</button>
-        <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets grátis</button>
       </div>
 
       {renameOpen && (
@@ -391,7 +400,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
             {ordered.map((item) => {
               const isHighlighted = item.id === highlightedId;
               return (
@@ -414,7 +423,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   <div className="p-2.5 flex flex-col gap-2 flex-1 justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-xs font-medium text-zinc-100 line-clamp-2 leading-snug">
+                        <p className="text-xs font-medium text-zinc-100 line-clamp-1 leading-snug">
                           {item.prompt}
                         </p>
                         <button
@@ -451,7 +460,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       )}
                       {item.feedbackNote && <p className="mt-1 text-[11px] text-amber-200">📝 {item.feedbackNote}</p>}
                       {(item.description || item.learningStatus) && (
-                        <div className="mt-2 rounded-xl bg-sky-500/8 border border-sky-400/15 p-2 text-[11px] leading-relaxed text-zinc-300">
+                        <details className="mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-2 text-[11px] leading-relaxed text-zinc-300"><summary className="cursor-pointer font-semibold text-zinc-200">Aprendizagem e validação</summary>
                           <p className="font-semibold text-sky-300">
                             {item.learningStatus === 'learned' ? '📚 Aprendida por visão' : item.learningStatus === 'error' ? '⚠️ Por aprender' : '⏳ A aprender'}
                             {item.sourceKind === 'meta-ai' ? ' · Meta AI externa' : item.sourceKind === 'external' ? ' · externa' : ''}
@@ -462,7 +471,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           {item.learningError && <p className="mt-1 text-amber-200 line-clamp-2">{item.learningError}</p>}
                           {item.recreationPrompt && <details className="mt-2 rounded-lg bg-black/35 border border-white/8 px-2 py-1.5"><summary className="cursor-pointer font-semibold text-violet-200">Prompt que a visão percebeu</summary><p className="mt-1 text-zinc-200">{item.recreationPrompt}</p>{item.context && <p className="mt-1 text-zinc-400">Contexto: {item.context}</p>}{!!item.objects?.length && <p className="mt-1">Objetos: {item.objects.join(', ')}</p>}{!!item.colors?.length && <p className="mt-1">Cores: {item.colors.join(', ')}</p>}{item.attribution && <p className="mt-1 text-emerald-200">Fonte/licença: {item.attribution}</p>}</details>}
                           {item.learningStatus === 'learned' && (()=>{const points=[...(item.objects||[]).slice(0,4).map(x=>`objeto: ${x}`),...(item.tags||[]).slice(0,3).map(x=>`tag: ${x}`),...(item.colors||[]).slice(0,2).map(x=>`cor: ${x}`),item.style?`estilo: ${item.style}`:'',item.recreationPrompt?'prompt de recriação':''].filter(Boolean);const v=validation[item.id]||{right:item.visionValidation?.right||[],wrong:item.visionValidation?.wrong||[],note:item.visionValidation?.note||''};const setV=(next:{right:string[];wrong:string[];note:string})=>setValidation(prev=>({...prev,[item.id]:next}));return <div className="mt-2 space-y-1.5"><p className="font-semibold text-zinc-100">Validar visão: marca certo/errado</p>{points.map(point=><div key={point} className="flex items-center gap-1"><span className="flex-1 min-w-0 truncate">{point}</span><button type="button" aria-label={`Certo: ${point}`} onClick={()=>setV({right:Array.from(new Set([...v.right,point])),wrong:v.wrong.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.right.includes(point)?'bg-emerald-500 text-zinc-950':'bg-white/8 text-zinc-200'}`}>✓</button><button type="button" aria-label={`Errado: ${point}`} onClick={()=>setV({wrong:Array.from(new Set([...v.wrong,point])),right:v.right.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.wrong.includes(point)?'bg-red-500 text-white':'bg-white/8 text-zinc-200'}`}>✗</button></div>)}<input value={v.note} onChange={(e)=>setV({...v,note:e.target.value})} placeholder="O que está errado/certo? Ex.: não é gato, é cão" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" /><button type="button" onClick={()=>onValidateVision?.(item,v.right,v.wrong,v.note)} className="w-full min-h-[40px] rounded-lg bg-violet-500 text-white text-[11px] font-bold">Guardar validação e ensinar</button>{item.visionValidation && <p className="text-emerald-200">Validação guardada: {item.visionValidation.right.length} certo(s), {item.visionValidation.wrong.length} errado(s).</p>}</div>;})()}
-                        </div>
+                        </details>
                       )}
                     </div>
 
