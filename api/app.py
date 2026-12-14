@@ -165,7 +165,7 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             if j.get("code")==-1 or d.get("wall"):raise RuntimeError(str(d.get("reason") or j.get("message") or "quota Kavel"))
             tid=d.get("id") or j.get("id"); prov=d.get("provider") or "kie"
             if not tid:raise RuntimeError("sem task_id Kavel")
-            for _ in range(24):
+            for _ in range(16):
                 time.sleep(5)
                 req=urllib.request.Request("https://www.kavel.ai/api/ai/anon-query?taskId="+urllib.parse.quote(str(tid))+"&provider="+urllib.parse.quote(str(prov))+"&mediaType=image",headers=hdr)
                 with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
@@ -185,11 +185,11 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             j=_req_json("https://aihorde.net/api/v2/generate/async",
                 {"prompt":prompt,"params":{"width":512,"height":512,"steps":20,"cfg_scale":7,
                  "sampler_name":"k_euler","n":1},"nsfw":False,"censor_nsfw":True,
-                 "models":["DreamShaper","Realistic Vision","Anything Diffusion","Deliberate"],
+                 "models":["Deliberate","AbsoluteReality","Anything Diffusion","Dreamshaper","Realistic Vision","stable_diffusion","Photon","Edge Of Realism"],
                  "r2":True,"shared":False},hdr,timeout=30)
             tid=j.get("id")
             if not tid:raise RuntimeError(str(j.get("message") or "sem id AI Horde"))
-            for _ in range(36):
+            for _ in range(40):
                 time.sleep(5)
                 req=urllib.request.Request("https://aihorde.net/api/v2/generate/check/"+urllib.parse.quote(str(tid)),headers=hdr)
                 with urllib.request.urlopen(req,timeout=30) as r:chk=json.loads(r.read().decode())
