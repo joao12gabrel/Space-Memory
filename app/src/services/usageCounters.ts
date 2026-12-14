@@ -120,3 +120,10 @@ export function resetUsageCounters(): UsageToday {
   }
   return getUsageToday();
 }
+
+export const GEMMA_TARGET_SHARE = 30;
+export function gemmaShareToday(usage: UsageToday = getUsageToday()): { gemma: number; total: number; share: number; target: number } {
+  const total = USAGE_KINDS.reduce((n, k) => n + usage[k].requests, 0);
+  const gemma = usage.gemma.requests;
+  return { gemma, total, share: total ? Math.round((gemma / total) * 100) : 0, target: GEMMA_TARGET_SHARE };
+}

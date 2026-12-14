@@ -13,7 +13,7 @@ import {
 import { buildMemoryPromptBlock } from './memoryEngine';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
-import { recordUsage, type UsageKind } from './usageCounters';
+import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -523,6 +523,31 @@ async function streamOpenAICompatibleChat(params: {
 export const GEMMA_AI_STUDIO_MODELS = ['gemma-4-31b-it','gemma-4-26b-a4b-it'] as const;
 export const GEMMA_OPENROUTER_FREE_MODELS = ['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free'] as const;
 export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','render','ollama'] as const;
+
+// --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
+export type DualAiTier = 'simple' | 'medium' | 'complex';
+export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama';
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['groq','openrouter','gemini','sambanova','cohere','render','ollama','gemma'];
+export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
+export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
+  const prompt = input.prompt || '';
+  const share = input.gemmaShare ?? 0;
+  const total = input.totalRequests ?? 0;
+  let score = input.reasoningMode === 'super' ? 4 : input.reasoningMode === 'medium' ? 1 : 0;
+  const code = Boolean(input.correctionRequest) || /c[óo]digo|html|css|javascript|typescript|python|script|jogo|programa|fun[çc][ãa]o|app|site|bug|erro|corrig/i.test(prompt);
+  if (code) score += 4;
+  if (input.hasAttachments) score += 3;
+  if (input.hasSources) score += 2;
+  if (prompt.length > 600) score += 2; else if (prompt.length > 240) score += 1;
+  if (/analis|compar|estrat[ée]gia|plano|decis|importante|profund|investiga|explica.*detalhe|vantagens|desvantagens|risco/i.test(prompt)) score += 2;
+  if (/\d|pre[çc]o|quando|quem|onde|lei|not[íi]cia|hoje|atual|fontes/i.test(prompt)) score += 1;
+  const tier: DualAiTier = input.reasoningMode === 'super' || code || input.hasAttachments || score >= 4 ? 'complex' : score >= 2 ? 'medium' : 'simple';
+  const save = input.saveGemma !== false;
+  if (!save) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Economizar Gemma desligado: Gemma principal.', gemmaShare: share };
+  if (tier === 'complex') return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Complexo/importante/código/Super: Gemma primeiro, OpenRouter verifica.', gemmaShare: share };
+  if (tier === 'medium' && !(total >= 10 && share > 35)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio com Gemma em ${share}% hoje (meta ~30%): Gemma mantém qualidade.`, gemmaShare: share };
+  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemma já em ${share}% hoje: outras IAs primeiro para voltar a ~30%.` : 'Simples/Básico: Groq/OpenRouter/reservas primeiro; Gemma fica reserva.', gemmaShare: share };
+}
 export function gemmaRoute(settings: AppSettings): {url:string;key:string;model:string;label:string}|null {
   if (!settings.geminiKey?.trim()) return null;
   const model = GEMMA_AI_STUDIO_MODELS.includes(settings.gemmaModel as typeof GEMMA_AI_STUDIO_MODELS[number]) ? settings.gemmaModel : GEMMA_AI_STUDIO_MODELS[0];
@@ -774,8 +799,11 @@ export async function sendChatMessage(params: {
     return { content, providerLabel: label, sources, previews, searchNote };
   };
 
-  type ProviderSlot = 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama';
-  const autoOrder: ProviderSlot[] = [...AUTO_PROVIDER_ORDER];
+  type ProviderSlot = DualAiProvider;
+  const balance = gemmaShareToday();
+  const dualDecision = classifyDualAiRoute({ prompt, reasoningMode, correctionRequest, hasAttachments: attachments.length > 0, hasSources: sources.length > 0, saveGemma: settings.saveGemmaDualAi !== false, gemmaShare: balance.share, totalRequests: balance.total });
+  if (settings.providerPreference === 'auto' || settings.providerPreference === 'local') onStatus?.(`Dual AI: ${dualDecision.reason}`);
+  const autoOrder: ProviderSlot[] = dualDecision.order;
   const order: ProviderSlot[] =
     settings.providerPreference === 'auto' || settings.providerPreference === 'local'
       ? autoOrder
@@ -864,7 +892,10 @@ export async function sendChatMessage(params: {
     if (candidate === 'openrouter' && settings.openRouterKey.trim() && !isProviderCoolingDown('openrouter')) {
       onStatus?.('A ligar a OpenRouter (streaming)…');
       const primaryOr = settings.openRouterModel || GEMMA_OPENROUTER_FREE_MODELS[0];
-      const orModels = Array.from(new Set([primaryOr, ...GEMMA_OPENROUTER_FREE_MODELS, 'openrouter/free']));
+      const economyOpenRouter = !dualDecision.useGemmaFirst && settings.saveGemmaDualAi !== false;
+      const orModels = economyOpenRouter
+        ? Array.from(new Set([/gemma-4/i.test(primaryOr) ? 'openrouter/free' : primaryOr, 'openrouter/free']))
+        : Array.from(new Set([primaryOr, ...GEMMA_OPENROUTER_FREE_MODELS, 'openrouter/free']));
 
       for (let mIdx = 0; mIdx < orModels.length; mIdx++) {
         const model = orModels[mIdx];

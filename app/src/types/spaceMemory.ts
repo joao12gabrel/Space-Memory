@@ -221,6 +221,7 @@ export interface AppSettings {
   aiHordeKey: string;
   webSearchEnabled: boolean;
   reasoningMode: ReasoningMode;
+  saveGemmaDualAi: boolean;
   autoLearnEnabled: boolean;
   imagePriority: FreeImageEngineId[];
 }

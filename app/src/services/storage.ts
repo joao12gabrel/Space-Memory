@@ -49,6 +49,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   aiHordeKey: '',
   webSearchEnabled: true,
   reasoningMode: 'medium',
+  saveGemmaDualAi: true,
   autoLearnEnabled: true,
   imagePriority: ['ovh', 'kavel', 'aihorde', 'render'],
 };
@@ -440,6 +441,7 @@ export function loadSettings(): AppSettings {
     hfToken: parsed.hfToken || '',
     aiHordeKey: parsed.aiHordeKey || '',
     reasoningMode: ['basic','medium','super'].includes(parsed.reasoningMode as string) ? parsed.reasoningMode! : 'medium',
+    saveGemmaDualAi: parsed.saveGemmaDualAi !== false,
     imagePriority: upgradedPriority,
   };
 }

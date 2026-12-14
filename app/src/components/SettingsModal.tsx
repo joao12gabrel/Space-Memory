@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, REASONING_PROFILES, VERIFIER_BUDGET, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, REASONING_PROFILES, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
@@ -27,7 +27,7 @@ import {
   exportUnslothDataset,
 } from '../services/storage';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
-import { USAGE_KINDS, USAGE_META, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
+import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { extractYouTubeId } from '../services/webReader';
 import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
 import {
@@ -364,6 +364,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('reasoning-v87','Raciocínio aplica-se a todas as rotas v87',()=>{const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;const ok=b.history===6&&m.history===10&&x.history===16&&b.maxTokens<m.maxTokens&&m.maxTokens<x.maxTokens&&VERIFIER_BUDGET.basic.maxTokens<VERIFIER_BUDGET.super.maxTokens;return {ok,detail:'Gemma/OpenRouter/Groq/reservas/Render/Ollama recebem instrução, janela 6/10/16, lições/fontes, temperatura e max_tokens do modo; verificador/anti-repetição escala 1200/2000/3200 tokens. Sem dano às APIs: só consome quota/tempo, mais no Super.'};});
     runCheck('usage-v86','Contadores de uso Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===3&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
+    runCheck('dual-ai-v88','Dual AI Economizar Gemma ~30% v88',()=>{const simple=classifyDualAiRoute({prompt:'olá, tudo bem?',reasoningMode:'basic',saveGemma:true});const complex=classifyDualAiRoute({prompt:'corrige este código do jogo para telemóvel',reasoningMode:'basic',correctionRequest:true,saveGemma:true});const over=classifyDualAiRoute({prompt:'explica vantagens e riscos disto com detalhe',reasoningMode:'medium',saveGemma:true,gemmaShare:60,totalRequests:20});const off=classifyDualAiRoute({prompt:'olá',reasoningMode:'basic',saveGemma:false});const bal=gemmaShareToday();return {ok:!simple.useGemmaFirst&&simple.order[0]==='groq'&&complex.useGemmaFirst&&!over.useGemmaFirst&&off.useGemmaFirst&&bal.target===30,detail:'Simples/Básico: Groq/OpenRouter/reservas primeiro e OpenRouter evita Gemma; complexo/código/correção/Super/anexos: Gemma primeiro + verificador. Contadores mostram equilíbrio Gemma hoje vs meta ~30%; memória/anti-repetição intactos.'};});
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
@@ -437,6 +438,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {expanded === 'usage' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
                 <p className="text-[11px] leading-relaxed text-zinc-400">Conta só os pedidos reais que esta app fez hoje (Lisboa) neste telemóvel, incluindo verificador, testes de ligação e voz Groq. Reinicia sozinho à meia-noite. A quota verdadeira está no painel de cada fornecedor.</p>
+                {(()=>{const bal=gemmaShareToday(usageToday);return <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 space-y-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">Equilíbrio Dual AI</p><span className="text-[11px] text-emerald-300">Gemma {bal.share}% · meta ~{bal.target}%</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Gemma ${bal.share} por cento do uso hoje`}><div className="h-full bg-emerald-400" style={{width:`${Math.min(100,bal.share)}%`}} /></div><p className="text-[11px] leading-relaxed text-zinc-400">{bal.gemma} de {bal.total} pedidos hoje foram Gemma. {draft.saveGemmaDualAi?'Economizar Gemma ligado: simples vai para Groq/OpenRouter/reservas; complexo/código/Super mantém Gemma + verificador.':'Economizar Gemma desligado: Gemma principal em tudo.'}</p></div>;})()}
                 {USAGE_KINDS.map((kind)=>{const u=usageToday[kind];const meta=USAGE_META[kind];return (
                   <div key={kind} className="p-3 rounded-xl bg-black/40 border border-white/8 space-y-1.5">
                     <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">{meta.title}</p><span className="text-[11px] text-emerald-300">{meta.role}</span></div>
@@ -695,7 +697,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100"
                   >
-                    <option value="auto">Automático (Gemma 4 → OpenRouter crítico → Groq → reservas)</option>
+                    <option value="auto">Automático Dual AI (complexo: Gemma; simples: Groq/OpenRouter/reservas)</option>
                     <option value="gemma">Gemma 4 AI Studio principal</option>
                     <option value="gemini">Gemini Flash-Lite reserva primeiro</option>
                     <option value="sambanova">SambaNova reserva primeiro</option>
@@ -715,6 +717,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="super">🔬 Super raciocínio — crítico, fontes e verificação</option>
                   </select>
                 </div>
+                <label className="flex items-start gap-3 p-3 rounded-xl bg-black/40 border border-emerald-400/25 min-h-[44px]">
+                  <input type="checkbox" checked={draft.saveGemmaDualAi} onChange={(e)=>updateDraft({saveGemmaDualAi:e.target.checked})} className="mt-0.5 w-5 h-5 accent-emerald-500 shrink-0" />
+                  <span><span className="block text-xs font-semibold text-zinc-100">Economizar Gemma (Dual AI ~30%)</span><span className="block text-[11px] leading-relaxed text-zinc-400">Gemma só no complexo/importante/código/correções/Super/anexos. Simples e Básico vão para Groq, OpenRouter sem Gemma e reservas. Memória, regras, lições e anti-repetição são os mesmos em todas as rotas.</span></span>
+                </label>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Modelo Gemma 4 principal (AI Studio)</label>
                   <select value={draft.gemmaModel} onChange={(e)=>updateDraft({gemmaModel:e.target.value})} className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100">
