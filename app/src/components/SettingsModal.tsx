@@ -29,6 +29,7 @@ import {
 } from '../services/storage';
 import { buildSelfEvalPack, exportSelfEvalJsonl, FREE_DATASET_CATALOG, scoreSelfEvalAnswer } from '../services/distillation';
 import { DATASET_STUDY_DAILY_LIMIT, loadDatasetStudyState } from '../services/datasetStudy';
+import { buildEvolutionStats } from '../services/evolutionPanel';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
 import { AUTOMATIC_LEARNING_TOOLS, FREE_IMAGE_SOURCES } from '../services/objectMemory';
 import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
@@ -1001,6 +1002,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {renderHeader('study','📚 Estudo e treino automático',`${draft.autoLearnEnabled?'LIGADO':'DESLIGADO'} · ${lessons.length} lições · memória ${memoryScore}%`)}
             {expanded === 'study' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
+                {(() => { const ev = buildEvolutionStats(gallery, lessons, projects, rules); const st = loadDatasetStudyState(); const kaggleReady = Boolean(draft.kaggleUsername.trim() && draft.kaggleKey.trim()); return (
+                  <div className="rounded-2xl border border-violet-400/30 bg-gradient-to-b from-violet-500/10 to-sky-500/10 p-3 space-y-2.5" aria-label="Painel de evolução">
+                    <div className="flex items-center justify-between gap-2"><p className="text-sm font-black text-zinc-50">🧬 Painel de evolução</p><span className="text-[10px] font-bold px-2 py-1 rounded-full bg-violet-500/25 text-violet-100">{ev.stage}</span></div>
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                      {[['Imagens',ev.images],['Aprendidas',ev.learnedImages],['Prompts',ev.prompts],['Descrições',ev.descriptions],['Lições',ev.lessons],['Conceitos',ev.conceptCount],['👍 / 👎',`${ev.feedbackOk}/${ev.feedbackNok}`],['🎯 Captcha',ev.captchaPoints],['Desenhos',ev.drawings]].map(([label,value])=>(
+                        <div key={String(label)} className="p-2 rounded-xl bg-black/40 border border-white/8"><p className="text-sm font-black text-zinc-50">{value}</p><p className="text-[10px] text-zinc-400">{label}</p></div>
+                      ))}
+                    </div>
+                    <div>
+                      <p className="text-[11px] font-bold text-zinc-200">Conceitos que já entende{ev.conceptCount ? ` (${ev.conceptCount})` : ''}</p>
+                      {ev.concepts.length ? <div className="mt-1 flex flex-wrap gap-1">{ev.concepts.map((c)=><span key={c.label} className="text-[10px] font-semibold px-2 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-100">{c.label} · {c.count}</span>)}</div>
+                      : <p className="mt-1 text-[11px] text-zinc-400">Ainda sem conceitos: importa/aprende imagens ou espera pelo estudo diário CC.</p>}
+                    </div>
+                    <div className="space-y-1.5">
+                      <div><div className="flex justify-between text-[11px]"><span className="text-zinc-200">🏋️ Kaggle texto — {ev.textExamples}/500 exemplos</span><span className="text-sky-300 font-bold">{ev.textReadinessPct}%</span></div><div className="mt-1 h-2 rounded-full bg-white/8 overflow-hidden"><div className="h-full bg-gradient-to-r from-sky-400 to-violet-400" style={{width:`${ev.textReadinessPct}%`}} /></div></div>
+                      <div><div className="flex justify-between text-[11px]"><span className="text-zinc-200">🖼️ Kaggle imagem — {ev.imagePairs}/200 pares imagem+prompt</span><span className="text-emerald-300 font-bold">{ev.imageReadinessPct}%</span></div><div className="mt-1 h-2 rounded-full bg-white/8 overflow-hidden"><div className="h-full bg-gradient-to-r from-emerald-400 to-sky-400" style={{width:`${ev.imageReadinessPct}%`}} /></div></div>
+                      <p className="text-[11px] text-zinc-400">{ev.nextAction}</p>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-zinc-300">📦 <b>Fila offline:</b> {ev.offlineQueue} itens prontos a exportar ({ev.lessons} lições · {ev.rules} regras · {ev.trainableImages} imagens treináveis · conversas) · {ev.pendingImages} por aprender{ev.errorImages ? ` · ${ev.errorImages} com erro de visão` : ''} · {ev.stockExcluded} stock fora do treino.<br/>
+                    Kaggle: {kaggleReady ? (draft.kaggleLastTestOk ? '🟢 ligado/testado' : '🟡 credenciais por testar') : '🔴 não ligado (fila fica no telemóvel, pacote descarregável)'} · {draft.kaggleLastTransferAt ? `última transferência confirmada ${new Date(draft.kaggleLastTransferAt).toLocaleString('pt-PT')}` : 'nenhuma transferência confirmada'} · estudo diário: {st.totalStudied} imagens CC{st.lastConcept ? `, último conceito ${st.lastConcept}` : ''}.</p>
+                  </div>); })()}
                 <div>
                   <div className="flex justify-between text-xs"><span className="font-semibold text-zinc-100">Progresso da memória — {studyStage}</span><span className="text-emerald-300">{memoryScore}%</span></div>
                   <div className="mt-1.5 h-2 rounded-full bg-white/8 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400" style={{width:`${memoryScore}%`}} /></div>
