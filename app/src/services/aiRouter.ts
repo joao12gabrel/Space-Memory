@@ -11,12 +11,10 @@ import {
   WebSource,
 } from '../types/spaceMemory';
 import { buildMemoryPromptBlock } from './memoryEngine';
-import { buildLocalIntelligentResponse } from './localEngine';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
-import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls } from './correctionLoop';
+import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
-export { buildLocalIntelligentResponse };
 
 export interface ChatResponseResult {
   content: string;
@@ -397,15 +395,6 @@ function isRemoteHttpsOrigin(): boolean {
   );
 }
 
-function isInstantLocalQuery(prompt: string, attachments: ChatAttachment[]): boolean {
-  if (attachments.length > 0 || extractUrlsFromText(prompt).length > 0) return false;
-  const clean = prompt.trim();
-  return (
-    /^(ol[áa]|oi|boas|bom dia|boa tarde|boa noite|tudo bem|est[áa]s a[íi])\b[!.? ]*$/i.test(clean) ||
-    /^(quem [ée]s|o que guardas na mem[óo]ria)/i.test(clean)
-  );
-}
-
 async function streamOpenAICompatibleChat(params: {
   url: string;
   headers: Record<string, string>;
@@ -593,22 +582,7 @@ export async function sendChatMessage(params: {
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const reasoningMode = settings.reasoningMode || 'medium';
   const profile = REASONING_PROFILES[reasoningMode];
-  if (settings.providerPreference === 'local' || isOffline || (reasoningMode === 'basic' && isInstantLocalQuery(prompt, attachments))) {
-    return buildLocalIntelligentResponse(
-      prompt,
-      attachments,
-      rules,
-      lessons,
-      [],
-      isOffline ? 'Sem ligação à internet (modo local instantâneo).' : undefined,
-      settings.userName,
-      memoryProfile,
-      activeProject,
-      [],
-      [],
-      history
-    );
-  }
+  if (isOffline) throw new Error('Sem ligação à internet. Não vou inventar uma resposta local: volta a ligar e toca em enviar outra vez.');
 
   let sources: WebSource[] = [];
   let previews: WebPreviewItem[] = [];
@@ -670,7 +644,8 @@ export async function sendChatMessage(params: {
     .join('\n');
 
   const correctionContract = correctionRequest ? `\n\n[CORREÇÃO OBRIGATÓRIA — NÃO REPETIR A RESPOSTA ANTERIOR]\nProblema reportado pelo utilizador: ${prompt.slice(0,1200)}\nCódigo/resposta anterior completa:\n${previousAnswer.slice(0,12000)}\nDevolve código COMPLETO e materialmente diferente que corrige exatamente esse problema. Não devolvas o mesmo código, não digas apenas para usar teclado e não ignores o erro reportado.${touchRequired ? ' Como é para telemóvel, inclui obrigatoriamente botões táteis no ecrã e/ou swipe, além das setas do teclado; os botões têm de controlar o jogo.' : ''}` : '';
-  const finalUserText = `${prompt}${correctionContract}${attachmentContext}`.trim();
+  const noveltyContract = previousAnswer && /c[óo]digo|html|jogo|site|app|design|snake|cobra/i.test(prompt) ? `\n\n[ANTI-TEMPLATE] Não repitas nome, título, textos, paleta, tipografia nem layout da versão anterior. Varia estilo/design conforme este pedido e contexto; mantém só a funcionalidade pedida.` : '';
+  const finalUserText = `${prompt}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
   const startedAt = Date.now();
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
@@ -694,6 +669,17 @@ export async function sendChatMessage(params: {
           18000, signal, 0.45);
         if (fixed && !isRepeatedAnswer(previousAnswer, fixed.text, touchRequired)) content = fixed.text;
         else if (touchRequired) content = injectMobileTouchControls(content);
+      }
+      const styleIssues = previousAnswer ? noveltyIssues(previousAnswer, content) : [];
+      if (styleIssues.length >= 2) {
+        onStatus?.('Estilo repetido detetado: a variar design e textos…');
+        const varied = await callVerifierModel(settings, label,
+          'És um designer/programador. Reescreve a resposta completa com nome, textos, paleta, tipografia e layout claramente diferentes da versão anterior, mantendo a funcionalidade e corrigindo o pedido. Nunca repitas o template anterior. Português de Portugal.',
+          `Pedido: ${prompt}\nProblemas de novidade: ${styleIssues.join('; ')}\n\nVersão anterior:\n${previousAnswer.slice(0,7000)}\n\nResposta repetida a variar:\n${content.slice(0,8000)}`,
+          18000, signal, 0.65);
+        if (varied && noveltyIssues(previousAnswer, varied.text).length < styleIssues.length && !isRepeatedAnswer(previousAnswer, varied.text, touchRequired)) content = varied.text;
+        else content = restyleAnswer(content, prompt);
+        if (touchRequired) content = injectMobileTouchControls(content);
       }
       // 1) Sandbox silencioso com interação teclado/toque + reparação (máx. 2 voltas)
       let checks = await verifyAnswerCode(content, verifyOpts);
@@ -725,10 +711,10 @@ export async function sendChatMessage(params: {
       }
       // 2) Segundo modelo crítico — correções sempre; Super sempre; Médio código/factual
       const factual = /\d|pre[çc]o|quando|quem|onde|lei|not[íi]cia|hoje|atual/i.test(prompt);
-      if (correctionRequest || reasoningMode === 'super' || (reasoningMode === 'medium' && (checks.length > 0 || factual))) {
+      if (correctionRequest || (previousAnswer && checks.length > 0) || reasoningMode === 'super' || (reasoningMode === 'medium' && (checks.length > 0 || factual))) {
         onStatus?.('Segundo modelo a verificar a correção…');
         const critic = await callVerifierModel(settings, label,
-          'És um verificador crítico independente. Verifica se a resposta corrige mesmo o problema, se não repete o código anterior e se os controlos funcionam. Factos, lógica, números e código. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida e diferente ou vazio"}. Não inventes problemas.',
+          'És um verificador crítico independente. Verifica se a resposta corrige mesmo o problema, se não repete código/textos/título/paleta/layout anteriores (novidade/contexto) e se os controlos funcionam. Factos, lógica, números e código. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida e diferente ou vazio"}. Não inventes problemas.',
           `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,7000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nResposta a verificar:\n${content.slice(0,9000)}`,
           18000, signal, 0.2);
         if (critic) {
@@ -756,17 +742,18 @@ export async function sendChatMessage(params: {
     return { content, providerLabel: label, sources, previews, searchNote };
   };
 
-  type ProviderSlot = 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama' | 'local';
+  type ProviderSlot = 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama';
+  const autoOrder: ProviderSlot[] = ['groq', 'openrouter', 'gemini', 'sambanova', 'cohere', 'render', 'ollama'];
   const order: ProviderSlot[] =
-    settings.providerPreference === 'auto'
-      ? ['groq', 'openrouter', 'gemini', 'sambanova', 'cohere', 'render', 'ollama', 'local']
-      : [settings.providerPreference, 'local'];
+    settings.providerPreference === 'auto' || settings.providerPreference === 'local'
+      ? autoOrder
+      : [settings.providerPreference, ...autoOrder.filter((x) => x !== settings.providerPreference)];
 
   for (const candidate of order) {
     if (signal?.aborted) {
       throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
     }
-    if (candidate !== 'local' && isOutOfBudget()) {
+    if (isOutOfBudget()) {
       failureReasons.push(`Limite do modo ${profile.label}`);
       break;
     }
@@ -994,40 +981,9 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if (candidate === 'local') {
-      return buildLocalIntelligentResponse(
-        prompt,
-        attachments,
-        rules,
-        lessons,
-        sources,
-        searchNote,
-        settings.userName,
-        memoryProfile,
-        activeProject,
-        failureReasons,
-        previews,
-        history
-      );
-    }
   }
-
-  return buildLocalIntelligentResponse(
-    prompt,
-    attachments,
-    rules,
-    lessons,
-    sources,
-    searchNote,
-    settings.userName,
-    memoryProfile,
-    activeProject,
-    failureReasons,
-    previews,
-    history
-  );
+  throw new Error(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada: verifica as chaves/ligação e envia outra vez.`);
 }
-
 /**
  * Transcrição de voz de alta precisão em português usando Groq Whisper gratuito (whisper-large-v3-turbo).
  */

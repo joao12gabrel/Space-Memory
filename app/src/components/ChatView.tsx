@@ -1563,17 +1563,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     {thinkingStatus || 'A pensar…'}
                   </p>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {onForceLocalNow && (
-                      <button
-                        type="button"
-                        onClick={onForceLocalNow}
-                        title="Responder imediatamente com o motor local"
-                        className="min-h-[30px] px-2.5 rounded-lg bg-emerald-500/18 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1"
-                      >
-                        <Zap className="w-3 h-3" />
-                        Local já
-                      </button>
-                    )}
                     <button
                       type="button"
                       onClick={onStopThinking}

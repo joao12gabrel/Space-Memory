@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
-import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer } from '../services/correctionLoop';
+import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
   buildKagglePackage,
   exportAxolotlConfig,
@@ -357,6 +357,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===11,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
+    runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
@@ -660,7 +661,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="openrouter">OpenRouter (:free) primeiro</option>
                     <option value="render">API Render primeiro</option>
                     <option value="ollama">Ollama no PC primeiro</option>
-                    <option value="local">Apenas motor local offline</option>
                   </select>
                 </div>
 

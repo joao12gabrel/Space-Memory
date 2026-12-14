@@ -7,7 +7,6 @@ import { Mascot } from './components/Mascot';
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
 import {
-  buildLocalIntelligentResponse,
   generateRealImageFree,
   RealImageError,
   resetProviderCooldowns,
@@ -353,39 +352,8 @@ export default function App() {
   };
 
   const handleForceLocalNow = () => {
-    const pending = pendingLocalRef.current;
-    forcedLocalAbortRef.current = true;
-    chatAbortRef.current?.abort();
-    chatAbortRef.current = null;
-    setIsThinking(false);
-    setThinkingStatus('');
-    setStreamingMessage(null);
-    if (!pending) return;
-    pendingLocalRef.current = null;
-
-    const instant = buildLocalIntelligentResponse(
-      pending.text,
-      pending.attachments,
-      pending.rules,
-      pending.lessons,
-      [],
-      undefined,
-      pending.userName,
-      pending.memoryProfile,
-      pending.project,
-      ['Alternado para motor local instantâneo'],
-      [],
-      pending.history
-    );
-
-    const instantMsg: ChatMessage = {
-      id: `msg_${Date.now()}_loc`,
-      role: 'assistant',
-      content: instant.content,
-      createdAt: Date.now(),
-      providerLabel: instant.providerLabel,
-    };
-    mutateProjectConversation(pending.projectId, pending.convId, (msgs) => [...msgs, instantMsg]);
+    // Sem motor local enlatado: parar é parar; nova tentativa vai a modelo real.
+    handleStopThinking();
   };
 
   const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
@@ -733,26 +701,12 @@ export default function App() {
         };
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, stoppedMsg]);
       } else {
-        const fallback = buildLocalIntelligentResponse(
-          text,
-          attachments,
-          updatedRules,
-          lessons,
-          [],
-          undefined,
-          settings.userName,
-          latestProfile,
-          currentProject,
-          [err instanceof Error ? err.message : 'erro de rede'],
-          [],
-          priorHistory
-        );
         const recoveryMsg: ChatMessage = {
           id: `msg_${Date.now()}_rec`,
           role: 'assistant',
-          content: fallback.content,
+          content: `Não consegui obter resposta de um modelo real agora (${err instanceof Error ? err.message : 'erro de rede'}). Não vou inventar uma resposta local enlatada. Verifica a ligação/chaves e envia o pedido outra vez.`,
           createdAt: Date.now(),
-          providerLabel: fallback.providerLabel,
+          providerLabel: 'Erro — tentar outra vez',
         };
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, recoveryMsg]);
       }
@@ -1125,7 +1079,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v80
+            Space Memory · v81
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}

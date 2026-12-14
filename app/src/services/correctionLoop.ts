@@ -93,3 +93,46 @@ export function injectMobileTouchControls(answer: string): string {
     : `${html.code}\n${TOUCH_PATCH}`;
   return answer.replace(html.code, patched);
 }
+
+export function styleFingerprint(text: string): { title: string; colors: string[]; headings: string[] } {
+  const title = (text.match(/<title>([^<]+)<\/title>/i)?.[1] || text.match(/^#\s+(.+)$/m)?.[1] || '').trim().toLowerCase();
+  const colors = Array.from(new Set((text.match(/#[0-9a-f]{3,8}\b/gi) || []).map((c) => c.toLowerCase()))).slice(0, 12);
+  const headings = Array.from(text.matchAll(/<h[12][^>]*>([^<]+)<\/h[12]>/gi)).map((m) => m[1].trim().toLowerCase()).filter(Boolean).slice(0, 6);
+  return { title, colors, headings };
+}
+
+export function noveltyIssues(previous: string, next: string): string[] {
+  if (!previous.trim() || !next.trim()) return [];
+  const a = styleFingerprint(previous);
+  const b = styleFingerprint(next);
+  const issues: string[] = [];
+  if (a.title && a.title === b.title) issues.push(`mesmo título (“${b.title}”)`);
+  const sharedColors = a.colors.filter((c) => b.colors.includes(c));
+  if (sharedColors.length >= 3) issues.push(`mesma paleta (${sharedColors.slice(0, 4).join(', ')})`);
+  const sharedHeadings = a.headings.filter((h) => b.headings.includes(h));
+  if (sharedHeadings.length >= 2) issues.push('mesmos títulos/textos de ecrã');
+  if (answerSimilarity(previous, next) >= 0.88) issues.push('texto/código demasiado parecidos com a versão anterior');
+  return issues;
+}
+
+const RESTYLES = [
+  { name: 'Snake Neon Touch', bg: '#07111f', accent: '#22d3ee', accent2: '#a78bfa', font: 'Verdana, sans-serif', radius: '22px' },
+  { name: 'Snake Arcade Solar', bg: '#1c1005', accent: '#f59e0b', accent2: '#ef4444', font: 'Georgia, serif', radius: '8px' },
+  { name: 'Snake Jardim Digital', bg: '#06170f', accent: '#34d399', accent2: '#facc15', font: 'Trebuchet MS, sans-serif', radius: '28px' },
+  { name: 'Snake Noite Elétrica', bg: '#12071f', accent: '#e879f9', accent2: '#38bdf8', font: 'Courier New, monospace', radius: '14px' },
+];
+
+export function restyleAnswer(answer: string, seedText = ''): string {
+  const blocks = extractCodeBlocks(answer);
+  const html = blocks.find((b) => ['html', 'htm'].includes(b.language));
+  if (!html) return answer;
+  let hash = 0;
+  for (const ch of `${seedText}|${html.code.slice(0, 500)}`) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const style = RESTYLES[hash % RESTYLES.length];
+  let code = html.code
+    .replace(/Snake\s+T[áa]tico/gi, style.name)
+    .replace(/<title>[^<]*<\/title>/i, `<title>${style.name}</title>`);
+  const css = `<style>body{background:radial-gradient(circle at top,${style.accent2}33,${style.bg} 62%)!important;color:#f8fafc!important;font-family:${style.font}!important}canvas{border:3px solid ${style.accent}!important;border-radius:${style.radius}!important;box-shadow:0 0 28px ${style.accent}66!important}button{border-radius:${style.radius}!important}h1,h2{color:${style.accent}!important;letter-spacing:.04em}</style>`;
+  code = /<\/head>/i.test(code) ? code.replace(/<\/head>/i, `${css}</head>`) : `${css}\n${code}`;
+  return answer.replace(html.code, code);
+}
