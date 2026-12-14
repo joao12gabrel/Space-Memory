@@ -413,6 +413,69 @@ function isRemoteHttpsOrigin(): boolean {
   );
 }
 
+
+export type ProviderErrorKind = 'auth' | 'timeout' | 'http' | 'quota' | 'capacity' | 'model';
+export function sanitizeProviderError(text: string): string {
+  return text
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/sk-(?:or-)?[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/nvapi-[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 360);
+}
+export function parseProviderError(status: number, raw: string, retryAfterHeader?: string | null): { kind: ProviderErrorKind; detail: string; retryAfterMs?: number } {
+  let detail = '';
+  let retryAfterMs: number | undefined;
+  const headerSeconds = Number(retryAfterHeader);
+  if (Number.isFinite(headerSeconds) && headerSeconds > 0) retryAfterMs = Math.round(headerSeconds * 1000);
+  try {
+    const data = JSON.parse(raw) as any;
+    const err = data?.error ?? data;
+    const parts: string[] = [];
+    if (err?.status) parts.push(String(err.status));
+    if (err?.code && String(err.code) !== String(status)) parts.push(String(err.code));
+    if (err?.message) parts.push(String(err.message));
+    const details = Array.isArray(err?.details) ? err.details : [];
+    for (const d of details) {
+      if (d?.quotaMetric) parts.push(`quotaMetric=${d.quotaMetric}`);
+      if (d?.quotaId) parts.push(`quotaId=${d.quotaId}`);
+      if (d?.retryDelay) {
+        parts.push(`retryDelay=${d.retryDelay}`);
+        const m = String(d.retryDelay).match(/([\d.]+)s/);
+        if (m) retryAfterMs = Math.round(Number(m[1]) * 1000);
+      }
+      if (Array.isArray(d?.violations)) {
+        for (const v of d.violations) {
+          if (v?.quotaMetric) parts.push(`quotaMetric=${v.quotaMetric}`);
+          if (v?.quotaId) parts.push(`quotaId=${v.quotaId}`);
+        }
+      }
+    }
+    detail = sanitizeProviderError(Array.from(new Set(parts)).join(' · '));
+  } catch {
+    detail = sanitizeProviderError(raw);
+  }
+  const kind: ProviderErrorKind = status === 401 || status === 402 || status === 403 ? 'auth'
+    : status === 429 ? 'quota'
+    : status === 503 || status === 500 || status === 502 || status === 504 ? 'capacity'
+    : status === 400 || status === 404 ? 'model'
+    : 'http';
+  return { kind, detail, retryAfterMs };
+}
+export function describeGoogleAiError(label: string, status: number, detail = ''): string {
+  const suffix = detail ? ` Detalhe Google: ${detail}.` : '';
+  if (status === 503) return `${label}: HTTP 503 UNAVAILABLE — capacidade temporária da Google/modelo sobrecarregado; não prova chave errada nem quota esgotada. Retry/fallback automático.${suffix}`;
+  if (status === 429) return `${label}: HTTP 429 RESOURCE_EXHAUSTED — limite/quota do projeto AI Studio (por projeto, não por chave; outra chave do mesmo projeto não resolve). Confirma Rate Limits do projeto e tenta depois do reset/retryDelay.${suffix}`;
+  if (status === 401 || status === 403) return `${label}: HTTP ${status} — chave/projeto sem permissão, API não ativa ou restrição da chave. Confirma que a chave pertence ao projeto AI Studio certo.${suffix}`;
+  if (status === 404) return `${label}: HTTP 404 — modelo não disponível para este projeto/região/chave. Fallback para outro modelo.${suffix}`;
+  if (status === 400) return `${label}: HTTP 400 — pedido/modelo não aceite neste projeto. Fallback para outro modelo; se repetir em todos, confirma modelo e projeto no AI Studio.${suffix}`;
+  if (status >= 500) return `${label}: HTTP ${status} — erro temporário do servidor Google. Retry/fallback automático.${suffix}`;
+  if (!status) return `${label}: sem resposta direta (rede/CORS/timeout). Retry/fallback automático.`;
+  return `${label}: HTTP ${status}.${suffix}`;
+}
+const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 async function streamOpenAICompatibleChat(params: {
   url: string;
   headers: Record<string, string>;
@@ -422,7 +485,7 @@ async function streamOpenAICompatibleChat(params: {
   signal?: AbortSignal;
   onPartialText?: (partial: string, providerLabel: string) => void;
   usageKind?: UsageKind;
-}): Promise<{ ok: boolean; status: number; content?: string; errorKind?: 'auth' | 'timeout' | 'http' }> {
+}): Promise<{ ok: boolean; status: number; content?: string; errorKind?: ProviderErrorKind; errorDetail?: string; retryAfterMs?: number }> {
   const { url, headers, body, providerLabel, connectTimeoutMs, signal, onPartialText, usageKind } = params;
   const usageModel = typeof body.model === 'string' ? body.model : '';
   const record = (ok:boolean, detail='') => { if (usageKind) recordUsage(usageKind, ok, detail, usageModel); };
@@ -453,8 +516,10 @@ async function streamOpenAICompatibleChat(params: {
 
     if (!res.ok) {
       if (idleTimer) clearTimeout(idleTimer);
-      const isAuth = res.status === 401 || res.status === 402 || res.status === 403;
-      record(false, `HTTP ${res.status}`); return { ok: false, status: res.status, errorKind: isAuth ? 'auth' : 'http' };
+      const rawError = await res.text().catch(() => '');
+      const parsed = parseProviderError(res.status, rawError, res.headers.get('retry-after'));
+      record(false, `HTTP ${res.status}${parsed.detail ? ` ${parsed.detail}` : ''}`);
+      return { ok: false, status: res.status, errorKind: parsed.kind, errorDetail: parsed.detail, retryAfterMs: parsed.retryAfterMs };
     }
 
     const ctype = res.headers.get('content-type') || '';
@@ -532,6 +597,8 @@ async function streamOpenAICompatibleChat(params: {
 // --- v85: Gemma 4 principal -> OpenRouter crítico -> Groq terceira rota ---
 export const GEMMA_AI_STUDIO_MODELS = ['gemma-4-31b-it','gemma-4-26b-a4b-it'] as const;
 export const GEMMA_OPENROUTER_FREE_MODELS = ['google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free'] as const;
+export const GEMMA_FALLBACK_CHAIN = ['gemma-4-31b-it','gemma-4-26b-a4b-it','gemini-3.5-flash-lite','google/gemma-4-31b-it:free','google/gemma-4-26b-a4b-it:free'] as const;
+export function gemmaModelOrder(settings: AppSettings): string[] { const selected = GEMMA_AI_STUDIO_MODELS.includes(settings.gemmaModel as typeof GEMMA_AI_STUDIO_MODELS[number]) ? settings.gemmaModel : GEMMA_AI_STUDIO_MODELS[0]; return [selected, ...GEMMA_AI_STUDIO_MODELS.filter((m) => m !== selected)]; }
 // v91/v93: NVIDIA Nemotron 3 Ultra. Direto opcional com chave NVIDIA do Joao;
 // sem chave direta/falha, OpenRouter :free é o fallback com a chave já guardada.
 // 550B MoE / 55B ativos, contexto 1M, text-only, OpenMDW-1.1.
@@ -566,9 +633,9 @@ export function classifyDualAiRoute(input: { prompt: string; reasoningMode: Reas
   if (tier === 'medium' && !(total >= 10 && share > 35)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio com Gemma em ${share}% hoje (meta ~30%): Gemma mantém qualidade.`, gemmaShare: share };
   return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemma já em ${share}% hoje: outras IAs primeiro para voltar a ~30%.` : 'Simples/Básico: Groq/OpenRouter/reservas primeiro; Gemma fica reserva.', gemmaShare: share };
 }
-export function gemmaRoute(settings: AppSettings): {url:string;key:string;model:string;label:string}|null {
+export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:string;key:string;model:string;label:string}|null {
   if (!settings.geminiKey?.trim()) return null;
-  const model = GEMMA_AI_STUDIO_MODELS.includes(settings.gemmaModel as typeof GEMMA_AI_STUDIO_MODELS[number]) ? settings.gemmaModel : GEMMA_AI_STUDIO_MODELS[0];
+  const model = modelOverride && GEMMA_AI_STUDIO_MODELS.includes(modelOverride as typeof GEMMA_AI_STUDIO_MODELS[number]) ? modelOverride : gemmaModelOrder(settings)[0];
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
@@ -845,6 +912,7 @@ export async function sendChatMessage(params: {
       ? autoOrder
       : [settings.providerPreference, ...autoOrder.filter((x) => x !== settings.providerPreference)];
 
+  let googleGeminiAttempted = false;
   for (const candidate of order) {
     if (signal?.aborted) {
       throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
@@ -855,23 +923,47 @@ export async function sendChatMessage(params: {
     }
 
     if (candidate === 'gemma' && !isProviderCoolingDown('gemma')) {
-      const rr = gemmaRoute(settings);
-      if (rr) {
-        onStatus?.(`A ligar a ${rr.label} (principal)…`);
+      const firstRoute = gemmaRoute(settings);
+      if (firstRoute) {
         const visionUrls: string[] = [];
         for (const a of attachments) {
           if (a.kind === 'image' && a.dataUrl) visionUrls.push(a.dataUrl);
           if (a.kind === 'video' && a.videoFrames?.length) a.videoFrames.slice(0, 4).forEach((f) => visionUrls.push(f.dataUrl));
         }
         const userPayload = visionUrls.length > 0 ? [{type:'text',text:finalUserText || 'Analisa estas imagens/fotogramas em português de Portugal.'}, ...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
-        const res = await streamOpenAICompatibleChat({
-          url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-          body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
-          providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), signal, onPartialText:bufferedPartial, usageKind:'gemma',
-        });
-        if (res.ok && res.content) { markProviderHealthy('gemma'); return finalizeAnswer(res.content, rr.label); }
-        failureReasons.push(res.status ? `${rr.label} HTTP ${res.status}` : `${rr.label} sem resposta/CORS/quota`);
-        markProviderFailed('gemma', res.errorKind==='auth' ? 180_000 : 60_000);
+        let lastKind: ProviderErrorKind | undefined; let lastStatus = 0; let lastDetail = '';
+        // v97: 503 é capacidade temporária Google, não chave/quota. Tenta modelo
+        // escolhido -> outro Gemma (31B->26B) -> Gemini Flash-Lite mesma chave;
+        // depois a ordem normal continua OpenRouter/Groq/reservas.
+        for (const model of gemmaModelOrder(settings)) {
+          const rr = gemmaRoute(settings, model)!;
+          onStatus?.(model === gemmaModelOrder(settings)[0] ? `A ligar a ${rr.label} (principal)…` : `${describeGoogleAiError('Gemma anterior', lastStatus, lastDetail)} A tentar ${rr.label}…`);
+          const res = await streamOpenAICompatibleChat({
+            url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+            body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
+            providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), signal, onPartialText:bufferedPartial, usageKind:'gemma',
+          });
+          if (res.ok && res.content) { markProviderHealthy('gemma'); return finalizeAnswer(res.content, rr.label); }
+          lastKind = res.errorKind; lastStatus = res.status; lastDetail = res.errorDetail || '';
+          failureReasons.push(describeGoogleAiError(rr.label, res.status, res.errorDetail));
+          if (res.errorKind === 'auth') break;
+          if (isOutOfBudget()) break;
+        }
+        if (lastKind !== 'auth' && !googleGeminiAttempted && !isOutOfBudget()) {
+          const gr = reserveRoute(settings, 'gemini');
+          if (gr) {
+            googleGeminiAttempted = true;
+            onStatus?.('Gemma indisponível agora: a tentar Gemini Flash-Lite com a mesma chave Google…');
+            const res = await streamOpenAICompatibleChat({
+              url: gr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${gr.key}`},
+              body:{model:gr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
+              providerLabel:gr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4000), signal, onPartialText:bufferedPartial, usageKind:'gemma',
+            });
+            if (res.ok && res.content) { markProviderHealthy('gemma'); markProviderHealthy('gemini'); return finalizeAnswer(res.content, gr.label); }
+            failureReasons.push(describeGoogleAiError(gr.label, res.status, res.errorDetail));
+          }
+        }
+        markProviderFailed('gemma', lastKind==='auth' ? 180_000 : lastKind==='capacity' ? 30_000 : 60_000);
       } else {
         failureReasons.push('Gemma 4 AI Studio sem chave Google guardada');
       }
@@ -989,7 +1081,7 @@ export async function sendChatMessage(params: {
           markProviderHealthy('openrouter');
           return finalizeAnswer(res.content, openRouterModelLabel(model));
         }
-        failureReasons.push(res.status ? `OpenRouter HTTP ${res.status}` : 'OpenRouter lento');
+        failureReasons.push(res.status ? `OpenRouter HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : 'OpenRouter lento/sem resposta');
         if (res.errorKind === 'auth') {
           markProviderFailed('openrouter', 180_000);
           break;
@@ -1001,7 +1093,7 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia') && !isProviderCoolingDown(candidate)) {
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate)) {
       const rr = reserveRoute(settings, candidate);
       if (rr) {
         onStatus?.(`A tentar reserva grátis ${rr.label}…`);
@@ -1015,8 +1107,9 @@ export async function sendChatMessage(params: {
           signal, onPartialText: bufferedPartial,
         });
         if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
-        failureReasons.push(res.status ? `${rr.label} HTTP ${res.status}` : `${rr.label} sem resposta/CORS`);
-        markProviderFailed(candidate, res.errorKind==='auth' ? 180_000 : 60_000);
+        if (candidate === 'gemini') googleGeminiAttempted = true;
+        failureReasons.push(candidate === 'gemini' ? describeGoogleAiError(rr.label, res.status, res.errorDetail) : res.status ? `${rr.label} HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : `${rr.label} sem resposta/CORS`);
+        markProviderFailed(candidate, res.errorKind==='auth' ? 180_000 : res.errorKind==='capacity' ? 30_000 : 60_000);
       }
     }
 
@@ -1639,14 +1732,54 @@ export async function testConnection(
     }
 
     if (kind === 'gemma') {
-      const rr = gemmaRoute(settings);
-      if (!rr) return { ok: false, message: 'Sem chave Google AI Studio guardada para o Gemma 4 principal. Cola-a só aqui nas Definições.' };
-      const res = await streamOpenAICompatibleChat({
+      const first = gemmaRoute(settings);
+      if (!first) return { ok: false, message: 'Sem chave Google AI Studio guardada para o Gemma 4 principal. Cola-a só aqui nas Definições.' };
+      const attempts: string[] = [];
+      const callGoogle = async (rr: {url:string;key:string;model:string;label:string}) => streamOpenAICompatibleChat({
         url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
         body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},
         providerLabel:rr.label, connectTimeoutMs:15000, usageKind:'gemma',
       });
-      return res.ok ? {ok:true,message:`${rr.label} ligado e a responder.`} : {ok:false,message:res.status?`${rr.label} respondeu HTTP ${res.status} (quota/chave/modelo no projeto AI Studio).`:`${rr.label} sem resposta direta (CORS/rede/quota).`};
+      // v97 diagnóstico real: escolhido -> retry curto se transitório -> outro
+      // Gemma -> Gemini Flash-Lite mesma chave -> OpenRouter Gemma :free.
+      // 503 = capacidade Google; 429 = quota do projeto; 401/403 = chave/projeto.
+      for (const model of gemmaModelOrder(settings)) {
+        const rr = gemmaRoute(settings, model)!;
+        let res = await callGoogle(rr);
+        if (res.ok) return { ok:true, message: attempts.length ? `${attempts.join(' ')} Fallback ${rr.label} ligado e a responder; a app usa-o automaticamente.` : `${rr.label} ligado e a responder.` };
+        attempts.push(describeGoogleAiError(rr.label, res.status, res.errorDetail));
+        const transient = res.errorKind === 'capacity' || res.errorKind === 'quota' || res.errorKind === 'timeout';
+        if (transient && model === gemmaModelOrder(settings)[0]) {
+          await sleepMs(Math.min(Math.max(res.retryAfterMs ?? 900, 500), 2500));
+          res = await callGoogle(rr);
+          if (res.ok) return { ok:true, message:`${attempts.join(' ')} Retry de ${rr.label} funcionou e está a responder.` };
+          attempts.push(`Retry: ${describeGoogleAiError(rr.label, res.status, res.errorDetail)}`);
+        }
+        if (res.errorKind === 'auth') break;
+      }
+      const gr = reserveRoute(settings, 'gemini');
+      if (gr) {
+        const res = await callGoogle(gr);
+        if (res.ok) return { ok:true, message:`${attempts.join(' ')} A chave Google funciona: fallback ${gr.label} ligado e a responder; a app usa-o automaticamente se o Gemma falhar.` };
+        attempts.push(describeGoogleAiError(gr.label, res.status, res.errorDetail));
+      }
+      if (settings.openRouterKey.trim()) {
+        for (const model of GEMMA_OPENROUTER_FREE_MODELS) {
+          const label = openRouterModelLabel(model);
+          const res = await streamOpenAICompatibleChat({
+            url:'https://openrouter.ai/api/v1/chat/completions',
+            headers:{'Content-Type':'application/json',Authorization:`Bearer ${settings.openRouterKey.trim()}`,'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'},
+            body:{model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},
+            providerLabel:label, connectTimeoutMs:15000, usageKind:'openrouter',
+          });
+          if (res.ok) return { ok:true, message:`${attempts.join(' ')} Fallback ${label} ligado e a responder; a app continua por OpenRouter.` };
+          attempts.push(`${label}: HTTP ${res.status || 'sem resposta'}${res.errorDetail ? ` — ${res.errorDetail}` : ''}.`);
+          if (res.errorKind === 'auth') break;
+        }
+      } else {
+        attempts.push('OpenRouter sem chave guardada, por isso esse fallback não foi testado.');
+      }
+      return { ok:false, message:`${attempts.join(' ')} Toca Testar outra vez dentro de 1–2 minutos; se for 429, confirma Rate Limits do projeto AI Studio (quota é por projeto, não por chave).` };
     }
 
     if (kind === 'groq') {
