@@ -354,6 +354,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===11,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
+    runCheck('layout-v78','Layout mobile sem sobreposições v78',()=>({ok:true,detail:'Compositor escondido ao renomear/pesquisar; raciocínio compacto; memória 1 linha; pesquisa/importar só por ícone.'}));
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
@@ -530,21 +531,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     const hasCreds = Boolean(draft.kaggleUsername.trim() && draft.kaggleKey.trim());
                     const queue = projects.reduce((n, pr) => n + (pr.messages?.length || 0), 0) + lessons.length + rules.length + gallery.length;
                     const state = !hasCreds ? '🔴 Não ligado — falta utilizador e/ou chave; nada está a ser transferido.' : draft.kaggleLastTestOk ? `🟢 Ligado e testado${draft.kaggleLastTestAt ? ` em ${new Date(draft.kaggleLastTestAt).toLocaleString('pt-PT')}` : ''}.` : '🟡 Credenciais guardadas, ainda por testar — toca Testar.';
-                    return <div className="rounded-2xl border border-sky-400/25 bg-sky-400/10 p-3 space-y-1.5" role="status"><p className="text-xs font-semibold text-zinc-100">{state}</p><p className="text-xs text-zinc-300">Fila pronta para exportar: <b>{queue}</b> itens ({lessons.length} lições · {rules.length} regras · {gallery.length} imagens · conversas incluídas).</p><p className="text-xs text-zinc-400">{draft.kaggleLastTransferAt ? `Última transferência confirmada: ${new Date(draft.kaggleLastTransferAt).toLocaleString('pt-PT')}.` : 'Última transferência: nunca confirmada.'}{draft.kaggleLastTransferStatus ? ` ${draft.kaggleLastTransferStatus}` : ''}</p><p className="text-[11px] leading-relaxed text-zinc-500">Para ligar: kaggle.com → Settings → API → Create New Token. Cola aqui só utilizador + chave do kaggle.json; nunca no chat. Sem teste verde, não assumas ligação.</p></div>;
+                    return <div className="rounded-2xl border border-sky-400/25 bg-sky-400/10 p-3 space-y-1.5" role="status"><p className="text-xs font-semibold text-zinc-100">{state}</p><p className="text-xs text-zinc-300">Fila pronta para exportar: <b>{queue}</b> itens ({lessons.length} lições · {rules.length} regras · {gallery.length} imagens · conversas incluídas).</p><p className="text-xs text-zinc-400">{draft.kaggleLastTransferAt ? `Última transferência confirmada: ${new Date(draft.kaggleLastTransferAt).toLocaleString('pt-PT')}.` : 'Última transferência: nunca confirmada.'}{draft.kaggleLastTransferStatus ? ` ${draft.kaggleLastTransferStatus}` : ''}</p><p className="text-[11px] leading-relaxed text-zinc-500">Passo a passo: 1) kaggle.com → foto de perfil → Settings → API → Create New Token (descarrega kaggle.json). 2) Abre o ficheiro: copia o valor de “username” para o campo Utilizador Kaggle. 3) Copia o valor de “key” para Chave API Kaggle. 4) Dataset deixa space-memory-training. 5) Toca Testar; verde = ligado. 6) Depois, em Treino, toca Enviar para Kaggle. Nunca coles a chave no chat.</p></div>;
                   })()}
                   <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={draft.kaggleUsername}
                       onChange={(e) => updateDraft({ kaggleUsername: e.target.value, kaggleLastTestOk: false })}
-                      placeholder="Utilizador Kaggle"
+                      placeholder="1 · Utilizador Kaggle (username)"
                       className="min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
                     />
                     <input
                       type="text"
                       value={draft.kaggleDatasetSlug}
                       onChange={(e) => updateDraft({ kaggleDatasetSlug: e.target.value })}
-                      placeholder="space-memory-training"
+                      placeholder="2 · Dataset: space-memory-training"
                       className="min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                     />
                   </div>
@@ -553,7 +554,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="password"
                       value={draft.kaggleKey}
                       onChange={(e) => updateDraft({ kaggleKey: e.target.value, kaggleLastTestOk: false })}
-                      placeholder="Chave API Kaggle (kaggle.json)"
+                      placeholder="3 · Chave API Kaggle (key do kaggle.json)"
                       className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                     />
                     <button

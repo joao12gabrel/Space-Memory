@@ -1426,7 +1426,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 pb-44 space-y-4">
+      <div className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 pb-36 space-y-4">
         {filteredMessages.length === 0 ? (
           <div className="min-h-full flex flex-col justify-center max-w-xl mx-auto py-4">
             <div className="flex items-center gap-3.5">
@@ -1580,8 +1580,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <div ref={endRef} />
       </div>
 
-      {/* Compositor flutuante com feedback claro de voz e anexos */}
-      <div className="fixed bottom-[64px] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
+      {/* Compositor flutuante: escondido quando renomear/pesquisar está aberto (sem sobrepor com teclado) */}
+      {!(renameOpen || renameConvOpen || newProjectOpen || searchOpen) && (
+      <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
         <div className="max-w-4xl mx-auto pointer-events-auto space-y-1.5">
           {(listening || transcribing || voiceInterim || voiceError) && (
             <div className="px-3.5 py-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/35 text-xs flex items-center justify-between gap-2">
@@ -1663,18 +1664,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
             {([
               ['basic','⚡ Básico'],
               ['medium','🧠 Médio'],
-              ['super','🔬 Super raciocínio'],
+              ['super','🔬 Super'],
             ] as [ReasoningMode,string][]).map(([mode,label]) => (
               <button key={mode} type="button" onClick={() => onReasoningModeChange(mode)} aria-pressed={reasoningMode===mode}
-                className={`flex-1 min-h-[38px] px-2 rounded-xl text-xs font-semibold transition-colors ${reasoningMode===mode ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:bg-white/8'}`}>
+                className={`flex-1 min-h-[32px] px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold transition-colors ${reasoningMode===mode ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:bg-white/8'}`}>
                 {label}
               </button>
             ))}
           </div>
 
-          <p className="px-2 text-[11px] leading-tight text-zinc-400" aria-label="Memória e janela de contexto">
-            🧠 Memória persistente: {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela desta conversa: últimas {{basic:6,medium:10,super:16}[reasoningMode]} de {activeConversation.messages.length} mensagens (o resto fica guardado e entra por memória/lições)
-          </p>
+          <p className="px-2 text-[10px] leading-none text-zinc-500 truncate" aria-label="Memória e janela de contexto">🧠 {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela {{basic:6,medium:10,super:16}[reasoningMode]}/{activeConversation.messages.length}</p>
 
           <div className="flex items-end gap-1.5 p-1.5 rounded-[26px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
@@ -1764,6 +1763,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
       <LinkVideoModal
         item={viewerState?.item ?? null}

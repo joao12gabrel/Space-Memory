@@ -68,6 +68,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [newProjName, setNewProjName] = useState('');
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameText, setRenameText] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
@@ -194,6 +195,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <Plus className="w-3.5 h-3.5" />
           Novo
         </button>
+      <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} aria-label="Pesquisar ou importar na galeria" className="min-h-[36px] min-w-[36px] rounded-full bg-white/5 border border-white/10 text-zinc-300 flex items-center justify-center shrink-0"><Search className="w-4 h-4" /></button>
       </div>
 
       {renameOpen && (
@@ -252,7 +254,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </form>
       )}
 
-      {/* Pesquisa + Importar imagem/SVG para o projeto */}
+      {/* Pesquisa + Importar: só quando pedidos (ícone na barra de projetos) */}
+      {searchOpen && (
       <div className="px-3 pt-2 pb-2 flex items-center gap-2 border-b border-white/6">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -287,7 +290,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </span>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 pt-3 pb-52">
+      )}
+
+      <div className="flex-1 overflow-y-auto px-3 pt-3 pb-40">
         {ordered.length === 0 ? (
           <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
             <p className="font-display text-lg font-semibold text-zinc-100">
@@ -423,7 +428,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         )}
       </div>
 
-      <div className="fixed bottom-[64px] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
+      {!(renameOpen || newProjOpen || searchOpen) && (
+      <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
         <div className="max-w-4xl mx-auto pointer-events-auto space-y-2">
           {isGenerating && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
@@ -511,7 +517,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('real')}
-                className={`min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`min-h-[34px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === 'real' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:text-white'
                 }`}
               >
@@ -521,7 +527,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               <button
                 type="button"
                 onClick={() => setMode('code')}
-                className={`min-h-[40px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                className={`min-h-[34px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                   mode === 'code' ? 'bg-sky-400 text-zinc-950' : 'text-zinc-300 hover:text-white'
                 }`}
               >
@@ -572,6 +578,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 };
