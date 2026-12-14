@@ -690,7 +690,7 @@ export function buildSelfEvolutionReport(projects: Project[], lessons: LearnedLe
   if (!gallery.some((g) => g.originalUrl)) next.push('Editar imagens (antes/depois) para ensinar edição, não só geração.');
   if (!next.length) next.push('Dados suficientes para sessão Kaggle: Unsloth texto + LoRA imagem + DPO preferências.');
   return {
-    version: 123,
+    version: 124,
     loop: 'chat+galeria -> feedback/edição/desenho -> lições+preferências -> DSPy/Unsloth/Axolotl/Kaggle -> modelo próprio -> volta à app como rota',
     counts: {
       chat_answers: chatPairs,
@@ -858,7 +858,7 @@ export function exportDspyBundle(
   return JSON.stringify(
     {
       framework: 'DSPy',
-      version: 123,
+      version: 124,
       signatures: [
         'SpaceMemoryAssistant(question, context_rules, learned_lessons) -> answer',
         'ImagePrompt(prompt, style, project) -> recreation_prompt, tags, objects',
@@ -1111,7 +1111,7 @@ export function kaggleImageConfig(gallery: GalleryItem[] = []): string {
   const approved = gallery.filter((g)=>g.feedback==='ok'||g.pinned).length;
   const rejected = gallery.filter((g)=>g.feedback==='nok').length;
   return JSON.stringify({
-    version: 123,
+    version: 124,
     task: 'image_lora_style_and_preference',
     manifest: 'space_memory_imagens.jsonl',
     counts: { total: gallery.length, approved_or_pinned: approved, rejected, unrated: gallery.length-approved-rejected, external_learned_pairs: gallery.filter((g)=>g.learningStatus==='learned').length, meta_ai_external: gallery.filter((g)=>g.sourceKind==='meta-ai').length },

@@ -198,29 +198,23 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto">
-      <div className="px-3 pt-3 pb-1 flex items-center gap-2">
-        <div className="flex-1 min-w-0"><h2 className="text-base font-black leading-tight bg-gradient-to-r from-emerald-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">Estúdio</h2><p className="text-[11px] text-zinc-400 truncate">{ordered.length} imagem(ns) · galeria, desenho e edição num só lugar</p>
-          <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold">
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">✓ {gallery.filter((g) => g.feedback === 'ok').length} aprovadas</span>
-            <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-200 border border-sky-400/25">📁 {projects.length} pastas</span>
-            <span className="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-200 border border-violet-400/25">📚 {gallery.filter((g) => g.learningStatus === 'learned').length} aprendidas</span>
-            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/25">★ {gallery.filter((g) => g.pinned).length} fixadas</span>
-          </div></div>
-        <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-3.5 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
-        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3.5 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
+      <div className="px-3 pt-2 pb-1 flex items-center gap-1.5">
+        <div className="flex-1 min-w-0"><h2 className="text-[15px] font-black leading-tight bg-gradient-to-r from-emerald-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">Estúdio</h2><p className="text-[11px] text-zinc-400 truncate">{ordered.length} imagem(ns) · ✓ {gallery.filter((g) => g.feedback === 'ok').length} aprovadas · 📁 {projects.length} pastas · 📚 {gallery.filter((g) => g.learningStatus === 'learned').length} aprendidas · ★ {gallery.filter((g) => g.pinned).length}</p></div>
+        <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
+        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
       </div>
       {moreOpen && (
-        <div className="px-3 pb-2 flex flex-wrap gap-1.5" aria-label="Ferramentas secundárias">
-          <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🔍 Pesquisar / Aprender imagem</button>
-          <button type="button" onClick={() => setProjectIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold">✨ Ideias dos meus projetos</button>
-          <button type="button" onClick={() => setTemplatesOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🧩 Templates de prompt</button>
-          <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">💡 Ideias 200</button>
-          <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🗂️ Datasets grátis</button>
+        <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
+          <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Pesquisar</button>
+          <button type="button" onClick={() => setProjectIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
+          <button type="button" onClick={() => setTemplatesOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
+          <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
+          <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
         </div>
       )}
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
-      <div className="px-3 pt-2 pb-1.5 border-b border-white/6">
+      <div className="px-3 pt-1.5 pb-1.5 border-b border-white/6">
         <div className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar" aria-label="Pastas de projeto: arrasta uma imagem para uma pasta">
           {projects.map((proj) => {
             const active = !showAllProjects && proj.id === activeProject.id;
@@ -231,10 +225,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 onDragOver={(e) => { e.preventDefault(); setDropFolderId(proj.id); }}
                 onDragLeave={() => setDropFolderId((v) => (v === proj.id ? null : v))}
                 onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragItemId; setDropFolderId(null); setDragItemId(null); if (id) { onMoveItemToProject?.(id, proj.id); setFolderNotice(`Imagem movida para a pasta “${proj.name}”.`); } }}
-                className={`relative shrink-0 w-[104px] rounded-2xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
+                className={`relative shrink-0 w-[92px] rounded-xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
                 <button type="button" onClick={() => { setShowAllProjects(false); onSelectProject(proj.id); }} aria-current={active ? 'true' : undefined} className="block w-full text-left">
-                  <span className="block h-[44px] bg-black/60">{cover ? <img src={cover} alt="" className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-xl">📁</span>}</span>
-                  <span className={`block px-2 py-1.5 ${active ? 'bg-sky-400 text-zinc-950' : 'bg-[#0f1613] text-zinc-200'}`}>
+                  <span className="block h-[30px] bg-black/60">{cover ? <img src={cover} alt="" className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-base">📁</span>}</span>
+                  <span className={`block px-2 py-1 ${active ? 'bg-sky-400 text-zinc-950' : 'bg-[#0f1613] text-zinc-200'}`}>
                     <span className="block text-[11px] font-bold truncate">📁 {proj.name}</span>
                     <span className="block text-[10px] opacity-80">{items.length} imagem(ns){active ? ' · aberta' : ''}</span>
                   </span>
@@ -247,13 +241,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               </div>
             );
           })}
-          <button type="button" onClick={() => setShowAllProjects((v) => !v)} className={`shrink-0 w-[84px] rounded-2xl border text-xs font-bold ${showAllProjects ? 'bg-emerald-500 text-zinc-950 border-emerald-400' : 'bg-white/5 text-zinc-300 border-white/12'}`}>🗂️<br/>Todos<br/><span className="text-[10px] font-semibold opacity-80">{gallery.length} no total</span></button>
-          <div className="shrink-0 flex flex-col gap-1.5">
-            <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); setNewProjOpen(false); }} className="min-h-[40px] px-3 rounded-xl bg-sky-500/10 border border-sky-400/20 text-sky-300 text-[11px] font-bold flex items-center gap-1"><Pencil className="w-3.5 h-3.5" />Renomear</button>
-            <button type="button" onClick={() => { setNewProjOpen((v) => !v); setRenameOpen(false); }} className="min-h-[40px] px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova pasta</button>
+          <button type="button" onClick={() => setShowAllProjects((v) => !v)} className={`shrink-0 w-[72px] min-h-[62px] rounded-xl border text-xs font-bold ${showAllProjects ? 'bg-emerald-500 text-zinc-950 border-emerald-400' : 'bg-white/5 text-zinc-300 border-white/12'}`}>🗂️ Todos<br/><span className="text-[10px] font-semibold opacity-80">{gallery.length} no total</span></button>
+          <div className="shrink-0 flex flex-col gap-1">
+            <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); setNewProjOpen(false); }} className="min-h-[36px] px-2.5 rounded-lg bg-sky-500/10 border border-sky-400/20 text-sky-300 text-[11px] font-bold flex items-center gap-1"><Pencil className="w-3.5 h-3.5" />Renomear</button>
+            <button type="button" onClick={() => { setNewProjOpen((v) => !v); setRenameOpen(false); }} className="min-h-[36px] px-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova pasta</button>
           </div>
         </div>
-        <p className="mt-1 text-[10px] text-zinc-500">Arrasta uma imagem para uma pasta (computador) ou usa “Mover” em cada cartão (telemóvel).</p>
+        
         {folderNotice && <p role="status" className="mt-1 text-[11px] text-emerald-300">{folderNotice}</p>}
       </div>
 
@@ -369,7 +363,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       )}
       {templatesOpen && (
         <section aria-label="Templates de prompt" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
-          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🧩 Templates de prompt</p><button type="button" onClick={() => setTemplatesOpen(false)} aria-label="Fechar templates" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
+          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🧩 Templates</p><button type="button" onClick={() => setTemplatesOpen(false)} aria-label="Fechar templates" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] text-zinc-400">Escolhe, preenche as variáveis e o prompt vai pronto para o compositor. Podes guardar o teu prompt atual como template teu.</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             {[...PROMPT_TEMPLATES, ...customTemplates].map((t) => (
@@ -395,7 +389,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       )}
       {datasetOpen && (
         <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
-          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets grátis para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
+          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Importa 4 imagens Openverse CC por conceito, com autor/licença/atribuição guardados; depois a visão aprende objetos/tags/prompt para galeria e Kaggle. Sem raspar Google/Bing.</p>
           <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
           {datasetNotice && <p className="mt-2 text-xs text-emerald-200">{datasetNotice}</p>}
@@ -438,13 +432,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           {b.warning ? <span> {b.warning}</span> : <span> Teto duro 200/€2; grátis primeiro{settings.metaImageMode==='meta-first' ? ' (modo Meta primeiro ativo)' : ''}.</span>}
         </div>); })()}
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-2 pb-3">
         {ordered.length === 0 ? (
-          <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
-            <p className="text-4xl" aria-hidden>🎨</p><p className="font-display text-lg font-semibold text-zinc-100">
+          <div className="min-h-[150px] flex flex-col items-center justify-center text-center px-5 py-6 rounded-2xl border border-dashed border-white/10 bg-white/[0.02]">
+            <p className="text-2xl" aria-hidden>🎨</p><p className="font-display text-[15px] font-semibold text-zinc-100">
               {showAllProjects ? 'Galeria vazia' : `Projeto "${activeProject.name}" vazio`}
             </p>
-            <p className="mt-1 text-sm text-zinc-400 max-w-sm">
+            <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm">
               Gera em <span className="text-emerald-400">Imagem real</span>,{' '}
               <span className="text-sky-300">Desenho por código</span> ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e prompt para a galeria e Kaggle.
             </p>

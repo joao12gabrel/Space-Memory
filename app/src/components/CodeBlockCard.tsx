@@ -85,14 +85,13 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
   };
 
   return (
-    <div className="my-2.5 rounded-xl border border-white/10 bg-[#080c0a] overflow-hidden">
+    <div className="my-2.5 rounded-2xl border border-white/10 bg-[#070b09] overflow-hidden shadow-lg shadow-black/40">
       {/* Cabeçalho compacto do bloco */}
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-white/8 bg-[#0e1512]">
         <div className="flex items-center gap-2 min-w-0">
           <Code2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span className="text-xs font-mono text-zinc-200 truncate">
-            {langLabel} · {lines.length} linhas
-          </span>
+          <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 text-[11px] font-mono font-bold uppercase tracking-wide">{langLabel}</span>
+          <span className="text-[11px] text-zinc-500 truncate">{lines.length} linhas{isWebRunnable ? ' · executável no browser' : ''}</span>
         </div>
 
         <button
@@ -124,17 +123,16 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
           />
         </div>
       ) : (
-        <pre className="px-3 py-2.5 text-xs font-mono text-zinc-200 overflow-x-auto leading-relaxed">
-          <code>
-            {expanded
-              ? code
-              : `${lines.slice(0, 3).join('\n')}${lines.length > 3 ? '\n…' : ''}`}
-          </code>
-        </pre>
+        <div className="flex overflow-x-auto" aria-label={`Código ${langLabel}`}>
+          <pre aria-hidden className="shrink-0 select-none px-2.5 py-3 text-right text-[11px] font-mono leading-relaxed text-zinc-600 border-r border-white/5 bg-black/30">{(expanded ? lines : lines.slice(0, 8)).map((_, i) => i + 1).join('\n')}{!expanded && lines.length > 8 ? '\n…' : ''}</pre>
+          <pre className="flex-1 px-3 py-3 text-xs font-mono text-zinc-100 leading-relaxed">
+            <code>{expanded ? code : `${lines.slice(0, 8).join('\n')}${lines.length > 8 ? '\n…' : ''}`}</code>
+          </pre>
+        </div>
       )}
 
       {/* Ações diretas */}
-      <div className="flex flex-wrap items-center gap-1.5 px-2.5 py-2 border-t border-white/8 bg-[#0b100e]">
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 px-2.5 py-2 border-t border-white/8 bg-[#0b100e]">
         <button
           type="button"
           onClick={handleCopy}
@@ -168,7 +166,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
           className="min-h-[40px] px-3 rounded-lg text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 disabled:opacity-40 flex items-center gap-1.5 whitespace-nowrap"
         >
           <Play className="w-3.5 h-3.5" />
-          Testar no browser
+          Testar
         </button>
 
         <button

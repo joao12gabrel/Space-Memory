@@ -70,7 +70,8 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
 
       {!!tasks.length && (
         <div className="rounded-xl bg-black/35 border border-white/8 p-3 space-y-2">
-          <p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><CheckSquare className="w-4 h-4" /> Checklist · {done}/{tasks.length}</p>
+          <div className="flex items-center justify-between gap-2"><p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><CheckSquare className="w-4 h-4" /> Checklist</p><span className="text-[11px] font-bold text-zinc-400">{done}/{tasks.length} feitas</span></div>
+          <div className="h-1.5 rounded-full bg-white/8 overflow-hidden" role="progressbar" aria-valuenow={done} aria-valuemax={tasks.length}><div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${tasks.length ? (done / tasks.length) * 100 : 0}%` }} /></div>
           {tasks.map((task, i) => {
             const key = `${msg.id}:${i}`;
             return (
@@ -79,7 +80,7 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
                   const next = { ...checks, [key]: e.target.checked };
                   setChecks(next); localStorage.setItem(CHECK_KEY, JSON.stringify(next));
                 }} className="mt-1 w-5 h-5 accent-emerald-500 shrink-0" />
-                <span className={checks[key] ? 'line-through text-zinc-500' : ''}>{task.text}</span>
+                <span className={`min-w-0 ${checks[key] ? 'line-through text-zinc-500' : ''}`}>{task.text}{task.due && <span className="ml-2 px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold whitespace-nowrap">{task.due}</span>}</span>
               </label>
             );
           })}
@@ -92,18 +93,23 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
       )}
 
       {!!q?.chart?.points.length && (
-        <div className="rounded-xl bg-black/35 border border-white/8 p-3">
-          <p className="text-xs font-bold text-sky-300 mb-2">{q.chart.title}</p>
+        <figure className="rounded-2xl bg-gradient-to-b from-sky-500/8 to-black/35 border border-sky-400/20 p-3" aria-label={q.chart.title}>
+          <figcaption className="flex items-center justify-between gap-2 mb-2"><span className="text-xs font-bold text-sky-200">📊 {q.chart.title}</span><span className="text-[10px] text-zinc-500">máx. {max}</span></figcaption>
           <svg viewBox={`0 0 360 ${q.chart.points.length * 34 + 8}`} className="w-full h-auto" role="img" aria-label={q.chart.title}>
+            <defs><linearGradient id={`smbar-${msg.id}`} x1="0" x2="1"><stop offset="0%" stopColor="#059669" /><stop offset="100%" stopColor="#38bdf8" /></linearGradient></defs>
+            {[0.25, 0.5, 0.75, 1].map((f) => <line key={f} x1={118 + f * 170} x2={118 + f * 170} y1="2" y2={q.chart!.points.length * 34} stroke="rgba(255,255,255,0.07)" strokeDasharray="3 4" />)}
             {q.chart.points.map((p, i) => (
               <g key={`${p.label}-${i}`}>
                 <text x="0" y={i * 34 + 15} fill="#d4d4d8" fontSize="11">{p.label.slice(0, 22)}</text>
-                <rect x="118" y={i * 34 + 4} width={Math.max(3, Math.abs(p.value) / max * 170)} height="16" rx="5" fill={p.value < 0 ? "#f59e0b" : "#10b981"} />
-                <text x="294" y={i * 34 + 16} fill="#f4f4f5" fontSize="11" fontWeight="700">{p.value}</text>
+                <rect x="118" y={i * 34 + 4} width={Math.max(3, Math.abs(p.value) / max * 170)} height="16" rx="5" fill={p.value < 0 ? "#f59e0b" : `url(#smbar-${msg.id})`} />
+                <text x="294" y={i * 34 + 16} fill="#f4f4f5" fontSize="11" fontWeight="700">{Number.isInteger(p.value) ? p.value : p.value.toFixed(1)}</text>
               </g>
             ))}
           </svg>
-        </div>
+          <details className="mt-1.5"><summary className="min-h-[36px] flex items-center cursor-pointer text-[11px] font-semibold text-zinc-400">Ver dados em tabela</summary>
+            <table className="w-full text-[11px] tabular-nums"><tbody>{q.chart.points.map((p, i) => <tr key={i} className="border-t border-white/5"><td className="py-1.5 text-zinc-300">{p.label}</td><td className="py-1.5 text-right font-bold text-zinc-50">{p.value}</td></tr>)}</tbody></table>
+          </details>
+        </figure>
       )}
 
       <div className="flex flex-wrap gap-1.5">

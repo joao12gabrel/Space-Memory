@@ -23,6 +23,10 @@ import {
   X,
   Youtube,
   Zap,
+  ShieldCheck,
+  TriangleAlert,
+  Handshake,
+  ChevronDown,
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
 import { buildAnswerQuality } from '../services/answerQuality';
@@ -137,7 +141,7 @@ function parseMessageSegments(content: string, allowUnclosedCode = false): Parse
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+)/g);
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+|\[\d+\])/g);
   return tokens.map((tok, i) => {
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
@@ -158,6 +162,9 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
           {tok.slice(1, -1)}
         </code>
       );
+    }
+    if (/^\[\d+\]$/.test(tok)) {
+      return <sup key={i} className="ml-0.5 px-1 py-px rounded bg-sky-500/15 text-sky-300 text-[10px] font-bold align-super">{tok.slice(1,-1)}</sup>;
     }
     if (/^https?:\/\//.test(tok)) {
       return (
@@ -193,20 +200,22 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
     if (!listBuffer) return;
     if (listBuffer.ordered) {
       nodes.push(
-        <ol key={`${keyPrefix}_ol`} className="space-y-1.5 pl-5 list-decimal text-zinc-200 my-1.5">
+        <ol key={`${keyPrefix}_ol`} className="space-y-1.5 my-2">
           {listBuffer.items.map((item, idx) => (
-            <li key={idx} className="leading-relaxed">
-              {renderInlineMarkdown(item)}
+            <li key={idx} className="flex gap-2.5 leading-relaxed text-[15px] text-zinc-100">
+              <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold flex items-center justify-center">{idx + 1}</span>
+              <span className="min-w-0">{renderInlineMarkdown(item)}</span>
             </li>
           ))}
         </ol>
       );
     } else {
       nodes.push(
-        <ul key={`${keyPrefix}_ul`} className="space-y-1.5 pl-4 list-disc text-zinc-200 my-1.5">
+        <ul key={`${keyPrefix}_ul`} className="space-y-1.5 my-2">
           {listBuffer.items.map((item, idx) => (
-            <li key={idx} className="leading-relaxed">
-              {renderInlineMarkdown(item)}
+            <li key={idx} className="flex gap-2.5 leading-relaxed text-[15px] text-zinc-100">
+              <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold flex items-center justify-center">{idx + 1}</span>
+              <span className="min-w-0">{renderInlineMarkdown(item)}</span>
             </li>
           ))}
         </ul>
@@ -232,12 +241,13 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
       while (idx < lines.length && lines[idx].trim().includes('|')) { rows.push(splitTableRow(lines[idx])); idx++; }
       idx--;
       nodes.push(
-        <div key={`table_${idx}`} className="my-2 overflow-x-auto rounded-xl border border-white/10 bg-black/30">
-          <table className="w-full min-w-[320px] text-left text-[13px] leading-snug">
-            <thead className="bg-emerald-500/15 text-emerald-200"><tr>{headers.map((h, i) => <th key={i} className="px-3 py-2 font-semibold align-top">{renderInlineMarkdown(h)}</th>)}</tr></thead>
-            <tbody>{rows.map((row, r) => <tr key={r} className={r % 2 ? 'bg-white/[0.03]' : ''}>{headers.map((_, c) => <td key={c} className="px-3 py-2 align-top text-zinc-200 border-t border-white/5">{renderInlineMarkdown(row[c] || '')}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
+        <figure key={`table_${idx}`} className="my-2.5 overflow-hidden rounded-2xl border border-white/10 bg-[#0a100d] shadow-lg shadow-black/30"><div className="overflow-x-auto">
+          <table className="w-full min-w-[320px] text-left text-[13px] leading-snug tabular-nums">
+            <thead className="bg-emerald-500/12 text-emerald-200 uppercase tracking-wide text-[11px]"><tr>{headers.map((h, i) => <th key={i} className="px-3 py-2 font-semibold align-top">{renderInlineMarkdown(h)}</th>)}</tr></thead>
+            <tbody>{rows.map((row, r) => <tr key={r} className={r % 2 ? 'bg-white/[0.025]' : ''}>{headers.map((_, c) => { const numeric = /^-?[\d.,]+\s*(%|€|\$|pts)?$/i.test((row[c] || '').trim()); return <td key={c} className={`px-3 py-2 align-top text-zinc-200 border-t border-white/5 ${numeric ? 'text-right font-semibold text-zinc-50 whitespace-nowrap' : ''}`}>{renderInlineMarkdown(row[c] || '')}</td>; })}</tr>)}</tbody>
+          </table></div>
+          {headers.length > 3 && <figcaption className="px-3 py-1.5 text-[10px] text-zinc-500 border-t border-white/5">Desliza para ver todas as colunas →</figcaption>}
+        </figure>
       );
       continue;
     }
@@ -250,11 +260,11 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
       nodes.push(
         <p
           key={`h_${idx}`}
-          className={`font-display font-semibold text-white tracking-tight ${
-            level === 1 ? 'text-base mt-2' : 'text-[15px] mt-1.5'
+          className={`font-display font-bold text-white tracking-tight flex items-center gap-2 ${
+            level === 1 ? 'text-[17px] mt-3' : level === 2 ? 'text-[15px] mt-2.5' : 'text-sm mt-2 text-emerald-200'
           }`}
         >
-          {renderInlineMarkdown(headingMatch[2])}
+          {level <= 2 && <span className="w-1 h-4 rounded-full bg-emerald-400 shrink-0" aria-hidden />}{renderInlineMarkdown(headingMatch[2])}
         </p>
       );
       continue;
@@ -276,17 +286,48 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
       continue;
     }
 
+    if (line.startsWith('> ')) {
+      flushList(`q_${idx}`);
+      nodes.push(<blockquote key={`q_${idx}`} className="my-2 rounded-r-2xl border-l-[3px] border-sky-400 bg-sky-500/8 px-3.5 py-2.5 text-[15px] leading-relaxed text-zinc-100">{renderInlineMarkdown(line.slice(2))}</blockquote>);
+      continue;
+    }
     flushList(`p_${idx}`);
     nodes.push(
-      <p key={`p_${idx}`} className="text-sm leading-relaxed text-zinc-100 break-words">
+      <p key={`p_${idx}`} className="text-[15px] leading-[1.65] text-zinc-100 break-words">
         {renderInlineMarkdown(line)}
       </p>
     );
   }
 
   flushList('end');
-  return <div className="space-y-1.5">{nodes}</div>;
+  return <div className="space-y-2">{nodes}</div>;
 };
+
+
+// v124: notas internas (Dual/sandbox) nunca são parágrafos longos na
+// resposta — saem do texto e viram uma linha compacta expansível.
+export interface AnswerMetaNote { kind: 'dual' | 'sandbox-ok' | 'sandbox-error'; text: string }
+export function extractAnswerMeta(content: string): { clean: string; notes: AnswerMetaNote[] } {
+  const notes: AnswerMetaNote[] = [];
+  const kept: string[] = [];
+  for (const block of (content || '').split(/\n{2,}/)) {
+    const b = block.trim();
+    if (/^---$/.test(b)) continue;
+    if (/^(🤝|⚠️|🧪)\s/.test(b) || /^Dual (indisponível|:)/.test(b)) {
+      for (const line of b.split('\n')) {
+        const l = line.trim(); if (!l || l === '---') continue;
+        notes.push({ kind: /ainda com erro/.test(l) ? 'sandbox-error' : /sandbox/.test(l) ? 'sandbox-ok' : 'dual', text: l.replace(/^(🤝|⚠️|🧪)\s*/, '') });
+      }
+      continue;
+    }
+    kept.push(block);
+  }
+  return { clean: kept.join('\n\n').trim(), notes };
+}
+export function compactProviderLabel(label?: string): string {
+  if (!label) return 'Space Memory';
+  return label.replace(/\s*\(free\)/gi, '').replace(/crítico\/fusão\s*/gi, '').replace(/\s+/g, ' ').trim();
+}
 
 const STARTER_CARDS = [
   {
@@ -458,9 +499,10 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   followUpDisabled,
 }) => {
   const isUser = msg.role === 'user';
+  const meta = useMemo(() => (isUser ? { clean: msg.content, notes: [] as AnswerMetaNote[] } : extractAnswerMeta(msg.content)), [isUser, msg.content]);
   const segments = useMemo(
-    () => (isUser ? null : parseMessageSegments(msg.content)),
-    [isUser, msg.content]
+    () => (isUser ? null : parseMessageSegments(meta.clean)),
+    [isUser, meta.clean]
   );
   const showTools = !isUser && msg.content.trim().length >= 80 && !/^(Erro|Space Memory)$/.test(msg.providerLabel || '');
   const hasCode = !!segments?.some((seg) => seg.type === 'code');
@@ -732,21 +774,47 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           <p className="mt-2 rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs leading-relaxed text-amber-100">❓ {quality.clarificationQuestion}</p>
         )}
         {!isUser && quality && hasCode && (
-          <p className="mt-1.5 text-[11px] text-zinc-500">
-            <span className={quality.level === 'alta' ? 'text-emerald-300 font-semibold' : quality.level === 'média' ? 'text-amber-300 font-semibold' : 'text-red-300 font-semibold'}>
-              Confiança {quality.level} · {quality.confidence}%
-            </span>{' '}— {quality.basis}
-          </p>
+          <details className="mt-2 group" aria-label="Verificação da resposta">
+            <summary className="min-h-[36px] flex flex-wrap items-center gap-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1 ${quality.level === 'alta' ? 'bg-emerald-500/15 text-emerald-300' : quality.level === 'média' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300'}`}>
+                {quality.level === 'baixa' ? <TriangleAlert className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />} Confiança {quality.level} · {quality.confidence}%
+              </span>
+              {meta.notes.some((n) => n.kind === 'dual') && <span className="px-2.5 py-1 rounded-full bg-sky-500/12 text-sky-300 text-[11px] font-semibold flex items-center gap-1"><Handshake className="w-3.5 h-3.5" /> Dual</span>}
+              {meta.notes.some((n) => n.kind === 'sandbox-ok') && <span className="px-2.5 py-1 rounded-full bg-white/5 text-zinc-300 text-[11px] font-semibold">Sandbox ✓</span>}
+              {meta.notes.some((n) => n.kind === 'sandbox-error') && <span className="px-2.5 py-1 rounded-full bg-red-500/15 text-red-300 text-[11px] font-bold">Sandbox: erro por corrigir</span>}
+              <ChevronDown className="w-3.5 h-3.5 text-zinc-500 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-1.5 rounded-xl border border-white/8 bg-black/30 px-3 py-2 space-y-1">
+              <p className="text-[11px] leading-relaxed text-zinc-400">{quality.basis}</p>
+              {meta.notes.map((n, i) => <p key={i} className={`text-[11px] leading-relaxed ${n.kind === 'sandbox-error' ? 'text-red-300' : 'text-zinc-500'}`}>{n.text}</p>)}
+            </div>
+          </details>
+        )}
+        {!isUser && !hasCode && meta.notes.length > 0 && (
+          <details className="mt-2 group" aria-label="Verificação Dual">
+            <summary className="min-h-[36px] flex items-center gap-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-[11px] font-semibold text-sky-300">
+              <Handshake className="w-3.5 h-3.5" /> Dual verificou esta resposta <ChevronDown className="w-3.5 h-3.5 text-zinc-500 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-1.5 rounded-xl border border-white/8 bg-black/30 px-3 py-2 space-y-1">
+              {meta.notes.map((n, i) => <p key={i} className="text-[11px] leading-relaxed text-zinc-500">{n.text}</p>)}
+            </div>
+          </details>
         )}
         {!isUser && quality && hasCode && !!msg.sources?.length && (
           <details className="mt-2 rounded-xl bg-black/35 border border-white/8 px-3 py-1.5">
             <summary className="min-h-[32px] flex items-center cursor-pointer text-[11px] font-semibold text-sky-300">Fontes ({msg.sources.length})</summary>
-            <div className="pb-2 space-y-1">{msg.sources.map((src, i) => (<a key={`${src.url}_${i}`} href={src.url} target="_blank" rel="noopener noreferrer" className="block truncate text-[11px] text-zinc-400 hover:text-sky-300">[{i + 1}] {src.title}</a>))}</div>
+            <div className="pb-2 space-y-1">{msg.sources.map((src, i) => (<a key={`${src.url}_${i}`} href={src.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[11px] text-zinc-300 hover:bg-white/5 min-w-0"><span className="shrink-0 w-5 h-5 rounded-md bg-sky-500/15 text-sky-300 font-bold flex items-center justify-center">{i + 1}</span><span className="truncate">{src.title}</span><span className="shrink-0 text-zinc-500">{src.origin || (()=>{try{return new URL(src.url).hostname.replace(/^www\./,'')}catch{return 'Web'}})()}</span></a>))}</div>
           </details>
         )}
         {!isUser && quality && !hasCode && (
           <details open={extrasRelevant} className="mt-2 rounded-xl border border-white/8 bg-black/25 px-3 py-1" aria-label="Detalhes da resposta">
-            <summary className="min-h-[36px] flex items-center cursor-pointer text-[11px] font-semibold text-zinc-400">Detalhes · Confiança {quality.level} {quality.confidence}%{msg.sources?.length ? ` · ${msg.sources.length} fonte(s)` : ''}{quality.tasks?.length ? ` · ${quality.tasks.length} tarefa(s)` : ''}</summary>
+            <summary className="min-h-[40px] flex flex-wrap items-center gap-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${quality.level === 'alta' ? 'bg-emerald-500/15 text-emerald-300' : quality.level === 'média' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300'}`}>Confiança {quality.level} · {quality.confidence}%</span>
+              {!!msg.sources?.length && <span className="px-2.5 py-1 rounded-full bg-sky-500/12 text-sky-300 text-[11px] font-semibold">{msg.sources.length} fonte(s)</span>}
+              {!!quality.tasks?.length && <span className="px-2.5 py-1 rounded-full bg-emerald-500/12 text-emerald-300 text-[11px] font-semibold">{quality.tasks.length} tarefa(s)</span>}
+              {!!quality.chart?.points?.length && <span className="px-2.5 py-1 rounded-full bg-violet-500/15 text-violet-300 text-[11px] font-semibold">Gráfico</span>}
+              <span className="ml-auto text-[11px] font-semibold text-zinc-500">Detalhes</span>
+            </summary>
           <div className="pb-2.5 pt-1 space-y-2.5" aria-label="Qualidade da resposta">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className={`min-h-[28px] px-2.5 rounded-full text-[11px] font-bold flex items-center ${quality.level === 'alta' ? 'bg-emerald-500/15 text-emerald-300' : quality.level === 'média' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300'}`}>
@@ -786,13 +854,15 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           <ProductivityPanel msg={{ ...msg, quality }} />
           </details>
         )}
-        <div className="mt-1 flex justify-end">
-          <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[32px] px-2.5 rounded-lg bg-white/4 hover:bg-sky-500/15 text-zinc-400 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
-        </div>
+        {!isUser && (
+          <div className="mt-1 flex justify-end">
+            <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[36px] px-2.5 rounded-lg text-zinc-500 hover:bg-sky-500/15 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
+          </div>
+        )}
         {!isUser && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
-            <span className="text-[11px] text-zinc-500">
-              {msg.providerLabel || 'Space Memory'} ·{' '}
+            <span className="text-[11px] text-zinc-500 truncate max-w-[72%]" title={msg.providerLabel || undefined}>
+              {compactProviderLabel(msg.providerLabel)} ·{' '}
               {new Date(msg.createdAt).toLocaleTimeString('pt-PT', {
                 hour: '2-digit',
                 minute: '2-digit',
