@@ -944,7 +944,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(128, Math.max(44, el.scrollHeight))}px`;
+    el.style.height = `${Math.min(144, Math.max(48, el.scrollHeight))}px`;
   }, [input]);
 
   useEffect(() => {
@@ -1782,7 +1782,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-end gap-1 p-1 rounded-[22px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
+          <div className="flex flex-col gap-0.5 p-2 rounded-[22px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
               type="file"
@@ -1791,11 +1791,32 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onChange={handleFileChange}
               className="hidden"
             />
+
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              rows={2}
+              lang="pt-PT"
+              autoCorrect="off"
+              autoComplete="off"
+              autoCapitalize="sentences"
+              spellCheck={false}
+              placeholder="Escreve, cola um link/YouTube ou dita…"
+              className="w-full max-h-36 min-h-[48px] py-1.5 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
+            />
+            <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               aria-label="Anexar imagem, vídeo ou ficheiro"
-              className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-[40px] min-w-[40px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -1805,7 +1826,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onClick={onToggleWebSearch}
               aria-label={webSearchEnabled ? 'Pesquisa web automática ativa' : 'Pesquisa web desligada'}
               title={webSearchEnabled ? 'Pesquisa na internet ativa' : 'Pesquisa na internet desligada'}
-              className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 webSearchEnabled
                   ? 'bg-sky-500/18 text-sky-300 border border-sky-400/30'
                   : 'bg-white/4 text-zinc-500'
@@ -1820,37 +1841,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
               aria-label="Ideias e melhorar o meu pedido"
               aria-pressed={ideaOpen}
               title="💡 Sugestões conforme o tema"
-              className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 transition-colors ${ideaOpen ? 'bg-amber-400 text-zinc-950' : 'bg-amber-400/12 text-amber-300 border border-amber-400/30'}`}
+              className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${ideaOpen ? 'bg-amber-400 text-zinc-950' : 'bg-amber-400/12 text-amber-300 border border-amber-400/30'}`}
             >
               <Lightbulb className="w-4 h-4" />
             </button>
 
-            <textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
-                }
-              }}
-              rows={1}
-              lang="pt-PT"
-              autoCorrect="off"
-              autoComplete="off"
-              autoCapitalize="sentences"
-              spellCheck={false}
-              placeholder="Mensagem ou link…"
-              className="flex-1 max-h-32 min-h-[44px] py-2.5 px-1.5 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
-            />
 
+              <div className="flex-1" />
             <button
               type="button"
               onClick={() => void handleVoiceToggle()}
               disabled={transcribing}
               aria-label={listening ? 'Parar ditado' : 'Ditar por voz'}
-              className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 listening
                   ? 'bg-red-500 text-white'
                   : transcribing
@@ -1874,10 +1877,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onClick={handleSend}
               disabled={(!input.trim() && attachments.length === 0) || isThinking}
               aria-label="Enviar mensagem"
-              className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-[40px] min-w-[40px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
             >
               <ArrowUp className="w-5 h-5 stroke-[2.5]" />
             </button>
+            </div>
           </div>
         </div>
       </div>

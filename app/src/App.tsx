@@ -1205,7 +1205,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v113
+            Space Memory · v114
           </span>
           <span className="text-[11px] text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
