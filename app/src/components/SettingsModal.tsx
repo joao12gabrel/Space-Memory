@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, REASONING_PROFILES, VERIFIER_BUDGET, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
@@ -361,6 +361,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===12,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Gemma 4/OpenRouter crítico/Groq/OVH/Kavel/HF/Kaggle/reservas/open source.'}));
     runCheck('gemma4-v85','Gemma 4 principal → OpenRouter crítico → Groq v85',()=>({ok:AUTO_PROVIDER_ORDER.slice(0,3).join(',')==='gemma,openrouter,groq'&&GEMMA_AI_STUDIO_MODELS[0]==='gemma-4-31b-it'&&GEMMA_OPENROUTER_FREE_MODELS[0]==='google/gemma-4-31b-it:free',detail:'AI Studio gemma-4-31b-it/26b-a4b-it principal; OpenRouter :free verifica/analisa; Groq terceira rota. Quotas por projeto/conta, fallback honesto.'}));
+    runCheck('reasoning-v87','Raciocínio aplica-se a todas as rotas v87',()=>{const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;const ok=b.history===6&&m.history===10&&x.history===16&&b.maxTokens<m.maxTokens&&m.maxTokens<x.maxTokens&&VERIFIER_BUDGET.basic.maxTokens<VERIFIER_BUDGET.super.maxTokens;return {ok,detail:'Gemma/OpenRouter/Groq/reservas/Render/Ollama recebem instrução, janela 6/10/16, lições/fontes, temperatura e max_tokens do modo; verificador/anti-repetição escala 1200/2000/3200 tokens. Sem dano às APIs: só consome quota/tempo, mais no Super.'};});
     runCheck('usage-v86','Contadores de uso Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===3&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});

@@ -348,6 +348,13 @@ export const REASONING_PROFILES: Record<ReasoningMode,{label:string;deadlineMs:n
   super:{label:'Super raciocínio',deadlineMs:45000,history:16,lessons:14,sourceChars:6500,maxTokens:3200,temperature:0.25,instruction:'MODO SUPER RACIOCÍNIO — pensamento crítico avançado: 1) define o problema e o objetivo real; 2) separa factos, pressupostos e incertezas; 3) procura contra-argumentos e alternativas; 4) compara fontes quando existirem e assinala conflitos; 5) avalia riscos, custos, limites e consequências; 6) faz auto-verificação de lógica, números, código e coerência antes de concluir; 7) apresenta conclusão, grau de confiança e próximo passo. Não inventes fontes nem certeza. Não mostres raciocínio interno bruto; mostra a análise útil e verificável.'},
 };
 
+// v87: verificador/anti-repetição escala com o modo (não gasta Super no Básico).
+export const VERIFIER_BUDGET: Record<ReasoningMode,{maxTokens:number;timeoutMs:number}> = {
+  basic:{maxTokens:1200,timeoutMs:9000},
+  medium:{maxTokens:2000,timeoutMs:14000},
+  super:{maxTokens:3200,timeoutMs:18000},
+};
+
 function buildSystemInstruction(
   userName: string,
   rules: UserRule[],
@@ -532,7 +539,7 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind): {url:str
 export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
-async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1): Promise<{text:string;label:string}|null> {
+async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
   const primaryIsOpenRouter = /openrouter/i.test(primaryLabel);
   const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
   // v85: OpenRouter é o verificador/analista principal; se ele próprio gerou, Groq verifica para não ser o mesmo juiz.
@@ -547,7 +554,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const rr = reserveRoute(settings, kind); if (!rr) continue;
     const res = await streamOpenAICompatibleChat({
       url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-      body:{model:rr.model,temperature,max_tokens:2600,messages:[{role:'system',content:system},{role:'user',content:user}]},
+      body:{model:rr.model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
       providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
     });
     if (res.ok && res.content) return { text:res.content, label:rr.label };
@@ -557,7 +564,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const res = await streamOpenAICompatibleChat({
       url: r.kind==='groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions',
       headers: { 'Content-Type':'application/json', Authorization:`Bearer ${(r.kind==='groq'?settings.groqKey:settings.openRouterKey).trim()}`, ...(r.kind==='openrouter'?{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'}:{}) },
-      body: { model:r.model, temperature, max_tokens:2600, messages:[{role:'system',content:system},{role:'user',content:user}] },
+      body: { model:r.model, temperature, max_tokens:maxTokens, messages:[{role:'system',content:system},{role:'user',content:user}] },
       providerLabel:r.label, connectTimeoutMs:timeoutMs, signal, usageKind:r.kind,
     });
     if (res.ok && res.content) return { text:res.content, label:r.label };
@@ -567,7 +574,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const rr = reserveRoute(settings, kind); if (!rr) continue;
     const res = await streamOpenAICompatibleChat({
       url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-      body:{model:rr.model,temperature,max_tokens:2600,messages:[{role:'system',content:system},{role:'user',content:user}]},
+      body:{model:rr.model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
       providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
     });
     if (res.ok && res.content) return { text:res.content, label:rr.label };
@@ -645,7 +652,7 @@ export async function sendChatMessage(params: {
   const previousAnswer = previousCodeMessage?.content || quotedCode;
   const correctionRequest = isCodeCorrectionRequest(prompt, Boolean(previousAnswer));
   const touchRequired = correctionRequest && needsTouchControls(prompt, previousAnswer);
-  const formattedHistory = history.slice(-(correctionRequest ? Math.max(profile.history,10) : profile.history)).map((msg) => ({
+  const formattedHistory = history.slice(-profile.history).map((msg) => ({
     role: msg.role,
     content: msg.content,
   }));
@@ -691,7 +698,7 @@ export async function sendChatMessage(params: {
         const fixed = await callVerifierModel(settings, label,
           'És um engenheiro de correção. A resposta anterior falhou para o utilizador e foi repetida. Devolve uma resposta COMPLETA, com código materialmente diferente e funcional, corrigindo o problema reportado. Nunca devolvas o mesmo código. Português de Portugal.',
           `Problema reportado: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,10000)}\n\nResposta repetida rejeitada:\n${content.slice(0,6000)}${touchRequired ? '\n\nObrigatório: botões táteis no ecrã e/ou swipe para telemóvel, além do teclado.' : ''}`,
-          18000, signal, 0.45);
+          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.45, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (fixed && !isRepeatedAnswer(previousAnswer, fixed.text, touchRequired)) content = fixed.text;
         else if (touchRequired) content = injectMobileTouchControls(content);
       }
@@ -701,7 +708,7 @@ export async function sendChatMessage(params: {
         const varied = await callVerifierModel(settings, label,
           'És um designer/programador. Reescreve a resposta completa com nome, textos, paleta, tipografia e layout claramente diferentes da versão anterior, mantendo a funcionalidade e corrigindo o pedido. Nunca repitas o template anterior. Português de Portugal.',
           `Pedido: ${prompt}\nProblemas de novidade: ${styleIssues.join('; ')}\n\nVersão anterior:\n${previousAnswer.slice(0,7000)}\n\nResposta repetida a variar:\n${content.slice(0,8000)}`,
-          18000, signal, 0.65);
+          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.65, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (varied && noveltyIssues(previousAnswer, varied.text).length < styleIssues.length && !isRepeatedAnswer(previousAnswer, varied.text, touchRequired)) content = varied.text;
         else content = restyleAnswer(content, prompt);
         if (touchRequired) content = injectMobileTouchControls(content);
@@ -714,7 +721,7 @@ export async function sendChatMessage(params: {
         const fixed = await callVerifierModel(settings, label,
           'És um verificador de código. Recebes uma resposta com código que falhou num teste real em sandbox. Devolve a resposta COMPLETA corrigida e diferente da anterior, no mesmo formato (explicação curta, bloco ```linguagem, passos), sem comentar o erro. Português de Portugal.',
           `Pedido/problema do utilizador: ${prompt}\n\nErros detetados no teste:\n${errors.map((e)=>`- ${e.language}: ${e.detail}`).join('\n')}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,8000)}\n\nResposta a corrigir:\n${content.slice(0,9000)}${touchRequired ? '\n\nObrigatório: controlos táteis no ecrã e/ou swipe funcionais no telemóvel.' : ''}`,
-          18000, signal, attempt ? 0.5 : 0.25);
+          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, attempt ? 0.5 : 0.25, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (!fixed || isRepeatedAnswer(content, fixed.text, touchRequired)) {
           if (touchRequired) {
             const patched = injectMobileTouchControls(content);
@@ -741,7 +748,7 @@ export async function sendChatMessage(params: {
         const critic = await callVerifierModel(settings, label,
           'És um verificador crítico independente. Verifica se a resposta corrige mesmo o problema, se não repete código/textos/título/paleta/layout anteriores (novidade/contexto) e se os controlos funcionam. Factos, lógica, números e código. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida e diferente ou vazio"}. Não inventes problemas.',
           `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,7000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nResposta a verificar:\n${content.slice(0,9000)}`,
-          18000, signal, 0.2);
+          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.2, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (critic) {
           try {
             const jsonText = critic.text.slice(critic.text.indexOf('{'), critic.text.lastIndexOf('}') + 1);
@@ -1003,6 +1010,7 @@ export async function sendChatMessage(params: {
             body: JSON.stringify({
               model: settings.ollamaModel || 'llama3.2',
               stream: false,
+              options: { temperature: profile.temperature, num_predict: profile.maxTokens },
               messages: [
                 { role: 'system', content: systemPrompt },
                 ...formattedHistory,
