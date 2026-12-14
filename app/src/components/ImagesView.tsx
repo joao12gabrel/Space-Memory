@@ -18,6 +18,7 @@ import {
 import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
 import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
 import { FREE_DATASET_CATALOG, searchOpenverseFreeImages } from '../services/distillation';
+import { searchLicensedImages, type LicensedImageResult, type LicensedImageSource } from '../services/imageWebSearch';
 import { DrawingStudio, type DrawingSavePayload } from './DrawingStudio';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemplates, saveCustomPromptTemplates, type PromptTemplate } from '../services/studioTemplates';
@@ -104,6 +105,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [datasetQuery, setDatasetQuery] = useState('cat');
   const [datasetBusy, setDatasetBusy] = useState(false);
   const [datasetNotice, setDatasetNotice] = useState('');
+  const [webOpen, setWebOpen] = useState(false);
+  const [webQuery, setWebQuery] = useState('');
+  const [webSources, setWebSources] = useState<LicensedImageSource[]>(['Openverse', 'Wikimedia Commons']);
+  const [webBusy, setWebBusy] = useState(false);
+  const [webResults, setWebResults] = useState<LicensedImageResult[]>([]);
+  const [webSelected, setWebSelected] = useState<string[]>([]);
+  const [webNotice, setWebNotice] = useState('');
   const [captcha, setCaptcha] = useState<Record<string,{x:number;y:number;label:string;guess:string}>>({});
   const [validation, setValidation] = useState<Record<string,{right:string[];wrong:string[];note:string}>>({});
   const [ideaCategory, setIdeaCategory] = useState('Todas');
@@ -193,6 +201,41 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     })();
   };
 
+  const webResultToGalleryItem = (r: LicensedImageResult): GalleryItem => ({
+    id: `img_web_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+    projectId: activeProject.id, prompt: r.title, mode: 'real',
+    provider: `${r.source} · ${r.license}`, imageUrl: r.imageUrl, createdAt: Date.now(),
+    width: r.width || 512, height: r.height || 512, sourceKind: 'imported', tags: r.tags,
+    description: r.attribution, context: `Pesquisa web licenciada (${r.source}): ${r.attribution}`,
+    sourceUrl: r.sourceUrl, creator: r.creator, license: r.license, attribution: r.attribution,
+    learningStatus: 'pending',
+  });
+  const importWebResults = (list: LicensedImageResult[]) => {
+    const fresh = list.filter((r) => !gallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl));
+    if (!fresh.length) { setWebNotice('Essas imagens já estão na tua biblioteca.'); return []; }
+    const items = fresh.map(webResultToGalleryItem);
+    onImportGalleryItems?.(items);
+    setWebSelected([]);
+    setWebNotice(`${items.length} imagem(ns) importada(s) para “${activeProject.name}” com atribuição; a visão vai aprender (dataset/Kaggle).`);
+    return items;
+  };
+  const runWebSearch = async () => {
+    const q = webQuery.trim();
+    if (!q || webBusy) return;
+    if (!webSources.length) { setWebNotice('Escolhe pelo menos uma fonte licenciada.'); return; }
+    setWebBusy(true); setWebNotice('A pesquisar imagens licenciadas…'); setWebSelected([]);
+    try {
+      const { results, errors } = await searchLicensedImages(q, { sources: webSources, limit: 18 });
+      setWebResults(results);
+      setWebNotice(results.length
+        ? `${results.length} resultado(s) CC/domínio público. Seleciona e importa, edita ou desenha por cima.${errors.length ? ` (${errors.join('; ')})` : ''}`
+        : `Sem resultados licenciados para “${q}”. Tenta em inglês ou outro termo.${errors.length ? ` (${errors.join('; ')})` : ''}`);
+    } catch (e) {
+      setWebResults([]);
+      setWebNotice(e instanceof Error ? e.message : 'Pesquisa web falhou.');
+    } finally { setWebBusy(false); }
+  };
+
   const handleSubmit = () => {
     const trimmed = prompt.trim();
     if (!trimmed || isGenerating) return;
@@ -211,11 +254,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       </div>
       {moreOpen && (
         <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
-          <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); setSearchQuery(''); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Pesquisar</button>
-          <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
-          <button type="button" onClick={() => { const n=!templatesOpen; setTemplatesOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
-          <button type="button" onClick={() => { const n=!ideasOpen; setIdeasOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
-          <button type="button" onClick={() => { const n=!datasetOpen; setDatasetOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
+          <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); setSearchQuery(''); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Pesquisar</button>
+          <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
+          <button type="button" onClick={() => { const n=!templatesOpen; setTemplatesOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
+          <button type="button" onClick={() => { const n=!ideasOpen; setIdeasOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
+          <button type="button" onClick={() => { const n=!webOpen; setWebOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-sky-500/25 to-emerald-500/25 border border-sky-400/30 text-sky-100 text-xs font-bold whitespace-nowrap shrink-0">🌐 Pesquisar imagens web</button>
+          <button type="button" onClick={() => { const n=!datasetOpen; setDatasetOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
         </div>
       )}
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
@@ -390,6 +434,59 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </div>
           )}
           <button type="button" disabled={!prompt.trim()} onClick={() => { const t: PromptTemplate = { id: `custom_${Date.now()}`, category: 'Meu', name: prompt.trim().slice(0, 28), template: prompt.trim(), mode }; const next = [t, ...customTemplates].slice(0, 40); setCustomTemplates(next); saveCustomPromptTemplates(next); }} className="mt-2 min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold disabled:opacity-40">💾 Guardar prompt atual como template meu</button>
+        </section>
+      )}
+      {webOpen && (
+        <section aria-label="Pesquisar imagens licenciadas na web" className="mx-3 mt-2 shrink-0 max-h-[62dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Só fontes licenciadas com API pública — <b className="text-zinc-200">Openverse</b> e <b className="text-zinc-200">Wikimedia Commons</b> (CC0/CC BY/CC BY-SA/domínio público). Sem raspar Google Imagens/Bing: cada imagem entra com autor, licença e atribuição guardados para biblioteca e dataset.</p>
+          <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
+            <input value={webQuery} onChange={(e) => setWebQuery(e.target.value)} placeholder="Pesquisar, ex.: Lisbon tram, cat, astronaut" aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
+            <button type="submit" disabled={webBusy || !webQuery.trim()} className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold disabled:opacity-40 shrink-0">{webBusy ? 'A pesquisar…' : '🔍 Pesquisar'}</button>
+          </form>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Fontes licenciadas">
+            {(['Openverse', 'Wikimedia Commons'] as LicensedImageSource[]).map((src) => {
+              const on = webSources.includes(src);
+              return <button key={src} type="button" aria-pressed={on} onClick={() => setWebSources((prev) => on ? prev.filter((x) => x !== src) : [...prev, src])} className={`min-h-[36px] px-3 rounded-full text-[11px] font-bold ${on ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{on ? '✓ ' : ''}{src}</button>;
+            })}
+            <span className="text-[11px] text-zinc-500">Termos em inglês costumam dar mais resultados.</span>
+          </div>
+          {webNotice && <p role="status" className="mt-2 text-xs text-sky-200">{webNotice}</p>}
+          {!!webResults.length && (
+            <>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <button type="button" disabled={!webSelected.length} onClick={() => importWebResults(webResults.filter((r) => webSelected.includes(r.id)))} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">⬇ Importar selecionadas ({webSelected.length})</button>
+                <button type="button" onClick={() => setWebSelected(webResults.map((r) => r.id))} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">Selecionar todas</button>
+                <button type="button" onClick={() => setWebSelected([])} className="min-h-[44px] px-3 rounded-xl bg-white/5 text-zinc-300 text-xs font-bold">Limpar seleção</button>
+              </div>
+              <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                {webResults.map((r) => {
+                  const selected = webSelected.includes(r.id);
+                  const already = gallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl);
+                  return (
+                    <article key={r.id} className={`rounded-xl overflow-hidden bg-black/40 border flex flex-col ${selected ? 'border-emerald-400 ring-1 ring-emerald-400/50' : 'border-white/10'}`}>
+                      <button type="button" aria-pressed={selected} aria-label={`${selected ? 'Desselecionar' : 'Selecionar'} ${r.title}`} onClick={() => setWebSelected((prev) => selected ? prev.filter((x) => x !== r.id) : [...prev, r.id])} className="relative block aspect-square bg-black/60">
+                        <img src={r.thumbUrl} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                        <span className={`absolute top-1.5 left-1.5 min-h-[28px] min-w-[28px] rounded-lg text-sm font-black flex items-center justify-center ${selected ? 'bg-emerald-500 text-zinc-950' : 'bg-black/70 text-zinc-200'}`}>{selected ? '✓' : '+'}</span>
+                        <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">{r.license}</span>
+                        {already && <span className="absolute top-1.5 right-1.5 rounded-md bg-sky-500 px-1.5 py-0.5 text-[10px] font-bold text-zinc-950">Na biblioteca</span>}
+                      </button>
+                      <div className="p-2 flex flex-col gap-1 flex-1">
+                        <p className="text-[11px] font-bold text-zinc-100 line-clamp-2">{r.title}</p>
+                        <p className="text-[10px] leading-snug text-zinc-400 line-clamp-3">{r.attribution}</p>
+                        <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-sky-300">Fonte: {r.source} ↗</a>
+                        <div className="mt-auto grid grid-cols-3 gap-1 pt-1">
+                          <button type="button" disabled={already} onClick={() => importWebResults([r])} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 text-[10px] font-black disabled:opacity-40">Importar</button>
+                          <button type="button" onClick={() => { const items = importWebResults([r]); onEditItem(items[0] || webResultToGalleryItem(r)); }} className="min-h-[40px] rounded-lg bg-white/10 text-zinc-100 text-[10px] font-black">Editar</button>
+                          <button type="button" onClick={() => { importWebResults([r]); setWebOpen(false); setStudio({ traceUrl: r.imageUrl, prompt: r.title }); }} className="min-h-[40px] rounded-lg bg-violet-500/80 text-white text-[10px] font-black">Desenhar</button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
+          )}
         </section>
       )}
       {datasetOpen && (
