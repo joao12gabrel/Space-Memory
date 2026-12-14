@@ -356,9 +356,9 @@ export async function searchWebWithSources(
 }
 
 export const REASONING_PROFILES: Record<ReasoningMode,{label:string;deadlineMs:number;history:number;lessons:number;sourceChars:number;maxTokens:number;temperature:number;instruction:string}> = {
-  basic:{label:'Básico',deadlineMs:9000,history:6,lessons:4,sourceChars:2200,maxTokens:900,temperature:0.35,instruction:'MODO BÁSICO: responde direto e curto. Uma ideia principal, sem rodeios. Só pesquisa/verifica se o pedido exigir factos atuais ou fontes.'},
-  medium:{label:'Médio',deadlineMs:18000,history:10,lessons:8,sourceChars:3800,maxTokens:1800,temperature:0.5,instruction:'MODO MÉDIO: pensa antes de responder. Organiza em passos quando ajudar, compara opções relevantes, indica riscos e termina com recomendação prática.'},
-  super:{label:'Super raciocínio',deadlineMs:45000,history:16,lessons:14,sourceChars:6500,maxTokens:3200,temperature:0.25,instruction:'MODO SUPER RACIOCÍNIO — pensamento crítico avançado: 1) define o problema e o objetivo real; 2) separa factos, pressupostos e incertezas; 3) procura contra-argumentos e alternativas; 4) compara fontes quando existirem e assinala conflitos; 5) avalia riscos, custos, limites e consequências; 6) faz auto-verificação de lógica, números, código e coerência antes de concluir; 7) apresenta conclusão, grau de confiança e próximo passo. Não inventes fontes nem certeza. Não mostres raciocínio interno bruto; mostra a análise útil e verificável.'},
+  basic:{label:'Básico',deadlineMs:9000,history:12,lessons:4,sourceChars:2200,maxTokens:650,temperature:0.35,instruction:'MODO BÁSICO: responde direto e curto. Uma ideia principal, sem rodeios. Só pesquisa/verifica se o pedido exigir factos atuais ou fontes.'},
+  medium:{label:'Médio',deadlineMs:18000,history:24,lessons:8,sourceChars:3800,maxTokens:1250,temperature:0.5,instruction:'MODO MÉDIO: responde direto e profissional, normalmente 120-280 palavras salvo pedido detalhado/código. Começa pela resposta, sem repetir a pergunta nem dizer «como respondi antes». Usa títulos curtos/listas/tabela só quando clarifica; termina com próximo passo se útil.'},
+  super:{label:'Super raciocínio',deadlineMs:45000,history:36,lessons:14,sourceChars:6500,maxTokens:2400,temperature:0.25,instruction:'MODO SUPER RACIOCÍNIO — pensamento crítico avançado: 1) define o problema e o objetivo real; 2) separa factos, pressupostos e incertezas; 3) procura contra-argumentos e alternativas; 4) compara fontes quando existirem e assinala conflitos; 5) avalia riscos, custos, limites e consequências; 6) faz auto-verificação de lógica, números, código e coerência antes de concluir; 7) apresenta conclusão, grau de confiança e próximo passo. Não inventes fontes nem certeza. Não mostres raciocínio interno bruto; mostra a análise útil e verificável.'},
 };
 
 // v87: verificador/anti-repetição escala com o modo (não gasta Super no Básico).
@@ -429,7 +429,8 @@ function buildSystemInstruction(
 
   return [
     `És a Space Memory, assistente pessoal do ${userName}.`,
-    'Responde sempre em português de Portugal (pt-PT), com texto claro, direto e bem estruturado.',
+    'Responde sempre em português de Portugal (pt-PT), claro, direto e profissional. NÃO repitas nem reformules a pergunta, NÃO comeces com «Claro!»/«Como respondi…» e não faças texto longo sem necessidade. Primeira frase = resposta. Tabelas Markdown só com poucas linhas e células curtas.',
+    'MEMÓRIA PERSISTENTE: usa histórico, factos, regras, lições e resumos de projetos/conversas antigas mesmo após mudança de assunto; quando o utilizador voltar a um tema de 20+ mensagens/chats atrás, retoma esse contexto sem pedir para repetir. Se houver conflito, a instrução mais recente vence.',
     'Usa a memória persistente abaixo para nunca fazeres perguntas repetidas sobre como o utilizador trabalha ou sobre o projeto atual.',
     'Quando forem fornecidos links, páginas web, vídeos do YouTube ou transcrições de vídeo abaixo, explica claramente o conteúdo completo do início ao fim com base nos factos extraídos.',
     'Nunca peças chaves API no chat. Se faltar ligação externa, responde com honestidade.',
@@ -853,9 +854,11 @@ export async function sendChatMessage(params: {
   const previousAnswer = previousCodeMessage?.content || quotedCode;
   const correctionRequest = isCodeCorrectionRequest(prompt, Boolean(previousAnswer));
   const touchRequired = correctionRequest && needsTouchControls(prompt, previousAnswer);
+  const olderHistory = history.slice(0, Math.max(0, history.length - profile.history));
+  const olderSummary = olderHistory.length ? `\n\n[RESUMO PERSISTENTE DE ${olderHistory.length} MENSAGENS ANTIGAS — usa se o tema voltar]\n${olderHistory.slice(-40).map((m)=>`${m.role==='user'?'Utilizador':'Space Memory'}: ${m.content.replace(/\s+/g,' ').slice(0,220)}`).join('\n')}` : '';
   const formattedHistory = history.slice(-profile.history).map((msg) => ({
     role: msg.role,
-    content: msg.content,
+    content: msg.content.slice(0, 6000),
   }));
 
   const attachmentContext = attachments
@@ -878,7 +881,7 @@ export async function sendChatMessage(params: {
 
   const correctionContract = correctionRequest ? `\n\n[CORREÇÃO OBRIGATÓRIA — NÃO REPETIR A RESPOSTA ANTERIOR]\nProblema reportado pelo utilizador: ${prompt.slice(0,1200)}\nCódigo/resposta anterior completa:\n${previousAnswer.slice(0,12000)}\nDevolve código COMPLETO e materialmente diferente que corrige exatamente esse problema. Não devolvas o mesmo código, não digas apenas para usar teclado e não ignores o erro reportado.${touchRequired ? ' Como é para telemóvel, inclui obrigatoriamente botões táteis no ecrã e/ou swipe, além das setas do teclado; os botões têm de controlar o jogo.' : ''}` : '';
   const noveltyContract = previousAnswer && /c[óo]digo|html|jogo|site|app|design|snake|cobra/i.test(prompt) ? `\n\n[ANTI-TEMPLATE] Não repitas nome, título, textos, paleta, tipografia nem layout da versão anterior. Varia estilo/design conforme este pedido e contexto; mantém só a funcionalidade pedida.` : '';
-  const finalUserText = `${prompt}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
+  const finalUserText = `${prompt}${olderSummary}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
   const startedAt = Date.now();
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
@@ -889,7 +892,7 @@ export async function sendChatMessage(params: {
   const bufferedPartial = (likelyCode || reasoningMode === 'super') ? undefined : onPartialText;
 
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
-    let content = rawContent;
+    let content = rawContent.replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
     const notes: string[] = [];
     const collaborators: string[] = [];
     const dualCollab = shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});

@@ -128,7 +128,7 @@ export function extractPersistentMemories(
     nextProfile: {
       workStyle: Array.from(nextStyle).slice(0, 10),
       preferredStack: Array.from(nextStack).slice(0, 12),
-      facts: facts.slice(0, 40),
+      facts: facts.slice(0, 120),
       updatedAt: now,
     },
     newFactsCount,
@@ -297,7 +297,7 @@ export function buildMemoryPromptBlock(
     lines.push(`Tecnologias e ferramentas habituais: ${profile.preferredStack.join(', ')}.`);
   }
 
-  const globalFacts = profile.facts.filter((f) => !f.projectId || f.projectId === activeProject.id).slice(0, 8);
+  const globalFacts = profile.facts.filter((f) => !f.projectId || f.projectId === activeProject.id).slice(0, 20);
   if (globalFacts.length > 0) {
     lines.push(
       'Memória persistente relevante:\n' +
@@ -311,7 +311,7 @@ export function buildMemoryPromptBlock(
 
   const otherProjects = allProjects
     .filter((p) => p.id !== activeProject.id && (p.memorySummary || p.messages.length > 0))
-    .slice(0, 4);
+    .slice(0, 12);
   if (otherProjects.length > 0) {
     lines.push(
       'Outros projetos guardados:\n' +

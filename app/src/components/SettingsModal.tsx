@@ -755,10 +755,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {renderHeader(
               'models',
               'Modelos e Motores Gratuitos',
-              'Seleção de provedor de chat e fila grátis de imagem'
+              'Dual AI ~30% Gemma + OpenRouter/NVIDIA/Groq · imagem grátis'
             )}
             {expanded === 'models' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[11px] leading-relaxed text-zinc-300"><strong className="text-emerald-300">Dual AI ativa:</strong> cerca de 30% Gemma/Gemini no complexo/código/Super, com OpenRouter/NVIDIA/Groq a verificar/fundir; o resto vai para OpenRouter/Groq/reservas. Llama abaixo é só o modelo de reserva da Groq.</div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Nome do utilizador</label>
                   <input
@@ -815,13 +816,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico Nemotron 3 Ultra 550B: direto NVIDIA trial se houver chave, senão OpenRouter :free (text-only, 1M contexto); Groq é a terceira rota.</p>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-300">Modelo Groq</label>
+                  <label className="text-xs font-medium text-zinc-300">Modelo Groq/Llama (só reserva rápida — não é o principal)</label>
                   <select
                     value={draft.groqModel}
                     onChange={(e) => updateDraft({ groqModel: e.target.value })}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   >
-                    <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (completo)</option>
+                    <option value="llama-3.3-70b-versatile">Llama 3.3 70B via Groq (reserva)</option>
                     <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (ultra rápido)</option>
                   </select>
                 </div>

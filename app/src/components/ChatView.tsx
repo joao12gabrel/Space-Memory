@@ -121,7 +121,7 @@ function parseMessageSegments(content: string, allowUnclosedCode = false): Parse
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`|https?:\/\/[^\s)]+)/g);
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+)/g);
   return tokens.map((tok, i) => {
     if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
       return (
@@ -129,6 +129,9 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
           {tok.slice(2, -2)}
         </strong>
       );
+    }
+    if (tok.startsWith('*') && !tok.startsWith('**') && tok.endsWith('*') && tok.length > 2) {
+      return <em key={i} className="text-zinc-200">{tok.slice(1, -1)}</em>;
     }
     if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
       return (
@@ -155,6 +158,14 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     }
     return <React.Fragment key={i}>{tok}</React.Fragment>;
   });
+}
+
+function splitTableRow(line: string): string[] {
+  return line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+}
+function isTableSeparator(line: string): boolean {
+  const cells = splitTableRow(line);
+  return cells.length > 1 && cells.every((c) => /^:?-{3,}:?$/.test(c));
 }
 
 const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
@@ -188,12 +199,33 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
     listBuffer = null;
   };
 
-  lines.forEach((rawLine, idx) => {
+  for (let idx = 0; idx < lines.length; idx++) {
+    const rawLine = lines[idx];
     const line = rawLine.trim();
     if (!line) {
       flushList(`empty_${idx}`);
-      return;
+      continue;
     }
+
+    // Tabela Markdown -> tabela profissional responsiva (nunca pipes crus).
+    if (line.includes('|') && idx + 1 < lines.length && isTableSeparator(lines[idx + 1])) {
+      flushList(`table_${idx}`);
+      const headers = splitTableRow(line);
+      const rows: string[][] = [];
+      idx += 2;
+      while (idx < lines.length && lines[idx].trim().includes('|')) { rows.push(splitTableRow(lines[idx])); idx++; }
+      idx--;
+      nodes.push(
+        <div key={`table_${idx}`} className="my-2 overflow-x-auto rounded-xl border border-white/10 bg-black/30">
+          <table className="w-full min-w-[320px] text-left text-[13px] leading-snug">
+            <thead className="bg-emerald-500/15 text-emerald-200"><tr>{headers.map((h, i) => <th key={i} className="px-3 py-2 font-semibold align-top">{renderInlineMarkdown(h)}</th>)}</tr></thead>
+            <tbody>{rows.map((row, r) => <tr key={r} className={r % 2 ? 'bg-white/[0.03]' : ''}>{headers.map((_, c) => <td key={c} className="px-3 py-2 align-top text-zinc-200 border-t border-white/5">{renderInlineMarkdown(row[c] || '')}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      );
+      continue;
+    }
+    if (/^(---+|___+|\*\*\*+)$/.test(line)) { flushList(`hr_${idx}`); nodes.push(<hr key={`hr_${idx}`} className="my-2 border-white/10" />); continue; }
 
     const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
     if (headingMatch) {
@@ -209,7 +241,7 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
           {renderInlineMarkdown(headingMatch[2])}
         </p>
       );
-      return;
+      continue;
     }
 
     const ulMatch = line.match(/^[-*•]\s+(.+)$/);
@@ -217,7 +249,7 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
       if (listBuffer && listBuffer.ordered) flushList(`switch_${idx}`);
       if (!listBuffer) listBuffer = { ordered: false, items: [] };
       listBuffer.items.push(ulMatch[1]);
-      return;
+      continue;
     }
 
     const olMatch = line.match(/^\d+[.)]\s+(.+)$/);
@@ -225,7 +257,7 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
       if (listBuffer && !listBuffer.ordered) flushList(`switch_${idx}`);
       if (!listBuffer) listBuffer = { ordered: true, items: [] };
       listBuffer.items.push(olMatch[1]);
-      return;
+      continue;
     }
 
     flushList(`p_${idx}`);
@@ -234,7 +266,7 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
         {renderInlineMarkdown(line)}
       </p>
     );
-  });
+  }
 
   flushList('end');
   return <div className="space-y-1.5">{nodes}</div>;
@@ -1704,7 +1736,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             ))}
           </div>
 
-          <p className="px-2 text-[10px] leading-none text-zinc-500 truncate" aria-label="Memória e janela de contexto">🧠 {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela {{basic:6,medium:10,super:16}[reasoningMode]}/{activeConversation.messages.length}</p>
+          <p className="px-2 text-[10px] leading-none text-zinc-500 truncate" aria-label="Memória e janela de contexto">🧠 {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela {{basic:12,medium:24,super:36}[reasoningMode]}/{activeConversation.messages.length}</p>
 
           <div className="flex items-end gap-1.5 p-1.5 rounded-[26px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
