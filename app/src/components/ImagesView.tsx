@@ -244,6 +244,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     } finally { setWebBusy(false); }
   };
 
+  // v131: pesquisa web é ação primária visível na galeria (nunca escondida no ···).
+  const toggleWebSearch = () => {
+    const n = !webOpen;
+    setWebOpen(n);
+    if (n) { setSearchOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }
+  };
+
   const handleSubmit = () => {
     const trimmed = prompt.trim();
     if (!trimmed || isGenerating) return;
@@ -260,13 +267,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
       </div>
+      <div className="px-3 pb-1.5">
+        <button type="button" onClick={toggleWebSearch} aria-expanded={webOpen} className="w-full min-h-[48px] px-3 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 active:scale-[0.99]">
+          <span className="text-sm font-black whitespace-nowrap">🌐 Pesquisar imagens na internet</span>
+          <span className="text-[11px] font-bold opacity-80 whitespace-nowrap hidden min-[380px]:inline">ex.: gato · selecionar e importar</span>
+        </button>
+      </div>
       {moreOpen && (
         <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
-          <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); setSearchQuery(''); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Pesquisar</button>
+          <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); setSearchQuery(''); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Procurar na galeria</button>
           <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
           <button type="button" onClick={() => { const n=!templatesOpen; setTemplatesOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
           <button type="button" onClick={() => { const n=!ideasOpen; setIdeasOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
-          <button type="button" onClick={() => { const n=!webOpen; setWebOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-sky-500/25 to-emerald-500/25 border border-sky-400/30 text-sky-100 text-xs font-bold whitespace-nowrap shrink-0">🌐 Pesquisar imagens web</button>
           <button type="button" onClick={() => { const n=!datasetOpen; setDatasetOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
         </div>
       )}
@@ -449,7 +461,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Só fontes licenciadas com API pública, sem raspar Google Imagens/Bing: <b className="text-zinc-200">Openverse/Wikimedia</b> CC sem chave (entram no dataset) + <b className="text-zinc-200">Pexels/Pixabay/Unsplash</b>, bancos enormes com a tua chave grátis em Definições ⚙️ (usar/editar/desenhar; fora de treino IA pelos termos). Autor/licença/atribuição sempre guardados.</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
-            <input value={webQuery} onChange={(e) => setWebQuery(e.target.value)} placeholder="Pesquisar, ex.: Lisbon tram, cat, astronaut" aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
+            <input value={webQuery} onChange={(e) => setWebQuery(e.target.value)} placeholder="Escreve ex.: gato, Lisbon tram, astronauta" autoFocus aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
             <button type="submit" disabled={webBusy || !webQuery.trim()} className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold disabled:opacity-40 shrink-0">{webBusy ? 'A pesquisar…' : '🔍 Pesquisar'}</button>
           </form>
           <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Fontes licenciadas">
@@ -551,8 +563,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </p>
             <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm">
               Gera em <span className="text-emerald-400">Imagem real</span>,{' '}
-              <span className="text-sky-300">Desenho por código</span> ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e prompt para a galeria e Kaggle.
+              <span className="text-sky-300">Desenho por código</span>, pesquisa na internet ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e prompt para a galeria e Kaggle.
             </p>
+            <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar imagens na internet</button>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
