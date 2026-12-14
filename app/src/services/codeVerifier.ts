@@ -104,7 +104,7 @@ function runInSandbox(html: string, timeoutMs = 4500): Promise<{ ok: boolean; de
     doc += done;
     iframe.srcdoc = doc;
     document.body.appendChild(iframe);
-    setTimeout(() => finish(true, 'sem erros detetados no tempo de teste'), timeoutMs);
+    setTimeout(() => finish(false, 'sandbox não confirmou execução no tempo de teste'), timeoutMs); // v90: timeout não é sucesso
   });
 }
 

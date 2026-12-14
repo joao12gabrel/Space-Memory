@@ -788,7 +788,7 @@ export async function sendChatMessage(params: {
             const verdict = JSON.parse(jsonText) as { ok?: boolean; issues?: string[]; corrected?: string };
             if (verdict.ok === false && verdict.corrected && verdict.corrected.trim().length > 40 && !isRepeatedAnswer(previousAnswer, verdict.corrected, touchRequired)) {
               const recheck = codeErrors(await verifyAnswerCode(verdict.corrected, verifyOpts));
-              if (recheck.length === 0) { content = verdict.corrected.trim(); notes.push(`🔎 Verificado por segundo modelo (${critic.label}): corrigiu ${verdict.issues?.length || 1} ponto(s).`); }
+              if (recheck.length === 0 && (checks.length === 0 || extractCodeBlocks(verdict.corrected).length > 0)) { content = verdict.corrected.trim(); notes.push(`🔎 Verificado por segundo modelo (${critic.label}): corrigiu ${verdict.issues?.length || 1} ponto(s).`); }
               else notes.push(`🔎 Segundo modelo (${critic.label}) apontou: ${(verdict.issues || []).slice(0,2).join('; ')}`);
             } else if (verdict.ok === false && verdict.issues?.length) {
               notes.push(`🔎 Segundo modelo (${critic.label}) alerta: ${verdict.issues.slice(0,2).join('; ')}`);
@@ -1248,12 +1248,12 @@ export async function generateRealImageFree(
 
     if (engine === 'ovh') {
       // OVH SDXL grátis sem chave, direto do telemóvel (quota por IP do Joao).
-      onProgress?.('A gerar imagem real grátis via OVH… pode demorar até 2 min.');
+      onProgress?.('A gerar imagem real grátis via OVH… pode demorar até 90s.');
       try {
         const res = await fetchWithTimeout('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: 'stable-diffusion-xl-base-1-0', prompt, n: 1, size: '768x768', response_format: 'b64_json' }),
-        }, 120000, signal);
+        }, 90000, signal);
         const data = await res.json().catch(() => ({} as any)) as any;
         if (!res.ok) throw new Error(`OVH HTTP ${res.status} ${String(data?.message || data?.error?.message || '').slice(0,120)}`);
         const item = data?.data?.[0] || {};
@@ -1275,7 +1275,7 @@ export async function generateRealImageFree(
         const res = await fetchWithTimeout(`${base}/image`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt, quality: 'eco', ovh: false, kavel: true, freeOnly: true }),
-        }, 260000, signal);
+        }, 150000, signal);
         const data = await res.json().catch(() => ({} as any)) as any;
         if (!res.ok) throw new Error(String(data?.error || data?.message || `Render HTTP ${res.status}`).slice(0, 220));
         const imageUrl = data.imageUrl || data.url || data.image || data.data?.[0]?.url;

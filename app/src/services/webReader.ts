@@ -18,11 +18,11 @@ async function fetchTimed(
   const ctrl = new AbortController();
   const onAbort = () => ctrl.abort();
   externalSignal?.addEventListener('abort', onAbort, { once: true });
-  const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     return await fetch(url, { ...init, signal: ctrl.signal });
   } finally {
-    window.clearTimeout(timer);
+    clearTimeout(timer);
     externalSignal?.removeEventListener('abort', onAbort);
   }
 }
@@ -276,10 +276,15 @@ export async function readYouTubePreview(
         4500,
         signal
       );
-      if (!res.ok) return null;
-      return (await res.json()) as { title?: string; author_name?: string };
+      if (res.ok) return (await res.json()) as { title?: string; author_name?: string };
+      throw new Error('oEmbed indisponível');
     } catch {
-      return null;
+      // v90: fallback noembed quando o oEmbed do YouTube falha/bloqueia.
+      try {
+        const res2 = await fetchTimed(`https://noembed.com/embed?url=${encodeURIComponent(canonicalUrl)}`, {}, 4500, signal);
+        if (!res2.ok) return null;
+        return (await res2.json()) as { title?: string; author_name?: string };
+      } catch { return null; }
     }
   })();
 
@@ -543,13 +548,13 @@ export async function analyzeLocalVideoFile(
     videoEl.src = objectUrl;
 
     await new Promise<void>((resolve, reject) => {
-      const timer = window.setTimeout(() => reject(new Error('timeout')), 7000);
+      const timer = setTimeout(() => reject(new Error('timeout')), 7000);
       videoEl.onloadedmetadata = () => {
-        window.clearTimeout(timer);
+        clearTimeout(timer);
         resolve();
       };
       videoEl.onerror = () => {
-        window.clearTimeout(timer);
+        clearTimeout(timer);
         reject(new Error('erro de vídeo'));
       };
     });
@@ -570,9 +575,9 @@ export async function analyzeLocalVideoFile(
       for (const ratio of ratios) {
         const t = Math.min(Math.max(0.1, durationSec * ratio), Math.max(0.1, durationSec - 0.1));
         await new Promise<void>((resolve) => {
-          const seekTimer = window.setTimeout(resolve, 1800);
+          const seekTimer = setTimeout(resolve, 1800);
           videoEl.onseeked = () => {
-            window.clearTimeout(seekTimer);
+            clearTimeout(seekTimer);
             resolve();
           };
           videoEl.currentTime = t;

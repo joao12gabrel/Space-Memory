@@ -8,6 +8,7 @@ Endpoints:
   POST /references  {url,title,author,theme,notes}
   POST /learn       {kind, text, context} feedback/aprendizagens
   GET  /export      dataset de destilação (referências+aprendizagens)
+  GET  /search?q=   pesquisa web com fontes (Wikipedia PT/EN)
   POST /kaggle/sync transfere dataset JSONL para Kaggle (credenciais só no pedido)
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
@@ -339,6 +340,29 @@ def kaggle_sync(user, key, slug, dataset_jsonl):
             {"title": "Space Memory Training", "slug": slug, "ownerSlug": user, "licenseName": "CC0-1.0", "files": files, "isPrivate": True, "convertToCsv": False})
     return {"ok": True, "message": f"Transferido para Kaggle ({user}/{slug}) e confirmado pela API.", "kaggle": res if isinstance(res, dict) else {}}
 
+def search_web(query):
+    """Pesquisa pública com fontes (v90): Wikipedia PT, fallback EN. Sem inventar."""
+    q = (query or "").strip()[:200]
+    if len(q) < 2: return {"results": []}
+    for lang in ("pt", "en"):
+        try:
+            url = (f"https://{lang}.wikipedia.org/w/api.php?action=query&list=search"
+                   f"&srsearch={urllib.parse.quote(q)}&srlimit=3&utf8=1&format=json")
+            req = urllib.request.Request(url, headers={"User-Agent": "SpaceMemory/90"})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+            items = (data.get("query") or {}).get("search") or []
+            if items:
+                return {"results": [{
+                    "title": it.get("title", ""),
+                    "url": f"https://{lang}.wikipedia.org/?curid={it.get('pageid')}",
+                    "snippet": re.sub(r"<[^>]+>", "", it.get("snippet", ""))[:320],
+                } for it in items]}
+        except Exception:
+            continue
+    return {"results": []}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send_json(self, code, obj):
@@ -362,9 +386,12 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 76,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 90,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export", "/kaggle/sync"]})
+                "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
+        if p == "/search":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            return self.send_json(200, search_web((qs.get("q") or [""])[0]))
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
         if p == "/references":
             with LOCK: return self.send_json(200, {"references": load_store()["references"]})
