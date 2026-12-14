@@ -25,6 +25,7 @@ import {
   getActiveConversation,
   loadActiveProjectId,
   loadGallery,
+  loadGalleryIndexedDb,
   loadLessons,
   loadMemoryProfile,
   loadProjects,
@@ -69,6 +70,7 @@ export default function App() {
   const [lessons, setLessons] = useState<LearnedLesson[]>(() => loadLessons());
   const [memoryProfile, setMemoryProfile] = useState<MemoryProfile>(() => loadMemoryProfile());
   const [gallery, setGallery] = useState<GalleryItem[]>(() => loadGallery());
+  const [galleryHydrated, setGalleryHydrated] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
@@ -130,8 +132,24 @@ export default function App() {
   }, [memoryProfile]);
 
   useEffect(() => {
-    saveGallery(gallery);
-  }, [gallery]);
+    let alive = true;
+    loadGalleryIndexedDb().then((stored) => {
+      if (!alive) return;
+      if (stored.length) {
+        setGallery((prev) => {
+          const byId = new Map<string, GalleryItem>();
+          [...stored, ...prev].forEach((item) => byId.set(item.id, item));
+          return Array.from(byId.values()).sort((a,b)=>b.createdAt-a.createdAt).slice(0,240);
+        });
+      }
+      setGalleryHydrated(true);
+    }).catch(() => { if (alive) setGalleryHydrated(true); });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    if (galleryHydrated) saveGallery(gallery);
+  }, [gallery, galleryHydrated]);
 
   useEffect(() => {
     saveSettings(settings);
@@ -593,7 +611,8 @@ export default function App() {
             imgPrompt,
             settings,
             (status) => setThinkingStatus(status),
-            abortCtrl.signal
+            abortCtrl.signal,
+            confirmPaidMetaImage
           );
           const newItem: GalleryItem = {
             id: `img_${Date.now()}`,
@@ -612,7 +631,7 @@ export default function App() {
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
-            content: `Gerei a imagem via **${realResult.provider}** e guardei-a na galeria do projeto **${currentProject.name}**.`,
+            content: `Gerei a imagem via **${realResult.provider}** e guardei-a na galeria do projeto **${currentProject.name}**.${realResult.warning ? `\n\n${realResult.warning}` : ''}`,
             createdAt: Date.now(),
             providerLabel: realResult.provider,
             generatedImage: {
@@ -743,6 +762,9 @@ export default function App() {
     });
   };
 
+  const confirmPaidMetaImage = (info: { costLabel: string; budgetLabel: string; warning: string }) =>
+    window.confirm(`Usar Meta Muse Image paga?\n\nCusto: ${info.costLabel} por imagem.\nTeto duro: 200 imagens / €2,00 estimados.\nAgora: ${info.budgetLabel}.${info.warning ? `\n${info.warning}` : ''}\n\nOK = gerar e gastar. Cancelar = não gastar.`);
+
   const handleCancelImageGeneration = () => {
     imageAbortRef.current?.abort();
     imageAbortRef.current = null;
@@ -793,7 +815,8 @@ export default function App() {
           finalPrompt,
           settings,
           (status) => setImageProgress(status),
-          imgCtrl.signal
+          imgCtrl.signal,
+          confirmPaidMetaImage
         );
         const newItem: GalleryItem = {
           id: `img_${Date.now()}`,
@@ -808,6 +831,7 @@ export default function App() {
         };
         setGallery((prev) => [newItem, ...prev]);
         setHighlightedImageId(newItem.id);
+        if (result.warning) setImageProgress(result.warning);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -1079,7 +1103,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v93
+            Space Memory · v94
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
@@ -1149,6 +1173,7 @@ export default function App() {
             projects={projects}
             activeProject={activeProject}
             gallery={gallery}
+            settings={settings}
             highlightedId={highlightedImageId}
             isGenerating={isGeneratingImage}
             progressText={imageProgress}

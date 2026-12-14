@@ -27,6 +27,7 @@ import {
   exportUnslothDataset,
 } from '../services/storage';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
+import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
 import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { extractYouTubeId } from '../services/webReader';
 import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
@@ -112,6 +113,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [trainingNotice, setTrainingNotice] = useState<string>('');
   const [kaggleSending, setKaggleSending] = useState(false);
   const [usageToday, setUsageToday] = useState<UsageToday>(() => getUsageToday());
+  const [metaBudget, setMetaBudget] = useState(() => getMetaImageBudget());
 
   useEffect(() => {
     setDraft(settings);
@@ -121,6 +123,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (open) {
       setExpanded(initialSection ?? null);
       setUsageToday(getUsageToday());
+      setMetaBudget(getMetaImageBudget());
     }
   }, [open, initialSection]);
 
@@ -136,7 +139,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
-  const handleTest = async (kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle') => {
+  const handleTest = async (kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle') => {
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
       ...prev,
@@ -204,7 +207,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleSendToKaggle = async () => {
     setKaggleSending(true);
     const pkg = buildKagglePackage(projects, lessons, rules, gallery, draft);
-    const res = await syncTrainingToKaggle(draft, pkg.datasetJsonl, pkg.metadataJson);
+    const imageBytes = new Blob([pkg.imageJsonl]).size;
+    const includeImages = imageBytes <= 3_500_000;
+    const res = await syncTrainingToKaggle(draft, pkg.datasetJsonl, pkg.metadataJson, includeImages ? pkg.imageJsonl : '', pkg.imageConfigJson);
+    if (res.ok && !includeImages) res.message += ' Imagens em píxeis são grandes demais para envio direto: descarrega o pacote Kaggle de imagens e faz upload manual do JSONL.';
     updateDraft({ kaggleLastTransferAt: res.ok ? new Date().toISOString() : draft.kaggleLastTransferAt, kaggleLastTransferStatus: res.message });
     setTrainingNotice(res.message);
     setKaggleSending(false);
@@ -215,8 +221,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     triggerDownload(pkg.datasetJsonl, 'space_memory_treino.jsonl', 'application/x-ndjson');
     triggerDownload(pkg.metadataJson, 'dataset-metadata.json', 'application/json');
     triggerDownload(pkg.notebookIpynb, 'train_space_memory_kaggle.ipynb', 'application/json');
+    triggerDownload(pkg.imageJsonl, 'space_memory_imagens.jsonl', 'application/x-ndjson');
+    triggerDownload(pkg.imageConfigJson, 'space_memory_imagem_config.json', 'application/json');
+    triggerDownload(pkg.imageNotebookIpynb, 'train_space_memory_imagens_kaggle.ipynb', 'application/json');
     setTrainingNotice(
-      `Pacote Kaggle descarregado (JSONL com conversas + ${gallery.length} imagens, metadata e notebook .ipynb).`
+      `Pacote Kaggle descarregado: conversas, ${gallery.length} imagens com feedback/edições, metadata, config e notebooks texto+imagem.`
     );
   };
 
@@ -320,7 +329,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         dspy.includes('DSPy') &&
         unsloth.includes('conversations') &&
         axolotl.includes('qlora') &&
-        kaggle.notebookIpynb.includes('space_memory_treino.jsonl');
+        kaggle.notebookIpynb.includes('space_memory_treino.jsonl') && kaggle.imageNotebookIpynb.includes('space_memory_imagens.jsonl') && kaggle.imageConfigJson.includes('image_lora_style_and_preference');
       return {
         ok,
         detail: `Pacotes válidos com ${lessons.length} lições e ${gallery.length} imagens.`,
@@ -370,6 +379,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('zro-v92','Zro DeepSeek reserva free diário v92',()=>({ok:RESERVE_KINDS.includes('zro' as never),detail:'Slot opcional Zro/MoonMath: base https://zro.moonmath.ai/v1, modelo deepseek-v4.1-flash, CORS * verificado, free diário oficial (quantidade não publicada). Aviso: free pode reter pedidos/logs, sem dados confidenciais. Entra na cadeia depois de Cohere, antes do Render.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
+    runCheck('meta-image-v94','Meta Muse Image teto duro 200/€2 v94',()=>{const b=getMetaImageBudget();return {ok:b.remainingImages<=200&&b.spentEurCents<=200,detail:`Opcional e ${draft.metaImageEnabled?'ligada':'desligada'}; ${metaImageBudgetLabel(b)}. US$0,01/imagem contabilizado como €0,01, reserva antes do pedido, avisos 150/180/190 e paragem aos 200/€2. Teste nas Definições não gera nem gasta.`};});
+    runCheck('kaggle-image-v94','Kaggle imagem/feedback/galeria v94',()=>{const pkg=buildKagglePackage(projects,lessons,rules,gallery,draft);return {ok:pkg.imageConfigJson.includes('rejected_positive_training')&&pkg.imageNotebookIpynb.includes('RUN_LORA=False'),detail:`${gallery.length} imagens exportáveis com prompt, feedback OK/Não OK, fixadas, camadas/ajustes e píxeis quando locais. Notebook prepara captions/dedupe/split e LoRA SDXL opcional em GPU; Não OK nunca treina como positivo.`};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
@@ -589,7 +600,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
-                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX, Puter ou Meta paga. NVIDIA Nemotron 3 Ultra texto: direto opcional com chave nvapi- (trial) e OpenRouter :free como fallback, como o Joao pediu. Chaves só neste telemóvel.</p></div>
+                <div className="space-y-2 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <label className="text-xs font-semibold text-amber-200">Meta Muse Image — paga opcional</label>
+                      <p className="text-[11px] leading-relaxed text-zinc-400">US$0,01/imagem. Contabilizamos €0,01 por segurança. <b>Teto duro: 200 imagens ou €2,00 estimados</b>, o que chegar primeiro. Avisos aos 150/180/190 e paragem total no limite.</p>
+                    </div>
+                    <button type="button" aria-pressed={draft.metaImageEnabled} onClick={()=>updateDraft({metaImageEnabled:!draft.metaImageEnabled})} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold shrink-0 ${draft.metaImageEnabled?'bg-amber-400 text-zinc-950':'bg-white/8 text-zinc-200'}`}>{draft.metaImageEnabled?'Ligada':'Desligada'}</button>
+                  </div>
+                  <div role="status" className={`rounded-xl border p-2.5 text-xs leading-relaxed ${metaBudget.exhausted?'border-red-400/40 bg-red-500/10 text-red-100':metaBudget.warning?'border-amber-400/40 bg-amber-500/10 text-amber-100':'border-white/10 bg-black/35 text-zinc-200'}`}>
+                    <b>{metaImageBudgetLabel(metaBudget)}</b>{metaBudget.warning ? <span> · {metaBudget.warning}</span> : null}
+                    <div className="mt-2 h-2 rounded-full bg-white/10 overflow-hidden" aria-label="Progresso do orçamento Meta"><div className="h-full bg-amber-400" style={{width:`${Math.min(100,((metaBudget.count+metaBudget.reserved)/200)*100)}%`}} /></div>
+                  </div>
+                  <div className="flex gap-2">
+                    <input type="password" value={draft.metaImageKey} onChange={(e)=>updateDraft({metaImageKey:e.target.value})} placeholder="Chave Meta Model API (só aqui)" autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-amber-400/30 text-xs font-mono text-zinc-100" />
+                    <button type="button" onClick={()=>handleTest('meta')} className="min-h-[44px] px-3.5 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold shrink-0">Testar sem gastar</button>
+                  </div>
+                  {testStatuses.meta && <p className={`text-xs ${testStatuses.meta.ok?'text-emerald-400':'text-amber-300'}`}>{testStatuses.meta.message}</p>}
+                  <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
+                    <label className="text-[11px] text-zinc-400">Quando usar
+                      <select value={draft.metaImageMode} onChange={(e)=>updateDraft({metaImageMode:e.target.value as AppSettings['metaImageMode']})} className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100">
+                        <option value="after-free">Grátis primeiro; Meta se falhar</option>
+                        <option value="meta-first">Meta primeiro (qualidade)</option>
+                      </select>
+                    </label>
+                    <button type="button" aria-pressed={draft.metaImageConfirmEach} onClick={()=>updateDraft({metaImageConfirmEach:!draft.metaImageConfirmEach})} className="min-h-[44px] self-end px-3 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Confirmar antes de gastar: {draft.metaImageConfirmEach?'Sim':'Não'}</button>
+                  </div>
+                  <ol className="list-decimal pl-5 space-y-1 text-[11px] leading-relaxed text-zinc-400">
+                    <li>Em <b>dev.meta.ai</b>, tu próprio adicionas o cartão e defines também o limite mensal de <b>€2</b> no painel Meta. Eu não trato do cartão.</li>
+                    <li>Crias a chave da Model API e colas só aqui. Nunca no chat.</li>
+                    <li>Toca <b>Testar sem gastar</b>, depois liga o interruptor. Cada imagem reserva 1/200 antes do pedido; falha confirmada liberta, sucesso conta.</li>
+                  </ol>
+                  <p className="text-[11px] leading-relaxed text-zinc-500">O contador vive neste telemóvel e a chave fica fora dos backups. Se apagares dados do site ou usares a chave noutro aparelho, este contador não sabe — por isso o limite €2 também tem de ficar definido no painel Meta. A chave passa pelo nosso Render só no pedido, sem ser guardada.</p>
+                  <button type="button" onClick={()=>{if(window.confirm('Repor o contador Meta para 0/200? Só faz isto se autorizaste um NOVO orçamento de €2 no painel Meta.')) setMetaBudget(resetMetaImageBudget());}} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-[11px] font-semibold text-zinc-300">Repor contador para novo orçamento autorizado</button>
+                </div>
+
+                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX ou Puter. Meta Muse Image é paga opcional desligada por defeito, com teto duro 200/€2. NVIDIA Nemotron 3 Ultra texto: direto opcional com chave nvapi- (trial) e OpenRouter :free como fallback, como o Joao pediu. Chaves só neste telemóvel.</p></div>
                 {/* Ligação ao Kaggle */}
                 <div className="pt-2 border-t border-white/8 space-y-2">
                   <label className="text-xs font-medium text-sky-300">
@@ -1020,9 +1066,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 {/* Envio e Pacote Kaggle */}
                 <div className="space-y-2 p-3 rounded-xl bg-black/35 border border-white/8">
-                  <p className="text-xs font-semibold text-sky-300">
-                    Kaggle (enviar dados de conversas + imagens)
-                  </p>
+                  <p className="text-xs font-semibold text-sky-300">Kaggle (conversas + imagens/feedback)</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-400">{gallery.length} imagens na galeria · {gallery.filter(g=>g.feedback==='ok'||g.pinned).length} aprovadas/fixadas · {gallery.filter(g=>g.feedback==='nok').length} Não OK (preferência negativa). Pacote inclui píxeis locais, captions, camadas/ajustes, config e notebook LoRA imagem. Envio direto só inclui píxeis se o ficheiro couber; senão faz upload manual do pacote.</p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"

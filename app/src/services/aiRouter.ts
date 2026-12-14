@@ -14,6 +14,7 @@ import { buildMemoryPromptBlock } from './memoryEngine';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
 import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
+import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaImageReservation, reserveMetaImage, META_IMAGE_MODEL } from './metaImageBudget';
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -58,6 +59,7 @@ export interface RealImageResult {
   provider: string;
   width: number;
   height: number;
+  warning?: string;
 }
 
 export class RealImageError extends Error {
@@ -1259,7 +1261,7 @@ function verifyImageElementLoads(
   });
 }
 
-export async function generateRealImageFree(
+async function generateRealImageFreeOnly(
   prompt: string,
   settings: AppSettings,
   onProgress?: (status: string) => void,
@@ -1483,10 +1485,120 @@ export async function generateRealImageFree(
   );
 }
 
+export interface PaidImageConfirmation {
+  provider: string;
+  model: string;
+  costLabel: string;
+  budgetLabel: string;
+  warning: string;
+}
+
+async function generateMetaImagePaid(
+  prompt: string,
+  settings: AppSettings,
+  onProgress?: (status: string) => void,
+  signal?: AbortSignal,
+  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>
+): Promise<RealImageResult> {
+  if (!settings.metaImageEnabled) throw new Error('Meta Muse Image desligada nas Definições (opcional/paga).');
+  if (!settings.metaImageKey.trim()) throw new Error('Meta Muse Image sem chave guardada; nada foi gasto.');
+  if (!settings.renderApiUrl.trim()) throw new Error('Meta Muse Image precisa da URL Render; nada foi gasto.');
+  const before = getMetaImageBudget();
+  if (before.exhausted) throw new Error(before.warning);
+  if (settings.metaImageConfirmEach) {
+    if (!onConfirmPaid) throw new Error('Meta paga exige confirmação antes de gastar; pedido cancelado sem custo.');
+    const accepted = await onConfirmPaid({
+      provider: 'Meta Muse Image',
+      model: META_IMAGE_MODEL,
+      costLabel: 'US$0,01 (contabilizado como €0,01 por segurança)',
+      budgetLabel: metaImageBudgetLabel(before),
+      warning: before.warning,
+    });
+    if (!accepted) throw new Error('Meta paga cancelada pelo utilizador; nada foi gasto.');
+  }
+  const reserved = reserveMetaImage();
+  if (!reserved) throw new Error(getMetaImageBudget().warning || 'Limite Meta atingido; não gasto mais.');
+  onProgress?.(`A gerar imagem Meta Muse Image (paga)… ${metaImageBudgetLabel(reserved)}`);
+  let requestSent = false;
+  try {
+    const base = settings.renderApiUrl.trim().replace(/\/$/, '');
+    requestSent = true;
+    const res = await fetchWithTimeout(`${base}/meta-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.metaImageKey.trim()}` },
+      body: JSON.stringify({ prompt, spentImages: before.count + before.reserved, capImages: 200, capEurCents: 200 }),
+    }, 150000, signal);
+    const data = await res.json().catch(() => ({} as any)) as any;
+    if (!res.ok) {
+      releaseMetaImageReservation();
+      throw new Error(String(data?.error || data?.message || `Meta/Render HTTP ${res.status}`).slice(0, 240));
+    }
+    const imageUrl = data.imageUrl || data.url || data.image || data.data?.[0]?.url;
+    if (!imageUrl) {
+      // Resposta 2xx sem imagem: pode ter havido cobrança, por isso a reserva fica a contar.
+      throw new Error('Meta respondeu sem imagem; a reserva ficou a contar por segurança para não passar o teto.');
+    }
+    const after = commitMetaImage();
+    return {
+      imageUrl,
+      provider: `Meta Muse Image paga (${metaImageBudgetLabel(after)})`,
+      width: Number(data.width) || 1024,
+      height: Number(data.height) || 1024,
+      warning: after.warning || undefined,
+    };
+  } catch (err) {
+    if (!requestSent) releaseMetaImageReservation();
+    // Timeout/abort/rede depois do envio: resultado de cobrança desconhecido.
+    // Mantemos a reserva a contar para o teto duro nunca ser ultrapassado por retry.
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Pedido Meta interrompido depois do envio; a reserva ficou a contar por segurança até confirmares no painel Meta.');
+    }
+    throw err;
+  }
+}
+
+/**
+ * Imagem real: grátis primeiro por defeito. Meta paga é opcional, desligada
+ * por defeito, só com chave do Joao, confirmação e teto duro 200/€2.
+ */
+export async function generateRealImageFree(
+  prompt: string,
+  settings: AppSettings,
+  onProgress?: (status: string) => void,
+  signal?: AbortSignal,
+  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>
+): Promise<RealImageResult> {
+  const metaReady = settings.metaImageEnabled && settings.metaImageKey.trim();
+  if (metaReady && settings.metaImageMode === 'meta-first') {
+    try {
+      return await generateMetaImagePaid(prompt, settings, onProgress, signal, onConfirmPaid);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Meta indisponível';
+      if (/cancelada|Limite Meta|exige confirmação|desligada|sem chave/i.test(msg)) throw new RealImageError(msg, [metaImageBudgetLabel()]);
+      onProgress?.(`Meta falhou sem imagem (${msg}). A tentar rotas grátis…`);
+    }
+  }
+  try {
+    return await generateRealImageFreeOnly(prompt, settings, onProgress, signal);
+  } catch (freeErr) {
+    if (!metaReady) throw freeErr;
+    const freeDetails = freeErr instanceof RealImageError ? freeErr.details : [freeErr instanceof Error ? freeErr.message : 'rotas grátis falharam'];
+    onProgress?.('Rotas grátis falharam. Meta paga opcional disponível dentro do teto…');
+    try {
+      return await generateMetaImagePaid(prompt, settings, onProgress, signal, onConfirmPaid);
+    } catch (metaErr) {
+      const msg = metaErr instanceof Error ? metaErr.message : 'Meta indisponível';
+      throw new RealImageError(msg, [...freeDetails, metaImageBudgetLabel()]);
+    }
+  }
+}
+
 export async function syncTrainingToKaggle(
   settings: AppSettings,
   datasetJsonl: string,
-  metadataJson: string
+  metadataJson: string,
+  imageJsonl = '',
+  imageConfigJson = ''
 ): Promise<{ ok: boolean; message: string }> {
   const user = settings.kaggleUsername.trim();
   const key = settings.kaggleKey.trim();
@@ -1497,7 +1609,7 @@ export async function syncTrainingToKaggle(
     const base = settings.renderApiUrl.trim().replace(/\/$/, '');
     const res = await fetchWithTimeout(`${base}/kaggle/sync`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kaggle_username: user, kaggle_key: key, dataset_slug: slug, metadata: JSON.parse(metadataJson), dataset_jsonl: datasetJsonl }),
+      body: JSON.stringify({ kaggle_username: user, kaggle_key: key, dataset_slug: slug, metadata: JSON.parse(metadataJson), dataset_jsonl: datasetJsonl, image_jsonl: imageJsonl, image_config_json: imageConfigJson }),
     }, 90000);
     const data = await res.json().catch(() => ({})) as { ok?: boolean; message?: string; error?: string };
     if (res.ok && data.ok) return { ok: true, message: data.message || `Transferido para Kaggle (${user}/${slug}).` };
@@ -1508,11 +1620,24 @@ export async function syncTrainingToKaggle(
 }
 
 export async function testConnection(
-  kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle',
+  kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle',
   settings: AppSettings
 ): Promise<{ ok: boolean; message: string }> {
   resetProviderCooldowns();
   try {
+    if (kind === 'meta') {
+      const budget = getMetaImageBudget();
+      if (!settings.metaImageKey.trim()) return { ok: false, message: `Sem chave Meta guardada; nada gasto. ${metaImageBudgetLabel(budget)}.` };
+      if (!settings.renderApiUrl.trim()) return { ok: false, message: 'Sem URL Render para a rota Meta; nada gasto.' };
+      const base = settings.renderApiUrl.trim().replace(/\/$/, '');
+      const res = await fetchWithTimeout(`${base}/health`, {}, 8000);
+      const data = await res.json().catch(() => ({})) as { endpoints?: string[]; version?: number };
+      const ready = res.ok && Array.isArray(data.endpoints) && data.endpoints.includes('/meta-image');
+      return ready
+        ? { ok: true, message: `Rota Meta pronta sem gastar (teste não gera imagem). ${settings.metaImageEnabled ? 'Ligada' : 'Desligada'} · ${metaImageBudgetLabel(budget)}.` }
+        : { ok: false, message: `Render ainda sem rota /meta-image v94 (HTTP ${res.status}); nada gasto. Aguarda redeploy.` };
+    }
+
     if (kind === 'gemma') {
       const rr = gemmaRoute(settings);
       if (!rr) return { ok: false, message: 'Sem chave Google AI Studio guardada para o Gemma 4 principal. Cola-a só aqui nas Definições.' };

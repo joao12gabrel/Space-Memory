@@ -1,11 +1,11 @@
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));const out=path.join(root,'tests','report');fs.mkdirSync(out,{recursive:true});
 const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p),'utf8'):'';
-const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts'].map(read).join('\n');
+const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/storage.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v93 visível',src.includes('Space Memory · v93'));
-c('Index React v93',/assets\/index-[^\"]+\.js\?v=93/.test(index));
+c('Versão v94 visível',src.includes('Space Memory · v94'));
+c('Index React v94',/assets\/index-[^\"]+\.js\?v=94/.test(index));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -28,8 +28,10 @@ c('Sandbox timeout não é sucesso + YouTube fallback v90',has('sandbox não con
 c('Nemotron 3 Ultra crítico/reserva v91',has('nvidia/nemotron-3-ultra-550b-a55b:free','NEMOTRON_OPENROUTER_FREE_MODEL','text-only'));
 c('Zro DeepSeek reserva v92',has('zro.moonmath.ai/v1','deepseek-v4.1-flash','zroKey'));
 c('NVIDIA direto slot/guia/fallback v93',has('nvidiaKey','nvapi-','build.nvidia.com/settings/api-keys','não produção','OpenRouter Nemotron :free')&&api.includes('/nvidia/chat')&&api.includes('integrate.api.nvidia.com/v1/chat/completions'));
+c('Meta Muse Image teto 200/€2 v94',has('META_IMAGE_CAP_IMAGES = 200','META_IMAGE_CAP_EUR_CENTS = 200','reserveMetaImage','metaImageEnabled: false','Testar sem gastar','Avisos aos 150/180/190')&&api.includes('/meta-image')&&api.includes('muse-image-1.0'));
+c('Kaggle imagem feedback/galeria v94',has('space_memory_imagens.jsonl','image_lora_style_and_preference','RUN_LORA=False','negative_preference_only','GALLERY_MAX_ITEMS = 240','loadGalleryIndexedDb'));
 c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v93',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v93\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v94',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v94\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

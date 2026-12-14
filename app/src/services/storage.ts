@@ -35,6 +35,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cohereKey: '',
   zroKey: '',
   nvidiaKey: '',
+  metaImageKey: '',
+  metaImageEnabled: false,
+  metaImageMode: 'after-free',
+  metaImageConfirmEach: true,
   renderApiUrl: 'https://space-memory-api.onrender.com',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'llama3.2',
@@ -409,16 +413,45 @@ export function loadGallery(): GalleryItem[] {
   return Array.isArray(parsed) ? parsed : [];
 }
 
-export function saveGallery(items: GalleryItem[]): void {
-  scheduleWrite(STORAGE_KEYS.GALLERY, () => {
+export const GALLERY_MAX_ITEMS = 240;
+const GALLERY_DB = 'space-memory-gallery-v94';
+function galleryDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
     try {
-      localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(items.slice(0, 40)));
-    } catch {
-      try {
-        localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(items.slice(0, 12)));
-      } catch {
-        // Ignora erro de quota
-      }
+      if (typeof indexedDB === 'undefined') return resolve(null);
+      const req = indexedDB.open(GALLERY_DB, 1);
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('items')) req.result.createObjectStore('items', { keyPath: 'id' }); };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+}
+export async function loadGalleryIndexedDb(): Promise<GalleryItem[]> {
+  const db = await galleryDb(); if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const req = db.transaction('items', 'readonly').objectStore('items').getAll();
+      req.onsuccess = () => resolve((Array.isArray(req.result) ? req.result : []).sort((a,b)=>b.createdAt-a.createdAt).slice(0,GALLERY_MAX_ITEMS));
+      req.onerror = () => resolve([]);
+    } catch { resolve([]); }
+  });
+}
+async function saveGalleryIndexedDb(items: GalleryItem[]): Promise<void> {
+  const db = await galleryDb(); if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction('items', 'readwrite'); const store = tx.objectStore('items');
+      store.clear(); items.slice(0,GALLERY_MAX_ITEMS).forEach((item)=>store.put(item));
+      tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
+    } catch { resolve(); }
+  });
+}
+export function saveGallery(items: GalleryItem[]): void {
+  const capped = items.slice(0, GALLERY_MAX_ITEMS);
+  void saveGalleryIndexedDb(capped);
+  scheduleWrite(STORAGE_KEYS.GALLERY, () => {
+    for (const n of [40, 24, 12]) {
+      try { localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(capped.slice(0,n))); return; } catch { /* tenta menos */ }
     }
   });
 }
@@ -444,6 +477,9 @@ export function loadSettings(): AppSettings {
     aiHordeKey: parsed.aiHordeKey || '',
     reasoningMode: ['basic','medium','super'].includes(parsed.reasoningMode as string) ? parsed.reasoningMode! : 'medium',
     saveGemmaDualAi: parsed.saveGemmaDualAi !== false,
+    metaImageEnabled: parsed.metaImageEnabled === true,
+    metaImageMode: parsed.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
+    metaImageConfirmEach: parsed.metaImageConfirmEach !== false,
     imagePriority: upgradedPriority,
   };
 }
@@ -516,6 +552,7 @@ export function exportFullBackup(
     cohereKey: _co,
     zroKey: _zro,
     nvidiaKey: _nv,
+    metaImageKey: _meta,
     githubToken: _gh,
     kaggleKey: _kk,
     hfToken: _hf,
@@ -595,10 +632,15 @@ export function exportTrainingJsonl(
         provider: img.provider,
         width: img.width,
         height: img.height,
+        project_id: img.projectId ?? 'geral',
+        feedback: img.feedback ?? null,
+        pinned: Boolean(img.pinned),
         has_svg_code: Boolean(img.svgCode),
         svg_code: img.svgCode ?? null,
         layers_count: img.layers?.length ?? 1,
+        layers: (img.layers || []).map((l) => ({ name:l.name,type:l.type,visible:l.visible,opacity:l.opacity,blend_mode:l.blendMode,text:l.text ?? null,source_prompt:l.sourcePrompt ?? null })),
         adjustments: img.adjustments ?? null,
+        training_use: img.feedback === 'nok' ? 'negative_preference_only' : 'positive_or_unrated',
         timestamp: new Date(img.createdAt).toISOString(),
       })
     );
@@ -770,6 +812,49 @@ export function exportAxolotlConfig(
   ].join('\n');
 }
 
+export function exportKaggleImages(gallery: GalleryItem[] = []): string {
+  return gallery.slice(0, GALLERY_MAX_ITEMS).map((img, index) => {
+    const ext = img.svgCode ? 'svg' : img.imageUrl.startsWith('data:image/jpeg') ? 'jpg' : img.imageUrl.startsWith('data:image/webp') ? 'webp' : 'png';
+    return JSON.stringify({
+      type: 'image_training',
+      id: img.id,
+      index,
+      file_name: `images/${String(index).padStart(4,'0')}_${img.id}.${ext}`,
+      caption: img.prompt,
+      prompt: img.prompt,
+      mode: img.mode,
+      provider: img.provider,
+      project_id: img.projectId ?? 'geral',
+      feedback: img.feedback ?? null,
+      pinned: Boolean(img.pinned),
+      width: img.width,
+      height: img.height,
+      adjustments: img.adjustments ?? null,
+      layers: (img.layers || []).map((l) => ({ name:l.name,type:l.type,visible:l.visible,opacity:l.opacity,blend_mode:l.blendMode,text:l.text ?? null,source_prompt:l.sourcePrompt ?? null })),
+      svg_code: img.svgCode ?? null,
+      image_data_url: img.imageUrl.startsWith('data:') ? img.imageUrl : null,
+      source_url: img.imageUrl.startsWith('http') ? img.imageUrl : null,
+      training_use: img.feedback === 'nok' ? 'negative_preference_only' : 'positive_or_unrated',
+      created_at: new Date(img.createdAt).toISOString(),
+    });
+  }).join('\n');
+}
+
+export function kaggleImageConfig(gallery: GalleryItem[] = []): string {
+  const approved = gallery.filter((g)=>g.feedback==='ok'||g.pinned).length;
+  const rejected = gallery.filter((g)=>g.feedback==='nok').length;
+  return JSON.stringify({
+    version: 94,
+    task: 'image_lora_style_and_preference',
+    manifest: 'space_memory_imagens.jsonl',
+    counts: { total: gallery.length, approved_or_pinned: approved, rejected, unrated: gallery.length-approved-rejected },
+    prepare: { extract_images: true, captions_txt: true, dedupe_sha256: true, resize_max: 768, validation_fraction: 0.12, approved_repeat: 2, rejected_positive_training: false },
+    lora: { enabled_by_default: false, base_model: 'stabilityai/stable-diffusion-xl-base-1.0', resolution: 768, rank: 16, learning_rate: 0.0001, epochs: 8, batch_size: 1, gradient_accumulation: 4, mixed_precision: 'fp16', checkpoint_every_epochs: 2 },
+    kaggle: { accelerator: 'GPU T4 x2 or P100', internet: true, persistence: 'save checkpoints to /kaggle/working and download/version them' },
+    note: 'RUN_LORA=False por defeito: primeiro prepara/valida dados. Só treina positivos; Não OK fica como preferência negativa, nunca como exemplo positivo.'
+  }, null, 2);
+}
+
 export function buildKagglePackage(
   projects: Project[],
   lessons: LearnedLesson[],
@@ -781,6 +866,9 @@ export function buildKagglePackage(
   datasetJsonl: string;
   unslothJsonl: string;
   notebookIpynb: string;
+  imageJsonl: string;
+  imageConfigJson: string;
+  imageNotebookIpynb: string;
 } {
   const username = (settings.kaggleUsername || 'seu-utilizador').trim();
   const slug = (settings.kaggleDatasetSlug || 'space-memory-training').trim();
@@ -797,6 +885,8 @@ export function buildKagglePackage(
 
   const datasetJsonl = exportTrainingJsonl(projects, lessons, rules, gallery);
   const unslothJsonl = exportUnslothDataset(projects, lessons, rules, gallery);
+  const imageJsonl = exportKaggleImages(gallery);
+  const imageConfigJson = kaggleImageConfig(gallery);
 
   const notebookIpynb = JSON.stringify(
     {
@@ -834,5 +924,14 @@ export function buildKagglePackage(
     2
   );
 
-  return { metadataJson, datasetJsonl, unslothJsonl, notebookIpynb };
+  const imageNotebookIpynb = JSON.stringify({
+      cells: [
+        { cell_type:'markdown', metadata:{}, source:['# Space Memory — Imagens, feedback e LoRA no Kaggle\n','1) Add Data: dataset com `space_memory_imagens.jsonl` + `space_memory_imagem_config.json`. 2) Settings: GPU T4 x2/P100 + Internet ON. 3) Run All prepara imagens/captions e métricas. 4) `RUN_LORA=False` por defeito; muda para True só com dados aprovados suficientes.\n'] },
+        { cell_type:'code', execution_count:null, metadata:{}, outputs:[], source:[
+          'import base64, hashlib, json, random, re\n','from pathlib import Path\n','RUN_LORA=False\n','root=Path("/kaggle/input") if Path("/kaggle/input").exists() else Path(".")\n','manifest=next(root.rglob("space_memory_imagens.jsonl"), Path("space_memory_imagens.jsonl"))\n','rows=[json.loads(x) for x in manifest.read_text(encoding="utf-8").splitlines() if x.strip()]\n','out=Path("/kaggle/working/space-memory-images") if Path("/kaggle/working").exists() else Path("space-memory-images")\n','(out/"images").mkdir(parents=True,exist_ok=True)\n','seen=set(); kept=[]; rejected=[]\n','for r in rows:\n','    if r.get("feedback")=="nok": rejected.append(r); continue\n','    data=r.get("image_data_url")\n','    if not data or "," not in data: continue\n','    raw=base64.b64decode(data.split(",",1)[1]); digest=hashlib.sha256(raw).hexdigest()\n','    if digest in seen: continue\n','    seen.add(digest); name=Path(r["file_name"]).name; (out/"images"/name).write_bytes(raw); (out/"images"/(Path(name).stem+".txt")).write_text(r["caption"],encoding="utf-8"); kept.append({**r,"file_name":"images/"+name,"sha256":digest})\n','random.Random(42).shuffle(kept); nval=max(1,int(len(kept)*0.12)) if len(kept)>8 else 0\n','(out/"train.jsonl").write_text("\\n".join(json.dumps(x,ensure_ascii=False) for x in kept[nval:]),encoding="utf-8")\n','(out/"validation.jsonl").write_text("\\n".join(json.dumps(x,ensure_ascii=False) for x in kept[:nval]),encoding="utf-8")\n','(out/"rejected_preferences.jsonl").write_text("\\n".join(json.dumps(x,ensure_ascii=False) for x in rejected),encoding="utf-8")\n','metrics={"total":len(rows),"kept_positive":len(kept),"rejected":len(rejected),"validation":nval}\n','(out/"metrics.json").write_text(json.dumps(metrics,indent=2),encoding="utf-8"); print(metrics)\n'] },
+        { cell_type:'code', execution_count:null, metadata:{}, outputs:[], source:[
+          '# LoRA SDXL opcional (GPU). Não corre sem RUN_LORA=True na célula anterior.\n','if RUN_LORA:\n','    import subprocess,sys\n','    subprocess.check_call([sys.executable,"-m","pip","install","-q","diffusers","transformers","accelerate","peft","datasets"])\n','    print("Dependências instaladas. Usa train.jsonl + images/*.txt; base stabilityai/stable-diffusion-xl-base-1.0, rank 16, lr 1e-4, 768px, checkpoints em /kaggle/working.")\n','else:\n','    print("Preparação concluída. RUN_LORA=False: nenhum treino GPU foi iniciado.")\n'] },
+      ], metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'},language_info:{name:'python'}}, nbformat:4, nbformat_minor:4
+    }, null, 2);
+  return { metadataJson, datasetJsonl, unslothJsonl, notebookIpynb, imageJsonl, imageConfigJson, imageNotebookIpynb };
 }

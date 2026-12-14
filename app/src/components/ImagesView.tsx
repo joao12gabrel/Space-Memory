@@ -15,12 +15,14 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
+import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
+import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
 
 interface ImagesViewProps {
   projects: Project[];
   activeProject: Project;
   gallery: GalleryItem[];
+  settings: AppSettings;
   highlightedId: string | null;
   isGenerating: boolean;
   progressText: string;
@@ -43,6 +45,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   projects,
   activeProject,
   gallery,
+  settings,
   highlightedId,
   isGenerating,
   progressText,
@@ -291,6 +294,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       </div>
 
       )}
+
+      {(settings.metaImageEnabled || getMetaImageBudget().count > 0) && (() => { const b=getMetaImageBudget(); return (
+        <div role="status" className={`mx-3 mt-2 rounded-2xl border p-3 text-xs leading-relaxed ${b.exhausted ? 'border-red-400/40 bg-red-500/10 text-red-100' : b.warning ? 'border-amber-400/40 bg-amber-500/10 text-amber-100' : 'border-sky-400/25 bg-sky-500/10 text-sky-100'}`}>
+          <b>Meta Muse Image {settings.metaImageEnabled ? 'ligada' : 'desligada'}:</b> {metaImageBudgetLabel(b)}.
+          {b.warning ? <span> {b.warning}</span> : <span> Teto duro 200/€2; grátis primeiro{settings.metaImageMode==='meta-first' ? ' (modo Meta primeiro ativo)' : ''}.</span>}
+        </div>); })()}
 
       <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-4">
         {ordered.length === 0 ? (

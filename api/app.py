@@ -4,6 +4,7 @@ Endpoints:
   GET  /health      estado + provedores configurados
   POST /chat        {messages:[{role,content}]} ou {message:"..."}
   POST /nvidia/chat {messages:[...]} + Authorization Bearer nvapi- (proxy CORS, chave não guardada)
+  POST /meta-image  {prompt,spentImages,capImages,capEurCents} + Authorization Bearer <chave Meta> (pago, teto 200/€2, chave não guardada)
   POST /image       {prompt:"..."} -> {url}
   GET  /references  lista referências de vídeo guardadas
   POST /references  {url,title,author,theme,notes}
@@ -160,6 +161,53 @@ def _multipart(url,key,fields):
     return _extract_image(json.loads(body.decode("utf-8","replace")))
 
 _IMG_CACHE={}
+META_IMAGE_CAP_IMAGES = 200
+META_IMAGE_CAP_EUR_CENTS = 200
+
+def meta_image(key, prompt, spent_images=0, cap_images=200, cap_eur_cents=200):
+    """Meta Muse Image pago com teto duro no servidor.
+
+    Preço Meta US$0,01/imagem; contabilizamos €0,01 por segurança.
+    n é sempre 1, modelo/destino fixos, chave só neste pedido.
+    O contador autoritativo vive no telemóvel; aqui recusamos qualquer
+    pedido que declare já estar no teto ou tente subir o teto.
+    """
+    key = (key or "").strip()
+    prompt = (prompt or "").strip()[:1000]
+    if not key or len(key) > 500 or any(c.isspace() for c in key):
+        raise PermissionError("chave Meta em falta/inválida; nada foi gasto")
+    if not prompt:
+        raise ValueError("prompt vazio; nada foi gasto")
+    try:
+        spent_images = int(spent_images or 0)
+        cap_images = int(cap_images or META_IMAGE_CAP_IMAGES)
+        cap_eur_cents = int(cap_eur_cents or META_IMAGE_CAP_EUR_CENTS)
+    except Exception:
+        raise ValueError("contador Meta inválido; nada foi gasto")
+    cap_images = min(cap_images, META_IMAGE_CAP_IMAGES)
+    cap_eur_cents = min(cap_eur_cents, META_IMAGE_CAP_EUR_CENTS)
+    if spent_images < 0 or spent_images >= cap_images or spent_images + 1 > cap_eur_cents:
+        raise RuntimeError(f"limite Meta atingido ({spent_images}/{cap_images} imagens, teto €{cap_eur_cents/100:.2f}) — não gasto mais")
+    j = _req_json(
+        "https://api.meta.ai/v1/images/generations",
+        {"model": "muse-image-1.0", "prompt": prompt, "n": 1, "output_format": "png"},
+        {"Authorization": "Bearer " + key},
+        timeout=140,
+    )
+    return {
+        "url": _extract_image(j),
+        "imageUrl": _extract_image(j),
+        "provider": "Meta Muse Image paga",
+        "model": "muse-image-1.0",
+        "width": 1024,
+        "height": 1024,
+        "costUsdCents": 1,
+        "costEurCentsAccounted": 1,
+        "spentImages": spent_images + 1,
+        "capImages": cap_images,
+        "capEurCents": cap_eur_cents,
+    }
+
 def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="eco", keys=None):
     keys=keys or {}
     """Imagem económica por omissão. Leonardo Phoenix 1024/25 passos custava
@@ -313,9 +361,8 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
         except Exception as e:errors.append(f"OpenRouter imagem: {e}")
     # Meta Muse Image: PAGO $0.01/img, só com useMeta+confirmação+orçamento
     if keys.get("metaKey") and keys.get("useMeta"):
-        spent=int(keys.get("metaSpentCents") or 0); cap=int(keys.get("metaCapCents") or 200)
-        if cap>200:cap=200
-        if spent+1>cap:raise RuntimeError(f"orçamento Meta atingido ({spent}/{cap} cêntimos) — não gasto mais")
+        spent=int(keys.get("metaSpentCents") or 0); cap=min(200,int(keys.get("metaCapCents") or 200))
+        if spent>=200 or spent+1>cap:raise RuntimeError(f"limite Meta atingido ({spent}/200 imagens, teto €{cap/100:.2f}) — não gasto mais")
         try:
             j=_req_json("https://api.meta.ai/v1/images/generations",
                 {"model":"muse-image-1.0","prompt":prompt,"n":1},
@@ -345,25 +392,33 @@ def _kaggle_req(user, key, method, path, payload=None, raw=None, ctype="applicat
         detail = e.read().decode("utf-8", "replace")[:300]
         raise RuntimeError(f"Kaggle HTTP {e.code} {detail}")
 
-def kaggle_sync(user, key, slug, dataset_jsonl):
+def kaggle_sync(user, key, slug, dataset_jsonl, image_jsonl="", image_config_json=""):
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", user or "") or not re.fullmatch(r"[a-z0-9-]{1,80}", slug or ""):
         raise ValueError("utilizador/slug Kaggle inválido")
     if not key or len(key) > 500: raise ValueError("chave Kaggle em falta")
-    content = dataset_jsonl.encode("utf-8")
-    if not content or len(content) > 4_500_000: raise ValueError("dataset vazio ou demasiado grande para envio direto; descarrega o pacote")
+    uploads = [("space_memory_treino.jsonl", dataset_jsonl, "Space Memory training JSONL")]
+    if image_jsonl:
+        uploads.append(("space_memory_imagens.jsonl", image_jsonl, "Space Memory image training manifest with feedback"))
+    if image_config_json:
+        uploads.append(("space_memory_imagem_config.json", image_config_json, "Space Memory image LoRA config"))
+    total = sum(len(str(x[1]).encode("utf-8")) for x in uploads)
+    if not dataset_jsonl or total > 4_500_000: raise ValueError("dataset vazio ou demasiado grande para envio direto; descarrega o pacote")
     # valida credenciais
     _kaggle_req(user, key, "GET", "datasets/list?mine=true&pageSize=1")
-    boundary = "----SpaceMemory" + uuid.uuid4().hex
-    form = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"fileName\"\r\n\r\nspace_memory_treino.jsonl\r\n--{boundary}--\r\n").encode()
-    _, up = _kaggle_req(user, key, "POST", f"datasets/upload/file/{len(content)}/{int(time.time()*1000)}", raw=form, ctype=f"multipart/form-data; boundary={boundary}")
-    token, create_url = up.get("token"), up.get("createUrl") or up.get("create_url")
-    if not token or not create_url: raise RuntimeError("Kaggle não devolveu token/URL de upload")
-    req = urllib.request.Request(create_url, data=content, method="PUT", headers={"Content-Type": "application/octet-stream"})
-    try:
-        with urllib.request.urlopen(req, timeout=90) as r: r.read()
-    except urllib.error.HTTPError as e:
-        raise RuntimeError(f"upload Kaggle HTTP {e.code}")
-    files = [{"token": token, "description": "Space Memory training JSONL"}]
+    files = []
+    for file_name, text, description in uploads:
+        content = str(text).encode("utf-8")
+        boundary = "----SpaceMemory" + uuid.uuid4().hex
+        form = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"fileName\"\r\n\r\n{file_name}\r\n--{boundary}--\r\n").encode()
+        _, up = _kaggle_req(user, key, "POST", f"datasets/upload/file/{len(content)}/{int(time.time()*1000)}", raw=form, ctype=f"multipart/form-data; boundary={boundary}")
+        token, create_url = up.get("token"), up.get("createUrl") or up.get("create_url")
+        if not token or not create_url: raise RuntimeError("Kaggle não devolveu token/URL de upload")
+        req = urllib.request.Request(create_url, data=content, method="PUT", headers={"Content-Type": "application/octet-stream"})
+        try:
+            with urllib.request.urlopen(req, timeout=90) as r: r.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"upload Kaggle HTTP {e.code}")
+        files.append({"token": token, "description": description})
     try:
         _, res = _kaggle_req(user, key, "POST", f"datasets/create/version/{urllib.parse.quote(user)}/{urllib.parse.quote(slug)}",
             {"versionNotes": "Space Memory automatic training export", "files": files, "deleteOldVersions": False})
@@ -371,7 +426,7 @@ def kaggle_sync(user, key, slug, dataset_jsonl):
         if "404" not in str(e): raise
         _, res = _kaggle_req(user, key, "POST", "datasets/create/new",
             {"title": "Space Memory Training", "slug": slug, "ownerSlug": user, "licenseName": "CC0-1.0", "files": files, "isPrivate": True, "convertToCsv": False})
-    return {"ok": True, "message": f"Transferido para Kaggle ({user}/{slug}) e confirmado pela API.", "kaggle": res if isinstance(res, dict) else {}}
+    return {"ok": True, "message": f"Transferido para Kaggle ({user}/{slug}) e confirmado pela API ({len(files)} ficheiros: conversas/imagens/config).", "files": [x[0] for x in uploads], "kaggle": res if isinstance(res, dict) else {}}
 
 def search_web(query):
     """Pesquisa pública com fontes (v90): Wikipedia PT, fallback EN. Sem inventar."""
@@ -419,9 +474,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 93,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 94,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/nvidia/chat", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
+                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
         if p == "/search":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self.send_json(200, search_web((qs.get("q") or [""])[0]))
@@ -460,6 +515,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, nvidia_chat(key, msgs, data.get("temperature", 0.2), data.get("max_tokens", 1800)))
                 except PermissionError as e:
                     return self.send_json(401, {"error": str(e)})
+            if p == "/meta-image":
+                auth = self.headers.get("Authorization", "")
+                key = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+                try:
+                    return self.send_json(200, meta_image(key, str(data.get("prompt", "")), data.get("spentImages", 0), data.get("capImages", 200), data.get("capEurCents", 200)))
+                except PermissionError as e:
+                    return self.send_json(401, {"error": str(e)})
             if p == "/image":
                 prompt = str(data.get("prompt", "")).strip()
                 if not prompt: return self.send_json(400, {"error": "prompt vazio"})
@@ -491,7 +553,7 @@ class Handler(BaseHTTPRequestHandler):
                     s = load_store(); s["learnings"]=(s["learnings"]+[item])[-1000:]; save_store(s)
                 return self.send_json(201, {"saved": item})
             if p == "/kaggle/sync":
-                return self.send_json(200, kaggle_sync(str(data.get("kaggle_username", "")).strip(), str(data.get("kaggle_key", "")).strip(), str(data.get("dataset_slug", "space-memory-training")).strip(), str(data.get("dataset_jsonl", ""))))
+                return self.send_json(200, kaggle_sync(str(data.get("kaggle_username", "")).strip(), str(data.get("kaggle_key", "")).strip(), str(data.get("dataset_slug", "space-memory-training")).strip(), str(data.get("dataset_jsonl", "")), str(data.get("image_jsonl", "")), str(data.get("image_config_json", ""))))
             return self.send_json(404, {"error": "endpoint não existe"})
         except ValueError as e:
             return self.send_json(400, {"error": str(e)})

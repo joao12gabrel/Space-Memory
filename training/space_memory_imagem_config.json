@@ -1,0 +1,33 @@
+{
+  "version": 94,
+  "task": "image_lora_style_and_preference",
+  "manifest": "space_memory_imagens.jsonl",
+  "prepare": {
+    "extract_images": true,
+    "captions_txt": true,
+    "dedupe_sha256": true,
+    "resize_max": 768,
+    "validation_fraction": 0.12,
+    "approved_repeat": 2,
+    "rejected_positive_training": false
+  },
+  "lora": {
+    "enabled_by_default": false,
+    "base_model": "stabilityai/stable-diffusion-xl-base-1.0",
+    "resolution": 768,
+    "rank": 16,
+    "learning_rate": 0.0001,
+    "epochs": 8,
+    "batch_size": 1,
+    "gradient_accumulation": 4,
+    "mixed_precision": "fp16",
+    "checkpoint_every_steps": 250,
+    "minimum_positive_train_images": 20
+  },
+  "kaggle": {
+    "accelerator": "GPU T4 x2 or P100",
+    "internet": true,
+    "persistence": "save checkpoints to /kaggle/working and download/version them"
+  },
+  "note": "RUN_LORA=False por defeito: primeiro prepara/valida dados. Só treina positivos; Não OK fica como preferência negativa, nunca como exemplo positivo."
+}

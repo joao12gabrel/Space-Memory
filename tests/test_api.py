@@ -58,6 +58,28 @@ class TestApi(unittest.TestCase):
             urllib.request.urlopen(r,timeout=10); self.fail("devia dar 401")
         except urllib.error.HTTPError as e:
             self.assertEqual(e.code,401)
+    def test_meta_image_teto_duro_sem_gastar(self):
+        # Sem chave: 401 e nenhuma chamada externa.
+        r=urllib.request.Request(self.base+"/meta-image",data=json.dumps({"prompt":"gato","spentImages":0}).encode(),headers={"Content-Type":"application/json"})
+        try:
+            urllib.request.urlopen(r,timeout=10); self.fail("devia dar 401")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code,401)
+        # No teto: recusa antes de chamar a Meta.
+        old=api._req_json; called=[]
+        api._req_json=lambda *a,**k: called.append(a) or {}
+        try:
+            with self.assertRaises(RuntimeError):
+                api.meta_image("meta-key-teste","gato",spent_images=200,cap_images=999,cap_eur_cents=999)
+            self.assertEqual(called,[])
+            # Sucesso simulado: n=1, modelo fixo, custo contabilizado 1 cêntimo.
+            api._req_json=lambda url,payload,headers=None,timeout=110: {"data":[{"b64_json":"x"*200}]}
+            out=api.meta_image("meta-key-teste","gato",spent_images=199)
+            self.assertEqual(out["spentImages"],200)
+            self.assertEqual(out["costEurCentsAccounted"],1)
+        finally:
+            api._req_json=old
+
     def test_chat_vazio_400(self):
         try: self.req("/chat", {"message": ""}); self.fail("devia dar 400")
         except urllib.error.HTTPError as e: self.assertEqual(e.code, 400)

@@ -207,6 +207,10 @@ export interface AppSettings {
   cohereKey: string;
   zroKey: string;
   nvidiaKey: string;
+  metaImageKey: string;
+  metaImageEnabled: boolean;
+  metaImageMode: 'after-free' | 'meta-first';
+  metaImageConfirmEach: boolean;
   renderApiUrl: string;
   ollamaUrl: string;
   ollamaModel: string;
