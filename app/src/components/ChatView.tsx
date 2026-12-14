@@ -950,6 +950,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
     endRef.current?.scrollIntoView({ behavior: streamingMessage ? 'auto' : 'smooth' });
   }, [activeConversation.id, activeConversation.messages.length, isThinking, streamingMessage]);
 
+  // v117: teclado abre/fecha -> manter última mensagem visível acima do compositor.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const onResize = () => requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'auto' }));
+    vv.addEventListener('resize', onResize);
+    return () => vv.removeEventListener('resize', onResize);
+  }, []);
+
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -1743,7 +1752,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoCapitalize="sentences"
               spellCheck={false}
               placeholder="Escreve, cola um link/YouTube ou dita…"
-              className="w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
+              className="sm-composer-input w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">
             <button
@@ -1818,7 +1827,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
             </div>
           </div>
-          <p className="text-center text-[10px] text-zinc-600 pt-0.5">Space Memory pode errar · {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras</p>
+          <p className="kb-hide text-center text-[10px] text-zinc-600 pt-0.5">Space Memory pode errar · {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras</p>
         </div>
       </div>
 

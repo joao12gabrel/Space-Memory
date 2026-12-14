@@ -1184,6 +1184,35 @@ export default function App() {
     }));
   };
 
+  // v117 teclado: visualViewport mede o teclado; --kb encolhe a app para o
+  // compositor ficar acima do teclado (iOS) sem dupla subtração (Android dvh).
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const update = () => {
+      const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      document.documentElement.style.setProperty('--kb', `${kb > 120 ? kb : 0}px`);
+      document.body.classList.toggle('kb-open', kb > 120);
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if ((e.target as HTMLElement)?.matches?.('textarea, input[type="text"], input[type="search"]')) {
+        document.body.classList.add('kb-open');
+        setTimeout(update, 350);
+      }
+    };
+    const onFocusOut = () => setTimeout(() => {
+      if (!document.activeElement?.matches?.('textarea, input')) {
+        document.body.classList.remove('kb-open');
+        document.documentElement.style.setProperty('--kb', '0px');
+      }
+    }, 150);
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    update();
+    return () => { vv?.removeEventListener('resize', update); vv?.removeEventListener('scroll', update); document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
+  }, []);
+
   const statusText = isThinking
     ? (streamingMessage && /a escrever/.test(thinkingStatus) ? 'A responder' : /Dual|crítico|sandbox|verificar|fundir/i.test(thinkingStatus) ? 'A verificar' : 'A pensar')
     : isGeneratingImage
@@ -1191,7 +1220,7 @@ export default function App() {
       : 'Pronto';
 
   return (
-    <div className="h-[100dvh] w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden">
+    <div className="w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
       <header className="h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
@@ -1205,7 +1234,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v116
+            Space Memory · v117
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1330,7 +1359,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
+        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
