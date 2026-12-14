@@ -75,6 +75,20 @@ interface ParsedSegment {
 function parseMessageSegments(content: string, allowUnclosedCode = false): ParsedSegment[] {
   const segments: ParsedSegment[] = [];
   const raw = content || '';
+  // v118: HTML completo SEM cerca (modelo esqueceu ```) também é código:
+  // entra no cartão Copiar/Editar/Testar em vez de texto cru na conversa
+  // (era isso que fazia aparecer gráfico/PDF/confiança web no código).
+  if (!raw.includes('```')) {
+    const htmlMatch = raw.match(/<!doctype html[\s\S]*?(?:<\/html>|$)/i) || raw.match(/<html[\s>][\s\S]*?(?:<\/html>|$)/i);
+    if (htmlMatch && htmlMatch.index !== undefined && htmlMatch[0].length > 80) {
+      const before = raw.slice(0, htmlMatch.index).trim();
+      const after = raw.slice(htmlMatch.index + htmlMatch[0].length).trim();
+      if (before) segments.push({ type: 'text', content: before });
+      segments.push({ type: 'code', language: 'html', content: htmlMatch[0].trim() });
+      if (after) segments.push({ type: 'text', content: after });
+      return segments;
+    }
+  }
   const regex = /```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)(?:```|$)/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
@@ -449,11 +463,14 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
     [isUser, msg.content]
   );
   const showTools = !isUser && msg.content.trim().length >= 80 && !/^(Erro|Space Memory)$/.test(msg.providerLabel || '');
-  const quality = useMemo(
-    () => !showTools ? null : (msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel })),
-    [showTools, msg]
-  );
   const hasCode = !!segments?.some((seg) => seg.type === 'code');
+  const quality = useMemo(() => {
+    if (!showTools) return null;
+    // v118: código recalcula qualidade (sandbox/Dual) e ignora extras
+    // guardados de versões antigas (gráfico de CSS, tarefas, PDF, tutoriais).
+    if (hasCode) return buildAnswerQuality({ prompt: 'código', content: msg.content, sources: msg.sources, providerLabel: msg.providerLabel });
+    return msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel });
+  }, [showTools, msg, hasCode]);
   const extrasRelevant = !hasCode && !!quality && (!!quality.tasks?.length || !!quality.chart?.points?.length);
 
   return (
@@ -713,6 +730,13 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
 
         {!isUser && quality && !hasCode && quality.needsClarification && quality.clarificationQuestion && quality.confidence < 45 && (
           <p className="mt-2 rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs leading-relaxed text-amber-100">❓ {quality.clarificationQuestion}</p>
+        )}
+        {!isUser && quality && hasCode && (
+          <p className="mt-1.5 text-[11px] text-zinc-500">
+            <span className={quality.level === 'alta' ? 'text-emerald-300 font-semibold' : quality.level === 'média' ? 'text-amber-300 font-semibold' : 'text-red-300 font-semibold'}>
+              Confiança {quality.level} · {quality.confidence}%
+            </span>{' '}— {quality.basis}
+          </p>
         )}
         {!isUser && quality && hasCode && !!msg.sources?.length && (
           <details className="mt-2 rounded-xl bg-black/35 border border-white/8 px-3 py-1.5">

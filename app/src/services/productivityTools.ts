@@ -49,24 +49,72 @@ export function extractAnswerTasks(prompt: string, content: string): AnswerTask[
   return items.map((text) => ({ text, due }));
 }
 
-export function extractAnswerChart(content: string): AnswerChart | null {
-  const points: { label: string; value: number }[] = [];
-  for (const line of content.replace(/```[\s\S]*?```/g, ' ').split(/\r?\n/)) {
-    let label = ''; let raw = '';
-    if (line.includes('|')) {
-      const cells = line.split('|').map(clean).filter(Boolean);
-      if (cells.length >= 2 && !/^[-: ]+$/.test(cells.join(''))) { label = cells[0]; raw = cells[cells.length - 1]; }
-    } else {
-      const m = line.match(/^\s*(?:[-*•]\s*)?([^:–—-]{2,48})\s*[:–—-]\s*([€$]?\s*-?\d+(?:[.,]\d+)?\s*%?)/);
-      if (m) { label = clean(m[1]); raw = m[2]; }
+// v118: gráfico SÓ com dados reais. CSS/HTML/JS (ex.: margin: 0; height: 100%)
+// nunca é dado: removemos blocos de código com e sem cerca, <style>/<script>
+// e rejeitamos rótulos de código. Sem tabela de dados ou série rótulo:valor
+// consistente, não há gráfico — mesmo que a resposta tenha muitos números.
+const CODE_LABEL = /^(margin|padding|height|width|gap|outline|border|color|background|font|display|position|top|left|right|bottom|flex|grid|const|let|var|function|return|import|meta|charset|viewport|title|body|html|head|style|script|div|span|button|input|box-sizing|user-select|touch-action|align-items|justify-content|text-align|line-height|opacity|transform|transition|overflow|cursor|z-index|max-width|min-height|border-radius|font-size|font-weight|font-family)$/i;
+
+export function stripCodeForData(content: string): string {
+  return content
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/<!doctype html[\s\S]*?(?:<\/html>|$)/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .split(/\n---\n/)[0];
+}
+
+function isDataLabel(label: string): boolean {
+  if (!label || label.length < 2 || label.length > 42) return false;
+  if (CODE_LABEL.test(label.trim())) return false;
+  if (/[<>{}();=]|::|\b(?:px|rem|em|vh|vw|charset|utf-8)\b/i.test(label)) return false;
+  if (!/[a-zà-ÿ]/i.test(label)) return false;
+  if (/^(ano|data|total|fonte|valor|quantidade)$/i.test(label.trim())) return false;
+  return true;
+}
+
+export function extractAnswerChart(content: string, prompt = ''): AnswerChart | null {
+  const text = stripCodeForData(content);
+  // Resposta de código sem pedido de dados/gráfico: nunca inventar gráfico.
+  const codeAnswer = /```|<!doctype html|<html[\s>]/i.test(content);
+  const wantsData = /gr[áa]fico|dados|estat[íi]stica|compara|evolu[çc][ãa]o|vendas|valores|percentag/i.test(prompt);
+  if (codeAnswer && !wantsData) return null;
+
+  // 1) Tabela Markdown de dados: cabeçalho + separador + linhas numéricas.
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i + 1 < lines.length; i++) {
+    if (!lines[i].includes('|')) continue;
+    const sep = lines[i + 1].split('|').map((c) => c.trim()).filter(Boolean);
+    if (!sep.length || !sep.every((c) => /^:?-{3,}:?$/.test(c))) continue;
+    const points: { label: string; value: number }[] = [];
+    for (let j = i + 2; j < lines.length && lines[j].includes('|'); j++) {
+      const cells = lines[j].split('|').map(clean).filter(Boolean);
+      if (cells.length < 2) continue;
+      const value = Number(cells[cells.length - 1].replace(/[€$%\s]/g, '').replace(',', '.'));
+      if (isDataLabel(cells[0]) && Number.isFinite(value) && !points.some((p) => p.label === cells[0])) {
+        points.push({ label: clip(cells[0], 42), value });
+      }
+      if (points.length >= 10) break;
     }
-    const value = Number(raw.replace(/[€$%\s]/g, '').replace(',', '.'));
-    if (label && Number.isFinite(value) && !/^(ano|data|total|fonte)$/i.test(label) && !points.some((p) => p.label === label)) {
+    if (points.length >= 2) return { title: 'Gráfico dos dados da resposta', points };
+  }
+
+  // 2) Série explícita "Rótulo: valor" — pelo menos 3 pontos consistentes,
+  // sem ponto e vírgula de CSS e sem unidades de código (px/rem/% de layout).
+  const points: { label: string; value: number }[] = [];
+  for (const line of lines) {
+    if (/[;{}]/.test(line)) continue;
+    const m = line.match(/^\s*(?:[-*•]\s*)?([^:–—-]{2,42})\s*[:–—-]\s*([€$]?\s*-?\d+(?:[.,]\d+)?)\s*(%|€|\$|kg|km|unidades?|pessoas?|vendas?)?\s*\.?\s*$/i);
+    if (!m) continue;
+    const label = clean(m[1]);
+    const value = Number(m[2].replace(/[€$\s]/g, '').replace(',', '.'));
+    if (isDataLabel(label) && Number.isFinite(value) && !points.some((p) => p.label === label)) {
       points.push({ label: clip(label, 42), value });
     }
     if (points.length >= 10) break;
   }
-  return points.length >= 2 ? { title: 'Gráfico dos dados da resposta', points } : null;
+  return points.length >= 3 ? { title: 'Gráfico dos dados da resposta', points } : null;
 }
 
 function pdfEscape(s: string): string {

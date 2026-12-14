@@ -38,36 +38,67 @@ export function buildAnswerQuality(params: {
     /\b(talvez|provavelmente|pode ser|é possível|suponho|assumo|pressuposto|incerto|não é garantido|depende)\b/i.test(s)
   );
 
-  let score = sources.length ? 58 + Math.min(24, sources.length * 6) : 42;
-  if (cited.length) score += Math.min(8, cited.length * 3);
-  if (/Dual:|crítico|verificado por/i.test(`${params.providerLabel || ''} ${content}`)) score += 6;
-  if (/sandbox: executou sem erros|sandbox com setas/i.test(content)) score += 6;
-  if (params.searchNote) score -= 14;
-  if (assumptions.length >= 2) score -= 6;
-  if (/não sei|não consegui confirmar|sem fontes/i.test(content)) score -= 10;
-  if (params.reasoningMode === 'super' && sources.length) score += 3;
+  // v118: em código, a confiança vem do sandbox + Dual, NUNCA de pesquisa
+  // web (código simples não precisa de fontes). Sem fontes não baixa código.
+  const isCodeAnswer = /```|<!doctype html|<html[\s>]|c[óo]digo (testado|verificado) em sandbox/i.test(content)
+    || (/c[óo]digo|html|css|javascript|script|python|jogo|programa|fun[çc][ãa]o/i.test(params.prompt)
+      && /[{};]|function|const |def |<div|<button/i.test(content));
+  const sandboxOk = /sandbox[^.\n]*(sem erros|executou sem erros)/i.test(content) || /versão fundida testada em sandbox: sem erros/i.test(content);
+  const sandboxError = /sandbox e ainda com erro/i.test(content);
+  const sandboxStatic = /c[óo]digo verificado \(estrutura/i.test(content);
+  const dualOk = /Dual:|crítico\/fusão|verificado por|revisto por/i.test(`${params.providerLabel || ''} ${content}`)
+    && !/dual indisponível/i.test(content);
+
+  let score: number;
+  let basis: string;
+  if (isCodeAnswer) {
+    if (sandboxError) score = dualOk ? 52 : 45;
+    else if (sandboxOk && dualOk) score = 92;
+    else if (sandboxOk) score = 84;
+    else if (sandboxStatic && dualOk) score = 80;
+    else if (sandboxStatic) score = 72;
+    else if (dualOk) score = 76;
+    else score = 62;
+    basis = sandboxError
+      ? 'Sandbox detetou erro por corrigir (usa Testar no cartão)'
+      : [sandboxOk ? 'Código testado em sandbox: sem erros' : sandboxStatic ? 'Estrutura do código verificada' : '',
+         dualOk ? 'verificado por segundo modelo (Dual)' : ''].filter(Boolean).join(' · ')
+        || 'Código sem verificação sandbox/Dual registada';
+  } else {
+    score = sources.length ? 58 + Math.min(24, sources.length * 6) : 42;
+    if (cited.length) score += Math.min(8, cited.length * 3);
+    if (dualOk) score += 6;
+    if (params.searchNote) score -= 14;
+    if (assumptions.length >= 2) score -= 6;
+    if (/não sei|não consegui confirmar|sem fontes/i.test(content)) score -= 10;
+    if (params.reasoningMode === 'super' && sources.length) score += 3;
+    basis = sources.length
+      ? `${sources.length} fonte(s) consultada(s)${cited.length ? ` · ${cited.length} afirmação(ões) citada(s)` : ' · citações inline limitadas'}`
+      : params.searchNote
+        ? 'Pesquisa tentada sem fontes públicas retornadas'
+        : 'Sem pesquisa web nesta resposta';
+  }
   score = Math.max(20, Math.min(96, Math.round(score)));
   const level = score >= 78 ? 'alta' : score >= 55 ? 'média' : 'baixa';
-  const basis = sources.length
-    ? `${sources.length} fonte(s) consultada(s)${cited.length ? ` · ${cited.length} afirmação(ões) citada(s)` : ' · citações inline limitadas'}`
-    : params.searchNote
-      ? 'Pesquisa tentada sem fontes públicas retornadas'
-      : 'Sem pesquisa web nesta resposta';
 
-  const facts = (cited.length ? cited : factual).slice(0, 3).map((s) => clip(s));
-  if (!facts.length && sources.length) {
+  const facts = isCodeAnswer
+    ? [basis]
+    : (cited.length ? cited : factual).slice(0, 3).map((s) => clip(s));
+  if (!isCodeAnswer && !facts.length && sources.length) {
     facts.push(`Baseado nas fontes: ${sources.slice(0, 2).map((s) => clip(s.title, 90)).join(' · ')}`);
   }
   if (!facts.length) facts.push('Nenhum facto externo verificado foi citado nesta resposta.');
 
-  const assumptionList = assumptions.slice(0, 3).map((s) => clip(s));
-  if (!sources.length) {
+  const assumptionList = isCodeAnswer
+    ? [sandboxError ? 'Há um erro de sandbox por corrigir antes de usar.' : 'Testa no teu telemóvel/browser: sandbox não cobre todos os aparelhos.']
+    : assumptions.slice(0, 3).map((s) => clip(s));
+  if (!isCodeAnswer && !sources.length) {
     assumptionList.unshift('Sem fontes web: trata o conteúdo como conhecimento do modelo, não como facto verificado agora.');
-  } else if (!assumptionList.length) {
+  } else if (!isCodeAnswer && !assumptionList.length) {
     assumptionList.push('Sem suposições explícitas detetadas; confirma detalhes críticos nas fontes.');
   }
 
-  const isCode = /```|c[óo]digo|html|javascript|python|jogo|app|site/i.test(`${params.prompt} ${content}`);
+  const isCode = isCodeAnswer;
   const followUps = isCode
     ? [
         'Testa e corrige isto no telemóvel, sem repetir a versão anterior.',
@@ -88,7 +119,10 @@ export function buildAnswerQuality(params: {
 
   const ambiguous = /\b(isto|isso|aquilo|ele|ela|lá|aí)\b/i.test(params.prompt) && params.prompt.trim().length < 42;
   const factualWithoutSources = !sources.length && factual.length > 0;
-  const needsClarification = score < 55 || factualWithoutSources || ambiguous || Boolean(params.searchNote);
+  // v118: código nunca pede esclarecimento de fontes — ou funciona no
+  // sandbox/Dual ou o erro fica assinalado; tarefas/PDF/gráfico/tutoriais
+  // também não nascem de uma resposta de código simples.
+  const needsClarification = !isCodeAnswer && (score < 55 || factualWithoutSources || ambiguous || Boolean(params.searchNote));
   const clarificationQuestion = needsClarification
     ? `Antes de eu afirmar isto: queres que eu pesquise fontes atuais sobre “${clip(clean(params.prompt), 140)}” ou podes dar-me o detalhe/contexto que falta? Não vou inventar o que não confirmei.`
     : undefined;
@@ -102,8 +136,8 @@ export function buildAnswerQuality(params: {
     needsClarification,
     clarificationQuestion,
     researchPrompt: `Pesquisa com fontes atuais, cita [1], [2] nas afirmações e verifica esta resposta anterior sobre: ${clip(clean(params.prompt), 240)}`,
-    tutorials: buildTutorialSuggestions(params.prompt, content),
-    tasks: extractAnswerTasks(params.prompt, content),
-    chart: extractAnswerChart(content),
+    tutorials: isCodeAnswer ? [] : buildTutorialSuggestions(params.prompt, content),
+    tasks: isCodeAnswer ? [] : extractAnswerTasks(params.prompt, content),
+    chart: extractAnswerChart(content, params.prompt),
   };
 }
