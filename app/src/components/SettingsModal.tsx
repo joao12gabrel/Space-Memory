@@ -20,6 +20,7 @@ import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
   buildKagglePackage,
+  buildSelfEvolutionReport,
   exportAxolotlConfig,
   exportDspyBundle,
   exportFullBackup,
@@ -194,15 +195,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     if (tool === 'dspy') {
       const content = exportDspyBundle(projects, lessons, rules, gallery);
       triggerDownload(content, `space-memory-dspy-${dateSlug}.json`, 'application/json');
-      setTrainingNotice(`Pacote DSPy exportado (${lessons.length} lições e ${gallery.length} imagens).`);
+      setTrainingNotice(`Pacote DSPy exportado: texto+imagem (${lessons.length} lições, ${gallery.length} imagens, tarefas geração/edição/desenho/feedback + preferências).`);
     } else if (tool === 'unsloth') {
       const content = exportUnslothDataset(projects, lessons, rules, gallery);
       triggerDownload(content, `space-memory-unsloth-${dateSlug}.jsonl`, 'application/x-ndjson');
-      setTrainingNotice(`Dataset Unsloth (conversas + imagens SVG) pronto para Kaggle/Colab.`);
+      setTrainingNotice('Dataset Unsloth pronto: conversas + geração/edição/desenho/feedback de imagem (rejeitadas só como preferência negativa).');
     } else {
       const content = exportAxolotlConfig(projects, lessons, rules, gallery);
       triggerDownload(content, `space-memory-axolotl-${dateSlug}.yaml`, 'text/yaml');
-      setTrainingNotice('Configuração Axolotl (QLoRA YAML) exportada.');
+      setTrainingNotice('Axolotl QLoRA exportado com contagens texto+imagem, DPO opcional e LoRA imagem no notebook.');
     }
   };
 
@@ -226,8 +227,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     triggerDownload(pkg.imageJsonl, 'space_memory_imagens.jsonl', 'application/x-ndjson');
     triggerDownload(pkg.imageConfigJson, 'space_memory_imagem_config.json', 'application/json');
     triggerDownload(pkg.imageNotebookIpynb, 'train_space_memory_imagens_kaggle.ipynb', 'application/json');
+    triggerDownload(pkg.unslothJsonl, 'space_memory_unsloth.jsonl', 'application/x-ndjson');
+    triggerDownload(pkg.dspyJson, 'space_memory_dspy.json', 'application/json');
+    triggerDownload(pkg.axolotlYaml, 'space_memory_axolotl.yaml', 'text/yaml');
+    triggerDownload(pkg.preferencesJsonl, 'space_memory_preferencias.jsonl', 'application/x-ndjson');
+    triggerDownload(pkg.evolutionJson, 'space_memory_auto_evolucao.json', 'application/json');
     setTrainingNotice(
-      `Pacote Kaggle descarregado: conversas, ${gallery.length} imagens com feedback/edições, metadata, config e notebooks texto+imagem.`
+      `Pacote Kaggle completo: conversas, ${gallery.length} imagens (geração/edição/desenho/feedback), DSPy, Unsloth, Axolotl, preferências DPO, auto-evolução e notebooks.`
     );
   };
 
@@ -1137,6 +1143,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-xs font-medium text-zinc-300">
                     Exportar por formato de treino (Kaggle / Colab / Hugging Face)
                   </p>
+                  {(() => { const r = buildSelfEvolutionReport(projects, lessons, gallery); return (
+                    <div className="rounded-xl bg-emerald-500/8 border border-emerald-400/25 p-2.5 text-[11px] leading-relaxed text-zinc-200">
+                      <p className="font-bold text-emerald-200">🔄 Auto-evolução texto+imagem</p>
+                      <p>{r.counts.chat_answers} respostas · {r.counts.lessons} lições · {r.counts.images_total} imagens ({r.counts.image_generation} geração, {r.counts.image_editing_before_after} edição antes/depois, {r.counts.drawing_manual} desenho, {r.counts.vision_learned} visão) · {r.counts.preference_pairs} pares de preferência</p>
+                      <p className="text-zinc-400">Texto: {r.readiness.text_distillation} · LoRA imagem: {r.readiness.image_style_lora} · DPO: {r.readiness.preference_dpo}</p>
+                      <p className="text-amber-200">Próximo: {r.next_actions[0]}</p>
+                    </div>); })()}
                   <div className="grid grid-cols-3 gap-2">
                     <button
                       type="button"

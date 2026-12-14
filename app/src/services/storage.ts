@@ -582,6 +582,137 @@ export function exportFullBackup(
   };
 }
 
+
+// v123: tarefas de imagem para treino (geração/edição/desenho/feedback) e
+// auto-evolução texto+imagem: chat/galeria -> feedback -> lições -> exports
+// DSPy/Unsloth/Axolotl/Kaggle -> modelo próprio -> volta à app.
+export type ImageTrainingTask = 'image_generation' | 'image_editing' | 'drawing' | 'vision_learning' | 'feedback_preference';
+export function imageTrainingTask(img: GalleryItem): ImageTrainingTask {
+  if ((img.tags || []).includes('desenho-manual')) return 'drawing';
+  if (img.originalUrl && img.originalUrl !== img.imageUrl) return 'image_editing';
+  if (img.learningStatus === 'learned' || img.sourceKind === 'meta-ai' || img.sourceKind === 'external') return 'vision_learning';
+  return 'image_generation';
+}
+export function imageTrainingRecord(img: GalleryItem) {
+  return {
+    id: img.id,
+    task: imageTrainingTask(img),
+    prompt: img.prompt,
+    caption: img.recreationPrompt || img.description || img.prompt,
+    description: img.description ?? null,
+    recreation_prompt: img.recreationPrompt ?? null,
+    mode: img.mode,
+    provider: img.provider,
+    project_id: img.projectId ?? 'geral',
+    source_kind: img.sourceKind ?? 'generated',
+    style: img.style ?? null,
+    tags: img.tags ?? [],
+    objects: img.objects ?? [],
+    object_boxes: img.objectBoxes ?? [],
+    colors: img.colors ?? [],
+    composition: img.composition ?? null,
+    context: img.context ?? null,
+    feedback: img.feedback ?? null,
+    feedback_note: img.feedbackNote ?? null,
+    pinned: Boolean(img.pinned),
+    drawing_guess: img.drawingGuess ?? null,
+    vision_validation: img.visionValidation ?? null,
+    captcha_annotations: img.captchaAnnotations ?? [],
+    adjustments: img.adjustments ?? null,
+    layers: (img.layers || []).map((l) => ({ name: l.name, type: l.type, visible: l.visible, opacity: l.opacity, blend_mode: l.blendMode, text: l.text ?? null, source_prompt: l.sourcePrompt ?? null })),
+    has_before_after: Boolean(img.originalUrl && img.originalUrl !== img.imageUrl),
+    before_image_data_url: img.originalUrl?.startsWith('data:') ? img.originalUrl : null,
+    after_image_data_url: img.imageUrl.startsWith('data:') ? img.imageUrl : null,
+    source_url: img.sourceUrl || (img.imageUrl.startsWith('http') ? img.imageUrl : null),
+    license: img.license ?? null,
+    attribution: img.attribution ?? null,
+    svg_code: img.svgCode ?? null,
+    training_use: img.feedback === 'nok' ? 'negative_preference_only' : 'positive_or_unrated',
+    score: img.feedback === 'ok' || img.pinned ? 1 : img.feedback === 'nok' ? 0 : 0.5,
+    timestamp: new Date(img.createdAt).toISOString(),
+  };
+}
+
+export function exportPreferencePairs(gallery: GalleryItem[] = [], projects: Project[] = []): string {
+  const lines: string[] = [];
+  const approved = gallery.filter((g) => g.feedback === 'ok' || g.pinned);
+  const rejected = gallery.filter((g) => g.feedback === 'nok');
+  for (const bad of rejected) {
+    const good = approved.find((g) => (g.projectId || 'geral') === (bad.projectId || 'geral')) || approved[0];
+    lines.push(JSON.stringify({
+      type: 'preference_pair_dpo',
+      source: 'image_feedback',
+      prompt: `Gera/edita uma imagem: ${bad.recreationPrompt || bad.prompt}`,
+      chosen: good ? (good.recreationPrompt || good.description || good.prompt) : `Versão corrigida sem: ${bad.feedbackNote || 'o erro rejeitado'}`,
+      rejected: `${bad.recreationPrompt || bad.prompt}${bad.feedbackNote ? ` (rejeitada porque: ${bad.feedbackNote})` : ''}`,
+      avoid: bad.feedbackNote ?? null,
+      task: imageTrainingTask(bad),
+    }));
+  }
+  for (const img of gallery.filter((g) => g.originalUrl && g.originalUrl !== g.imageUrl)) {
+    lines.push(JSON.stringify({
+      type: 'preference_pair_dpo',
+      source: 'before_after_editing',
+      prompt: `Edita esta imagem: ${img.feedbackNote || img.prompt}`,
+      chosen: `Depois (editada e guardada): ${img.recreationPrompt || img.description || img.prompt}`,
+      rejected: `Antes (original por editar): ${img.prompt}`,
+      avoid: img.feedback === 'nok' ? (img.feedbackNote ?? null) : null,
+      task: 'image_editing',
+    }));
+  }
+  for (const rawProject of projects) {
+    const project = normalizeProject(rawProject);
+    for (const conv of project.conversations || []) {
+      for (let i = 0; i < conv.messages.length - 1; i++) {
+        const q = conv.messages[i]; const a = conv.messages[i + 1];
+        if (q.role === 'user' && a.role === 'assistant' && a.feedback?.vote === 'down') {
+          lines.push(JSON.stringify({
+            type: 'preference_pair_dpo', source: 'chat_feedback', prompt: q.content,
+            chosen: a.feedback.note ? `Resposta corrigida tendo em conta: ${a.feedback.note}` : 'Resposta direta, correta e sem repetir a pergunta (corrigir a rejeitada).',
+            rejected: a.content, avoid: a.feedback.note ?? null, task: 'chat',
+          }));
+        }
+      }
+    }
+  }
+  return lines.join('\n');
+}
+
+export function buildSelfEvolutionReport(projects: Project[], lessons: LearnedLesson[], gallery: GalleryItem[] = []) {
+  const byTask = (t: ImageTrainingTask) => gallery.filter((g) => imageTrainingTask(g) === t).length;
+  const approved = gallery.filter((g) => g.feedback === 'ok' || g.pinned).length;
+  const rejected = gallery.filter((g) => g.feedback === 'nok').length;
+  const chatPairs = projects.reduce((n, raw) => n + (normalizeProject(raw).conversations || []).reduce((m, c) => m + c.messages.filter((x) => x.role === 'assistant').length, 0), 0);
+  const next: string[] = [];
+  if (approved < 20) next.push(`Aprovar/fixar mais imagens (${approved}/20) para LoRA de estilo começar a valer a pena.`);
+  if (rejected < 5) next.push(`Rejeitar com motivo mais imagens más (${rejected}/5) para pares de preferência DPO fortes.`);
+  if (lessons.length < 100) next.push(`Continuar a conversar/corrigir: ${lessons.length}/100 lições para destilação de texto sólida.`);
+  if (!gallery.some((g) => g.originalUrl)) next.push('Editar imagens (antes/depois) para ensinar edição, não só geração.');
+  if (!next.length) next.push('Dados suficientes para sessão Kaggle: Unsloth texto + LoRA imagem + DPO preferências.');
+  return {
+    version: 123,
+    loop: 'chat+galeria -> feedback/edição/desenho -> lições+preferências -> DSPy/Unsloth/Axolotl/Kaggle -> modelo próprio -> volta à app como rota',
+    counts: {
+      chat_answers: chatPairs,
+      lessons: lessons.length,
+      images_total: gallery.length,
+      image_generation: byTask('image_generation'),
+      image_editing_before_after: byTask('image_editing'),
+      drawing_manual: byTask('drawing'),
+      vision_learned: byTask('vision_learning'),
+      approved_or_pinned: approved,
+      rejected_with_reason: gallery.filter((g) => g.feedback === 'nok' && g.feedbackNote).length,
+      preference_pairs: exportPreferencePairs(gallery, projects).split('\n').filter(Boolean).length,
+    },
+    readiness: {
+      text_distillation: lessons.length >= 100 ? 'pronto' : 'a acumular',
+      image_style_lora: approved >= 20 ? 'pronto para começar' : 'a acumular aprovadas',
+      preference_dpo: rejected >= 5 ? 'pronto para começar' : 'a acumular rejeitadas com motivo',
+    },
+    next_actions: next,
+  };
+}
+
 export function exportTrainingJsonl(
   projects: Project[],
   lessons: LearnedLesson[],
@@ -652,10 +783,31 @@ export function exportTrainingJsonl(
         layers: (img.layers || []).map((l) => ({ name:l.name,type:l.type,visible:l.visible,opacity:l.opacity,blend_mode:l.blendMode,text:l.text ?? null,source_prompt:l.sourcePrompt ?? null })),
         adjustments: img.adjustments ?? null,
         training_use: img.feedback === 'nok' ? 'negative_preference_only' : 'positive_or_unrated',
+        task: imageTrainingTask(img),
+        caption: img.recreationPrompt || img.description || img.prompt,
+        description: img.description ?? null,
+        recreation_prompt: img.recreationPrompt ?? null,
+        style: img.style ?? null,
+        tags: img.tags ?? [],
+        objects: img.objects ?? [],
+        object_boxes: img.objectBoxes ?? [],
+        feedback_note: img.feedbackNote ?? null,
+        drawing_guess: img.drawingGuess ?? null,
+        vision_validation: img.visionValidation ?? null,
+        captcha_annotations: img.captchaAnnotations ?? [],
+        has_before_after: Boolean(img.originalUrl && img.originalUrl !== img.imageUrl),
+        before_image_data_url: img.originalUrl?.startsWith('data:') ? img.originalUrl : null,
+        after_image_data_url: img.imageUrl.startsWith('data:') ? img.imageUrl : null,
+        source_kind: img.sourceKind ?? 'generated',
+        license: img.license ?? null,
+        attribution: img.attribution ?? null,
         timestamp: new Date(img.createdAt).toISOString(),
       })
     );
   }
+  const pref = exportPreferencePairs(gallery, projects);
+  if (pref) lines.push(...pref.split('\n'));
+  lines.push(JSON.stringify({ type: 'self_evolution_report', ...buildSelfEvolutionReport(projects, lessons, gallery) }));
 
   for (const lesson of lessons) {
     lines.push(
@@ -706,19 +858,32 @@ export function exportDspyBundle(
   return JSON.stringify(
     {
       framework: 'DSPy',
-      signature: 'SpaceMemoryAssistant(question, context_rules, learned_lessons) -> answer',
+      version: 123,
+      signatures: [
+        'SpaceMemoryAssistant(question, context_rules, learned_lessons) -> answer',
+        'ImagePrompt(prompt, style, project) -> recreation_prompt, tags, objects',
+        'ImageEdit(prompt, feedback_note, before_caption) -> edit_actions, after_caption',
+        'DrawingGuess(strokes_summary) -> guess, suggestions',
+        'VisionValidate(description, objects, colors) -> right, wrong, correction',
+      ],
+      self_evolution: buildSelfEvolutionReport(projects, lessons, gallery),
       instructions: activeRules,
       learned_lessons: lessons.map((l) => ({
         category: l.category,
         sentiment: l.sentiment,
         summary: l.summary,
       })),
-      image_examples: gallery.map((g) => ({
-        prompt: g.prompt,
-        mode: g.mode,
-        provider: g.provider,
-        svg_code: g.svgCode ?? null,
+      image_examples: gallery.map((g) => imageTrainingRecord(g)),
+      image_trainset: gallery.map((g) => ({
+        task: imageTrainingTask(g),
+        question: g.feedbackNote ? `Edita/gera: ${g.prompt}. Feedback do João: ${g.feedbackNote}` : `Gera/descreve: ${g.prompt}`,
+        context_rules: activeRules,
+        answer: g.recreationPrompt || g.description || g.prompt,
+        score: g.feedback === 'ok' || g.pinned ? 1 : g.feedback === 'nok' ? 0 : 0.5,
+        feedback: g.feedback ?? null,
+        feedback_note: g.feedbackNote ?? null,
       })),
+      preference_pairs: exportPreferencePairs(gallery, projects).split('\n').filter(Boolean).map((l) => JSON.parse(l)),
       trainset: demos,
     },
     null,
@@ -761,16 +926,67 @@ export function exportUnslothDataset(
   }
 
   for (const g of gallery) {
+    const task = imageTrainingTask(g);
     if (g.svgCode) {
-      lines.push(
-        JSON.stringify({
-          conversations: [
-            { from: 'system', value: systemText },
-            { from: 'human', value: `Desenha por código SVG: ${g.prompt}` },
-            { from: 'gpt', value: g.svgCode },
-          ],
-        })
-      );
+      lines.push(JSON.stringify({
+        task: 'drawing_code_svg', feedback: g.feedback ?? null,
+        conversations: [
+          { from: 'system', value: systemText },
+          { from: 'human', value: `Desenha por código SVG: ${g.prompt}` },
+          { from: 'gpt', value: g.svgCode },
+        ],
+      }));
+    }
+    if (g.feedback !== 'nok') {
+      // Geração/visão/desenho aprovados ou por avaliar: prompt -> descrição rica.
+      lines.push(JSON.stringify({
+        task, feedback: g.feedback ?? null, training_use: 'positive_or_unrated',
+        conversations: [
+          { from: 'system', value: systemText },
+          { from: 'human', value: task === 'drawing' ? `Desenhei à mão e o assistente percebeu: ${g.drawingGuess || g.prompt}. Como continuo?` : `Cria/descreve esta imagem: ${g.prompt}` },
+          { from: 'gpt', value: [g.recreationPrompt || g.description || g.prompt, g.style ? `Estilo: ${g.style}` : '', (g.tags || []).length ? `Tags: ${(g.tags || []).join(', ')}` : '', (g.objects || []).length ? `Objetos: ${(g.objects || []).join(', ')}` : ''].filter(Boolean).join('\n') },
+        ],
+      }));
+    } else {
+      // Rejeitada: ensina a evitar, nunca como exemplo positivo.
+      lines.push(JSON.stringify({
+        task: 'feedback_preference', feedback: 'nok', training_use: 'negative_preference_only',
+        conversations: [
+          { from: 'system', value: systemText },
+          { from: 'human', value: `O que devo evitar ao gerar/editar: ${g.prompt}?` },
+          { from: 'gpt', value: `Evita: ${g.feedbackNote || 'o resultado rejeitado pelo João'}. Faz a versão corrigida mantendo o resto.` },
+        ],
+      }));
+    }
+    if (g.originalUrl && g.originalUrl !== g.imageUrl) {
+      lines.push(JSON.stringify({
+        task: 'image_editing', feedback: g.feedback ?? null,
+        conversations: [
+          { from: 'system', value: systemText },
+          { from: 'human', value: `Edita esta imagem com linguagem natural: ${g.feedbackNote || g.prompt}` },
+          { from: 'gpt', value: `Edição aplicada e guardada em antes/depois: ${g.recreationPrompt || g.description || g.prompt}. Ajustes: ${g.adjustments ? JSON.stringify(g.adjustments) : 'ferramentas da app'}; camadas: ${(g.layers || []).map((l) => l.type).join(', ') || 'base'}.` },
+        ],
+      }));
+    }
+    for (const ann of g.captchaAnnotations || []) {
+      lines.push(JSON.stringify({
+        task: 'vision_captcha', feedback: ann.correct ? 'ok' : 'nok',
+        conversations: [
+          { from: 'system', value: systemText },
+          { from: 'human', value: `Na imagem "${g.prompt}", o que está no ponto ${ann.x}%,${ann.y}%?` },
+          { from: 'gpt', value: `Isto é: ${ann.label}.${ann.correct ? '' : ` (A IA tinha adivinhado "${ann.aiGuess}" e o João corrigiu.)`}` },
+        ],
+      }));
+    }
+    if (g.visionValidation) {
+      lines.push(JSON.stringify({
+        task: 'vision_validation', feedback: g.feedback ?? null,
+        conversations: [
+          { from: 'system', value: systemText },
+          { from: 'human', value: `Valida a descrição desta imagem: ${g.description || g.prompt}` },
+          { from: 'gpt', value: `Certo: ${g.visionValidation.right.join('; ') || '—'}. Errado: ${g.visionValidation.wrong.join('; ') || '—'}.${g.visionValidation.note ? ` Nota do João: ${g.visionValidation.note}` : ''}` },
+        ],
+      }));
     }
   }
 
@@ -796,8 +1012,16 @@ export function exportAxolotlConfig(
   gallery: GalleryItem[] = []
 ): string {
   const datasetJsonl = exportUnslothDataset(projects, lessons, rules, gallery);
+  const report = buildSelfEvolutionReport(projects, lessons, gallery);
   return [
     '# Configuração Axolotl gerada pela Space Memory (treino gratuito Kaggle / Colab / HF)',
+    '# v123: texto + imagem (geração/edição/desenho/feedback) + preferências DPO',
+    `# Contagens: ${JSON.stringify(report.counts)}`,
+    `# Prontidão: ${JSON.stringify(report.readiness)}`,
+    '# Ficheiros do pacote: space_memory_unsloth.jsonl (ShareGPT texto+imagem),',
+    '#   space_memory_imagens.jsonl (píxeis+captions p/ LoRA imagem),',
+    '#   space_memory_preferencias.jsonl (pares DPO chosen/rejected),',
+    '#   space_memory_dspy.json (assinaturas+trainset+auto-evolução).',
     'base_model: Qwen/Qwen2.5-3B-Instruct',
     'model_type: AutoModelForCausalLM',
     'load_in_4bit: true',
@@ -805,9 +1029,14 @@ export function exportAxolotlConfig(
     'sequence_len: 2048',
     'sample_packing: true',
     'datasets:',
-    '  - path: space_memory_unsloth.jsonl',
+    '  - path: space_memory_unsloth.jsonl  # chat + geração/edição/desenho/feedback de imagem',
     '    type: sharegpt',
     '    conversation: chatml',
+    '# Opcional DPO (descomentar com Axolotl recente; pares chosen/rejected):',
+    '#  - path: space_memory_preferencias.jsonl',
+    '#    type: dpo',
+    '# Imagem LoRA (SDXL) corre no notebook de imagens com space_memory_imagens.jsonl,',
+    '# não neste YAML de texto: ver space_memory_imagem_config.json (RUN_LORA).',
     'lora_r: 16',
     'lora_alpha: 32',
     'lora_dropout: 0.05',
@@ -851,6 +1080,10 @@ export function exportKaggleImages(gallery: GalleryItem[] = []): string {
       learned_at: img.learnedAt ? new Date(img.learnedAt).toISOString() : null,
       learning_status: img.learningStatus ?? null,
       feedback_note: img.feedbackNote ?? null,
+      task: imageTrainingTask(img),
+      drawing_guess: img.drawingGuess ?? null,
+      has_before_after: Boolean(img.originalUrl && img.originalUrl !== img.imageUrl),
+      before_image_data_url: img.originalUrl?.startsWith('data:') ? img.originalUrl : null,
       vision_validation: img.visionValidation ?? null,
       captcha_annotations: img.captchaAnnotations ?? [],
       mode: img.mode,
@@ -878,7 +1111,7 @@ export function kaggleImageConfig(gallery: GalleryItem[] = []): string {
   const approved = gallery.filter((g)=>g.feedback==='ok'||g.pinned).length;
   const rejected = gallery.filter((g)=>g.feedback==='nok').length;
   return JSON.stringify({
-    version: 96,
+    version: 123,
     task: 'image_lora_style_and_preference',
     manifest: 'space_memory_imagens.jsonl',
     counts: { total: gallery.length, approved_or_pinned: approved, rejected, unrated: gallery.length-approved-rejected, external_learned_pairs: gallery.filter((g)=>g.learningStatus==='learned').length, meta_ai_external: gallery.filter((g)=>g.sourceKind==='meta-ai').length },
@@ -907,6 +1140,10 @@ export function buildKagglePackage(
   imageJsonl: string;
   imageConfigJson: string;
   imageNotebookIpynb: string;
+  dspyJson: string;
+  axolotlYaml: string;
+  preferencesJsonl: string;
+  evolutionJson: string;
 } {
   const username = (settings.kaggleUsername || 'seu-utilizador').trim();
   const slug = (settings.kaggleDatasetSlug || 'space-memory-training').trim();
@@ -971,5 +1208,11 @@ export function buildKagglePackage(
           '# LoRA SDXL opcional (GPU). Não corre sem RUN_LORA=True na célula anterior.\n','if RUN_LORA:\n','    import subprocess,sys\n','    subprocess.check_call([sys.executable,"-m","pip","install","-q","diffusers","transformers","accelerate","peft","datasets"])\n','    print("Dependências instaladas. Usa train.jsonl + images/*.txt; base stabilityai/stable-diffusion-xl-base-1.0, rank 16, lr 1e-4, 768px, checkpoints em /kaggle/working.")\n','else:\n','    print("Preparação concluída. RUN_LORA=False: nenhum treino GPU foi iniciado.")\n'] },
       ], metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'},language_info:{name:'python'}}, nbformat:4, nbformat_minor:4
     }, null, 2);
-  return { metadataJson, datasetJsonl, unslothJsonl, notebookIpynb, imageJsonl, imageConfigJson, imageNotebookIpynb };
+  return {
+    metadataJson, datasetJsonl, unslothJsonl, notebookIpynb, imageJsonl, imageConfigJson, imageNotebookIpynb,
+    dspyJson: exportDspyBundle(projects, lessons, rules, gallery),
+    axolotlYaml: exportAxolotlConfig(projects, lessons, rules, gallery),
+    preferencesJsonl: exportPreferencePairs(gallery, projects),
+    evolutionJson: JSON.stringify(buildSelfEvolutionReport(projects, lessons, gallery), null, 2),
+  };
 }
