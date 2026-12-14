@@ -1,0 +1,254 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Brush, Download, Eraser, Eye, EyeOff, Layers, PenTool, Pencil, Plus, Redo2, Save, Trash2, Undo2, Upload, X } from 'lucide-react';
+import { extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist';
+
+type Tool = 'pencil' | 'pen' | 'brush' | 'eraser';
+interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[] }
+interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[] }
+
+const SIZE = 1024;
+const COLORS = ['#111827', '#ef4444', '#f97316', '#facc15', '#22c55e', '#06b6d4', '#3b82f6', '#8b5cf6', '#ec4899', '#ffffff'];
+const uid = () => `layer_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+
+export interface DrawingSavePayload { dataUrl: string; guess: string; originalUrl?: string; traced: boolean }
+
+export const DrawingStudio: React.FC<{
+  initialTraceUrl?: string;
+  initialPrompt?: string;
+  onClose: () => void;
+  onSave: (p: DrawingSavePayload) => void;
+}> = ({ initialTraceUrl, initialPrompt, onClose, onSave }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const drawingRef = useRef<Stroke | null>(null);
+  const [tool, setTool] = useState<Tool>('pen');
+  const [color, setColor] = useState('#111827');
+  const [size, setSize] = useState(8);
+  const [bg, setBg] = useState<'paper' | 'white' | 'dark'>('paper');
+  const [layers, setLayers] = useState<DrawLayer[]>([{ id: uid(), name: 'Camada 1', visible: true, opacity: 1, strokes: [] }]);
+  const [activeLayer, setActiveLayer] = useState(0);
+  const [redoStack, setRedoStack] = useState<Stroke[]>([]);
+  const [traceUrl, setTraceUrl] = useState(initialTraceUrl || '');
+  const [traceOpacity, setTraceOpacity] = useState(0.35);
+  const [traceLinesUrl, setTraceLinesUrl] = useState('');
+  const [showTraceLines, setShowTraceLines] = useState(false);
+  const [compare, setCompare] = useState(50);
+  const [showCompare, setShowCompare] = useState(false);
+  const [notice, setNotice] = useState('');
+  const traceImgRef = useRef<HTMLImageElement | null>(null);
+  const linesImgRef = useRef<HTMLImageElement | null>(null);
+  const [, force] = useState(0);
+
+  const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => l.strokes.filter((s) => s.tool !== 'eraser')), [layers]);
+  const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / SIZE, y: p.y / SIZE })) }))), [allStrokes]);
+
+  const render = useCallback(() => {
+    const canvas = canvasRef.current; if (!canvas) return;
+    const ctx = canvas.getContext('2d'); if (!ctx) return;
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    const drawCover = (img: HTMLImageElement | null, alpha: number) => {
+      if (!img || !img.complete || !img.naturalWidth) return;
+      const scale = Math.max(SIZE / img.naturalWidth, SIZE / img.naturalHeight);
+      const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(img, (SIZE - w) / 2, (SIZE - h) / 2, w, h); ctx.restore();
+    };
+    if (traceUrl && !showCompare) drawCover(traceImgRef.current, traceOpacity);
+    if (showTraceLines && traceLinesUrl) drawCover(linesImgRef.current, 0.85);
+    for (const layer of layers) {
+      if (!layer.visible) continue;
+      const off = document.createElement('canvas'); off.width = SIZE; off.height = SIZE;
+      const octx = off.getContext('2d'); if (!octx) continue;
+      for (const stroke of layer.strokes) {
+        if (stroke.points.length < 1) continue;
+        octx.save();
+        octx.lineCap = 'round'; octx.lineJoin = 'round';
+        octx.globalCompositeOperation = stroke.tool === 'eraser' ? 'destination-out' : 'source-over';
+        octx.strokeStyle = stroke.color;
+        octx.lineWidth = stroke.tool === 'pencil' ? Math.max(1, stroke.size * 0.45) : stroke.tool === 'brush' ? stroke.size * 2.4 : stroke.size;
+        octx.globalAlpha = stroke.tool === 'pencil' ? 0.75 : stroke.tool === 'brush' ? 0.55 : 1;
+        if (stroke.tool === 'brush') { octx.shadowColor = stroke.color; octx.shadowBlur = stroke.size * 1.6; }
+        octx.beginPath();
+        stroke.points.forEach((p, i) => (i === 0 ? octx.moveTo(p.x, p.y) : octx.lineTo(p.x, p.y)));
+        if (stroke.points.length === 1) octx.lineTo(stroke.points[0].x + 0.1, stroke.points[0].y + 0.1);
+        octx.stroke(); octx.restore();
+      }
+      ctx.save(); ctx.globalAlpha = layer.opacity; ctx.drawImage(off, 0, 0); ctx.restore();
+    }
+    if (showCompare && traceUrl) {
+      // Antes/depois: original à esquerda do cursor, desenho à direita.
+      ctx.save();
+      ctx.beginPath(); ctx.rect(0, 0, (SIZE * compare) / 100, SIZE); ctx.clip();
+      drawCover(traceImgRef.current, 1);
+      ctx.restore();
+      ctx.fillStyle = '#10b981'; ctx.fillRect((SIZE * compare) / 100 - 3, 0, 6, SIZE);
+      ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
+      ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', SIZE - 190, 52);
+    }
+  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, showCompare, compare]);
+
+  useEffect(() => { render(); }, [render]);
+  useEffect(() => {
+    if (!traceUrl) { traceImgRef.current = null; return; }
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { traceImgRef.current = img; render(); };
+    img.onerror = () => { const img2 = new Image(); img2.onload = () => { traceImgRef.current = img2; render(); }; img2.src = traceUrl; };
+    img.src = traceUrl;
+  }, [traceUrl, render]);
+  useEffect(() => {
+    if (!traceLinesUrl) return;
+    const img = new Image(); img.onload = () => { linesImgRef.current = img; render(); }; img.src = traceLinesUrl;
+  }, [traceLinesUrl, render]);
+
+  const pos = (e: React.PointerEvent): SketchPoint => {
+    const r = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
+    return { x: ((e.clientX - r.left) / r.width) * SIZE, y: ((e.clientY - r.top) / r.height) * SIZE };
+  };
+  const addStroke = (stroke: Stroke) => {
+    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes, stroke] } : l)));
+    setRedoStack([]);
+  };
+  const onDown = (e: React.PointerEvent) => {
+    (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
+    drawingRef.current = { tool, color, size, points: [pos(e)] };
+    force((v) => v + 1);
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!drawingRef.current) return;
+    drawingRef.current.points.push(pos(e));
+    // Render provisório: desenha camadas + traço atual sem commit.
+    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes.filter((s) => s !== drawingRef.current), drawingRef.current as Stroke] } : l)));
+  };
+  const onUp = () => { if (drawingRef.current) { drawingRef.current = null; setRedoStack([]); } };
+
+  const undo = () => setLayers((prev) => {
+    const layer = prev[activeLayer]; if (!layer?.strokes.length) return prev;
+    const last = layer.strokes[layer.strokes.length - 1];
+    setRedoStack((r) => [last, ...r]);
+    return prev.map((l, i) => (i === activeLayer ? { ...l, strokes: l.strokes.slice(0, -1) } : l));
+  });
+  const redo = () => {
+    const [first, ...rest] = redoStack; if (!first) return;
+    setRedoStack(rest);
+    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes, first] } : l)));
+  };
+
+  const addShape = (kind: string) => {
+    const b = guess.bbox;
+    const cx = b ? (b.x + b.w / 2) * SIZE : SIZE / 2;
+    const cy = b ? (b.y + b.h / 2) * SIZE : SIZE / 2;
+    const r = b ? Math.max(60, Math.max(b.w, b.h) * SIZE * 0.42) : 180;
+    const mk = (pts: SketchPoint[], c = color, s = size): Stroke => ({ tool: 'pen', color: c, size: s, points: pts });
+    const norm = (pts: SketchPoint[]) => pts.map((p) => ({ x: p.x * SIZE, y: p.y * SIZE }));
+    if (['star', 'circle', 'square', 'triangle', 'heart'].includes(kind)) { addStroke(mk(norm(shapePoints(kind, cx / SIZE, cy / SIZE, r / SIZE)))); return; }
+    if (kind === 'rays') { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; addStroke(mk([{ x: cx + Math.cos(a) * r * 1.15, y: cy + Math.sin(a) * r * 1.15 }, { x: cx + Math.cos(a) * r * 1.55, y: cy + Math.sin(a) * r * 1.55 }], '#f59e0b')); } return; }
+    if (kind === 'eyes') { addStroke(mk(norm(shapePoints('circle', (cx - r * 0.35) / SIZE, (cy - r * 0.2) / SIZE, r * 0.12 / SIZE)), '#111827')); addStroke(mk(norm(shapePoints('circle', (cx + r * 0.35) / SIZE, (cy - r * 0.2) / SIZE, r * 0.12 / SIZE)), '#111827')); const smile: SketchPoint[] = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.15 + 0.7 * (i / 20)); smile.push({ x: cx + Math.cos(a) * r * 0.5, y: cy + Math.sin(a) * r * 0.45 }); } addStroke(mk(smile, '#111827')); return; }
+    if (kind === 'petals') { for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; addStroke(mk(norm(shapePoints('circle', (cx + Math.cos(a) * r * 1.25) / SIZE, (cy + Math.sin(a) * r * 1.25) / SIZE, r * 0.45 / SIZE)), '#ec4899')); } return; }
+    if (kind === 'roof' || kind === 'house') { addStroke(mk([{ x: cx - r * 1.15, y: cy - r * 0.7 }, { x: cx, y: cy - r * 1.7 }, { x: cx + r * 1.15, y: cy - r * 0.7 }], '#b45309')); if (kind === 'house') { addStroke(mk(norm(shapePoints('square', cx / SIZE, (cy + r * 0.3) / SIZE, r / SIZE)))); addStroke(mk(norm(shapePoints('square', cx / SIZE, (cy + r * 0.75) / SIZE, r * 0.32 / SIZE)), '#92400e')); } return; }
+    if (kind === 'window') { addStroke(mk(norm(shapePoints('square', cx / SIZE, cy / SIZE, r * 0.4 / SIZE)), '#0284c7')); addStroke(mk([{ x: cx - r * 0.4, y: cy }, { x: cx + r * 0.4, y: cy }], '#0284c7')); addStroke(mk([{ x: cx, y: cy - r * 0.4 }, { x: cx, y: cy + r * 0.4 }], '#0284c7')); return; }
+    if (kind === 'wheels') { addStroke(mk(norm(shapePoints('circle', (cx - r * 0.6) / SIZE, (cy + r) / SIZE, r * 0.28 / SIZE)), '#111827')); addStroke(mk(norm(shapePoints('circle', (cx + r * 0.6) / SIZE, (cy + r) / SIZE, r * 0.28 / SIZE)), '#111827')); return; }
+    if (kind === 'ground') { addStroke(mk([{ x: 60, y: Math.min(SIZE - 60, cy + r * 1.15) }, { x: SIZE - 60, y: Math.min(SIZE - 60, cy + r * 1.15) }], '#16a34a')); return; }
+    if (kind === 'trunk') { addStroke(mk([{ x: cx, y: cy + r * 0.7 }, { x: cx, y: cy + r * 1.8 }], '#92400e', Math.max(10, size * 2))); return; }
+    if (kind === 'canopy') { addStroke(mk(norm(shapePoints('circle', cx / SIZE, (cy - r * 0.4) / SIZE, r * 0.9 / SIZE)), '#16a34a')); return; }
+    if (kind === 'sun') { addStroke(mk(norm(shapePoints('circle', 0.82, 0.18, 0.09)), '#f59e0b')); return; }
+    if (kind === 'sparkles') { [[0.2, 0.2], [0.85, 0.3], [0.75, 0.8]].forEach(([x, y]) => addStroke(mk(norm(shapePoints('star', x, y, 0.05)), '#facc15'))); return; }
+    if (kind === 'person') { addStroke(mk(norm(shapePoints('circle', cx / SIZE, (cy - r * 0.9) / SIZE, r * 0.35 / SIZE)))); addStroke(mk([{ x: cx - r * 0.6, y: cy - r * 0.1 }, { x: cx + r * 0.6, y: cy - r * 0.1 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx - r * 0.55, y: cy + r * 1.5 }])); addStroke(mk([{ x: cx, y: cy + r * 0.5 }, { x: cx + r * 0.55, y: cy + r * 1.5 }])); }
+  };
+
+  const makeLines = () => {
+    const img = traceImgRef.current;
+    if (!img) { setNotice('Carrega primeiro uma foto para trace.'); return; }
+    try { const url = extractTraceLines(img); if (url) { setTraceLinesUrl(url); setShowTraceLines(true); setNotice('Linhas da foto extraídas: desenha por cima para copiar.'); } }
+    catch { setNotice('Não consegui extrair linhas desta imagem (proteção do navegador). Usa a foto com opacidade baixa.'); }
+  };
+
+  const exportPng = (save: boolean) => {
+    const wasCompare = showCompare; setShowCompare(false);
+    requestAnimationFrame(() => {
+      render();
+      const url = canvasRef.current?.toDataURL('image/png') || '';
+      if (save) onSave({ dataUrl: url, guess: guess.guess, originalUrl: traceUrl || undefined, traced: !!traceUrl });
+      else { const a = document.createElement('a'); a.href = url; a.download = 'space-memory-desenho.png'; a.click(); }
+      if (wasCompare) setShowCompare(true);
+    });
+  };
+
+  const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
+    <button type="button" onClick={() => setTool(t)} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
+  );
+
+  return (
+    <div role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] bg-[#050706] flex flex-col min-h-0">
+      <div className="shrink-0 px-3 py-2 flex items-center gap-2 border-b border-white/10">
+        <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">🎨 Estúdio de desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
+        <button type="button" onClick={() => exportPng(false)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" />PNG</button>
+        <button type="button" onClick={() => exportPng(true)} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><Save className="w-4 h-4" />Guardar</button>
+        <button type="button" onClick={onClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center"><X className="w-5 h-5" /></button>
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2 space-y-2">
+        <div className="rounded-2xl border border-violet-400/25 bg-violet-500/10 p-2.5 text-xs text-violet-100">
+          <p>🤖 <b>Assistente de esboço:</b> parece <b>{guess.guess}</b>{guess.confidence ? ` · ${guess.confidence}%` : ''}. <span className="text-violet-200/80">{guess.detail} Reconhecimento local por geometria; confirma ou corrige ao guardar.</span></p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {guess.suggestions.map((s) => <button key={s.id + s.label} type="button" onClick={() => addShape(s.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{s.label}</button>)}
+          </div>
+        </div>
+
+        <div className="relative mx-auto w-full max-w-[560px]">
+          <canvas ref={canvasRef} width={SIZE} height={SIZE} aria-label="Folha de desenho: desenha com o dedo ou rato"
+            className="w-full aspect-square rounded-2xl border border-white/15 touch-none select-none"
+            onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} />
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}
+          <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
+          <button type="button" onClick={redo} disabled={!redoStack.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Cores">
+          {COLORS.map((c) => <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setColor(c)} className={`w-9 h-9 rounded-full border-2 ${color === c ? 'border-emerald-400 scale-110' : 'border-white/25'}`} style={{ background: c }} />)}
+          <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Cor personalizada" className="w-10 h-10 rounded-lg bg-transparent" />
+          <label className="flex-1 min-w-[130px] text-[11px] text-zinc-300">Espessura {size}<input type="range" min={2} max={36} value={size} onChange={(e) => setSize(Number(e.target.value))} className="w-full accent-emerald-400" /></label>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5" aria-label="Formas perfeitas">
+          {[['star', '⭐ Estrela'], ['square', '⬜ Quadrado'], ['circle', '⭕ Círculo'], ['triangle', '🔺 Triângulo'], ['heart', '❤️ Coração']].map(([k, label]) => (
+            <button key={k} type="button" onClick={() => addShape(k)} className="min-h-[40px] px-2.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-100 text-[11px] font-semibold">{label}</button>
+          ))}
+          {(['paper', 'white', 'dark'] as const).map((b) => <button key={b} type="button" onClick={() => setBg(b)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-semibold ${bg === b ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{b === 'paper' ? 'Papel' : b === 'white' ? 'Branco' : 'Escuro'}</button>)}
+        </div>
+
+        <section aria-label="Camadas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
+          <div className="flex items-center gap-2"><Layers className="w-4 h-4 text-emerald-300" /><p className="flex-1 text-xs font-bold text-zinc-100">Camadas</p>
+            <button type="button" onClick={() => { setLayers((p) => [...p, { id: uid(), name: `Camada ${p.length + 1}`, visible: true, opacity: 1, strokes: [] }]); setActiveLayer(layers.length); }} className="min-h-[40px] px-2.5 rounded-lg bg-emerald-500/15 text-emerald-200 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova</button></div>
+          <div className="mt-2 space-y-1.5">
+            {layers.map((l, i) => (
+              <div key={l.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 ${i === activeLayer ? 'bg-emerald-500/15 border border-emerald-400/30' : 'bg-black/30 border border-white/8'}`}>
+                <button type="button" onClick={() => setActiveLayer(i)} className="flex-1 min-w-0 text-left text-xs text-zinc-100 truncate">{l.name} · {l.strokes.length} traço(s)</button>
+                <input type="range" min={10} max={100} value={Math.round(l.opacity * 100)} aria-label={`Opacidade ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, opacity: Number(e.target.value) / 100 } : x)))} className="w-20 accent-emerald-400" />
+                <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => setLayers((p) => p.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
+                <button type="button" aria-label={`Apagar ${l.name}`} disabled={layers.length === 1} onClick={() => { setLayers((p) => p.filter((_, j) => j !== i)); setActiveLayer(0); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center disabled:opacity-30"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section aria-label="Trace de foto e antes depois" className="rounded-2xl border border-sky-400/25 bg-sky-500/8 p-2.5 space-y-2">
+          <p className="text-xs font-bold text-sky-100">🖼️ Trace: copiar uma foto linha a linha</p>
+          <div className="flex flex-wrap gap-1.5">
+            <label className="min-h-[44px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
+            <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[44px] px-3 rounded-xl bg-violet-500/25 border border-violet-400/30 text-violet-50 text-xs font-bold disabled:opacity-40">✒️ Extrair linhas da foto</button>
+            {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
+            {traceUrl && <button type="button" onClick={() => setShowCompare((v) => !v)} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${showCompare ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>◐ Antes / Depois</button>}
+          </div>
+          {traceUrl && !showCompare && <label className="block text-[11px] text-sky-100">Foto por baixo: {Math.round(traceOpacity * 100)}%<input type="range" min={5} max={80} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} className="w-full accent-sky-400" /></label>}
+          {showCompare && <label className="block text-[11px] text-emerald-100">Antes ↔ Depois<input type="range" min={0} max={100} value={compare} onChange={(e) => setCompare(Number(e.target.value))} className="w-full accent-emerald-400" /></label>}
+          {notice && <p className="text-[11px] text-sky-100">{notice}</p>}
+        </section>
+      </div>
+    </div>
+  );
+};
+export const drawingStudioVersion = 'drawing-studio-v119';

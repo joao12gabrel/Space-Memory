@@ -1234,7 +1234,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v118
+            Space Memory · v119
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1353,6 +1353,16 @@ export default function App() {
                 prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))
               )
             }
+            onSaveDrawing={(p) => {
+              const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: 1024, height: 1024, sourceKind: 'imported', tags: ['desenho-manual', p.traced ? 'trace' : 'esboco'], description: `Desenho feito à mão no estúdio; assistente local percebeu: ${p.guess}.`, originalUrl: p.originalUrl, drawingGuess: p.guess, learningStatus: 'pending' };
+              setGallery((prev) => [item, ...prev]);
+              setHighlightedImageId(item.id);
+              addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João desenhou à mão (${p.traced ? 'trace de foto' : 'esboço livre'}); assistente percebeu: ${p.guess}`, context: 'Estúdio de desenho v119: camadas, lápis/caneta/pincel/borracha, formas e sugestões. Guardado na galeria para aprendizagem/Kaggle.' });
+            }}
+            onSwipeFeedback={(item, ok, why) => {
+              setGallery((prev) => prev.map((g) => g.id === item.id ? { ...g, feedback: ok ? 'ok' as const : 'nok' as const, feedbackNote: ok ? g.feedbackNote : why, swipeReviewedAt: Date.now() } : g));
+              addLessonSilently({ category: 'feedback', sentiment: ok ? 'positive' : 'negative', summary: ok ? `Swipe BOM: imagem aprovada para aprendizagem: ${(item.description || item.prompt).slice(0, 180)}` : `Swipe MAU: imagem rejeitada. Porquê: ${why}. Imagem: ${(item.description || item.prompt).slice(0, 160)}`, context: `Prompt: ${(item.recreationPrompt || item.prompt).slice(0, 320)} | Estilo: ${item.style || 'não analisado'} | Tags: ${(item.tags || []).join(', ')} | Rever swipe v119: feedback guardado para não repetir o erro.` });
+            }}
           />
         )}
       </main>

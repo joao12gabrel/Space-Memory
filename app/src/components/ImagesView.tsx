@@ -18,6 +18,7 @@ import {
 import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
 import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
 import { FREE_DATASET_CATALOG, searchOpenverseFreeImages } from '../services/distillation';
+import { DrawingStudio, type DrawingSavePayload } from './DrawingStudio';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 
 interface ImagesViewProps {
@@ -45,6 +46,8 @@ interface ImagesViewProps {
   onValidateVision?: (item: GalleryItem, right: string[], wrong: string[], note: string) => void;
   onCaptchaAnnotate?: (item: GalleryItem, ann: NonNullable<GalleryItem['captchaAnnotations']>[number]) => void;
   onTogglePin?: (id: string) => void;
+  onSaveDrawing?: (p: DrawingSavePayload) => void;
+  onSwipeFeedback?: (item: GalleryItem, ok: boolean, why: string) => void;
 }
 
 export const ImagesView: React.FC<ImagesViewProps> = ({
@@ -72,6 +75,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onValidateVision,
   onCaptchaAnnotate,
   onTogglePin,
+  onSaveDrawing,
+  onSwipeFeedback,
 }) => {
   const [mode, setMode] = useState<ImageGenerationMode>('real');
   const [prompt, setPrompt] = useState('');
@@ -93,6 +98,15 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [ideaCategory, setIdeaCategory] = useState('Todas');
   const [ideaFeedback, setIdeaFeedback] = useState<PromptIdeaFeedback>(() => loadPromptIdeaFeedback());
   const visibleIdeas = PROMPT_IDEAS.filter((idea) => ideaCategory === 'Todas' || idea.category === ideaCategory).slice(0, 30);
+  const [studio, setStudio] = useState<{ traceUrl?: string; prompt?: string } | null>(null);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewedIds, setReviewedIds] = useState<string[]>([]);
+  const [dragX, setDragX] = useState(0);
+  const dragStart = useRef<number | null>(null);
+  const [whyFor, setWhyFor] = useState<GalleryItem | null>(null);
+  const [whyChips, setWhyChips] = useState<string[]>([]);
+  const [whyText, setWhyText] = useState('');
+  const [comparePct, setComparePct] = useState(50);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -221,6 +235,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </button>
       <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} aria-label="Pesquisar ou importar na galeria" className="min-h-[36px] min-w-[36px] rounded-full bg-white/5 border border-white/10 text-zinc-300 flex items-center justify-center shrink-0"><Search className="w-4 h-4" /></button>
         <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-violet-500/15 border border-violet-400/25 text-violet-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
+        <button type="button" onClick={() => setStudio({})} className="min-h-[36px] px-3 rounded-full bg-pink-500/15 border border-pink-400/25 text-pink-200 text-xs font-semibold whitespace-nowrap shrink-0">🎨 Desenhar</button>
+        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[36px] px-3 rounded-full bg-amber-500/15 border border-amber-400/25 text-amber-200 text-xs font-semibold whitespace-nowrap shrink-0">👆 Rever swipe</button>
         <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets grátis</button>
       </div>
 
@@ -422,6 +438,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       </p>
                       {captcha[item.id] && (()=>{const c=captcha[item.id];const setC=(patch:Partial<typeof c>)=>setCaptcha(prev=>({...prev,[item.id]:{...c,...patch}}));const save=(correct:boolean)=>{const label=(c.label||c.guess).trim();if(!label)return;onCaptchaAnnotate?.(item,{id:`cap_${Date.now()}`,x:c.x,y:c.y,label,aiGuess:c.guess,correct,prompt:item.recreationPrompt||item.prompt,createdAt:Date.now()});setCaptcha(prev=>{const n={...prev};delete n[item.id];return n;});};return <div className="mt-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-400/25 p-2 text-[11px] space-y-1.5"><p className="font-semibold text-fuchsia-200">🎯 Jogo captcha: tocaste em {c.x}%,{c.y}%</p><p className="text-zinc-200">A IA acha que isto é: <b>{c.guess}</b>. Está certo?</p><input value={c.label} onChange={(e)=>setC({label:e.target.value})} placeholder="Isto é… ex.: gato, carro, boca" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-zinc-100" /><div className="grid grid-cols-2 gap-1.5"><button type="button" onClick={()=>save(true)} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 font-bold">✓ Certo</button><button type="button" onClick={()=>save(false)} className="min-h-[40px] rounded-lg bg-red-500 text-white font-bold">✗ Errado, é isto</button></div></div>;})()}
                       {!!item.captchaAnnotations?.length && <p className="mt-1 text-[11px] text-fuchsia-200">🎯 {item.captchaAnnotations.length} ponto(s) captcha guardado(s) para treino.</p>}
+                      {item.originalUrl && item.originalUrl !== item.imageUrl && (
+                        <div className="mt-2">
+                          <div className="relative aspect-square rounded-xl overflow-hidden bg-black/50">
+                            <img src={item.imageUrl} alt={`Depois: ${item.prompt}`} className="absolute inset-0 w-full h-full object-cover" />
+                            <div className="absolute inset-0 overflow-hidden" style={{ width: `${comparePct}%` }}><img src={item.originalUrl} alt={`Antes: ${item.prompt}`} className="absolute inset-0 h-full object-cover" style={{ width: `${10000 / Math.max(1, comparePct)}%`, maxWidth: 'none' }} /></div>
+                            <span className="absolute top-1 left-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">ANTES</span>
+                            <span className="absolute top-1 right-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">DEPOIS</span>
+                          </div>
+                          <input type="range" min={0} max={100} value={comparePct} onChange={(e) => setComparePct(Number(e.target.value))} aria-label="Comparar antes e depois" className="w-full accent-emerald-400" />
+                        </div>
+                      )}
+                      {item.feedbackNote && <p className="mt-1 text-[11px] text-amber-200">📝 {item.feedbackNote}</p>}
                       {(item.description || item.learningStatus) && (
                         <div className="mt-2 rounded-xl bg-sky-500/8 border border-sky-400/15 p-2 text-[11px] leading-relaxed text-zinc-300">
                           <p className="font-semibold text-sky-300">
@@ -474,6 +502,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           Editar
                         </button>
 
+                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[36px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Trace</button>
                         {item.mode === 'real' && onLearnItem && (
                           <button
                             type="button"
@@ -673,6 +702,50 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           </div>
         </div>
       </div>
+
+      {studio && (
+        <DrawingStudio initialTraceUrl={studio.traceUrl} initialPrompt={studio.prompt} onClose={() => setStudio(null)} onSave={(p) => { onSaveDrawing?.(p); setStudio(null); }} />
+      )}
+      {reviewOpen && (() => {
+        const queue = ordered.filter((i) => !reviewedIds.includes(i.id));
+        const item = queue[0];
+        const finish = (ok: boolean, why: string) => { if (!item) return; onSwipeFeedback?.(item, ok, why); setReviewedIds((r) => [...r, item.id]); setDragX(0); setWhyFor(null); setWhyChips([]); setWhyText(''); };
+        return (
+          <div role="dialog" aria-label="Rever imagens com swipe" className="fixed inset-0 z-[70] bg-[#050706]/97 flex flex-col p-3">
+            <div className="flex items-center gap-2"><p className="flex-1 text-sm font-bold text-zinc-100">👆 Rever: arrasta → bom · ← mau</p><span className="text-xs text-zinc-400">{reviewedIds.length}/{ordered.length}</span>
+              <button type="button" onClick={() => setReviewOpen(false)} aria-label="Fechar revisão" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center"><X className="w-5 h-5" /></button></div>
+            {!item ? <div className="flex-1 flex flex-col items-center justify-center text-center gap-3"><p className="text-lg font-bold text-zinc-100">🎉 Revisão terminada</p><p className="text-sm text-zinc-400">O feedback e os porquês ficaram guardados como lições para a IA aprender.</p><button type="button" onClick={() => setReviewOpen(false)} className="min-h-[48px] px-5 rounded-2xl bg-emerald-500 text-zinc-950 font-bold">Fechar</button></div>
+            : whyFor ? (
+              <div className="flex-1 min-h-0 overflow-y-auto py-3 space-y-3">
+                <img src={whyFor.imageUrl} alt={whyFor.prompt} className="w-full max-h-[38dvh] object-contain rounded-2xl bg-black/50" />
+                <p className="text-sm font-bold text-red-200">✗ Ficou mau — porquê? Isto ensina a IA.</p>
+                <div className="flex flex-wrap gap-1.5">{['cores erradas','anatomia/mãos','texto ilegível','estilo não é o meu','prompt mal percebido','qualidade baixa','objeto errado','composição'].map((c) => <button key={c} type="button" onClick={() => setWhyChips((p) => p.includes(c) ? p.filter((x) => x !== c) : [...p, c])} className={`min-h-[44px] px-3 rounded-full text-xs font-semibold ${whyChips.includes(c) ? 'bg-red-500 text-white' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{c}</button>)}</div>
+                <textarea value={whyText} onChange={(e) => setWhyText(e.target.value)} rows={3} placeholder="Ex.: o gato ficou com 3 patas e fundo escuro demais…" className="w-full rounded-2xl bg-black/50 border border-white/12 p-3 text-sm text-zinc-100" />
+                <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => { setWhyFor(null); setDragX(0); }} className="min-h-[52px] rounded-2xl bg-white/8 text-zinc-100 font-bold">Voltar</button>
+                <button type="button" onClick={() => finish(false, [...whyChips, whyText.trim()].filter(Boolean).join('; ') || 'sem motivo indicado')} className="min-h-[52px] rounded-2xl bg-red-500 text-white font-bold">Guardar e aprender</button></div>
+              </div>
+            ) : (
+              <div className="flex-1 min-h-0 flex flex-col py-3 gap-3">
+                <div className="relative flex-1 min-h-0 rounded-3xl overflow-hidden bg-black/60 border border-white/12 touch-none select-none"
+                  style={{ transform: `translateX(${dragX}px) rotate(${dragX / 28}deg)`, transition: dragStart.current === null ? 'transform .18s' : 'none' }}
+                  onPointerDown={(e) => { dragStart.current = e.clientX; (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); }}
+                  onPointerMove={(e) => { if (dragStart.current !== null) setDragX(e.clientX - dragStart.current); }}
+                  onPointerUp={() => { const dx = dragX; dragStart.current = null; if (dx > 90) finish(true, 'aprovada no swipe'); else if (dx < -90) { setWhyFor(item); setDragX(0); } else setDragX(0); }}
+                  onPointerCancel={() => { dragStart.current = null; setDragX(0); }}>
+                  <img src={item.imageUrl} alt={item.prompt} draggable={false} className="absolute inset-0 w-full h-full object-contain" />
+                  {dragX > 24 && <span className="absolute top-4 left-4 text-2xl font-black text-emerald-400 border-4 border-emerald-400 rounded-xl px-3 py-1 -rotate-12 bg-black/40">BOM ✓</span>}
+                  {dragX < -24 && <span className="absolute top-4 right-4 text-2xl font-black text-red-400 border-4 border-red-400 rounded-xl px-3 py-1 rotate-12 bg-black/40">MAU ✗</span>}
+                </div>
+                <p className="text-xs text-zinc-300 line-clamp-2">{item.prompt}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => setWhyFor(item)} className="min-h-[56px] rounded-2xl bg-red-500/15 border border-red-400/40 text-red-200 text-lg font-black">✗ Mau</button>
+                  <button type="button" onClick={() => finish(true, 'aprovada no swipe')} className="min-h-[56px] rounded-2xl bg-emerald-500 text-zinc-950 text-lg font-black">✓ Bom</button>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

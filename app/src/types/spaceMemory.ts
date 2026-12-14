@@ -232,6 +232,10 @@ export interface GalleryItem {
   attribution?: string;
   visionValidation?: { right: string[]; wrong: string[]; note?: string; validatedAt: number };
   captchaAnnotations?: Array<{ id:string; x:number; y:number; label:string; aiGuess:string; correct:boolean; prompt:string; createdAt:number }>;
+  // v119: desenho manual/trace + antes/depois + swipe feedback.
+  originalUrl?: string;
+  drawingGuess?: string;
+  swipeReviewedAt?: number;
 }
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';
