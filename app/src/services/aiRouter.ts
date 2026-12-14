@@ -12,6 +12,7 @@ import {
   AnswerQuality,
 } from '../types/spaceMemory';
 import { buildMemoryPromptBlock } from './memoryEngine';
+import { buildSkillsPromptBlock, type SpaceSkill } from './skills';
 import { buildAnswerQuality } from './answerQuality';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
@@ -411,7 +412,8 @@ function buildSystemInstruction(
   sources: WebSource[],
   memoryBlock: string,
   reasoningMode: ReasoningMode = 'medium',
-  prompt = ''
+  prompt = '',
+  skills: SpaceSkill[] = []
 ): string {
   const activeRules = rules.filter((r) => r.active).map((r) => `- (${r.scope}) ${r.text}`);
   const profile = REASONING_PROFILES[reasoningMode];
@@ -443,6 +445,7 @@ function buildSystemInstruction(
     memoryBlock ? `\n${memoryBlock}` : '',
     activeRules.length > 0 ? `\nRegras ativas do utilizador:\n${activeRules.join('\n')}` : '',
     recentLessons.length > 0 ? `\nLições aprendidas anteriormente:\n${recentLessons.join('\n')}` : '',
+    buildSkillsPromptBlock(prompt, skills),
     sourceBlock,
   ]
     .filter(Boolean)
@@ -808,6 +811,7 @@ export async function sendChatMessage(params: {
   attachments: ChatAttachment[];
   rules: UserRule[];
   lessons: LearnedLesson[];
+  skills?: SpaceSkill[];
   settings: AppSettings;
   memoryProfile?: MemoryProfile;
   activeProject?: Project;
@@ -822,6 +826,7 @@ export async function sendChatMessage(params: {
     attachments,
     rules,
     lessons,
+    skills = [],
     settings,
     memoryProfile,
     activeProject,
@@ -866,7 +871,8 @@ export async function sendChatMessage(params: {
     sources,
     memoryBlock,
     reasoningMode,
-    prompt
+    prompt,
+    skills
   );
 
   const previousCodeMessage = [...history].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);

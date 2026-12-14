@@ -13,6 +13,7 @@ import {
   sendChatMessage,
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
+import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { analyzeExternalImage, applyImageLearning } from './services/imageLearning';
 import {
@@ -74,6 +75,7 @@ export default function App() {
   const [gallery, setGallery] = useState<GalleryItem[]>(() => loadGallery());
   const [galleryHydrated, setGalleryHydrated] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [skills, setSkills] = useState<SpaceSkill[]>(() => loadSkills());
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -156,6 +158,19 @@ export default function App() {
   useEffect(() => {
     saveSettings(settings);
   }, [settings]);
+
+  useEffect(() => { saveSkills(skills); }, [skills]);
+
+  // Auto-skills adaptam-se à conversa/projetos/feedback/galeria (sem apagar
+  // skills personalizadas nem reativar as que o João desligou).
+  useEffect(() => {
+    if (!settings.autoLearnEnabled) return;
+    setSkills((prev) => {
+      const next = deriveAutoSkills(prev, projects, lessons, gallery, rules);
+      const strip = (list: SpaceSkill[]) => JSON.stringify(list.map(({ updatedAt, ...rest }) => rest));
+      return strip(next) === strip(prev) ? prev : next;
+    });
+  }, [projects, lessons, gallery, rules, settings.autoLearnEnabled]);
 
   const activeProject = useMemo(
     () => normalizeProject(projects.find((p) => p.id === activeProjectId) ?? projects[0]),
@@ -675,6 +690,7 @@ export default function App() {
         attachments,
         rules: scopedRules,
         lessons,
+        skills,
         settings,
         memoryProfile: latestProfile,
         activeProject: currentProject,
@@ -712,6 +728,7 @@ export default function App() {
         }
       );
 
+      setSkills((prev) => recordSkillUse(prev, text, true));
       const inboxLesson = buildMultimodalLesson(text, attachments, response.previews, response.content);
       if (inboxLesson) addLessonSilently({category:inboxLesson.category,sentiment:'positive',summary:inboxLesson.summary,context:inboxLesson.context});
       else addLessonSilently({category:'fact',sentiment:'neutral',summary:`Interação registada em ${currentProject.name}: "${text.slice(0, 80)}"`});
@@ -1039,7 +1056,7 @@ export default function App() {
         const svgText = await file.text().catch(() => '');
         if (!svgText.includes('<svg')) continue;
         const parsed = parseImportedSvgToLayers(svgText);
-        imported.push({
+        const svgItem: GalleryItem = {
           id: `img_imp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
           projectId: activeProject.id,
           prompt: file.name.replace(/\.svg$/i, ''),
@@ -1056,7 +1073,10 @@ export default function App() {
           height: 512,
           sourceKind: 'imported',
           originalFileName: file.name,
-        });
+        };
+        imported.push(svgItem);
+        setGallery((prev) => [svgItem, ...prev]);
+        setHighlightedImageId(svgItem.id);
       } else if (file.type.startsWith('image/')) {
         const dataUrl = await new Promise<string>((resolve) => {
           const reader = new FileReader();
@@ -1118,7 +1138,18 @@ export default function App() {
     setImageProgress('A aprender com dataset livre: objetos, tags, licença e prompt…');
     try {
       for (const item of items) {
-        const learned = await learnGalleryImage(item);
+        let localItem = item;
+        if (!item.imageUrl.startsWith('data:image/')) {
+          try {
+            const res = await fetch(item.imageUrl);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
+            localItem = { ...item, imageUrl: dataUrl };
+            setGallery((prev) => prev.map((g) => (g.id === item.id ? localItem : g)));
+          } catch { /* learnGalleryImage devolve erro honesto */ }
+        }
+        const learned = await learnGalleryImage(localItem);
         setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...learned, sourceUrl: item.sourceUrl, creator: item.creator, license: item.license, attribution: item.attribution } : g)));
       }
     } finally { setIsGeneratingImage(false); setImageProgress(''); }
@@ -1129,7 +1160,7 @@ export default function App() {
     // e guarda antes/depois para ele validar.
     const prevItem = gallery.find((g) => g.id === updated.id);
     const withBefore: GalleryItem = prevItem && prevItem.imageUrl !== updated.imageUrl
-      ? { ...updated, originalUrl: prevItem.imageUrl }
+      ? { ...updated, originalUrl: prevItem.originalUrl || prevItem.imageUrl }
       : updated;
     setGallery((prev) => prev.map((g) => (g.id === updated.id ? withBefore : g)));
     setHighlightedImageId(updated.id);
@@ -1272,7 +1303,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v126
+            Space Memory · v127
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1392,7 +1423,7 @@ export default function App() {
               )
             }
             onSaveDrawing={(p) => {
-              const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: 1024, height: 1024, sourceKind: 'imported', tags: ['desenho-manual', p.traced ? 'trace' : 'esboco'], description: `Desenho feito à mão no estúdio; assistente local percebeu: ${p.guess}.`, originalUrl: p.originalUrl, drawingGuess: p.guess, learningStatus: 'pending' };
+              const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: p.width, height: p.height, sourceKind: 'imported', tags: ['desenho-manual', p.traced ? 'trace' : 'esboco'], description: `Desenho feito à mão no estúdio; assistente local percebeu: ${p.guess}.`, originalUrl: p.originalUrl, drawingGuess: p.guess, learningStatus: 'pending' };
               setGallery((prev) => [item, ...prev]);
               setHighlightedImageId(item.id);
               addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João desenhou à mão (${p.traced ? 'trace de foto' : 'esboço livre'}); assistente percebeu: ${p.guess}`, context: 'Estúdio de desenho v119: camadas, lápis/caneta/pincel/borracha, formas e sugestões. Guardado na galeria para aprendizagem/Kaggle.' });
@@ -1405,7 +1436,7 @@ export default function App() {
               if (item && folder) addLessonSilently({ category: 'style', sentiment: 'neutral', summary: `Imagem organizada na pasta “${folder.name}”: ${(item.description || item.prompt).slice(0, 140)}`, context: 'Pastas de projeto v121: organização da galeria ajuda a IA a perceber temas/projetos do João.' });
             }}
             onNaturalEdit={(item, editedUrl, prompt, actions) => {
-              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, imageUrl: editedUrl, originalUrl: g.imageUrl, feedbackNote: `Ajuste por prompt: “${prompt}” → ${actions.join(', ')}` } : g)));
+              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, imageUrl: editedUrl, originalUrl: g.originalUrl || g.imageUrl, feedbackNote: `Ajuste por prompt: “${prompt}” → ${actions.join(', ')}` } : g)));
               setHighlightedImageId(item.id);
               addLessonSilently({ category: 'feedback', sentiment: 'neutral', summary: `Edição por linguagem natural pedida: “${prompt}” (aplicado: ${actions.join(', ')}) em ${(item.description || item.prompt).slice(0, 140)}`, context: 'Ajuste com ferramentas da app v121; antes/depois guardado para o João validar e a IA aprender o gosto dele.' });
             }}
@@ -1496,6 +1527,8 @@ export default function App() {
         activeProjectId={activeProject.id}
         rules={rules}
         lessons={lessons}
+        skills={skills}
+        onUpdateSkills={setSkills}
         memoryProfile={memoryProfile}
         gallery={gallery}
         onClose={() => setSettingsOpen(false)}

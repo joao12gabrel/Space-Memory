@@ -179,13 +179,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       a.href = url;
       a.download = `space-memory-${item.id}.svg`;
       a.click();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
       return;
     }
-    const a = document.createElement('a');
-    a.href = item.imageUrl;
-    a.download = `space-memory-${item.id}.png`;
-    a.click();
+    void (async () => {
+      const a = document.createElement('a');
+      try {
+        const res = await fetch(item.imageUrl); if (!res.ok) throw new Error('fetch');
+        const url = URL.createObjectURL(await res.blob());
+        a.href = url; a.download = `space-memory-${item.id}.png`; a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch { a.href = item.imageUrl; a.target = '_blank'; a.rel = 'noopener'; a.click(); }
+    })();
   };
 
   const handleSubmit = () => {
@@ -206,11 +211,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       </div>
       {moreOpen && (
         <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
-          <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Pesquisar</button>
-          <button type="button" onClick={() => setProjectIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
-          <button type="button" onClick={() => setTemplatesOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
-          <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
-          <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
+          <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); setSearchQuery(''); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Pesquisar</button>
+          <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
+          <button type="button" onClick={() => { const n=!templatesOpen; setTemplatesOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setIdeasOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
+          <button type="button" onClick={() => { const n=!ideasOpen; setIdeasOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setDatasetOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
+          <button type="button" onClick={() => { const n=!datasetOpen; setDatasetOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
         </div>
       )}
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
@@ -553,7 +558,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpdateFeedback?.(item.id, 'ok')}
-                          className={`flex-1 min-h-[30px] rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors ${
+                          className={`flex-1 min-h-[44px] rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors ${
                             item.feedback === 'ok'
                               ? 'bg-emerald-500 text-zinc-950'
                               : 'bg-white/5 text-zinc-300 hover:bg-white/10'
@@ -564,7 +569,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onUpdateFeedback?.(item.id, 'nok')}
-                          className={`flex-1 min-h-[30px] rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors ${
+                          className={`flex-1 min-h-[44px] rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors ${
                             item.feedback === 'nok'
                               ? 'bg-red-500 text-white'
                               : 'bg-white/5 text-zinc-300 hover:bg-white/10'
@@ -585,19 +590,19 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         <button
                           type="button"
                           onClick={() => onEditItem(item)}
-                          className="flex-1 min-h-[36px] px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1"
+                          className="flex-1 min-h-[44px] px-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-xs font-semibold flex items-center justify-center gap-1"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           Editar
                         </button>
 
-                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[36px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Trace</button>
+                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[44px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Trace</button>
                         {item.mode === 'real' && onLearnItem && (
                           <button
                             type="button"
                             onClick={() => onLearnItem(item)}
                             title="Visão descreve contexto, estilo, tags e prompt; guarda par imagem+prompt para Kaggle"
-                            className="min-h-[36px] px-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-[11px] font-semibold flex items-center justify-center gap-1"
+                            className="min-h-[44px] px-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-[11px] font-semibold flex items-center justify-center gap-1"
                           >
                             📚 Aprender
                           </button>
@@ -608,7 +613,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           onClick={() => onVectorizeItem(item)}
                           title="Converter para SVG completo com cores e camadas exatas"
                           aria-label="Converter para SVG completo"
-                          className="min-h-[36px] px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[11px] font-semibold flex items-center justify-center gap-1"
+                          className="min-h-[44px] px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[11px] font-semibold flex items-center justify-center gap-1"
                         >
                           <FileCode2 className="w-3.5 h-3.5" />
                           <span>SVG</span>
@@ -619,16 +624,16 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           onClick={() => handleExportItem(item)}
                           title={item.svgCode ? 'Exportar .SVG' : 'Exportar .PNG'}
                           aria-label="Exportار imagem"
-                          className="min-h-[36px] min-w-[34px] rounded-xl bg-white/5 hover:bg-white/12 text-zinc-300 flex items-center justify-center"
+                          className="min-h-[44px] min-w-[44px] rounded-xl bg-white/5 hover:bg-white/12 text-zinc-300 flex items-center justify-center"
                         >
                           <Download className="w-3.5 h-3.5" />
                         </button>
 
                         <button
                           type="button"
-                          onClick={() => onDeleteItem(item.id)}
+                          onClick={() => { if (window.confirm('Apagar esta imagem da galeria?')) onDeleteItem(item.id); }}
                           aria-label="Apagar imagem"
-                          className="min-h-[36px] min-w-[34px] rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-300 flex items-center justify-center"
+                          className="min-h-[44px] min-w-[44px] rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-300 flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

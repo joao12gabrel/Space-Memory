@@ -215,22 +215,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   const pushHistory = useCallback(
     (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string) => {
-      setHistory((prev) => {
-        const sliced = prev.slice(0, historyIndex + 1);
-        const updated = [
-          ...sliced,
-          {
-            label,
-            timestamp: Date.now(),
-            layers: nextLayers.map((l) => ({ ...l })),
-            adjustments: { ...nextAdj },
-          },
-        ].slice(-24);
-        setHistoryIndex(updated.length - 1);
-        return updated;
-      });
+      const updated = [
+        ...history.slice(0, historyIndex + 1),
+        { label, timestamp: Date.now(), layers: nextLayers.map((l) => ({ ...l })), adjustments: { ...nextAdj } },
+      ].slice(-24);
+      setHistory(updated);
+      setHistoryIndex(updated.length - 1);
     },
-    [historyIndex]
+    [history, historyIndex]
   );
 
   useEffect(() => {
@@ -340,11 +332,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const h = targetCanvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Padrão discreto para mostrar zonas transparentes após remoção de fundo
-      const tile = 16;
+      // Padrão discreto só na prévia (nunca no PNG guardado/exportado)
+      const tile = showSelectionOverlay ? 16 : 512;
       for (let y = 0; y < h; y += tile) {
         for (let x = 0; x < w; x += tile) {
-          ctx.fillStyle = (x / tile + y / tile) % 2 === 0 ? '#0b100e' : '#111815';
+          ctx.fillStyle = !showSelectionOverlay ? 'rgba(0,0,0,0)' : (x / tile + y / tile) % 2 === 0 ? '#0b100e' : '#111815';
           ctx.fillRect(x, y, tile, tile);
         }
       }
@@ -1773,9 +1765,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setEditPrompt('');
   };
 
-  const handleApplyCrop = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+  const handleApplyCrop = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 512;
+    await renderSceneToCanvas(canvas, false);
     const w = canvas.width;
     const h = canvas.height;
     let cw = w;
@@ -1797,6 +1790,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       opacity: 1,
       blendMode: 'source-over',
       dataUrl: out.toDataURL('image/png'),
+      x: 256, y: 256, width: cw, height: ch, scale: 1, rotation: 0,
     };
     const nextLayers = [
       croppedLayer,
@@ -2509,8 +2503,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 onChange={(e) =>
                   setAdjustments((a) => ({ ...a, brightness: Number(e.target.value) }))
                 }
-                onMouseUp={() => pushHistory(layers, adjustments, 'Ajuste luz')}
-                onTouchEnd={() => pushHistory(layers, adjustments, 'Ajuste luz')}
+                onMouseUp={(e) => pushHistory(layers, { ...adjustments, brightness: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste luz')}
+                onTouchEnd={(e) => pushHistory(layers, { ...adjustments, brightness: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste luz')}
                 className="flex-1 accent-emerald-500"
               />
               <span className="w-10 text-right font-mono">{adjustments.brightness}</span>
@@ -2525,8 +2519,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 onChange={(e) =>
                   setAdjustments((a) => ({ ...a, contrast: Number(e.target.value) }))
                 }
-                onMouseUp={() => pushHistory(layers, adjustments, 'Ajuste contraste')}
-                onTouchEnd={() => pushHistory(layers, adjustments, 'Ajuste contraste')}
+                onMouseUp={(e) => pushHistory(layers, { ...adjustments, contrast: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste contraste')}
+                onTouchEnd={(e) => pushHistory(layers, { ...adjustments, contrast: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste contraste')}
                 className="flex-1 accent-emerald-500"
               />
               <span className="w-10 text-right font-mono">{adjustments.contrast}</span>
@@ -2541,8 +2535,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 onChange={(e) =>
                   setAdjustments((a) => ({ ...a, saturation: Number(e.target.value) }))
                 }
-                onMouseUp={() => pushHistory(layers, adjustments, 'Ajuste saturação')}
-                onTouchEnd={() => pushHistory(layers, adjustments, 'Ajuste saturação')}
+                onMouseUp={(e) => pushHistory(layers, { ...adjustments, saturation: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste saturação')}
+                onTouchEnd={(e) => pushHistory(layers, { ...adjustments, saturation: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste saturação')}
                 className="flex-1 accent-emerald-500"
               />
               <span className="w-10 text-right font-mono">{adjustments.saturation}</span>
@@ -3003,7 +2997,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               </select>
               <button
                 type="button"
-                onClick={handleApplyCrop}
+                onClick={() => void handleApplyCrop()}
                 className="min-h-[40px] px-3 rounded-xl bg-sky-500/20 text-sky-300 text-xs font-semibold flex items-center gap-1.5"
               >
                 <Crop className="w-3.5 h-3.5" /> Aplicar recorte

@@ -45,7 +45,7 @@ export function parseNaturalEdit(prompt: string): NaturalEditPlan {
     if (!plan.actions.length) { plan.brightness *= 1.07; plan.contrast *= 1.12; plan.saturation *= 1.15; plan.actions.push('ajuste automático equilibrado (luz+contraste+cor)'); }
   }
   // Pedidos que as ferramentas locais não fazem: dizer honestamente.
-  if (has('remover', 'apagar o', 'tirar o', 'tirar a', 'sem o fundo', 'fundo transparente', 'mudar o fundo', 'trocar o fundo', 'adicionar uma pessoa', 'mudar a roupa', 'mudar a cara')) {
+  if (has('remove', 'remover', 'apaga', 'apagar o', 'tirar o', 'tirar a', 'sem o fundo', 'fundo transparente', 'mudar o fundo', 'trocar o fundo', 'adicionar uma pessoa', 'mudar a roupa', 'mudar a cara')) {
     plan.unsupported.push('remover/adicionar objetos, trocar fundo ou mudar cara/roupa precisa de geração real ou do editor manual por camadas');
   }
   if (has('texto', 'legenda', 'titulo na imagem')) plan.unsupported.push('texto sobre a imagem faz-se no editor (camada de texto), não neste ajuste rápido');

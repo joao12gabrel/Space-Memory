@@ -33,6 +33,7 @@ import { AUTOMATIC_LEARNING_TOOLS, FREE_IMAGE_SOURCES } from '../services/object
 import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
 import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { extractYouTubeId } from '../services/webReader';
+import type { SpaceSkill } from '../services/skills';
 import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
 import {
   AppSettings,
@@ -54,6 +55,7 @@ export type SettingsSectionId =
   | 'connections'
   | 'models'
   | 'rules'
+  | 'skills'
   | 'study'
   | 'memory'
   | 'tools'
@@ -67,6 +69,8 @@ interface SettingsModalProps {
   activeProjectId: string;
   rules: UserRule[];
   lessons: LearnedLesson[];
+  skills: SpaceSkill[];
+  onUpdateSkills: (next: SpaceSkill[]) => void;
   memoryProfile: MemoryProfile;
   gallery: GalleryItem[];
   onClose: () => void;
@@ -89,6 +93,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   activeProjectId,
   rules,
   lessons,
+  skills,
+  onUpdateSkills,
   memoryProfile,
   gallery,
   onClose,
@@ -108,6 +114,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [newRuleText, setNewRuleText] = useState('');
   const [newRuleScope, setNewRuleScope] = useState<RuleScope>('general');
   const [newFactLabel, setNewFactLabel] = useState('');
+  const [skillName, setSkillName] = useState('');
+  const [skillTriggers, setSkillTriggers] = useState('');
+  const [skillInstructions, setSkillInstructions] = useState('');
   const [newFactValue, setNewFactValue] = useState('');
   const [autoResults, setAutoResults] = useState<AutoTestResult[]>([]);
   const [isTesting, setIsTesting] = useState(false);
@@ -940,6 +949,34 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Skills adaptativas + personalizadas */}
+          <section className="rounded-2xl border border-violet-400/25 bg-[#0b100e] overflow-hidden">
+            {renderHeader('skills','🧩 Skills',`${skills.filter((x) => x.active).length} ativas · auto adaptam-se à conversa · desenho assiste, não faz tudo`)}
+            {expanded === 'skills' && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
+                <p className="text-[11px] leading-relaxed text-zinc-400">As <b className="text-zinc-200">auto-skills</b> nascem e adaptam-se da conversa, projetos, correções e feedback (confiança por evidência). A <b className="text-zinc-200">skill de desenho</b> aprende a tua lógica/projetos e sugere — não desenha tudo por ti. Cria as tuas skills: sem palavras-chave = sempre ativa.</p>
+                <div className="space-y-2 rounded-2xl border border-white/10 bg-black/30 p-3">
+                  <input value={skillName} onChange={(e) => setSkillName(e.target.value)} placeholder="Nome da minha skill (ex.: Roteiros Mia)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100" />
+                  <input value={skillTriggers} onChange={(e) => setSkillTriggers(e.target.value)} placeholder="Palavras-chave separadas por vírgula (vazio = sempre)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100" />
+                  <textarea value={skillInstructions} onChange={(e) => setSkillInstructions(e.target.value)} placeholder="Instruções da skill: como a IA deve trabalhar quando ela ativa…" rows={3} className="w-full px-3 py-2 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100" />
+                  <button type="button" disabled={!skillName.trim() || !skillInstructions.trim()} onClick={() => { const now = Date.now(); onUpdateSkills([{ id: `skill_custom_${now}`, name: skillName.trim(), description: 'Skill personalizada do João.', instructions: skillInstructions.trim(), triggers: skillTriggers.split(',').map((t) => t.trim()).filter(Boolean), source: 'custom', active: true, confidence: 100, evidence: 0, uses: 0, successes: 0, createdAt: now, updatedAt: now }, ...skills]); setSkillName(''); setSkillTriggers(''); setSkillInstructions(''); }} className="min-h-[44px] px-4 rounded-xl bg-violet-400 text-zinc-950 text-xs font-bold disabled:opacity-40 flex items-center gap-1"><Plus className="w-4 h-4" />Criar skill</button>
+                </div>
+                <div className="space-y-1.5">
+                  {skills.map((skill) => (
+                    <div key={skill.id} className="flex items-start gap-2 px-3 py-2 rounded-xl bg-black/40 border border-white/8">
+                      <button type="button" onClick={() => onUpdateSkills(skills.map((x) => x.id === skill.id ? { ...x, active: !x.active } : x))} aria-pressed={skill.active} className="flex-1 min-w-0 text-left min-h-[44px]">
+                        <p className={`text-xs font-bold ${skill.active ? 'text-zinc-100' : 'text-zinc-500 line-through'}`}>{skill.source === 'drawing' ? '🎨 ' : skill.source === 'custom' ? '⭐ ' : '🧩 '}{skill.name}</p>
+                        <p className="text-[11px] text-zinc-400">{skill.description}</p>
+                        <p className="text-[11px] text-zinc-500">{skill.source === 'custom' ? 'Personalizada' : skill.source === 'drawing' ? 'Desenho' : 'Auto'} · confiança {skill.confidence}% · {skill.evidence} sinais · usada {skill.uses}x{skill.triggers.length ? ` · ativa com: ${skill.triggers.slice(0, 6).join(', ')}` : ' · sempre ativa'}</p>
+                      </button>
+                      {skill.source === 'custom' && <button type="button" onClick={() => onUpdateSkills(skills.filter((x) => x.id !== skill.id))} aria-label={`Apagar skill ${skill.name}`} className="min-h-[44px] min-w-[44px] text-zinc-500 hover:text-red-400 flex items-center justify-center"><Trash2 className="w-4 h-4" /></button>}
                     </div>
                   ))}
                 </div>
