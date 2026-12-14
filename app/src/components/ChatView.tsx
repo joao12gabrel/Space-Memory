@@ -414,9 +414,10 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
     () => (isUser ? null : parseMessageSegments(msg.content)),
     [isUser, msg.content]
   );
+  const showTools = !isUser && msg.content.trim().length >= 80 && !/^(Erro|Space Memory)$/.test(msg.providerLabel || '');
   const quality = useMemo(
-    () => isUser ? null : (msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel })),
-    [isUser, msg]
+    () => !showTools ? null : (msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel })),
+    [showTools, msg]
   );
 
   return (
@@ -737,7 +738,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   type="button"
                   aria-label="Fixe"
                   onClick={() => onStartFeedback(msg.id, 'up')}
-                  className="min-h-[36px] px-2.5 rounded-lg bg-white/4 hover:bg-emerald-500/15 text-zinc-300 hover:text-emerald-300 text-xs flex items-center gap-1 transition-colors"
+                  className="min-h-[44px] px-2.5 rounded-lg bg-white/4 hover:bg-emerald-500/15 text-zinc-300 hover:text-emerald-300 text-xs flex items-center gap-1 transition-colors"
                 >
                   <ThumbsUp className="w-3.5 h-3.5" />
                   <span>Fixe</span>
@@ -746,7 +747,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   type="button"
                   aria-label="Não fixe"
                   onClick={() => onStartFeedback(msg.id, 'down')}
-                  className="min-h-[36px] px-2.5 rounded-lg bg-white/4 hover:bg-amber-500/15 text-zinc-300 hover:text-amber-300 text-xs flex items-center gap-1 transition-colors"
+                  className="min-h-[44px] px-2.5 rounded-lg bg-white/4 hover:bg-amber-500/15 text-zinc-300 hover:text-amber-300 text-xs flex items-center gap-1 transition-colors"
                 >
                   <ThumbsDown className="w-3.5 h-3.5" />
                   <span>Não fixe</span>
@@ -773,14 +774,14 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
               <button
                 type="button"
                 onClick={onCancelFeedback}
-                className="min-h-[36px] px-3 rounded-lg text-xs text-zinc-400 hover:text-zinc-200"
+                className="min-h-[44px] px-3 rounded-lg text-xs text-zinc-400 hover:text-zinc-200"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={() => onSaveFeedback(msg.id, feedbackVote, feedbackNote.trim() || undefined)}
-                className="min-h-[36px] px-3.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold"
+                className="min-h-[44px] px-3.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold"
               >
                 Guardar lição
               </button>

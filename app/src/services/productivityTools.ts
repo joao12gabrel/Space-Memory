@@ -1,6 +1,6 @@
 import type { TutorialSuggestion, AnswerTask, AnswerChart, WebSource } from '../types/spaceMemory';
 
-// v105: ferramentas práticas no browser, sem dependências pagas.
+// v105/v106: ferramentas práticas no browser, sem dependências pagas.
 // Tutoriais são links de pesquisa pública (não vídeos verificados um a um),
 // checklist/gráfico derivam da resposta e o PDF é gerado localmente.
 const clean = (s: string) => s.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
@@ -70,7 +70,8 @@ export function extractAnswerChart(content: string): AnswerChart | null {
 }
 
 function pdfEscape(s: string): string {
-  return s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const latin = s.replace(/[—–]/g, '-').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/…/g, '...').replace(/•/g, '-').replace(/✅/g, '[OK]').replace(/❌/g, '[X]').replace(/[^\x00-\xff]/g, '?');
+  return latin.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 function wrap(text: string, width = 92): string[] {
   const out: string[] = [];

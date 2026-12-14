@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { CalendarPlus, CheckSquare, Download, ExternalLink, FileText, Play, X } from 'lucide-react';
 import type { ChatMessage } from '../types/spaceMemory';
 import { createAnswerPdfBlob, createTasksIcs } from '../services/productivityTools';
@@ -24,13 +24,17 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
   const [pdfUrl, setPdfUrl] = useState('');
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
 
-  const pdfBlob = useMemo(() => createAnswerPdfBlob({
-    title: `Space Memory — ${msg.content.replace(/\s+/g, ' ').slice(0, 80)}`,
-    content: msg.content, sources: msg.sources, tasks,
-  }), [msg, tasks]);
+  const pdfBlobRef = useRef<Blob | null>(null);
+  const getPdfBlob = () => {
+    if (!pdfBlobRef.current) pdfBlobRef.current = createAnswerPdfBlob({
+      title: `Space Memory — ${msg.content.replace(/\s+/g, ' ').slice(0, 80)}`,
+      content: msg.content, sources: msg.sources, tasks,
+    });
+    return pdfBlobRef.current;
+  };
   const max = Math.max(1, ...(q?.chart?.points.map((p) => Math.abs(p.value)) || [1]));
   const done = tasks.filter((_, i) => checks[`${msg.id}:${i}`]).length;
-  const googleCal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Space Memory — tarefas')}&dates=${when.replace(/[-:]/g, '')}00/${when.replace(/[-:]/g, '')}00&details=${encodeURIComponent(tasks.map((t) => `- ${t.text}`).join('\n'))}`;
+  const calStart = new Date(when); const calEnd = new Date(calStart.getTime() + 60 * 60 * 1000); const calFmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); const googleCal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Space Memory — tarefas')}&dates=${calFmt(calStart)}/${calFmt(calEnd)}&details=${encodeURIComponent(tasks.map((t) => `- ${t.text}`).join('\n'))}`;
 
   return (
     <div className="mt-2.5 space-y-2.5" aria-label="Ferramentas da resposta">
@@ -63,7 +67,7 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
             );
           })}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <input aria-label="Data e hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="min-h-[44px] px-2 rounded-xl bg-[#090d0b] border border-white/10 text-xs text-zinc-100" />
+            <input aria-label="Data e hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="max-w-full min-h-[44px] px-2 rounded-xl bg-[#090d0b] border border-white/10 text-xs text-zinc-100" />
             <button type="button" onClick={() => downloadBlob(createTasksIcs('Space Memory — tarefas', tasks, when), 'space-memory-tarefas.ics')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><CalendarPlus className="w-4 h-4" /> Agendar .ics</button>
             <a href={googleCal} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-200 flex items-center">Google Calendar</a>
           </div>
@@ -77,7 +81,7 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
             {q.chart.points.map((p, i) => (
               <g key={`${p.label}-${i}`}>
                 <text x="0" y={i * 34 + 15} fill="#d4d4d8" fontSize="11">{p.label.slice(0, 22)}</text>
-                <rect x="118" y={i * 34 + 4} width={Math.max(3, Math.abs(p.value) / max * 170)} height="16" rx="5" fill="#10b981" />
+                <rect x="118" y={i * 34 + 4} width={Math.max(3, Math.abs(p.value) / max * 170)} height="16" rx="5" fill={p.value < 0 ? "#f59e0b" : "#10b981"} />
                 <text x="294" y={i * 34 + 16} fill="#f4f4f5" fontSize="11" fontWeight="700">{p.value}</text>
               </g>
             ))}
@@ -86,16 +90,16 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
       )}
 
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => setPdfUrl(URL.createObjectURL(pdfBlob))} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"><FileText className="w-4 h-4 text-red-400" /> Pré-visualizar PDF</button>
-        <button type="button" onClick={() => downloadBlob(pdfBlob, 'space-memory-resposta.pdf')} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> Descarregar PDF</button>
+        <button type="button" onClick={() => setPdfUrl(URL.createObjectURL(getPdfBlob()))} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"><FileText className="w-4 h-4 text-red-400" /> Pré-visualizar PDF</button>
+        <button type="button" onClick={() => downloadBlob(getPdfBlob(), 'space-memory-resposta.pdf')} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> Descarregar PDF</button>
       </div>
 
       {pdfUrl && (
-        <div className="fixed inset-0 z-50 bg-black/85 p-3 flex flex-col" role="dialog" aria-label="Pré-visualização PDF">
+        <div className="fixed inset-0 z-[70] bg-black/85 p-3 pt-safe pb-safe flex flex-col" role="dialog" aria-label="Pré-visualização PDF">
           <div className="flex items-center justify-between gap-2 pb-2">
             <p className="text-sm font-bold text-white">PDF da resposta</p>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => downloadBlob(pdfBlob, 'space-memory-resposta.pdf')} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold">Descarregar</button>
+              <button type="button" onClick={() => downloadBlob(getPdfBlob(), 'space-memory-resposta.pdf')} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold">Descarregar</button>
               <button type="button" aria-label="Fechar PDF" onClick={() => setPdfUrl('')} className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
             </div>
           </div>
