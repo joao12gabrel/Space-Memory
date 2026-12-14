@@ -93,7 +93,7 @@ export interface ChatMessage {
   content: string;
   createdAt: number;
   attachments?: ChatAttachment[];
-  quote?: { id: string; role: 'user' | 'assistant'; excerpt: string };
+  quote?: { id: string; role: 'user' | 'assistant'; excerpt: string; content?: string };
   sources?: WebSource[];
   previews?: WebPreviewItem[];
   searchNote?: string;

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
+import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer } from '../services/correctionLoop';
 import {
   buildKagglePackage,
   exportAxolotlConfig,
@@ -355,6 +356,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===11,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
+    runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';

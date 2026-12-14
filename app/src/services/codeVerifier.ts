@@ -54,7 +54,7 @@ function staticBalanceCheck(code: string): string | null {
   return null;
 }
 
-function runInSandbox(html: string, timeoutMs = 3500): Promise<{ ok: boolean; detail: string }> {
+function runInSandbox(html: string, timeoutMs = 4500): Promise<{ ok: boolean; detail: string }> {
   return new Promise((resolve) => {
     if (typeof document === 'undefined') {
       resolve({ ok: false, detail: 'sem DOM para sandbox' });
@@ -83,7 +83,21 @@ function runInSandbox(html: string, timeoutMs = 3500): Promise<{ ok: boolean; de
       window.addEventListener('error',function(e){parent.postMessage({token:${JSON.stringify(token)},type:'error',message:(e.message||'erro')+' (linha '+(e.lineno||'?')+')'},'*');});
       window.addEventListener('unhandledrejection',function(e){parent.postMessage({token:${JSON.stringify(token)},type:'error',message:'Promise rejeitada: '+String(e.reason&&e.reason.message||e.reason)},'*');});
     <\/script>`;
-    const done = `<script>setTimeout(function(){parent.postMessage({token:${JSON.stringify(token)},type:'done'},'*');},600);<\/script>`;
+    const done = `<script>setTimeout(function(){
+      try{
+        ['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'].forEach(function(key){
+          ['keydown','keyup'].forEach(function(type){
+            var ev;try{ev=new KeyboardEvent(type,{key:key,code:key,bubbles:true,cancelable:true});}catch(e){ev=document.createEvent('Event');ev.initEvent(type,true,true);ev.key=key;ev.code=key;}
+            document.dispatchEvent(ev);window.dispatchEvent(ev);
+            var c=document.querySelector('canvas');if(c)c.dispatchEvent(ev);
+          });
+        });
+        document.querySelectorAll('button').forEach(function(b){try{b.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerType:'touch'}));}catch(e){} try{b.click();}catch(e){}});
+        var target=document.querySelector('canvas')||document.body;
+        ['touchstart','touchend'].forEach(function(type){try{var t=new Touch({identifier:1,target:target,clientX:type==='touchstart'?40:110,clientY:80});target.dispatchEvent(new TouchEvent(type,{bubbles:true,cancelable:true,touches:type==='touchstart'?[t]:[],changedTouches:[t]}));}catch(e){}});
+      }catch(e){parent.postMessage({token:${JSON.stringify(token)},type:'error',message:'Interação teclado/toque falhou: '+(e&&e.message||e)},'*');return;}
+      setTimeout(function(){parent.postMessage({token:${JSON.stringify(token)},type:'done'},'*');},350);
+    },650);<\/script>`;
     let doc = html;
     if (/<head[\s>]/i.test(doc)) doc = doc.replace(/<head[^>]*>/i, (m) => m + harness);
     else doc = harness + doc;
@@ -94,7 +108,9 @@ function runInSandbox(html: string, timeoutMs = 3500): Promise<{ ok: boolean; de
   });
 }
 
-export async function verifyCodeBlock(block: CodeBlock): Promise<CodeCheckResult> {
+export interface VerifyOptions { requireTouchControls?: boolean }
+
+export async function verifyCodeBlock(block: CodeBlock, options: VerifyOptions = {}): Promise<CodeCheckResult> {
   const lang = block.language;
   const balance = staticBalanceCheck(block.code);
   if (lang === 'css') {
@@ -117,6 +133,9 @@ export async function verifyCodeBlock(block: CodeBlock): Promise<CodeCheckResult
         return { language: lang, status: 'error', detail: `Sintaxe: ${String((err as Error)?.message || err).slice(0, 200)}` };
       }
     }
+    if (options.requireTouchControls && (lang === 'html' || lang === 'htm') && !(/sm-touch-controls|touchstart|touchend|pointerdown|ontouch/i.test(block.code) || (/<button\b/i.test(block.code) && /(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|↑|↓|←|→)/i.test(block.code)))) {
+      return { language: lang, status: 'error', detail: 'Sem controlos táteis para telemóvel: só teclado/setas não chega; adiciona botões no ecrã e/ou swipe.' };
+    }
     const html = lang === 'html' || lang === 'htm'
       ? block.code
       : `<!doctype html><html><body><script>\n${block.code.replace(/<\/script>/gi, '<\\/script>')}\n<\/script></body></html>`;
@@ -131,10 +150,10 @@ export async function verifyCodeBlock(block: CodeBlock): Promise<CodeCheckResult
   return { language: lang, status: 'skipped', detail: 'sem verificador para esta linguagem' };
 }
 
-export async function verifyAnswerCode(content: string): Promise<CodeCheckResult[]> {
+export async function verifyAnswerCode(content: string, options: VerifyOptions = {}): Promise<CodeCheckResult[]> {
   const blocks = extractCodeBlocks(content).slice(0, 3);
   const results: CodeCheckResult[] = [];
-  for (const block of blocks) results.push(await verifyCodeBlock(block));
+  for (const block of blocks) results.push(await verifyCodeBlock(block, options));
   return results;
 }
 

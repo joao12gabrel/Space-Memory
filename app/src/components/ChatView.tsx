@@ -1514,7 +1514,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onOpenGalleryImage={onOpenGalleryImage}
                 onOpenProjectImages={onOpenProjectImages}
                 onEditGalleryImage={onEditGalleryImage}
-                onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240) }); textareaRef.current?.focus(); }}
+                onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); textareaRef.current?.focus(); }}
                 onStartFeedback={handleStartFeedback}
                 onChangeFeedbackNote={setFeedbackNote}
                 onCancelFeedback={handleCancelFeedback}

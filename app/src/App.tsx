@@ -675,7 +675,7 @@ export default function App() {
       }
 
       const response = await sendChatMessage({
-        prompt: quote ? `[O utilizador está a responder/citar esta mensagem anterior (${quote.role === 'user' ? 'dele' : 'tua'}): «${quote.excerpt}»]\nResponde tendo esse contexto em conta, mesmo que seja de várias mensagens atrás.\n\n${text}` : text,
+        prompt: quote ? `[O utilizador está a responder/citar esta mensagem anterior (${quote.role === 'user' ? 'dele' : 'tua'}): «${quote.content || quote.excerpt}»]\nResponde tendo esse contexto em conta, mesmo que seja de várias mensagens atrás.\n\n${text}` : text,
         history: priorHistory,
         attachments,
         rules: scopedRules,
@@ -1125,7 +1125,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v79
+            Space Memory · v80
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}

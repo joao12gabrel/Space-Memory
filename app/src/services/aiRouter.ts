@@ -13,7 +13,8 @@ import {
 import { buildMemoryPromptBlock } from './memoryEngine';
 import { buildLocalIntelligentResponse } from './localEngine';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
-import { verifyAnswerCode, codeErrors } from './codeVerifier';
+import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
+import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls } from './correctionLoop';
 
 export { buildLocalIntelligentResponse };
 
@@ -529,7 +530,7 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind): {url:str
 export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
-async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal): Promise<{text:string;label:string}|null> {
+async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1): Promise<{text:string;label:string}|null> {
   const primaryIsGroq = /groq/i.test(primaryLabel);
   const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
   if (primaryIsGroq && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (modelo livre)'});
@@ -542,7 +543,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const rr = reserveRoute(settings, kind); if (!rr) continue;
     const res = await streamOpenAICompatibleChat({
       url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-      body:{model:rr.model,temperature:0.1,max_tokens:2600,messages:[{role:'system',content:system},{role:'user',content:user}]},
+      body:{model:rr.model,temperature,max_tokens:2600,messages:[{role:'system',content:system},{role:'user',content:user}]},
       providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
     });
     if (res.ok && res.content) return { text:res.content, label:rr.label };
@@ -552,7 +553,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const res = await streamOpenAICompatibleChat({
       url: r.kind==='groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions',
       headers: { 'Content-Type':'application/json', Authorization:`Bearer ${(r.kind==='groq'?settings.groqKey:settings.openRouterKey).trim()}`, ...(r.kind==='openrouter'?{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'}:{}) },
-      body: { model:r.model, temperature:0.1, max_tokens:2600, messages:[{role:'system',content:system},{role:'user',content:user}] },
+      body: { model:r.model, temperature, max_tokens:2600, messages:[{role:'system',content:system},{role:'user',content:user}] },
       providerLabel:r.label, connectTimeoutMs:timeoutMs, signal,
     });
     if (res.ok && res.content) return { text:res.content, label:r.label };
@@ -640,7 +641,12 @@ export async function sendChatMessage(params: {
     reasoningMode
   );
 
-  const formattedHistory = history.slice(-profile.history).map((msg) => ({
+  const previousCodeMessage = [...history].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);
+  const quotedCode = extractCodeBlocks(prompt).length>0 ? prompt : '';
+  const previousAnswer = previousCodeMessage?.content || quotedCode;
+  const correctionRequest = isCodeCorrectionRequest(prompt, Boolean(previousAnswer));
+  const touchRequired = correctionRequest && needsTouchControls(prompt, previousAnswer);
+  const formattedHistory = history.slice(-(correctionRequest ? Math.max(profile.history,10) : profile.history)).map((msg) => ({
     role: msg.role,
     content: msg.content,
   }));
@@ -663,61 +669,83 @@ export async function sendChatMessage(params: {
     .filter(Boolean)
     .join('\n');
 
-  const finalUserText = `${prompt}${attachmentContext}`.trim();
+  const correctionContract = correctionRequest ? `\n\n[CORREÇÃO OBRIGATÓRIA — NÃO REPETIR A RESPOSTA ANTERIOR]\nProblema reportado pelo utilizador: ${prompt.slice(0,1200)}\nCódigo/resposta anterior completa:\n${previousAnswer.slice(0,12000)}\nDevolve código COMPLETO e materialmente diferente que corrige exatamente esse problema. Não devolvas o mesmo código, não digas apenas para usar teclado e não ignores o erro reportado.${touchRequired ? ' Como é para telemóvel, inclui obrigatoriamente botões táteis no ecrã e/ou swipe, além das setas do teclado; os botões têm de controlar o jogo.' : ''}` : '';
+  const finalUserText = `${prompt}${correctionContract}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
   const startedAt = Date.now();
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
   const remainingBudget = (capMs: number) =>
     Math.max(1800, Math.min(capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
   const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
-  const likelyCode = /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
+  const likelyCode = correctionRequest || /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
   const bufferedPartial = (likelyCode || reasoningMode === 'super') ? undefined : onPartialText;
 
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
     let content = rawContent;
     const notes: string[] = [];
+    const verifyOpts = { requireTouchControls: touchRequired };
     try {
-      // 1) Sandbox silencioso + reparação automática (máx. 2 voltas)
-      let checks = await verifyAnswerCode(content);
+      // 0) Anti-repetição: correção igual à anterior nunca passa como sucesso.
+      if (correctionRequest && isRepeatedAnswer(previousAnswer, content, touchRequired)) {
+        onStatus?.('Resposta repetida detetada: a gerar correção diferente…');
+        const fixed = await callVerifierModel(settings, label,
+          'És um engenheiro de correção. A resposta anterior falhou para o utilizador e foi repetida. Devolve uma resposta COMPLETA, com código materialmente diferente e funcional, corrigindo o problema reportado. Nunca devolvas o mesmo código. Português de Portugal.',
+          `Problema reportado: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,10000)}\n\nResposta repetida rejeitada:\n${content.slice(0,6000)}${touchRequired ? '\n\nObrigatório: botões táteis no ecrã e/ou swipe para telemóvel, além do teclado.' : ''}`,
+          18000, signal, 0.45);
+        if (fixed && !isRepeatedAnswer(previousAnswer, fixed.text, touchRequired)) content = fixed.text;
+        else if (touchRequired) content = injectMobileTouchControls(content);
+      }
+      // 1) Sandbox silencioso com interação teclado/toque + reparação (máx. 2 voltas)
+      let checks = await verifyAnswerCode(content, verifyOpts);
       let errors = codeErrors(checks);
       for (let attempt = 0; errors.length > 0 && attempt < 2; attempt++) {
         onStatus?.('A testar o código em sandbox e a corrigir…');
         const fixed = await callVerifierModel(settings, label,
-          'És um verificador de código. Recebes uma resposta com código que falhou num teste real em sandbox. Devolve a resposta COMPLETA corrigida, no mesmo formato (explicação curta, bloco ```linguagem, passos), sem comentar o erro. Português de Portugal.',
-          `Pedido do utilizador: ${prompt}\n\nErros detetados no teste:\n${errors.map((e)=>`- ${e.language}: ${e.detail}`).join('\n')}\n\nResposta a corrigir:\n${content.slice(0,9000)}`,
-          16000, signal);
-        if (!fixed) break;
+          'És um verificador de código. Recebes uma resposta com código que falhou num teste real em sandbox. Devolve a resposta COMPLETA corrigida e diferente da anterior, no mesmo formato (explicação curta, bloco ```linguagem, passos), sem comentar o erro. Português de Portugal.',
+          `Pedido/problema do utilizador: ${prompt}\n\nErros detetados no teste:\n${errors.map((e)=>`- ${e.language}: ${e.detail}`).join('\n')}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,8000)}\n\nResposta a corrigir:\n${content.slice(0,9000)}${touchRequired ? '\n\nObrigatório: controlos táteis no ecrã e/ou swipe funcionais no telemóvel.' : ''}`,
+          18000, signal, attempt ? 0.5 : 0.25);
+        if (!fixed || isRepeatedAnswer(content, fixed.text, touchRequired)) {
+          if (touchRequired) {
+            const patched = injectMobileTouchControls(content);
+            if (patched !== content) { content = patched; checks = await verifyAnswerCode(content, verifyOpts); errors = codeErrors(checks); }
+          }
+          break;
+        }
         content = fixed.text;
-        checks = await verifyAnswerCode(content);
+        checks = await verifyAnswerCode(content, verifyOpts);
         errors = codeErrors(checks);
       }
+      if (touchRequired && errors.length > 0 && !hasTouchControls(extractCodeBlocks(content).map((b)=>b.code).join('\n'))) {
+        const patched = injectMobileTouchControls(content);
+        if (patched !== content) { content = patched; checks = await verifyAnswerCode(content, verifyOpts); errors = codeErrors(checks); }
+      }
       if (checks.length > 0) {
-        if (errors.length === 0) notes.push(checks.some((c)=>c.status==='static-ok') ? '🧪 Código verificado (estrutura; linguagem não executável no browser).' : '🧪 Código testado em sandbox: executou sem erros.');
+        if (errors.length === 0) notes.push(touchRequired ? '🧪 Código testado em sandbox com setas, botões e toque: sem erros e diferente da versão anterior.' : checks.some((c)=>c.status==='static-ok') ? '🧪 Código verificado (estrutura; linguagem não executável no browser).' : '🧪 Código testado em sandbox: executou sem erros.');
         else notes.push(`⚠️ Código testado em sandbox e ainda com erro: ${errors[0].detail} — usa o botão Testar no cartão.`);
       }
-      // 2) Segundo modelo crítico (factos/lógica) — Super sempre; Médio se código/factual
+      // 2) Segundo modelo crítico — correções sempre; Super sempre; Médio código/factual
       const factual = /\d|pre[çc]o|quando|quem|onde|lei|not[íi]cia|hoje|atual/i.test(prompt);
-      if (reasoningMode === 'super' || (reasoningMode === 'medium' && (checks.length > 0 || factual))) {
-        onStatus?.('Segundo modelo a verificar factos e lógica…');
+      if (correctionRequest || reasoningMode === 'super' || (reasoningMode === 'medium' && (checks.length > 0 || factual))) {
+        onStatus?.('Segundo modelo a verificar a correção…');
         const critic = await callVerifierModel(settings, label,
-          'És um verificador crítico independente. Analisa a resposta: factos errados ou inventados, lógica, números, código e contradições com as fontes. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida ou vazio"}. Se estiver correta, ok=true e corrected vazio. Não inventes problemas.',
-          `Pedido: ${prompt}\n\nFontes usadas: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nResposta a verificar:\n${content.slice(0,9000)}`,
-          16000, signal);
+          'És um verificador crítico independente. Verifica se a resposta corrige mesmo o problema, se não repete o código anterior e se os controlos funcionam. Factos, lógica, números e código. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida e diferente ou vazio"}. Não inventes problemas.',
+          `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,7000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nResposta a verificar:\n${content.slice(0,9000)}`,
+          18000, signal, 0.2);
         if (critic) {
           try {
             const jsonText = critic.text.slice(critic.text.indexOf('{'), critic.text.lastIndexOf('}') + 1);
             const verdict = JSON.parse(jsonText) as { ok?: boolean; issues?: string[]; corrected?: string };
-            if (verdict.ok === false && verdict.corrected && verdict.corrected.trim().length > 40) {
-              const recheck = codeErrors(await verifyAnswerCode(verdict.corrected));
+            if (verdict.ok === false && verdict.corrected && verdict.corrected.trim().length > 40 && !isRepeatedAnswer(previousAnswer, verdict.corrected, touchRequired)) {
+              const recheck = codeErrors(await verifyAnswerCode(verdict.corrected, verifyOpts));
               if (recheck.length === 0) { content = verdict.corrected.trim(); notes.push(`🔎 Verificado por segundo modelo (${critic.label}): corrigiu ${verdict.issues?.length || 1} ponto(s).`); }
               else notes.push(`🔎 Segundo modelo (${critic.label}) apontou: ${(verdict.issues || []).slice(0,2).join('; ')}`);
             } else if (verdict.ok === false && verdict.issues?.length) {
               notes.push(`🔎 Segundo modelo (${critic.label}) alerta: ${verdict.issues.slice(0,2).join('; ')}`);
-            } else {
+            } else if (!correctionRequest || !isRepeatedAnswer(previousAnswer, content, touchRequired)) {
               notes.push(`🔎 Verificado por segundo modelo (${critic.label}): sem erros detetados.`);
             }
           } catch { /* veredito ilegível: não mostrar nada falso */ }
-        } else if (reasoningMode === 'super') {
+        } else if (reasoningMode === 'super' || correctionRequest) {
           notes.push('🔎 Segundo modelo verificador indisponível agora (sem chave/rota livre a responder).');
         }
       }
