@@ -13,6 +13,7 @@ import {
 import { buildMemoryPromptBlock } from './memoryEngine';
 import { buildLocalIntelligentResponse } from './localEngine';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
+import { verifyAnswerCode, codeErrors } from './codeVerifier';
 
 export { buildLocalIntelligentResponse };
 
@@ -516,6 +517,29 @@ async function streamOpenAICompatibleChat(params: {
   }
 }
 
+
+// --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
+async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal): Promise<{text:string;label:string}|null> {
+  const primaryIsGroq = /groq/i.test(primaryLabel);
+  const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
+  if (primaryIsGroq && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (modelo livre)'});
+  if (!primaryIsGroq && settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B'});
+  if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B (mesma rota, outro modelo)'});
+  if (settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (modelo livre)'});
+  const seen=new Set<string>();
+  for (const r of routes) {
+    const key=r.kind+r.model; if(seen.has(key)) continue; seen.add(key);
+    const res = await streamOpenAICompatibleChat({
+      url: r.kind==='groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions',
+      headers: { 'Content-Type':'application/json', Authorization:`Bearer ${(r.kind==='groq'?settings.groqKey:settings.openRouterKey).trim()}`, ...(r.kind==='openrouter'?{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'}:{}) },
+      body: { model:r.model, temperature:0.1, max_tokens:2600, messages:[{role:'system',content:system},{role:'user',content:user}] },
+      providerLabel:r.label, connectTimeoutMs:timeoutMs, signal,
+    });
+    if (res.ok && res.content) return { text:res.content, label:r.label };
+  }
+  return null;
+}
+
 export async function sendChatMessage(params: {
   prompt: string;
   history: ChatMessage[];
@@ -622,10 +646,67 @@ export async function sendChatMessage(params: {
   const finalUserText = `${prompt}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
   const startedAt = Date.now();
-  const TOTAL_DEADLINE_MS = profile.deadlineMs;
+  const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
   const remainingBudget = (capMs: number) =>
     Math.max(1800, Math.min(capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
   const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
+  const likelyCode = /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
+  const bufferedPartial = (likelyCode || reasoningMode === 'super') ? undefined : onPartialText;
+
+  const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
+    let content = rawContent;
+    const notes: string[] = [];
+    try {
+      // 1) Sandbox silencioso + reparação automática (máx. 2 voltas)
+      let checks = await verifyAnswerCode(content);
+      let errors = codeErrors(checks);
+      for (let attempt = 0; errors.length > 0 && attempt < 2; attempt++) {
+        onStatus?.('A testar o código em sandbox e a corrigir…');
+        const fixed = await callVerifierModel(settings, label,
+          'És um verificador de código. Recebes uma resposta com código que falhou num teste real em sandbox. Devolve a resposta COMPLETA corrigida, no mesmo formato (explicação curta, bloco ```linguagem, passos), sem comentar o erro. Português de Portugal.',
+          `Pedido do utilizador: ${prompt}\n\nErros detetados no teste:\n${errors.map((e)=>`- ${e.language}: ${e.detail}`).join('\n')}\n\nResposta a corrigir:\n${content.slice(0,9000)}`,
+          16000, signal);
+        if (!fixed) break;
+        content = fixed.text;
+        checks = await verifyAnswerCode(content);
+        errors = codeErrors(checks);
+      }
+      if (checks.length > 0) {
+        if (errors.length === 0) notes.push(checks.some((c)=>c.status==='static-ok') ? '🧪 Código verificado (estrutura; linguagem não executável no browser).' : '🧪 Código testado em sandbox: executou sem erros.');
+        else notes.push(`⚠️ Código testado em sandbox e ainda com erro: ${errors[0].detail} — usa o botão Testar no cartão.`);
+      }
+      // 2) Segundo modelo crítico (factos/lógica) — Super sempre; Médio se código/factual
+      const factual = /\d|pre[çc]o|quando|quem|onde|lei|not[íi]cia|hoje|atual/i.test(prompt);
+      if (reasoningMode === 'super' || (reasoningMode === 'medium' && (checks.length > 0 || factual))) {
+        onStatus?.('Segundo modelo a verificar factos e lógica…');
+        const critic = await callVerifierModel(settings, label,
+          'És um verificador crítico independente. Analisa a resposta: factos errados ou inventados, lógica, números, código e contradições com as fontes. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida ou vazio"}. Se estiver correta, ok=true e corrected vazio. Não inventes problemas.',
+          `Pedido: ${prompt}\n\nFontes usadas: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nResposta a verificar:\n${content.slice(0,9000)}`,
+          16000, signal);
+        if (critic) {
+          try {
+            const jsonText = critic.text.slice(critic.text.indexOf('{'), critic.text.lastIndexOf('}') + 1);
+            const verdict = JSON.parse(jsonText) as { ok?: boolean; issues?: string[]; corrected?: string };
+            if (verdict.ok === false && verdict.corrected && verdict.corrected.trim().length > 40) {
+              const recheck = codeErrors(await verifyAnswerCode(verdict.corrected));
+              if (recheck.length === 0) { content = verdict.corrected.trim(); notes.push(`🔎 Verificado por segundo modelo (${critic.label}): corrigiu ${verdict.issues?.length || 1} ponto(s).`); }
+              else notes.push(`🔎 Segundo modelo (${critic.label}) apontou: ${(verdict.issues || []).slice(0,2).join('; ')}`);
+            } else if (verdict.ok === false && verdict.issues?.length) {
+              notes.push(`🔎 Segundo modelo (${critic.label}) alerta: ${verdict.issues.slice(0,2).join('; ')}`);
+            } else {
+              notes.push(`🔎 Verificado por segundo modelo (${critic.label}): sem erros detetados.`);
+            }
+          } catch { /* veredito ilegível: não mostrar nada falso */ }
+        } else if (reasoningMode === 'super') {
+          notes.push('🔎 Segundo modelo verificador indisponível agora (sem chave/rota livre a responder).');
+        }
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
+    }
+    if (notes.length) content = `${content}\n\n---\n${notes.join('\n')}`;
+    return { content, providerLabel: label, sources, previews, searchNote };
+  };
 
   type ProviderSlot = 'render' | 'groq' | 'openrouter' | 'ollama' | 'local';
   const order: ProviderSlot[] =
@@ -670,12 +751,12 @@ export async function sendChatMessage(params: {
           providerLabel: label,
           connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
-          onPartialText,
+          onPartialText: bufferedPartial,
         });
 
         if (res.ok && res.content) {
           markProviderHealthy('groq');
-          return { content: res.content, providerLabel: label, sources, previews, searchNote };
+          return finalizeAnswer(res.content, label);
         }
         failureReasons.push(res.status ? `Groq HTTP ${res.status}` : 'Groq timeout');
         if (res.errorKind === 'auth') {
@@ -740,12 +821,12 @@ export async function sendChatMessage(params: {
           providerLabel: 'OpenRouter',
           connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
-          onPartialText,
+          onPartialText: bufferedPartial,
         });
 
         if (res.ok && res.content) {
           markProviderHealthy('openrouter');
-          return { content: res.content, providerLabel: 'OpenRouter', sources, previews, searchNote };
+          return finalizeAnswer(res.content, 'OpenRouter');
         }
         failureReasons.push(res.status ? `OpenRouter HTTP ${res.status}` : 'OpenRouter lento');
         if (res.errorKind === 'auth') {
@@ -785,7 +866,7 @@ export async function sendChatMessage(params: {
           const text = data.reply || data.response || data.content;
           if (text) {
             markProviderHealthy('render');
-            return { content: text, providerLabel: 'API Render', sources, previews, searchNote };
+            return finalizeAnswer(text, 'API Render');
           }
         }
         failureReasons.push(`Render HTTP ${res.status}`);
@@ -836,7 +917,7 @@ export async function sendChatMessage(params: {
           const data = (await res.json()) as { message?: { content?: string } };
           if (data.message?.content) {
             markProviderHealthy('ollama');
-            return { content: data.message.content, providerLabel: 'Ollama PC', sources, previews, searchNote };
+            return finalizeAnswer(data.message.content, 'Ollama PC');
           }
         }
         markProviderFailed('ollama', 120_000);

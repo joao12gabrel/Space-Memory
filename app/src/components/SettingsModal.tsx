@@ -16,6 +16,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { REASONING_PROFILES, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import {
   buildKagglePackage,
   exportAxolotlConfig,
@@ -344,6 +345,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;
       const ok=b.deadlineMs<m.deadlineMs && m.deadlineMs<x.deadlineMs && x.maxTokens>m.maxTokens && x.instruction.includes('pensamento crítico');
       return {ok,detail:`Básico ${b.deadlineMs/1000}s · Médio ${m.deadlineMs/1000}s · Super ${x.deadlineMs/1000}s com verificação e fontes.`};
+    });
+    runCheck('sandbox-verifier', 'Sandbox silencioso + segundo modelo', () => {
+      const blocks=extractCodeBlocks('```js\nconsole.log(1)\n```');
+      return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';

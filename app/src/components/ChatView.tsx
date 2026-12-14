@@ -1672,6 +1672,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
             ))}
           </div>
 
+          <p className="px-2 text-[11px] leading-tight text-zinc-400" aria-label="Memória e janela de contexto">
+            🧠 Memória persistente: {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela desta conversa: últimas {{basic:6,medium:10,super:16}[reasoningMode]} de {activeConversation.messages.length} mensagens (o resto fica guardado e entra por memória/lições)
+          </p>
+
           <div className="flex items-end gap-1.5 p-1.5 rounded-[26px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
