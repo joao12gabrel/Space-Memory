@@ -4,7 +4,7 @@ import { extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } fro
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'eraser' | 'picker';
-interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[] }
+interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean }
 interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[] }
 
 const FORMATS = { square: { label: '⬜ Quadrado', w: 1024, h: 1024 }, landscape: { label: '▭ Paisagem 16:9', w: 1280, h: 720 }, portrait: { label: '▯ Vertical 9:16', w: 720, h: 1280 } } as const;
@@ -99,6 +99,7 @@ export const DrawingStudio: React.FC<{
         octx.beginPath();
         stroke.points.forEach((p, i) => (i === 0 ? octx.moveTo(p.x, p.y) : octx.lineTo(p.x, p.y)));
         if (stroke.points.length === 1) octx.lineTo(stroke.points[0].x + 0.1, stroke.points[0].y + 0.1);
+        if (stroke.filled) { octx.closePath(); octx.globalAlpha = 0.35; octx.fillStyle = stroke.color; octx.fill(); octx.globalAlpha = 1; }
         octx.stroke(); octx.restore();
       }
       ctx.save(); ctx.globalAlpha = layer.opacity; ctx.drawImage(off, 0, 0); ctx.restore();
@@ -225,6 +226,47 @@ export const DrawingStudio: React.FC<{
     setNotice('Forma aperfeiçoada pelo assistente. Desfazer volta atrás.');
   };
 
+  // Assistente v126: pintar forma, centrar/ajustar, limpar pontinhos,
+  // completar cena e paletas por tema. Tudo opcional e desfazível por traço.
+  const fillLast = () => {
+    setLayers((prev) => prev.map((l, i) => {
+      if (i !== activeLayer || !l.strokes.length) return l;
+      const last = l.strokes[l.strokes.length - 1];
+      return { ...l, strokes: [...l.strokes.slice(0, -1), { ...last, color, filled: !last.filled }] };
+    }));
+    setNotice('Forma pintada com a cor atual (toca outra vez para tirar o preenchimento).');
+  };
+  const centerFit = () => {
+    const pts = layers.flatMap((l) => l.strokes.flatMap((st) => st.points));
+    if (pts.length < 2) { setNotice('Desenha primeiro alguma coisa para centrar.'); return; }
+    const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+    const scale = Math.min((W * 0.84) / bw, (H * 0.84) / bh);
+    const ox = W / 2 - ((minX + maxX) / 2) * scale, oy = H / 2 - ((minY + maxY) / 2) * scale;
+    setLayers((prev) => prev.map((l) => ({ ...l, strokes: l.strokes.map((st) => ({ ...st, points: st.points.map((q) => ({ x: q.x * scale + ox, y: q.y * scale + oy })) })) })));
+    setNotice('Desenho centrado e ajustado à folha.');
+  };
+  const cleanDots = () => {
+    let removed = 0;
+    setLayers((prev) => prev.map((l) => ({ ...l, strokes: l.strokes.filter((st) => {
+      if (st.tool === 'eraser' || st.filled) return true;
+      const xs = st.points.map((q) => q.x), ys = st.points.map((q) => q.y);
+      const tiny = Math.max(...xs) - Math.min(...xs) < 14 && Math.max(...ys) - Math.min(...ys) < 14;
+      if (tiny) removed++;
+      return !tiny;
+    }) })));
+    setNotice(removed ? `Limpei ${removed} pontinho(s) acidental(is).` : 'Sem pontinhos para limpar.');
+  };
+  const completeScene = () => { addShape('ground'); addShape('sun'); addShape('sparkles'); setNotice('Cena completada: chão, sol e brilhos. Desfazer remove um a um.'); };
+  const PALETTES: Record<string, string[]> = {
+    '☀️ Sol/céu': ['#f59e0b', '#facc15', '#38bdf8', '#ffffff'],
+    '🏠 Casa': ['#b45309', '#92400e', '#0284c7', '#16a34a'],
+    '😊 Rosto': ['#111827', '#ec4899', '#f97316', '#8b5cf6'],
+    '🌊 Mar': ['#0369a1', '#06b6d4', '#22d3ee', '#fde68a'],
+    '🌸 Flor': ['#ec4899', '#f472b6', '#16a34a', '#facc15'],
+  };
+
   const changeFormat = (f: FormatKey) => {
     if (f === format) return;
     const nw = FORMATS[f].w, nh = FORMATS[f].h;
@@ -275,10 +317,10 @@ export const DrawingStudio: React.FC<{
 
   return (
     <div ref={rootRef} role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] bg-[#050706] flex flex-col min-h-0">
-      <div className="shrink-0 px-3 py-2 flex items-center gap-2 border-b border-white/10">
-        <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
+      <div className="shrink-0 px-3 py-2 flex items-center gap-2 border-b border-white/10 overflow-x-auto no-scrollbar [&>button]:shrink-0">
+        <p className="flex-1 min-w-[64px] text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold flex items-center gap-1.5 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}{wide ? 'Sair' : 'Tela cheia'}</button>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => l.strokes.filter((st) => st.tool !== 'eraser').map((st) => `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="none" stroke="${st.color}" stroke-width="${st.size}" stroke-linecap="round" stroke-linejoin="round" opacity="${l.opacity}"/>`)).join(''); const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">SVG</button>
+        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => l.strokes.filter((st) => st.tool !== 'eraser').map((st) => `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? st.color : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${st.color}" stroke-width="${st.size}" stroke-linecap="round" stroke-linejoin="round" opacity="${l.opacity}"/>`)).join(''); const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">SVG</button>
         <button type="button" onClick={() => exportPng(false)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" />PNG</button>
         <button type="button" onClick={() => exportPng(true)} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><Save className="w-4 h-4" />Guardar</button>
         <button type="button" onClick={onClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center"><X className="w-5 h-5" /></button>
@@ -303,7 +345,7 @@ export const DrawingStudio: React.FC<{
         )}
         <div className="assist rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 lg:col-start-2">
           <div className="flex items-center gap-2">
-            <p className="flex-1">🤖 <b>Assistente suave (opcional)</b> — sugere, tu decides; só sugere depois de parares de desenhar. Nada é desenhado sem tocares. <span className="text-zinc-500">Princípios open-source (Krita/MyPaint GPL, Excalidraw/Filerobot MIT, Penpot MPL), código próprio, sem copiar.</span></p>
+            <p className="flex-1 min-w-0">🤖 <b>Assistente suave (opcional)</b> — sugere, tu decides; só sugere depois de parares de desenhar. Nada é desenhado sem tocares. <span className="text-zinc-500">Princípios open-source, código próprio, sem copiar.</span></p>
             <button type="button" aria-pressed={gentle} onClick={() => { const next = !gentle; setGentle(next); try { localStorage.setItem('sm_sketch_suggestions_v121', next ? 'on' : 'off'); } catch { /* */ } }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold shrink-0 ${gentle ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{gentle ? 'Sugestões ON' : 'Sugestões OFF'}</button>
           </div>
           {gentle && idle && !drawingNow && Date.now() > snoozeUntil && allStrokes.length > 0 ? (
@@ -316,6 +358,23 @@ export const DrawingStudio: React.FC<{
               </div>
             </>
           ) : <p className="mt-1.5 text-zinc-400">{gentle ? 'Desenha à vontade: as ideias aparecem só numa pausa, sem chatear.' : 'Sugestões desligadas. As formas perfeitas continuam em baixo.'}</p>}
+          {allStrokes.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button type="button" onClick={fillLast} className="min-h-[40px] px-2.5 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">🎨 Pintar forma</button>
+              <button type="button" onClick={centerFit} className="min-h-[40px] px-2.5 rounded-full bg-sky-400/20 border border-sky-300/30 text-sky-50 text-[11px] font-bold">⊙ Centrar e ajustar</button>
+              <button type="button" onClick={cleanDots} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-200 text-[11px] font-bold">🧹 Limpar pontinhos</button>
+              <button type="button" onClick={completeScene} className="min-h-[40px] px-2.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-50 text-[11px] font-bold">🌅 Completar cena</button>
+            </div>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] text-zinc-400">Paletas:</span>
+            {Object.entries(PALETTES).map(([name, cols]) => (
+              <span key={name} className="flex items-center gap-1 rounded-full border border-white/10 bg-black/25 px-2 py-1">
+                <span className="text-[10px] text-zinc-300">{name}</span>
+                {cols.map((c) => <button key={c} type="button" aria-label={`Cor ${c} da paleta ${name}`} onClick={() => setColor(c)} className={`w-6 h-6 rounded-full border ${color === c ? 'border-emerald-300 scale-110' : 'border-white/25'}`} style={{ background: c }} />)}
+              </span>
+            ))}
+          </div>
         </div>
 
         <section aria-label="Formato da folha" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2">
@@ -415,4 +474,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v125';
+export const drawingStudioVersion = 'drawing-studio-v126';

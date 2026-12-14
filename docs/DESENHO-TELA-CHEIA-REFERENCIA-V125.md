@@ -18,3 +18,11 @@
   isoladas; botão **✨ Aperfeiçoar forma** troca o último traço pela forma perfeita
   reconhecida (círculo/quadrado/triângulo/estrela), desfazer volta atrás.
   Continua honesto: heurística geométrica local, sugere e o utilizador decide.
+
+## v126 — assistente mais capaz, sem sobreposições
+- 🎨 **Pintar forma** (preenche a última forma com a cor atual, alternável),
+  ⊙ **Centrar e ajustar** à folha, 🧹 **Limpar pontinhos** acidentais,
+  🌅 **Completar cena** (chão+sol+brilhos) e **paletas por tema**
+  (sol/céu, casa, rosto, mar, flor) com um toque na cor.
+- Cabeçalho do estúdio com scroll horizontal e botões sem encolher: sem
+  sobreposição no telemóvel; texto do assistente encurtado.
