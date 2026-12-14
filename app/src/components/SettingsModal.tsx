@@ -45,6 +45,7 @@ export type SettingsSectionId =
   | 'connections'
   | 'models'
   | 'rules'
+  | 'study'
   | 'memory'
   | 'tools'
   | 'tester';
@@ -380,6 +381,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </button>
     );
   };
+
+  const allMessages = projects.flatMap((pr) => (pr.conversations?.length ? pr.conversations.flatMap((c)=>c.messages) : pr.messages));
+  const researchSources = allMessages.reduce((n,m)=>n+(m.sources?.length||0),0);
+  const youtubeRefs = allMessages.reduce((n,m)=>n+(m.previews?.filter((x)=>x.kind==='youtube').length||0),0);
+  const feedbackCount = allMessages.filter((m)=>m.feedback).length + gallery.filter((g)=>g.feedback).length;
+  const lastLesson = lessons.length ? new Date(Math.max(...lessons.map((l)=>l.createdAt))).toLocaleDateString('pt-PT') : 'ainda nenhuma';
+  const memoryScore = Math.min(100, Math.round(Math.min(40,lessons.length*2)+Math.min(25,memoryProfile.facts.length*3)+Math.min(15,rules.filter((r)=>r.active).length*3)+Math.min(10,researchSources)+Math.min(10,gallery.length)));
+  const studyStage = memoryScore>=75?'Avançado':memoryScore>=45?'A crescer bem':memoryScore>=20?'A aprender':'Início';
 
   return (
     <div className="fixed inset-0 z-50 bg-[#050706] flex flex-col pt-safe pb-safe">
@@ -725,6 +734,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+          </section>
+
+          {/* Estudo e treino automático */}
+          <section className="rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
+            {renderHeader('study','📚 Estudo e treino automático',`${draft.autoLearnEnabled?'LIGADO':'DESLIGADO'} · ${lessons.length} lições · memória ${memoryScore}%`)}
+            {expanded === 'study' && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
+                <div>
+                  <div className="flex justify-between text-xs"><span className="font-semibold text-zinc-100">Progresso da memória — {studyStage}</span><span className="text-emerald-300">{memoryScore}%</span></div>
+                  <div className="mt-1.5 h-2 rounded-full bg-white/8 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400" style={{width:`${memoryScore}%`}} /></div>
+                  <p className="mt-1 text-[11px] text-zinc-400">Indicador dos dados já recolhidos neste telemóvel, não é percentagem de treino do modelo.</p>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-center">
+                  {[['Lições',lessons.length],['Memórias',memoryProfile.facts.length],['Fontes pesquisadas',researchSources],['Vídeos YouTube',youtubeRefs],['Feedback',feedbackCount],['Imagens treino',gallery.length]].map(([label,value])=>(
+                    <div key={String(label)} className="p-2.5 rounded-xl bg-black/40 border border-white/8"><p className="text-base font-bold text-zinc-100">{value}</p><p className="text-[11px] text-zinc-400">{label}</p></div>
+                  ))}
+                </div>
+                <div className="space-y-1.5 text-xs text-zinc-300">
+                  <p>✅ <b>Estudo automático:</b> {draft.autoLearnEnabled?'ligado — aprende de conversas, regras, feedback e correções.':'desligado nas opções de memória.'}</p>
+                  <p>🔎 <b>Pesquisa:</b> {draft.webSearchEnabled?'ligada, com fontes e data; Super raciocínio pesquisa mais.':'desligada.'} Última lição: {lastLesson}.</p>
+                  <p>▶️ <b>YouTube/links:</b> lê metadados e transcrição pública quando disponível e guarda referências.</p>
+                  <p>🧪 <b>Testes diários Muse:</b> agendados todos os dias por volta das 17:52 (Lisboa) para testar, aprender um tema com fontes, corrigir e publicar melhorias.</p>
+                  <p>🏋️ <b>Treino pesado:</b> lições e dados exportam para Kaggle/Colab/Hugging Face; Render organiza, não treina GPU.</p>
+                </div>
+                <button type="button" onClick={()=>setExpanded('tester')} className="w-full min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Abrir testador automático</button>
               </div>
             )}
           </section>
