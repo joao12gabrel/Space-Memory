@@ -457,13 +457,11 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   const extrasRelevant = !hasCode && !!quality && (!!quality.tasks?.length || !!quality.chart?.points?.length);
 
   return (
-    <div className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
+    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
-        className={`max-w-[94%] sm:max-w-[84%] rounded-2xl px-3.5 py-2.5 ${
-          isUser
-            ? 'bg-emerald-500/15 border border-emerald-500/25 text-zinc-100'
-            : 'bg-[#0c120f] border border-white/8 text-zinc-100 w-full sm:w-auto'
-        }`}
+        className={isUser
+          ? 'max-w-[88%] sm:max-w-[75%] rounded-[22px] px-4 py-2.5 bg-white/10 text-zinc-50'
+          : 'w-full min-w-0 text-zinc-100'}
       >
         {msg.quote && (
           <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-black/40 border-l-2 border-sky-400 text-[11px] text-zinc-400 line-clamp-2">
@@ -768,7 +766,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[32px] px-2.5 rounded-lg bg-white/4 hover:bg-sky-500/15 text-zinc-400 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
         </div>
         {!isUser && (
-          <div className="mt-2 pt-2 border-t border-white/6 flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-1">
             <span className="text-[11px] text-zinc-500">
               {msg.providerLabel || 'Space Memory'} ·{' '}
               {new Date(msg.createdAt).toLocaleTimeString('pt-PT', {
@@ -788,19 +786,17 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   type="button"
                   aria-label="Fixe"
                   onClick={() => onStartFeedback(msg.id, 'up')}
-                  className="min-h-[44px] px-2.5 rounded-lg bg-white/4 hover:bg-emerald-500/15 text-zinc-300 hover:text-emerald-300 text-xs flex items-center gap-1 transition-colors"
+                  title="Fixe" className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-white/8 text-zinc-500 hover:text-emerald-300 flex items-center justify-center transition-colors"
                 >
-                  <ThumbsUp className="w-3.5 h-3.5" />
-                  <span>Fixe</span>
+<ThumbsUp className="w-4 h-4" />
                 </button>
                 <button
                   type="button"
                   aria-label="Não fixe"
                   onClick={() => onStartFeedback(msg.id, 'down')}
-                  className="min-h-[44px] px-2.5 rounded-lg bg-white/4 hover:bg-amber-500/15 text-zinc-300 hover:text-amber-300 text-xs flex items-center gap-1 transition-colors"
+                  title="Não fixe" className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-white/8 text-zinc-500 hover:text-amber-300 flex items-center justify-center transition-colors"
                 >
-                  <ThumbsDown className="w-3.5 h-3.5" />
-                  <span>Não fixe</span>
+<ThumbsDown className="w-4 h-4" />
                 </button>
               </div>
             )}
@@ -975,7 +971,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
     };
   }, []);
 
-  const conversations = activeProject.conversations || [activeConversation];
   // v109 lâmpada contextual: sugestões enquanto escreve + melhorar prompt.
   const promptSuggestions = useMemo(
     () => buildPromptSuggestions({ draft: input, projectName: activeProject.name, messages: activeConversation.messages }),
@@ -1335,8 +1330,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
     `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
   return (
-    <div className="flex flex-col h-full min-h-0 w-full max-w-4xl mx-auto">
-      <div className="px-2.5 pt-1.5 pb-1 flex items-center gap-1.5 border-b border-white/6">
+    <div className="flex flex-col h-full min-h-0 w-full">
+      <div className="w-full max-w-[768px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5">
         <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-2">
           {projects.map((proj) => {
             const active = proj.id === activeProject.id;
@@ -1381,6 +1376,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </button>
         </div>
 
+        <button type="button" onClick={() => { setRenameConvOpen((v) => !v); setRenameConvText(activeConversation.title); }} aria-label="Renomear conversa atual" title={activeConversation.title} className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-400 hover:bg-white/8 hover:text-zinc-100 flex items-center justify-center shrink-0"><Pencil className="w-4 h-4" /></button>
+        <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
         <button
           type="button"
           onClick={() => {
@@ -1394,70 +1391,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </button>
       </div>
 
-      {/* Barra compacta de gestão da conversa ativa (trocar, renomear, nova ou apagar com X) */}
-      <div className="px-2.5 py-1 flex items-center gap-1.5 border-b border-white/6 bg-[#070b09]">
-        <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-1">
-          {conversations.map((conv) => {
-            const isCurr = conv.id === activeConversation.id;
-            return (
-              <div
-                key={conv.id}
-                className={`inline-flex items-center rounded-lg border shrink-0 ${
-                  isCurr
-                    ? 'bg-sky-500/14 border-sky-400/35 text-sky-200'
-                    : 'bg-[#0d1411] border-white/8 text-zinc-400'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectConversation(conv.id)}
-                  className="min-h-[30px] px-2.5 text-[11px] font-medium max-w-[150px] truncate"
-                >
-                  {conv.title}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteConversation(conv.id)}
-                  aria-label={`Eliminar conversa ${conv.title}`}
-                  title="Eliminar conversa"
-                  className="min-h-[30px] min-w-[26px] pr-1 text-zinc-400 hover:text-red-400 flex items-center justify-center"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setRenameConvOpen((v) => !v);
-            setRenameConvText(activeConversation.title);
-            setRenameOpen(false);
-            setNewProjectOpen(false);
-          }}
-          aria-label="Renomear conversa atual"
-          title="Renomear conversa atual"
-          className="min-h-[32px] min-w-[32px] rounded-lg bg-white/6 hover:bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onCreateConversation()}
-          aria-label="Nova conversa"
-          title="Nova conversa"
-          className="min-h-[32px] px-2.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 text-xs font-medium flex items-center gap-1 shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Nova</span>
-        </button>
-      </div>
-
       {renameConvOpen && (
-        <form onSubmit={handleRenameConversationSubmit} className="px-3 py-2 flex items-center gap-2 border-b border-white/6 bg-[#0a0f0d]">
+        <form onSubmit={handleRenameConversationSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">
           <input
             type="text"
             value={renameConvText}
@@ -1476,7 +1411,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       )}
 
       {renameOpen && (
-        <form onSubmit={handleRenameProjectSubmit} className="px-3 py-2 flex items-center gap-2 border-b border-white/6 bg-[#0a0f0d]">
+        <form onSubmit={handleRenameProjectSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">
           <input
             type="text"
             value={renameText}
@@ -1495,7 +1430,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       )}
 
       {newProjectOpen && (
-        <form onSubmit={handleCreateProjectSubmit} className="px-3 py-2 flex items-center gap-2 border-b border-white/6 bg-[#0a0f0d]">
+        <form onSubmit={handleCreateProjectSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">
           <input
             type="text"
             value={newProjectName}
@@ -1514,7 +1449,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       )}
 
       {searchOpen && (
-        <div className="px-3 py-2 border-b border-white/6 bg-[#0a0f0d]">
+        <div className="w-full max-w-[768px] mx-auto px-3 py-2">
           <input
             type="search"
             value={searchQuery}
@@ -1526,10 +1461,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 pt-3 pb-3 space-y-3">
+      <div className="flex-1 min-h-0 overflow-y-auto"><div className="w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-6 space-y-6">
         {filteredMessages.length === 0 ? (
-          <div className="w-full max-w-xl mx-auto py-1">
-            <div className="flex items-center gap-2.5">
+          <div className="w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
+            <div className="flex flex-col items-center gap-2.5">
               <div className="p-1.5 rounded-xl bg-[#0c1411] border border-white/10 shrink-0">
                 <Mascot size={30} />
               </div>
@@ -1671,11 +1606,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )
         )}
         <div ref={endRef} />
-      </div>
+      </div></div>
 
       {/* Compositor flutuante: escondido quando renomear/pesquisar está aberto (sem sobrepor com teclado) */}
-      <div className="shrink-0 px-2.5 pt-1 pb-1.5 bg-[#050706]">
-        <div className="max-w-4xl mx-auto space-y-1">
+      <div className="shrink-0 px-3 pt-1 pb-2 bg-[#050706]">
+        <div className="w-full max-w-[768px] mx-auto space-y-1.5">
           {(listening || transcribing || voiceInterim || voiceError) && (
             <div className="px-3.5 py-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/35 text-xs flex items-center justify-between gap-2">
               {voiceError ? (
@@ -1758,21 +1693,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <button type="button" aria-label="Cancelar citação" onClick={() => setQuoted(undefined)} className="text-zinc-400 hover:text-white shrink-0"><X className="w-3.5 h-3.5" /></button>
             </div>
           )}
-          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-[#0e1512]/95 border border-white/10" role="group" aria-label="Modo de raciocínio">
-            {([
-              ['basic','⚡ Básico'],
-              ['medium','🧠 Médio'],
-              ['super','🔬 Super'],
-            ] as [ReasoningMode,string][]).map(([mode,label]) => (
-              <button key={mode} type="button" onClick={() => onReasoningModeChange(mode)} aria-pressed={reasoningMode===mode}
-                className={`flex-1 min-h-[30px] px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold transition-colors ${reasoningMode===mode ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:bg-white/8'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <p className="px-2 text-[10px] leading-none text-zinc-500 truncate" aria-label="Memória e janela de contexto">🧠 {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela {{basic:12,medium:24,super:36}[reasoningMode]}/{activeConversation.messages.length}</p>
-
           {ideaOpen && (
             <div className="p-3 rounded-2xl bg-[#0e1512]/95 border border-amber-400/30 space-y-2" aria-label="Sugestões para o teu pedido">
               <p className="text-[11px] font-semibold text-amber-300">💡 Melhorar o meu pedido</p>
@@ -1796,7 +1716,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
-          <div className="flex flex-col gap-0.5 p-2 rounded-[22px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
+          <div className="flex flex-col gap-0.5 p-2 rounded-[26px] bg-[#101613]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
               type="file"
@@ -1816,14 +1736,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   handleSend();
                 }
               }}
-              rows={2}
+              rows={1}
               lang="pt-PT"
               autoCorrect="off"
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
               placeholder="Escreve, cola um link/YouTube ou dita…"
-              className="w-full max-h-36 min-h-[48px] py-1.5 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
+              className="w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">
             <button
@@ -1861,6 +1781,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
 
 
+              <button type="button" onClick={() => onReasoningModeChange(reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic')} aria-label="Modo de raciocínio" title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className="min-h-[40px] px-2.5 rounded-full hover:bg-white/8 text-zinc-400 hover:text-zinc-100 text-[11px] font-semibold shrink-0">{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
               <div className="flex-1" />
             <button
               type="button"
@@ -1897,6 +1818,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
             </div>
           </div>
+          <p className="text-center text-[10px] text-zinc-600 pt-0.5">Space Memory pode errar · {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras</p>
         </div>
       </div>
 

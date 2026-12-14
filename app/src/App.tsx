@@ -1192,7 +1192,7 @@ export default function App() {
 
   return (
     <div className="h-[100dvh] w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden">
-      <header className="h-[48px] px-2 border-b border-white/8 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
+      <header className="h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
@@ -1205,13 +1205,15 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v115
+            Space Memory · v116
           </span>
-          <span className="text-[11px] text-zinc-400 whitespace-nowrap shrink-0">
-            · {statusText}
-          </span>
+          <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
 
+        <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/8" role="tablist" aria-label="Navegação principal">
+          <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
+        </div>
         <button
           type="button"
           onClick={() => {
@@ -1328,7 +1330,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="h-[52px] border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
+        className="h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
