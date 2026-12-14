@@ -4,8 +4,8 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/imageLearning.ts','app/src/services/objectMemory.ts','app/src/services/promptIdeas.ts','app/src/services/storage.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v99 visível',src.includes('Space Memory · v99'));
-c('Index React v99',/assets\/index-[^\"]+\.js\?v=99/.test(index));
+c('Versão v101 visível',src.includes('Space Memory · v101'));
+c('Index React v101',/assets\/index-[^\"]+\.js\?v=101/.test(index));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -34,8 +34,8 @@ c('Aprendizagem imagem externa/Meta AI v95',has('analyzeExternalImage','parseIma
 c('Pack 200 ideias variáveis/tags/feedback v95',has('PROMPT_IDEAS','Ideias 200','sm_prompt_ideas_feedback_v95','Variáveis:','Usar prompt'));
 c('Memória fotográfica objetos v96',has('FREE_IMAGE_SOURCES','AUTOMATIC_LEARNING_TOOLS','ATTRIBUTION_RULE','Openverse','Wikimedia Commons','DOCCI','Localized Narratives','OBJECT_CONCEPTS','parseObjectBoxes','objectBoxes','handleSemanticObjectLayer','Memória fotográfica','COCO','Open Images','Visual Genome','object_boxes'));c('Gemma teste curto fallback chat v99',has('GEMMA_FALLBACK_CHAIN','parseProviderError','connectTimeoutMs:8000','chat ESTÁ a funcionar por fallback','Groq ligado','OpenRouter ligado (Nemotron/free)'));
 c('NVIDIA mesma chave modelos v99',has('NVIDIA_DIRECT_MODELS','nvidiaModelOrder','nemotron-3.5-super-vl-120b-a12b','moonshotai/kimi-k3.1-pro','nemotron-3-nano-omni-30b-a3b-reasoning','Modelo NVIDIA preferido','Automático (recomendado)')&&api.includes('NVIDIA_MODELS')&&api.includes('moonshotai/kimi-k3.1-pro'));
-c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
+c('Dual colaboração v100/v101',has('shouldDualCollaborate','dual-collab-v100','Dual:','A verificar'));c('Cobra correção tátil anti-repetição',has('isRepeatedAnswer','injectMobileTouchControls','needsTouchControls','hasTouchControls'));c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v99',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v99\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v101',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v101\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
