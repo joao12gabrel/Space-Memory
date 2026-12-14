@@ -77,6 +77,8 @@ export interface WebPreviewItem {
   embedUrl?: string;
   thumbnailUrl?: string;
   extractedText: string;
+  transcript?: string;
+  contextSummary?: string;
   readStatus: 'full' | 'partial' | 'metadata';
   fetchedAt: number;
 }
@@ -229,6 +231,7 @@ export interface GalleryItem {
   license?: string;
   attribution?: string;
   visionValidation?: { right: string[]; wrong: string[]; note?: string; validatedAt: number };
+  captchaAnnotations?: Array<{ id:string; x:number; y:number; label:string; aiGuess:string; correct:boolean; prompt:string; createdAt:number }>;
 }
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';

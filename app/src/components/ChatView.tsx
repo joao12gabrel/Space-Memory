@@ -614,7 +614,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
-        {!isUser && msg.previews && msg.previews.length > 0 && (
+        {msg.previews && msg.previews.length > 0 && (
           <div className="mt-3 space-y-2.5">
             {msg.previews.map((prev) => {
               const isYt = prev.kind === 'youtube';
@@ -671,7 +671,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                           <span className="truncate">{prev.title}</span>
                         </p>
                         <p className="text-[11px] text-zinc-400 truncate mt-0.5">
-                          {prev.authorOrDomain} ·{' '}
+                          {prev.authorOrDomain} · {prev.transcript ? 'transcrição guardada · ' : ''}{' '}
                           {prev.readStatus === 'full'
                             ? 'Leitura completa'
                             : prev.readStatus === 'partial'
@@ -681,6 +681,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                       </div>
                     </div>
 
+                    {(prev.contextSummary || prev.extractedText) && <p className="text-[11px] leading-relaxed text-zinc-400 line-clamp-3">{prev.contextSummary || prev.extractedText.slice(0,320)}</p>}
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"

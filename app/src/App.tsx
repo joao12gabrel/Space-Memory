@@ -1205,7 +1205,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v111
+            Space Memory · v112
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
@@ -1312,6 +1312,10 @@ export default function App() {
               const feedback = wrong.length > right.length ? 'nok' as const : 'ok' as const;
               setGallery((prev) => prev.map((g) => g.id === item.id ? { ...g, feedback, feedbackNote: note || g.feedbackNote, visionValidation: { right, wrong, note: note || undefined, validatedAt: Date.now() } } : g));
               addLessonSilently({ category: 'feedback', sentiment: wrong.length ? 'negative' : 'positive', summary: `Validação da visão em imagem ${item.sourceKind === 'meta-ai' ? 'Meta AI' : 'importada'}: certos [${right.join('; ') || 'nenhum'}]; errados [${wrong.join('; ') || 'nenhum'}]${note ? `; nota do João: ${note}` : ''}`, context: `Prompt percebido: ${(item.recreationPrompt || item.prompt).slice(0, 360)} | Descrição: ${(item.description || '').slice(0, 260)} | Objetos: ${(item.objects || []).join(', ')} | Tags: ${(item.tags || []).join(', ')} | Fonte: ${item.attribution || item.sourceKind || 'galeria'}` });
+            }}
+            onCaptchaAnnotate={(item, ann) => {
+              setGallery((prev) => prev.map((g) => g.id === item.id ? { ...g, captchaAnnotations: [...(g.captchaAnnotations || []), ann], objects: Array.from(new Set([...(g.objects || []), ann.label])) } : g));
+              addLessonSilently({ category: 'feedback', sentiment: ann.correct ? 'positive' : 'negative', summary: `Jogo captcha imagem: ponto ${ann.x}%,${ann.y}% é "${ann.label}"; IA adivinhou "${ann.aiGuess}" (${ann.correct ? 'certo' : 'errado, corrigido pelo João'})`, context: `Prompt imagem: ${ann.prompt.slice(0, 320)} | Descrição: ${(item.description || '').slice(0, 220)} | Fonte: ${item.attribution || item.sourceKind || 'galeria'}` });
             }}
             onTogglePin={(id) =>
               setGallery((prev) =>

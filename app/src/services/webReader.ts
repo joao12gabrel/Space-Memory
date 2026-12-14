@@ -356,6 +356,8 @@ export async function readYouTubePreview(
     embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0`,
     thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
     extractedText,
+    transcript: ytMeta.transcript || renderData?.transcript || undefined,
+    contextSummary: extractedText.replace(/\s+/g,' ').slice(0,420),
     readStatus,
     fetchedAt: Date.now(),
   };

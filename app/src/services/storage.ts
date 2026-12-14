@@ -625,6 +625,7 @@ export function exportTrainingJsonl(
               prompt: current.content,
               response: next.content,
               feedback: next.feedback ?? null,
+              previews: (next.previews || current.previews || []).map((p:any)=>({kind:p.kind,url:p.url,title:p.title,author:p.authorOrDomain,read_status:p.readStatus,transcript:p.transcript||null,context_summary:p.contextSummary||p.extractedText?.slice(0,600)||null,extracted_text:p.extractedText?.slice(0,3000)||null})),
               timestamp: new Date(next.createdAt).toISOString(),
             })
           );
@@ -851,6 +852,7 @@ export function exportKaggleImages(gallery: GalleryItem[] = []): string {
       learning_status: img.learningStatus ?? null,
       feedback_note: img.feedbackNote ?? null,
       vision_validation: img.visionValidation ?? null,
+      captcha_annotations: img.captchaAnnotations ?? [],
       mode: img.mode,
       provider: img.provider,
       project_id: img.projectId ?? 'geral',

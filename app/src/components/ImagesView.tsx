@@ -43,6 +43,7 @@ interface ImagesViewProps {
   onClearError: () => void;
   onUpdateFeedback?: (id: string, feedback: 'ok' | 'nok') => void;
   onValidateVision?: (item: GalleryItem, right: string[], wrong: string[], note: string) => void;
+  onCaptchaAnnotate?: (item: GalleryItem, ann: NonNullable<GalleryItem['captchaAnnotations']>[number]) => void;
   onTogglePin?: (id: string) => void;
 }
 
@@ -69,6 +70,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onClearError,
   onUpdateFeedback,
   onValidateVision,
+  onCaptchaAnnotate,
   onTogglePin,
 }) => {
   const [mode, setMode] = useState<ImageGenerationMode>('real');
@@ -86,6 +88,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [datasetQuery, setDatasetQuery] = useState('cat');
   const [datasetBusy, setDatasetBusy] = useState(false);
   const [datasetNotice, setDatasetNotice] = useState('');
+  const [captcha, setCaptcha] = useState<Record<string,{x:number;y:number;label:string;guess:string}>>({});
   const [validation, setValidation] = useState<Record<string,{right:string[];wrong:string[];note:string}>>({});
   const [ideaCategory, setIdeaCategory] = useState('Todas');
   const [ideaFeedback, setIdeaFeedback] = useState<PromptIdeaFeedback>(() => loadPromptIdeaFeedback());
@@ -385,12 +388,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }`}
                 >
                   <div className="relative aspect-square bg-black/50 overflow-hidden">
-                    <img
-                      src={item.imageUrl}
-                      alt={item.prompt}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                    />
+                    <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const r=(e.currentTarget as HTMLButtonElement).getBoundingClientRect();const x=Math.round(((e.clientX-r.left)/r.width)*100);const y=Math.round(((e.clientY-r.top)/r.height)*100);const box=(item.objectBoxes||[]).find(b=>x>=b.box.x&&x<=b.box.x+b.box.w&&y>=b.box.y&&y<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
+                      <img src={item.imageUrl} alt={item.prompt} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      {(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={{left:`${a.x}%`,top:`${a.y}%`}}>✓</span>)}
+                      {captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={{left:`${captcha[item.id].x}%`,top:`${captcha[item.id].y}%`}} />}
+                    </button>
                   </div>
 
                   <div className="p-2.5 flex flex-col gap-2 flex-1 justify-between">
@@ -418,6 +420,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           ? `Código · ${item.provider}`
                           : `Real · ${item.provider}`}
                       </p>
+                      {captcha[item.id] && (()=>{const c=captcha[item.id];const setC=(patch:Partial<typeof c>)=>setCaptcha(prev=>({...prev,[item.id]:{...c,...patch}}));const save=(correct:boolean)=>{const label=(c.label||c.guess).trim();if(!label)return;onCaptchaAnnotate?.(item,{id:`cap_${Date.now()}`,x:c.x,y:c.y,label,aiGuess:c.guess,correct,prompt:item.recreationPrompt||item.prompt,createdAt:Date.now()});setCaptcha(prev=>{const n={...prev};delete n[item.id];return n;});};return <div className="mt-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-400/25 p-2 text-[11px] space-y-1.5"><p className="font-semibold text-fuchsia-200">🎯 Jogo captcha: tocaste em {c.x}%,{c.y}%</p><p className="text-zinc-200">A IA acha que isto é: <b>{c.guess}</b>. Está certo?</p><input value={c.label} onChange={(e)=>setC({label:e.target.value})} placeholder="Isto é… ex.: gato, carro, boca" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-zinc-100" /><div className="grid grid-cols-2 gap-1.5"><button type="button" onClick={()=>save(true)} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 font-bold">✓ Certo</button><button type="button" onClick={()=>save(false)} className="min-h-[40px] rounded-lg bg-red-500 text-white font-bold">✗ Errado, é isto</button></div></div>;})()}
+                      {!!item.captchaAnnotations?.length && <p className="mt-1 text-[11px] text-fuchsia-200">🎯 {item.captchaAnnotations.length} ponto(s) captcha guardado(s) para treino.</p>}
                       {(item.description || item.learningStatus) && (
                         <div className="mt-2 rounded-xl bg-sky-500/8 border border-sky-400/15 p-2 text-[11px] leading-relaxed text-zinc-300">
                           <p className="font-semibold text-sky-300">
