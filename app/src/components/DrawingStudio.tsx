@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Brush, Download, Eraser, Eye, EyeOff, Layers, PenTool, Pencil, Plus, Redo2, Save, Trash2, Undo2, Upload, X } from 'lucide-react';
 import { extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist';
+import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'eraser' | 'picker';
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[] }
@@ -37,7 +38,15 @@ export const DrawingStudio: React.FC<{
   const [smooth, setSmooth] = useState(true);
   const [symmetry, setSymmetry] = useState(false);
   const [grid, setGrid] = useState(false);
+  const [template, setTemplate] = useState<CanvasTemplate | null>(null);
+  const [showGuide, setShowGuide] = useState(true);
+  const [gentle, setGentle] = useState(() => { try { return localStorage.getItem('sm_sketch_suggestions_v121') !== 'off'; } catch { return true; } });
+  const [snoozeUntil, setSnoozeUntil] = useState(0);
+  const [idle, setIdle] = useState(false);
+  const [drawingNow, setDrawingNow] = useState(false);
+  const idleTimer = useRef<number | null>(null);
   const traceImgRef = useRef<HTMLImageElement | null>(null);
+  const exportingRef = useRef(false);
   const linesImgRef = useRef<HTMLImageElement | null>(null);
   const [, force] = useState(0);
 
@@ -58,6 +67,12 @@ export const DrawingStudio: React.FC<{
     };
     if (traceUrl && !showCompare) drawCover(traceImgRef.current, traceOpacity);
     if (showTraceLines && traceLinesUrl) drawCover(linesImgRef.current, 0.85);
+    if (template && showGuide && !exportingRef.current) {
+      ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
+      for (const [x1, y1, x2, y2] of template.lines) { ctx.beginPath(); ctx.moveTo(x1 * SIZE, y1 * SIZE); ctx.lineTo(x2 * SIZE, y2 * SIZE); ctx.stroke(); }
+      for (const [cx, cy, r] of template.circles) { ctx.beginPath(); ctx.arc(cx * SIZE, cy * SIZE, r * SIZE, 0, Math.PI * 2); ctx.stroke(); }
+      ctx.restore();
+    }
     for (const layer of layers) {
       if (!layer.visible) continue;
       const off = document.createElement('canvas'); off.width = SIZE; off.height = SIZE;
@@ -88,7 +103,7 @@ export const DrawingStudio: React.FC<{
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
       ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', SIZE - 190, 52);
     }
-  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, showCompare, compare]);
+  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, showCompare, compare, template, showGuide]);
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
@@ -117,6 +132,7 @@ export const DrawingStudio: React.FC<{
       if (ctx) { const d = ctx.getImageData(Math.min(SIZE - 1, Math.max(0, Math.floor(p.x))), Math.min(SIZE - 1, Math.max(0, Math.floor(p.y))), 1, 1).data; setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')); setTool('pen'); setNotice('Cor apanhada com o conta-gotas.'); }
       return;
     }
+    setDrawingNow(true); setIdle(false); if (idleTimer.current) window.clearTimeout(idleTimer.current);
     (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
     drawingRef.current = { tool, color, size, points: [pos(e)] };
     force((v) => v + 1);
@@ -128,6 +144,9 @@ export const DrawingStudio: React.FC<{
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...l.strokes.filter((s) => s !== drawingRef.current), drawingRef.current as Stroke] } : l)));
   };
   const onUp = () => {
+    setDrawingNow(false);
+    if (idleTimer.current) window.clearTimeout(idleTimer.current);
+    idleTimer.current = window.setTimeout(() => setIdle(true), 1400);
     const stroke = drawingRef.current; drawingRef.current = null; setRedoStack([]);
     if (!stroke || stroke.points.length < 2) return;
     // Estabilizador (princípio Krita/MyPaint, código próprio): Chaikin 2 passagens.
@@ -190,12 +209,13 @@ export const DrawingStudio: React.FC<{
   };
 
   const exportPng = (save: boolean) => {
-    const wasCompare = showCompare; setShowCompare(false);
+    const wasCompare = showCompare; setShowCompare(false); exportingRef.current = true;
     requestAnimationFrame(() => {
       render();
       const url = canvasRef.current?.toDataURL('image/png') || '';
       if (save) onSave({ dataUrl: url, guess: guess.guess, originalUrl: traceUrl || undefined, traced: !!traceUrl });
       else { const a = document.createElement('a'); a.href = url; a.download = 'space-memory-desenho.png'; a.click(); }
+      exportingRef.current = false; render();
       if (wasCompare) setShowCompare(true);
     });
   };
@@ -223,11 +243,38 @@ export const DrawingStudio: React.FC<{
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 lg:col-start-2">
-          <p>🤖 <b>Assistente (opcional)</b> — sugere, tu decides. Nada é desenhado sem tocares.<br/>Parece <b>{guess.guess}</b>{guess.confidence ? ` · ${guess.confidence}%` : ''}. <span className="text-violet-200/80">{guess.detail} Reconhecimento local por geometria; confirma ou corrige ao guardar. Princípios inspirados em open-source (Krita/MyPaint GPL, Excalidraw/Filerobot MIT, Penpot MPL) com código próprio, sem copiar.</span></p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {guess.suggestions.map((s) => <button key={s.id + s.label} type="button" onClick={() => addShape(s.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{s.label}</button>)}
+          <div className="flex items-center gap-2">
+            <p className="flex-1">🤖 <b>Assistente suave (opcional)</b> — sugere, tu decides; só sugere depois de parares de desenhar. Nada é desenhado sem tocares. <span className="text-zinc-500">Princípios open-source (Krita/MyPaint GPL, Excalidraw/Filerobot MIT, Penpot MPL), código próprio, sem copiar.</span></p>
+            <button type="button" aria-pressed={gentle} onClick={() => { const next = !gentle; setGentle(next); try { localStorage.setItem('sm_sketch_suggestions_v121', next ? 'on' : 'off'); } catch { /* */ } }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold shrink-0 ${gentle ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{gentle ? 'Sugestões ON' : 'Sugestões OFF'}</button>
           </div>
+          {gentle && idle && !drawingNow && Date.now() > snoozeUntil && allStrokes.length > 0 ? (
+            <>
+              <p className="mt-1.5">Parece <b>{guess.guess}</b>{guess.confidence ? ` · ${guess.confidence}%` : ''}. <span className="text-violet-200/80">{guess.detail}</span></p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {guess.suggestions.slice(0, 3).map((sg) => <button key={sg.id + sg.label} type="button" onClick={() => addShape(sg.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{sg.label}</button>)}
+                <button type="button" onClick={() => setSnoozeUntil(Date.now() + 60000)} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-300 text-[11px] font-semibold">Agora não (1 min)</button>
+              </div>
+            </>
+          ) : <p className="mt-1.5 text-zinc-400">{gentle ? 'Desenha à vontade: as ideias aparecem só numa pausa, sem chatear.' : 'Sugestões desligadas. As formas perfeitas continuam em baixo.'}</p>}
         </div>
+
+        <section aria-label="Templates de canvas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Templates de canvas (guia, não exporta)</p>
+          <div className="flex flex-wrap gap-1.5">
+            {CANVAS_TEMPLATES.map((t) => (
+              <button key={t.id} type="button" aria-pressed={template?.id === t.id} title={`${t.use} · ${t.ratio}`} onClick={() => { setTemplate(template?.id === t.id ? null : t); setShowGuide(true); setNotice(template?.id === t.id ? 'Template removido.' : `Template ${t.name}: ${t.use}. As linhas azuis são só guia.`); }} className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold ${template?.id === t.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{t.emoji} {t.name}</button>
+            ))}
+          </div>
+          {template && (
+            <div className="mt-2 space-y-1.5">
+              <p className="text-[11px] text-sky-100">{template.use} · {template.ratio}. Prompt sugerido: <i>{template.promptHint}</i></p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setShowGuide((v) => !v)} className="min-h-[40px] px-3 rounded-full bg-white/8 text-zinc-100 text-[11px] font-bold">{showGuide ? 'Esconder guia' : 'Mostrar guia'}</button>
+                <button type="button" onClick={() => { void navigator.clipboard?.writeText(template.promptHint); setNotice('Prompt do template copiado: cola no compositor de imagem.'); }} className="min-h-[40px] px-3 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">Copiar prompt do template</button>
+              </div>
+            </div>
+          )}
+        </section>
 
         <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 lg:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-3 gap-1.5">
           {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}
@@ -286,4 +333,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v120';
+export const drawingStudioVersion = 'drawing-studio-v121';

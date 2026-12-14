@@ -259,6 +259,12 @@ export default function App() {
   };
 
   const handleDeleteProject = (id: string) => {
+    // v121: apagar pasta nunca apaga imagens — passam para a primeira pasta restante.
+    setGallery((prev) => {
+      const remaining = projects.filter((x) => x.id !== id);
+      const target = remaining[0]?.id || 'geral';
+      return prev.map((g) => ((g.projectId || 'geral') === id ? { ...g, projectId: target } : g));
+    });
     setProjects((prev) => {
       const remaining = prev.filter((p) => p.id !== id);
       if (remaining.length === 0) {
@@ -1234,7 +1240,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v120
+            Space Memory · v121
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1358,6 +1364,22 @@ export default function App() {
               setGallery((prev) => [item, ...prev]);
               setHighlightedImageId(item.id);
               addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João desenhou à mão (${p.traced ? 'trace de foto' : 'esboço livre'}); assistente percebeu: ${p.guess}`, context: 'Estúdio de desenho v119: camadas, lápis/caneta/pincel/borracha, formas e sugestões. Guardado na galeria para aprendizagem/Kaggle.' });
+            }}
+            onDeleteProject={handleDeleteProject}
+            onMoveItemToProject={(itemId, projectId) => {
+              setGallery((prev) => prev.map((g) => (g.id === itemId ? { ...g, projectId } : g)));
+              const item = gallery.find((g) => g.id === itemId);
+              const folder = projects.find((x) => x.id === projectId);
+              if (item && folder) addLessonSilently({ category: 'style', sentiment: 'neutral', summary: `Imagem organizada na pasta “${folder.name}”: ${(item.description || item.prompt).slice(0, 140)}`, context: 'Pastas de projeto v121: organização da galeria ajuda a IA a perceber temas/projetos do João.' });
+            }}
+            onNaturalEdit={(item, editedUrl, prompt, actions) => {
+              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, imageUrl: editedUrl, originalUrl: g.imageUrl, feedbackNote: `Ajuste por prompt: “${prompt}” → ${actions.join(', ')}` } : g)));
+              setHighlightedImageId(item.id);
+              addLessonSilently({ category: 'feedback', sentiment: 'neutral', summary: `Edição por linguagem natural pedida: “${prompt}” (aplicado: ${actions.join(', ')}) em ${(item.description || item.prompt).slice(0, 140)}`, context: 'Ajuste com ferramentas da app v121; antes/depois guardado para o João validar e a IA aprender o gosto dele.' });
+            }}
+            onEditFeedback={(item, ok, note) => {
+              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, feedback: ok ? 'ok' as const : 'nok' as const, feedbackNote: note } : g)));
+              addLessonSilently({ category: 'feedback', sentiment: ok ? 'positive' : 'negative', summary: ok ? `Antes/depois APROVADO: ${note}. Imagem: ${(item.description || item.prompt).slice(0, 140)}` : `Antes/depois REJEITADO: ${note}. Imagem: ${(item.description || item.prompt).slice(0, 140)}`, context: `Prompt: ${(item.recreationPrompt || item.prompt).slice(0, 280)} | Feedback de edição v121: repetir o que ele aprova, evitar o que rejeita.` });
             }}
             onSwipeFeedback={(item, ok, why) => {
               setGallery((prev) => prev.map((g) => g.id === item.id ? { ...g, feedback: ok ? 'ok' as const : 'nok' as const, feedbackNote: ok ? g.feedbackNote : why, swipeReviewedAt: Date.now() } : g));

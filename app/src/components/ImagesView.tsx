@@ -20,6 +20,8 @@ import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageB
 import { FREE_DATASET_CATALOG, searchOpenverseFreeImages } from '../services/distillation';
 import { DrawingStudio, type DrawingSavePayload } from './DrawingStudio';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
+import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemplates, saveCustomPromptTemplates, type PromptTemplate } from '../services/studioTemplates';
+import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
 
 interface ImagesViewProps {
   projects: Project[];
@@ -48,6 +50,10 @@ interface ImagesViewProps {
   onTogglePin?: (id: string) => void;
   onSaveDrawing?: (p: DrawingSavePayload) => void;
   onSwipeFeedback?: (item: GalleryItem, ok: boolean, why: string) => void;
+  onDeleteProject?: (id: string) => void;
+  onMoveItemToProject?: (itemId: string, projectId: string) => void;
+  onNaturalEdit?: (item: GalleryItem, editedUrl: string, prompt: string, actions: string[]) => void;
+  onEditFeedback?: (item: GalleryItem, ok: boolean, note: string) => void;
 }
 
 export const ImagesView: React.FC<ImagesViewProps> = ({
@@ -77,6 +83,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onTogglePin,
   onSaveDrawing,
   onSwipeFeedback,
+  onDeleteProject,
+  onMoveItemToProject,
+  onNaturalEdit,
+  onEditFeedback,
 }) => {
   const [mode, setMode] = useState<ImageGenerationMode>('real');
   const [prompt, setPrompt] = useState('');
@@ -107,7 +117,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [whyFor, setWhyFor] = useState<GalleryItem | null>(null);
   const [whyChips, setWhyChips] = useState<string[]>([]);
   const [whyText, setWhyText] = useState('');
-  const [comparePct, setComparePct] = useState(50);
+  const [comparePct, setComparePct] = useState<Record<string, number>>({});
+  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [customTemplates, setCustomTemplates] = useState<PromptTemplate[]>(() => loadCustomPromptTemplates());
+  const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
+  const [activeTemplate, setActiveTemplate] = useState<PromptTemplate | null>(null);
+  const [dragItemId, setDragItemId] = useState<string | null>(null);
+  const [dropFolderId, setDropFolderId] = useState<string | null>(null);
+  const [folderNotice, setFolderNotice] = useState('');
+  const [editPrompt, setEditPrompt] = useState<Record<string, string>>({});
+  const [editBusy, setEditBusy] = useState<string | null>(null);
+  const [editNotice, setEditNotice] = useState<Record<string, string>>({});
+  const [editWhy, setEditWhy] = useState<Record<string, string>>({});
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -183,70 +204,47 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       {moreOpen && (
         <div className="px-3 pb-2 flex flex-wrap gap-1.5" aria-label="Ferramentas secundárias">
           <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🔍 Pesquisar / Aprender imagem</button>
+          <button type="button" onClick={() => setTemplatesOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🧩 Templates de prompt</button>
           <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">💡 Ideias 200</button>
           <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🗂️ Datasets grátis</button>
         </div>
       )}
-      {/* Barra de projetos */}
-      <div className="px-3 pt-2 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/6">
-        {projects.map((proj) => {
-          const active = !showAllProjects && proj.id === activeProject.id;
-          return (
-            <button
-              key={proj.id}
-              type="button"
-              onClick={() => {
-                setShowAllProjects(false);
-                onSelectProject(proj.id);
-              }}
-              className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                active
-                  ? 'bg-sky-400 text-zinc-950 font-semibold'
-                  : 'bg-[#0f1613] text-zinc-300 border border-white/8 hover:bg-white/8'
-              }`}
-            >
-              {proj.name}
-            </button>
-          );
-        })}
-
-        <button
-          type="button"
-          onClick={() => setShowAllProjects((v) => !v)}
-          className={`min-h-[36px] px-3 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-            showAllProjects
-              ? 'bg-emerald-500 text-zinc-950 font-semibold'
-              : 'bg-white/5 text-zinc-400 border border-white/8 hover:text-zinc-200'
-          }`}
-        >
-          Todos
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setRenameOpen((v) => !v);
-            setRenameText(activeProject.name);
-            setNewProjOpen(false);
-          }}
-          aria-label="Renomear projeto"
-          title="Renomear projeto atual"
-          className="min-h-[36px] min-w-[36px] rounded-full bg-sky-500/10 border border-sky-400/20 text-sky-300 flex items-center justify-center shrink-0"
-        >
-          <Pencil className="w-3.5 h-3.5" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setNewProjOpen((v) => !v);
-            setRenameOpen(false);
-          }}
-          className="min-h-[36px] px-3 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs font-medium whitespace-nowrap shrink-0 flex items-center gap-1"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Novo
-        </button>
+      {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
+      <div className="px-3 pt-2 pb-1.5 border-b border-white/6">
+        <div className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar" aria-label="Pastas de projeto: arrasta uma imagem para uma pasta">
+          {projects.map((proj) => {
+            const active = !showAllProjects && proj.id === activeProject.id;
+            const items = gallery.filter((g) => (g.projectId || 'geral') === proj.id);
+            const cover = items[0]?.imageUrl;
+            return (
+              <div key={proj.id}
+                onDragOver={(e) => { e.preventDefault(); setDropFolderId(proj.id); }}
+                onDragLeave={() => setDropFolderId((v) => (v === proj.id ? null : v))}
+                onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragItemId; setDropFolderId(null); setDragItemId(null); if (id) { onMoveItemToProject?.(id, proj.id); setFolderNotice(`Imagem movida para a pasta “${proj.name}”.`); } }}
+                className={`relative shrink-0 w-[104px] rounded-2xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
+                <button type="button" onClick={() => { setShowAllProjects(false); onSelectProject(proj.id); }} aria-current={active ? 'true' : undefined} className="block w-full text-left">
+                  <span className="block h-[44px] bg-black/60">{cover ? <img src={cover} alt="" className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-xl">📁</span>}</span>
+                  <span className={`block px-2 py-1.5 ${active ? 'bg-sky-400 text-zinc-950' : 'bg-[#0f1613] text-zinc-200'}`}>
+                    <span className="block text-[11px] font-bold truncate">📁 {proj.name}</span>
+                    <span className="block text-[10px] opacity-80">{items.length} imagem(ns){active ? ' · aberta' : ''}</span>
+                  </span>
+                </button>
+                {projects.length > 1 && onDeleteProject && (
+                  <button type="button" aria-label={`Apagar pasta ${proj.name}`} title="Apagar pasta (imagens vão para outra pasta, não são apagadas)"
+                    onClick={() => { if (window.confirm(`Apagar a pasta “${proj.name}”? As ${items.length} imagem(ns) passam para outra pasta (não são apagadas). A conversa deste projeto é apagada.`)) { onDeleteProject(proj.id); setFolderNotice(`Pasta “${proj.name}” apagada; imagens guardadas noutra pasta.`); } }}
+                    className="absolute top-1 right-1 min-h-[32px] min-w-[32px] rounded-lg bg-black/70 text-red-300 flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></button>
+                )}
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => setShowAllProjects((v) => !v)} className={`shrink-0 w-[84px] rounded-2xl border text-xs font-bold ${showAllProjects ? 'bg-emerald-500 text-zinc-950 border-emerald-400' : 'bg-white/5 text-zinc-300 border-white/12'}`}>🗂️<br/>Todos<br/><span className="text-[10px] font-semibold opacity-80">{gallery.length} no total</span></button>
+          <div className="shrink-0 flex flex-col gap-1.5">
+            <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); setNewProjOpen(false); }} className="min-h-[40px] px-3 rounded-xl bg-sky-500/10 border border-sky-400/20 text-sky-300 text-[11px] font-bold flex items-center gap-1"><Pencil className="w-3.5 h-3.5" />Renomear</button>
+            <button type="button" onClick={() => { setNewProjOpen((v) => !v); setRenameOpen(false); }} className="min-h-[40px] px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova pasta</button>
+          </div>
+        </div>
+        <p className="mt-1 text-[10px] text-zinc-500">Arrasta uma imagem para uma pasta (computador) ou usa “Mover” em cada cartão (telemóvel).</p>
+        {folderNotice && <p role="status" className="mt-1 text-[11px] text-emerald-300">{folderNotice}</p>}
       </div>
 
       {renameOpen && (
@@ -343,6 +341,32 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       )}
 
+      {templatesOpen && (
+        <section aria-label="Templates de prompt" className="mx-3 mt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🧩 Templates de prompt</p><button type="button" onClick={() => setTemplatesOpen(false)} aria-label="Fechar templates" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
+          <p className="mt-1 text-[11px] text-zinc-400">Escolhe, preenche as variáveis e o prompt vai pronto para o compositor. Podes guardar o teu prompt atual como template teu.</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {[...PROMPT_TEMPLATES, ...customTemplates].map((t) => (
+              <span key={t.id} className="inline-flex items-center gap-1">
+                <button type="button" onClick={() => { setActiveTemplate(t); setTemplateValues({}); }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${activeTemplate?.id === t.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{t.category} · {t.name}</button>
+                {customTemplates.some((c) => c.id === t.id) && <button type="button" aria-label={`Apagar template ${t.name}`} onClick={() => { const next = customTemplates.filter((c) => c.id !== t.id); setCustomTemplates(next); saveCustomPromptTemplates(next); }} className="min-h-[36px] min-w-[36px] rounded-full bg-white/6 text-red-300 flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></button>}
+              </span>
+            ))}
+          </div>
+          {activeTemplate && (
+            <div className="mt-2 rounded-xl bg-black/35 border border-white/10 p-2.5 space-y-2">
+              <p className="text-xs text-zinc-200">{activeTemplate.template}</p>
+              {templateVariables(activeTemplate.template).map((v) => (
+                <label key={v} className="block text-[11px] text-sky-200">{v}
+                  <input value={templateValues[v] || ''} onChange={(e) => setTemplateValues((prev) => ({ ...prev, [v]: e.target.value }))} placeholder={`Ex.: ${v}`} className="mt-0.5 w-full min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
+                </label>
+              ))}
+              <button type="button" onClick={() => { setPrompt(fillTemplate(activeTemplate.template, templateValues)); setMode(activeTemplate.mode); setTemplatesOpen(false); }} className="w-full min-h-[48px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-bold">Usar este prompt</button>
+            </div>
+          )}
+          <button type="button" disabled={!prompt.trim()} onClick={() => { const t: PromptTemplate = { id: `custom_${Date.now()}`, category: 'Meu', name: prompt.trim().slice(0, 28), template: prompt.trim(), mode }; const next = [t, ...customTemplates].slice(0, 40); setCustomTemplates(next); saveCustomPromptTemplates(next); }} className="mt-2 min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold disabled:opacity-40">💾 Guardar prompt atual como template meu</button>
+        </section>
+      )}
       {datasetOpen && (
         <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets grátis para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
@@ -406,6 +430,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               return (
                 <article
                   key={item.id}
+                  draggable
+                  onDragStart={(e) => { setDragItemId(item.id); e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; }}
+                  onDragEnd={() => { setDragItemId(null); setDropFolderId(null); }}
                   className={`rounded-2xl overflow-hidden bg-[#0c120f] border flex flex-col ${
                     isHighlighted
                       ? 'border-emerald-400/70 ring-1 ring-emerald-400/30'
@@ -447,17 +474,36 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       </p>
                       {captcha[item.id] && (()=>{const c=captcha[item.id];const setC=(patch:Partial<typeof c>)=>setCaptcha(prev=>({...prev,[item.id]:{...c,...patch}}));const save=(correct:boolean)=>{const label=(c.label||c.guess).trim();if(!label)return;onCaptchaAnnotate?.(item,{id:`cap_${Date.now()}`,x:c.x,y:c.y,label,aiGuess:c.guess,correct,prompt:item.recreationPrompt||item.prompt,createdAt:Date.now()});setCaptcha(prev=>{const n={...prev};delete n[item.id];return n;});};return <div className="mt-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-400/25 p-2 text-[11px] space-y-1.5"><p className="font-semibold text-fuchsia-200">🎯 Jogo captcha: tocaste em {c.x}%,{c.y}%</p><p className="text-zinc-200">A IA acha que isto é: <b>{c.guess}</b>. Está certo?</p><input value={c.label} onChange={(e)=>setC({label:e.target.value})} placeholder="Isto é… ex.: gato, carro, boca" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-zinc-100" /><div className="grid grid-cols-2 gap-1.5"><button type="button" onClick={()=>save(true)} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 font-bold">✓ Certo</button><button type="button" onClick={()=>save(false)} className="min-h-[40px] rounded-lg bg-red-500 text-white font-bold">✗ Errado, é isto</button></div></div>;})()}
                       {!!item.captchaAnnotations?.length && <p className="mt-1 text-[11px] text-fuchsia-200">🎯 {item.captchaAnnotations.length} ponto(s) captcha guardado(s) para treino.</p>}
-                      {item.originalUrl && item.originalUrl !== item.imageUrl && (
+                      {item.originalUrl && item.originalUrl !== item.imageUrl && (() => { const pct = comparePct[item.id] ?? 50; return (
                         <div className="mt-2">
                           <div className="relative aspect-square rounded-xl overflow-hidden bg-black/50">
                             <img src={item.imageUrl} alt={`Depois: ${item.prompt}`} className="absolute inset-0 w-full h-full object-cover" />
-                            <div className="absolute inset-0 overflow-hidden" style={{ width: `${comparePct}%` }}><img src={item.originalUrl} alt={`Antes: ${item.prompt}`} className="absolute inset-0 h-full object-cover" style={{ width: `${10000 / Math.max(1, comparePct)}%`, maxWidth: 'none' }} /></div>
+                            <div className="absolute inset-0 overflow-hidden" style={{ width: `${pct}%` }}><img src={item.originalUrl} alt={`Antes: ${item.prompt}`} className="absolute inset-0 h-full object-cover" style={{ width: `${10000 / Math.max(1, pct)}%`, maxWidth: 'none' }} /></div>
                             <span className="absolute top-1 left-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">ANTES</span>
                             <span className="absolute top-1 right-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">DEPOIS</span>
                           </div>
-                          <input type="range" min={0} max={100} value={comparePct} onChange={(e) => setComparePct(Number(e.target.value))} aria-label="Comparar antes e depois" className="w-full accent-emerald-400" />
-                        </div>
-                      )}
+                          <input type="range" min={0} max={100} value={pct} onChange={(e) => setComparePct((prev) => ({ ...prev, [item.id]: Number(e.target.value) }))} aria-label="Comparar antes e depois" className="w-full accent-emerald-400" />
+                          <p className="text-[11px] font-semibold text-zinc-200">Gostaste desta edição?</p>
+                          <input value={editWhy[item.id] || ''} onChange={(e) => setEditWhy((prev) => ({ ...prev, [item.id]: e.target.value }))} placeholder="O que devia ser melhor? Ex.: luz demais na cara" className="mt-1 w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" />
+                          <div className="mt-1 grid grid-cols-2 gap-1.5">
+                            <button type="button" onClick={() => onEditFeedback?.(item, true, editWhy[item.id] || 'edição aprovada no antes/depois')} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">✓ Gostei</button>
+                            <button type="button" onClick={() => onEditFeedback?.(item, false, editWhy[item.id] || 'edição não aprovada no antes/depois')} className="min-h-[40px] rounded-lg bg-red-500 text-white text-[11px] font-bold">✗ Não gostei</button>
+                          </div>
+                        </div>); })()}
+                      <details className="mt-2 rounded-xl bg-emerald-500/8 border border-emerald-400/25 p-2 text-[11px]">
+                        <summary className="cursor-pointer font-bold text-emerald-200">✨ Ajustar com prompt (linguagem natural)</summary>
+                        <p className="mt-1 text-zinc-400">Ex.: “mais luz e cores vivas”, “preto e branco”, “mais quente”, “rodar”, “ajusta automaticamente”. Usa as ferramentas da app; guarda antes/depois.</p>
+                        <input value={editPrompt[item.id] || ''} onChange={(e) => setEditPrompt((prev) => ({ ...prev, [item.id]: e.target.value }))} placeholder="O que queres ajustar nesta imagem?" className="mt-1.5 w-full min-h-[44px] px-2 rounded-lg bg-black/50 border border-white/10 text-xs text-zinc-100" />
+                        <button type="button" disabled={editBusy === item.id || !(editPrompt[item.id] || '').trim()} onClick={async () => {
+                          const ask = (editPrompt[item.id] || '').trim(); const plan = parseNaturalEdit(ask);
+                          if (!plan.actions.length) { setEditNotice((prev) => ({ ...prev, [item.id]: plan.unsupported.join('; ') || 'Não percebi um ajuste que eu consiga fazer aqui. Tenta: mais luz, cores vivas, contraste, quente/frio, preto e branco, sépia, vinheta, rodar, espelhar.' })); return; }
+                          setEditBusy(item.id);
+                          try { const url = await applyNaturalEdit(item.imageUrl, plan); onNaturalEdit?.(item, url, ask, plan.actions); setEditNotice((prev) => ({ ...prev, [item.id]: `Feito: ${plan.actions.join(', ')}.${plan.unsupported.length ? ' Não fiz: ' + plan.unsupported.join('; ') : ''} Compara no antes/depois acima.` })); }
+                          catch { setEditNotice((prev) => ({ ...prev, [item.id]: 'Não consegui ajustar esta imagem (proteção do navegador/CORS). Importa-a para a galeria e tenta outra vez.' })); }
+                          finally { setEditBusy(null); }
+                        }} className="mt-1.5 w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{editBusy === item.id ? 'A ajustar…' : 'Aplicar ajuste'}</button>
+                        {editNotice[item.id] && <p role="status" className="mt-1.5 text-emerald-100">{editNotice[item.id]}</p>}
+                      </details>
                       {item.feedbackNote && <p className="mt-1 text-[11px] text-amber-200">📝 {item.feedbackNote}</p>}
                       {(item.description || item.learningStatus) && (
                         <details className="mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-2 text-[11px] leading-relaxed text-zinc-300"><summary className="cursor-pointer font-semibold text-zinc-200">Aprendizagem e validação</summary>
@@ -501,6 +547,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         </button>
                       </div>
 
+                      {projects.length > 1 && (
+                        <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">📁 Mover
+                          <select value={item.projectId || 'geral'} aria-label="Mover imagem para pasta" onChange={(e) => { onMoveItemToProject?.(item.id, e.target.value); setFolderNotice(`Imagem movida para “${projects.find((x) => x.id === e.target.value)?.name || 'pasta'}”.`); }} className="flex-1 min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-xs text-zinc-100">
+                            {projects.map((proj) => <option key={proj.id} value={proj.id}>{proj.name}</option>)}
+                          </select>
+                        </label>
+                      )}
                       <div className="flex flex-wrap items-center gap-1">
                         <button
                           type="button"
