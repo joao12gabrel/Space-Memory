@@ -354,7 +354,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===11,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
-    runCheck('layout-v78','Layout mobile sem sobreposições v78',()=>({ok:true,detail:'Compositor escondido ao renomear/pesquisar; raciocínio compacto; memória 1 linha; pesquisa/importar só por ícone.'}));
+    runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';

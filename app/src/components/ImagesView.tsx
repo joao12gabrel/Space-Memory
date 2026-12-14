@@ -134,7 +134,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full max-w-5xl mx-auto">
+    <div className="flex flex-col h-full min-h-0 w-full max-w-5xl mx-auto">
       {/* Barra de projetos estilo Google Flow */}
       <div className="px-3 pt-2 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar border-b border-white/6">
         {projects.map((proj) => {
@@ -292,7 +292,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       )}
 
-      <div className="flex-1 overflow-y-auto px-3 pt-3 pb-40">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-4">
         {ordered.length === 0 ? (
           <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
             <p className="font-display text-lg font-semibold text-zinc-100">
@@ -428,9 +428,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         )}
       </div>
 
-      {!(renameOpen || newProjOpen || searchOpen) && (
-      <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
-        <div className="max-w-4xl mx-auto pointer-events-auto space-y-2">
+      <div className="shrink-0 px-3 pt-1.5 pb-2 bg-[#050706]">
+        <div className="max-w-4xl mx-auto space-y-2">
           {isGenerating && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
               <span className="truncate">{progressText || 'A gerar imagem…'}</span>
@@ -578,7 +577,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           </div>
         </div>
       </div>
-      )}
     </div>
   );
 };

@@ -388,13 +388,14 @@ export default function App() {
     mutateProjectConversation(pending.projectId, pending.convId, (msgs) => [...msgs, instantMsg]);
   };
 
-  const handleSendMessage = async (text: string, attachments: ChatAttachment[]) => {
+  const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
     const userMessage: ChatMessage = {
       id: `msg_${Date.now()}_u`,
       role: 'user',
       content: text,
       createdAt: Date.now(),
       attachments: attachments.length > 0 ? attachments : undefined,
+      quote,
     };
 
     const currentProject = activeProject;
@@ -674,7 +675,7 @@ export default function App() {
       }
 
       const response = await sendChatMessage({
-        prompt: text,
+        prompt: quote ? `[O utilizador está a responder/citar esta mensagem anterior (${quote.role === 'user' ? 'dele' : 'tua'}): «${quote.excerpt}»]\nResponde tendo esse contexto em conta, mesmo que seja de várias mensagens atrás.\n\n${text}` : text,
         history: priorHistory,
         attachments,
         rules: scopedRules,
@@ -1124,7 +1125,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v78
+            Space Memory · v79
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}

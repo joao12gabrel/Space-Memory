@@ -58,7 +58,7 @@ interface ChatViewProps {
   onOpenGalleryImage: (imageId: string, projectId: string) => void;
   onOpenProjectImages: (projectId: string) => void;
   onEditGalleryImage: (imageId: string) => void;
-  onSendMessage: (text: string, attachments: ChatAttachment[]) => void;
+  onSendMessage: (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void;
   onSubmitFeedback: (messageId: string, vote: 'up' | 'down', note?: string) => void;
 }
 
@@ -383,6 +383,7 @@ interface MemoMessageBubbleProps {
   onChangeFeedbackNote: (note: string) => void;
   onCancelFeedback: () => void;
   onSaveFeedback: (msgId: string, vote: 'up' | 'down', note?: string) => void;
+  onQuoteMessage: (msg: ChatMessage) => void;
 }
 
 const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
@@ -400,6 +401,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   onChangeFeedbackNote,
   onCancelFeedback,
   onSaveFeedback,
+  onQuoteMessage,
 }) => {
   const isUser = msg.role === 'user';
   const segments = useMemo(
@@ -416,6 +418,11 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             : 'bg-[#0c120f] border border-white/8 text-zinc-100 w-full sm:w-auto'
         }`}
       >
+        {msg.quote && (
+          <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-black/40 border-l-2 border-sky-400 text-[11px] text-zinc-400 line-clamp-2">
+            ↩ {msg.quote.role === 'user' ? 'Tu' : 'Space Memory'}: {msg.quote.excerpt}
+          </div>
+        )}
         {msg.attachments && msg.attachments.length > 0 && (
           <div className="flex flex-col gap-2 mb-2.5">
             {msg.attachments.map((att) => {
@@ -685,6 +692,9 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
+        <div className="mt-2 flex justify-end">
+          <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[32px] px-2.5 rounded-lg bg-white/4 hover:bg-sky-500/15 text-zinc-400 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
+        </div>
         {!isUser && (
           <div className="mt-3 pt-2 border-t border-white/6 flex flex-wrap items-center justify-between gap-2">
             <span className="text-[11px] text-zinc-500">
@@ -793,6 +803,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSubmitFeedback,
 }) => {
   const [input, setInput] = useState('');
+  const [quoted, setQuoted] = useState<ChatMessage['quote']>(undefined);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1198,7 +1209,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const trimmed = input.trim();
     if ((!trimmed && attachments.length === 0) || isThinking) return;
     if (listening) stopVoiceCapture();
-    onSendMessage(trimmed || 'Analisa este anexo.', attachments);
+    onSendMessage(trimmed || 'Analisa este anexo.', attachments, quoted);
+    setQuoted(undefined);
     setInput('');
     setAttachments([]);
     setVoiceError('');
@@ -1235,7 +1247,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
   return (
-    <div className="flex flex-col h-full w-full max-w-4xl mx-auto">
+    <div className="flex flex-col h-full min-h-0 w-full max-w-4xl mx-auto">
       <div className="px-3 pt-2 pb-1.5 flex items-center gap-2 border-b border-white/6">
         <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-2">
           {projects.map((proj) => {
@@ -1426,7 +1438,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-3 sm:px-5 pt-4 pb-36 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 pt-4 pb-4 space-y-4">
         {filteredMessages.length === 0 ? (
           <div className="min-h-full flex flex-col justify-center max-w-xl mx-auto py-4">
             <div className="flex items-center gap-3.5">
@@ -1502,6 +1514,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onOpenGalleryImage={onOpenGalleryImage}
                 onOpenProjectImages={onOpenProjectImages}
                 onEditGalleryImage={onEditGalleryImage}
+                onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240) }); textareaRef.current?.focus(); }}
                 onStartFeedback={handleStartFeedback}
                 onChangeFeedbackNote={setFeedbackNote}
                 onCancelFeedback={handleCancelFeedback}
@@ -1581,9 +1594,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </div>
 
       {/* Compositor flutuante: escondido quando renomear/pesquisar está aberto (sem sobrepor com teclado) */}
-      {!(renameOpen || renameConvOpen || newProjectOpen || searchOpen) && (
-      <div className="fixed bottom-[calc(58px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-20 px-3 pb-2 pointer-events-none">
-        <div className="max-w-4xl mx-auto pointer-events-auto space-y-1.5">
+      <div className="shrink-0 px-3 pt-1.5 pb-2 bg-[#050706]">
+        <div className="max-w-4xl mx-auto space-y-1.5">
           {(listening || transcribing || voiceInterim || voiceError) && (
             <div className="px-3.5 py-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/35 text-xs flex items-center justify-between gap-2">
               {voiceError ? (
@@ -1660,6 +1672,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
+          {quoted && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px] text-zinc-300">
+              <span className="flex-1 truncate">↩ A responder a: {quoted.excerpt}</span>
+              <button type="button" aria-label="Cancelar citação" onClick={() => setQuoted(undefined)} className="text-zinc-400 hover:text-white shrink-0"><X className="w-3.5 h-3.5" /></button>
+            </div>
+          )}
           <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#0e1512]/95 border border-white/10" role="group" aria-label="Modo de raciocínio">
             {([
               ['basic','⚡ Básico'],
@@ -1763,7 +1781,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         </div>
       </div>
-      )}
 
       <LinkVideoModal
         item={viewerState?.item ?? null}
