@@ -28,6 +28,7 @@ import { buildAnswerQuality } from '../services/answerQuality';
 import { analyzeLocalVideoFile, getSessionVideoUrl } from '../services/webReader';
 import { ChatAttachment, ChatMessage, Conversation, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
 import { CodeBlockCard } from './CodeBlockCard';
+import { ProductivityPanel } from './ProductivityPanel';
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 
@@ -711,6 +712,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             </div>
           </div>
         )}
+        {!isUser && quality && <ProductivityPanel msg={{ ...msg, quality }} />}
         <div className="mt-2 flex justify-end">
           <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[32px] px-2.5 rounded-lg bg-white/4 hover:bg-sky-500/15 text-zinc-400 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
         </div>

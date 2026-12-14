@@ -81,6 +81,10 @@ export interface WebPreviewItem {
   fetchedAt: number;
 }
 
+export interface TutorialSuggestion { kind: 'youtube' | 'tiktok' | 'instagram' | 'web'; label: string; url: string; }
+export interface AnswerTask { text: string; due?: string; }
+export interface AnswerChart { title: string; points: { label: string; value: number }[]; }
+
 export interface AnswerQuality {
   confidence: number;
   level: 'alta' | 'média' | 'baixa';
@@ -89,6 +93,9 @@ export interface AnswerQuality {
   assumptions: string[];
   followUps: string[];
   researchPrompt: string;
+  tutorials?: TutorialSuggestion[];
+  tasks?: AnswerTask[];
+  chart?: AnswerChart | null;
 }
 
 export interface MessageFeedback {

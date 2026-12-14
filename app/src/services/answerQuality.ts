@@ -1,4 +1,5 @@
 import type { AnswerQuality, ReasoningMode, WebSource } from '../types/spaceMemory';
+import { buildTutorialSuggestions, extractAnswerChart, extractAnswerTasks } from './productivityTools';
 
 // v104: qualidade da resposta visível e honesta. Não inventa certeza:
 // confiança deriva de fontes reais, citações, verificação dual/sandbox e
@@ -93,5 +94,8 @@ export function buildAnswerQuality(params: {
     assumptions: assumptionList.slice(0, 3),
     followUps,
     researchPrompt: `Pesquisa com fontes atuais, cita [1], [2] nas afirmações e verifica esta resposta anterior sobre: ${clip(clean(params.prompt), 240)}`,
+    tutorials: buildTutorialSuggestions(params.prompt, content),
+    tasks: extractAnswerTasks(params.prompt, content),
+    chart: extractAnswerChart(content),
   };
 }
