@@ -13,6 +13,7 @@ import {
   sendChatMessage,
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
+import { mergeSeededLessons } from './services/seededLessons';
 import { analyzeExternalImage, applyImageLearning } from './services/imageLearning';
 import {
   buildUpdatedProjectSummary,
@@ -1128,7 +1129,7 @@ export default function App() {
       setActiveProjectId(backup.activeProjectId || normalized[0].id);
     }
     if (Array.isArray(backup.rules)) setRules(backup.rules);
-    if (Array.isArray(backup.lessons)) setLessons(backup.lessons);
+    if (Array.isArray(backup.lessons)) setLessons(mergeSeededLessons(backup.lessons));
     if (backup.memoryProfile) setMemoryProfile(backup.memoryProfile);
     if (Array.isArray(backup.gallery)) setGallery(backup.gallery);
     if (backup.settings) {
@@ -1189,7 +1190,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v101
+            Space Memory · v102
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}

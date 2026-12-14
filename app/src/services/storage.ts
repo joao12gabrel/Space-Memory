@@ -11,6 +11,7 @@ import {
   SpaceMemoryBackup,
   UserRule,
 } from '../types/spaceMemory';
+import { mergeSeededLessons } from './seededLessons';
 
 const STORAGE_KEYS = {
   PROJECTS: 'sm_projects_v2',
@@ -369,7 +370,10 @@ export function saveRules(rules: UserRule[]): void {
 
 export function loadLessons(): LearnedLesson[] {
   const parsed = safeParse<LearnedLesson[]>(localStorage.getItem(STORAGE_KEYS.LESSONS), []);
-  return Array.isArray(parsed) ? parsed : [];
+  // v102: seed-merge por id das lições diárias verificadas. O efeito de
+  // gravação na App persiste o resultado em sm_lessons_v2 sem apagar as
+  // lições existentes nem criar duplicados em aberturas seguintes.
+  return mergeSeededLessons(Array.isArray(parsed) ? parsed : []);
 }
 
 export function saveLessons(lessons: LearnedLesson[]): void {

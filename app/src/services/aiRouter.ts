@@ -365,17 +365,53 @@ export const VERIFIER_BUDGET: Record<ReasoningMode,{maxTokens:number;timeoutMs:n
   super:{maxTokens:3200,timeoutMs:18000},
 };
 
+// v102: lições relevantes para o pedido entram antes das apenas recentes.
+// Isto faz a lição diária de jogos mobile ser usada em pedidos de jogo/código
+// mesmo quando já existem muitas lições mais novas no telemóvel.
+export function selectLessonsForPrompt(
+  lessons: LearnedLesson[],
+  prompt: string,
+  limit: number
+): LearnedLesson[] {
+  const normalize = (text: string) =>
+    text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const promptText = normalize(prompt);
+  const terms = Array.from(new Set(promptText.match(/[a-z0-9]{4,}/g) || []));
+  const mobileGameRequest =
+    /(jogo|game|cobra|snake|canvas|html|javascript|telemovel|mobile|android|touch|tatil|controlos|botoes)/.test(
+      promptText
+    );
+  return lessons
+    .map((lesson, index) => {
+      const lessonText = normalize(`${lesson.summary} ${lesson.context || ''}`);
+      let score = terms.reduce((total, term) => total + (lessonText.includes(term) ? 1 : 0), 0);
+      if (
+        mobileGameRequest &&
+        lesson.id === 'seed_daily_2026_12_14_mobile_games'
+      ) {
+        score += 100;
+      }
+      return { lesson, index, score };
+    })
+    .sort((a, b) => b.score - a.score || a.index - b.index)
+    .slice(0, Math.max(0, limit))
+    .map(({ lesson }) => lesson);
+}
+
 function buildSystemInstruction(
   userName: string,
   rules: UserRule[],
   lessons: LearnedLesson[],
   sources: WebSource[],
   memoryBlock: string,
-  reasoningMode: ReasoningMode = 'medium'
+  reasoningMode: ReasoningMode = 'medium',
+  prompt = ''
 ): string {
   const activeRules = rules.filter((r) => r.active).map((r) => `- (${r.scope}) ${r.text}`);
   const profile = REASONING_PROFILES[reasoningMode];
-  const recentLessons = lessons.slice(0, profile.lessons).map((l) => `- [${l.sentiment}] ${l.summary}`);
+  const recentLessons = selectLessonsForPrompt(lessons, prompt, profile.lessons).map(
+    (l) => `- [${l.sentiment}] ${l.summary}`
+  );
   const sourceBlock =
     sources.length > 0
       ? `\nConteúdo real lido de sites, links ou vídeos (${formatPtDate()}):\n${sources
@@ -804,7 +840,8 @@ export async function sendChatMessage(params: {
     lessons,
     sources,
     memoryBlock,
-    reasoningMode
+    reasoningMode,
+    prompt
   );
 
   const previousCodeMessage = [...history].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);
