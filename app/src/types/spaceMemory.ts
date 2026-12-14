@@ -225,6 +225,7 @@ export interface AppSettings {
   cohereKey: string;
   zroKey: string;
   nvidiaKey: string;
+  nvidiaModel: string;
   metaImageKey: string;
   metaImageEnabled: boolean;
   metaImageMode: 'after-free' | 'meta-first';

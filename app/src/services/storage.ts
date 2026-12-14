@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cohereKey: '',
   zroKey: '',
   nvidiaKey: '',
+  nvidiaModel: 'auto',
   metaImageKey: '',
   metaImageEnabled: false,
   metaImageMode: 'after-free',
