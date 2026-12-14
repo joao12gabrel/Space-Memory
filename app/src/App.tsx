@@ -1192,7 +1192,7 @@ export default function App() {
 
   return (
     <div className="h-[100dvh] w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden">
-      <header className="h-[52px] px-2.5 border-b border-white/8 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
+      <header className="h-[48px] px-2 border-b border-white/8 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
@@ -1203,11 +1203,11 @@ export default function App() {
         </button>
 
         <div className="flex items-center gap-2 min-w-0">
-          <Mascot size={26} className="shrink-0" />
-          <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v112
+          <Mascot size={24} className="shrink-0" />
+          <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
+            Space Memory · v113
           </span>
-          <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
+          <span className="text-[11px] text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
           </span>
         </div>
@@ -1328,7 +1328,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="h-[58px] border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
+        className="h-[52px] border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
       >
         <button
           type="button"

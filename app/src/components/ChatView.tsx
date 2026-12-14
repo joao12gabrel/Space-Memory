@@ -264,7 +264,7 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
 
     flushList(`p_${idx}`);
     nodes.push(
-      <p key={`p_${idx}`} className="text-[15px] leading-relaxed text-zinc-100 break-words">
+      <p key={`p_${idx}`} className="text-sm leading-relaxed text-zinc-100 break-words">
         {renderInlineMarkdown(line)}
       </p>
     );
@@ -276,29 +276,29 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
 
 const STARTER_CARDS = [
   {
-    title: 'Conversar e memorizar',
-    subtitle: 'Guarda preferências e contexto',
+    title: 'Conversar',
+    subtitle: 'Memória e contexto',
     prompt: 'Quem és tu e o que já aprendeste comigo?',
     icon: Sparkles,
     accent: 'text-emerald-400',
   },
   {
-    title: 'Criar código no chat',
-    subtitle: 'HTML, Python ou JS pronto a testar',
+    title: 'Criar código',
+    subtitle: 'HTML, Python ou JS',
     prompt: 'Cria uma página HTML simples com um contador interativo.',
     icon: Code2,
     accent: 'text-sky-400',
   },
   {
     title: 'Pesquisa com fontes',
-    subtitle: 'Referências públicas com data',
+    subtitle: 'Fontes com data',
     prompt: 'Pesquisa sobre inteligência artificial open source.',
     icon: Globe,
     accent: 'text-emerald-300',
   },
   {
     title: 'Definir uma regra',
-    subtitle: 'Aplica-se às próximas respostas',
+    subtitle: 'Para próximas respostas',
     prompt: 'Quero que respondas sempre de forma direta e prática.',
     icon: Check,
     accent: 'text-sky-300',
@@ -1322,7 +1322,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0 w-full max-w-4xl mx-auto">
-      <div className="px-3 pt-2 pb-1.5 flex items-center gap-2 border-b border-white/6">
+      <div className="px-2.5 pt-1.5 pb-1 flex items-center gap-1.5 border-b border-white/6">
         <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-2">
           {projects.map((proj) => {
             const active = proj.id === activeProject.id;
@@ -1331,7 +1331,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 key={proj.id}
                 type="button"
                 onClick={() => onSelectProject(proj.id)}
-                className={`min-h-[38px] px-3.5 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                className={`min-h-[34px] px-3 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
                   active
                     ? 'bg-emerald-500 text-zinc-950 font-semibold'
                     : 'bg-[#0f1613] text-zinc-300 border border-white/8 hover:bg-white/8'
@@ -1350,7 +1350,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             }}
             aria-label="Renomear projeto atual"
             title="Renomear projeto atual"
-            className="min-h-[38px] min-w-[38px] rounded-full text-xs text-sky-300 bg-sky-500/10 border border-sky-400/20 hover:bg-sky-500/20 flex items-center justify-center shrink-0"
+            className="min-h-[34px] min-w-[34px] rounded-full text-[11px] text-sky-300 bg-sky-500/10 border border-sky-400/20 hover:bg-sky-500/20 flex items-center justify-center shrink-0"
           >
             <Pencil className="w-3.5 h-3.5" />
           </button>
@@ -1360,7 +1360,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               setNewProjectOpen((v) => !v);
               setRenameOpen(false);
             }}
-            className="min-h-[38px] px-3 rounded-full text-xs font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 whitespace-nowrap shrink-0 flex items-center gap-1"
+            className="min-h-[34px] px-2.5 rounded-full text-[11px] font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 whitespace-nowrap shrink-0 flex items-center gap-1"
           >
             <Plus className="w-3.5 h-3.5" />
             Novo projeto
@@ -1374,14 +1374,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
             setSearchQuery('');
           }}
           aria-label="Pesquisar na conversa"
-          className="min-h-[40px] min-w-[40px] rounded-xl bg-[#0f1613] border border-white/8 text-zinc-300 hover:text-white flex items-center justify-center shrink-0"
+          className="min-h-[36px] min-w-[36px] rounded-[10px] bg-[#0f1613] border border-white/8 text-zinc-300 hover:text-white flex items-center justify-center shrink-0"
         >
           {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
         </button>
       </div>
 
       {/* Barra compacta de gestão da conversa ativa (trocar, renomear, nova ou apagar com X) */}
-      <div className="px-3 py-1.5 flex items-center gap-1.5 border-b border-white/6 bg-[#070b09]">
+      <div className="px-2.5 py-1 flex items-center gap-1.5 border-b border-white/6 bg-[#070b09]">
         <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-1">
           {conversations.map((conv) => {
             const isCurr = conv.id === activeConversation.id;
@@ -1397,7 +1397,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectConversation(conv.id)}
-                  className="min-h-[32px] px-2.5 text-xs font-medium max-w-[170px] truncate"
+                  className="min-h-[30px] px-2.5 text-[11px] font-medium max-w-[150px] truncate"
                 >
                   {conv.title}
                 </button>
@@ -1406,7 +1406,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   onClick={() => onDeleteConversation(conv.id)}
                   aria-label={`Eliminar conversa ${conv.title}`}
                   title="Eliminar conversa"
-                  className="min-h-[32px] min-w-[28px] pr-1 text-zinc-400 hover:text-red-400 flex items-center justify-center"
+                  className="min-h-[30px] min-w-[26px] pr-1 text-zinc-400 hover:text-red-400 flex items-center justify-center"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -1425,7 +1425,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           }}
           aria-label="Renomear conversa atual"
           title="Renomear conversa atual"
-          className="min-h-[34px] min-w-[34px] rounded-lg bg-white/6 hover:bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0"
+          className="min-h-[32px] min-w-[32px] rounded-lg bg-white/6 hover:bg-sky-500/20 text-sky-300 flex items-center justify-center shrink-0"
         >
           <Pencil className="w-3.5 h-3.5" />
         </button>
@@ -1435,7 +1435,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           onClick={() => onCreateConversation()}
           aria-label="Nova conversa"
           title="Nova conversa"
-          className="min-h-[34px] px-2.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 text-xs font-medium flex items-center gap-1 shrink-0"
+          className="min-h-[32px] px-2.5 rounded-lg bg-emerald-500/12 border border-emerald-500/25 text-emerald-300 text-xs font-medium flex items-center gap-1 shrink-0"
         >
           <Plus className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Nova</span>
@@ -1512,32 +1512,33 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 pt-4 pb-4 space-y-4">
+      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-5 pt-3 pb-3 space-y-3">
         {filteredMessages.length === 0 ? (
-          <div className="min-h-full flex flex-col justify-center max-w-xl mx-auto py-4">
-            <div className="flex items-center gap-3.5">
-              <div className="p-2 rounded-2xl bg-[#0c1411] border border-white/10 shrink-0">
-                <Mascot size={38} />
+          <div className="w-full max-w-xl mx-auto py-1">
+            <div className="flex items-center gap-2.5">
+              <div className="p-1.5 rounded-xl bg-[#0c1411] border border-white/10 shrink-0">
+                <Mascot size={30} />
               </div>
               <div className="min-w-0">
-                <h1 className="font-display text-2xl sm:text-3xl font-semibold text-zinc-50 tracking-tight text-balance">
+                <h1 className="font-display text-[22px] leading-tight sm:text-2xl font-semibold text-zinc-50 tracking-tight truncate">
                   Olá, {userName}
                 </h1>
-                <p className="mt-0.5 text-xs text-zinc-400">
+                <p className="mt-0.5 text-[11px] leading-snug text-zinc-400 truncate">
                   {activeProject.name} · {activeRulesCount}{' '}
                   {activeRulesCount === 1 ? 'regra ativa' : 'regras ativas'} · {memoryFactsCount}{' '}
                   {memoryFactsCount === 1 ? 'memória' : 'memórias'} · {lessonsCount}{' '}
                   {lessonsCount === 1 ? 'lição' : 'lições'}
                 </p>
                 {activeProject.memorySummary && (
-                  <p className="mt-1 text-xs text-emerald-300/90 line-clamp-2">
+                  <p className="mt-0.5 text-[11px] leading-snug text-emerald-300/90 line-clamp-1">
                     {activeProject.memorySummary}
                   </p>
                 )}
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <p className="mt-4 mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Começar</p>
+            <div className="grid grid-cols-2 gap-2">
               {STARTER_CARDS.map((card) => {
                 const Icon = card.icon;
                 return (
@@ -1545,27 +1546,27 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     key={card.title}
                     type="button"
                     onClick={() => onSendMessage(card.prompt, [])}
-                    className="min-h-[68px] p-3.5 rounded-2xl bg-[#0c120f] border border-white/8 hover:border-emerald-500/35 text-left flex items-start gap-3 transition-colors"
+                    className="min-h-[62px] p-2.5 rounded-xl bg-[#0c120f] border border-white/8 hover:border-emerald-500/35 text-left flex items-start gap-2 transition-colors"
                   >
                     <div className={`mt-0.5 shrink-0 ${card.accent}`}>
                       <Icon className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-zinc-100">{card.title}</p>
-                      <p className="mt-0.5 text-xs text-zinc-400 line-clamp-1">{card.subtitle}</p>
+                      <p className="text-[13px] leading-tight font-semibold text-zinc-100">{card.title}</p>
+                      <p className="mt-0.5 text-[11px] leading-snug text-zinc-400 line-clamp-2">{card.subtitle}</p>
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            <div className="mt-3.5 flex items-center gap-2 overflow-x-auto no-scrollbar pr-6 pb-1">
+            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-4 pb-0.5">
               {QUICK_CHIPS.map((item) => (
                 <button
                   key={item.label}
                   type="button"
                   onClick={() => onSendMessage(item.prompt, [])}
-                  className="min-h-[40px] px-3.5 rounded-xl bg-white/4 border border-white/8 hover:border-sky-400/40 text-xs font-medium text-zinc-300 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[36px] px-3 rounded-full bg-white/4 border border-white/8 hover:border-sky-400/40 text-[11px] font-medium text-zinc-300 whitespace-nowrap shrink-0 transition-colors"
                 >
                   {item.label}
                 </button>
@@ -1659,8 +1660,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
       </div>
 
       {/* Compositor flutuante: escondido quando renomear/pesquisar está aberto (sem sobrepor com teclado) */}
-      <div className="shrink-0 px-3 pt-1.5 pb-2 bg-[#050706]">
-        <div className="max-w-4xl mx-auto space-y-1.5">
+      <div className="shrink-0 px-2.5 pt-1 pb-1.5 bg-[#050706]">
+        <div className="max-w-4xl mx-auto space-y-1">
           {(listening || transcribing || voiceInterim || voiceError) && (
             <div className="px-3.5 py-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/35 text-xs flex items-center justify-between gap-2">
               {voiceError ? (
@@ -1743,14 +1744,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <button type="button" aria-label="Cancelar citação" onClick={() => setQuoted(undefined)} className="text-zinc-400 hover:text-white shrink-0"><X className="w-3.5 h-3.5" /></button>
             </div>
           )}
-          <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#0e1512]/95 border border-white/10" role="group" aria-label="Modo de raciocínio">
+          <div className="flex items-center gap-1 p-0.5 rounded-xl bg-[#0e1512]/95 border border-white/10" role="group" aria-label="Modo de raciocínio">
             {([
               ['basic','⚡ Básico'],
               ['medium','🧠 Médio'],
               ['super','🔬 Super'],
             ] as [ReasoningMode,string][]).map(([mode,label]) => (
               <button key={mode} type="button" onClick={() => onReasoningModeChange(mode)} aria-pressed={reasoningMode===mode}
-                className={`flex-1 min-h-[32px] px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold transition-colors ${reasoningMode===mode ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:bg-white/8'}`}>
+                className={`flex-1 min-h-[30px] px-1 rounded-lg text-[11px] whitespace-nowrap font-semibold transition-colors ${reasoningMode===mode ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:bg-white/8'}`}>
                 {label}
               </button>
             ))}
@@ -1781,7 +1782,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-end gap-1.5 p-1.5 rounded-[26px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
+          <div className="flex items-end gap-1 p-1 rounded-[22px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
               type="file"
@@ -1840,8 +1841,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
-              placeholder="Escreve, cola um link/YouTube ou dita…"
-              className="flex-1 max-h-32 min-h-[44px] py-2.5 px-2 bg-transparent text-[15px] text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
+              placeholder="Mensagem ou link…"
+              className="flex-1 max-h-32 min-h-[44px] py-2.5 px-1.5 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
             />
 
             <button
