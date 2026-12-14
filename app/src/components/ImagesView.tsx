@@ -22,6 +22,7 @@ import { DrawingStudio, type DrawingSavePayload } from './DrawingStudio';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemplates, saveCustomPromptTemplates, type PromptTemplate } from '../services/studioTemplates';
 import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
+import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdeas';
 
 interface ImagesViewProps {
   projects: Project[];
@@ -129,6 +130,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [editBusy, setEditBusy] = useState<string | null>(null);
   const [editNotice, setEditNotice] = useState<Record<string, string>>({});
   const [editWhy, setEditWhy] = useState<Record<string, string>>({});
+  const [projectIdeasOpen, setProjectIdeasOpen] = useState(false);
+  const projectIdeas = buildProjectIdeas(gallery, projects);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -196,7 +199,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   return (
     <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto">
       <div className="px-3 pt-3 pb-1 flex items-center gap-2">
-        <div className="flex-1 min-w-0"><h2 className="text-base font-bold text-zinc-50 leading-tight">Estúdio</h2><p className="text-[11px] text-zinc-500 truncate">{ordered.length} imagem(ns) · galeria, desenho e edição num só lugar</p></div>
+        <div className="flex-1 min-w-0"><h2 className="text-base font-black leading-tight bg-gradient-to-r from-emerald-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">Estúdio</h2><p className="text-[11px] text-zinc-400 truncate">{ordered.length} imagem(ns) · galeria, desenho e edição num só lugar</p>
+          <div className="mt-1 flex flex-wrap gap-1 text-[10px] font-bold">
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-200 border border-emerald-400/25">✓ {gallery.filter((g) => g.feedback === 'ok').length} aprovadas</span>
+            <span className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-200 border border-sky-400/25">📁 {projects.length} pastas</span>
+            <span className="px-2 py-0.5 rounded-full bg-violet-500/15 text-violet-200 border border-violet-400/25">📚 {gallery.filter((g) => g.learningStatus === 'learned').length} aprendidas</span>
+            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-400/25">★ {gallery.filter((g) => g.pinned).length} fixadas</span>
+          </div></div>
         <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-3.5 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3.5 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
@@ -204,6 +213,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       {moreOpen && (
         <div className="px-3 pb-2 flex flex-wrap gap-1.5" aria-label="Ferramentas secundárias">
           <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🔍 Pesquisar / Aprender imagem</button>
+          <button type="button" onClick={() => setProjectIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold">✨ Ideias dos meus projetos</button>
           <button type="button" onClick={() => setTemplatesOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🧩 Templates de prompt</button>
           <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">💡 Ideias 200</button>
           <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold">🗂️ Datasets grátis</button>
@@ -341,8 +351,24 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       )}
 
+      {projectIdeasOpen && (
+        <section aria-label="Ideias a partir dos teus projetos" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/30 bg-gradient-to-b from-emerald-500/10 to-violet-500/10 p-3">
+          <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold text-emerald-100">✨ Ideias dos teus projetos</p><button type="button" onClick={() => setProjectIdeasOpen(false)} aria-label="Fechar ideias dos projetos" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
+          <p className="mt-1 text-[11px] text-zinc-400">Nascem do que já fizeste: aprovadas, pastas, estilos aprendidos e erros a evitar. Toca e o prompt vai pronto.</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {projectIdeas.map((idea) => (
+              <article key={idea.id} className="rounded-xl bg-black/40 border border-white/10 p-2.5">
+                <p className="text-xs font-bold text-zinc-50">{idea.title}</p>
+                <p className="mt-0.5 text-[11px] text-emerald-200/90">{idea.why}</p>
+                <p className="mt-1 text-[11px] leading-relaxed text-zinc-300 line-clamp-3">{idea.prompt}</p>
+                <button type="button" onClick={() => { if (idea.projectId) { setShowAllProjects(false); onSelectProject(idea.projectId); } setPrompt(idea.prompt); setMode(idea.mode); setProjectIdeasOpen(false); }} className="mt-2 w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">Usar esta ideia</button>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
       {templatesOpen && (
-        <section aria-label="Templates de prompt" className="mx-3 mt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+        <section aria-label="Templates de prompt" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🧩 Templates de prompt</p><button type="button" onClick={() => setTemplatesOpen(false)} aria-label="Fechar templates" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] text-zinc-400">Escolhe, preenche as variáveis e o prompt vai pronto para o compositor. Podes guardar o teu prompt atual como template teu.</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -368,7 +394,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {datasetOpen && (
-        <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
+        <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets grátis para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Importa 4 imagens Openverse CC por conceito, com autor/licença/atribuição guardados; depois a visão aprende objetos/tags/prompt para galeria e Kaggle. Sem raspar Google/Bing.</p>
           <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
@@ -377,7 +403,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {ideasOpen && (
-        <section aria-label="Pack de 200 ideias de prompts" className="mx-3 mt-2 rounded-2xl border border-violet-400/25 bg-violet-500/8 p-3">
+        <section aria-label="Pack de 200 ideias de prompts" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-violet-400/25 bg-violet-500/8 p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-violet-100">💡 200 ideias para Meta AI / imagem externa</p>
             <button type="button" onClick={() => setIdeasOpen(false)} aria-label="Fechar ideias" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button>
@@ -388,7 +414,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               <button key={cat} type="button" onClick={() => setIdeaCategory(cat)} className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold whitespace-nowrap shrink-0 ${ideaCategory === cat ? 'bg-violet-400 text-zinc-950' : 'bg-white/5 text-zinc-300 border border-white/10'}`}>{cat}</button>
             ))}
           </div>
-          <div className="mt-2 grid gap-2 max-h-[42dvh] overflow-y-auto pr-1">
+          <div className="mt-2 grid gap-2 pr-1">
             {visibleIdeas.map((idea) => (
               <article key={idea.id} className="rounded-xl bg-black/35 border border-white/8 p-2.5">
                 <p className="text-[11px] font-semibold text-violet-200">{idea.category} · {idea.tags.map((t) => `#${t}`).join(' ')}</p>
@@ -415,7 +441,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-4">
         {ordered.length === 0 ? (
           <div className="h-full min-h-[240px] flex flex-col items-center justify-center text-center px-6">
-            <p className="font-display text-lg font-semibold text-zinc-100">
+            <p className="text-4xl" aria-hidden>🎨</p><p className="font-display text-lg font-semibold text-zinc-100">
               {showAllProjects ? 'Galeria vazia' : `Projeto "${activeProject.name}" vazio`}
             </p>
             <p className="mt-1 text-sm text-zinc-400 max-w-sm">
@@ -433,7 +459,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   draggable
                   onDragStart={(e) => { setDragItemId(item.id); e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; }}
                   onDragEnd={() => { setDragItemId(null); setDropFolderId(null); }}
-                  className={`rounded-2xl overflow-hidden bg-[#0c120f] border flex flex-col ${
+                  className={`rounded-2xl overflow-hidden bg-gradient-to-b from-[#101a15] to-[#0a0f0d] border flex flex-col shadow-lg shadow-black/40 transition-transform duration-200 hover:-translate-y-0.5 hover:border-emerald-400/40 ${
                     isHighlighted
                       ? 'border-emerald-400/70 ring-1 ring-emerald-400/30'
                       : 'border-white/10'
@@ -444,6 +470,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       <img src={item.imageUrl} alt={item.prompt} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                       {(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={{left:`${a.x}%`,top:`${a.y}%`}}>✓</span>)}
                       {captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={{left:`${captcha[item.id].x}%`,top:`${captcha[item.id].y}%`}} />}
+                      <span className="absolute bottom-1.5 left-1.5 flex gap-1 pointer-events-none">
+                        {item.feedback === 'ok' && <span className="text-[10px] font-black bg-emerald-500 text-zinc-950 px-1.5 py-0.5 rounded-full">✓ BOM</span>}
+                        {item.feedback === 'nok' && <span className="text-[10px] font-black bg-red-500 text-white px-1.5 py-0.5 rounded-full">✗ MAU</span>}
+                        {item.learningStatus === 'learned' && <span className="text-[10px] font-black bg-violet-500 text-white px-1.5 py-0.5 rounded-full">📚</span>}
+                        {item.originalUrl && item.originalUrl !== item.imageUrl && <span className="text-[10px] font-black bg-sky-500 text-zinc-950 px-1.5 py-0.5 rounded-full">◐ A/D</span>}
+                      </span>
                     </button>
                   </div>
 
@@ -493,6 +525,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       <details className="mt-2 rounded-xl bg-emerald-500/8 border border-emerald-400/25 p-2 text-[11px]">
                         <summary className="cursor-pointer font-bold text-emerald-200">✨ Ajustar com prompt (linguagem natural)</summary>
                         <p className="mt-1 text-zinc-400">Ex.: “mais luz e cores vivas”, “preto e branco”, “mais quente”, “rodar”, “ajusta automaticamente”. Usa as ferramentas da app; guarda antes/depois.</p>
+                        <div className="mt-1.5 flex flex-wrap gap-1">{buildEditSuggestions(item).map((sg) => <button key={sg} type="button" onClick={() => setEditPrompt((prev) => ({ ...prev, [item.id]: sg }))} className="min-h-[36px] px-2.5 rounded-full bg-white/8 border border-white/12 text-zinc-100 text-[10px] font-semibold">💡 {sg}</button>)}</div>
                         <input value={editPrompt[item.id] || ''} onChange={(e) => setEditPrompt((prev) => ({ ...prev, [item.id]: e.target.value }))} placeholder="O que queres ajustar nesta imagem?" className="mt-1.5 w-full min-h-[44px] px-2 rounded-lg bg-black/50 border border-white/10 text-xs text-zinc-100" />
                         <button type="button" disabled={editBusy === item.id || !(editPrompt[item.id] || '').trim()} onClick={async () => {
                           const ask = (editPrompt[item.id] || '').trim(); const plan = parseNaturalEdit(ask);

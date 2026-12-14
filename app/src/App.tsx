@@ -1125,8 +1125,40 @@ export default function App() {
   };
 
   const handleSaveEditedImage = (updated: GalleryItem) => {
-    setGallery((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
+    // v122: a IA aprende com as ações do editor (o que o João ajustou à mão)
+    // e guarda antes/depois para ele validar.
+    const prevItem = gallery.find((g) => g.id === updated.id);
+    const withBefore: GalleryItem = prevItem && prevItem.imageUrl !== updated.imageUrl
+      ? { ...updated, originalUrl: prevItem.imageUrl }
+      : updated;
+    setGallery((prev) => prev.map((g) => (g.id === updated.id ? withBefore : g)));
     setHighlightedImageId(updated.id);
+    if (prevItem) {
+      const a = updated.adjustments; const b = prevItem.adjustments;
+      const actions: string[] = [];
+      if (a && b) {
+        if (a.brightness !== b.brightness) actions.push(`brilho ${b.brightness}→${a.brightness}`);
+        if (a.contrast !== b.contrast) actions.push(`contraste ${b.contrast}→${a.contrast}`);
+        if (a.saturation !== b.saturation) actions.push(`saturação ${b.saturation}→${a.saturation}`);
+        if (a.effect !== b.effect) actions.push(`efeito ${a.effect}`);
+        if (a.rotation !== b.rotation) actions.push(`rotação ${a.rotation}°`);
+        if (a.flipH !== b.flipH) actions.push('espelhar');
+      } else if (a) {
+        if (a.brightness) actions.push(`brilho ${a.brightness}`);
+        if (a.contrast) actions.push(`contraste ${a.contrast}`);
+        if (a.saturation) actions.push(`saturação ${a.saturation}`);
+        if (a.effect !== 'none') actions.push(`efeito ${a.effect}`);
+      }
+      const layerTypes = Array.from(new Set((updated.layers || []).map((l) => l.type)));
+      if ((updated.layers || []).length !== (prevItem.layers || []).length) actions.push(`camadas ${(prevItem.layers || []).length}→${(updated.layers || []).length} (${layerTypes.join(', ')})`);
+      const texts = (updated.layers || []).filter((l) => l.type === 'text' && l.text).map((l) => l.text);
+      if (texts.length) actions.push(`texto: ${texts.join(' | ').slice(0, 80)}`);
+      addLessonSilently({
+        category: 'feedback', sentiment: 'neutral',
+        summary: `João editou à mão no editor: ${actions.length ? actions.join('; ') : 'ajustes finos de camadas'} em ${(updated.description || updated.prompt).slice(0, 140)}`,
+        context: `Aprendizagem das ações do editor v122: gosto de edição do João para sugerir ajustes futuros. Prompt: ${(updated.recreationPrompt || updated.prompt).slice(0, 260)}`,
+      });
+    }
   };
 
   const handleAddRule = (text: string, scope: RuleScope) => {
@@ -1240,7 +1272,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v121
+            Space Memory · v122
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
