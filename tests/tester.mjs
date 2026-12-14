@@ -84,7 +84,7 @@ const v53 = fs.readFileSync(path.join(webDir, 'app-v53.js'), 'utf8');
 check('Chaves só Definições colapsadas', v53.includes('#settingsSheet .sheet') && v53.includes('<details>') && !v53.includes('images.prepend(keysCard())'));
 const v59 = fs.readFileSync(path.join(webDir, 'app-v59.js'), 'utf8');
 check('Estúdio Recraft v59', ['O que vais criar?','v59composer','v59chips','Logo vetorial','v59big'].every(t=>v59.includes(t)));
-check('Index liga v65', index.includes('app-v65.js?v=65'));
+check('Index liga v66', index.includes('app-v66.js?v=66'));
 const v64=fs.readFileSync(path.join(root,'web','app-v64.js'),'utf8');
 check('Cartao codigo v64', ['sm64card','Copiar','Editar','Testar','Descarregar','extract'].every(x=>v64.includes(x)));
 check('Imagens unificada v64', v64.includes('v64mode')&&v64.includes('Desenho por código')&&v64.includes('#images>#v56code'));
@@ -94,6 +94,8 @@ check('Auditoria v60', ['prefers-reduced-motion','visualViewport','v60empty','ar
 check('Router OVH>Kavel>Cloudflare', (()=>{const a=require=>0;const api=fs.readFileSync(path.join(root,'api','app.py'),'utf8');return api.indexOf('OVHcloud SDXL:')<api.indexOf('# Kavel:')&&api.indexOf('# Kavel:')<api.indexOf('if cf_account');})());
 const v65=fs.readFileSync(path.join(webDir,'app-v65.js'),'utf8');
 check('Painel objetivo v65', ['v65sec','collapseSettings','#v59chips','#imageFeedback','Google Flow'].every(x=>v65.includes(x)));
+const v66=fs.readFileSync(path.join(webDir,'app-v66.js'),'utf8');
+check('Estudio limpo v66', ['#images>*:not(#v59hero)','--sm66composer','scroll-padding-bottom','sm64sheet'].every(x=>v66.includes(x)));
 // 5) docs Meta
 const metaDoc = path.join(root, 'docs', 'FERRAMENTAS-META.md');
 const metaTxt = fs.existsSync(metaDoc) ? fs.readFileSync(metaDoc, 'utf8') : '';
