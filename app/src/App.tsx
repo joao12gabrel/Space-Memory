@@ -16,6 +16,7 @@ import { buildMultimodalLesson } from './services/learningInbox';
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { analyzeExternalImage, applyImageLearning } from './services/imageLearning';
+import { advanceStudyState, fetchDailyStudyItems, loadDatasetStudyState, nextConcept, saveDatasetStudyState, shouldRunDatasetStudy } from './services/datasetStudy';
 import {
   buildUpdatedProjectSummary,
   detectChatProjectCommand,
@@ -1158,6 +1159,57 @@ export default function App() {
     } finally { setIsGeneratingImage(false); setImageProgress(''); }
   };
 
+  // v132: estudo automático de dataset licenciado em segundo plano.
+  // 1 conceito/dia, máx. 4 imagens CC Openverse/Wikimedia, ~15s após abrir,
+  // silencioso (não bloqueia chat/imagem). Nunca bancos stock no treino.
+  const datasetStudyRanRef = useRef(false);
+  useEffect(() => {
+    if (!galleryHydrated || datasetStudyRanRef.current) return;
+    const state = loadDatasetStudyState();
+    if (!shouldRunDatasetStudy(state, {
+      enabled: settings.datasetStudyEnabled !== false,
+      autoLearnEnabled: settings.autoLearnEnabled,
+      online: typeof navigator === 'undefined' || navigator.onLine,
+      galleryCount: gallery.length,
+    })) return;
+    datasetStudyRanRef.current = true;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const existing = new Set(gallery.map((g) => g.sourceUrl).filter(Boolean) as string[]);
+          const { concept, items, errors } = await fetchDailyStudyItems(state, activeProject.id, existing);
+          if (items.length) {
+            setGallery((prev) => [...items, ...prev].slice(0, 240));
+            for (const item of items) {
+              let local = item;
+              try {
+                const res = await fetch(item.imageUrl);
+                if (res.ok) {
+                  const blob = await res.blob();
+                  const dataUrl = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
+                  local = { ...item, imageUrl: dataUrl };
+                  setGallery((prev) => prev.map((g) => (g.id === item.id ? local : g)));
+                }
+              } catch { /* visão devolve erro honesto no cartão */ }
+              const learned = await learnGalleryImage(local);
+              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...learned, sourceUrl: item.sourceUrl, creator: item.creator, license: item.license, attribution: item.attribution } : g)));
+            }
+            addLessonSilently({
+              category: 'style', sentiment: 'neutral',
+              summary: `Estudo diário de dataset licenciado: conceito "${concept.labelPt}" (${concept.query}), ${items.length} imagem(ns) CC Openverse/Wikimedia aprendidas com atribuição.`,
+              context: `Estudo automático v132 (1 conceito/dia, máx. 4, só CC, nunca stock): ${items.map((i) => i.attribution).join(' | ').slice(0, 500)}`,
+            });
+          }
+          saveDatasetStudyState(advanceStudyState(state, concept, items.length, items.length ? undefined : (errors.join('; ') || 'sem resultados novos')));
+        } catch (err) {
+          saveDatasetStudyState(advanceStudyState(state, nextConcept(state), 0, err instanceof Error ? err.message : 'falha no estudo diário'));
+        }
+      })();
+    }, 15000);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [galleryHydrated, settings.datasetStudyEnabled, settings.autoLearnEnabled]);
+
   const handleSaveEditedImage = (updated: GalleryItem) => {
     // v122: a IA aprende com as ações do editor (o que o João ajustou à mão)
     // e guarda antes/depois para ele validar.
@@ -1306,7 +1358,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v131
+            Space Memory · v132
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

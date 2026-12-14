@@ -28,6 +28,7 @@ import {
   exportUnslothDataset,
 } from '../services/storage';
 import { buildSelfEvalPack, exportSelfEvalJsonl, FREE_DATASET_CATALOG, scoreSelfEvalAnswer } from '../services/distillation';
+import { DATASET_STUDY_DAILY_LIMIT, loadDatasetStudyState } from '../services/datasetStudy';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
 import { AUTOMATIC_LEARNING_TOOLS, FREE_IMAGE_SOURCES } from '../services/objectMemory';
 import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
@@ -1015,6 +1016,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p>🔎 <b>Pesquisa:</b> {draft.webSearchEnabled?'ligada, com fontes e data; Super raciocínio pesquisa mais.':'desligada.'} Última lição: {lastLesson}.</p>
                   <p>▶️ <b>Caixa multimodal:</b> imagem, ficheiro, link ou YouTube enviados no chat viram lição/estilo/memória automaticamente. Lê metadados e transcrição pública quando disponível e guarda referências.</p>
                   <p>🧪 <b>Testes diários Muse:</b> agendados todos os dias por volta das 17:52 (Lisboa) para testar, aprender um tema com fontes, corrigir e publicar melhorias.</p>
+                  {(() => { const st = loadDatasetStudyState(); return (
+                    <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-black/40 border border-sky-400/20">
+                      <div>
+                        <p className="text-xs font-semibold text-zinc-100">🌐 Estudo diário de datasets licenciados: {draft.datasetStudyEnabled !== false ? 'LIGADO' : 'DESLIGADO'}</p>
+                        <p className="text-[11px] text-zinc-400">Ao abrir a app, 1 conceito/dia e máx. {DATASET_STUDY_DAILY_LIMIT} imagens CC Openverse/Wikimedia em segundo plano; a visão aprende e entra no dataset com atribuição. Bancos stock nunca entram no treino.{st.lastRunDay ? ` Último: ${st.lastRunDay} · ${st.lastConcept} · ${st.lastCount} imagem(ns) · total ${st.totalStudied}.` : ' Ainda não correu.'}{st.lastError ? ` Último erro: ${st.lastError}.` : ''}</p>
+                      </div>
+                      <input type="checkbox" aria-label="Estudo diário de datasets licenciados" checked={draft.datasetStudyEnabled !== false} onChange={(e) => updateDraft({ datasetStudyEnabled: e.target.checked })} className="w-5 h-5 accent-sky-500 shrink-0" />
+                    </div>); })()}
                   <p>🏋️ <b>Treino pesado:</b> lições e dados exportam para Kaggle/Colab/Hugging Face; Render organiza, não treina GPU.</p>
                 </div>
                 <div className="rounded-xl bg-black/35 border border-violet-400/25 p-3 space-y-2">

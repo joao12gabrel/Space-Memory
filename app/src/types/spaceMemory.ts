@@ -289,6 +289,8 @@ export interface AppSettings {
   reasoningMode: ReasoningMode;
   saveGemmaDualAi: boolean;
   autoLearnEnabled: boolean;
+  // v132: estudo diário limitado de datasets licenciados CC (nunca stock).
+  datasetStudyEnabled: boolean;
   imagePriority: FreeImageEngineId[];
 }
 

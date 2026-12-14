@@ -66,6 +66,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reasoningMode: 'medium',
   saveGemmaDualAi: true,
   autoLearnEnabled: true,
+  datasetStudyEnabled: true,
   imagePriority: ['ovh', 'kavel', 'aihorde', 'render'],
 };
 
