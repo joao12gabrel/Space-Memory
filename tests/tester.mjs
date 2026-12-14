@@ -4,8 +4,8 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v88 visível',src.includes('Space Memory · v88'));
-c('Index React v88',/assets\/index-[^\"]+\.js\?v=88/.test(index));
+c('Versão v89 visível',src.includes('Space Memory · v89'));
+c('Index React v89',/assets\/index-[^\"]+\.js\?v=89/.test(index));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -20,11 +20,12 @@ c('Sem enlatadas',!src.includes('Motor local instantâneo')&&!src.includes('Rece
 c('Sem rotas removidas ativas',!/(pollinations\.ai|puter\.js|integrate\.api\.nvidia)/i.test(src));
 c('Layout fluxo sem fixed composer',!src.includes('fixed bottom'));
 c('Menu profissional v84',has('Ações rápidas','Zona de perigo','aria-current','Projeto ativo','Pesquisar conversas','sm_pinned_conversations','treino automático ativo'));
-c('Contadores uso Gemma/OpenRouter/Groq v88',has('Uso hoje','sm_usage_v1','Repor contadores','não é a quota oficial','recordUsage'));
-c('Raciocínio todas rotas v88',has('VERIFIER_BUDGET','num_predict: profile.maxTokens','slice(-profile.history)'));
-c('Dual AI Economizar Gemma v88',has('classifyDualAiRoute','DUAL_AI_ECONOMY_ORDER','saveGemmaDualAi','Equilíbrio Dual AI','gemmaShareToday'));
+c('Contadores uso Gemma/OpenRouter/Groq v89',has('Uso hoje','sm_usage_v1','Repor contadores','não é a quota oficial','recordUsage'));
+c('Raciocínio todas rotas v89',has('VERIFIER_BUDGET','num_predict: profile.maxTokens','slice(-profile.history)'));
+c('Dual AI Economizar Gemma v89',has('classifyDualAiRoute','DUAL_AI_ECONOMY_ORDER','saveGemmaDualAi','Equilíbrio Dual AI','gemmaShareToday'));
+c('Anti-template título fora do código + timeout honesto v89',has('resposta inteira','tempo limite excedido'));
 c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v88',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v88\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v89',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v89\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

@@ -134,5 +134,9 @@ export function restyleAnswer(answer: string, seedText = ''): string {
     .replace(/<title>[^<]*<\/title>/i, `<title>${style.name}</title>`);
   const css = `<style>body{background:radial-gradient(circle at top,${style.accent2}33,${style.bg} 62%)!important;color:#f8fafc!important;font-family:${style.font}!important}canvas{border:3px solid ${style.accent}!important;border-radius:${style.radius}!important;box-shadow:0 0 28px ${style.accent}66!important}button{border-radius:${style.radius}!important}h1,h2{color:${style.accent}!important;letter-spacing:.04em}</style>`;
   code = /<\/head>/i.test(code) ? code.replace(/<\/head>/i, `${css}</head>`) : `${css}\n${code}`;
-  return answer.replace(html.code, code);
+  // v89: o título repetido também pode estar fora do código (heading markdown
+  // da explicação). Variar a resposta inteira, não só o bloco HTML.
+  return answer
+    .replace(html.code, code)
+    .replace(/Snake\s+T[áa]tico/gi, style.name);
 }

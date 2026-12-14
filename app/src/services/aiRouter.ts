@@ -90,9 +90,17 @@ async function fetchWithTimeout(
   const onExternalAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   try {
     return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    // v89: timeout não é cancelamento do utilizador; dizer a causa real
+    // (ex.: OVH lento) em vez de "aborted" vago.
+    if (timedOut && !externalSignal?.aborted) {
+      throw new Error(`tempo limite excedido (${Math.round(timeoutMs / 1000)}s) sem resposta`);
+    }
+    throw err;
   } finally {
     clearTimeout(timer);
     externalSignal?.removeEventListener('abort', onExternalAbort);
