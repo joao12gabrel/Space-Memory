@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
+import { buildAnswerQuality } from '../services/answerQuality';
 import { analyzeLocalVideoFile, getSessionVideoUrl } from '../services/webReader';
 import { ChatAttachment, ChatMessage, Conversation, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
 import { CodeBlockCard } from './CodeBlockCard';
@@ -384,6 +385,8 @@ interface MemoMessageBubbleProps {
   onCancelFeedback: () => void;
   onSaveFeedback: (msgId: string, vote: 'up' | 'down', note?: string) => void;
   onQuoteMessage: (msg: ChatMessage) => void;
+  onFollowUp: (text: string, msg: ChatMessage) => void;
+  followUpDisabled: boolean;
 }
 
 const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
@@ -402,11 +405,17 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   onCancelFeedback,
   onSaveFeedback,
   onQuoteMessage,
+  onFollowUp,
+  followUpDisabled,
 }) => {
   const isUser = msg.role === 'user';
   const segments = useMemo(
     () => (isUser ? null : parseMessageSegments(msg.content)),
     [isUser, msg.content]
+  );
+  const quality = useMemo(
+    () => isUser ? null : (msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel })),
+    [isUser, msg]
   );
 
   return (
@@ -665,33 +674,43 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
-        {!isUser && msg.sources && msg.sources.length > 0 && (
-          <div className="mt-3 pt-2.5 border-t border-white/8 space-y-1.5">
-            <p className="text-xs font-medium text-sky-300">
-              Fontes consultadas · {msg.sources[0].date}
-            </p>
-            <div className="flex flex-col gap-1">
-              {msg.sources.map((src, i) => (
-                <a
-                  key={`${src.url}_${i}`}
-                  href={src.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-zinc-300 hover:text-sky-300 flex items-center gap-1.5 min-w-0"
-                >
-                  <ExternalLink className="w-3 h-3 shrink-0 text-sky-400" />
-                  <span className="truncate">{src.title}</span>
-                  {src.origin && (
-                    <span className="text-[11px] text-zinc-500 shrink-0">
-                      · {src.origin}
-                    </span>
-                  )}
-                </a>
+        {!isUser && quality && (
+          <div className="mt-3 pt-2.5 border-t border-white/8 space-y-2.5" aria-label="Qualidade da resposta">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={`min-h-[28px] px-2.5 rounded-full text-[11px] font-bold flex items-center ${quality.level === 'alta' ? 'bg-emerald-500/15 text-emerald-300' : quality.level === 'média' ? 'bg-amber-500/15 text-amber-300' : 'bg-red-500/15 text-red-300'}`}>
+                Confiança {quality.level} · {quality.confidence}%
+              </span>
+              <span className="text-[11px] text-zinc-500">{quality.basis}</span>
+            </div>
+            <details className="rounded-xl bg-black/35 border border-white/8 px-3 py-2">
+              <summary className="min-h-[36px] flex items-center cursor-pointer text-xs font-semibold text-sky-300">Factos vs suposições</summary>
+              <div className="pb-2 space-y-2 text-xs leading-relaxed">
+                <div><p className="font-bold text-emerald-300">Factos / base</p><ul className="list-disc pl-4 text-zinc-300">{quality.facts.map((x,i)=><li key={i}>{x}</li>)}</ul></div>
+                <div><p className="font-bold text-amber-300">Suposições / limites</p><ul className="list-disc pl-4 text-zinc-300">{quality.assumptions.map((x,i)=><li key={i}>{x}</li>)}</ul></div>
+              </div>
+            </details>
+            {msg.sources && msg.sources.length > 0 ? (
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-sky-300">Fontes e citações · {msg.sources[0].date}</p>
+                {msg.sources.map((src, i) => (
+                  <a key={`${src.url}_${i}`} href={src.url} target="_blank" rel="noopener noreferrer" className="flex gap-2 rounded-xl bg-white/4 border border-white/6 px-2.5 py-2 text-xs text-zinc-300 hover:text-sky-300 min-w-0">
+                    <span className="font-bold text-sky-400 shrink-0">[{i + 1}]</span>
+                    <span className="min-w-0"><span className="block truncate font-medium">{src.title}</span><span className="block truncate text-[11px] text-zinc-500">{src.origin || (()=>{try{return new URL(src.url).hostname}catch{return 'Web'}})()} · {src.date}</span>{src.snippet && <span className="block text-[11px] text-zinc-400 line-clamp-2 mt-0.5">{src.snippet}</span>}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0 text-sky-400 mt-0.5" />
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-zinc-500">{msg.searchNote || 'Sem fontes web nesta resposta.'}</p>
+            )}
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" disabled={followUpDisabled} onClick={() => onFollowUp(quality.researchPrompt, msg)} className="min-h-[40px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"><Search className="w-3.5 h-3.5" /> Pesquisar e verificar</button>
+              {quality.followUps.map((x) => (
+                <button key={x} type="button" disabled={followUpDisabled} onClick={() => onFollowUp(x, msg)} className="min-h-[40px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-200 disabled:opacity-40">{x}</button>
               ))}
             </div>
           </div>
         )}
-
         <div className="mt-2 flex justify-end">
           <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[32px] px-2.5 rounded-lg bg-white/4 hover:bg-sky-500/15 text-zinc-400 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
         </div>
@@ -1515,6 +1534,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onOpenProjectImages={onOpenProjectImages}
                 onEditGalleryImage={onEditGalleryImage}
                 onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); textareaRef.current?.focus(); }}
+                followUpDisabled={isThinking}
+                onFollowUp={(text, m) => { if (!isThinking) onSendMessage(text, [], { id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); }}
                 onStartFeedback={handleStartFeedback}
                 onChangeFeedbackNote={setFeedbackNote}
                 onCancelFeedback={handleCancelFeedback}

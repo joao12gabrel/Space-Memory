@@ -81,6 +81,16 @@ export interface WebPreviewItem {
   fetchedAt: number;
 }
 
+export interface AnswerQuality {
+  confidence: number;
+  level: 'alta' | 'média' | 'baixa';
+  basis: string;
+  facts: string[];
+  assumptions: string[];
+  followUps: string[];
+  researchPrompt: string;
+}
+
 export interface MessageFeedback {
   vote: 'up' | 'down';
   note?: string;
@@ -97,6 +107,7 @@ export interface ChatMessage {
   sources?: WebSource[];
   previews?: WebPreviewItem[];
   searchNote?: string;
+  quality?: AnswerQuality;
   providerLabel?: string;
   feedback?: MessageFeedback;
   generatedImage?: {

@@ -9,8 +9,10 @@ import {
   UserRule,
   WebPreviewItem,
   WebSource,
+  AnswerQuality,
 } from '../types/spaceMemory';
 import { buildMemoryPromptBlock } from './memoryEngine';
+import { buildAnswerQuality } from './answerQuality';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
 import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
@@ -24,6 +26,7 @@ export interface ChatResponseResult {
   sources?: WebSource[];
   previews?: WebPreviewItem[];
   searchNote?: string;
+  quality?: AnswerQuality;
 }
 
 const providerCooldownUntil = new Map<string, number>();
@@ -430,6 +433,7 @@ function buildSystemInstruction(
     'Usa a memória persistente abaixo para nunca fazeres perguntas repetidas sobre como o utilizador trabalha ou sobre o projeto atual.',
     'Quando forem fornecidos links, páginas web, vídeos do YouTube ou transcrições de vídeo abaixo, explica claramente o conteúdo completo do início ao fim com base nos factos extraídos.',
     'Nunca peças chaves API no chat. Se faltar ligação externa, responde com honestidade.',
+    sources.length ? 'QUALIDADE/CITAÇÕES: quando usares factos das fontes abaixo, cita inline [1], [2] com o número exato da fonte. Separa factos verificados de suposições/incertezas e não inventes fontes, datas, preços ou certeza.' : 'QUALIDADE: sem fontes web nesta resposta, não apresentes conhecimento do modelo como facto verificado agora; assinala incerteza quando relevante.',
     profile.instruction,
     'SEMPRE que apresentares código (HTML, CSS, JS, Python, etc.): escreve uma explicação curta antes, coloca o código dentro de um bloco ```linguagem\n...\n``` com quebras de linha normais e termina com os passos objetivos em baixo.',
     memoryBlock ? `\n${memoryBlock}` : '',
@@ -984,7 +988,8 @@ export async function sendChatMessage(params: {
       if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
     }
     if (notes.length) content = `${content}\n\n---\n${notes.join('\n')}`;
-    return { content, providerLabel: collaborators.length ? `Dual: ${label} + ${Array.from(new Set(collaborators)).join(' + ')}` : label, sources, previews, searchNote };
+    const providerLabel = collaborators.length ? `Dual: ${label} + ${Array.from(new Set(collaborators)).join(' + ')}` : label;
+    return { content, providerLabel, sources, previews, searchNote, quality: buildAnswerQuality({ prompt, content, sources, searchNote, providerLabel, reasoningMode }) };
   };
 
   type ProviderSlot = DualAiProvider;

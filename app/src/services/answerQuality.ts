@@ -1,0 +1,97 @@
+import type { AnswerQuality, ReasoningMode, WebSource } from '../types/spaceMemory';
+
+// v104: qualidade da resposta visível e honesta. Não inventa certeza:
+// confiança deriva de fontes reais, citações, verificação dual/sandbox e
+// linguagem de incerteza. Factos/suposições são extraídos da própria
+// resposta; sem fontes, isso fica explícito em vez de parecer verificado.
+const clean = (s: string) => s.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+const clip = (s: string, n = 180) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+function sentences(content: string): string[] {
+  const withoutCode = content
+    .replace(/```[\s\S]*?```/g, ' ')
+    .split(/\n---\n/)[0]
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/^\s*\d+[.)]\s+/gm, '');
+  return (withoutCode.match(/[^.!?\n]{18,}[.!?]?/g) || [])
+    .map(clean)
+    .filter((s) => s.length >= 18 && !/^(claro|certo|ok|pronto)\b/i.test(s));
+}
+
+export function buildAnswerQuality(params: {
+  prompt: string;
+  content: string;
+  sources?: WebSource[];
+  searchNote?: string;
+  providerLabel?: string;
+  reasoningMode?: ReasoningMode;
+}): AnswerQuality {
+  const sources = params.sources || [];
+  const content = params.content || '';
+  const lines = sentences(content);
+  const cited = lines.filter((s) => /\[\d+\]/.test(s));
+  const factual = lines.filter((s) =>
+    /\[\d+\]|\b\d{2,}\b|€|\$|%|\b(?:19|20)\d{2}\b/.test(s)
+  );
+  const assumptions = lines.filter((s) =>
+    /\b(talvez|provavelmente|pode ser|é possível|suponho|assumo|pressuposto|incerto|não é garantido|depende)\b/i.test(s)
+  );
+
+  let score = sources.length ? 58 + Math.min(24, sources.length * 6) : 42;
+  if (cited.length) score += Math.min(8, cited.length * 3);
+  if (/Dual:|crítico|verificado por/i.test(`${params.providerLabel || ''} ${content}`)) score += 6;
+  if (/sandbox: executou sem erros|sandbox com setas/i.test(content)) score += 6;
+  if (params.searchNote) score -= 14;
+  if (assumptions.length >= 2) score -= 6;
+  if (/não sei|não consegui confirmar|sem fontes/i.test(content)) score -= 10;
+  if (params.reasoningMode === 'super' && sources.length) score += 3;
+  score = Math.max(20, Math.min(96, Math.round(score)));
+  const level = score >= 78 ? 'alta' : score >= 55 ? 'média' : 'baixa';
+  const basis = sources.length
+    ? `${sources.length} fonte(s) consultada(s)${cited.length ? ` · ${cited.length} afirmação(ões) citada(s)` : ' · citações inline limitadas'}`
+    : params.searchNote
+      ? 'Pesquisa tentada sem fontes públicas retornadas'
+      : 'Sem pesquisa web nesta resposta';
+
+  const facts = (cited.length ? cited : factual).slice(0, 3).map((s) => clip(s));
+  if (!facts.length && sources.length) {
+    facts.push(`Baseado nas fontes: ${sources.slice(0, 2).map((s) => clip(s.title, 90)).join(' · ')}`);
+  }
+  if (!facts.length) facts.push('Nenhum facto externo verificado foi citado nesta resposta.');
+
+  const assumptionList = assumptions.slice(0, 3).map((s) => clip(s));
+  if (!sources.length) {
+    assumptionList.unshift('Sem fontes web: trata o conteúdo como conhecimento do modelo, não como facto verificado agora.');
+  } else if (!assumptionList.length) {
+    assumptionList.push('Sem suposições explícitas detetadas; confirma detalhes críticos nas fontes.');
+  }
+
+  const isCode = /```|c[óo]digo|html|javascript|python|jogo|app|site/i.test(`${params.prompt} ${content}`);
+  const followUps = isCode
+    ? [
+        'Testa e corrige isto no telemóvel, sem repetir a versão anterior.',
+        'Explica o código passo a passo, de forma simples.',
+        'Melhora o design e a experiência mobile disto.',
+      ]
+    : sources.length
+      ? [
+          'Compara as fontes e diz onde concordam ou divergem.',
+          'Resume isto em 5 pontos práticos.',
+          'Qual é o próximo passo concreto que recomendas?',
+        ]
+      : [
+          'Pesquisa isto com fontes e verifica a resposta.',
+          'Dá um exemplo prático disto.',
+          'Resume isto num plano passo a passo.',
+        ];
+
+  return {
+    confidence: score,
+    level,
+    basis,
+    facts,
+    assumptions: assumptionList.slice(0, 3),
+    followUps,
+    researchPrompt: `Pesquisa com fontes atuais, cita [1], [2] nas afirmações e verifica esta resposta anterior sobre: ${clip(clean(params.prompt), 240)}`,
+  };
+}
