@@ -25,6 +25,7 @@ import {
   exportTrainingJsonl,
   exportUnslothDataset,
 } from '../services/storage';
+import { FREE_API_PRIORITY } from '../services/learningInbox';
 import { extractYouTubeId } from '../services/webReader';
 import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
 import {
@@ -350,6 +351,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const blocks=extractCodeBlocks('```js\nconsole.log(1)\n```');
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
+    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===7,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle.'}));
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
       return {ok,detail:'Deteção de pesquisa, link YouTube, transcrição/metadados e fontes ativa.'};
@@ -498,6 +500,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   )}
                 </div>
 
+                                <div className="pt-2 border-t border-white/8 space-y-1.5"><label className="text-xs font-semibold text-emerald-300">🏆 Melhores APIs grátis — prioridade</label>{FREE_API_PRIORITY.map(([name,desc])=>(<p key={name} className="text-xs text-zinc-300"><b>{name}:</b> {desc}</p>))}<p className="text-[11px] text-zinc-500">Sem Pollinations, FLUX, Puter, NVIDIA ou Meta paga. Chaves só neste telemóvel.</p></div>
                 {/* Ligação ao Kaggle */}
                 <div className="pt-2 border-t border-white/8 space-y-2">
                   <label className="text-xs font-medium text-sky-300">
@@ -761,7 +764,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="space-y-1.5 text-xs text-zinc-300">
                   <p>✅ <b>Estudo automático:</b> {draft.autoLearnEnabled?'ligado — aprende de conversas, regras, feedback e correções.':'desligado nas opções de memória.'}</p>
                   <p>🔎 <b>Pesquisa:</b> {draft.webSearchEnabled?'ligada, com fontes e data; Super raciocínio pesquisa mais.':'desligada.'} Última lição: {lastLesson}.</p>
-                  <p>▶️ <b>YouTube/links:</b> lê metadados e transcrição pública quando disponível e guarda referências.</p>
+                  <p>▶️ <b>Caixa multimodal:</b> imagem, ficheiro, link ou YouTube enviados no chat viram lição/estilo/memória automaticamente. Lê metadados e transcrição pública quando disponível e guarda referências.</p>
                   <p>🧪 <b>Testes diários Muse:</b> agendados todos os dias por volta das 17:52 (Lisboa) para testar, aprender um tema com fontes, corrigir e publicar melhorias.</p>
                   <p>🏋️ <b>Treino pesado:</b> lições e dados exportam para Kaggle/Colab/Hugging Face; Render organiza, não treina GPU.</p>
                 </div>

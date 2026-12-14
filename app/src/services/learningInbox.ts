@@ -1,0 +1,21 @@
+// Caixa de aprendizagem multimodal (v75): imagem/link/YouTube/ficheiro -> lição/estilo/memória.
+import type { ChatAttachment, WebPreviewItem } from '../types/spaceMemory';
+export interface InboxLesson { category:'fact'|'style'; summary:string; context:string; notice:string }
+const clean=(s:string,n:number)=>s.replace(/\s+/g,' ').trim().slice(0,n);
+export function buildMultimodalLesson(prompt:string, attachments:ChatAttachment[], previews:WebPreviewItem[]|undefined, response:string): InboxLesson|null {
+  const parts:string[]=[]; let style=false;
+  for(const a of attachments){ if(a.kind==='image'){style=true;parts.push(`imagem de referência "${a.name}"${a.width?` ${a.width}×${a.height}`:''}`)} else if(a.kind==='video'){style=true;parts.push(`vídeo "${a.name}"${a.transcriptText?`: ${clean(a.transcriptText,240)}`:''}`)} else parts.push(`ficheiro "${a.name}"${a.textContent?`: ${clean(a.textContent,240)}`:''}`); }
+  for(const p of previews||[]){ if(p.kind==='youtube')style=true; parts.push(`${p.kind==='youtube'?'YouTube':'link'} "${p.title}" (${p.authorOrDomain}) ${p.url}: ${clean(p.extractedText,300)}`); }
+  if(!parts.length) return null;
+  const insight=clean(response.replace(/[#>*`]/g,''),420);
+  return { category: style?'style':'fact', summary:`Aprendizagem multimodal: ${clean(parts.join(' · '),360)}`, context:`Pedido: ${clean(prompt,220)} | Síntese aprendida: ${insight}`, notice:'📚 Aprendi com isto e guardei como lição/estilo na memória para usar nas próximas respostas e imagens.' };
+}
+export const FREE_API_PRIORITY=[
+ ['1 · Groq','Texto/código/voz mais rápido; chave grátis já guardada.'],
+ ['2 · OpenRouter :free / Ember','Segundo cérebro, visão e verificação; chave grátis já guardada.'],
+ ['3 · OVH SDXL','Imagem real grátis sem chave, direto do telemóvel.'],
+ ['4 · Kavel + AI Horde','Reserva grátis de imagem; AI Horde melhora com chave grátis opcional.'],
+ ['5 · Hugging Face','Modelos/datasets/treino abertos; token opcional, verificar licenças.'],
+ ['6 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
+ ['7 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],
+] as const;

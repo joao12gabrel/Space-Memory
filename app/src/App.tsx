@@ -13,6 +13,7 @@ import {
   resetProviderCooldowns,
   sendChatMessage,
 } from './services/aiRouter';
+import { buildMultimodalLesson } from './services/learningInbox';
 import {
   buildUpdatedProjectSummary,
   detectChatProjectCommand,
@@ -696,7 +697,7 @@ export default function App() {
       const assistantMsg: ChatMessage = {
         id: `msg_${Date.now()}_a`,
         role: 'assistant',
-        content: response.content,
+        content: (()=>{const inbox=settings.autoLearnEnabled?buildMultimodalLesson(text,attachments,response.previews,response.content):null; return inbox?`${response.content}\n\n${inbox.notice}`:response.content;})(),
         createdAt: Date.now(),
         providerLabel: response.providerLabel,
         sources: response.sources,
@@ -713,11 +714,9 @@ export default function App() {
         }
       );
 
-      addLessonSilently({
-        category: 'fact',
-        sentiment: 'neutral',
-        summary: `Interação registada em ${currentProject.name}: "${text.slice(0, 80)}"`,
-      });
+      const inboxLesson = buildMultimodalLesson(text, attachments, response.previews, response.content);
+      if (inboxLesson) addLessonSilently({category:inboxLesson.category,sentiment:'positive',summary:inboxLesson.summary,context:inboxLesson.context});
+      else addLessonSilently({category:'fact',sentiment:'neutral',summary:`Interação registada em ${currentProject.name}: "${text.slice(0, 80)}"`});
     } catch (err) {
       if (forcedLocalAbortRef.current) return;
       const isUserAbort =
@@ -1125,7 +1124,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v74
+            Space Memory · v75
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
