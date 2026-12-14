@@ -21,3 +21,8 @@ Kavel: submit+poll com provider devolvido, User-Agent no fetch da imagem CDN.
 - Penpot (MPL-2.0): design/camadas — referência visual.
 - Open WebUI: licença com cláusula de branding — evitar embutir.
 Regra: MIT/Apache inspirar/integrar com atribuição; GPL só ferramenta externa; licenças com branding evitar.
+
+## YouTube estudado: Google Colab
+Vídeo "Build Anything with Google Colab, Here's How" (David Ondrej, youtu.be/JsCU1V7Hjpc).
+Útil: Colab grátis dá GPU T4 ~16GB no browser, sessões temporárias (inatividade ~90min, máx ~12h), ficheiros desaparecem sem Drive/GitHub.
+Integração Space Memory: segunda fila GPU ao lado do Kaggle — notebook exportado corre no Colab ou Kaggle, imagens importadas para galeria; checkpoints/resultados sempre guardados fora (GitHub/Drive/telemóvel). Não é servidor permanente.
