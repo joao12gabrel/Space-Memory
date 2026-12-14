@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { CalendarPlus, CheckSquare, Download, ExternalLink, FileText, Play, X } from 'lucide-react';
 import type { ChatMessage } from '../types/spaceMemory';
 import { createAnswerPdfBlob, createTasksIcs } from '../services/productivityTools';
@@ -9,8 +9,26 @@ function loadChecks(): Record<string, boolean> {
 }
 function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+// v109 Android: iframe com blob: PDF abre em branco/UUID no Chrome Android.
+// Pré-visualização passa a ser HTML dentro da app; descarregar usa nome
+// próprio com data e, quando possível, a folha de partilha do Android
+// (Guardar/Abrir com o nome certo, nunca blob UUID).
+export function pdfFileName(date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `space-memory-resposta-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}.pdf`;
+}
+async function savePdf(blob: Blob) {
+  const name = pdfFileName();
+  const file = new File([blob], name, { type: 'application/pdf' });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare?.({ files: [file] }) && navigator.share) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch { /* cancelado: cai para download */ }
+  }
+  downloadBlob(blob, name);
 }
 
 export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
@@ -21,8 +39,7 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
     const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
     return d.toISOString().slice(0, 16);
   })());
-  const [pdfUrl, setPdfUrl] = useState('');
-  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl); }, [pdfUrl]);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
 
   const pdfBlobRef = useRef<Blob | null>(null);
   const getPdfBlob = () => {
@@ -90,20 +107,33 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
       )}
 
       <div className="flex flex-wrap gap-1.5">
-        <button type="button" onClick={() => setPdfUrl(URL.createObjectURL(getPdfBlob()))} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"><FileText className="w-4 h-4 text-red-400" /> Pré-visualizar PDF</button>
-        <button type="button" onClick={() => downloadBlob(getPdfBlob(), 'space-memory-resposta.pdf')} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> Descarregar PDF</button>
+        <button type="button" onClick={() => setPdfPreviewOpen(true)} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"><FileText className="w-4 h-4 text-red-400" /> Pré-visualizar PDF</button>
+        <button type="button" onClick={() => void savePdf(getPdfBlob())} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> Descarregar PDF</button>
       </div>
 
-      {pdfUrl && (
+      {pdfPreviewOpen && (
         <div className="fixed inset-0 z-[70] bg-black/85 p-3 pt-safe pb-safe flex flex-col" role="dialog" aria-label="Pré-visualização PDF">
           <div className="flex items-center justify-between gap-2 pb-2">
-            <p className="text-sm font-bold text-white">PDF da resposta</p>
+            <p className="text-sm font-bold text-white truncate">Pré-visualização · {pdfFileName()}</p>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => downloadBlob(getPdfBlob(), 'space-memory-resposta.pdf')} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold">Descarregar</button>
-              <button type="button" aria-label="Fechar PDF" onClick={() => setPdfUrl('')} className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
+              <button type="button" onClick={() => void savePdf(getPdfBlob())} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold">Guardar PDF</button>
+              <button type="button" aria-label="Fechar PDF" onClick={() => setPdfPreviewOpen(false)} className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
             </div>
           </div>
-          <iframe title="Pré-visualização PDF" src={pdfUrl} className="flex-1 w-full rounded-xl bg-white border-0" />
+          <div className="flex-1 w-full overflow-y-auto rounded-xl bg-white text-zinc-900 p-5 space-y-3" aria-label="Pré-visualização HTML do PDF">
+            <h2 className="text-lg font-bold leading-snug">Space Memory</h2>
+            {msg.content.split(/\n{2,}/).map((block, i) => {
+              const lines = block.split('\n').filter((l) => l.trim());
+              if (lines.length > 1 && lines.every((l) => /^\s*([-*•]|\d+[.)])\s+/.test(l))) {
+                return (<ul key={i} className="list-disc pl-5 space-y-1 text-sm leading-relaxed">{lines.map((l, j) => <li key={j}>{l.replace(/^\s*([-*•]|\d+[.)])\s+/, '').replace(/\*\*/g, '')}</li>)}</ul>);
+              }
+              const heading = block.match(/^#{1,3}\s+(.+)$/m);
+              return (<div key={i} className="space-y-1">{heading && <h3 className="font-bold">{heading[1].replace(/\*\*/g, '')}</h3>}<p className="text-sm leading-relaxed whitespace-pre-wrap">{block.replace(/^#{1,3}\s+.+$/m, '').replace(/\*\*/g, '').replace(/`/g, '').trim()}</p></div>);
+            })}
+            {!!tasks.length && (<div><h3 className="font-bold mb-1">Tarefas</h3><ul className="list-disc pl-5 text-sm space-y-1">{tasks.map((t, i) => <li key={i}>{t.text}</li>)}</ul></div>)}
+            {!!msg.sources?.length && (<div><h3 className="font-bold mb-1">Fontes</h3><ol className="list-decimal pl-5 text-xs space-y-1 break-words">{msg.sources.map((src, i) => <li key={i}>{src.title} — {src.url}</li>)}</ol></div>)}
+            <p className="text-[11px] text-zinc-500 pt-2">Toca em Guardar PDF para descarregar/partilhar o ficheiro com este nome.</p>
+          </div>
         </div>
       )}
     </div>

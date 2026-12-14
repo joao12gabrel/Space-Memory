@@ -9,6 +9,7 @@ import {
   FolderKanban,
   Globe,
   Image as ImageIcon,
+  Lightbulb,
   Mic,
   MicOff,
   Pencil,
@@ -25,6 +26,7 @@ import {
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
 import { buildAnswerQuality } from '../services/answerQuality';
+import { buildPromptSuggestions } from '../services/promptSuggestions';
 import { analyzeLocalVideoFile, getSessionVideoUrl } from '../services/webReader';
 import { ChatAttachment, ChatMessage, Conversation, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
 import { CodeBlockCard } from './CodeBlockCard';
@@ -857,6 +859,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSubmitFeedback,
 }) => {
   const [input, setInput] = useState('');
+  const [ideaOpen, setIdeaOpen] = useState(false);
   const [quoted, setQuoted] = useState<ChatMessage['quote']>(undefined);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -957,6 +960,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }, []);
 
   const conversations = activeProject.conversations || [activeConversation];
+  // v109 lâmpada contextual: sugestões enquanto escreve + melhorar prompt.
+  const promptSuggestions = useMemo(
+    () => buildPromptSuggestions({ draft: input, projectName: activeProject.name, messages: activeConversation.messages }),
+    [input, activeProject.name, activeConversation.messages]
+  );
+  const applySuggestion = (text: string, append = false) => {
+    setInput((prev) => {
+      if (!append) return text;
+      const clean = text.replace(/^…/, '').trim();
+      return `${prev.trim()} ${clean}`.trim();
+    });
+    setIdeaOpen(false);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
   const filteredMessages = searchQuery.trim()
     ? activeConversation.messages.filter((m) =>
         m.content.toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -1738,6 +1756,29 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           <p className="px-2 text-[10px] leading-none text-zinc-500 truncate" aria-label="Memória e janela de contexto">🧠 {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras · janela {{basic:12,medium:24,super:36}[reasoningMode]}/{activeConversation.messages.length}</p>
 
+          {ideaOpen && (
+            <div className="p-3 rounded-2xl bg-[#0e1512]/95 border border-amber-400/30 space-y-2" aria-label="Sugestões para o teu pedido">
+              <p className="text-[11px] font-semibold text-amber-300">💡 Melhorar o meu pedido</p>
+              <button type="button" onClick={() => applySuggestion(promptSuggestions.improved)} className="w-full text-left min-h-[44px] px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/25 text-xs leading-relaxed text-zinc-100">
+                {promptSuggestions.improved}
+              </button>
+              <p className="text-[11px] font-semibold text-zinc-400">Próximos pedidos neste tema</p>
+              <div className="flex flex-wrap gap-1.5">
+                {promptSuggestions.nextPrompts.map((t) => (
+                  <button key={t} type="button" onClick={() => applySuggestion(t)} className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/6 border border-white/10 text-[11px] text-zinc-200 text-left">{t}</button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!ideaOpen && input.trim().length >= 3 && promptSuggestions.completions.length > 0 && (
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-0.5" aria-label="Completar o que estás a escrever">
+              {promptSuggestions.completions.map((t) => (
+                <button key={t} type="button" onClick={() => applySuggestion(t, true)} className="shrink-0 min-h-[36px] px-3 rounded-full bg-amber-400/10 border border-amber-400/25 text-[11px] text-amber-200">{t}</button>
+              ))}
+            </div>
+          )}
+
           <div className="flex items-end gap-1.5 p-1.5 rounded-[26px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
@@ -1768,6 +1809,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
               }`}
             >
               <Globe className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIdeaOpen((v) => !v)}
+              aria-label="Ideias e melhorar o meu pedido"
+              aria-pressed={ideaOpen}
+              title="💡 Sugestões conforme o tema"
+              className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center shrink-0 transition-colors ${ideaOpen ? 'bg-amber-400 text-zinc-950' : 'bg-amber-400/12 text-amber-300 border border-amber-400/30'}`}
+            >
+              <Lightbulb className="w-4 h-4" />
             </button>
 
             <textarea

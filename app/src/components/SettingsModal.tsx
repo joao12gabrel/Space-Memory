@@ -140,7 +140,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
-  const handleTest = async (kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'kaggle') => {
+  const handleTest = async (kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'kaggle') => {
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
       ...prev,
@@ -746,6 +746,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </p>
                   )}
                 </div>
+                <div className="space-y-1.5 pt-2 border-t border-white/8">
+                  <label className="text-xs font-medium text-zinc-300">Endpoint próprio OpenAI-compatível (opcional)</label>
+                  <p className="text-[11px] leading-relaxed text-zinc-500">Para um FreeLLMAPI/LM Studio teu, a correr no teu PC/servidor: junta os teus tiers grátis atrás de um só /v1. Só entra como reserva se preencheres o URL; sem proxy de terceiros. Chave só neste telemóvel, fora dos backups.</p>
+                  <input type="url" value={draft.customEndpointUrl} onChange={(e)=>updateDraft({customEndpointUrl:e.target.value})} placeholder="http://localhost:3001/v1" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                  <div className="flex gap-2">
+                    <input type="password" value={draft.customEndpointKey} onChange={(e)=>updateDraft({customEndpointKey:e.target.value})} placeholder="Chave do teu endpoint (opcional)" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                    <input type="text" value={draft.customEndpointModel} onChange={(e)=>updateDraft({customEndpointModel:e.target.value})} placeholder="modelo (auto)" className="w-28 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                    <button type="button" onClick={()=>handleTest('custom')} className="min-h-[44px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Testar</button>
+                  </div>
+                  {testStatuses.custom && (<p className={`text-xs ${testStatuses.custom.ok ? 'text-emerald-400' : 'text-zinc-400'}`}>{testStatuses.custom.message}</p>)}
+                </div>
               </div>
             )}
           </section>
@@ -792,6 +803,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="openrouter">OpenRouter Gemma 4 / Nemotron 3 Ultra :free primeiro</option>
                     <option value="render">API Render primeiro</option>
                     <option value="ollama">Ollama no PC primeiro</option>
+                    <option value="custom">Endpoint próprio (FreeLLMAPI/local) primeiro</option>
                   </select>
                 </div>
 

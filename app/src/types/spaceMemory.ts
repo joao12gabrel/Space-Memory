@@ -226,7 +226,7 @@ export interface GalleryItem {
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';
 
-export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'ollama' | 'local';
+export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'ollama' | 'custom' | 'local';
 
 export type FreeImageEngineId = 'ovh' | 'kavel' | 'aihorde' | 'render';
 
@@ -251,6 +251,9 @@ export interface AppSettings {
   renderApiUrl: string;
   ollamaUrl: string;
   ollamaModel: string;
+  customEndpointUrl: string;
+  customEndpointKey: string;
+  customEndpointModel: string;
   githubToken: string;
   githubRepo: string;
   kaggleUsername: string;

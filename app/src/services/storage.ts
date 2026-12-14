@@ -44,6 +44,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   renderApiUrl: 'https://space-memory-api.onrender.com',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'llama3.2',
+  customEndpointUrl: '',
+  customEndpointKey: '',
+  customEndpointModel: 'auto',
   githubToken: '',
   githubRepo: 'joao12gabrel/Space-Memory',
   kaggleUsername: '',
@@ -562,6 +565,7 @@ export function exportFullBackup(
     kaggleKey: _kk,
     hfToken: _hf,
     aiHordeKey: _ah,
+    customEndpointKey: _ce,
     ...safeSettings
   } = settings;
   return {
