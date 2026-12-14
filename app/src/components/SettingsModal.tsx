@@ -26,6 +26,7 @@ import {
   exportTrainingJsonl,
   exportUnslothDataset,
 } from '../services/storage';
+import { buildSelfEvalPack, exportSelfEvalJsonl, FREE_DATASET_CATALOG, scoreSelfEvalAnswer } from '../services/distillation';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
 import { AUTOMATIC_LEARNING_TOOLS, FREE_IMAGE_SOURCES } from '../services/objectMemory';
 import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
@@ -230,6 +231,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     );
   };
 
+  const handleDownloadSelfEval = () => {
+    const pack = buildSelfEvalPack(lessons, gallery, projects);
+    triggerDownload(exportSelfEvalJsonl(pack), 'space_memory_auto_teste_distilacao.jsonl', 'application/x-ndjson');
+    setTrainingNotice(`Auto-teste/distilação: ${pack.items.length} perguntas/testes de ${pack.coverage.lessons} lições, ${pack.coverage.images} imagens e ${pack.coverage.chats} conversas. Itens sem fonte ficam marcados para esclarecer, não treinar como facto.`);
+  };
+
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -391,6 +398,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('image-learning-v95','Aprendizagem imagem externa/Meta AI + ideias 200 v95',()=>{const learned=gallery.filter(g=>g.learningStatus==='learned').length;return {ok:true,detail:`Importar/Aprender usa visão para descrição, prompt de recriação, tags, estilo, composição, cores, objetos e contexto; par imagem+prompt na galeria e caption Kaggle. ${learned} pares aprendidos; pack com 200 ideias em 20 categorias, variáveis, tags e feedback.`};});
 
     runCheck('object-memory-v96','Memória fotográfica/objetos + camadas v96',()=>{const boxes=gallery.reduce((n,g)=>n+(g.objectBoxes?.length||0),0);return {ok:true,detail:`Base aberta COCO 80 conceitos + ${FREE_IMAGE_SOURCES.map(x=>x.name).join('/')} alimentam ${AUTOMATIC_LEARNING_TOOLS.map(x=>x.name).join(' + ')} (anotações CC BY/CC0, imagens só com licença individual/atribuição). Visão guarda caixas/partes/cores; editor separa objeto por caixa e recolore só essa camada. ${boxes} caixas aprendidas; máscara exata SAM 2 fica para Kaggle.`};});
+    runCheck('distillation-v111','Distilação/auto-teste + datasets + esclarecimento v111',()=>{const pack=buildSelfEvalPack(lessons,gallery,projects);const scored=pack.items[0]?scoreSelfEvalAnswer(pack.items[0],pack.items[0].expected):{score:0};return {ok:pack.items.length>0&&exportSelfEvalJsonl(pack).includes('self_eval_distillation')&&FREE_DATASET_CATALOG.length>=5&&scored.score>=40,detail:`${pack.items.length} perguntas/testes com origem; Openverse/Wikimedia/DOCCI/Localized Narratives/COCO com licença/atribuição; confiança baixa/sem fontes mostra pergunta de esclarecimento em vez de inventar; validação da visão guarda certo/errado para lição/Kaggle.`};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
@@ -954,6 +962,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p>▶️ <b>Caixa multimodal:</b> imagem, ficheiro, link ou YouTube enviados no chat viram lição/estilo/memória automaticamente. Lê metadados e transcrição pública quando disponível e guarda referências.</p>
                   <p>🧪 <b>Testes diários Muse:</b> agendados todos os dias por volta das 17:52 (Lisboa) para testar, aprender um tema com fontes, corrigir e publicar melhorias.</p>
                   <p>🏋️ <b>Treino pesado:</b> lições e dados exportam para Kaggle/Colab/Hugging Face; Render organiza, não treina GPU.</p>
+                </div>
+                <div className="rounded-xl bg-black/35 border border-violet-400/25 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-violet-200">🧠 Distilação + auto-avaliação</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-400">Gera perguntas/testes a partir das lições, imagens aprendidas e conversas; cada item guarda resposta esperada, palavras-chave e origem. Entra no pacote Kaggle como <code>self_eval_distillation</code>. Sem fonte, fica “esclarecer antes de treinar”.</p>
+                  <button type="button" onClick={handleDownloadSelfEval} className="w-full min-h-[44px] rounded-xl bg-violet-500 text-white text-xs font-bold">Gerar auto-teste para Kaggle</button>
+                  <p className="text-[11px] text-zinc-400">Datasets imagem grátis: {FREE_DATASET_CATALOG.map(d=>d.name).join(' · ')}. Em Imagens → Datasets grátis importa Openverse CC com atribuição.</p>
                 </div>
                 <button type="button" onClick={()=>setExpanded('tester')} className="w-full min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Abrir testador automático</button>
               </div>

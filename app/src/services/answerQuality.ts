@@ -86,6 +86,12 @@ export function buildAnswerQuality(params: {
           'Resume isto num plano passo a passo.',
         ];
 
+  const ambiguous = /\b(isto|isso|aquilo|ele|ela|lá|aí)\b/i.test(params.prompt) && params.prompt.trim().length < 42;
+  const factualWithoutSources = !sources.length && factual.length > 0;
+  const needsClarification = score < 55 || factualWithoutSources || ambiguous || Boolean(params.searchNote);
+  const clarificationQuestion = needsClarification
+    ? `Antes de eu afirmar isto: queres que eu pesquise fontes atuais sobre “${clip(clean(params.prompt), 140)}” ou podes dar-me o detalhe/contexto que falta? Não vou inventar o que não confirmei.`
+    : undefined;
   return {
     confidence: score,
     level,
@@ -93,6 +99,8 @@ export function buildAnswerQuality(params: {
     facts,
     assumptions: assumptionList.slice(0, 3),
     followUps,
+    needsClarification,
+    clarificationQuestion,
     researchPrompt: `Pesquisa com fontes atuais, cita [1], [2] nas afirmações e verifica esta resposta anterior sobre: ${clip(clean(params.prompt), 240)}`,
     tutorials: buildTutorialSuggestions(params.prompt, content),
     tasks: extractAnswerTasks(params.prompt, content),

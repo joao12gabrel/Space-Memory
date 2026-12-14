@@ -1,0 +1,6 @@
+# v111 — Distilação, datasets grátis, fontes sem invenção e validação da visão
+
+- **Auto-avaliação/distilação:** Definições → Estudo e treino automático → “Gerar auto-teste para Kaggle”. Perguntas/testes nascem de lições, imagens aprendidas e conversas reais; cada item guarda resposta esperada, palavras-chave, origem e `training_use`. Sem fonte/facto não confirmado fica `clarify_before_training`. O mesmo pack entra automaticamente em `space_memory_treino.jsonl` como `self_eval_distillation`.
+- **Datasets de imagem grátis:** Imagens → “Datasets grátis” importa 4 imagens Openverse CC por conceito, guardando autor, licença, URL e atribuição; a visão aprende depois. Catálogo: Openverse, Wikimedia Commons, DOCCI, Localized Narratives, COCO/Open Images. Sem raspar Google/Bing.
+- **Fontes sem invenção:** confiança baixa, facto sem fontes, pesquisa sem resultados ou pedido ambíguo mostra pergunta de esclarecimento (“pesquiso fontes ou dás o detalhe que falta? Não vou inventar…”).
+- **Validação da visão (Meta AI/importada):** cartão mostra prompt percebido, contexto, objetos, cores, estilo/tags e fonte/licença. O utilizador marca ✓/✗ por ponto e escreve nota; guardar cria lição de feedback e exporta `vision_validation` + `feedback_note` para Kaggle. Mais errados que certos marca Não OK (preferência negativa, nunca positivo).

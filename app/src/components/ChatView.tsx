@@ -740,6 +740,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
               <p className="text-[11px] text-zinc-500">{msg.searchNote || 'Sem fontes web nesta resposta.'}</p>
             )}
             <div className="flex flex-wrap gap-1.5">
+              {quality.needsClarification && quality.clarificationQuestion && <p className="w-full rounded-xl bg-amber-500/10 border border-amber-400/25 px-3 py-2 text-xs leading-relaxed text-amber-100">❓ {quality.clarificationQuestion}</p>}
               <button type="button" disabled={followUpDisabled} onClick={() => onFollowUp(quality.researchPrompt, msg)} className="min-h-[40px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"><Search className="w-3.5 h-3.5" /> Pesquisar e verificar</button>
               {quality.followUps.map((x) => (
                 <button key={x} type="button" disabled={followUpDisabled} onClick={() => onFollowUp(x, msg)} className="min-h-[40px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-200 disabled:opacity-40">{x}</button>

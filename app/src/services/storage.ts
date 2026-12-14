@@ -12,6 +12,7 @@ import {
   UserRule,
 } from '../types/spaceMemory';
 import { mergeSeededLessons } from './seededLessons';
+import { buildSelfEvalPack, exportSelfEvalJsonl, FREE_DATASET_CATALOG } from './distillation';
 
 const STORAGE_KEYS = {
   PROJECTS: 'sm_projects_v2',
@@ -668,6 +669,8 @@ export function exportTrainingJsonl(
     );
   }
 
+  const selfEval = exportSelfEvalJsonl(buildSelfEvalPack(lessons, gallery, projects));
+  if (selfEval) lines.push(...selfEval.split('\n'));
   return lines.join('\n');
 }
 
@@ -847,6 +850,7 @@ export function exportKaggleImages(gallery: GalleryItem[] = []): string {
       learned_at: img.learnedAt ? new Date(img.learnedAt).toISOString() : null,
       learning_status: img.learningStatus ?? null,
       feedback_note: img.feedbackNote ?? null,
+      vision_validation: img.visionValidation ?? null,
       mode: img.mode,
       provider: img.provider,
       project_id: img.projectId ?? 'geral',
@@ -858,7 +862,10 @@ export function exportKaggleImages(gallery: GalleryItem[] = []): string {
       layers: (img.layers || []).map((l) => ({ name:l.name,type:l.type,visible:l.visible,opacity:l.opacity,blend_mode:l.blendMode,text:l.text ?? null,source_prompt:l.sourcePrompt ?? null })),
       svg_code: img.svgCode ?? null,
       image_data_url: img.imageUrl.startsWith('data:') ? img.imageUrl : null,
-      source_url: img.imageUrl.startsWith('http') ? img.imageUrl : null,
+      source_url: img.sourceUrl || (img.imageUrl.startsWith('http') ? img.imageUrl : null),
+      creator: img.creator ?? null,
+      license: img.license ?? null,
+      attribution: img.attribution ?? null,
       training_use: img.feedback === 'nok' ? 'negative_preference_only' : 'positive_or_unrated',
       created_at: new Date(img.createdAt).toISOString(),
     });
@@ -875,6 +882,7 @@ export function kaggleImageConfig(gallery: GalleryItem[] = []): string {
     counts: { total: gallery.length, approved_or_pinned: approved, rejected, unrated: gallery.length-approved-rejected, external_learned_pairs: gallery.filter((g)=>g.learningStatus==='learned').length, meta_ai_external: gallery.filter((g)=>g.sourceKind==='meta-ai').length },
     caption_priority: ['recreation_prompt','description','prompt'],
     object_memory_sources: [{name:'COCO',annotations:'CC BY 4.0',images:'Flickr individual'},{name:'Open Images',annotations:'CC BY 4.0',images:'CC BY 2.0 com atribuição'},{name:'Visual Genome',annotations:'CC BY 4.0',images:'Flickr individual'},{name:'Wikidata',annotations:'CC0'}],
+    free_dataset_catalog: FREE_DATASET_CATALOG,
     external_image_learning: 'Imagem externa/Meta AI importada -> visão descreve contexto/estilo/tags/objetos/cores -> par imagem+prompt na galeria -> caption Kaggle. Feedback OK aprova; Não OK só preferência negativa.',
     prepare: { extract_images: true, captions_txt: true, dedupe_sha256: true, resize_max: 768, validation_fraction: 0.12, approved_repeat: 2, rejected_positive_training: false },
     lora: { enabled_by_default: false, base_model: 'stabilityai/stable-diffusion-xl-base-1.0', resolution: 768, rank: 16, learning_rate: 0.0001, epochs: 8, batch_size: 1, gradient_accumulation: 4, mixed_precision: 'fp16', checkpoint_every_epochs: 2 },

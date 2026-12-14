@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types/spaceMemory';
 import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
+import { FREE_DATASET_CATALOG, searchOpenverseFreeImages } from '../services/distillation';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 
 interface ImagesViewProps {
@@ -32,6 +33,7 @@ interface ImagesViewProps {
   onCreateProject: (name: string) => void;
   onRenameProject: (id: string, name: string) => void;
   onImportFiles: (files: File[]) => void;
+  onImportGalleryItems?: (items: GalleryItem[]) => void;
   onGenerate: (prompt: string, mode: ImageGenerationMode, referenceDataUrl?: string) => void;
   onCancelGenerate?: () => void;
   onEditItem: (item: GalleryItem) => void;
@@ -40,6 +42,7 @@ interface ImagesViewProps {
   onDeleteItem: (id: string) => void;
   onClearError: () => void;
   onUpdateFeedback?: (id: string, feedback: 'ok' | 'nok') => void;
+  onValidateVision?: (item: GalleryItem, right: string[], wrong: string[], note: string) => void;
   onTogglePin?: (id: string) => void;
 }
 
@@ -56,6 +59,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onCreateProject,
   onRenameProject,
   onImportFiles,
+  onImportGalleryItems,
   onGenerate,
   onCancelGenerate,
   onEditItem,
@@ -64,6 +68,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onDeleteItem,
   onClearError,
   onUpdateFeedback,
+  onValidateVision,
   onTogglePin,
 }) => {
   const [mode, setMode] = useState<ImageGenerationMode>('real');
@@ -77,6 +82,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [searchOpen, setSearchOpen] = useState(false);
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const [ideasOpen, setIdeasOpen] = useState(false);
+  const [datasetOpen, setDatasetOpen] = useState(false);
+  const [datasetQuery, setDatasetQuery] = useState('cat');
+  const [datasetBusy, setDatasetBusy] = useState(false);
+  const [datasetNotice, setDatasetNotice] = useState('');
+  const [validation, setValidation] = useState<Record<string,{right:string[];wrong:string[];note:string}>>({});
   const [ideaCategory, setIdeaCategory] = useState('Todas');
   const [ideaFeedback, setIdeaFeedback] = useState<PromptIdeaFeedback>(() => loadPromptIdeaFeedback());
   const visibleIdeas = PROMPT_IDEAS.filter((idea) => ideaCategory === 'Todas' || idea.category === ideaCategory).slice(0, 30);
@@ -208,6 +218,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </button>
       <button type="button" onClick={() => { setSearchOpen(v=>!v); setSearchQuery(''); }} aria-label="Pesquisar ou importar na galeria" className="min-h-[36px] min-w-[36px] rounded-full bg-white/5 border border-white/10 text-zinc-300 flex items-center justify-center shrink-0"><Search className="w-4 h-4" /></button>
         <button type="button" onClick={() => setIdeasOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-violet-500/15 border border-violet-400/25 text-violet-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
+        <button type="button" onClick={() => setDatasetOpen(v=>!v)} className="min-h-[36px] px-3 rounded-full bg-emerald-500/15 border border-emerald-400/25 text-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets grátis</button>
       </div>
 
       {renameOpen && (
@@ -304,6 +315,15 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       )}
 
+      {datasetOpen && (
+        <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
+          <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets grátis para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Importa 4 imagens Openverse CC por conceito, com autor/licença/atribuição guardados; depois a visão aprende objetos/tags/prompt para galeria e Kaggle. Sem raspar Google/Bing.</p>
+          <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
+          {datasetNotice && <p className="mt-2 text-xs text-emerald-200">{datasetNotice}</p>}
+          <div className="mt-2 grid gap-1.5">{FREE_DATASET_CATALOG.map((d)=><a key={d.name} href={d.url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300"><b className="text-zinc-100">{d.name}</b> · {d.use} · <span className="text-emerald-300">{d.license}</span></a>)}</div>
+        </section>
+      )}
       {ideasOpen && (
         <section aria-label="Pack de 200 ideias de prompts" className="mx-3 mt-2 rounded-2xl border border-violet-400/25 bg-violet-500/8 p-3">
           <div className="flex items-center justify-between gap-2">
@@ -408,6 +428,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           {item.style && <p className="mt-1 text-zinc-400">Estilo: {item.style}</p>}
                           {!!item.tags?.length && <p className="mt-1 text-sky-200/80">{item.tags.slice(0, 6).map((tag) => `#${tag}`).join(' ')}</p>}
                           {item.learningError && <p className="mt-1 text-amber-200 line-clamp-2">{item.learningError}</p>}
+                          {item.recreationPrompt && <details className="mt-2 rounded-lg bg-black/35 border border-white/8 px-2 py-1.5"><summary className="cursor-pointer font-semibold text-violet-200">Prompt que a visão percebeu</summary><p className="mt-1 text-zinc-200">{item.recreationPrompt}</p>{item.context && <p className="mt-1 text-zinc-400">Contexto: {item.context}</p>}{!!item.objects?.length && <p className="mt-1">Objetos: {item.objects.join(', ')}</p>}{!!item.colors?.length && <p className="mt-1">Cores: {item.colors.join(', ')}</p>}{item.attribution && <p className="mt-1 text-emerald-200">Fonte/licença: {item.attribution}</p>}</details>}
+                          {item.learningStatus === 'learned' && (()=>{const points=[...(item.objects||[]).slice(0,4).map(x=>`objeto: ${x}`),...(item.tags||[]).slice(0,3).map(x=>`tag: ${x}`),...(item.colors||[]).slice(0,2).map(x=>`cor: ${x}`),item.style?`estilo: ${item.style}`:'',item.recreationPrompt?'prompt de recriação':''].filter(Boolean);const v=validation[item.id]||{right:item.visionValidation?.right||[],wrong:item.visionValidation?.wrong||[],note:item.visionValidation?.note||''};const setV=(next:{right:string[];wrong:string[];note:string})=>setValidation(prev=>({...prev,[item.id]:next}));return <div className="mt-2 space-y-1.5"><p className="font-semibold text-zinc-100">Validar visão: marca certo/errado</p>{points.map(point=><div key={point} className="flex items-center gap-1"><span className="flex-1 min-w-0 truncate">{point}</span><button type="button" aria-label={`Certo: ${point}`} onClick={()=>setV({right:Array.from(new Set([...v.right,point])),wrong:v.wrong.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.right.includes(point)?'bg-emerald-500 text-zinc-950':'bg-white/8 text-zinc-200'}`}>✓</button><button type="button" aria-label={`Errado: ${point}`} onClick={()=>setV({wrong:Array.from(new Set([...v.wrong,point])),right:v.right.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.wrong.includes(point)?'bg-red-500 text-white':'bg-white/8 text-zinc-200'}`}>✗</button></div>)}<input value={v.note} onChange={(e)=>setV({...v,note:e.target.value})} placeholder="O que está errado/certo? Ex.: não é gato, é cão" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" /><button type="button" onClick={()=>onValidateVision?.(item,v.right,v.wrong,v.note)} className="w-full min-h-[40px] rounded-lg bg-violet-500 text-white text-[11px] font-bold">Guardar validação e ensinar</button>{item.visionValidation && <p className="text-emerald-200">Validação guardada: {item.visionValidation.right.length} certo(s), {item.visionValidation.wrong.length} errado(s).</p>}</div>;})()}
                         </div>
                       )}
                     </div>

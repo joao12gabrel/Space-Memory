@@ -93,6 +93,8 @@ export interface AnswerQuality {
   assumptions: string[];
   followUps: string[];
   researchPrompt: string;
+  clarificationQuestion?: string;
+  needsClarification?: boolean;
   tutorials?: TutorialSuggestion[];
   tasks?: AnswerTask[];
   chart?: AnswerChart | null;
@@ -222,6 +224,11 @@ export interface GalleryItem {
   learnedAt?: number;
   learningStatus?: 'pending' | 'learned' | 'error';
   learningError?: string;
+  sourceUrl?: string;
+  creator?: string;
+  license?: string;
+  attribution?: string;
+  visionValidation?: { right: string[]; wrong: string[]; note?: string; validatedAt: number };
 }
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';

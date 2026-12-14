@@ -1104,6 +1104,20 @@ export default function App() {
     }
   };
 
+  const handleImportGalleryItems = async (items: GalleryItem[]) => {
+    if (!items.length) return;
+    setGallery((prev) => [...items, ...prev]);
+    setHighlightedImageId(items[0].id);
+    setIsGeneratingImage(true);
+    setImageProgress('A aprender com dataset livre: objetos, tags, licença e prompt…');
+    try {
+      for (const item of items) {
+        const learned = await learnGalleryImage(item);
+        setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...learned, sourceUrl: item.sourceUrl, creator: item.creator, license: item.license, attribution: item.attribution } : g)));
+      }
+    } finally { setIsGeneratingImage(false); setImageProgress(''); }
+  };
+
   const handleSaveEditedImage = (updated: GalleryItem) => {
     setGallery((prev) => prev.map((g) => (g.id === updated.id ? updated : g)));
     setHighlightedImageId(updated.id);
@@ -1191,7 +1205,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v110
+            Space Memory · v111
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}
@@ -1270,6 +1284,7 @@ export default function App() {
             onCreateProject={handleCreateProject}
             onRenameProject={handleRenameProject}
             onImportFiles={(files) => void handleImportFilesToGallery(files)}
+          onImportGalleryItems={(items) => void handleImportGalleryItems(items)}
             onGenerate={handleGenerateImage}
             onCancelGenerate={handleCancelImageGeneration}
             onEditItem={setEditingImage}
@@ -1292,6 +1307,11 @@ export default function App() {
                   context: `Prompt: ${(target.recreationPrompt || target.prompt).slice(0, 320)} | Estilo: ${target.style || 'não analisado'} | Tags: ${(target.tags || []).join(', ')}`,
                 });
               }
+            }}
+            onValidateVision={(item, right, wrong, note) => {
+              const feedback = wrong.length > right.length ? 'nok' as const : 'ok' as const;
+              setGallery((prev) => prev.map((g) => g.id === item.id ? { ...g, feedback, feedbackNote: note || g.feedbackNote, visionValidation: { right, wrong, note: note || undefined, validatedAt: Date.now() } } : g));
+              addLessonSilently({ category: 'feedback', sentiment: wrong.length ? 'negative' : 'positive', summary: `Validação da visão em imagem ${item.sourceKind === 'meta-ai' ? 'Meta AI' : 'importada'}: certos [${right.join('; ') || 'nenhum'}]; errados [${wrong.join('; ') || 'nenhum'}]${note ? `; nota do João: ${note}` : ''}`, context: `Prompt percebido: ${(item.recreationPrompt || item.prompt).slice(0, 360)} | Descrição: ${(item.description || '').slice(0, 260)} | Objetos: ${(item.objects || []).join(', ')} | Tags: ${(item.tags || []).join(', ')} | Fonte: ${item.attribution || item.sourceKind || 'galeria'}` });
             }}
             onTogglePin={(id) =>
               setGallery((prev) =>
