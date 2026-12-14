@@ -18,7 +18,8 @@ export const FREE_API_PRIORITY=[
  ['5 · Hugging Face','Modelos/datasets/treino abertos; token opcional, verificar licenças.'],
  ['6 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
  ['7 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],
- ['8 · Gemini AI Studio','Texto/visão grátis com chave; imagem API não é grátis.'],
- ['9 · Cerebras / SambaNova / Mistral','Reservas grátis de texto/código; quotas e CORS variam, testar antes.'],
- ['10 · Open source local','Ollama no PC, LibreChat/Mem0/InvokeAI/Excalidraw como referência; licenças verificadas.'],
+ ['8 · Gemini AI Studio','Reserva texto/visão grátis (Flash-Lite, quotas por projeto no AI Studio); imagem API não é grátis.'],
+ ['9 · SambaNova + Cohere','Reservas grátis sem cartão: SambaNova 20 pedidos/dia/modelo; Cohere trial 1.000 chamadas/mês, uso pessoal/não comercial.'],
+ ['10 · Cloudflare Workers AI','10.000 neurons/dia grátis para texto, mas partilhados com imagem e sem CORS direto; só via Render.'],
+ ['11 · Open source local','Ollama no PC, LibreChat/Mem0/InvokeAI/Excalidraw como referência; licenças verificadas.'],
 ] as const;

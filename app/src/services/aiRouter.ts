@@ -518,6 +518,16 @@ async function streamOpenAICompatibleChat(params: {
 }
 
 
+// --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
+export type ReserveKind = 'gemini' | 'sambanova' | 'cohere';
+export function reserveRoute(settings: AppSettings, kind: ReserveKind): {url:string;key:string;model:string;label:string}|null {
+  if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
+  if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
+  if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
+  return null;
+}
+export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere'];
+
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal): Promise<{text:string;label:string}|null> {
   const primaryIsGroq = /groq/i.test(primaryLabel);
@@ -527,6 +537,16 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
   if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B (mesma rota, outro modelo)'});
   if (settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter (modelo livre)'});
   const seen=new Set<string>();
+  for (const kind of RESERVE_KINDS) {
+    if (new RegExp(kind,'i').test(primaryLabel)) continue;
+    const rr = reserveRoute(settings, kind); if (!rr) continue;
+    const res = await streamOpenAICompatibleChat({
+      url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+      body:{model:rr.model,temperature:0.1,max_tokens:2600,messages:[{role:'system',content:system},{role:'user',content:user}]},
+      providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
+    });
+    if (res.ok && res.content) return { text:res.content, label:rr.label };
+  }
   for (const r of routes) {
     const key=r.kind+r.model; if(seen.has(key)) continue; seen.add(key);
     const res = await streamOpenAICompatibleChat({
@@ -708,10 +728,10 @@ export async function sendChatMessage(params: {
     return { content, providerLabel: label, sources, previews, searchNote };
   };
 
-  type ProviderSlot = 'render' | 'groq' | 'openrouter' | 'ollama' | 'local';
+  type ProviderSlot = 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'ollama' | 'local';
   const order: ProviderSlot[] =
     settings.providerPreference === 'auto'
-      ? ['groq', 'openrouter', 'render', 'ollama', 'local']
+      ? ['groq', 'openrouter', 'gemini', 'sambanova', 'cohere', 'render', 'ollama', 'local']
       : [settings.providerPreference, 'local'];
 
   for (const candidate of order) {
@@ -837,6 +857,25 @@ export async function sendChatMessage(params: {
           markProviderFailed('openrouter', 60_000);
           break;
         }
+      }
+    }
+
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere') && !isProviderCoolingDown(candidate)) {
+      const rr = reserveRoute(settings, candidate);
+      if (rr) {
+        onStatus?.(`A tentar reserva grátis ${rr.label}…`);
+        const res = await streamOpenAICompatibleChat({
+          url: rr.url,
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}` },
+          body: { model: rr.model, temperature: profile.temperature, max_tokens: profile.maxTokens,
+            messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory, { role: 'user', content: finalUserText }] },
+          providerLabel: rr.label,
+          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600),
+          signal, onPartialText: bufferedPartial,
+        });
+        if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
+        failureReasons.push(res.status ? `${rr.label} HTTP ${res.status}` : `${rr.label} sem resposta/CORS`);
+        markProviderFailed(candidate, res.errorKind==='auth' ? 180_000 : 60_000);
       }
     }
 
@@ -1359,7 +1398,7 @@ export async function syncTrainingToKaggle(
 }
 
 export async function testConnection(
-  kind: 'groq' | 'openrouter' | 'render' | 'ollama' | 'kaggle',
+  kind: 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle',
   settings: AppSettings
 ): Promise<{ ok: boolean; message: string }> {
   resetProviderCooldowns();
@@ -1382,6 +1421,19 @@ export async function testConnection(
       return res.ok
         ? { ok: true, message: 'OpenRouter validado.' }
         : { ok: false, message: `OpenRouter respondeu HTTP ${res.status}.` };
+    }
+
+    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere') {
+      const rr = reserveRoute(settings, kind);
+      if (!rr) return { ok: false, message: `Sem chave ${kind} guardada.` };
+      const res = await streamOpenAICompatibleChat({
+        url: rr.url, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}` },
+        body: { model: rr.model, temperature: 0, max_tokens: 16, messages: [{ role: 'user', content: 'Responde só: OK' }] },
+        providerLabel: rr.label, connectTimeoutMs: 12000,
+      });
+      return res.ok
+        ? { ok: true, message: `${rr.label} ligado e a responder.` }
+        : { ok: false, message: res.status ? `${rr.label} respondeu HTTP ${res.status}.` : `${rr.label} sem resposta direta (CORS/rede/quota).` };
     }
 
     if (kind === 'render') {

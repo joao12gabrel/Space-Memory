@@ -131,7 +131,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
-  const handleTest = async (kind: 'groq' | 'openrouter' | 'render' | 'ollama' | 'kaggle') => {
+  const handleTest = async (kind: 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle') => {
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
       ...prev,
@@ -353,7 +353,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const blocks=extractCodeBlocks('```js\nconsole.log(1)\n```');
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
-    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===10,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
+    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===11,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
@@ -477,6 +477,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </p>
                   )}
                 </div>
+
+
+                {([
+                  ['gemini','geminiKey','Chave Gemini AI Studio (reserva grátis texto/visão)','AIza...','Flash-Lite grátis, quotas por projeto no AI Studio.'],
+                  ['sambanova','sambaNovaKey','Chave SambaNova (reserva grátis, sem cartão)','...','20 pedidos/dia por modelo, 200 mil tokens/dia/modelo.'],
+                  ['cohere','cohereKey','Chave Cohere trial (reserva grátis, uso pessoal)','...','1.000 chamadas/mês, 20/min; trial não comercial.'],
+                ] as const).map(([kind,field,label,ph,note]) => (
+                  <div key={kind} className="space-y-1.5">
+                    <label className="text-xs font-medium text-zinc-300">{label}</label>
+                    <div className="flex gap-2">
+                      <input type="password" value={draft[field]} onChange={(e)=>updateDraft({[field]:e.target.value} as Partial<AppSettings>)} placeholder={ph} className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                      <button type="button" onClick={()=>handleTest(kind)} className="min-h-[44px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Testar</button>
+                    </div>
+                    <p className="text-[11px] text-zinc-500">{note} Cola só aqui, nunca no chat.</p>
+                    {testStatuses[kind] && <p className={`text-xs ${testStatuses[kind].ok?'text-emerald-400':'text-amber-400'}`}>{testStatuses[kind].message}</p>}
+                  </div>
+                ))}
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-zinc-300">URL da API Render (opcional)</label>
@@ -632,7 +649,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100"
                   >
-                    <option value="auto">Automático (Groq → OpenRouter/Ember → Render)</option>
+                    <option value="auto">Automático (Groq → OpenRouter → Gemini/SambaNova/Cohere → Render)</option>
+                    <option value="gemini">Gemini reserva primeiro</option>
+                    <option value="sambanova">SambaNova reserva primeiro</option>
+                    <option value="cohere">Cohere reserva primeiro</option>
                     <option value="groq">Groq primeiro (mais rápido)</option>
                     <option value="openrouter">OpenRouter (:free) primeiro</option>
                     <option value="render">API Render primeiro</option>
