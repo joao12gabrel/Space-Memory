@@ -677,6 +677,7 @@ export default function App() {
         onPartialText: (partial, providerLabel) => {
           if (!abortCtrl.signal.aborted) {
             setStreamingMessage({ content: partial, providerLabel });
+            setThinkingStatus(`${providerLabel} · a escrever…`);
           }
         },
       });
@@ -1168,7 +1169,7 @@ export default function App() {
   };
 
   const statusText = isThinking
-    ? 'A pensar'
+    ? (streamingMessage && /a escrever/.test(thinkingStatus) ? 'A responder' : /Dual|crítico|sandbox|verificar|fundir/i.test(thinkingStatus) ? 'A verificar' : 'A pensar')
     : isGeneratingImage
       ? 'A gerar'
       : 'Pronto';
@@ -1188,7 +1189,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={26} className="shrink-0" />
           <span className="font-display text-sm font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v99
+            Space Memory · v100
           </span>
           <span className="text-xs text-zinc-400 whitespace-nowrap shrink-0">
             · {statusText}

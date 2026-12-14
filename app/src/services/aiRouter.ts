@@ -498,6 +498,7 @@ async function streamOpenAICompatibleChat(params: {
   signal?.addEventListener('abort', onExternalAbort, { once: true });
 
   let firstByteReceived = false;
+  let accumulatedText = '';
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   const resetWatchdog = (ms: number) => {
     if (idleTimer) clearTimeout(idleTimer);
@@ -532,13 +533,13 @@ async function streamOpenAICompatibleChat(params: {
       if (content && content.trim()) {
         record(true); return { ok: true, status: res.status, content: content.trim() };
       }
-      record(false, 'resposta vazia'); record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
+      record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
     }
 
     const reader = res.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
-    let accumulated = '';
+    let accumulated = accumulatedText;
     let lastEmitAt = 0;
 
     while (true) {
@@ -562,7 +563,7 @@ async function streamOpenAICompatibleChat(params: {
           };
           const chunk = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content;
           if (chunk) {
-            accumulated += chunk;
+            accumulated += chunk; accumulatedText = accumulated;
             const now = Date.now();
             if (onPartialText && now - lastEmitAt >= 48) {
               lastEmitAt = now;
@@ -575,17 +576,29 @@ async function streamOpenAICompatibleChat(params: {
       }
     }
 
+    // Última linha SSE pode vir sem newline final: não a perder.
+    const tail = buffer.trim();
+    if (tail.startsWith('data:')) {
+      try {
+        const parsed = JSON.parse(tail.slice(5).trim()) as { choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }> };
+        const chunk = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content;
+        if (chunk) { accumulated += chunk; accumulatedText = accumulated; }
+      } catch { /* linha parcial */ }
+    }
     if (idleTimer) clearTimeout(idleTimer);
     if (accumulated.trim()) {
       onPartialText?.(accumulated.trim(), providerLabel);
       record(true); return { ok: true, status: res.status, content: accumulated.trim() };
     }
-    record(false, 'resposta vazia'); record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
+    record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
   } catch (err) {
     if (idleTimer) clearTimeout(idleTimer);
     if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
       throw err;
     }
+    // v100: watchdog/idle depois de texto recebido não deita fora o rascunho
+    // nem deixa o chat preso a tentar outra rota do zero.
+    if (accumulatedText.trim()) { record(true, 'stream parcial aproveitado'); onPartialText?.(accumulatedText.trim(), providerLabel); return { ok: true, status: 200, content: accumulatedText.trim() }; }
     record(false, 'sem resposta/timeout/CORS'); return { ok: false, status: 0, errorKind: 'timeout' };
   } finally {
     if (idleTimer) clearTimeout(idleTimer);
@@ -651,6 +664,15 @@ export function classifyDualAiRoute(input: { prompt: string; reasoningMode: Reas
   if (tier === 'medium' && !(total >= 10 && share > 35)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio com Gemma em ${share}% hoje (meta ~30%): Gemma mantém qualidade.`, gemmaShare: share };
   return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemma já em ${share}% hoje: outras IAs primeiro para voltar a ~30%.` : 'Simples/Básico: Groq/OpenRouter/reservas primeiro; Gemma fica reserva.', gemmaShare: share };
 }
+// v100: colaboração dual só onde compensa. Simples/médio sem código = 1 modelo
+// (poupa quota/tempo); complexo/código/correção/Super/anexos = rascunho
+// Gemma/Gemini (ou rota que responder) + crítico NVIDIA Nemotron/Groq + fusão.
+export function shouldDualCollaborate(input:{prompt:string;reasoningMode:ReasoningMode;correctionRequest?:boolean;hasAttachments?:boolean;hasSources?:boolean}):boolean{
+  if(input.reasoningMode==='super'||input.correctionRequest||input.hasAttachments) return true;
+  const d=classifyDualAiRoute({...input,saveGemma:true});
+  return d.tier==='complex';
+}
+export const DUAL_COLLABORATION_LABEL='Dual: rascunho + crítico/fusão';
 export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:string;key:string;model:string;label:string}|null {
   if (!settings.geminiKey?.trim()) return null;
   const model = modelOverride && GEMMA_AI_STUDIO_MODELS.includes(modelOverride as typeof GEMMA_AI_STUDIO_MODELS[number]) ? modelOverride : gemmaModelOrder(settings)[0];
@@ -673,59 +695,49 @@ export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro'
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
-  const primaryIsOpenRouter = /openrouter/i.test(primaryLabel);
+  // v100: orçamento TOTAL do crítico. Antes tentava 4 modelos NVIDIA +
+  // OpenRouter + Groq + reservas em série (minutos de "a pensar").
+  // Agora: NVIDIA Nemotron (1 modelo) -> OpenRouter Nemotron -> Groq,
+  // cada tentativa limitada pelo tempo que resta; sem reservas extra.
+  const deadline = Date.now() + Math.max(4000, timeoutMs);
+  const left = () => deadline - Date.now();
+  const attemptTimeout = () => Math.max(2500, Math.min(12000, left()));
   const primaryIsNemotron = /nemotron/i.test(primaryLabel);
-  const routes: Array<{kind:'groq'|'openrouter';model:string;label:string}> = [];
-  // v93: crítico Nemotron direto NVIDIA primeiro se houver chave; sem chave/falha,
-  // OpenRouter Nemotron :free é o fallback. Se Nemotron gerou, Groq verifica.
+  const primaryIsGroq = /groq/i.test(primaryLabel);
+
+  const tryRoute = async (url:string,key:string,model:string,label:string,usageKind?:UsageKind,extraHeaders:Record<string,string>={}) => {
+    if (left() < 2000) return null;
+    const res = await streamOpenAICompatibleChat({
+      url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,...extraHeaders},
+      body:{model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
+      providerLabel:label, connectTimeoutMs:attemptTimeout(), signal, usageKind,
+    });
+    return res.ok && res.content ? { text:res.content, label } : null;
+  };
+
+  // 1) NVIDIA Nemotron direto (chave do Joao) — só o primeiro modelo compatível.
   if (!primaryIsNemotron) {
-    for (const nm of nvidiaModelOrder(settings)) {
-      const nv = reserveRoute(settings,'nvidia',nm.id);
-      if (!nv) break;
-      const res = await streamOpenAICompatibleChat({
-        url:nv.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${nv.key}`},
-        body:{model:nv.model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
-        providerLabel:`${nv.label} crítico`, connectTimeoutMs:timeoutMs, signal,
-      });
-      if (res.ok && res.content) return { text:res.content, label:`${nv.label} crítico` };
-      if (res.errorKind==='auth') break;
+    const nm = nvidiaModelOrder(settings)[0];
+    const nv = nm ? reserveRoute(settings,'nvidia',nm.id) : null;
+    if (nv) {
+      const got = await tryRoute(nv.url,nv.key,nv.model,`${nv.label} crítico`);
+      if (got) return got;
+    }
+    // 2) OpenRouter Nemotron :free
+    if (settings.openRouterKey.trim() && left() >= 2000) {
+      const got = await tryRoute('https://openrouter.ai/api/v1/chat/completions',settings.openRouterKey.trim(),NEMOTRON_OPENROUTER_FREE_MODEL,'OpenRouter Nemotron 3 Ultra crítico (free)','openrouter',{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'});
+      if (got) return got;
     }
   }
-  if (!primaryIsNemotron && settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:NEMOTRON_OPENROUTER_FREE_MODEL,label:'OpenRouter Nemotron 3 Ultra crítico (free)'});
-  if (settings.groqKey.trim()) routes.push({kind:'groq',model:'llama-3.1-8b-instant',label:'Groq Llama 8B'});
-  if (settings.openRouterKey.trim()) routes.push({kind:'openrouter',model:'openrouter/free',label:'OpenRouter crítico (modelo livre)'});
-  const seen=new Set<string>();
-  // Reservas só depois de OpenRouter/Groq, para respeitar a ordem pedida.
-  const reserveKindsAfterCritic: ReserveKind[] = [];
-  for (const kind of reserveKindsAfterCritic) {
-    if (new RegExp(kind,'i').test(primaryLabel)) continue;
-    const rr = reserveRoute(settings, kind); if (!rr) continue;
-    const res = await streamOpenAICompatibleChat({
-      url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-      body:{model:rr.model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
-      providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
-    });
-    if (res.ok && res.content) return { text:res.content, label:rr.label };
+  // 3) Groq (crítico quando Nemotron/Gemma/Gemini gerou; reserva rápida)
+  if (!primaryIsGroq && settings.groqKey.trim() && left() >= 2000) {
+    const got = await tryRoute('https://api.groq.com/openai/v1/chat/completions',settings.groqKey.trim(),'llama-3.3-70b-versatile','Groq Llama 70B crítico','groq');
+    if (got) return got;
   }
-  for (const r of routes) {
-    const key=r.kind+r.model; if(seen.has(key)) continue; seen.add(key);
-    const res = await streamOpenAICompatibleChat({
-      url: r.kind==='groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions',
-      headers: { 'Content-Type':'application/json', Authorization:`Bearer ${(r.kind==='groq'?settings.groqKey:settings.openRouterKey).trim()}`, ...(r.kind==='openrouter'?{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'}:{}) },
-      body: { model:r.model, temperature, max_tokens:maxTokens, messages:[{role:'system',content:system},{role:'user',content:user}] },
-      providerLabel:r.label, connectTimeoutMs:timeoutMs, signal, usageKind:r.kind,
-    });
-    if (res.ok && res.content) return { text:res.content, label:r.label };
-  }
-  for (const kind of RESERVE_KINDS) {
-    if (new RegExp(kind,'i').test(primaryLabel)) continue;
-    const rr = reserveRoute(settings, kind); if (!rr) continue;
-    const res = await streamOpenAICompatibleChat({
-      url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-      body:{model:rr.model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
-      providerLabel:rr.label, connectTimeoutMs:timeoutMs, signal,
-    });
-    if (res.ok && res.content) return { text:res.content, label:rr.label };
+  // 4) Último recurso dentro do orçamento: OpenRouter modelo livre.
+  if (settings.openRouterKey.trim() && left() >= 2000 && !primaryIsNemotron) {
+    const got = await tryRoute('https://openrouter.ai/api/v1/chat/completions',settings.openRouterKey.trim(),'openrouter/free','OpenRouter crítico (modelo livre)','openrouter',{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'});
+    if (got) return got;
   }
   return null;
 }
@@ -838,6 +850,8 @@ export async function sendChatMessage(params: {
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
     let content = rawContent;
     const notes: string[] = [];
+    const collaborators: string[] = [];
+    const dualCollab = shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});
     const verifyOpts = { requireTouchControls: touchRequired };
     try {
       // 0) Anti-repetição: correção igual à anterior nunca passa como sucesso.
@@ -847,7 +861,7 @@ export async function sendChatMessage(params: {
           'És um engenheiro de correção. A resposta anterior falhou para o utilizador e foi repetida. Devolve uma resposta COMPLETA, com código materialmente diferente e funcional, corrigindo o problema reportado. Nunca devolvas o mesmo código. Português de Portugal.',
           `Problema reportado: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,10000)}\n\nResposta repetida rejeitada:\n${content.slice(0,6000)}${touchRequired ? '\n\nObrigatório: botões táteis no ecrã e/ou swipe para telemóvel, além do teclado.' : ''}`,
           VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.45, VERIFIER_BUDGET[reasoningMode].maxTokens);
-        if (fixed && !isRepeatedAnswer(previousAnswer, fixed.text, touchRequired)) content = fixed.text;
+        if (fixed && !isRepeatedAnswer(previousAnswer, fixed.text, touchRequired)) { content = fixed.text; collaborators.push(fixed.label); }
         else if (touchRequired) content = injectMobileTouchControls(content);
       }
       const styleIssues = previousAnswer ? noveltyIssues(previousAnswer, content) : [];
@@ -857,7 +871,7 @@ export async function sendChatMessage(params: {
           'És um designer/programador. Reescreve a resposta completa com nome, textos, paleta, tipografia e layout claramente diferentes da versão anterior, mantendo a funcionalidade e corrigindo o pedido. Nunca repitas o template anterior. Português de Portugal.',
           `Pedido: ${prompt}\nProblemas de novidade: ${styleIssues.join('; ')}\n\nVersão anterior:\n${previousAnswer.slice(0,7000)}\n\nResposta repetida a variar:\n${content.slice(0,8000)}`,
           VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.65, VERIFIER_BUDGET[reasoningMode].maxTokens);
-        if (varied && noveltyIssues(previousAnswer, varied.text).length < styleIssues.length && !isRepeatedAnswer(previousAnswer, varied.text, touchRequired)) content = varied.text;
+        if (varied && noveltyIssues(previousAnswer, varied.text).length < styleIssues.length && !isRepeatedAnswer(previousAnswer, varied.text, touchRequired)) { content = varied.text; collaborators.push(varied.label); }
         else content = restyleAnswer(content, prompt);
         if (touchRequired) content = injectMobileTouchControls(content);
       }
@@ -877,7 +891,7 @@ export async function sendChatMessage(params: {
           }
           break;
         }
-        content = fixed.text;
+        content = fixed.text; collaborators.push(fixed.label);
         checks = await verifyAnswerCode(content, verifyOpts);
         errors = codeErrors(checks);
       }
@@ -889,37 +903,51 @@ export async function sendChatMessage(params: {
         if (errors.length === 0) notes.push(touchRequired ? '🧪 Código testado em sandbox com setas, botões e toque: sem erros e diferente da versão anterior.' : checks.some((c)=>c.status==='static-ok') ? '🧪 Código verificado (estrutura; linguagem não executável no browser).' : '🧪 Código testado em sandbox: executou sem erros.');
         else notes.push(`⚠️ Código testado em sandbox e ainda com erro: ${errors[0].detail} — usa o botão Testar no cartão.`);
       }
-      // 2) Segundo modelo crítico — correções sempre; Super sempre; Médio código/factual
-      const factual = /\d|pre[çc]o|quando|quem|onde|lei|not[íi]cia|hoje|atual/i.test(prompt);
-      if (correctionRequest || (previousAnswer && checks.length > 0) || reasoningMode === 'super' || (reasoningMode === 'medium' && (checks.length > 0 || factual))) {
-        onStatus?.('Segundo modelo a verificar a correção…');
+      // 2) Colaboração dual v100: só complexo/código/correção/Super/anexos.
+      // Rascunho (Gemma/Gemini ou rota que respondeu) + crítico NVIDIA
+      // Nemotron/Groq funde a versão final. Simples/médio sem código fica
+      // num só modelo para poupar quota e tempo.
+      if (dualCollab && collaborators.length === 0) {
+        onStatus?.(`Dual: ${label} fez o rascunho · crítico NVIDIA/Groq a verificar e fundir…`);
         const critic = await callVerifierModel(settings, label,
-          'És um verificador crítico independente. Verifica se a resposta corrige mesmo o problema, se não repete código/textos/título/paleta/layout anteriores (novidade/contexto) e se os controlos funcionam. Factos, lógica, números e código. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta completa corrigida e diferente ou vazio"}. Não inventes problemas.',
-          `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,7000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nResposta a verificar:\n${content.slice(0,9000)}`,
+          'És o segundo modelo de uma colaboração dual (crítico/fusão). Recebes o rascunho de outro modelo. Verifica factos, lógica, números, código, controlos e novidade face a versões anteriores. Devolve a versão FINAL FUNDIDA: mantém o que está bom no rascunho, corrige o que estiver mal, completa lacunas óbvias, sem repetir template anterior e sem inventar fontes. Se houver código, devolve código completo num bloco ```linguagem. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta final fundida completa"}. Português de Portugal.',
+          `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,5000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nRascunho de ${label} a verificar/fundir:\n${content.slice(0,9000)}${touchRequired ? '\n\nObrigatório: controlos táteis no ecrã e/ou swipe funcionais no telemóvel.' : ''}`,
           VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.2, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (critic) {
+          collaborators.push(critic.label);
           try {
             const jsonText = critic.text.slice(critic.text.indexOf('{'), critic.text.lastIndexOf('}') + 1);
             const verdict = JSON.parse(jsonText) as { ok?: boolean; issues?: string[]; corrected?: string };
-            if (verdict.ok === false && verdict.corrected && verdict.corrected.trim().length > 40 && !isRepeatedAnswer(previousAnswer, verdict.corrected, touchRequired)) {
-              const recheck = codeErrors(await verifyAnswerCode(verdict.corrected, verifyOpts));
-              if (recheck.length === 0 && (checks.length === 0 || extractCodeBlocks(verdict.corrected).length > 0)) { content = verdict.corrected.trim(); notes.push(`🔎 Verificado por segundo modelo (${critic.label}): corrigiu ${verdict.issues?.length || 1} ponto(s).`); }
-              else notes.push(`🔎 Segundo modelo (${critic.label}) apontou: ${(verdict.issues || []).slice(0,2).join('; ')}`);
-            } else if (verdict.ok === false && verdict.issues?.length) {
-              notes.push(`🔎 Segundo modelo (${critic.label}) alerta: ${verdict.issues.slice(0,2).join('; ')}`);
-            } else if (!correctionRequest || !isRepeatedAnswer(previousAnswer, content, touchRequired)) {
-              notes.push(`🔎 Verificado por segundo modelo (${critic.label}): sem erros detetados.`);
+            const merged = verdict.corrected?.trim() || '';
+            if (merged.length > 40 && !isRepeatedAnswer(previousAnswer, merged, touchRequired)) {
+              const mergedChecks = await verifyAnswerCode(merged, verifyOpts);
+              const recheck = codeErrors(mergedChecks);
+              if (recheck.length === 0 && (checks.length === 0 || extractCodeBlocks(merged).length > 0)) {
+                content = merged; checks = mergedChecks; errors = recheck;
+                notes.push(`🤝 Dual: rascunho ${label} + crítico/fusão ${critic.label}${verdict.issues?.length ? ` (corrigiu: ${verdict.issues.slice(0,2).join('; ')})` : ' (sem erros detetados)'}.`);
+                if (checks.length > 0 && !notes.some((n)=>n.includes('sandbox'))) notes.push('🧪 Versão fundida testada em sandbox: sem erros.');
+              } else {
+                notes.push(`🤝 Dual: rascunho ${label} mantido; fusão de ${critic.label} rejeitada no sandbox${verdict.issues?.length ? ` (${verdict.issues.slice(0,2).join('; ')})` : ''}.`);
+              }
+            } else if (verdict.issues?.length) {
+              notes.push(`🤝 Dual: rascunho ${label} + crítico ${critic.label} alerta: ${verdict.issues.slice(0,2).join('; ')}`);
+            } else {
+              notes.push(`🤝 Dual: rascunho ${label} verificado por ${critic.label}: sem erros detetados.`);
             }
-          } catch { /* veredito ilegível: não mostrar nada falso */ }
-        } else if (reasoningMode === 'super' || correctionRequest) {
-          notes.push('🔎 Segundo modelo verificador indisponível agora (sem chave/rota livre a responder).');
+          } catch {
+            notes.push(`🤝 Dual: rascunho ${label} revisto por ${critic.label} (veredito ilegível, rascunho mantido).`);
+          }
+        } else {
+          notes.push(`🤝 Dual indisponível agora: só rascunho ${label} (crítico NVIDIA/Groq sem rota livre a responder dentro do tempo).`);
         }
+      } else if (dualCollab && collaborators.length > 0) {
+        notes.push(`🤝 Dual: rascunho ${label} + reparação/fusão ${Array.from(new Set(collaborators)).join(' + ')} (sandbox).`);
       }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
     }
     if (notes.length) content = `${content}\n\n---\n${notes.join('\n')}`;
-    return { content, providerLabel: label, sources, previews, searchNote };
+    return { content, providerLabel: collaborators.length ? `Dual: ${label} + ${Array.from(new Set(collaborators)).join(' + ')}` : label, sources, previews, searchNote };
   };
 
   type ProviderSlot = DualAiProvider;

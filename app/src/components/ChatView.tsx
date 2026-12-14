@@ -1542,7 +1542,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
               <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-emerald-300">
-                  {streamingMessage.providerLabel} · a escrever ao vivo…
+                  {streamingMessage.providerLabel} · {/Dual|crítico|sandbox|verificar|fundir|repetid|variar/i.test(thinkingStatus || '') ? thinkingStatus : 'a escrever ao vivo…'}
                 </span>
                 <button
                   type="button"
