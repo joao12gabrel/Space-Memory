@@ -20,7 +20,7 @@ export const FREE_API_PRIORITY=[
  ['7 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
  ['8 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],
  ['9 · Gemini Flash-Lite','Reserva texto/visão grátis com a mesma chave AI Studio; imagem API não é grátis.'],
- ['10 · SambaNova + Cohere','Reservas grátis sem cartão: SambaNova 20 pedidos/dia/modelo; Cohere trial 1.000 chamadas/mês, uso pessoal/não comercial.'],
+ ['10 · SambaNova + Cohere + Zro','Reservas grátis: SambaNova 20 pedidos/dia/modelo; Cohere trial 1.000 chamadas/mês uso pessoal; Zro/MoonMath DeepSeek V4.1 Flash free diário oficial (quantidade não publicada, free pode reter pedidos/logs — sem dados confidenciais).'],
  ['11 · Cloudflare Workers AI','10.000 neurons/dia grátis para texto, mas partilhados com imagem e sem CORS direto; só via Render.'],
  ['12 · Open source local','Ollama no PC, LibreChat/Mem0/InvokeAI/Excalidraw como referência; licenças verificadas.'],
 ] as const;

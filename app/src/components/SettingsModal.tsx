@@ -15,7 +15,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, REASONING_PROFILES, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
+import { AUTO_PROVIDER_ORDER, GEMMA_AI_STUDIO_MODELS, GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, REASONING_PROFILES, RESERVE_KINDS, VERIFIER_BUDGET, classifyDualAiRoute, shouldRunWebSearch, syncTrainingToKaggle, testConnection } from '../services/aiRouter';
 import { extractCodeBlocks, verifyCodeBlock } from '../services/codeVerifier';
 import { hasTouchControls, injectMobileTouchControls, isRepeatedAnswer, noveltyIssues, restyleAnswer } from '../services/correctionLoop';
 import {
@@ -136,7 +136,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
-  const handleTest = async (kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle') => {
+  const handleTest = async (kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'render' | 'ollama' | 'kaggle') => {
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
       ...prev,
@@ -366,6 +366,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('dual-ai-v88','Dual AI Economizar Gemma ~30% v88',()=>{const simple=classifyDualAiRoute({prompt:'olá, tudo bem?',reasoningMode:'basic',saveGemma:true});const complex=classifyDualAiRoute({prompt:'corrige este código do jogo para telemóvel',reasoningMode:'basic',correctionRequest:true,saveGemma:true});const over=classifyDualAiRoute({prompt:'explica vantagens e riscos disto com detalhe',reasoningMode:'medium',saveGemma:true,gemmaShare:60,totalRequests:20});const off=classifyDualAiRoute({prompt:'olá',reasoningMode:'basic',saveGemma:false});const bal=gemmaShareToday();return {ok:!simple.useGemmaFirst&&simple.order[0]==='groq'&&complex.useGemmaFirst&&!over.useGemmaFirst&&off.useGemmaFirst&&bal.target===30,detail:'Simples/Básico: Groq/OpenRouter/reservas primeiro e OpenRouter evita Gemma; complexo/código/correção/Super/anexos: Gemma primeiro + verificador. Contadores mostram equilíbrio Gemma hoje vs meta ~30%; memória/anti-repetição intactos.'};});
     runCheck('nemotron-v91','Nemotron 3 Ultra crítico/reserva v91',()=>({ok:NEMOTRON_OPENROUTER_FREE_MODEL==='nvidia/nemotron-3-ultra-550b-a55b:free',detail:'OpenRouter :free com a chave já guardada: crítico de código/raciocínio e reserva de texto (550B MoE, 1M contexto, text-only — salta com imagem anexada, OpenMDW-1.1). Limites :free 20/min e 50/dia partilhados; sem dados confidenciais, prompts podem ser retidos. Dual AI/Gemma ~30% intacto.'}));
+    runCheck('zro-v92','Zro DeepSeek reserva free diário v92',()=>({ok:RESERVE_KINDS.includes('zro' as never),detail:'Slot opcional Zro/MoonMath: base https://zro.moonmath.ai/v1, modelo deepseek-v4.1-flash, CORS * verificado, free diário oficial (quantidade não publicada). Aviso: free pode reter pedidos/logs, sem dados confidenciais. Entra na cadeia depois de Cohere, antes do Render.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
@@ -532,6 +533,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 {([
                   ['sambanova','sambaNovaKey','Chave SambaNova (reserva grátis, sem cartão)','...','20 pedidos/dia por modelo, 200 mil tokens/dia/modelo.'],
                   ['cohere','cohereKey','Chave Cohere trial (reserva grátis, uso pessoal)','...','1.000 chamadas/mês, 20/min; trial não comercial.'],
+                  ['zro','zroKey','Chave Zro/MoonMath (reserva grátis diária, opcional)','sk-...','Free oficial: DeepSeek V4.1 Flash com uso diário grátis (quantidade não publicada) em zro.moonmath.ai. ⚠️ Privacidade: no free os pedidos/logs podem ser retidos — sem dados confidenciais.'],
                 ] as const).map(([kind,field,label,ph,note]) => (
                   <div key={kind} className="space-y-1.5">
                     <label className="text-xs font-medium text-zinc-300">{label}</label>
@@ -703,6 +705,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <option value="gemini">Gemini Flash-Lite reserva primeiro</option>
                     <option value="sambanova">SambaNova reserva primeiro</option>
                     <option value="cohere">Cohere reserva primeiro</option>
+                    <option value="zro">Zro DeepSeek free diário primeiro</option>
                     <option value="groq">Groq primeiro (terceira rota, mais rápido)</option>
                     <option value="openrouter">OpenRouter Gemma 4 / Nemotron 3 Ultra :free primeiro</option>
                     <option value="render">API Render primeiro</option>

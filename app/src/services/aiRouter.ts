@@ -534,12 +534,12 @@ export const GEMMA_OPENROUTER_FREE_MODELS = ['google/gemma-4-31b-it:free','googl
 // 550B MoE / 55B ativos, contexto 1M, text-only, OpenMDW-1.1. Sem chave NVIDIA direta nem CORS novo.
 export const NEMOTRON_OPENROUTER_FREE_MODEL = 'nvidia/nemotron-3-ultra-550b-a55b:free';
 export function openRouterModelLabel(model:string):string{return model===NEMOTRON_OPENROUTER_FREE_MODEL?'OpenRouter Nemotron 3 Ultra 550B (free)':model.includes('gemma-4')?`OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)`:'OpenRouter';}
-export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','render','ollama'] as const;
+export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','zro','render','ollama'] as const;
 
 // --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
-export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama';
-export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['groq','openrouter','gemini','sambanova','cohere','render','ollama','gemma'];
+export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'render' | 'ollama';
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['groq','openrouter','gemini','sambanova','cohere','zro','render','ollama','gemma'];
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -566,14 +566,16 @@ export function gemmaRoute(settings: AppSettings): {url:string;key:string;model:
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
-export type ReserveKind = 'gemini' | 'sambanova' | 'cohere';
+export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro';
 export function reserveRoute(settings: AppSettings, kind: ReserveKind): {url:string;key:string;model:string;label:string}|null {
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
   if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
+  // v92 Zro/MoonMath: free diário oficial só DeepSeek V4.1 Flash, CORS * verificado; free pode reter pedidos/logs.
+  if (kind==='zro' && settings.zroKey?.trim()) return {url:'https://zro.moonmath.ai/v1/chat/completions',key:settings.zroKey.trim(),model:'deepseek-v4.1-flash',label:'Zro DeepSeek V4.1 Flash (free diário)'};
   return null;
 }
-export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere'];
+export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
@@ -979,7 +981,7 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere') && !isProviderCoolingDown(candidate)) {
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro') && !isProviderCoolingDown(candidate)) {
       const rr = reserveRoute(settings, candidate);
       if (rr) {
         onStatus?.(`A tentar reserva grátis ${rr.label}…`);
@@ -1488,7 +1490,7 @@ export async function syncTrainingToKaggle(
 }
 
 export async function testConnection(
-  kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'render' | 'ollama' | 'kaggle',
+  kind: 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'render' | 'ollama' | 'kaggle',
   settings: AppSettings
 ): Promise<{ ok: boolean; message: string }> {
   resetProviderCooldowns();
@@ -1526,7 +1528,7 @@ export async function testConnection(
         : { ok: false, message: `OpenRouter respondeu HTTP ${res.status}.` };
     }
 
-    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere') {
+    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere' || kind === 'zro') {
       const rr = reserveRoute(settings, kind);
       if (!rr) return { ok: false, message: `Sem chave ${kind} guardada.` };
       const res = await streamOpenAICompatibleChat({
