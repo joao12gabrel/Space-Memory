@@ -13,6 +13,7 @@ import {
 import { buildMemoryPromptBlock } from './memoryEngine';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
+import { recordUsage, type UsageKind } from './usageCounters';
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -403,8 +404,11 @@ async function streamOpenAICompatibleChat(params: {
   connectTimeoutMs: number;
   signal?: AbortSignal;
   onPartialText?: (partial: string, providerLabel: string) => void;
+  usageKind?: UsageKind;
 }): Promise<{ ok: boolean; status: number; content?: string; errorKind?: 'auth' | 'timeout' | 'http' }> {
-  const { url, headers, body, providerLabel, connectTimeoutMs, signal, onPartialText } = params;
+  const { url, headers, body, providerLabel, connectTimeoutMs, signal, onPartialText, usageKind } = params;
+  const usageModel = typeof body.model === 'string' ? body.model : '';
+  const record = (ok:boolean, detail='') => { if (usageKind) recordUsage(usageKind, ok, detail, usageModel); };
   if (signal?.aborted) {
     throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
   }
@@ -433,7 +437,7 @@ async function streamOpenAICompatibleChat(params: {
     if (!res.ok) {
       if (idleTimer) clearTimeout(idleTimer);
       const isAuth = res.status === 401 || res.status === 402 || res.status === 403;
-      return { ok: false, status: res.status, errorKind: isAuth ? 'auth' : 'http' };
+      record(false, `HTTP ${res.status}`); return { ok: false, status: res.status, errorKind: isAuth ? 'auth' : 'http' };
     }
 
     const ctype = res.headers.get('content-type') || '';
@@ -444,9 +448,9 @@ async function streamOpenAICompatibleChat(params: {
       } | null;
       const content = data?.choices?.[0]?.message?.content;
       if (content && content.trim()) {
-        return { ok: true, status: res.status, content: content.trim() };
+        record(true); return { ok: true, status: res.status, content: content.trim() };
       }
-      return { ok: false, status: res.status, errorKind: 'http' };
+      record(false, 'resposta vazia'); record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
     }
 
     const reader = res.body.getReader();
@@ -492,15 +496,15 @@ async function streamOpenAICompatibleChat(params: {
     if (idleTimer) clearTimeout(idleTimer);
     if (accumulated.trim()) {
       onPartialText?.(accumulated.trim(), providerLabel);
-      return { ok: true, status: res.status, content: accumulated.trim() };
+      record(true); return { ok: true, status: res.status, content: accumulated.trim() };
     }
-    return { ok: false, status: res.status, errorKind: 'http' };
+    record(false, 'resposta vazia'); record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
   } catch (err) {
     if (idleTimer) clearTimeout(idleTimer);
     if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
       throw err;
     }
-    return { ok: false, status: 0, errorKind: 'timeout' };
+    record(false, 'sem resposta/timeout/CORS'); return { ok: false, status: 0, errorKind: 'timeout' };
   } finally {
     if (idleTimer) clearTimeout(idleTimer);
     signal?.removeEventListener('abort', onExternalAbort);
@@ -554,7 +558,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
       url: r.kind==='groq' ? 'https://api.groq.com/openai/v1/chat/completions' : 'https://openrouter.ai/api/v1/chat/completions',
       headers: { 'Content-Type':'application/json', Authorization:`Bearer ${(r.kind==='groq'?settings.groqKey:settings.openRouterKey).trim()}`, ...(r.kind==='openrouter'?{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'}:{}) },
       body: { model:r.model, temperature, max_tokens:2600, messages:[{role:'system',content:system},{role:'user',content:user}] },
-      providerLabel:r.label, connectTimeoutMs:timeoutMs, signal,
+      providerLabel:r.label, connectTimeoutMs:timeoutMs, signal, usageKind:r.kind,
     });
     if (res.ok && res.content) return { text:res.content, label:r.label };
   }
@@ -792,7 +796,7 @@ export async function sendChatMessage(params: {
         const res = await streamOpenAICompatibleChat({
           url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
           body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
-          providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), signal, onPartialText:bufferedPartial,
+          providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), signal, onPartialText:bufferedPartial, usageKind:'gemma',
         });
         if (res.ok && res.content) { markProviderHealthy('gemma'); return finalizeAnswer(res.content, rr.label); }
         failureReasons.push(res.status ? `${rr.label} HTTP ${res.status}` : `${rr.label} sem resposta/CORS/quota`);
@@ -828,6 +832,7 @@ export async function sendChatMessage(params: {
             max_tokens: profile.maxTokens,
           },
           providerLabel: label,
+          usageKind: 'groq',
           connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText: bufferedPartial,
@@ -898,6 +903,7 @@ export async function sendChatMessage(params: {
             ],
           },
           providerLabel: model.includes('gemma-4') ? `OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)` : 'OpenRouter',
+          usageKind: 'openrouter',
           connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText: bufferedPartial,
@@ -1056,6 +1062,7 @@ export async function transcribeAudioWithGroq(audioBlob: Blob, groqKey: string):
     18000
   );
 
+  recordUsage('groq', res.ok, res.ok ? '' : `HTTP ${res.status}`, 'whisper-large-v3-turbo');
   if (!res.ok) {
     throw new Error(`Groq Whisper HTTP ${res.status}`);
   }
@@ -1437,7 +1444,7 @@ export async function testConnection(
       const res = await streamOpenAICompatibleChat({
         url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
         body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},
-        providerLabel:rr.label, connectTimeoutMs:15000,
+        providerLabel:rr.label, connectTimeoutMs:15000, usageKind:'gemma',
       });
       return res.ok ? {ok:true,message:`${rr.label} ligado e a responder.`} : {ok:false,message:res.status?`${rr.label} respondeu HTTP ${res.status} (quota/chave/modelo no projeto AI Studio).`:`${rr.label} sem resposta direta (CORS/rede/quota).`};
     }
@@ -1447,6 +1454,7 @@ export async function testConnection(
       const res = await fetchWithTimeout('https://api.groq.com/openai/v1/models', {
         headers: { Authorization: `Bearer ${settings.groqKey.trim()}` },
       });
+      recordUsage('groq', res.ok, res.ok ? '' : `HTTP ${res.status}`, 'teste de ligação');
       return res.ok
         ? { ok: true, message: 'Groq ligado e operacional (chat + voz Whisper).' }
         : { ok: false, message: `Groq respondeu HTTP ${res.status}.` };
@@ -1457,6 +1465,7 @@ export async function testConnection(
       const res = await fetchWithTimeout('https://openrouter.ai/api/v1/auth/key', {
         headers: { Authorization: `Bearer ${settings.openRouterKey.trim()}` },
       });
+      recordUsage('openrouter', res.ok, res.ok ? '' : `HTTP ${res.status}`, 'teste de ligação');
       return res.ok
         ? { ok: true, message: 'OpenRouter validado.' }
         : { ok: false, message: `OpenRouter respondeu HTTP ${res.status}.` };

@@ -27,6 +27,7 @@ import {
   exportUnslothDataset,
 } from '../services/storage';
 import { FREE_API_PRIORITY } from '../services/learningInbox';
+import { USAGE_KINDS, USAGE_META, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { extractYouTubeId } from '../services/webReader';
 import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
 import {
@@ -45,6 +46,7 @@ import {
 } from '../types/spaceMemory';
 
 export type SettingsSectionId =
+  | 'usage'
   | 'connections'
   | 'models'
   | 'rules'
@@ -109,6 +111,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [importStatus, setImportStatus] = useState<string>('');
   const [trainingNotice, setTrainingNotice] = useState<string>('');
   const [kaggleSending, setKaggleSending] = useState(false);
+  const [usageToday, setUsageToday] = useState<UsageToday>(() => getUsageToday());
 
   useEffect(() => {
     setDraft(settings);
@@ -117,6 +120,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (open) {
       setExpanded(initialSection ?? null);
+      setUsageToday(getUsageToday());
     }
   }, [open, initialSection]);
 
@@ -139,6 +143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       [kind]: { ok: true, message: 'A testar…' },
     }));
     const res = await testConnection(kind, draft);
+    setUsageToday(getUsageToday());
     setTestStatuses((prev) => ({ ...prev, [kind]: res }));
     if (kind === 'kaggle') updateDraft({ kaggleLastTestAt: new Date().toISOString(), kaggleLastTestOk: res.ok });
   };
@@ -356,6 +361,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===12,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Gemma 4/OpenRouter crítico/Groq/OVH/Kavel/HF/Kaggle/reservas/open source.'}));
     runCheck('gemma4-v85','Gemma 4 principal → OpenRouter crítico → Groq v85',()=>({ok:AUTO_PROVIDER_ORDER.slice(0,3).join(',')==='gemma,openrouter,groq'&&GEMMA_AI_STUDIO_MODELS[0]==='gemma-4-31b-it'&&GEMMA_OPENROUTER_FREE_MODELS[0]==='google/gemma-4-31b-it:free',detail:'AI Studio gemma-4-31b-it/26b-a4b-it principal; OpenRouter :free verifica/analisa; Groq terceira rota. Quotas por projeto/conta, fallback honesto.'}));
+    runCheck('usage-v86','Contadores de uso Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===3&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
     runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
@@ -424,6 +430,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
         <div className="max-w-xl mx-auto space-y-2.5 pb-10">
+          {/* 0. Uso hoje — contadores locais honestos */}
+          <section className="rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
+            {renderHeader('usage','📊 Uso hoje — Gemma · OpenRouter · Groq',`${USAGE_KINDS.reduce((n,k)=>n+usageToday[k].requests,0)} pedidos hoje nesta app · contagem local, não é a quota oficial`)}
+            {expanded === 'usage' && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
+                <p className="text-[11px] leading-relaxed text-zinc-400">Conta só os pedidos reais que esta app fez hoje (Lisboa) neste telemóvel, incluindo verificador, testes de ligação e voz Groq. Reinicia sozinho à meia-noite. A quota verdadeira está no painel de cada fornecedor.</p>
+                {USAGE_KINDS.map((kind)=>{const u=usageToday[kind];const meta=USAGE_META[kind];return (
+                  <div key={kind} className="p-3 rounded-xl bg-black/40 border border-white/8 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">{meta.title}</p><span className="text-[11px] text-emerald-300">{meta.role}</span></div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="p-2 rounded-lg bg-white/4"><p className="text-base font-bold text-zinc-100">{u.requests}</p><p className="text-[11px] text-zinc-400">Pedidos hoje</p></div>
+                      <div className="p-2 rounded-lg bg-white/4"><p className="text-base font-bold text-emerald-300">{u.successes}</p><p className="text-[11px] text-zinc-400">Sucessos</p></div>
+                      <div className="p-2 rounded-lg bg-white/4"><p className="text-base font-bold text-amber-300">{u.errors}</p><p className="text-[11px] text-zinc-400">Erros</p></div>
+                    </div>
+                    <p className="text-[11px] text-zinc-400">{u.lastUseAt?`Último uso: ${new Date(u.lastUseAt).toLocaleString('pt-PT')} · ${u.lastStatus}${u.lastModel?` · ${u.lastModel}`:''}`:'Último uso: ainda nenhum hoje.'}</p>
+                    <p className="text-[11px] leading-relaxed text-zinc-500">{meta.limitNote}</p>
+                  </div>);})}
+                <div className="flex gap-2">
+                  <button type="button" onClick={()=>setUsageToday(getUsageToday())} className="flex-1 min-h-[44px] rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Atualizar contadores</button>
+                  <button type="button" onClick={()=>setUsageToday(resetUsageCounters())} className="flex-1 min-h-[44px] rounded-xl bg-white/8 text-xs font-semibold text-amber-300">Repor contadores</button>
+                </div>
+              </div>
+            )}
+          </section>
+
           {/* 1. Chaves API e Ligações (inclui Kaggle) */}
           <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
