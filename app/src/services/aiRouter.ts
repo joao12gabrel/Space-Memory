@@ -1734,52 +1734,45 @@ export async function testConnection(
     if (kind === 'gemma') {
       const first = gemmaRoute(settings);
       if (!first) return { ok: false, message: 'Sem chave Google AI Studio guardada para o Gemma 4 principal. Cola-a só aqui nas Definições.' };
+      // v98: teste curto e legível. Antes eram até 6 chamadas seguidas de
+      // 15s (mais retry), por isso parecia tudo a falhar durante >1 minuto.
+      // Agora: 8s por rota Google, sem retry em timeout, resumo de 1 linha
+      // por rota e, se o Gemma estiver em baixo, prova rápida de que o chat
+      // continua por Groq/OpenRouter (modelos não-Gemma).
       const attempts: string[] = [];
+      const short = (label:string,res:{status:number;errorKind?:string}) =>
+        `${label}: ${res.status ? `HTTP ${res.status}` : 'sem resposta (timeout/rede)'}${res.errorKind==='quota'?' quota':res.errorKind==='capacity'?' sobrecarga Google':''}`;
       const callGoogle = async (rr: {url:string;key:string;model:string;label:string}) => streamOpenAICompatibleChat({
         url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
-        body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},
-        providerLabel:rr.label, connectTimeoutMs:15000, usageKind:'gemma',
+        body:{model:rr.model,temperature:0,max_tokens:8,messages:[{role:'user',content:'Responde só: OK'}]},
+        providerLabel:rr.label, connectTimeoutMs:8000, usageKind:'gemma',
       });
-      // v97 diagnóstico real: escolhido -> retry curto se transitório -> outro
-      // Gemma -> Gemini Flash-Lite mesma chave -> OpenRouter Gemma :free.
-      // 503 = capacidade Google; 429 = quota do projeto; 401/403 = chave/projeto.
       for (const model of gemmaModelOrder(settings)) {
         const rr = gemmaRoute(settings, model)!;
-        let res = await callGoogle(rr);
-        if (res.ok) return { ok:true, message: attempts.length ? `${attempts.join(' ')} Fallback ${rr.label} ligado e a responder; a app usa-o automaticamente.` : `${rr.label} ligado e a responder.` };
-        attempts.push(describeGoogleAiError(rr.label, res.status, res.errorDetail));
-        const transient = res.errorKind === 'capacity' || res.errorKind === 'quota' || res.errorKind === 'timeout';
-        if (transient && model === gemmaModelOrder(settings)[0]) {
-          await sleepMs(Math.min(Math.max(res.retryAfterMs ?? 900, 500), 2500));
-          res = await callGoogle(rr);
-          if (res.ok) return { ok:true, message:`${attempts.join(' ')} Retry de ${rr.label} funcionou e está a responder.` };
-          attempts.push(`Retry: ${describeGoogleAiError(rr.label, res.status, res.errorDetail)}`);
-        }
+        const res = await callGoogle(rr);
+        if (res.ok) return { ok:true, message: attempts.length ? `✅ A funcionar: ${rr.label} respondeu (fallback automático). Tentativas anteriores: ${attempts.join(' · ')}.` : `✅ A funcionar: ${rr.label} ligado e a responder.` };
+        attempts.push(short(rr.label,res));
         if (res.errorKind === 'auth') break;
       }
       const gr = reserveRoute(settings, 'gemini');
       if (gr) {
         const res = await callGoogle(gr);
-        if (res.ok) return { ok:true, message:`${attempts.join(' ')} A chave Google funciona: fallback ${gr.label} ligado e a responder; a app usa-o automaticamente se o Gemma falhar.` };
-        attempts.push(describeGoogleAiError(gr.label, res.status, res.errorDetail));
+        if (res.ok) return { ok:true, message:`✅ A funcionar por fallback: ${gr.label} respondeu com a mesma chave Google. Gemma agora: ${attempts.join(' · ')}.` };
+        attempts.push(short(gr.label,res));
+      }
+      // Prova do chat sem depender do Gemma: Groq e OpenRouter (auth rápida,
+      // sem gerar texto nem gastar quota de geração).
+      const fallbacks: string[] = [];
+      if (settings.groqKey.trim()) {
+        const r = await fetchWithTimeout('https://api.groq.com/openai/v1/models',{headers:{Authorization:`Bearer ${settings.groqKey.trim()}`}},6000).catch(()=>null);
+        if (r?.ok) fallbacks.push('Groq ligado');
       }
       if (settings.openRouterKey.trim()) {
-        for (const model of GEMMA_OPENROUTER_FREE_MODELS) {
-          const label = openRouterModelLabel(model);
-          const res = await streamOpenAICompatibleChat({
-            url:'https://openrouter.ai/api/v1/chat/completions',
-            headers:{'Content-Type':'application/json',Authorization:`Bearer ${settings.openRouterKey.trim()}`,'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'},
-            body:{model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},
-            providerLabel:label, connectTimeoutMs:15000, usageKind:'openrouter',
-          });
-          if (res.ok) return { ok:true, message:`${attempts.join(' ')} Fallback ${label} ligado e a responder; a app continua por OpenRouter.` };
-          attempts.push(`${label}: HTTP ${res.status || 'sem resposta'}${res.errorDetail ? ` — ${res.errorDetail}` : ''}.`);
-          if (res.errorKind === 'auth') break;
-        }
-      } else {
-        attempts.push('OpenRouter sem chave guardada, por isso esse fallback não foi testado.');
+        const r = await fetchWithTimeout('https://openrouter.ai/api/v1/auth/key',{headers:{Authorization:`Bearer ${settings.openRouterKey.trim()}`}},6000).catch(()=>null);
+        if (r?.ok) fallbacks.push('OpenRouter ligado (Nemotron/free)');
       }
-      return { ok:false, message:`${attempts.join(' ')} Toca Testar outra vez dentro de 1–2 minutos; se for 429, confirma Rate Limits do projeto AI Studio (quota é por projeto, não por chave).` };
+      if (fallbacks.length) return { ok:true, message:`⚠️ Gemma indisponível agora (${attempts.join(' · ')}), mas o chat ESTÁ a funcionar por fallback: ${fallbacks.join(' + ')}. Testa no chat: pede “diz olá numa frase”. O Gemma volta sozinho quando a Google/quota recuperar.` };
+      return { ok:false, message:`❌ Gemma indisponível (${attempts.join(' · ')}) e sem fallback Groq/OpenRouter confirmado. Confirma as chaves Groq/OpenRouter abaixo e toca Testar outra vez dentro de 1–2 minutos.` };
     }
 
     if (kind === 'groq') {

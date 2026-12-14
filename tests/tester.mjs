@@ -4,8 +4,8 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/imageLearning.ts','app/src/services/objectMemory.ts','app/src/services/promptIdeas.ts','app/src/services/storage.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v97 visível',src.includes('Space Memory · v97'));
-c('Index React v97',/assets\/index-[^\"]+\.js\?v=97/.test(index));
+c('Versão v98 visível',src.includes('Space Memory · v98'));
+c('Index React v98',/assets\/index-[^\"]+\.js\?v=98/.test(index));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -32,9 +32,9 @@ c('Meta Muse Image teto 200/€2 v94',has('META_IMAGE_CAP_IMAGES = 200','META_IM
 c('Kaggle imagem feedback/galeria v94',has('space_memory_imagens.jsonl','image_lora_style_and_preference','RUN_LORA=False','negative_preference_only','GALLERY_MAX_ITEMS = 240','loadGalleryIndexedDb'));
 c('Aprendizagem imagem externa/Meta AI v95',has('analyzeExternalImage','parseImageLearningResponse','recreationPrompt','learningStatus','Aprender imagem','Aprendida por visão','external_learned_pairs','caption_priority'));
 c('Pack 200 ideias variáveis/tags/feedback v95',has('PROMPT_IDEAS','Ideias 200','sm_prompt_ideas_feedback_v95','Variáveis:','Usar prompt'));
-c('Memória fotográfica objetos v96',has('FREE_IMAGE_SOURCES','AUTOMATIC_LEARNING_TOOLS','ATTRIBUTION_RULE','Openverse','Wikimedia Commons','DOCCI','Localized Narratives','OBJECT_CONCEPTS','parseObjectBoxes','objectBoxes','handleSemanticObjectLayer','Memória fotográfica','COCO','Open Images','Visual Genome','object_boxes'));c('Gemma 503 diagnóstico fallback v97',has('GEMMA_FALLBACK_CHAIN','parseProviderError','describeGoogleAiError','capacidade temporária da Google','não prova chave errada','quota do projeto','Retry de','Gemini Flash-Lite com a mesma chave','OpenRouter Gemma :free'));
+c('Memória fotográfica objetos v96',has('FREE_IMAGE_SOURCES','AUTOMATIC_LEARNING_TOOLS','ATTRIBUTION_RULE','Openverse','Wikimedia Commons','DOCCI','Localized Narratives','OBJECT_CONCEPTS','parseObjectBoxes','objectBoxes','handleSemanticObjectLayer','Memória fotográfica','COCO','Open Images','Visual Genome','object_boxes'));c('Gemma teste curto fallback chat v98',has('GEMMA_FALLBACK_CHAIN','parseProviderError','connectTimeoutMs:8000','chat ESTÁ a funcionar por fallback','Groq ligado','OpenRouter ligado (Nemotron/free)'));
 c('API Render Kaggle sync',api.includes('/kaggle/sync')&&api.includes('freeOnly'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v97',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v97\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v98',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v98\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
