@@ -4,8 +4,8 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/imageLearning.ts','app/src/services/objectMemory.ts','app/src/services/promptIdeas.ts','app/src/services/storage.ts','app/src/services/seededLessons.ts','app/src/services/answerQuality.ts','app/src/services/productivityTools.ts','app/src/services/promptSuggestions.ts','app/src/components/ProductivityPanel.tsx'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v109 visível',src.includes('Space Memory · v109'));
-c('Index React v109',index.includes('.js?v=109'));
+c('Versão v109 visível',src.includes('Space Memory · v110'));
+c('Index React v109',index.includes('.js?v=110'));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
 c('Código cartão Copiar/Editar/Testar/Descarregar',has('Copiar','Editar','Testar','Descarregar'));
 c('Sandbox + correção anti-repetição',has('sandbox','correction')||has('Sandbox','anti'));
@@ -38,12 +38,13 @@ c('Lição diária jogos mobile seed-merge v103',has('seed_daily_2026_12_14_mobi
 c('Agente web snapshot Obscura/GitHub/consola v103',has('buildAgentSnapshot','Snapshot do agente','readGitHubRepo','api.github.com/repos','__smConsole','Consola / erros','Telemóvel','Desktop','obscura-agent-v103'));
 c('Qualidade resposta v104',has('buildAnswerQuality','Confiança','Factos vs suposições','Fontes e citações','Pesquisar e verificar','followUps','researchPrompt','answer-quality-v104','cita inline [1], [2]'));
 c('Produtividade tutoriais/tarefas/gráfico/PDF v108',has('buildTutorialSuggestions','youtube.com/results','tiktok.com/search','instagram.com/explore/search','extractAnswerTasks','sm_task_checks_v105','createTasksIcs','extractAnswerChart','createAnswerPdfBlob','Pré-visualizar PDF','Descarregar PDF','productivity-v106'));
-c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=109')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','só reserva rápida'));
+c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=110')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','só reserva rápida'));
 c('Pesquisa internet automática sem negação v108',has('stripInternetDenial','INTERNET/FONTES','explicitResearch','pesquisa foi executada'));
 c('Lâmpada sugestões contextuais v109',has('buildPromptSuggestions','improvePrompt','recentTopics','Melhorar o meu pedido','Próximos pedidos neste tema','Completar o que estás a escrever','prompt-suggestions-v109'));
 c('Endpoint próprio FreeLLMAPI/local v109',has('customEndpointUrl','customEndpointKey','Endpoint próprio (FreeLLMAPI/local)','customEndpointKey: _ce'));
 c('PDF Android HTML preview + nome próprio v109',has('Pré-visualização HTML do PDF','pdfFileName','space-memory-resposta-','Guardar PDF','canShare')&&!src.includes('iframe title="Pré-visualização PDF"'));
+c('Gemini principal Gemma fallback + crítico OpenRouter v110',has('Gemini Flash-Lite principal','Gemma fallback',"AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter'",'crítico rápido primeiro','llama-3.1-8b-instant','timeoutMs:22000'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v109',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v109\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v110',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v110\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

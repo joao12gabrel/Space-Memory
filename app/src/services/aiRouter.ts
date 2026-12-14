@@ -133,7 +133,7 @@ export function shouldRunWebSearch(prompt: string): boolean {
   if (/^(ol[áa]|oi|bom dia|boa tarde|boa noite|obrigado|ok|fixe)[!. ]*$/i.test(text)) return false;
   // v108: pesquisa automática ampla — factos, atualidade, tutoriais,
   // bibliotecas/APIs, comparações e perguntas substantivas.
-  return /(pesquisa|procura|busca|internet|na web|online|fontes|refer[êe]ncias|not[íi]cias|atual|hoje|agora|pre[çc]o|quem|o que|quando|onde|como|porqu[êe]|qual|quais|documenta[çc][ãa]o|tutorial|biblioteca|api|vers[ãa]o|lan[çc]amento|melhor|compar|diferen[çc]a|explica|ensina|aprende|estuda|verifica|confirma)/i.test(text) || text.length >= 90;
+  return /(pesquisa|procura|busca|internet|na web|online|fontes|refer[êe]ncias|not[íi]cias|atual|hoje|agora|pre[çc]o|quem|o que|quando|onde|como|porqu[êe]|qual|quais|documenta[çc][ãa]o|tutorial|biblioteca|api|vers[ãa]o|lan[çc]amento|melhor|compar|diferen[çc]a|explica|ensina|aprende|estuda|verifica|confirma)/i.test(text) || text.includes('?') || text.length >= 48;
 }
 export function stripInternetDenial(text: string): string {
   return text
@@ -199,7 +199,7 @@ export async function searchWebWithSources(
             const res = await fetchWithTimeout(
               `${base}/search?q=${encodeURIComponent(cleanQuery)}`,
               {},
-              2000,
+              4500,
               signal
             );
             if (!res.ok) {
@@ -232,7 +232,7 @@ export async function searchWebWithSources(
             const wikiUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
               cleanQuery
             )}&srlimit=2&utf8=1&format=json&origin=*`;
-            const res = await fetchWithTimeout(wikiUrl, {}, 2400, signal);
+            const res = await fetchWithTimeout(wikiUrl, {}, 4500, signal);
             if (!res.ok) continue;
             const data = (await res.json()) as {
               query?: { search?: Array<{ title: string; snippet: string; pageid: number }> };
@@ -367,8 +367,8 @@ export const REASONING_PROFILES: Record<ReasoningMode,{label:string;deadlineMs:n
 // v87: verificador/anti-repetição escala com o modo (não gasta Super no Básico).
 export const VERIFIER_BUDGET: Record<ReasoningMode,{maxTokens:number;timeoutMs:number}> = {
   basic:{maxTokens:1200,timeoutMs:9000},
-  medium:{maxTokens:2000,timeoutMs:14000},
-  super:{maxTokens:3200,timeoutMs:18000},
+  medium:{maxTokens:2000,timeoutMs:22000},
+  super:{maxTokens:3200,timeoutMs:28000},
 };
 
 // v102: lições relevantes para o pedido entram antes das apenas recentes.
@@ -682,7 +682,7 @@ export function nvidiaModelOrder(settings: AppSettings, hasVision=false): typeof
   return ids.map((id)=>compatible.find((m)=>m.id===id)).filter(Boolean) as typeof NVIDIA_DIRECT_MODELS[number][];
 }
 export function openRouterModelLabel(model:string):string{return model===NEMOTRON_OPENROUTER_FREE_MODEL?'OpenRouter Nemotron 3 Ultra 550B (free)':model.includes('gemma-4')?`OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)`:'OpenRouter';}
-export const AUTO_PROVIDER_ORDER = ['gemma','openrouter','groq','gemini','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const;
+export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const;
 
 // --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
@@ -703,10 +703,10 @@ export function classifyDualAiRoute(input: { prompt: string; reasoningMode: Reas
   if (/\d|pre[çc]o|quando|quem|onde|lei|not[íi]cia|hoje|atual|fontes/i.test(prompt)) score += 1;
   const tier: DualAiTier = input.reasoningMode === 'super' || code || input.hasAttachments || score >= 4 ? 'complex' : score >= 2 ? 'medium' : 'simple';
   const save = input.saveGemma !== false;
-  if (!save) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Economizar Gemma desligado: Gemma principal.', gemmaShare: share };
-  if (tier === 'complex') return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Complexo/importante/código/Super: Gemma primeiro, OpenRouter verifica.', gemmaShare: share };
-  if (tier === 'medium' && !(total >= 10 && share > 35)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio com Gemma em ${share}% hoje (meta ~30%): Gemma mantém qualidade.`, gemmaShare: share };
-  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemma já em ${share}% hoje: outras IAs primeiro para voltar a ~30%.` : 'Simples/Básico: Groq/OpenRouter/reservas primeiro; Gemma fica reserva.', gemmaShare: share };
+  if (!save) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Gemini Flash-Lite principal (funciona melhor), Gemma fallback.', gemmaShare: share };
+  if (tier === 'complex') return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Complexo/importante/código/Super: Gemini Flash-Lite principal, Gemma fallback, OpenRouter/NVIDIA verifica (Dual).', gemmaShare: share };
+  if (tier === 'medium' && !(total >= 10 && share > 35)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio: Gemini Flash-Lite principal, Gemma fallback (uso Gemma ${share}% hoje).`, gemmaShare: share };
+  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemma já em ${share}% hoje: Gemini/outras primeiro.` : 'Simples/Básico: Groq/OpenRouter/Gemini primeiro; Gemma fica fallback.', gemmaShare: share };
 }
 // v100: colaboração dual só onde compensa. Simples/médio sem código = 1 modelo
 // (poupa quota/tempo); complexo/código/correção/Super/anexos = rascunho
@@ -753,7 +753,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
   // cada tentativa limitada pelo tempo que resta; sem reservas extra.
   const deadline = Date.now() + Math.max(4000, timeoutMs);
   const left = () => deadline - Date.now();
-  const attemptTimeout = () => Math.max(2500, Math.min(12000, left()));
+  const attemptTimeout = () => Math.max(2500, Math.min(9000, left()));
   const primaryIsNemotron = /nemotron/i.test(primaryLabel);
   const primaryIsGroq = /groq/i.test(primaryLabel);
 
@@ -767,28 +767,36 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     return res.ok && res.content ? { text:res.content, label } : null;
   };
 
-  // 1) NVIDIA Nemotron direto (chave do Joao) — só o primeiro modelo compatível.
-  if (!primaryIsNemotron) {
+  // v110: crítico rápido primeiro — OpenRouter Nemotron :free, depois
+  // Groq 8B instant, NVIDIA direto e reservas. Antes NVIDIA direto comia
+  // o orçamento todo e o Dual ficava "indisponível" (rascunho Cohere).
+  const orHeaders = {'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'};
+  if (!primaryIsNemotron && settings.openRouterKey.trim() && left() >= 2000) {
+    const got = await tryRoute('https://openrouter.ai/api/v1/chat/completions',settings.openRouterKey.trim(),NEMOTRON_OPENROUTER_FREE_MODEL,'OpenRouter Nemotron 3 Ultra crítico (free)','openrouter',orHeaders);
+    if (got) return got;
+  }
+  if (!primaryIsGroq && settings.groqKey.trim() && left() >= 2000) {
+    const got = await tryRoute('https://api.groq.com/openai/v1/chat/completions',settings.groqKey.trim(),'llama-3.1-8b-instant','Groq Llama 8B crítico','groq');
+    if (got) return got;
+  }
+  if (!primaryIsNemotron && left() >= 2000) {
     const nm = nvidiaModelOrder(settings)[0];
     const nv = nm ? reserveRoute(settings,'nvidia',nm.id) : null;
     if (nv) {
       const got = await tryRoute(nv.url,nv.key,nv.model,`${nv.label} crítico`);
       if (got) return got;
     }
-    // 2) OpenRouter Nemotron :free
-    if (settings.openRouterKey.trim() && left() >= 2000) {
-      const got = await tryRoute('https://openrouter.ai/api/v1/chat/completions',settings.openRouterKey.trim(),NEMOTRON_OPENROUTER_FREE_MODEL,'OpenRouter Nemotron 3 Ultra crítico (free)','openrouter',{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'});
-      if (got) return got;
-    }
   }
-  // 3) Groq (crítico quando Nemotron/Gemma/Gemini gerou; reserva rápida)
-  if (!primaryIsGroq && settings.groqKey.trim() && left() >= 2000) {
-    const got = await tryRoute('https://api.groq.com/openai/v1/chat/completions',settings.groqKey.trim(),'llama-3.3-70b-versatile','Groq Llama 70B crítico','groq');
+  if (settings.openRouterKey.trim() && left() >= 2000) {
+    const got = await tryRoute('https://openrouter.ai/api/v1/chat/completions',settings.openRouterKey.trim(),'openrouter/free','OpenRouter crítico (modelo livre)','openrouter',orHeaders);
     if (got) return got;
   }
-  // 4) Último recurso dentro do orçamento: OpenRouter modelo livre.
-  if (settings.openRouterKey.trim() && left() >= 2000 && !primaryIsNemotron) {
-    const got = await tryRoute('https://openrouter.ai/api/v1/chat/completions',settings.openRouterKey.trim(),'openrouter/free','OpenRouter crítico (modelo livre)','openrouter',{'HTTP-Referer':window.location.origin,'X-Title':'Space Memory'});
+  // Reservas como crítico (se o rascunho não veio delas)
+  for (const kind of ['gemini','sambanova','zro','custom'] as ReserveKind[]) {
+    if (left() < 2000) break;
+    const rr = reserveRoute(settings, kind);
+    if (!rr || primaryLabel.toLowerCase().includes(kind)) continue;
+    const got = await tryRoute(rr.url, rr.key, rr.model, `${rr.label} crítico`);
     if (got) return got;
   }
   return null;
@@ -964,7 +972,7 @@ export async function sendChatMessage(params: {
       // Nemotron/Groq funde a versão final. Simples/médio sem código fica
       // num só modelo para poupar quota e tempo.
       if (dualCollab && collaborators.length === 0) {
-        onStatus?.(`Dual: ${label} fez o rascunho · crítico NVIDIA/Groq a verificar e fundir…`);
+        onStatus?.(`Dual: ${label} fez o rascunho · crítico OpenRouter/Groq/NVIDIA a verificar e fundir…`);
         const critic = await callVerifierModel(settings, label,
           'És o segundo modelo de uma colaboração dual (crítico/fusão). Recebes o rascunho de outro modelo. Verifica factos, lógica, números, código, controlos e novidade face a versões anteriores. Devolve a versão FINAL FUNDIDA: mantém o que está bom no rascunho, corrige o que estiver mal, completa lacunas óbvias, sem repetir template anterior e sem inventar fontes. Se houver código, devolve código completo num bloco ```linguagem. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta final fundida completa"}. Português de Portugal.',
           `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,5000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nRascunho de ${label} a verificar/fundir:\n${content.slice(0,9000)}${touchRequired ? '\n\nObrigatório: controlos táteis no ecrã e/ou swipe funcionais no telemóvel.' : ''}`,
@@ -994,7 +1002,7 @@ export async function sendChatMessage(params: {
             notes.push(`🤝 Dual: rascunho ${label} revisto por ${critic.label} (veredito ilegível, rascunho mantido).`);
           }
         } else {
-          notes.push(`🤝 Dual indisponível agora: só rascunho ${label} (crítico NVIDIA/Groq sem rota livre a responder dentro do tempo).`);
+          notes.push(`🤝 Dual indisponível agora: só rascunho ${label} (crítico OpenRouter/Groq/NVIDIA/reservas sem resposta dentro do tempo; tenta outra vez ou Super).`);
         }
       } else if (dualCollab && collaborators.length > 0) {
         notes.push(`🤝 Dual: rascunho ${label} + reparação/fusão ${Array.from(new Set(collaborators)).join(' + ')} (sandbox).`);

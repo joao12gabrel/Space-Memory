@@ -370,7 +370,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===12,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Gemma 4/OpenRouter crítico/Groq/OVH/Kavel/HF/Kaggle/reservas/open source.'}));
-    runCheck('gemma4-v85','Gemma 4 principal → OpenRouter crítico → Groq v85',()=>({ok:AUTO_PROVIDER_ORDER.slice(0,3).join(',')==='gemma,openrouter,groq'&&GEMMA_AI_STUDIO_MODELS[0]==='gemma-4-31b-it'&&GEMMA_OPENROUTER_FREE_MODELS[0]==='google/gemma-4-31b-it:free',detail:'AI Studio gemma-4-31b-it/26b-a4b-it principal; OpenRouter :free verifica/analisa; Groq terceira rota. Quotas por projeto/conta, fallback honesto.'}));
+    runCheck('gemma4-v85','Gemini Flash-Lite principal → Gemma fallback → OpenRouter crítico v110',()=>({ok:AUTO_PROVIDER_ORDER.slice(0,3).join(',')==='gemini,gemma,openrouter'&&GEMMA_AI_STUDIO_MODELS[0]==='gemma-4-31b-it'&&GEMMA_OPENROUTER_FREE_MODELS[0]==='google/gemma-4-31b-it:free',detail:'Gemini Flash-Lite principal (funciona melhor no telemóvel); Gemma 4 AI Studio fallback; OpenRouter :free verifica/analisa; Groq reserva. Quotas por projeto/conta, fallback honesto.'}));
     runCheck('gemma-503-v98','Gemma teste curto + fallback chat v98',()=>{const parsed=parseProviderError(503,JSON.stringify({error:{status:'UNAVAILABLE',message:'model overloaded'}}));const quota=parseProviderError(429,JSON.stringify({error:{status:'RESOURCE_EXHAUSTED',message:'quota',details:[{quotaMetric:'generate_content_free_tier_requests',retryDelay:'7s'}]}}));return {ok:parsed.kind==='capacity'&&quota.kind==='quota'&&quota.retryAfterMs===7000&&GEMMA_FALLBACK_CHAIN.join(',')==='gemma-4-31b-it,gemma-4-26b-a4b-it,gemini-3.5-flash-lite,google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free'&&describeGoogleAiError('Gemma 4 31B',503).includes('não prova chave errada'),detail:'503 capacidade Google com retry/fallback 26B→Gemini Flash-Lite→OpenRouter; 429 quota por projeto com detalhe/retryDelay; erro Google preservado sem chave.'};});
     runCheck('reasoning-v87','Raciocínio aplica-se a todas as rotas v87',()=>{const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;const ok=b.history===6&&m.history===10&&x.history===16&&b.maxTokens<m.maxTokens&&m.maxTokens<x.maxTokens&&VERIFIER_BUDGET.basic.maxTokens<VERIFIER_BUDGET.super.maxTokens;return {ok,detail:'Gemma/OpenRouter/Groq/reservas/Render/Ollama recebem instrução, janela 6/10/16, lições/fontes, temperatura e max_tokens do modo; verificador/anti-repetição escala 1200/2000/3200 tokens. Sem dano às APIs: só consome quota/tempo, mais no Super.'};});
     runCheck('usage-v86','Contadores de uso Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===3&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
@@ -462,7 +462,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {expanded === 'usage' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
                 <p className="text-[11px] leading-relaxed text-zinc-400">Conta só os pedidos reais que esta app fez hoje (Lisboa) neste telemóvel, incluindo verificador, testes de ligação e voz Groq. Reinicia sozinho à meia-noite. A quota verdadeira está no painel de cada fornecedor.</p>
-                {(()=>{const bal=gemmaShareToday(usageToday);return <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 space-y-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">Equilíbrio Dual AI</p><span className="text-[11px] text-emerald-300">Gemma {bal.share}% · meta ~{bal.target}%</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Gemma ${bal.share} por cento do uso hoje`}><div className="h-full bg-emerald-400" style={{width:`${Math.min(100,bal.share)}%`}} /></div><p className="text-[11px] leading-relaxed text-zinc-400">{bal.gemma} de {bal.total} pedidos hoje foram Gemma. {draft.saveGemmaDualAi?'Economizar Gemma ligado: simples vai para Groq/OpenRouter/reservas; complexo/código/Super mantém Gemma + verificador.':'Economizar Gemma desligado: Gemma principal em tudo.'}</p></div>;})()}
+                {(()=>{const bal=gemmaShareToday(usageToday);return <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 space-y-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">Equilíbrio Dual AI</p><span className="text-[11px] text-emerald-300">Gemma {bal.share}% · meta ~{bal.target}%</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Gemma ${bal.share} por cento do uso hoje`}><div className="h-full bg-emerald-400" style={{width:`${Math.min(100,bal.share)}%`}} /></div><p className="text-[11px] leading-relaxed text-zinc-400">{bal.gemma} de {bal.total} pedidos hoje foram Gemma. {draft.saveGemmaDualAi?'Economizar Gemma ligado: simples vai para Groq/OpenRouter/reservas; complexo/código/Super mantém Gemma + verificador.':'Economizar Gemma desligado: Gemini Flash-Lite principal, Gemma fallback.'}</p></div>;})()}
                 {USAGE_KINDS.map((kind)=>{const u=usageToday[kind];const meta=USAGE_META[kind];return (
                   <div key={kind} className="p-3 rounded-xl bg-black/40 border border-white/8 space-y-1.5">
                     <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">{meta.title}</p><span className="text-[11px] text-emerald-300">{meta.role}</span></div>
@@ -492,7 +492,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {expanded === 'connections' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-emerald-300">1 · Chave Google AI Studio — Gemma 4 principal</label>
+                  <label className="text-xs font-medium text-emerald-300">1 · Chave Google AI Studio — Gemini Flash-Lite principal + Gemma fallback</label>
                   <div className="flex gap-2">
                     <input type="password" value={draft.geminiKey} onChange={(e)=>updateDraft({geminiKey:e.target.value})} placeholder="AIza..." className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
                     <button type="button" onClick={()=>handleTest('gemma')} className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold">Testar</button>
@@ -770,7 +770,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
             {expanded === 'models' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[11px] leading-relaxed text-zinc-300"><strong className="text-emerald-300">Dual AI ativa:</strong> cerca de 30% Gemma/Gemini no complexo/código/Super, com OpenRouter/NVIDIA/Groq a verificar/fundir; o resto vai para OpenRouter/Groq/reservas. Llama abaixo é só o modelo de reserva da Groq.</div>
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-[11px] leading-relaxed text-zinc-300"><strong className="text-emerald-300">Dual AI ativa:</strong> Gemini Flash-Lite é o principal (funciona melhor), Gemma 4 é fallback, e no complexo/código/Super o OpenRouter/Groq/NVIDIA verifica e funde. Simples vai para Groq/OpenRouter/Gemini. Llama abaixo é só reserva da Groq.</div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium text-zinc-300">Nome do utilizador</label>
                   <input
@@ -792,9 +792,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100"
                   >
-                    <option value="auto">Automático Dual AI (complexo: Gemma; simples: Groq/OpenRouter/reservas)</option>
+                    <option value="auto">Automático Dual AI (principal: Gemini Flash-Lite; Gemma fallback; simples: Groq/OpenRouter)</option>
                     <option value="gemma">Gemma 4 AI Studio principal</option>
-                    <option value="gemini">Gemini Flash-Lite reserva primeiro</option>
+                    <option value="gemini">Gemini Flash-Lite principal primeiro</option>
                     <option value="sambanova">SambaNova reserva primeiro</option>
                     <option value="cohere">Cohere reserva primeiro</option>
                     <option value="zro">Zro DeepSeek free diário primeiro</option>
@@ -817,10 +817,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
                 <label className="flex items-start gap-3 p-3 rounded-xl bg-black/40 border border-emerald-400/25 min-h-[44px]">
                   <input type="checkbox" checked={draft.saveGemmaDualAi} onChange={(e)=>updateDraft({saveGemmaDualAi:e.target.checked})} className="mt-0.5 w-5 h-5 accent-emerald-500 shrink-0" />
-                  <span><span className="block text-xs font-semibold text-zinc-100">Economizar Gemma (Dual AI ~30%)</span><span className="block text-[11px] leading-relaxed text-zinc-400">Gemma só no complexo/importante/código/correções/Super/anexos, com crítico NVIDIA/Groq a fundir a versão final. Simples/médio sem código: um só modelo. Memória, regras, lições e anti-repetição são os mesmos em todas as rotas.</span></span>
+                  <span><span className="block text-xs font-semibold text-zinc-100">Economizar Gemma (Dual AI ~30%)</span><span className="block text-[11px] leading-relaxed text-zinc-400">Gemini Flash-Lite principal; Gemma como fallback. No complexo/código/Super, crítico OpenRouter/Groq/NVIDIA funde a versão final. Simples/médio sem código: um só modelo. Memória, regras, lições e anti-repetição são os mesmos em todas as rotas.</span></span>
                 </label>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-300">Modelo Gemma 4 principal (AI Studio)</label>
+                  <label className="text-xs font-medium text-zinc-300">Modelo Gemma 4 fallback (AI Studio)</label>
                   <select value={draft.gemmaModel} onChange={(e)=>updateDraft({gemmaModel:e.target.value})} className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100">
                     <option value="gemma-4-31b-it">gemma-4-31b-it (31B, mais forte)</option>
                     <option value="gemma-4-26b-a4b-it">gemma-4-26b-a4b-it (26B MoE, mais rápido)</option>

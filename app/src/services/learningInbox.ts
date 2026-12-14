@@ -11,7 +11,7 @@ export function buildMultimodalLesson(prompt:string, attachments:ChatAttachment[
   return { category: style?'style':'fact', summary:`Aprendizagem multimodal: ${clean(parts.join(' · '),360)}`, context:`Pedido: ${clean(prompt,220)} | Síntese aprendida: ${insight}`, notice:'📚 Aprendi com isto e guardei como lição/estilo na memória para usar nas próximas respostas e imagens.' };
 }
 export const FREE_API_PRIORITY=[
- ['1 · Gemma 4 principal','AI Studio gemma-4-31b-it / gemma-4-26b-a4b-it com a chave Google guardada; Apache 2.0, quotas por projeto no painel Rate Limits (não garantidas). Sem chave Google, OpenRouter google/gemma-4-31b-it:free.'],
+ ['1 · Gemini Flash-Lite principal + Gemma fallback','Mesma chave Google AI Studio: Gemini Flash-Lite principal (funciona melhor), Gemma 4 31B/26B fallback. Quotas por projeto no painel Rate Limits (não garantidas). Sem chave Google, OpenRouter :free.'],
  ['2 · NVIDIA vários modelos trial mesma chave + OpenRouter :free','Direto opcional com chave nvapi- criada em build.nvidia.com (trial só prototipagem/teste interno, não produção; limite exato não publicado, relatos até ~40/min partilhados; via nosso Render por CORS, chave só no telemóvel). Sem chave/falha: nvidia/nemotron-3-ultra-550b-a55b:free no OpenRouter verifica/analisa (550B MoE, 1M contexto, text-only, OpenMDW-1.1; :free 20/min e 50/dia partilhados). Sem dados confidenciais: conteúdo pode ser registado/usado para melhorar produtos/modelos.'],
  ['3 · Groq','Terceira rota/reserva rápida texto/código e voz Whisper; chave grátis já guardada.'],
  ['4 · OVH SDXL','Imagem real grátis sem chave, direto do telemóvel.'],
