@@ -1342,65 +1342,19 @@ export async function syncTrainingToKaggle(
   const user = settings.kaggleUsername.trim();
   const key = settings.kaggleKey.trim();
   const slug = (settings.kaggleDatasetSlug || 'space-memory-training').trim();
-
-  if (!user || !key) {
-    return { ok: false, message: 'Preenche o utilizador e a chave Kaggle nas Definições.' };
-  }
-
-  if (settings.renderApiUrl.trim()) {
-    try {
-      const base = settings.renderApiUrl.trim().replace(/\/$/, '');
-      const res = await fetchWithTimeout(
-        `${base}/kaggle/sync`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kaggle_username: user,
-            kaggle_key: key,
-            dataset_slug: slug,
-            metadata: JSON.parse(metadataJson),
-            dataset_jsonl: datasetJsonl,
-          }),
-        },
-        12000
-      );
-      if (res.ok) {
-        return {
-          ok: true,
-          message: `Dados enviados para Kaggle (${user}/${slug}) via servidor Render.`,
-        };
-      }
-    } catch {
-      // Segue para tentativa direta
-    }
-  }
-
+  if (!user || !key) return { ok: false, message: 'Kaggle não ligado: falta utilizador e/ou chave. Nada foi transferido; a fila continua no telemóvel.' };
+  if (!settings.renderApiUrl.trim()) return { ok: false, message: 'Sem URL Render: nada foi transferido. Descarrega o pacote Kaggle ou define a nossa API.' };
   try {
-    const auth = btoa(`${user}:${key}`);
-    const res = await fetchWithTimeout(
-      `https://www.kaggle.com/api/v1/datasets/view/${encodeURIComponent(user)}/${encodeURIComponent(slug)}`,
-      {
-        headers: { Authorization: `Basic ${auth}` },
-      },
-      7000
-    );
-    if (res.ok) {
-      return {
-        ok: true,
-        message: `Ligação Kaggle confirmada (${user}/${slug}). Descarrega o pacote JSONL/Notebook abaixo para atualizar a versão.`,
-      };
-    }
-    return {
-      ok: false,
-      message: `Kaggle respondeu HTTP ${res.status}. Podes descarregar o pacote pronto abaixo para carregar manualmente ou via Render.`,
-    };
-  } catch {
-    return {
-      ok: false,
-      message:
-        'O browser bloqueou o envio direto por CORS do Kaggle. Usa "Descarregar pacote Kaggle" abaixo ou liga o endpoint /kaggle/sync no Render.',
-    };
+    const base = settings.renderApiUrl.trim().replace(/\/$/, '');
+    const res = await fetchWithTimeout(`${base}/kaggle/sync`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kaggle_username: user, kaggle_key: key, dataset_slug: slug, metadata: JSON.parse(metadataJson), dataset_jsonl: datasetJsonl }),
+    }, 90000);
+    const data = await res.json().catch(() => ({})) as { ok?: boolean; message?: string; error?: string };
+    if (res.ok && data.ok) return { ok: true, message: data.message || `Transferido para Kaggle (${user}/${slug}).` };
+    return { ok: false, message: `Não transferido: ${data.error || data.message || `Render HTTP ${res.status}`}. A fila continua guardada; podes descarregar o pacote.` };
+  } catch (err) {
+    return { ok: false, message: `Não transferido: ${err instanceof Error ? err.message : 'Render indisponível'}. A fila continua guardada no telemóvel.` };
   }
 }
 

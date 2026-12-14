@@ -139,6 +139,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }));
     const res = await testConnection(kind, draft);
     setTestStatuses((prev) => ({ ...prev, [kind]: res }));
+    if (kind === 'kaggle') updateDraft({ kaggleLastTestAt: new Date().toISOString(), kaggleLastTestOk: res.ok });
   };
 
   const triggerDownload = (content: string, filename: string, mime: string) => {
@@ -198,6 +199,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setKaggleSending(true);
     const pkg = buildKagglePackage(projects, lessons, rules, gallery, draft);
     const res = await syncTrainingToKaggle(draft, pkg.datasetJsonl, pkg.metadataJson);
+    updateDraft({ kaggleLastTransferAt: res.ok ? new Date().toISOString() : draft.kaggleLastTransferAt, kaggleLastTransferStatus: res.message });
     setTrainingNotice(res.message);
     setKaggleSending(false);
   };
@@ -351,7 +353,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       const blocks=extractCodeBlocks('```js\nconsole.log(1)\n```');
       return {ok:blocks.length===1 && typeof verifyCodeBlock==='function',detail:'Código HTML/JS executa em iframe isolado antes de aparecer; erros vão para reparação e segundo modelo crítico (Super/Médio factual).'};
     });
-    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===7,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle.'}));
+    runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===10,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Groq/OpenRouter/OVH/Kavel/HF/Kaggle/Gemini/reservas/open source.'}));
+    runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
       const ok=shouldRunWebSearch('pesquisa fontes atuais') && extractYouTubeId('https://youtu.be/JsCU1V7Hjpc')==='JsCU1V7Hjpc';
       return {ok,detail:'Deteção de pesquisa, link YouTube, transcrição/metadados e fontes ativa.'};
@@ -506,34 +509,40 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <label className="text-xs font-medium text-sky-300">
                     Ligação Kaggle (treino gratuito de lições + imagens)
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  {(() => {
+                    const hasCreds = Boolean(draft.kaggleUsername.trim() && draft.kaggleKey.trim());
+                    const queue = projects.reduce((n, pr) => n + (pr.messages?.length || 0), 0) + lessons.length + rules.length + gallery.length;
+                    const state = !hasCreds ? '🔴 Não ligado — falta utilizador e/ou chave; nada está a ser transferido.' : draft.kaggleLastTestOk ? `🟢 Ligado e testado${draft.kaggleLastTestAt ? ` em ${new Date(draft.kaggleLastTestAt).toLocaleString('pt-PT')}` : ''}.` : '🟡 Credenciais guardadas, ainda por testar — toca Testar.';
+                    return <div className="rounded-2xl border border-sky-400/25 bg-sky-400/10 p-3 space-y-1.5" role="status"><p className="text-xs font-semibold text-zinc-100">{state}</p><p className="text-xs text-zinc-300">Fila pronta para exportar: <b>{queue}</b> itens ({lessons.length} lições · {rules.length} regras · {gallery.length} imagens · conversas incluídas).</p><p className="text-xs text-zinc-400">{draft.kaggleLastTransferAt ? `Última transferência confirmada: ${new Date(draft.kaggleLastTransferAt).toLocaleString('pt-PT')}.` : 'Última transferência: nunca confirmada.'}{draft.kaggleLastTransferStatus ? ` ${draft.kaggleLastTransferStatus}` : ''}</p><p className="text-[11px] leading-relaxed text-zinc-500">Para ligar: kaggle.com → Settings → API → Create New Token. Cola aqui só utilizador + chave do kaggle.json; nunca no chat. Sem teste verde, não assumas ligação.</p></div>;
+                  })()}
+                  <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={draft.kaggleUsername}
-                      onChange={(e) => updateDraft({ kaggleUsername: e.target.value })}
+                      onChange={(e) => updateDraft({ kaggleUsername: e.target.value, kaggleLastTestOk: false })}
                       placeholder="Utilizador Kaggle"
-                      className="min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
+                      className="min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
                     />
                     <input
                       type="text"
                       value={draft.kaggleDatasetSlug}
                       onChange={(e) => updateDraft({ kaggleDatasetSlug: e.target.value })}
                       placeholder="space-memory-training"
-                      className="min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                      className="min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                     />
                   </div>
                   <div className="flex gap-2">
                     <input
                       type="password"
                       value={draft.kaggleKey}
-                      onChange={(e) => updateDraft({ kaggleKey: e.target.value })}
+                      onChange={(e) => updateDraft({ kaggleKey: e.target.value, kaggleLastTestOk: false })}
                       placeholder="Chave API Kaggle (kaggle.json)"
-                      className="flex-1 min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                      className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                     />
                     <button
                       type="button"
                       onClick={() => handleTest('kaggle')}
-                      className="min-h-[42px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100"
                     >
                       Testar
                     </button>
@@ -554,14 +563,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     value={draft.hfToken}
                     onChange={(e) => updateDraft({ hfToken: e.target.value })}
                     placeholder="Token Hugging Face grátis (hf_...) — opcional"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                   <input
                     type="password"
                     value={draft.aiHordeKey}
                     onChange={(e) => updateDraft({ aiHordeKey: e.target.value })}
                     placeholder="Chave AI Horde grátis (opcional, padrão anónimo)"
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                 </div>
 
@@ -645,7 +654,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <select
                     value={draft.groqModel}
                     onChange={(e) => updateDraft({ groqModel: e.target.value })}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   >
                     <option value="llama-3.3-70b-versatile">llama-3.3-70b-versatile (completo)</option>
                     <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (ultra rápido)</option>
@@ -658,7 +667,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="text"
                     value={draft.openRouterModel}
                     onChange={(e) => updateDraft({ openRouterModel: e.target.value })}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                 </div>
 
@@ -691,7 +700,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <select
                       value={newRuleScope}
                       onChange={(e) => setNewRuleScope(e.target.value as RuleScope)}
-                      className="flex-1 min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
+                      className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
                     >
                       <option value="general">Âmbito: Geral</option>
                       <option value="project">Âmbito: Projeto ativo</option>
@@ -704,7 +713,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onAddRule(newRuleText.trim(), newRuleScope);
                         setNewRuleText('');
                       }}
-                      className="min-h-[42px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold flex items-center gap-1"
+                      className="min-h-[44px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold flex items-center gap-1"
                     >
                       <Plus className="w-4 h-4" />
                       Adicionar
@@ -916,7 +925,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="button"
                       onClick={() => void handleSendToKaggle()}
                       disabled={kaggleSending}
-                      className="min-h-[42px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5"
+                      className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5"
                     >
                       <Send className="w-3.5 h-3.5" />
                       {kaggleSending ? 'A enviar…' : 'Enviar para Kaggle'}
@@ -924,7 +933,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button
                       type="button"
                       onClick={handleDownloadKaggleBundle}
-                      className="min-h-[42px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-1.5"
+                      className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-semibold flex items-center justify-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
                       Pacote Kaggle (.ipynb)
@@ -983,7 +992,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadDataset}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-semibold flex items-center justify-center gap-1.5"
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-semibold flex items-center justify-center gap-1.5"
                 >
                   <Download className="w-4 h-4" />
                   Exportar destilação completa (JSONL)
@@ -1042,7 +1051,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="text"
                     value={draft.githubRepo}
                     onChange={(e) => updateDraft({ githubRepo: e.target.value })}
-                    className="w-full min-h-[42px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                 </div>
 
@@ -1100,7 +1109,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     onClick={runAutomatedTests}
                     disabled={isTesting}
-                    className="min-h-[42px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"
                   >
                     <Play className="w-3.5 h-3.5" />
                     {isTesting ? 'A testar…' : 'Executar testes'}

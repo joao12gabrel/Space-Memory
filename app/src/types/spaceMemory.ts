@@ -208,6 +208,10 @@ export interface AppSettings {
   kaggleUsername: string;
   kaggleKey: string;
   kaggleDatasetSlug: string;
+  kaggleLastTestAt?: string;
+  kaggleLastTestOk?: boolean;
+  kaggleLastTransferAt?: string;
+  kaggleLastTransferStatus?: string;
   hfToken: string;
   aiHordeKey: string;
   webSearchEnabled: boolean;

@@ -8,6 +8,7 @@ Endpoints:
   POST /references  {url,title,author,theme,notes}
   POST /learn       {kind, text, context} feedback/aprendizagens
   GET  /export      dataset de destilação (referências+aprendizagens)
+  POST /kaggle/sync transfere dataset JSONL para Kaggle (credenciais só no pedido)
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
   GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
@@ -296,6 +297,48 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
         except Exception as e:errors.append(f"Hugging Face: {e}")
     raise RuntimeError("imagem real falhou ("+("; ".join(errors) or "sem chaves Cloudflare/HF e OVH indisponível")+")")
 
+
+def _kaggle_req(user, key, method, path, payload=None, raw=None, ctype="application/json"):
+    auth = base64.b64encode(f"{user}:{key}".encode()).decode()
+    data = raw if raw is not None else (json.dumps(payload).encode() if payload is not None else None)
+    req = urllib.request.Request("https://www.kaggle.com/api/v1/" + path, data=data, method=method,
+        headers={"Authorization": "Basic " + auth, "Content-Type": ctype})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            body = r.read().decode("utf-8", "replace")
+            return r.status, (json.loads(body) if body.strip().startswith(("{", "[")) else {"raw": body[:300]})
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "replace")[:300]
+        raise RuntimeError(f"Kaggle HTTP {e.code} {detail}")
+
+def kaggle_sync(user, key, slug, dataset_jsonl):
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", user or "") or not re.fullmatch(r"[a-z0-9-]{1,80}", slug or ""):
+        raise ValueError("utilizador/slug Kaggle inválido")
+    if not key or len(key) > 500: raise ValueError("chave Kaggle em falta")
+    content = dataset_jsonl.encode("utf-8")
+    if not content or len(content) > 4_500_000: raise ValueError("dataset vazio ou demasiado grande para envio direto; descarrega o pacote")
+    # valida credenciais
+    _kaggle_req(user, key, "GET", "datasets/list?mine=true&pageSize=1")
+    boundary = "----SpaceMemory" + uuid.uuid4().hex
+    form = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"fileName\"\r\n\r\nspace_memory_treino.jsonl\r\n--{boundary}--\r\n").encode()
+    _, up = _kaggle_req(user, key, "POST", f"datasets/upload/file/{len(content)}/{int(time.time()*1000)}", raw=form, ctype=f"multipart/form-data; boundary={boundary}")
+    token, create_url = up.get("token"), up.get("createUrl") or up.get("create_url")
+    if not token or not create_url: raise RuntimeError("Kaggle não devolveu token/URL de upload")
+    req = urllib.request.Request(create_url, data=content, method="PUT", headers={"Content-Type": "application/octet-stream"})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r: r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"upload Kaggle HTTP {e.code}")
+    files = [{"token": token, "description": "Space Memory training JSONL"}]
+    try:
+        _, res = _kaggle_req(user, key, "POST", f"datasets/create/version/{urllib.parse.quote(user)}/{urllib.parse.quote(slug)}",
+            {"versionNotes": "Space Memory automatic training export", "files": files, "deleteOldVersions": False})
+    except RuntimeError as e:
+        if "404" not in str(e): raise
+        _, res = _kaggle_req(user, key, "POST", "datasets/create/new",
+            {"title": "Space Memory Training", "slug": slug, "ownerSlug": user, "licenseName": "CC0-1.0", "files": files, "isPrivate": True, "convertToCsv": False})
+    return {"ok": True, "message": f"Transferido para Kaggle ({user}/{slug}) e confirmado pela API.", "kaggle": res if isinstance(res, dict) else {}}
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def send_json(self, code, obj):
@@ -310,18 +353,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self): self.send_json(200, {"ok": True})
     def authorized(self):
         return not TOKEN or self.headers.get("X-Space-Token") == TOKEN
-    def body_json(self):
+    def body_json(self, limit=200_000):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 200_000: raise ValueError("pedido demasiado grande")
+        if n > limit: raise ValueError("pedido demasiado grande")
         data = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
         if not isinstance(data, dict): raise ValueError("JSON tem de ser um objeto")
         return data
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 68,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 76,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export"]})
+                "endpoints": ["/health", "/chat", "/image", "/references", "/learn", "/export", "/kaggle/sync"]})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
         if p == "/references":
             with LOCK: return self.send_json(200, {"references": load_store()["references"]})
@@ -332,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         p = self.path.split("?")[0]
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
-        try: data = self.body_json()
+        try: data = self.body_json(5_000_000 if p == "/kaggle/sync" else 200_000)
         except Exception: return self.send_json(400, {"error": "JSON inválido ou demasiado grande"})
         try:
             if p == "/chat":
@@ -374,7 +417,11 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK:
                     s = load_store(); s["learnings"]=(s["learnings"]+[item])[-1000:]; save_store(s)
                 return self.send_json(201, {"saved": item})
+            if p == "/kaggle/sync":
+                return self.send_json(200, kaggle_sync(str(data.get("kaggle_username", "")).strip(), str(data.get("kaggle_key", "")).strip(), str(data.get("dataset_slug", "space-memory-training")).strip(), str(data.get("dataset_jsonl", ""))))
             return self.send_json(404, {"error": "endpoint não existe"})
+        except ValueError as e:
+            return self.send_json(400, {"error": str(e)})
         except RuntimeError as e:
             return self.send_json(502, {"error": str(e)})
         except Exception as e:

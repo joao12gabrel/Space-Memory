@@ -18,4 +18,7 @@ export const FREE_API_PRIORITY=[
  ['5 · Hugging Face','Modelos/datasets/treino abertos; token opcional, verificar licenças.'],
  ['6 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
  ['7 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],
+ ['8 · Gemini AI Studio','Texto/visão grátis com chave; imagem API não é grátis.'],
+ ['9 · Cerebras / SambaNova / Mistral','Reservas grátis de texto/código; quotas e CORS variam, testar antes.'],
+ ['10 · Open source local','Ollama no PC, LibreChat/Mem0/InvokeAI/Excalidraw como referência; licenças verificadas.'],
 ] as const;
