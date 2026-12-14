@@ -87,7 +87,7 @@ const v53 = fs.readFileSync(path.join(webDir, 'app-v53.js'), 'utf8');
 check('Chaves só Definições colapsadas', v53.includes('#settingsSheet .sheet') && v53.includes('<details>') && !v53.includes('images.prepend(keysCard())'));
 const v59 = fs.readFileSync(path.join(webDir, 'app-v59.js'), 'utf8');
 check('Estúdio Recraft v59', ['O que vais criar?','v59composer','v59chips','Logo vetorial','v59big'].every(t=>v59.includes(t)));
-check('Index liga v68', index.includes('app-v69.js?v=69'));
+check('Index liga v70', index.includes('app-v70.js?v=70'));
 const v64=fs.readFileSync(path.join(root,'web','app-v64.js'),'utf8');
 check('Cartao codigo v64', ['sm64card','Copiar','Editar','Testar','Descarregar','extract'].every(x=>v64.includes(x)));
 check('Imagens unificada v64', v64.includes('v64mode')&&v64.includes('Desenho por código')&&v64.includes('#images>#v56code'));
@@ -105,6 +105,9 @@ const v68=fs.readFileSync(path.join(webDir,'app-v68.js'),'utf8');
 check('Fluxo direto v68 sem rotas antigas', ['freeOnly:true','drawCode','saveShow','sm_gen_provider','OVH','Kavel'].every(x=>v68.includes(x)) && !v68.includes('cfToken') && !v68.includes('hfKey') && !v68.includes('alert('));
 const api68=fs.readFileSync(path.join(root,'api','app.py'),'utf8');
 check('Servidor freeOnly OVH/Kavel v68', api68.includes('freeOnly') && api68.includes('"version": 68') && api68.indexOf('freeOnly')<api68.indexOf('if cf_account'));
+const v70=fs.readFileSync(path.join(webDir,'app-v70.js'),'utf8');
+const kimiDoc=fs.readFileSync(path.join(root,'docs','KIMI-K3-STREAMING-V70.md'),'utf8');
+check('Kimi K3 streaming v70 honesto', ['__smExpertCache','1,7 TB','26,5 s','v70kimi'].every(x=>v70.includes(x)) && ['Apache-2.0','licença Kimi K3','Não cabe no telemóvel'].every(x=>kimiDoc.includes(x)));
 // 5) docs Meta
 const metaDoc = path.join(root, 'docs', 'FERRAMENTAS-META.md');
 const metaTxt = fs.existsSync(metaDoc) ? fs.readFileSync(metaDoc, 'utf8') : '';
