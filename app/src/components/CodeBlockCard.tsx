@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ChevronDown, ChevronUp, Code2, Copy, Download, Pencil, Play, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Code2, Copy, Download, Monitor, Pencil, Play, RotateCcw, Smartphone, X } from 'lucide-react';
 
 interface CodeBlockCardProps {
   language: string;
@@ -12,6 +12,9 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewKey, setPreviewKey] = useState(0);
+  const [viewport, setViewport] = useState<'phone'|'desktop'>('phone');
+  const [logs, setLogs] = useState<string[]>([]);
 
   useEffect(() => {
     if (!editing) {
@@ -57,8 +60,16 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
     URL.revokeObjectURL(url);
   };
 
+  const consoleHook = `<script>(function(){var send=function(t,a){try{parent.postMessage({__smConsole:true,type:t,text:Array.prototype.map.call(a,function(x){try{return typeof x==='object'?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(' ')},'*')}catch(e){}};['log','warn','error','info'].forEach(function(k){var o=console[k];console[k]=function(){send(k,arguments);o.apply(console,arguments)}});window.addEventListener('error',function(e){send('error',[e.message+' @'+(e.lineno||'?')])});window.addEventListener('unhandledrejection',function(e){send('error',['Promise: '+(e.reason&&e.reason.message||e.reason)])});})();</` + `script>`;
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      if (e.data && e.data.__smConsole) setLogs((prev) => [...prev.slice(-29), `${e.data.type}: ${e.data.text}`]);
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, []);
   const buildSandboxHtml = (): string => {
-    if (langLabel === 'html' || langLabel === 'htm') return code;
+    if (langLabel === 'html' || langLabel === 'htm') return code.includes('</head>') ? code.replace('</head>', consoleHook + '</head>') : consoleHook + code;
     if (langLabel === 'svg') {
       return `<!doctype html><html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#050706;">${code}</body></html>`;
     }
@@ -147,7 +158,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
 
         <button
           type="button"
-          onClick={() => setPreviewOpen(true)}
+          onClick={() => { setLogs([]); setPreviewOpen(true); }}
           disabled={!isWebRunnable}
           title={
             isWebRunnable
@@ -184,12 +195,25 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
               Fechar
             </button>
           </div>
-          <iframe
-            title="Pré-visualização de código"
-            sandbox="allow-scripts"
-            srcDoc={buildSandboxHtml()}
-            className="flex-1 w-full bg-[#050706] border-0"
-          />
+          <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/10 bg-[#0b100e]">
+            <button type="button" onClick={() => setViewport('phone')} className={`min-h-[40px] px-3 rounded-lg text-xs flex items-center gap-1.5 ${viewport==='phone'?'bg-emerald-500/20 text-emerald-200':'bg-white/5 text-zinc-200'}`}><Smartphone className="w-3.5 h-3.5" /> Telemóvel</button>
+            <button type="button" onClick={() => setViewport('desktop')} className={`min-h-[40px] px-3 rounded-lg text-xs flex items-center gap-1.5 ${viewport==='desktop'?'bg-emerald-500/20 text-emerald-200':'bg-white/5 text-zinc-200'}`}><Monitor className="w-3.5 h-3.5" /> Desktop</button>
+            <button type="button" onClick={() => { setLogs([]); setPreviewKey((k) => k + 1); }} className="min-h-[40px] px-3 rounded-lg text-xs bg-white/5 text-zinc-200 flex items-center gap-1.5"><RotateCcw className="w-3.5 h-3.5" /> Recarregar</button>
+          </div>
+          <div className="flex-1 min-h-0 flex justify-center bg-black overflow-auto">
+            <iframe
+              key={previewKey}
+              title="Pré-visualização de código"
+              sandbox="allow-scripts"
+              srcDoc={buildSandboxHtml()}
+              className="h-full bg-[#050706] border-0"
+              style={{ width: viewport === 'phone' ? 'min(100%,390px)' : '100%' }}
+            />
+          </div>
+          <div className="max-h-32 overflow-y-auto border-t border-white/10 bg-[#080c0a] px-3 py-2">
+            <div className="text-[11px] font-semibold text-zinc-400 mb-1">Consola / erros</div>
+            {logs.length === 0 ? <div className="text-[11px] text-zinc-500">Sem mensagens da consola.</div> : logs.map((l, i) => <div key={i} className={`text-[11px] font-mono break-words ${l.startsWith('error') ? 'text-red-300' : l.startsWith('warn') ? 'text-amber-300' : 'text-zinc-300'}`}>{l}</div>)}
+          </div>
         </div>
       )}
     </div>

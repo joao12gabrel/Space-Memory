@@ -361,6 +361,63 @@ export async function readYouTubePreview(
   };
 }
 
+
+// v103: snapshot tipo agente (inspirado no Obscura/MCP): estrutura acionável da página,
+// não só texto. Sem executar JS nem contornar login/anti-bot.
+export function buildAgentSnapshot(html: string, baseUrl: string): string {
+  try {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const clean = (v: string) => v.replace(/\s+/g, ' ').trim().slice(0, 120);
+    const uniq = (a: string[]) => Array.from(new Set(a.filter(Boolean)));
+    const headings = uniq(Array.from(doc.querySelectorAll('h1,h2,h3')).map(e => clean(e.textContent || ''))).slice(0, 12);
+    const links = uniq(Array.from(doc.querySelectorAll('a[href]')).map(e => {
+      const t = clean(e.textContent || ''); const href = e.getAttribute('href') || '';
+      try { return t ? `${t} -> ${new URL(href, baseUrl).href}` : ''; } catch { return ''; }
+    })).slice(0, 15);
+    const buttons = uniq(Array.from(doc.querySelectorAll('button,[role="button"],input[type="submit"]')).map(e => clean((e as HTMLInputElement).value || e.textContent || e.getAttribute('aria-label') || ''))).slice(0, 12);
+    const fields = uniq(Array.from(doc.querySelectorAll('input,textarea,select')).map(e => {
+      const el = e as HTMLInputElement;
+      return clean(`${el.type || e.tagName.toLowerCase()}: ${el.placeholder || el.name || el.getAttribute('aria-label') || ''}`);
+    })).slice(0, 12);
+    const code = Array.from(doc.querySelectorAll('pre code,pre')).map(e => (e.textContent || '').trim().slice(0, 500)).filter(Boolean).slice(0, 3);
+    const parts: string[] = ['Snapshot do agente (estrutura da página):'];
+    if (headings.length) parts.push(`Títulos: ${headings.join(' | ')}`);
+    if (links.length) parts.push(`Links principais:\n${links.map(x => `- ${x}`).join('\n')}`);
+    if (buttons.length) parts.push(`Botões/ações: ${buttons.join(' | ')}`);
+    if (fields.length) parts.push(`Campos/formulários: ${fields.join(' | ')}`);
+    if (code.length) parts.push(`Blocos de código:\n${code.join('\n---\n')}`);
+    return parts.length > 1 ? parts.join('\n\n').slice(0, 3600) : '';
+  } catch { return ''; }
+}
+
+async function readGitHubRepo(rawUrl: string, signal?: AbortSignal): Promise<WebPreviewItem | null> {
+  try {
+    const u = new URL(rawUrl);
+    if (u.hostname.replace(/^www\./,'') !== 'github.com') return null;
+    const [owner, repo] = u.pathname.split('/').filter(Boolean);
+    if (!owner || !repo) return null;
+    const api = `https://api.github.com/repos/${owner}/${repo}`;
+    const [metaRes, readmeRes, treeRes] = await Promise.all([
+      fetchTimed(api, { headers: { Accept: 'application/vnd.github+json' } }, 6000, signal),
+      fetchTimed(`${api}/readme`, { headers: { Accept: 'application/vnd.github.raw+json' } }, 6000, signal),
+      fetchTimed(`${api}/contents`, { headers: { Accept: 'application/vnd.github+json' } }, 6000, signal),
+    ]);
+    if (!metaRes.ok) return null;
+    const meta = await metaRes.json() as any;
+    const readme = readmeRes.ok ? (await readmeRes.text()).slice(0, 4200) : '';
+    const tree = treeRes.ok ? await treeRes.json() as any[] : [];
+    const files = Array.isArray(tree) ? tree.slice(0, 40).map((x:any)=>`${x.type==='dir'?'📁':'📄'} ${x.path}`).join('\n') : '';
+    const text = [
+      `Repositório GitHub: ${meta.full_name}`,
+      meta.description ? `Descrição: ${meta.description}` : '',
+      `Linguagem: ${meta.language || '—'} · Estrelas: ${meta.stargazers_count ?? '—'} · Forks: ${meta.forks_count ?? '—'} · Licença: ${meta.license?.spdx_id || 'sem licença declarada'}`,
+      files ? `Ficheiros principais:\n${files}` : '',
+      readme ? `README (excerto):\n${readme}` : '',
+    ].filter(Boolean).join('\n\n').slice(0, 6500);
+    return { id:`prev_${Date.now()}_gh`, kind:'website', url:rawUrl, title:meta.full_name, authorOrDomain:'github.com', embedUrl:rawUrl, extractedText:text, readStatus:'full', fetchedAt:Date.now() };
+  } catch { return null; }
+}
+
 const linkPreviewCache = new Map<string, { item: WebPreviewItem; expiresAt: number }>();
 
 export async function readLinkOrVideo(
@@ -441,6 +498,9 @@ async function readNonYoutubeLink(
     };
   }
 
+  const gh = await readGitHubRepo(rawUrl, signal);
+  if (gh) return gh;
+
   // Site / página normal
   const renderPromise = (async () => {
     if (!settings.renderApiUrl.trim()) return null;
@@ -459,10 +519,13 @@ async function readNonYoutubeLink(
     }
   })();
 
-  const [jina, renderData] = await Promise.all([
+  const [jina, renderData, allOriginsEarly] = await Promise.all([
     fetchJinaMarkdown(rawUrl, signal, 7500),
     renderPromise,
+    fetchViaAllOriginsHtml(rawUrl, signal),
   ]);
+  const agentSnapshot = allOriginsEarly?.rawHtml ? buildAgentSnapshot(allOriginsEarly.rawHtml, rawUrl) : '';
+  const withSnapshot = (txt: string) => agentSnapshot ? `${txt.slice(0, 4200)}\n\n${agentSnapshot}`.slice(0, 7000) : txt;
 
   if (jina?.content && jina.content.length >= 120) {
     return {
@@ -472,7 +535,7 @@ async function readNonYoutubeLink(
       title: jina.title || renderData?.title || getDomainName(rawUrl),
       authorOrDomain: getDomainName(rawUrl),
       embedUrl: rawUrl,
-      extractedText: jina.content,
+      extractedText: withSnapshot(jina.content),
       readStatus: 'full',
       fetchedAt: Date.now(),
     };
@@ -486,13 +549,13 @@ async function readNonYoutubeLink(
       title: renderData.title || getDomainName(rawUrl),
       authorOrDomain: getDomainName(rawUrl),
       embedUrl: rawUrl,
-      extractedText: renderData.content.slice(0, 5200),
+      extractedText: withSnapshot(renderData.content.slice(0, 5200)),
       readStatus: 'full',
       fetchedAt: Date.now(),
     };
   }
 
-  const allOrigins = await fetchViaAllOriginsHtml(rawUrl, signal);
+  const allOrigins = allOriginsEarly;
   if (allOrigins && allOrigins.cleanText.length >= 40) {
     return {
       id: `prev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -501,7 +564,7 @@ async function readNonYoutubeLink(
       title: allOrigins.title,
       authorOrDomain: getDomainName(rawUrl),
       embedUrl: rawUrl,
-      extractedText: allOrigins.cleanText,
+      extractedText: withSnapshot(allOrigins.cleanText),
       readStatus: 'partial',
       fetchedAt: Date.now(),
     };
