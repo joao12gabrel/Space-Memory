@@ -87,6 +87,7 @@ const EFFECT_ALIASES: Array<[RegExp, string]> = [
   [/\btilt.?shift\b|\bminiatura\b/, 'tilt-shift'],
   [/\bhora dourada\b/, 'hora-dourada'],
   [/\binverno\b/, 'inverno'],
+  [/\bneon\s*glow\b|\bglow\s*neon\b|\bbrilho neon\b|\bneon com brilho\b/, 'neon-glow'],
   [/\bneon\b/, 'neon-linhas'],
   [/\bmosaico\b|\bpixel\b/, 'mosaico'],
   [/\baguarela\b|\baquarela\b/, 'aquarela'],
@@ -323,6 +324,7 @@ export function parseCombinedGameImage(text: string): ImageGenerationIntent | nu
 export function validateCombinedGameImage(): boolean {
   return parseCombinedGameImage('Cria um jogo tipo Subway com tiros e cria uma imagem de capa do metro à noite')?.folderName === 'Capas de jogos'
     && /metro/.test(parseCombinedGameImage('Cria um jogo tipo Subway com tiros e cria uma imagem de capa do metro à noite')?.prompt || '')
+    && parseCombinedGameImage('Cria um jogo shooter no metro, mostra uma imagem aleatória, dá feedback e fontes') !== null
     && parseCombinedGameImage('cria um jogo de tiros') === null
     && parseCombinedGameImage('cria uma imagem de um gato') === null;
 }
@@ -330,6 +332,7 @@ export function validateImageRoutePrecedence(): boolean {
   const cases: Array<[string, boolean]> = [
     ['cria um efeito novo chamado Noite Neon nesta foto', true],
     ['aplica neon a @carro', true],
+    ['aplica neon glow nesta foto', true],
     ['/help', true],
     ['cria um jogo de tiros com efeito neon', false],
     ['mete um efeito neon no jogo', false],

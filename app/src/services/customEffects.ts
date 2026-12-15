@@ -7,6 +7,7 @@ import { applyEffectToDataUrl, type EffectOptions } from './effectsGallery';
 export const customEffectsVersion = 'chat-cria-efeitos-novos-help-v254';
 export interface CustomEffectRecipe { name: string; steps: string[]; opts: Required<Omit<EffectOptions,'intensity'>>; description: string }
 const RULES: Array<[RegExp,string,string]> = [
+  [/neon\s*glow|glow\s*neon|brilho neon|neon com brilho/, 'neon-glow','brilho neon glow'],
   [/neon|brilho.*linha|contorno.*brilh/, 'neon-linhas','contornos neon'],
   [/anime|desenho japones/, 'anime','posterização animé'],
   [/cartoon|desenho animado/, 'cartoon','cor de desenho animado'],
@@ -47,6 +48,7 @@ export async function applyCustomEffectRecipe(dataUrl: string, recipe: Pick<Cust
 }
 export function validateCustomEffects(): boolean {
   const r = buildCustomEffectRecipe('cria um efeito novo chamado Noite Neon Quente com neon, luz dourada, cores vivas e contraste dramatico','Noite Neon Quente');
-  return r.name==='Noite Neon Quente' && r.steps.includes('neon-linhas') && r.steps.includes('hora-dourada') && r.opts.saturation>0 && r.opts.warmth>0;
+  const glow = buildCustomEffectRecipe('cria um efeito novo chamado Neon Glow com neon glow nesta foto','Neon Glow');
+  return glow.steps.includes('neon-glow') && r.name==='Noite Neon Quente' && r.steps.includes('neon-linhas') && r.steps.includes('hora-dourada') && r.opts.saturation>0 && r.opts.warmth>0;
 }
 export const IMAGE_HELP_V254 = '🆘 **Help imagem** (`/help`, `-help` ou botão Help no editor): `/myphotos` lista · `/search gato` importa licenciado · `@foto` escolhe · `-fundo noite` troca ambiente · “remove o fundo de @foto” · “aplica Animé a @foto” · **criar efeito novo:** “cria um efeito novo chamado Noite Neon com neon quente e cores vivas nesta foto” — invento a receita, aplico, guardo como favorito e reutilizas com “aplica o meu favorito Noite Neon a @foto”. Sem foto escolhida uso a última/anexada.';

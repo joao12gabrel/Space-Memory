@@ -258,7 +258,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
       learnedFromPrevious: Array.isArray(g.blueprint.learnedFromPrevious) ? g.blueprint.learnedFromPrevious.map(String).slice(0, 12) : [],
       sceneKind: String(g.blueprint.sceneKind || '').slice(0, 40), layout: String(g.blueprint.layout || '').slice(0, 180),
       camera: g.blueprint.camera && typeof g.blueprint.camera === 'object' ? {
-        mode: ['behind','front','side','top'].includes(String(g.blueprint.camera.mode)) ? String(g.blueprint.camera.mode) : 'behind',
+        mode: ['behind','front','side','top','first'].includes(String(g.blueprint.camera.mode)) ? String(g.blueprint.camera.mode) : 'behind',
         yaw: clamp(finiteOr(g.blueprint.camera.yaw, 0), -180, 180),
         pitch: clamp(finiteOr(g.blueprint.camera.pitch, 24), 0, 72), // v257 fps pitch baixo sem cache forcada
         zoom: clamp(finiteOr(g.blueprint.camera.zoom, 1.35), 0.16, 2.6),

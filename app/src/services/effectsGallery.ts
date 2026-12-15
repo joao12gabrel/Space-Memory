@@ -41,6 +41,7 @@ export const GALLERY_EFFECTS: GalleryEffect[] = [
   { id: 'tilt-shift', label: '🏙️ Miniatura (tilt-shift)', category: 'spotlight', kind: 'code', previewFilter: 'saturate(1.5) contrast(1.15) brightness(1.05)', hint: 'Faixa nítida ao centro, resto suave: cidade de brincar. Código.' },
   { id: 'hora-dourada', label: '🌇 Hora dourada', category: 'film', kind: 'code', previewFilter: 'sepia(.35) saturate(1.35) brightness(1.08) contrast(1.05)', hint: 'Luz quente de fim de tarde. Código.' },
   { id: 'inverno', label: '❄️ Inverno frio', category: 'film', kind: 'code', previewFilter: 'brightness(1.1) saturate(.65) hue-rotate(12deg) contrast(1.05)', hint: 'Frio azulado e limpo. Código.' },
+  { id: 'neon-glow', label: '✨ Neon glow', category: 'ilustracao', kind: 'code', previewFilter: 'saturate(2.1) contrast(1.25) brightness(1.12) drop-shadow(0 0 6px #22d3ee)', hint: 'Contornos e luzes com brilho neon sobre a foto. Código, sem quota.' },
   { id: 'neon-linhas', label: '🌃 Neon nas linhas', category: 'ilustracao', kind: 'code', previewFilter: 'invert(.85) saturate(2) contrast(1.3)', hint: 'Contornos a brilhar sobre fundo escuro. Código.' },
   { id: 'mosaico', label: '🧩 Mosaico / pixel', category: 'ilustracao', kind: 'code', previewFilter: 'contrast(1.2) saturate(1.4)', hint: 'Blocos de cor tipo pixel art. Código.' },
   { id: 'aquarela', label: '🎨 Aguarela suave', category: 'ilustracao', kind: 'code', previewFilter: 'saturate(1.25) brightness(1.12) contrast(.92)', hint: 'Cor lavada e bordas suaves de aguarela. Código.' },
@@ -231,6 +232,16 @@ export function applyEffectPixels(src: Uint8ClampedArray, w: number, h: number, 
       }
       case 'inverno': {
         r = clamp((r * 0.9 - L) * 0.72 + L + 14); g = clamp((g * 0.99 - L) * 0.72 + L + 16); b = clamp((b * 1.14 - L) * 0.78 + L + 22);
+        break;
+      }
+      case 'neon-glow': { // v264: foto reconhecível + bloom neon nas arestas/luzes
+        const e = Math.min(1, edge[p] / 130);
+        const bloom = Math.max(0, L - 105) / 150;
+        const sat = 1.65;
+        const baseR = clamp(((r - L) * sat + L) * 0.72), baseG = clamp(((g - L) * sat + L) * 0.72), baseB = clamp(((b - L) * sat + L) * 0.82 + 14);
+        r = clamp(baseR + e * 150 + bloom * 70);
+        g = clamp(baseG + e * 215 + bloom * 95);
+        b = clamp(baseB + e * 255 + bloom * 120);
         break;
       }
       case 'neon-linhas': {

@@ -93,7 +93,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { ...base.relevant, health:false, teams:true, nameplates:true } };
   if (genre === 'fps' || genre === 'survival') return { ...base,
     layout: 'Arena com cobertura, inimigos e pontos de respawn; armas/munições só aqui.',
-    camera: { mode:'behind', yaw:0, pitch:genre==='fps'?8:18, zoom:genre==='fps'?0.9:1.15 },
+    camera: { mode:genre==='fps'?'first':'behind', yaw:0, pitch:genre==='fps'?0:18, zoom:genre==='fps'?1:1.15 }, // v264 shooter 1a pessoa coerente
     palette: { sky:night?'#0b1026':'#9db8d2', ground:'#475569', accent:'#ef4444', menu:'#dc2626' },
     relevant: { ...base.relevant, ammo:true, weapons:true, inventory:true, spectator:true, teams:genre==='fps', killFeed:true, powerups:true, cover:true, stamina:true, minimap:true } };
   if (genre === 'fighting') return { ...base,
@@ -324,7 +324,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
   return sanitizeStudio3DProject({ ...project, name:bp.title, world,
     objects:sceneObjects(bp, { ...player, role:'player' }),
     game:sanitizeGame3DConfig({ ...project.game, enabled:true, objective:bp.objective,
-      controlProfile:bp.genre, cameraFollow:true, cameraFollowMode:bp.camera.mode as 'behind'|'front'|'side'|'top',
+      controlProfile:bp.genre, cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
       cameraMode:`blueprint ${bp.sceneKind}: ${bp.camera.mode}`,
       moveSpeed:bp.sceneKind.startsWith('endless-metro') ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
@@ -367,5 +367,5 @@ export function validateBlueprintEcs(): boolean {
     && fish.game?.logic?.variables.peixes === 0 && fish.game?.logic?.variables.oxigenio === 100
     && fish.game?.logic?.systems.ammoEnabled === false
     && (()=>{const hy=applyBlueprintToProject(base,buildGameBlueprint('cria jogo tipo Subway Surfers com tiros, pistola e inimigos nas faixas','endless','city',[]));const hn=hy.objects.map(o=>o.name).join(' ');return hy.game?.logic?.blueprint?.sceneKind==='endless-metro-shooter'&&/Comboio/.test(hn)&&hy.objects.filter(o=>o.role==='enemy').length>=2&&hy.game?.logic?.systems.ammoEnabled===true&&hy.game?.logic?.systems.inventoryEnabled===false&&hy.game?.logic?.hud.ammoEnabled===true&&normalizeWorld3D(hy.world).mode==='endless'&&hy.game?.controlProfile==='endless';})()
-    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.systems.ammoEnabled===true;})();
+    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
 }

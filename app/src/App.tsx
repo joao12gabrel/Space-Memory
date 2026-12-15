@@ -100,7 +100,7 @@ import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
   buildTaskSuggestions, CHAT_GALLERY_HELP, findGalleryItem, findProjectByName,
   folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, parseCombinedGameImage, parseImageGenerationIntent, scoreGalleryMatch,
-  type ChatGalleryTask,
+  type ChatGalleryTask, type ImageGenerationIntent,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
@@ -1086,6 +1086,36 @@ export default function App() {
     }
   };
 
+  // v264 combinado jogo+imagem: a resposta do jogo sai JÁ; a imagem (fila
+  // pode demorar minutos) chega depois em mensagem própria — nunca fica
+  // sem resposta à espera da imagem, em nenhuma rota de criação.
+  const runCombinedGameImage = async (combined: ImageGenerationIntent, projectId: string, convId: string) => {
+    setThinkingStatus('🖼️ Jogo pronto — a gerar a imagem/capa pedida…');
+    try {
+      const realResult = await generateRealImageFree(combined.prompt, settings, (status) => setThinkingStatus(status), undefined, confirmPaidMetaImage);
+      let dest = combined.folderName ? findProjectByName(projects, combined.folderName) : undefined;
+      if (combined.folderName && !dest) {
+        const baseConv = createDefaultConversation('Conversa geral', []);
+        dest = { id: `proj_${Date.now()}`, name: combined.folderName, createdAt: Date.now(), updatedAt: Date.now(), messages: [], conversations: [baseConv], activeConversationId: baseConv.id };
+        const folder = dest; setProjects((prev) => (findProjectByName(prev, folder.name) ? prev : [...prev, folder]));
+      }
+      const item: GalleryItem = { id: `img_${Date.now()}`, projectId: dest?.id || projectId, prompt: combined.prompt, mode: 'real', provider: realResult.provider, imageUrl: realResult.imageUrl, createdAt: Date.now(), width: realResult.width, height: realResult.height };
+      setGallery((prev) => capGalleryItems([item, ...prev])); setHighlightedImageId(item.id);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_img`, role: 'assistant' as const,
+        content: `🖼️ Imagem/capa gerada via **${realResult.provider}** e guardada na galeria 📁 **${dest?.name || 'Capas de jogos'}**.`,
+        generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real', projectId: dest?.id || projectId, folderName: dest?.name || 'Capas de jogos' },
+        createdAt: Date.now(), providerLabel: 'Imagem real · combinado jogo+imagem',
+      }]);
+    } catch (e) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_imgerr`, role: 'assistant' as const,
+        content: `⚠️ O jogo ficou pronto, mas a imagem/capa falhou agora (${e instanceof RealImageError ? e.details.join(' · ') : e instanceof Error ? e.message : 'motores ocupados'}). Pede outra vez só a imagem — o jogo não se perde.`,
+        createdAt: Date.now(), providerLabel: 'Imagem real · combinado jogo+imagem',
+      }]);
+    }
+  };
+
   const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
     // Um envio de cada vez: o segundo não aborta nem rouba o primeiro.
     if (chatBusyRef.current) {
@@ -1493,6 +1523,8 @@ export default function App() {
           createdAt: Date.now(), providerLabel: 'Skill criador de jogos · sandbox',
           suggestions: ['pré-visualizar jogo', 'cria música de batalha para o jogo', 'câmara atrás do jogador', 'procura personagem robô animado nos assets'],
         }]);
+        const combinedZero = made.ok ? parseCombinedGameImage(text) : null; // v264 combinado também nesta rota
+        if (combinedZero) await runCombinedGameImage(combinedZero, projectId, convId);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo do zero pelo chat: “${text.slice(0, 120)}”`, context: 'skill-criador-jogos-zero-fontes-datasets-imagem-v217: blueprint completo, fontes licenciadas/datasets, imagem->jogo, sandbox, auto-evolucao local.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
@@ -1535,34 +1567,15 @@ export default function App() {
           }
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
         }
-        // v263 combinado jogo+imagem: a imagem pedida já não se perde.
-        let combinedImage: ChatMessage['generatedImage'];
-        const combined = creatorCmd.kind === 'game' ? parseCombinedGameImage(text) : null;
-        if (combined) {
-          setThinkingStatus('🖼️ Passo 4/4 · Jogo pronto — a gerar a imagem/capa pedida…');
-          try {
-            const realResult = await generateRealImageFree(combined.prompt, settings, (status) => setThinkingStatus(status), undefined, confirmPaidMetaImage);
-            let dest = combined.folderName ? findProjectByName(projects, combined.folderName) : undefined;
-            if (combined.folderName && !dest) {
-              const baseConv = createDefaultConversation('Conversa geral', []);
-              dest = { id: `proj_${Date.now()}`, name: combined.folderName, createdAt: Date.now(), updatedAt: Date.now(), messages: [], conversations: [baseConv], activeConversationId: baseConv.id };
-              const folder = dest; setProjects((prev) => (findProjectByName(prev, folder.name) ? prev : [...prev, folder]));
-            }
-            const item: GalleryItem = { id: `img_${Date.now()}`, projectId: dest?.id || projectId, prompt: combined.prompt, mode: 'real', provider: realResult.provider, imageUrl: realResult.imageUrl, createdAt: Date.now(), width: realResult.width, height: realResult.height };
-            setGallery((prev) => capGalleryItems([item, ...prev])); setHighlightedImageId(item.id);
-            combinedImage = { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real', projectId: dest?.id || projectId, folderName: dest?.name || currentProject.name };
-            content += `\n🖼️ Imagem/capa gerada via **${realResult.provider}** e guardada na galeria 📁 **${dest?.name || currentProject.name}**.`;
-          } catch (e) {
-            content += `\n⚠️ O jogo ficou pronto, mas a imagem/capa falhou agora (${e instanceof RealImageError ? e.details.join(' · ') : e instanceof Error ? e.message : 'motores ocupados'}). Pede outra vez só a imagem — o jogo não se perde.`;
-          }
-        }
         setThinkingStatus(creatorCmd.genre==='endless' ? '🚇 Passo 3/3 · Pronto: Pré-visualizar e correr ◀ ▶ / saltar / agachar…' : '✨ Passo 3/3 · Pronto no Estúdio 3D…'); // v250
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
-          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content, generatedImage: combinedImage,
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
           createdAt: Date.now(), providerLabel: 'Chat criador · sandbox',
           suggestions: ['cria uma personagem robô azul com chapéu', 'cria um jogo de futebol na praia', 'cria música de batalha para o jogo', 'pré-visualizar jogo'],
         }]);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Chat criou por código/sandbox: “${text.slice(0, 120)}”`, context: 'chat-cria-personagem-jogo-musica-efeitos-sandbox-v216: linguagem natural->DSL->sandbox(em pe/limites/fisica)->aplica; personagem articulada com vida; musica CC0/CC BY; efeitos.' });
+        const combined = creatorCmd.kind === 'game' ? parseCombinedGameImage(text) : null; // v264 resposta já saiu; imagem a seguir
+        if (combined) await runCombinedGameImage(combined, projectId, convId);
       } catch (e) {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
