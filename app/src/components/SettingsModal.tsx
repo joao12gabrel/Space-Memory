@@ -42,6 +42,7 @@ import { appearanceFromImage, findCoverSpot, nameplate, parseViewChat, REPO_RESE
 import { searchExtraGlbCatalog } from '../services/gameSources';
 import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
+import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
 import type { SpaceSkill } from '../services/skills';
@@ -287,6 +288,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setTrainingNotice(`Auto-teste/distilação: ${pack.items.length} perguntas/testes de ${pack.coverage.lessons} lições, ${pack.coverage.images} imagens e ${pack.coverage.chats} conversas. Itens sem fonte ficam marcados para esclarecer, não treinar como facto.`);
   };
 
+  const handleDownloadLearningLoop = () => { const events=loadLearningEvents(); triggerDownload(exportLearningLoopJsonl(events),'space_memory_aprendizagem_feedback_kaggle.jsonl','application/x-ndjson'); setTrainingNotice('Aprendizagem v241: '+events.length+' registos seguros para Kaggle, sem chaves nem dados pessoais.'); };
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     try {
@@ -407,6 +409,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
 
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
+    runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
     runCheck('reasoning', 'Raciocínio Básico / Médio / Super', () => {
       const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;
@@ -1154,6 +1157,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-xs font-semibold text-violet-200">🧠 Distilação + auto-avaliação</p>
                   <p className="text-[11px] leading-relaxed text-zinc-400">Gera perguntas/testes a partir das lições, imagens aprendidas e conversas; cada item guarda resposta esperada, palavras-chave e origem. Entra no pacote Kaggle como <code>self_eval_distillation</code>. Sem fonte, fica “esclarecer antes de treinar”.</p>
                   <button type="button" onClick={handleDownloadSelfEval} className="w-full min-h-[44px] rounded-xl bg-violet-500 text-white text-xs font-bold">Gerar auto-teste para Kaggle</button>
+                  <p className="text-[11px] text-zinc-300">Ciclo v241: {learningStats().total} registos, {learningStats().negative} correcoes, {learningStats().errors} erros. Feedback mau nunca treina como bom; ambientes/GLB/imagem/3D/video futuro entram para Kaggle.</p><button type="button" onClick={handleDownloadLearningLoop} className="w-full min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Exportar aprendizagem/feedback para Kaggle</button>
                   <p className="text-[11px] text-zinc-400">Datasets imagem grátis: {FREE_DATASET_CATALOG.map(d=>d.name).join(' · ')}. Em Imagens → Datasets grátis importa Openverse CC com atribuição.</p>
                 </div>
                 <button type="button" onClick={()=>setExpanded('tester')} className="w-full min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Abrir testador automático</button>

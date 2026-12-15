@@ -23,6 +23,7 @@ import { PROJECT_MEMORY_KNOWLEDGE } from './projectMemory'; // v238
 import { SHARE_GAME_KNOWLEDGE } from './shareGame'; // v238
 import { SECURITY_KNOWLEDGE } from './securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { MESSAGE_FLOW_KNOWLEDGE } from './messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
+import { LEARNING_LOOP_KNOWLEDGE } from './learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
   ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeHoleObject, makeHouseObject, makeObject3D, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
@@ -49,7 +50,7 @@ export const GAME_CHAT_KNOWLEDGE = [
   VIEW_KNOWLEDGE,
   GAME_LIFE_KNOWLEDGE, // v236
   GAME_HOME_KNOWLEDGE, // v237
-  SEMANTIC_MEMORY_KNOWLEDGE, RECAST_KNOWLEDGE, MAP_BLUEPRINT_KNOWLEDGE, PROJECT_MEMORY_KNOWLEDGE, SHARE_GAME_KNOWLEDGE, SECURITY_KNOWLEDGE, MESSAGE_FLOW_KNOWLEDGE, // v238+v239+v240
+  SEMANTIC_MEMORY_KNOWLEDGE, RECAST_KNOWLEDGE, MAP_BLUEPRINT_KNOWLEDGE, PROJECT_MEMORY_KNOWLEDGE, SHARE_GAME_KNOWLEDGE, SECURITY_KNOWLEDGE, MESSAGE_FLOW_KNOWLEDGE, LEARNING_LOOP_KNOWLEDGE, // v238+v239+v240+v241
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
