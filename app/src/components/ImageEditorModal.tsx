@@ -45,6 +45,7 @@ import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
 import { inpaintPixels, type CleanMode } from '../services/cleanInpaint'; // limpar-textura-real-v169
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
+import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, type DetectedMark } from '../services/textLogoDetect'; // detetar-texto-logo-v170
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
@@ -142,6 +143,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [cleanMode, setCleanMode] = useState<'inpaint' | 'bg-auto' | 'bg-pick'>('inpaint');
   const [cleanBrushSize, setCleanBrushSize] = useState(14);
   const [cleanQuality, setCleanQuality] = useState<CleanMode>('texture'); // limpar-textura-real-v169: textura real sem blur (predefinido) vs fundo liso
+  // detetar-texto-logo-v170: candidatas a texto/logo pequeno (prévia + escolha)
+  const [detectedMarks, setDetectedMarks] = useState<DetectedMark[]>([]);
+  const [selectedMarkIds, setSelectedMarkIds] = useState<string[]>([]);
+  const [markBusy, setMarkBusy] = useState(false);
   const [bgTolerance, setBgTolerance] = useState(() => { const prev = item?.bgRemovalFeedback; if (prev?.vote === 'nok' && prev.note?.includes('sobrou')) return Math.min(110, (prev.tolerance || 46) + 18); if (prev?.vote === 'nok' && prev.note?.includes('cortou')) return Math.max(12, (prev.tolerance || 46) - 16); return prev?.tolerance || 46; }); // feedback-fundo-v144
 
   // Texto
@@ -603,6 +608,33 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
 
 
+      // detetar-texto-logo-v170: caixas das marcas detetadas (só prévia;
+      // verde = selecionada para apagar, âmbar = candidata por confirmar)
+      if (showSelectionOverlay && activeTool === 'clean' && detectedMarks.length) {
+        ctx.save();
+        ctx.lineWidth = Math.max(2, w / 320);
+        ctx.setLineDash([10, 6]);
+        ctx.font = `bold ${Math.max(13, Math.round(w / 42))}px sans-serif`;
+        for (const mark of detectedMarks) {
+          const selected = selectedMarkIds.includes(mark.id);
+          const bx = mark.box.x * w, by = mark.box.y * h, bw = mark.box.w * w, bh = mark.box.h * h;
+          ctx.strokeStyle = selected ? '#10b981' : '#f59e0b';
+          ctx.fillStyle = selected ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.12)';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeRect(bx, by, bw, bh);
+          const tag = `${selected ? '✓ ' : ''}${mark.label}`;
+          const tw = Math.min(bw + 80, ctx.measureText(tag).width + 12);
+          const ty = by > 26 ? by - 24 : by + bh + 4;
+          ctx.setLineDash([]);
+          ctx.fillStyle = selected ? '#065f46' : '#92400e';
+          ctx.fillRect(bx, ty, tw, 22);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(tag, bx + 6, ty + 16, tw - 10);
+          ctx.setLineDash([10, 6]);
+        }
+        ctx.restore();
+      }
+
       // Mostra máscara de borracha mágica enquanto o utilizador passa o dedo
       if (
         showSelectionOverlay &&
@@ -617,7 +649,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds]
   );
 
   // editor-render-sem-travar-v164: sliders (contraste/intensidade) disparam
@@ -871,6 +903,84 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       pushHistory(nextLayers, adjustments, 'Limpar texto/logo');
       setObjectStatus((coverage ?? 0) > 0.18 ? 'Limpo, mas a zona era grande: se vires textura repetida, desfaz e marca só as letras com pincel menor. Desfazer volta atrás.' : '✓ Limpo com textura real do fundo vizinho, sem blur. Desfazer volta atrás.');
     } catch (err) { failStatus('Limpar texto/logo falhou', err); }
+  };
+
+  // detetar-texto-logo-v170: detetar texto/logo pequeno (local instantâneo +
+  // visão IA quando há chave) e apagar só os traços, preenchendo com a
+  // textura envolvente real (inpainting v169, sem blur). Nunca apaga sem o
+  // João ver as caixas e confirmar.
+  const handleDetectMarks = async () => {
+    if (markBusy) return;
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl) { setObjectStatus('Não há imagem para analisar.'); return; }
+    setMarkBusy(true);
+    setObjectStatus('A procurar texto/logo pequeno nos cantos e bordas…');
+    await yieldToPaint();
+    try {
+      const img = await loadImage(target.dataUrl);
+      const w = canvasSize.width, h = canvasSize.height;
+      const work = document.createElement('canvas');
+      work.width = w; work.height = h;
+      const wctx = work.getContext('2d')!;
+      wctx.drawImage(img, 0, 0, w, h);
+      const px = wctx.getImageData(0, 0, w, h).data;
+      const local = detectMarksLocal(px, w, h);
+      let marks = local;
+      let visionNote = '';
+      const settings = loadSettings();
+      const hasVisionKey = Boolean(settings.openRouterKey?.trim() || settings.nvidiaKey?.trim() || settings.geminiKey?.trim());
+      if (hasVisionKey) {
+        try {
+          const vision = await detectMarksWithVision({ settings, dataUrl: target.dataUrl, onStatus: setObjectStatus });
+          if (vision.marks.length) {
+            marks = dedupeMarks([...vision.marks, ...local]);
+            visionNote = ` Visão IA (${vision.providerLabel}) confirmou ${vision.marks.length}.`;
+          } else visionNote = ' A visão IA não viu texto/logo pequeno.';
+        } catch {
+          visionNote = ' A visão IA não respondeu (chave/quota); ficam as candidatas locais.';
+        }
+      } else {
+        visionNote = ' Sem chave de visão guardada: deteção local apenas (confirma nas caixas).';
+      }
+      setDetectedMarks(marks);
+      setSelectedMarkIds(marks.filter((m) => m.confidence >= 0.65).map((m) => m.id));
+      setObjectStatus(marks.length
+        ? `🔎 ${marks.length} marca(s) pequena(s) detetada(s): ${marks.map((m) => `“${m.label}”`).join(', ')}.${visionNote} Verde = selecionada; toca nas caixas da lista para escolher e depois “Apagar selecionadas”.`
+        : `Não detetei texto/logo pequeno.${visionNote} Se vires um, passa o dedo só por cima dele (apaga ao levantar o dedo).`);
+    } catch (err) { failStatus('Detetar texto/logo falhou', err); } finally { setMarkBusy(false); }
+  };
+
+  const handleRemoveSelectedMarks = async () => {
+    if (markBusy) return;
+    const chosen = detectedMarks.filter((m) => selectedMarkIds.includes(m.id));
+    if (!chosen.length) { setObjectStatus('Seleciona pelo menos uma marca detetada para apagar.'); return; }
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl) return;
+    setMarkBusy(true);
+    setObjectStatus('A apagar só os traços e a preencher com a textura envolvente (sem blur)…');
+    await yieldToPaint();
+    try {
+      const img = await loadImage(target.dataUrl);
+      const w = canvasSize.width, h = canvasSize.height;
+      const work = document.createElement('canvas');
+      work.width = w; work.height = h;
+      const wctx = work.getContext('2d')!;
+      wctx.drawImage(img, 0, 0, w, h);
+      const imgData = wctx.getImageData(0, 0, w, h);
+      const { mask, coverage } = buildMarkMask(imgData.data, w, h, chosen);
+      if (!coverage) { setObjectStatus('Não consegui isolar os traços dessa marca; passa o dedo só por cima dela.'); return; }
+      if (coverage > 0.2) { setObjectStatus('Isso apanharia mais de 20% da imagem — não é texto pequeno. Desmarca e marca só as letras com o dedo.'); return; }
+      const stats = await inpaintPixels(imgData.data, w, h, mask, 'texture');
+      wctx.putImageData(imgData, 0, 0);
+      const nextLayers = layers.map((l) => l.id === target.id
+        ? { ...l, dataUrl: work.toDataURL('image/png'), x: Math.round(w / 2), y: Math.round(h / 2), width: w, height: h }
+        : l);
+      setLayers(nextLayers);
+      pushHistory(nextLayers, adjustments, `Apagar texto/logo detetado (${chosen.map((m) => m.label).join(', ')})`);
+      setDetectedMarks((prev) => prev.filter((m) => !selectedMarkIds.includes(m.id)));
+      setSelectedMarkIds([]);
+      setObjectStatus(`✓ ${chosen.length} marca(s) apagada(s) (${Math.round(stats.coverage * 1000) / 10}% da imagem) e preenchidas com a textura envolvente real, sem blur. Desfazer volta atrás.`);
+    } catch (err) { failStatus('Apagar texto/logo detetado falhou', err); } finally { setMarkBusy(false); }
   };
 
   const applyInpaintOnRegion = async (
@@ -2494,6 +2604,27 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   <button type="button" aria-pressed={cleanQuality === 'texture'} onClick={() => setCleanQuality('texture')} className={`min-h-[48px] px-2 rounded-xl text-xs font-black ${cleanQuality === 'texture' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>✨ Textura real · sem blur</button>
                   <button type="button" aria-pressed={cleanQuality === 'smooth'} onClick={() => setCleanQuality('smooth')} className={`min-h-[48px] px-2 rounded-xl text-xs font-black ${cleanQuality === 'smooth' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>Fundo liso · céu/parede</button>
                 </div>
+                {/* detetar-texto-logo-v170 */}
+                <button type="button" disabled={markBusy} onClick={() => void handleDetectMarks()} className="w-full min-h-[52px] px-3 rounded-2xl bg-sky-400 text-zinc-950 text-sm font-black disabled:opacity-60">{markBusy ? '⏳ A detetar…' : '🔎 Detetar texto/logo pequeno'}</button>
+                <p className="text-[11px] text-zinc-400">Procura marcas pequenas tipo “VIP”/logo de IA nos cantos: deteção local instantânea + visão IA se houver chave guardada. Vês as caixas antes de apagar — nada é apagado sozinho.</p>
+                {detectedMarks.length > 0 && (
+                  <div className="space-y-1.5" aria-label="Marcas detetadas">
+                    {detectedMarks.map((mark) => {
+                      const selected = selectedMarkIds.includes(mark.id);
+                      return (
+                        <button key={mark.id} type="button" aria-pressed={selected} onClick={() => setSelectedMarkIds((prev) => selected ? prev.filter((id) => id !== mark.id) : [...prev, mark.id])} className={`w-full min-h-[48px] px-2.5 rounded-xl text-left text-xs font-bold flex items-center gap-2 ${selected ? 'bg-emerald-500/20 border border-emerald-400/60 text-emerald-100' : 'bg-amber-400/10 border border-amber-300/40 text-amber-100'}`}>
+                          <span>{selected ? '✓' : '○'}</span>
+                          <span className="flex-1 min-w-0 truncate">{mark.kind === 'logo' ? '🏷️' : '🔤'} “{mark.label}” · {mark.source === 'visao' ? 'visão IA' : 'local'} · {Math.round(mark.confidence * 100)}%</span>
+                          <span className="text-[10px] opacity-80">{Math.round(mark.box.w * mark.box.h * 1000) / 10}% da imagem</span>
+                        </button>
+                      );
+                    })}
+                    <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                      <button type="button" disabled={markBusy || !selectedMarkIds.length} onClick={() => void handleRemoveSelectedMarks()} className="min-h-[52px] px-2 rounded-2xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">🧹 Apagar selecionadas · preencher textura envolvente</button>
+                      <button type="button" disabled={markBusy} onClick={() => { setDetectedMarks([]); setSelectedMarkIds([]); }} className="min-h-[52px] px-3 rounded-2xl bg-white/8 text-zinc-100 text-xs font-bold disabled:opacity-50">Limpar deteção</button>
+                    </div>
+                  </div>
+                )}
                 <p className="text-[11px] text-zinc-400">
                   Marca <strong className="text-zinc-200">só as letras/logo</strong> (não um retângulo grande): a textura real copia estrada/erva/pele vizinha e não desfoca. Pincel menor = melhor.
                 </p>
