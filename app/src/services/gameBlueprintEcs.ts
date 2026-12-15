@@ -69,12 +69,12 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
   };
   if (sceneKind === 'endless-metro-shooter') return { ...base,
     layout: 'MAPA FECHADO híbrido Subway + tiros: só 3 lugares (esquerda/meio/direita), paredes laterais e arcos de túnel dos dois lados, carris/comboios/moedas E inimigos nas faixas; sem mapa aberto/cidade à volta, sem inventário/GPS/espectador.',
-    camera: { mode:'behind', yaw:0, pitch:20, zoom:1.32 },
+    camera: { mode:'behind', yaw:0, pitch:25, zoom:1.08 },
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#dc2626' },
     relevant: { ...base.relevant, coins:true, health:true, ammo:true, weapons:true, score:true, nameplates:true } };
   if (sceneKind === 'endless-metro') return { ...base,
     layout: 'MAPA FECHADO de metro: só 3 lugares (esquerda/meio/direita), paredes laterais junto à 1.ª e 3.ª faixa, arcos/teto de túnel, plataformas e luzes; carris/travessas, comboios compridos no meio do caminho, barreiras, barras baixas e moedas. Nunca mapa aberto nem prédios à volta.',
-    camera: { mode:'behind', yaw:0, pitch:22, zoom:1.28 },
+    camera: { mode:'behind', yaw:0, pitch:26, zoom:1.04 },
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#2563eb' },
     relevant: { ...base.relevant, coins:true, health:true, score:true, nameplates:false } };
   if (sceneKind === 'fishing') return { ...base,
@@ -212,7 +212,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       const x = lane * 1.7;
       out.push(obj('cube', `Via ${lane + 2} · balastro`, '#2f3742', { x, y:-1.0, z:-20, sx:1.5, sy:0.1, sz:52, material:'stone' }));
       for (const side of [-0.45, 0.45]) out.push(obj('cube', `Carril ${lane + 2}${side < 0 ? 'E' : 'D'}`, '#cbd5e1', { x:x + side, y:-0.9, z:-20, sx:0.09, sy:0.09, sz:52, material:'metal', metallic:0.85 }));
-      for (let i = 0; i < 11; i++) out.push(obj('cube', `Travessa ${lane + 2}.${i + 1}`, '#6b4423', { x, y:-0.95, z:3 - i * 4.6, sx:1.35, sy:0.07, sz:0.3, material:'wood' }));
+      for (let i = 0; i < 7; i++) out.push(obj('cube', `Travessa ${lane + 2}.${i + 1}`, '#6b4423', { x, y:-0.95, z:3 - i * 7.2, sx:1.35, sy:0.07, sz:0.3, material:'wood' }));
     }
     // v265 MAPA FECHADO: paredes junto à 1.ª/3.ª faixa + arcos de túnel,
     // plataformas e luzes. Não é cidade aberta: o corredor é o mapa.
@@ -230,7 +230,9 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     }
     for (let i = 0; i < 7; i++) {
       const z = 2 - i * 7.2;
-      out.push(obj('cube', `Arco do túnel ${i + 1}`, '#334155', { x:0, y:2.32, z, sx:6.9, sy:0.38, sz:0.42, material:'metal', metallic:0.45, objective:'Arco/teto do túnel — mapa fechado' }));
+      // v276 arco segmentado (nao viga retangular): ombros inclinados + topo
+      for (const [ax, ay, rz, sx] of [[-2.45,2.18,-24,2.6],[0,2.66,0,2.6],[2.45,2.18,24,2.6]] as const)
+        out.push(obj('cube', `Arco do túnel ${i + 1}`, '#334155', { x:ax, y:ay, z, rz, sx, sy:0.34, sz:0.42, material:'metal', metallic:0.45, objective:'Arco segmentado do túnel — mapa fechado' }));
       out.push(obj('cube', `Sinal do metro ${i + 1}`, '#16a34a', { x:0, y:1.92, z:z - 0.28, sx:1.7, sy:0.42, sz:0.1, emissive:0.55, objective:'Sinal da estação' }));
     }
     const train = (lane: number, z: number, color: string, name: string) => {

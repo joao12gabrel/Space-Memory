@@ -1000,8 +1000,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const smoothLook = smoothVec((cam as AnyObj).__smLook || null, pose.lookAt, dt, pose.firstPerson ? 24 : 11);
           (cam as AnyObj).__smPos = smoothPos; (cam as AnyObj).__smLook = smoothLook;
           cam.position.set(smoothPos.x, smoothPos.y, smoothPos.z);
-          cam.lookAt(smoothLook.x, smoothLook.y, smoothLook.z);
-          cam.rotation.z = 0; // nunca inclinada
+          cam.lookAt(smoothLook.x, smoothLook.y, smoothLook.z); // v276 up=(0,1,0)+lookAt = roll 0; mexer rotation.z depois inclinava
           // v212: mundo acompanha o jogador no endless (por múltiplos do
           // loop, altura idêntica) e anel luminoso marca o personagem.
           worldGroup.position.z = w.mode === 'endless' ? Math.round(target.z / Math.max(1, w.loopLength)) * w.loopLength : 0;

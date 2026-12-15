@@ -922,7 +922,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <ArrowLeft className="w-4 h-4"/> Estúdio</button>
         <div className="flex-1 min-w-0">
           <h2 className="font-black truncate drop-shadow">▶ {gameLabel}</h2>
-          <p className="text-[11px] text-zinc-200 truncate">{game.objective} · {worldLabel(project.world)} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
+          <p className="hidden sm:block text-[11px] text-zinc-200 truncate">{game.objective} · {worldLabel(project.world)} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
         </div>
         {/* v227 HUD opcional por jogo: so o que foi pedido / a ideia pede */}
         {logic.hud.scoreEnabled&&<span className="font-black flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300"/>{hud.score}{normalizeWorld3D(project.world).mode==='endless'?` · ♾️ ${hud.distance}m`:`/${game.scoreTarget}`}</span>}
@@ -945,7 +945,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {!menuOpen&&<button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>}
       </header>
 
-      {logic.hud.healthEnabled&&logic.hud.healthStyle==='bar'&&<div className="absolute z-20 left-3 top-[64px] w-[min(46vw,220px)]" role="meter" aria-label="Barra de vida" aria-valuemin={0} aria-valuemax={logic.hud.healthMax} aria-valuenow={Math.round(hud.health)}>
+      {logic.hud.healthEnabled&&logic.hud.healthStyle==='bar'&&<div className="absolute z-20 top-[68px] left-[64px] w-[min(42vw,220px)]" role="meter" aria-label="Barra de vida" aria-valuemin={0} aria-valuemax={logic.hud.healthMax} aria-valuenow={Math.round(hud.health)}>
         <div className="flex items-center gap-1.5 text-[11px] font-black drop-shadow">
           {logic.hud.healthIconUrl?<img src={logic.hud.healthIconUrl} alt="" className="w-5 h-5 rounded object-cover"/>:<span aria-hidden>{logic.hud.healthIcon}</span>}
           <span>{Math.round(hud.health)}/{logic.hud.healthMax} · {Math.round(healthPercent(hud.health,logic.hud.healthMax))}%</span></div>
@@ -956,9 +956,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <div className="absolute inset-0" style={{background:'repeating-linear-gradient(90deg,transparent 0 18px,rgba(0,0,0,.55) 18px 20px)'}}/>
         </div>
       </div>}
-      {!!hud.message&&<div className="absolute z-20 top-[104px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
-      {!!hud.missionLabel&&<div className="absolute z-20 top-[142px] left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-amber-400/90 text-amber-950 font-black text-xs max-w-[92vw] truncate" aria-label="Missão atual">{hud.missionLabel}</div>}
-      {logic.staminaEnabled!==false&&hud.stamina<99&&<div className="absolute z-20 left-3 top-[108px] w-[min(38vw,170px)]" role="meter" aria-label="Fôlego" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.stamina}>
+      {!!hud.message&&<div className="absolute z-20 top-[152px] left-1/2 max-w-[92vw] text-center -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
+      {!!hud.missionLabel&&<div className="absolute z-20 top-[198px] left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-amber-400/90 text-amber-950 font-black text-xs max-w-[92vw] truncate" aria-label="Missão atual">{hud.missionLabel}</div>}
+      {logic.staminaEnabled!==false&&hud.stamina<99&&<div className="absolute z-20 left-[64px] top-[116px] w-[min(38vw,170px)]" role="meter" aria-label="Fôlego" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.stamina}>
         <p className="text-[11px] font-black drop-shadow">😮‍💨 Fôlego {hud.stamina}%{hud.stamina<=1?' · cansado':''}</p>
         <div className="h-2.5 rounded-full bg-black/70 border border-white/40 overflow-hidden"><div className="h-full transition-[width] duration-150" style={{width:`${hud.stamina}%`,background:hud.stamina<25?'#f97316':'#38bdf8'}}/></div>
       </div>}
@@ -1063,7 +1063,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           ? <button type="button" disabled={hud.respawnLeft>0} onClick={()=>{respawnRequestRef.current=true;}} className="min-h-[48px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black disabled:opacity-45">♻️ Renascer</button>
           : <button type="button" onClick={()=>{spectatorRequestRef.current=9;}} className="min-h-[48px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">🧍 Voltar</button>}
       </div>}
-      {weaponsOn&&logic.systems.inventoryEnabled&&<div className="absolute z-20 left-1/2 -translate-x-1/2 bottom-[max(10px,env(safe-area-inset-bottom))] flex items-end gap-1 rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Inventário e armas">
+      {weaponsOn&&logic.systems.inventoryEnabled&&<div className="absolute z-20 left-1/2 -translate-x-1/2 bottom-[calc(min(42vw,168px)+24px)] max-w-[96vw] overflow-x-auto flex items-end gap-1 rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Inventário e armas">
         {WEAPONS.map((w,i)=><button key={w.id} type="button" aria-pressed={i===weaponIndex} aria-label={`Arma ${i+1}: ${w.name}`}
           onClick={()=>{startAudio();weaponIndexRequestRef.current=i;}}
           className={`min-h-[44px] min-w-[40px] rounded-xl text-lg relative ${i===weaponIndex?'bg-emerald-400 text-emerald-950':'bg-white/10'}`}>{w.icon}<span className="absolute top-0 right-1 text-[9px] font-black">{i+1}</span></button>)}
