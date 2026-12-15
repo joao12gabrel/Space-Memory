@@ -40,6 +40,8 @@ import { extractYouTubeId } from '../services/webReader';
 import { parseSkinVehicleChat, SKINS, VEHICLES, gripForWeapon } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { appearanceFromImage, findCoverSpot, nameplate, parseViewChat, REPO_RESEARCH } from '../services/gameView'; // v235
 import { searchExtraGlbCatalog } from '../services/gameSources';
+import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
+import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
 import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
@@ -140,6 +142,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [usageToday, setUsageToday] = useState<UsageToday>(() => getUsageToday());
   const [metaBudget, setMetaBudget] = useState(() => getMetaImageBudget());
   const [creditsBudget, setCreditsBudget] = useState<CreditsBudgetStatus>(() => getCreditsBudgetStatus());
+  const [personTokens, setPersonTokens] = useState<RenderPersonToken[]>([]);
+  const [newTokenLabel, setNewTokenLabel] = useState('');
+  const [mintedToken, setMintedToken] = useState('');
+  const [tokenNotice, setTokenNotice] = useState('');
 
   const draftRef = useRef(draft);
   useEffect(() => { draftRef.current = draft; }, [draft]);
@@ -170,6 +176,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setExpanded((prev) => (prev === id ? null : id));
   };
 
+  const handleMintToken = async () => { try { const r=await mintRenderPersonToken(draftRef.current,newTokenLabel); setMintedToken(r.token); setTokenNotice('Token criado '+r.masked+'. Copia agora: so aparece uma vez.'); setPersonTokens(await listRenderPersonTokens(draftRef.current)); } catch(e){ setTokenNotice(e instanceof Error?e.message:'Falhou criar token.'); } };
+  const handleListTokens = async () => { try { setPersonTokens(await listRenderPersonTokens(draftRef.current)); setTokenNotice('Tokens carregados (mascarados).'); } catch(e){ setTokenNotice(e instanceof Error?e.message:'Falhou listar tokens.'); } };
+  const handleRevokeToken = async (id:string) => { try { await revokeRenderPersonToken(draftRef.current,id); setPersonTokens(await listRenderPersonTokens(draftRef.current)); setTokenNotice('Token revogado.'); } catch(e){ setTokenNotice(e instanceof Error?e.message:'Falhou revogar.'); } };
   const handleTest = async (kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm' | 'kaggle') => { // slm-api-v184
     onUpdateSettings(draft);
     setTestStatuses((prev) => ({
@@ -408,6 +417,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       };
     });
 
+    runCheck('key-vault-v242','Cofre cifrado + token Render por pessoa v242',()=>{const v=validateKeyVault();return {ok:v.ok&&validateRenderAuth(),detail:v.detail+' · token mascarado/revogavel'};});
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
@@ -728,6 +738,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       {testStatuses.render.message}
                     </p>
                   )}
+                </div>
+
+                <div className="space-y-2 rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-3">
+                  <p className="text-xs font-semibold text-emerald-200">🔐 Cofre de chaves + token Render por pessoa</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-400">Chaves cifradas neste aparelho (AES-GCM, chave nao extraivel); localStorage sem segredos. Cada pessoa tem token mascarado proprio, revogavel, com limite proprio: atacar o dela nao afeta as outras nem o servidor.</p>
+                  <input type="password" autoComplete="new-password" value={draft.renderToken} onChange={(e)=>updateDraft({renderToken:e.target.value})} placeholder="O meu token Render (smp_...)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                  <p className="text-[11px] text-zinc-500">Guardado: {maskSecret(draft.renderToken)}</p>
+                  <input type="password" autoComplete="new-password" value={draft.renderAdminToken} onChange={(e)=>updateDraft({renderAdminToken:e.target.value})} placeholder="Token admin Render (so dono, so aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                  <div className="flex gap-2"><input value={newTokenLabel} onChange={(e)=>setNewTokenLabel(e.target.value)} placeholder="Nome da pessoa" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" /><button type="button" onClick={handleMintToken} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Criar token</button><button type="button" onClick={handleListTokens} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Listar</button></div>
+                  {mintedToken && <textarea readOnly value={mintedToken} rows={2} className="w-full rounded-xl bg-black/70 border border-amber-400/40 p-2 text-[11px] font-mono text-amber-100" />}
+                  {tokenNotice && <p className="text-[11px] text-zinc-300">{tokenNotice}</p>}
+                  {personTokens.map((t)=>(<div key={t.id} className="flex items-center gap-2 text-[11px] text-zinc-300"><span className="flex-1 min-w-0 truncate">{t.label} · {t.masked} · {t.revoked?'revogado':'ativo'}</span>{!t.revoked && <button type="button" onClick={()=>handleRevokeToken(t.id)} className="min-h-[36px] px-2 rounded-lg bg-red-500/15 text-red-200 font-semibold">Revogar</button>}</div>))}
+                  <p className="text-[11px] text-zinc-500">No Render define SPACE_MEMORY_ADMIN_TOKEN (e opcional SPACE_MEMORY_PERSON_TOKEN_HASHES). Sem isso, criar tokens fica bloqueado honestamente.</p>
                 </div>
 
                 <div className="space-y-2 rounded-2xl border border-amber-400/30 bg-amber-400/5 p-3">

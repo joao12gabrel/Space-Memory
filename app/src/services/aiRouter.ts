@@ -21,6 +21,7 @@ import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
 import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaImageReservation, reserveMetaImage, META_IMAGE_MODEL } from './metaImageBudget';
 import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
+import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -264,7 +265,7 @@ export async function searchWebWithSources(
             const base = settings.renderApiUrl.trim().replace(/\/$/, '');
             const res = await fetchWithTimeout(
               `${base}/search?q=${encodeURIComponent(cleanQuery)}`,
-              {},
+              { headers: renderHeaders(settings) },
               4500,
               signal
             );
@@ -855,14 +856,14 @@ export function shouldDualCollaborate(input:{prompt:string;reasoningMode:Reasoni
   return d.tier==='complex';
 }
 export const DUAL_COLLABORATION_LABEL='Dual: rascunho + crítico/fusão';
-export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:string;key:string;model:string;label:string}|null {
+export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:string;key:string;model:string;label:string;headers?:Record<string,string>}|null {
   if (!settings.geminiKey?.trim()) return null;
   const model = modelOverride && GEMMA_AI_STUDIO_MODELS.includes(modelOverride as typeof GEMMA_AI_STUDIO_MODELS[number]) ? modelOverride : gemmaModelOrder(settings)[0];
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
 export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom' | 'slm'; // slm-api-v184
-export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOverride?: string): {url:string;key:string;model:string;label:string}|null {
+export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOverride?: string): {url:string;key:string;model:string;label:string;headers?:Record<string,string>}|null {
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
   if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
@@ -870,7 +871,7 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOver
   if (kind==='zro' && settings.zroKey?.trim()) return {url:'https://zro.moonmath.ai/v1/chat/completions',key:settings.zroKey.trim(),model:'deepseek-v4.1-flash',label:'Zro DeepSeek V4.1 Flash (free diário)'};
   // v93 NVIDIA direto opcional: chave nvapi- só no telemóvel; pedido passa pelo
   // nosso Render porque integrate.api.nvidia.com não envia CORS para browser.
-  if (kind==='nvidia' && settings.nvidiaKey?.trim() && settings.renderApiUrl?.trim()) { const m=NVIDIA_DIRECT_MODELS.find((x)=>x.id===modelOverride) || nvidiaModelOrder(settings)[0]; return {url:`${settings.renderApiUrl.trim().replace(/\/$/,'')}/nvidia/chat`,key:settings.nvidiaKey.trim(),model:m.id,label:`${m.label} direto (trial)`}; }
+  if (kind==='nvidia' && settings.nvidiaKey?.trim() && settings.renderApiUrl?.trim()) { const m=NVIDIA_DIRECT_MODELS.find((x)=>x.id===modelOverride) || nvidiaModelOrder(settings)[0]; return {url:`${settings.renderApiUrl.trim().replace(/\/$/,'')}/nvidia/chat`,key:settings.nvidiaKey.trim(),model:m.id,label:`${m.label} direto (trial)`,headers:renderHeaders(settings)}; }
   // v109 endpoint próprio OpenAI-compatível (ex.: FreeLLMAPI/LM Studio
   // self-hosted no PC/servidor do Joao). Só entra se ele preencher o URL;
   // nunca um proxy de terceiros por defeito. Chave só neste telemóvel.
@@ -929,7 +930,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const nm = nvidiaModelOrder(settings)[0];
     const nv = nm ? reserveRoute(settings,'nvidia',nm.id) : null;
     if (nv) {
-      const got = await tryRoute(nv.url,nv.key,nv.model,`${nv.label} crítico`);
+      const got = await tryRoute(nv.url,nv.key,nv.model,`${nv.label} crítico`,undefined,nv.headers||{});
       if (got) return got;
     }
   }
@@ -942,7 +943,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     if (left() < 2000) break;
     const rr = reserveRoute(settings, kind);
     if (!rr || primaryLabel.toLowerCase().includes(kind)) continue;
-    const got = await tryRoute(rr.url, rr.key, rr.model, `${rr.label} crítico`, kind === 'gemini' ? 'gemini' : undefined);
+    const got = await tryRoute(rr.url, rr.key, rr.model, `${rr.label} crítico`, kind === 'gemini' ? 'gemini' : undefined, rr.headers||{});
     if (got) return got;
   }
   return null;
@@ -1318,7 +1319,7 @@ export async function sendChatMessage(params: {
           const rr = gemmaRoute(settings, model)!;
           onStatus?.(model === gemmaModelOrder(settings)[0] ? `A ligar a ${rr.label} (principal)…` : `${describeGoogleAiError('Gemma anterior', lastStatus, lastDetail)} A tentar ${rr.label}…`);
           const res = await streamOpenAICompatibleChat({
-            url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+            url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`,...(rr.headers||{})},
             body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
             providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), deadlineMs:Math.max(1000,remainingTotalMs()), signal, onPartialText:bufferedPartial, usageKind:'gemma',
           });
@@ -1486,7 +1487,7 @@ export async function sendChatMessage(params: {
         const userPayload = visionUrls.length>0 ? [{type:'text',text:finalUserText||'Analisa estas imagens em português de Portugal.'},...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
         const res = await streamOpenAICompatibleChat({
           url: rr.url,
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}` },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}`, ...(rr.headers||{}) },
           body: { model: rr.model, temperature: profile.temperature, max_tokens: profile.maxTokens,
             messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory, { role: 'user', content: userPayload }] },
           providerLabel: rr.label,
@@ -1511,7 +1512,7 @@ export async function sendChatMessage(params: {
           `${base}/chat`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
             body: JSON.stringify({
               message: finalUserText,
               system: systemPrompt,
@@ -1736,7 +1737,7 @@ async function generateRealImageFreeOnly(
         const base = (settings.renderApiUrl || '').replace(/\/$/, ''); // v239 sem servidor pessoal por omissao
         if (!base) throw new Error('Sem servidor Render teu definido: reserva Kavel via servidor nao usada.');
         const res = await fetchWithTimeout(`${base}/image`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          method: 'POST', headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
           body: JSON.stringify({ prompt, quality: 'eco', ovh: false, kavel: true, freeOnly: true }),
         }, 150000, signal);
         const data = await res.json().catch(() => ({} as any)) as any;
@@ -1923,7 +1924,7 @@ async function generateRealImageFreeOnly(
           `${base}/image`,
           {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
             body: JSON.stringify({ prompt, width: 768, height: 768 }),
           },
           18000,
@@ -2015,7 +2016,7 @@ async function generateMetaImagePaid(
     requestSent = true;
     const res = await fetchWithTimeout(`${base}/meta-image`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.metaImageKey.trim()}` },
+      headers: renderHeaders(settings, { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.metaImageKey.trim()}` }),
       body: JSON.stringify({ prompt, spentImages: before.count + before.reserved, capImages: 200, capEurCents: 200 }),
     }, 150000, signal);
     const data = await res.json().catch(() => ({} as any)) as any;
@@ -2100,7 +2101,7 @@ export async function syncTrainingToKaggle(
   try {
     const base = settings.renderApiUrl.trim().replace(/\/$/, '');
     const res = await fetchWithTimeout(`${base}/kaggle/sync`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({ kaggle_username: user, kaggle_key: key, dataset_slug: slug, metadata: JSON.parse(metadataJson), dataset_jsonl: datasetJsonl, image_jsonl: imageJsonl, image_config_json: imageConfigJson }),
     }, 90000);
     const data = await res.json().catch(() => ({})) as { ok?: boolean; message?: string; error?: string };
@@ -2141,8 +2142,8 @@ export async function testConnection(
       const attempts: string[] = [];
       const short = (label:string,res:{status:number;errorKind?:string}) =>
         `${label}: ${res.status ? `HTTP ${res.status}` : 'sem resposta (timeout/rede)'}${res.errorKind==='quota'?' quota':res.errorKind==='capacity'?' sobrecarga Google':''}`;
-      const callGoogle = async (rr: {url:string;key:string;model:string;label:string}) => streamOpenAICompatibleChat({
-        url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
+      const callGoogle = async (rr: {url:string;key:string;model:string;label:string;headers?:Record<string,string>}) => streamOpenAICompatibleChat({
+        url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`,...(rr.headers||{})},
         body:{model:rr.model,temperature:0,max_tokens:8,messages:[{role:'user',content:'Responde só: OK'}]},
         providerLabel:rr.label, connectTimeoutMs:8000, usageKind:'gemma',
       });
@@ -2201,7 +2202,7 @@ export async function testConnection(
       for (const nm of nvidiaModelOrder(settings)) {
         const rr = reserveRoute(settings,'nvidia',nm.id);
         if (!rr) return { ok:false, message:'Sem chave NVIDIA guardada (ou sem URL Render). Cria a chave grátis em build.nvidia.com e cola-a só aqui.' };
-        const res = await streamOpenAICompatibleChat({url:rr.url,headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},providerLabel:rr.label,connectTimeoutMs:12000});
+        const res = await streamOpenAICompatibleChat({url:rr.url,headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`,...(rr.headers||{})},body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},providerLabel:rr.label,connectTimeoutMs:12000});
         if (res.ok) return {ok:true,message:attempts.length?`✅ ${rr.label} ligado e a responder (fallback mesma chave). Antes: ${attempts.join(' · ')}.`:`✅ ${rr.label} ligado e a responder. Mesma chave serve os outros modelos NVIDIA trial.`};
         attempts.push(`${nm.label}: ${res.status?`HTTP ${res.status}`:'sem resposta'}`);
         if (res.errorKind==='auth') break;
@@ -2212,7 +2213,7 @@ export async function testConnection(
       const rr = reserveRoute(settings, kind);
       if (!rr) return { ok: false, message: kind==='custom' ? 'Sem URL do endpoint próprio. Cola o URL do teu FreeLLMAPI/LM Studio (ex.: http://localhost:3001/v1).' : kind==='slm' ? 'SLM desligado ou sem URL. Liga o interruptor e cola o URL do teu SLM (OpenAI-compatível, ex.: http://localhost:8080/v1).' : `Sem chave ${kind} guardada.` };
       const res = await streamOpenAICompatibleChat({
-        url: rr.url, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}` },
+        url: rr.url, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}`, ...(rr.headers||{}) },
         body: { model: rr.model, temperature: 0, max_tokens: 16, messages: [{ role: 'user', content: 'Responde só: OK' }] },
         providerLabel: rr.label, connectTimeoutMs: 12000,
       });

@@ -12,6 +12,7 @@ import {
   UserRule,
 } from '../types/spaceMemory';
 import { mergeSeededLessons } from './seededLessons';
+import { mergeSecrets, rememberSecrets, saveSecretsToVault, stripSecrets } from './keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { buildSelfEvalPack, exportSelfEvalJsonl, FREE_DATASET_CATALOG } from './distillation';
 
 const STORAGE_KEYS = {
@@ -43,6 +44,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   metaImageMode: 'after-free',
   metaImageConfirmEach: true,
   renderApiUrl: '', // v239: servidor pessoal nao vem ligado para outra pessoa
+  renderToken: '', renderAdminToken: '',
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'llama3.2',
   customEndpointUrl: '',
@@ -731,7 +733,7 @@ export function sanitizeSettings(input: unknown): AppSettings {
     metaImageKey: str('metaImageKey'), metaImageEnabled: p.metaImageEnabled === true,
     metaImageMode: p.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
     metaImageConfirmEach: p.metaImageConfirmEach !== false,
-    renderApiUrl: safeEndpoint(p.renderApiUrl, ''),
+    renderApiUrl: safeEndpoint(p.renderApiUrl, ''), renderToken: str('renderToken'), renderAdminToken: str('renderAdminToken'),
     ollamaUrl: safeEndpoint(p.ollamaUrl, DEFAULT_SETTINGS.ollamaUrl),
     ollamaModel: str('ollamaModel', 160) || DEFAULT_SETTINGS.ollamaModel,
     customEndpointUrl: safeEndpoint(p.customEndpointUrl, ''), customEndpointKey: str('customEndpointKey'),
@@ -759,14 +761,20 @@ export function loadSettings(): AppSettings {
   const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
   const parsed = safeParse<unknown>(raw, null);
   if (raw && !isRecord(parsed)) preserveCorruptRaw(STORAGE_KEYS.SETTINGS, raw);
-  return sanitizeSettings(parsed);
+  const settings = sanitizeSettings(parsed);
+  rememberSecrets(settings); // migracao v242: texto antigo entra no cofre
+  return mergeSecrets(settings);
 }
 /** Flush síncrono: definições (chaves incluídas) ficam gravadas já, sem
  * esperar pelo debounce — fechar a app a seguir não as perde. */
 export function saveSettings(settings: AppSettings): boolean {
   flushPendingWrite(STORAGE_KEYS.SETTINGS);
   try {
-    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(sanitizeSettings(settings)));
+    const clean = sanitizeSettings(settings);
+    rememberSecrets(clean);
+    void saveSecretsToVault(clean);
+    // v242: localStorage guarda so preferencias; segredos cifrados no cofre.
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(stripSecrets(clean)));
     return true;
   } catch {
     warnStorage('Não consegui guardar as definições/chaves: armazenamento do browser cheio. Liberta espaço e volta a colar as chaves.');

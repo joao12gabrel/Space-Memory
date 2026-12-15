@@ -1,3 +1,4 @@
+import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { AppSettings, ChatAttachment, VideoKeyframe, WebPreviewItem } from '../types/spaceMemory';
 
 const sessionVideoUrls = new Map<string, string>();
@@ -297,7 +298,7 @@ export async function readYouTubePreview(
       const base = settings.renderApiUrl.trim().replace(/\/$/, '');
       const res = await fetchTimed(
         `${base}/read?url=${encodeURIComponent(canonicalUrl)}`,
-        {},
+        { headers: renderHeaders(settings) },
         4000,
         signal
       );
@@ -510,7 +511,7 @@ async function readNonYoutubeLink(
       const base = settings.renderApiUrl.trim().replace(/\/$/, '');
       const res = await fetchTimed(
         `${base}/read?url=${encodeURIComponent(rawUrl)}`,
-        {},
+        { headers: renderHeaders(settings) },
         3800,
         signal
       );

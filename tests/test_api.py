@@ -91,6 +91,25 @@ class TestApi(unittest.TestCase):
         with urllib.request.urlopen(r,timeout=10) as resp:
             self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"),"https://joao12gabrel.github.io")
             self.assertEqual(resp.headers.get("X-Content-Type-Options"),"nosniff")
+    def test_token_pessoa_mascarado_revogavel_v242(self):
+        old=api.ADMIN_TOKEN; api.ADMIN_TOKEN="admin-teste-v242"
+        def req(path,data=None,headers=None):
+            r=urllib.request.Request(self.base+path,data=json.dumps(data).encode() if data is not None else None,headers={"Content-Type":"application/json",**(headers or {})})
+            with urllib.request.urlopen(r,timeout=10) as resp: return resp.status,json.loads(resp.read())
+        try:
+            code,j=req("/tokens",{"label":"Pessoa Teste","scopes":["search"],"days":1},{"X-Space-Admin-Token":"admin-teste-v242"})
+            self.assertEqual(code,201); raw=j["token"]; self.assertTrue(raw.startswith("smp_")); self.assertNotIn(raw[10:20],j["masked"])
+            store=api.load_store(); rec=[x for x in store["person_tokens"] if x["id"]==j["id"]][0]
+            self.assertNotIn(raw,json.dumps(rec)); self.assertEqual(rec["sha256"],api._token_hash(raw))
+            self.assertEqual(req("/search?q=lisboa",headers={"X-Space-Token":raw})[0],200)
+            try:
+                req("/chat",{"message":"ola"},{"X-Space-Token":raw}); self.fail("sem escopo chat devia 401")
+            except urllib.error.HTTPError as e: self.assertEqual(e.code,401)
+            self.assertEqual(req("/tokens/revoke",{"id":j["id"]},{"X-Space-Admin-Token":"admin-teste-v242"})[0],200)
+            try:
+                req("/search?q=lisboa",headers={"X-Space-Token":raw}); self.fail("revogado devia 401")
+            except urllib.error.HTTPError as e: self.assertEqual(e.code,401)
+        finally: api.ADMIN_TOKEN=old
     def test_chat_vazio_400(self):
         try: self.req("/chat", {"message": ""}); self.fail("devia dar 400")
         except urllib.error.HTTPError as e: self.assertEqual(e.code, 400)

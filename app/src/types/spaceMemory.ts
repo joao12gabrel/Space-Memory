@@ -311,6 +311,8 @@ export interface AppSettings {
   metaImageMode: 'after-free' | 'meta-first';
   metaImageConfirmEach: boolean;
   renderApiUrl: string;
+  renderToken: string; // v242 token mascarado por pessoa, so no cofre
+  renderAdminToken: string; // v242 admin Render, so no cofre
   ollamaUrl: string;
   ollamaModel: string;
   customEndpointUrl: string;

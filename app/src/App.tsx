@@ -49,6 +49,7 @@ import {
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
+import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { traceFeedbackLesson } from './services/traceTools'; // feedback-trace-v157
@@ -357,6 +358,13 @@ export default function App() {
   useEffect(() => {
     if (galleryHydrated) saveGallery(gallery);
   }, [gallery, galleryHydrated]);
+
+  useEffect(() => {
+    let alive = true;
+    void unlockKeyVault().then(() => { if (alive) setSettings((prev) => mergeSecrets(prev)); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     saveSettings(settings);
@@ -2754,7 +2762,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v241
+            Space Memory · v242
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

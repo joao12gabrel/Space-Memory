@@ -21,7 +21,7 @@ Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
 se todos os provedores falharem devolve 502 com o erro.
 """
 from __future__ import annotations
-import base64, hashlib, hmac, ipaddress, json, os, re, socket, threading, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, hmac, ipaddress, json, os, re, secrets, socket, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,6 +29,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path(os.environ.get("API_STORE", ROOT / "data" / "api_store.json"))
 TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
+ADMIN_TOKEN = os.environ.get("SPACE_MEMORY_ADMIN_TOKEN", "") or TOKEN
+# v242 tokens por pessoa: servidor guarda so SHA-256, nunca o token cru.
+# SPACE_MEMORY_PERSON_TOKEN_HASHES='[{"id":"joao","label":"Joao","sha256":"...","scopes":["chat"]}]'
+def _env_person_tokens():
+    try:
+        raw=json.loads(os.environ.get("SPACE_MEMORY_PERSON_TOKEN_HASHES","[]"))
+        return [x for x in raw if isinstance(x,dict) and x.get("id") and x.get("sha256")]
+    except Exception: return []
 # v239 CORS restrito: so a app publicada e desenvolvimento local.
 _ALLOWED_ORIGINS={"https://joao12gabrel.github.io","http://localhost:3000","http://127.0.0.1:3000","http://localhost:5173","http://127.0.0.1:5173"} | {o.strip().rstrip("/") for o in os.environ.get("SPACE_MEMORY_ALLOWED_ORIGINS","").split(",") if o.strip()}
 LOCK = threading.Lock()
@@ -74,7 +82,7 @@ def _rate_ok(ip, bucket, limit=60, window=60):
 
 def load_store():
     try: return json.loads(STORE.read_text(encoding="utf-8"))
-    except Exception: return {"references": [], "learnings": []}
+    except Exception: return {"references": [], "learnings": [], "person_tokens": []}
 def save_store(data):
     STORE.parent.mkdir(parents=True, exist_ok=True)
     tmp = STORE.with_suffix(".tmp")
@@ -488,6 +496,31 @@ def search_web(query):
     return {"results": []}
 
 
+def _token_hash(raw): return hashlib.sha256(str(raw or "").encode()).hexdigest()
+def _masked_token(raw):
+    raw=str(raw or ""); return (raw[:4]+"••••"+raw[-4:]) if len(raw)>8 else "••••"
+def _all_person_tokens(store=None):
+    stored=(store or load_store()).get("person_tokens") or []
+    by_id={str(x.get("id")):x for x in _env_person_tokens()}
+    for x in stored:
+        if isinstance(x,dict) and x.get("id"): by_id[str(x["id"])]=x
+    return list(by_id.values())
+def _auth_configured(): return bool(TOKEN or ADMIN_TOKEN or _all_person_tokens())
+def _find_person_token(raw):
+    if not raw: return None
+    digest=_token_hash(raw); now_s=time.time()
+    for rec in _all_person_tokens():
+        if rec.get("revoked"): continue
+        try:
+            if rec.get("expires_at") and float(rec["expires_at"])<now_s: continue
+        except Exception: continue
+        if hmac.compare_digest(str(rec.get("sha256") or ""),digest): return rec
+    return None
+def _public_token(rec):
+    return {"id":rec.get("id"),"label":rec.get("label") or "Pessoa","masked":rec.get("masked") or "••••",
+            "scopes":rec.get("scopes") or [],"expiresAt":rec.get("expires_at") or "","revoked":bool(rec.get("revoked")),
+            "requests":int(rec.get("requests") or 0),"createdAt":rec.get("created_at") or ""}
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _cors_origin(self):
@@ -506,7 +539,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, Authorization")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, X-Space-Admin-Token, Authorization")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -516,8 +549,23 @@ class Handler(BaseHTTPRequestHandler):
     def do_OPTIONS(self):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         return self.send_json(200, {"ok": True})
-    def authorized(self):
-        return not TOKEN or hmac.compare_digest(self.headers.get("X-Space-Token") or "", TOKEN)
+    def principal(self):
+        raw=self.headers.get("X-Space-Token") or ""
+        if TOKEN and hmac.compare_digest(raw,TOKEN): return {"id":"owner","label":"Dono","scopes":["*"]}
+        rec=_find_person_token(raw)
+        if rec: return rec
+        return None if _auth_configured() else {"id":"local","label":"Local sem token","scopes":["*"]}
+    def authorized(self, scope="chat"):
+        person=self.principal()
+        if not person: return False
+        scopes=person.get("scopes") or []
+        if "*" not in scopes and scope not in scopes: return False
+        # limite por pessoa: atacar a propria chave nao afeta as outras
+        if not _rate_ok("person:"+str(person.get("id")), "person", 120, 60): return False
+        return True
+    def admin_authorized(self):
+        raw=self.headers.get("X-Space-Admin-Token") or ""
+        return bool(ADMIN_TOKEN) and hmac.compare_digest(raw,ADMIN_TOKEN)
     def body_json(self, limit=200_000):
         try: n = int(self.headers.get("Content-Length") or 0)
         except Exception: raise ValueError("Content-Length inválido")
@@ -532,13 +580,17 @@ class Handler(BaseHTTPRequestHandler):
         if p not in ("/", "/health") and not _rate_ok(self.client_address[0], p, 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 239,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 242, "authConfigured": _auth_configured(),
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
+                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke"]})
+        if p == "/tokens":
+            if not self.admin_authorized(): return self.send_json(401, {"error": "token admin invalido"})
+            return self.send_json(200, {"tokens": [_public_token(x) for x in _all_person_tokens()]})
         if p == "/search":
+            if not self.authorized("search"): return self.send_json(401, {"error": "token invalido ou sem permissao"})
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self.send_json(200, search_web((qs.get("q") or [""])[0]))
-        if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
+        if not self.authorized("learn"): return self.send_json(401, {"error": "token inválido"})
         if p == "/references":
             with LOCK: return self.send_json(200, {"references": load_store()["references"]})
         if p == "/export":
@@ -550,10 +602,38 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         if not _rate_ok(self.client_address[0], p, 30 if p in ("/chat","/image","/nvidia/chat","/meta-image") else 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
-        if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
+        scope={" /chat":"chat"}.get(p, {"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn"}.get(p,"chat"))
+        if p not in ("/tokens","/tokens/revoke") and not self.authorized(scope): return self.send_json(401, {"error": "token invalido ou sem permissao"})
         try: data = self.body_json(5_000_000 if p in ("/kaggle/sync", "/nvidia/chat") else 200_000)
         except Exception: return self.send_json(400, {"error": "JSON inválido ou demasiado grande"})
         try:
+            if p in ("/tokens", "/tokens/revoke"):
+                if not self.admin_authorized(): return self.send_json(401, {"error": "token admin invalido"})
+                with LOCK:
+                    store=load_store(); records=store.get("person_tokens") or []
+                    if p == "/tokens/revoke":
+                        target=str(data.get("id") or "")
+                        found=False
+                        for rec in records:
+                            if str(rec.get("id"))==target: rec["revoked"]=True; found=True
+                        if not found:
+                            # revogar tambem token vindo de env: guarda tombstone
+                            env=[x for x in _env_person_tokens() if str(x.get("id"))==target]
+                            if not env: return self.send_json(404, {"error": "token nao existe"})
+                            tomb=dict(env[0]); tomb["revoked"]=True; records.append(tomb)
+                        store["person_tokens"]=records; save_store(store)
+                        return self.send_json(200, {"ok": True, "revoked": target})
+                    label=str(data.get("label") or "Pessoa")[:80]
+                    scopes=[x for x in (data.get("scopes") or ["chat","image","search","learn"]) if x in ("chat","image","search","learn")]
+                    try: days=max(1,min(365,int(data.get("days") or 90)))
+                    except Exception: days=90
+                    token_id=secrets.token_hex(6); raw=f"smp_{token_id}_{secrets.token_urlsafe(32)}"
+                    rec={"id":token_id,"label":label,"sha256":_token_hash(raw),"masked":_masked_token(raw),
+                         "scopes":scopes or ["chat"],"expires_at":time.time()+days*86400,"revoked":False,
+                         "requests":0,"created_at":now()}
+                    records.append(rec); store["person_tokens"]=records[-200:]; save_store(store)
+                    # token cru so nesta resposta, uma vez; servidor fica com hash
+                    return self.send_json(201, {"ok":True,"id":token_id,"token":raw,"masked":rec["masked"],"expiresAt":rec["expires_at"]})
             if p == "/chat":
                 msgs = data.get("messages") or [{"role": "user", "content": str(data.get("message", ""))}]
                 if (not isinstance(msgs, list) or len(msgs) > 40 or

@@ -64,7 +64,7 @@ export function redactSecrets(text: string): string {
   return out;
 }
 
-export const SECURITY_KNOWLEDGE = 'SEGURANCA v239 (auditoria-seguranca-boas-vindas-chaves-v239): cada pessoa traz as suas proprias chaves grátis e usa as suas quotas; chaves ficam so no aparelho dela, fora de backups/GitHub/frontend; nenhum servidor pessoal (Render) vem ligado por omissao para outra pessoa; link de jogo partilhado pede confirmacao e e sanitizado/limitado antes de substituir; iframes/codigo correm em sandbox; API Render com CORS restrito, limites e cabecalhos de seguranca. Nao e lancamento publico nem partilha automatica.';
+export const SECURITY_KNOWLEDGE = 'SEGURANCA v242 xss-csp-cofre-chaves-token-pessoa-v242: CSP sem eval e scripts externos fechados; chaves cifradas AES-GCM com chave nao extraivel em IndexedDB, localStorage sem segredos; Render com token mascarado por pessoa, hash no servidor, expiracao, escopos, limite proprio e revogacao; atacar um token nao afeta outros. Extensao maliciosa/XSS mesma origem continua risco residual. Nao e lancamento publico. SEGURANCA v239 (auditoria-seguranca-boas-vindas-chaves-v239): cada pessoa traz as suas proprias chaves grátis e usa as suas quotas; chaves ficam so no aparelho dela, fora de backups/GitHub/frontend; nenhum servidor pessoal (Render) vem ligado por omissao para outra pessoa; link de jogo partilhado pede confirmacao e e sanitizado/limitado antes de substituir; iframes/codigo correm em sandbox; API Render com CORS restrito, limites e cabecalhos de seguranca. Nao e lancamento publico nem partilha automatica.';
 
 export function validateSecurityAudit(): { ok: boolean; detail: string } {
   const empty: Partial<AppSettings> = { groqKey: '', openRouterKey: '', geminiKey: '' };

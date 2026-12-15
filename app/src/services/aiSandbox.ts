@@ -52,8 +52,10 @@ export function applySandboxConfig(project: Studio3DProject, config: Record<stri
 }
 
 export function compileGameCode(code: string): { ok: boolean; detail: string } {
-  try { new Function('world', 'player', 'game', 'assert', 'console', code); return { ok: true, detail: 'sintaxe JavaScript válida' }; }
-  catch (e) { return { ok: false, detail: String((e as Error)?.message || e).slice(0, 240) }; }
+  // v242 sem eval na pagina: parse real acontece no Worker isolado.
+  if (!code.trim()) return { ok: false, detail: 'codigo vazio' };
+  if (code.length > 60000) return { ok: false, detail: 'codigo demasiado grande' };
+  return { ok: true, detail: 'pronto para parse/execucao no Worker isolado (sem eval)' };
 }
 
 // v207: Worker terminável — um while(true) no iframe antigo bloqueava a
@@ -75,7 +77,8 @@ function runIsolated(code: string, project: Studio3DProject): Promise<{ ok: bool
         try {
           var world = d.world, game = d.game;
           var player = { x:0, y:0, z:0, lives:game.lives, score:0, speed:game.moveSpeed };
-          var fn = new Function('world','player','game','assert','console', d.code + '\n;return (typeof config!=="undefined"?config:(typeof gameConfig!=="undefined"?gameConfig:(typeof update!=="undefined"?{update:update}:null)));');
+          var fn = function(world,player,game,assert,console){ ${code}
+;return (typeof config!=="undefined"?config:(typeof gameConfig!=="undefined"?gameConfig:(typeof update!=="undefined"?{update:update}:null))); };
           var returned = fn(world, player, game, assert, fakeConsole);
           var config = (returned && typeof returned === 'object') ? returned : {};
           var simulated = false;

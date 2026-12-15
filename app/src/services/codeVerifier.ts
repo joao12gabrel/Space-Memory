@@ -59,7 +59,7 @@ function staticBalanceCheck(code: string): string | null {
 function runJsInWorker(code: string, timeoutMs = 3000): Promise<{ ok: boolean; detail: string }> {
   return new Promise((resolve) => {
     if (typeof Worker === 'undefined') { resolve({ ok: false, detail: 'Worker indisponível — JS não executado' }); return; }
-    const src = `onmessage=function(ev){try{new Function(ev.data)();postMessage({ok:true});}catch(e){postMessage({ok:false,detail:String(e&&e.message||e).slice(0,300)});}};`;
+    const src = 'try{\n' + code + '\n;postMessage({ok:true});}catch(e){postMessage({ok:false,detail:String(e&&e.message||e).slice(0,300)});}'; // v242 sem eval
     let url = ''; let worker: Worker | null = null; let settled = false;
     const finish = (ok: boolean, detail: string) => {
       if (settled) return; settled = true;
@@ -74,7 +74,7 @@ function runJsInWorker(code: string, timeoutMs = 3000): Promise<{ ok: boolean; d
     worker.onmessage = (ev: MessageEvent) => finish(!!ev.data?.ok, ev.data?.ok ? 'executou sem erros (Worker)' : String(ev.data?.detail || 'erro de execução'));
     worker.onerror = (ev) => finish(false, `Erro na sandbox: ${String((ev as ErrorEvent).message || 'desconhecido').slice(0, 240)}`);
     setTimeout(() => finish(false, 'sandbox excedeu o tempo e foi terminada (loop infinito? timeout não é sucesso)'), timeoutMs);
-    worker.postMessage(code);
+    // codigo ja vai no blob do worker isolado
   });
 }
 
@@ -148,15 +148,7 @@ export async function verifyCodeBlock(block: CodeBlock, options: VerifyOptions =
     }
   }
   if (RUNNABLE.has(lang)) {
-    // Sintaxe JS primeiro (parse sem executar no contexto da app).
-    if (lang !== 'html' && lang !== 'htm') {
-      try {
-        // eslint-disable-next-line no-new-func
-        new Function(block.code);
-      } catch (err) {
-        return { language: lang, status: 'error', detail: `Sintaxe: ${String((err as Error)?.message || err).slice(0, 200)}` };
-      }
-    }
+    // v242: sintaxe/execucao so no Worker/iframe sandbox, sem eval na app.
     if (options.requireTouchControls && (lang === 'html' || lang === 'htm') && !(/sm-touch-controls|touchstart|touchend|pointerdown|ontouch/i.test(block.code) || (/<button\b/i.test(block.code) && /(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|↑|↓|←|→)/i.test(block.code)))) {
       return { language: lang, status: 'error', detail: 'Sem controlos táteis para telemóvel: só teclado/setas não chega; adiciona botões no ecrã e/ou swipe.' };
     }
