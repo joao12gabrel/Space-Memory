@@ -24,6 +24,7 @@ import { creditsBudgetSummary, parseCreditsChatCommand } from './services/credit
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
 import { CREATOR_HELP, applyCreatorCommand, parseCreatorCommand } from './services/chatCreator'; // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
+import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -1212,6 +1213,31 @@ export default function App() {
           content: sandboxReport(result), createdAt: Date.now(), providerLabel: 'Sandbox da IA',
         }]);
         addLessonSilently({ category: 'style', sentiment: result.ok ? 'positive' : 'neutral', summary: `Sandbox compilar/testar pelo chat: ${result.ok ? 'passou e atualizou o jogo' : 'falhou, jogo intacto'}`, context: 'ai-sandbox-compilar-testar-v198: compilar->executar isolado->simular->atualizar painel; add folder/pasta; GLB imagens->jogo.' });
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: Build Game
+    // Chat — logica composta, moedas, menus, GPS/minimapa, objetivos e
+    // posicoes editaveis falando; sandbox valida antes de aplicar.
+    const gameChatCmd = parseGameChatCommand(text);
+    if (localCmdsEnabled && gameChatCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        setThinkingStatus('🎮 Passo 1/3 · Build Game Chat: a traduzir texto/código em lógica do jogo…');
+        const applied = gameChatCmd.kind === 'help'
+          ? { ok: true, project: loadStudio3DProject(), message: GAME_CHAT_HELP }
+          : applyGameChatCommand(loadStudio3DProject(), gameChatCmd);
+        setThinkingStatus('🧪 Passo 2/3 · Sandbox: em pé, limites, física e regras…');
+        if (applied.ok && gameChatCmd.kind !== 'help') { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
+        setThinkingStatus('🎮 Passo 3/3 · Pronto no Estúdio 3D / Jogar…');
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: applied.message,
+          createdAt: Date.now(), providerLabel: 'Build Game Chat · sandbox',
+          suggestions: ['cria um jogo com 12 moedas, menu, GPS e minimapa', 'quando apanhar 10 moedas ganha o jogo', 'move Caixa 2 para a direita', 'pré-visualizar jogo'],
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -2564,7 +2590,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v217
+            Space Memory · v218
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

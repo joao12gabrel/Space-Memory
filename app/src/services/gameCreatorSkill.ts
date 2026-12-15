@@ -7,6 +7,7 @@
 import { normText } from './chatGalleryTasks';
 import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
+import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
 export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
@@ -22,6 +23,7 @@ export const GAME_STRUCTURE_KNOWLEDGE = [
   '7) Fontes licenciadas dentro da app: Poly Haven CC0 (texturas/modelos/HDRI), ambientCG CC0 (PBR), Gobkit CC0 (GLB rigado), Sketchfab CC (token do utilizador), Openverse CC0/CC BY (sons/musica), Kenney/Quaternius/OpenGameArt/Poly Pizza (catalogo). Stock fotos so fundo opcional; NC/ND nunca automatico.',
   '8) Datasets/referencias: generos e mecanicas genericas (sem copiar assets), feedback boa/artificial/lenta/realista, licencas por item, export JSON/Kaggle sem chaves.',
   '9) Sandbox: codigo compila, personagem em pe, limites finitos, fisica simulada; falhou = nada muda e erro dito. Dual AI cria/critica/verifica quando ha chaves.',
+  '11) Build Game Chat v218: ' + 'logica composta ilimitada, moedas, menu inicial/pausa, GPS/minimapa, objetivos e posicoes editaveis falando ou na aba.',
   '10) Auto-evolucao: cada criacao/feedback vira licao+registo local reutilizavel (genero/ambiente/gosto); nao e retreino de pesos nem magia.',
 ].join('\n');
 
@@ -74,7 +76,12 @@ export function recordEvolution(e: EvolutionEntry): EvolutionEntry[] {
 export function createGameFromZero(project: Studio3DProject, instruction: string, fromImage = false, imageHint = '') {
   const bp = buildBlueprint(instruction, fromImage, imageHint);
   const cmd = parseCreatorCommand(`cria um jogo ${bp.genre} ${bp.environment}`) || { kind: 'game' as const, instruction };
-  const applied = applyCreatorCommand(project, { ...cmd, kind: 'game' });
+  const baseApplied = applyCreatorCommand(project, { ...cmd, kind: 'game' });
+  // v218: jogo do zero ja nasce com moedas/menu/GPS/minimapa + regra de vitoria
+  const enriched = baseApplied.ok
+    ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: 'cria jogo com 12 moedas menu gps minimapa logica', count: 12 })
+    : baseApplied;
+  const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n🪙 Moedas + menu inicial + minimapa/GPS + regra “apanhar moedas ganha” ligados (Build Game Chat v218).` } : baseApplied;
   const evo = recordEvolution({ at: Date.now(), title: bp.title, genre: bp.genre, environment: bp.environment, fromImage, ok: applied.ok });
   const message = [
     `🎮 **${bp.title} — criado do zero pelo chat** (${gameCreatorSkillVersion})${fromImage ? ' a partir da imagem/cena indicada' : ''}.`,
@@ -92,5 +99,6 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
 export const GAME_CREATOR_HELP = [
   `🎮 **Skill criador de jogos do zero** (${gameCreatorSkillVersion})`,
   GAME_STRUCTURE_KNOWLEDGE,
+  GAME_CHAT_KNOWLEDGE,
   'Usa: “cria um jogo do zero de futebol na praia”, anexa imagem + “cria um jogo a partir desta imagem”, ou /jogo-zero aventura na floresta.',
 ].join('\n');

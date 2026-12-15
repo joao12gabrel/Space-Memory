@@ -130,6 +130,64 @@ export interface Object3D {
   keyframes: Keyframe3D[];
 }
 
+// game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: logica de jogo
+// como grafo extensivel (gatilho -> condicao/limiar -> acao), sem fechar o
+// criador numa so mecanica. Moedas, menu inicial/pausa, GPS e minimapa sao
+// dados do projeto: chat, Estudio e preview leem exatamente o mesmo config.
+export type LogicTrigger = 'start'|'coin'|'item'|'enemy-hit'|'attack'|'jump'|'interact'|'timer'|'score'|'reach-gps';
+export type LogicAction = 'score'|'coins'|'lives'|'message'|'win'|'lose'|'speed'|'jump'|'teleport-spawn'|'effect';
+export interface GameLogicRule {
+  id: string; name: string; trigger: LogicTrigger; threshold?: number;
+  action: LogicAction; value: number; message?: string; enabled: boolean;
+}
+export interface GameLogicConfig {
+  coinsEnabled: boolean; coinValue: number; coinTarget: number;
+  menuEnabled: boolean; menuTitle: string; menuSubtitle: string;
+  minimapEnabled: boolean; gpsEnabled: boolean; gpsLabel: string; gpsX: number; gpsZ: number;
+  rules: GameLogicRule[]; variables: Record<string, number>;
+}
+export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
+  coinsEnabled: true, coinValue: 10, coinTarget: 10,
+  menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar',
+  minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
+  rules: [], variables: {},
+};
+const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps']);
+const LOGIC_ACTIONS = new Set<string>(['score','coins','lives','message','win','lose','speed','jump','teleport-spawn','effect']);
+export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefined): GameLogicConfig {
+  const g = { ...DEFAULT_GAME_LOGIC, ...(raw || {}) } as GameLogicConfig;
+  const vars: Record<string, number> = {};
+  if (g.variables && typeof g.variables === 'object') {
+    for (const [k, v] of Object.entries(g.variables).slice(0, 48)) {
+      const key = String(k).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
+      if (key && Number.isFinite(v)) vars[key] = clamp(Number(v), -100000, 100000);
+    }
+  }
+  return {
+    coinsEnabled: g.coinsEnabled !== false,
+    coinValue: Math.round(clamp(finiteOr(g.coinValue, 10), 1, 10000)),
+    coinTarget: Math.round(clamp(finiteOr(g.coinTarget, 10), 1, 10000)),
+    menuEnabled: g.menuEnabled !== false,
+    menuTitle: String(g.menuTitle || '').slice(0, 60),
+    menuSubtitle: String(g.menuSubtitle || DEFAULT_GAME_LOGIC.menuSubtitle).slice(0, 120),
+    minimapEnabled: g.minimapEnabled !== false,
+    gpsEnabled: g.gpsEnabled !== false,
+    gpsLabel: String(g.gpsLabel || 'Objetivo').slice(0, 40),
+    gpsX: clamp(finiteOr(g.gpsX, 6), -96, 96), gpsZ: clamp(finiteOr(g.gpsZ, -6), -96, 96),
+    rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
+      id: String(r?.id || `regra_${i}`).slice(0, 60),
+      name: String(r?.name || `Regra ${i + 1}`).slice(0, 90),
+      trigger: (LOGIC_TRIGGERS.has(String(r?.trigger)) ? r.trigger : 'coin') as LogicTrigger,
+      threshold: r?.threshold == null ? undefined : clamp(finiteOr(r.threshold, 1), 0, 100000),
+      action: (LOGIC_ACTIONS.has(String(r?.action)) ? r.action : 'message') as LogicAction,
+      value: clamp(finiteOr(r?.value, 0), -100000, 100000),
+      message: r?.message ? String(r.message).slice(0, 140) : undefined,
+      enabled: r?.enabled !== false,
+    })) : [],
+    variables: vars,
+  };
+}
+
 export interface Game3DConfig {
   enabled: boolean;
   gravity: number;
@@ -147,11 +205,12 @@ export interface Game3DConfig {
   cameraFollowMode?: CameraFollowMode; // camara-segue-frente-tras-toast-v215
   controlProfile?: string; // preview-fullscreen-controlos-v190
   gamepadLayout?: string; // glb-datasets-gamestudio-ai-v197: xbox/playstation/switch-pro
+  logic?: GameLogicConfig; // v218 moedas/menu/GPS/minimapa/regras
 }
 
 export const DEFAULT_GAME3D: Game3DConfig = {
   enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
-  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'segue atrás do jogador', cameraFollowMode: 'behind', controlProfile: 'platform', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
+  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'segue atrás do jogador', cameraFollowMode: 'behind', controlProfile: 'platform', customRules: [], logic: { ...DEFAULT_GAME_LOGIC }, objective: 'Apanha as estrelas e evita o inimigo',
 };
 
 export interface Studio3DProject {
@@ -274,6 +333,7 @@ export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefi
     cameraPitch: clamp(finiteOr(g.cameraPitch, 27), 12, 72), cameraFollowMode: sanitizeCameraFollowMode(g.cameraFollowMode), // v215
     cameraZoom: clamp(finiteOr(g.cameraZoom, 1.38), 0.16, 2.6),
     customRules: Array.isArray(g.customRules) ? g.customRules.map((r) => String(r).slice(0, 160)).filter(Boolean).slice(0, 24) : [],
+    logic: sanitizeGameLogic(g.logic), // v218
   };
 }
 
@@ -338,7 +398,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   const base = defaultStudio3DProject();
   if (!raw || !Array.isArray(raw.objects)) return base;
   const seen = new Set<string>();
-  const objects = raw.objects.slice(0, 40).map((o, i) => {
+  const objects = raw.objects.slice(0, 120).map((o, i) => { // v218 moedas/props sem truncar a cena
     const clean = sanitizeObject3D(o, i);
     if (seen.has(clean.id)) clean.id = `${clean.id}_${i}`;
     seen.add(clean.id);

@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
+import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
+import { evaluateLogicRules } from '../services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
@@ -20,12 +21,14 @@ interface Runtime {
   invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
   cameraYaw:number;cameraMode:CameraFollowMode;faceVx:number;faceVz:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
+  coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
 }
 
 export function Game3DPreview({ project, gallery, onClose }: {
   project: Studio3DProject; gallery: GalleryItem[]; onClose: () => void;
 }) {
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
+  const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
   const player = project.objects.find((o) => o.role === 'player' && o.visible)
     || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb') && o.visible); // v207 fallback GLB
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
@@ -42,7 +45,9 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0});
+  const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[]});
+  const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
+  const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
   const [audioOn,setAudioOn]=useState(()=>loadAudioProfile(project).enabled); // v204
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
@@ -55,7 +60,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;setHud({score:0,lives:game.lives,state:'playing',message:'',distance:0});setRunId(v=>v+1);},[game.lives]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[]});setRunId(v=>v+1);},[game.lives]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -107,7 +112,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false};
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -117,6 +122,22 @@ export function Game3DPreview({ project, gallery, onClose }: {
       rt.particles=[...rt.particles,...spawnEffect(kind,x,y,z,{intensity,floorY:groundAt(x,z),dirX,seed:Math.floor(performance.now())+rt.particles.length})].slice(-420);
     };
     const shake=(power:number)=>{rt.shakeAt=performance.now();rt.shakePower=power;};
+    // v218 logica ilimitada: regras do projeto disparam nos eventos reais
+    const fireLogic=(trigger:Parameters<typeof evaluateLogicRules>[1],now:number)=>{
+      for(const fxRule of evaluateLogicRules(logic.rules,trigger,{score:rt.score,coins:rt.coins,lives:rt.lives,elapsed:rt.elapsed},rt.firedRules)){
+        if(fxRule.action==='score')rt.score+=fxRule.value;
+        else if(fxRule.action==='coins')rt.coins+=fxRule.value;
+        else if(fxRule.action==='lives'){rt.lives+=fxRule.value;if(rt.lives<=0)rt.state='lost';}
+        else if(fxRule.action==='win')rt.state='won';
+        else if(fxRule.action==='lose')rt.state='lost';
+        else if(fxRule.action==='speed')rt.speedMul=Math.max(0.3,Math.min(3,fxRule.value||1.4));
+        else if(fxRule.action==='jump')rt.jumpMul=Math.max(0.4,Math.min(3,fxRule.value||1.35));
+        else if(fxRule.action==='teleport-spawn'){rt.body.x=player.x;rt.body.z=player.z||0;rt.body.y=groundAt(player.x,player.z||0)+halfHeight;rt.body.vx=0;rt.body.vz=0;}
+        else if(fxRule.action==='effect')fx('confetti',rt.body.x,rt.body.y+0.8,rt.body.z,1.2);
+        if(fxRule.message)say(fxRule.message,now);
+      }
+    };
+    let logicStarted=false;
 
     const loop=(now:number)=>{
       const dt=Math.min(0.05,(now-last)/1000);last=now;frame+=1;
@@ -131,8 +152,12 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const active=new Set([...actionsRef.current,...padActions]);
       const pressed=new Set(pressedRef.current);pressedRef.current.clear();
 
-      if(rt.state==='playing'&&!pausedRef.current){
-        const speed=game.moveSpeed*(active.has('run')?1.65:active.has('crouch')?0.45:1);
+      if(rt.state==='playing'&&!pausedRef.current&&!menuOpenRef.current){ // v218 menu bloqueia o jogo ate Jogar
+        rt.elapsed+=dt;
+        if(!logicStarted){logicStarted=true;fireLogic('start',now);}
+        for(const r of logic.rules){if(r.enabled&&r.trigger==='timer'&&r.threshold&&rt.elapsed-(rt.timerLast.get(r.id)||0)>=r.threshold){rt.timerLast.set(r.id,rt.elapsed);fireLogic('timer',now);}}
+        if(logic.gpsEnabled&&!rt.gpsReached&&Math.hypot(rt.body.x-logic.gpsX,rt.body.z-logic.gpsZ)<1.1){rt.gpsReached=true;say(`📍 Chegaste a ${logic.gpsLabel}!`,now);fireLogic('reach-gps',now);}
+        const speed=game.moveSpeed*rt.speedMul*(active.has('run')?1.65:active.has('crouch')?0.45:1); // v218 regra velocidade
         const endless=world.mode==='endless'; // mundo-infinito-loop-v195
         // fisicas-terreno-camara-sprites-3ias-v200: corpo físico único.
         let desiredVx=0,desiredVz=0;
@@ -149,7 +174,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
             rt.hitIds.add(ob.id);
             if(ob.lane!==rt.lane)continue;
             const groundNow=groundAt(rt.body.x,rt.body.z);
-            if(ob.kind==='coin'){rt.score+=10;say('🪙 +10',now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.6,rt.body.z,0.7);}
+            if(ob.kind==='coin'){rt.coins+=1;rt.score+=logic.coinValue;say(`🪙 ${rt.coins}/${logic.coinTarget} +${logic.coinValue}`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.6,rt.body.z,0.7);fireLogic('coin',now);fireLogic('score',now);}
             else if(ob.kind==='jump'&&feetY(rt.body)>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
             else if(ob.kind==='duck'&&active.has('crouch')){rt.score+=5;say('✨ Passaste por baixo +5',now);}
             else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.4,rt.body.z,1.15);fx('shockwave',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,1);shake(1.4);navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
@@ -168,14 +193,14 @@ export function Game3DPreview({ project, gallery, onClose }: {
           :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)});
         const colliders=endless?[]:collidersFromObjects(colliderObjects,groundAt,enemyOffsets);
         const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch'),now},dt,
-          {gravity:game.gravity,jumpPower:game.jumpPower,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
+          {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
         if(endless)rt.body.z=-rt.distance;
         if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
         if(phys.landed&&phys.impact>2.2)playGameAudio(audioProfileRef.current,'land');
         if(!rt.body.grounded&&rt.body.vy<-4&&now-rt.trailAt>70){rt.trailAt=now;fx('fall-dust',rt.body.x,rt.body.y-0.7,rt.body.z,0.45);}
         if(active.has('run')&&rt.body.grounded&&now-rt.trailAt>110){rt.trailAt=now;fx('trail',rt.body.x-rt.dir*0.35,groundAt(rt.body.x,rt.body.z)+0.15,rt.body.z,0.8); }
-        if(pressed.has('jump')&&phys.body.vy>2)playGameAudio(audioProfileRef.current,'jump');
+        if(pressed.has('jump')&&phys.body.vy>2){playGameAudio(audioProfileRef.current,'jump');fireLogic('jump',now);}
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
         if(pressed.has('camera')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB alterna atrás/frente/lado/topo
@@ -183,14 +208,14 @@ export function Game3DPreview({ project, gallery, onClose }: {
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
           const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
           if(enemy&&Math.abs(rt.body.x-(enemy.x+rt.enemyOffset))<1.15&&Math.abs(rt.body.z-(enemy.z||0))<1){
-            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',enemy.x+rt.enemyOffset,rt.body.y+0.5,enemy.z||0,1.25);fx('explosion',enemy.x+rt.enemyOffset,rt.body.y+0.35,enemy.z||0,0.55);
+            rt.enemyKnock=rt.dir*1.4;rt.score+=5;fireLogic('attack',now);say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',enemy.x+rt.enemyOffset,rt.body.y+0.5,enemy.z||0,1.25);fx('explosion',enemy.x+rt.enemyOffset,rt.body.y+0.35,enemy.z||0,0.55);
           }else{say('⚔️ Ataque',now);playGameAudio(audioProfileRef.current,'attack');fx('sparks',rt.body.x+rt.dir*0.7,rt.body.y+0.45,rt.body.z,0.7);}
         }
         if(pressed.has('interact')){
           const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.body.x-o.x)<1.15&&Math.abs(rt.body.z-(o.z||0))<1.15);
           const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.body.x-o.x)<1);
-          if(npc){say(`💬 ${npc.name}: “Boa sorte!”`,now);playGameAudio(audioProfileRef.current,'interact');}
-          else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);}
+          if(npc){say(`💬 ${npc.name}: “Boa sorte!”`,now);playGameAudio(audioProfileRef.current,'interact');fireLogic('interact',now);}
+          else if(item){rt.collected.add(item.id);const isCoin=/^moeda/i.test(item.name);if(isCoin)rt.coins+=1;rt.score+=isCoin?logic.coinValue:10;say(isCoin?`🪙 ${rt.coins}/${logic.coinTarget}`:`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);fireLogic(isCoin?'coin':'item',now);fireLogic('score',now);}
           else say('👋 Interagir: aproxima-te de um NPC/item',now);
         }
         rt.enemyOffset+=rt.enemyDir*game.enemySpeed*dt+rt.enemyKnock*dt;
@@ -198,7 +223,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
         for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
           if(Math.abs(rt.body.x-item.x)<0.6&&Math.abs(rt.body.z-(item.z||0))<0.85&&Math.abs(feetY(rt.body)-groundAt(item.x,item.z||0))<1.25){
-            rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);
+            rt.collected.add(item.id);const isCoin=/^moeda/i.test(item.name);if(isCoin)rt.coins+=1;rt.score+=isCoin?logic.coinValue:10;say(isCoin?`🪙 ${rt.coins}/${logic.coinTarget} +${logic.coinValue}`:'⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);fireLogic(isCoin?'coin':'item',now);fireLogic('score',now);
           }
         }
         if(world.mode!=='endless'&&rt.score>=game.scoreTarget)rt.state='won';
@@ -207,13 +232,13 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-(enemy.z||0))<0.85&&feetY(rt.body)<groundAt(ex,enemy.z||0)+0.75){
             rt.lives-=1;rt.invincibleUntil=now+1400;
             rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<(enemy.z||0)?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
-            say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
+            fireLogic('enemy-hit',now);say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
             if(rt.lives<=0)rt.state='lost';
           }
         }
         if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
         const message=now<rt.messageUntil?rt.message:'';
-        const dist=Math.floor(rt.distance);setHud(prev=>prev.score===rt.score&&prev.lives===rt.lives&&prev.state===rt.state&&prev.message===message&&prev.distance===dist?prev:{score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist});
+        const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected]})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
@@ -293,7 +318,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(pt.kind==='explosion'||pt.kind==='sparks'){ctx.globalAlpha*=0.35;ctx.beginPath();ctx.arc(px,py,r*2.1,0,Math.PI*2);ctx.fill();}}
       }
       ctx.restore();ctx.globalAlpha=1;
-      if(pausedRef.current||rt.state!=='playing'){
+      if((pausedRef.current&&!logic.menuEnabled)||rt.state!=='playing'){
         ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';
         ctx.font=`bold ${Math.max(30,W*0.045)}px system-ui`;
         ctx.fillText(pausedRef.current?'⏸ Pausa':rt.state==='won'?'🏆 Ganhaste!':'💥 Fim do jogo',W/2,H/2-10);
@@ -372,7 +397,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={project} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -392,7 +417,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         </div>
         <span className="font-black flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300"/>{hud.score}{normalizeWorld3D(project.world).mode==='endless'?` · ♾️ ${hud.distance}m`:`/${game.scoreTarget}`}</span>
         <span className="font-black flex items-center gap-1"><Heart className="w-4 h-4 text-red-400"/>{Math.max(0,hud.lives)}</span>
-        <button type="button" onClick={togglePause} aria-label="Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
+        {logic.coinsEnabled&&<span className="font-black" aria-label="Moedas">🪙 {hud.coins}/{logic.coinTarget}</span>}
+        <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         <button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>
         <button type="button" aria-label={audioOn?'Desligar som':'Ligar som'} aria-pressed={audioOn}
@@ -403,6 +429,41 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       </header>
 
       {!!hud.message&&<div className="absolute z-20 top-[74px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
+      {/* v218 minimapa + GPS: jogador, moedas/itens, inimigos, NPC e alvo */}
+      {logic.minimapEnabled&&player&&(()=>{const halfM=Math.max(6,normalizeWorld3D(project.world).size/2);const mx=(x:number)=>50+(x/halfM)*46;const mz=(z:number)=>50+(z/halfM)*46;
+        const gpsDist=Math.hypot(logic.gpsX-hud.px,logic.gpsZ-hud.pz);const bearing=Math.atan2(logic.gpsX-hud.px,-(logic.gpsZ-hud.pz))*180/Math.PI;
+        return <div className="absolute z-20 right-2 top-[68px] w-[118px] rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Minimapa e GPS">
+          <svg viewBox="0 0 100 100" className="w-full aspect-square rounded-xl bg-emerald-950/70">
+            <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="1"/>
+            {project.objects.filter(o=>o.visible&&o.role!=='background'&&o.kind!=='plane'&&!hud.collected.includes(o.id)).map(o=>(
+              <circle key={o.id} cx={mx(o.x)} cy={mz(o.z||0)} r={o.role==='enemy'?3.4:o.role==='item'?2.8:2.4}
+                fill={o.role==='enemy'?'#f87171':o.role==='item'?'#facc15':o.role==='npc'?'#67e8f9':'rgba(255,255,255,.55)'}/>))}
+            {logic.gpsEnabled&&<><line x1={mx(hud.px)} y1={mz(hud.pz)} x2={mx(logic.gpsX)} y2={mz(logic.gpsZ)} stroke="#f472b6" strokeWidth="1.6" strokeDasharray="3 2"/>
+              <text x={mx(logic.gpsX)} y={mz(logic.gpsZ)+3} textAnchor="middle" fontSize="9">📍</text></>}
+            <circle cx={mx(hud.px)} cy={mz(hud.pz)} r="4" fill="#34d399" stroke="#fff" strokeWidth="1.6"/>
+          </svg>
+          {logic.gpsEnabled&&<p className="text-[10px] font-bold text-center leading-tight pt-1"><span style={{display:'inline-block',transform:`rotate(${bearing}deg)`}}>➤</span> {logic.gpsLabel} · {gpsDist.toFixed(1)}m</p>}
+        </div>;})()}
+
+      {/* v218 menu inicial / pausa do jogo */}
+      {(menuOpen||paused)&&logic.menuEnabled&&(
+        <section className="absolute z-40 inset-0 grid place-items-center bg-black/55 backdrop-blur-[2px] p-4" aria-label="Menu do jogo">
+          <div className="w-full max-w-sm rounded-3xl bg-zinc-950/92 border border-emerald-300/30 p-5 text-center space-y-3 shadow-2xl">
+            <p className="text-4xl" aria-hidden>🎮</p>
+            <h3 className="text-2xl font-black">{logic.menuTitle||project.name}</h3>
+            <p className="text-sm text-zinc-300">{logic.menuSubtitle}</p>
+            <p className="text-xs text-zinc-400">{game.objective}{logic.coinsEnabled?` · 🪙 ${hud.coins}/${logic.coinTarget}`:''} · ❤️ {Math.max(0,hud.lives)} · 🏆 {hud.score}</p>
+            <button type="button" onClick={()=>{setMenu(false);if(paused)togglePause();startAudio();sfx('ui');}}
+              className="w-full min-h-[54px] rounded-2xl bg-emerald-400 text-emerald-950 text-lg font-black">▶ {hud.score||hud.coins?'Continuar':'Jogar'}</button>
+            <button type="button" onClick={restart} className="w-full min-h-[48px] rounded-2xl bg-orange-400 text-orange-950 font-black">↻ Recomeçar</button>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={()=>{setMenu(false);setShowControls(true);}} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">🎮 Controlos</button>
+              <button type="button" onClick={onClose} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">← Estúdio</button>
+            </div>
+            {!!logic.rules.length&&<p className="text-[11px] text-zinc-500">Regras ativas: {logic.rules.filter(r=>r.enabled).length} · pelo chat: “quando apanhar 10 moedas ganha o jogo”</p>}
+          </div>
+        </section>)}
+
 
       {showControls&&(
         <section className="absolute z-30 inset-x-3 top-[70px] max-w-2xl mx-auto rounded-2xl bg-zinc-950/92 backdrop-blur border border-white/15 p-3 space-y-2 max-h-[72dvh] overflow-y-auto">

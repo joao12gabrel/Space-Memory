@@ -1,0 +1,303 @@
+// game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
+// Build Game Chat: o chat normal e o construtor do jogo (estilo Unreal/
+// Blender/Godot no Android). Linguagem natural ou codigo de referencia ->
+// instrucoes/regras/dados que a skill conhece -> logica (gatilho->acao),
+// moedas, menus, GPS/minimapa, objetivos e posicoes editaveis -> sandbox
+// valida -> aplica no Estudio e no preview. Logica complexa nao fica fechada
+// numa mecanica: regras compoem-se (moedas+timer+inimigo+GPS+variaveis) e
+// cada regra nova entra no mesmo grafo guardado no projeto.
+import { normText } from './chatGalleryTasks';
+import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
+import {
+  DEFAULT_GAME3D, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
+  type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type Studio3DProject,
+} from './studio3d';
+
+export const gameChatLogicVersion = 'game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+
+export const GAME_CHAT_KNOWLEDGE = [
+  'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
+  'Logica ilimitada por composicao: gatilhos inicio/moeda/item/inimigo/ataque/salto/interagir/tempo/pontos/chegar-ao-GPS -> acoes pontos/moedas/vidas/mensagem/ganhar/perder/velocidade/salto/voltar-ao-spawn/efeito, com limiares e variaveis.',
+  'Sistemas prontos a ligar por texto: moedas apanhaveis com valor/objetivo, menu inicial e de pausa, minimapa com jogador/itens/inimigos/NPC, GPS com alvo/distancia/seta, objetivos e mensagens.',
+  'Editar posicoes falando ou na aba: "move Caixa para x=3 z=-2", "move o inimigo 2 para a esquerda", sliders/numeros/setas nas Propriedades (X/Y/Z mundo inteiro).',
+  'Musica/efeitos sonoros/visuais, personagens, ambientes, assets/fontes licenciadas e datasets entram pelo mesmo chat; sandbox valida codigo, personagem em pe, limites e fisica antes de aplicar.',
+].join('\n');
+
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective';
+export interface GameChatCommand {
+  kind: GameChatKind; instruction: string;
+  count?: number; value?: number; enabled?: boolean; title?: string;
+  x?: number; z?: number; targetName?: string;
+  rule?: GameLogicRule; moveName?: string; dx?: number; dy?: number; dz?: number; abs?: { x?: number; y?: number; z?: number };
+}
+
+const num = (t: string, re: RegExp): number | undefined => {
+  const m = t.match(re); if (!m) return undefined;
+  const v = Number(String(m[1]).replace(',', '.')); return Number.isFinite(v) ? v : undefined;
+};
+let ruleSeq = 0;
+export function makeLogicRule(trigger: LogicTrigger, action: LogicAction, value = 0, threshold?: number, message?: string, name?: string): GameLogicRule {
+  return {
+    id: `regra_${Date.now()}_${ruleSeq++}`, trigger, action, value, threshold, message, enabled: true,
+    name: name || `${trigger} -> ${action}${threshold != null ? ` (${threshold})` : ''}`,
+  };
+}
+
+function parseRule(raw: string, t: string): GameLogicRule | null {
+  const isLogic = /\b(quando|se|ao|sempre que|a cada)\b/.test(t)
+    && /\b(moeda|item|inimigo|salt|atac|interag|segundo|ponto|gps|objetivo|comec|inicio|vida|ganh|perd|mensagem|velocidade)/.test(t);
+  if (!isLogic) return null;
+  let trigger: LogicTrigger = 'coin';
+  if (/a cada|segundo|tempo/.test(t)) trigger = 'timer';
+  else if (/inimigo|bater|bateste|dano/.test(t)) trigger = 'enemy-hit';
+  else if (/atac|murro|dispar|chut/.test(t)) trigger = 'attack';
+  else if (/salt/.test(t)) trigger = 'jump';
+  else if (/interag|npc|falar/.test(t)) trigger = 'interact';
+  else if (/gps|chegar|meta|objetivo/.test(t) && /cheg|alcanc|ating/.test(t)) trigger = 'reach-gps';
+  else if (/comec|inicio|arranc/.test(t)) trigger = 'start';
+  else if (/item|estrela/.test(t)) trigger = 'item';
+  else if (/ponto/.test(t) && !/moeda/.test(t)) trigger = 'score';
+
+  const threshold = trigger === 'timer'
+    ? num(t, /a cada\s+(\d+(?:[.,]\d+)?)\s*(?:s|seg)/) ?? num(t, /(\d+(?:[.,]\d+)?)\s*segundos/)
+    : num(t, /(?:apanhar|apanha|juntar|chegar a|fazer|ter)\s+(\d+)\s*(?:moedas|pontos|itens|estrelas)/)
+      ?? num(t, /(\d+)\s*(?:moedas|pontos)\b[^.]*\b(?:ganha|vence|desbloqueia)/);
+
+  let action: LogicAction = 'message'; let value = 0;
+  const signed = (re: RegExp, fallback: number) => num(t, re) ?? fallback;
+  if (/\b(ganha|vence|vitoria|completa o jogo|termina o jogo)\b/.test(t) && !/ganha\s+\d+\s*(pontos|moedas|vidas)/.test(t)) action = 'win';
+  else if (/\b(perde o jogo|derrota|game over)\b/.test(t)) action = 'lose';
+  else if (/volta|regressa|teleporta/.test(t) && /inicio|spawn|comeco/.test(t)) action = 'teleport-spawn';
+  else if (/velocidade|mais rapido|corre mais/.test(t)) { action = 'speed'; value = signed(/velocidade\s*(?:x|para)?\s*(\d+(?:[.,]\d+)?)/, 1.4); }
+  else if (/salto (?:maior|mais alto)|salta mais/.test(t)) { action = 'jump'; value = signed(/salto\s*(?:x|para)?\s*(\d+(?:[.,]\d+)?)/, 1.35); }
+  else if (/explos|efeito|confete|particula/.test(t)) { action = 'effect'; value = 1; }
+  else if (/vida/.test(t) && /(ganha|perde|mais|menos|tira|da)/.test(t)) {
+    action = 'lives'; const n = signed(/(\d+)\s*vidas?/, 1);
+    value = /perde|tira|menos/.test(t) ? -Math.abs(n) : Math.abs(n);
+  } else if (/moedas?\b/.test(t) && /(ganha|recebe|mais|bonus)/.test(t) && trigger !== 'coin') {
+    action = 'coins'; value = signed(/(\d+)\s*moedas?/, 5);
+  } else if (/ponto/.test(t)) {
+    action = 'score'; const n = signed(/(?:ganha|recebe|mais|bonus de|vale)\s+(\d+)\s*pontos/, signed(/(\d+)\s*pontos/, 10));
+    value = /perde|tira|menos/.test(t) ? -Math.abs(n) : Math.abs(n);
+  }
+  const msgM = raw.match(/mensagem\s*[:“"]([^"”]{2,120})["”]?/i) || raw.match(/diz\s*[:“"]([^"”]{2,120})["”]?/i);
+  const message = msgM?.[1]?.trim() || (action === 'message' ? raw.replace(/^(quando|se)\b/i, '').trim().slice(0, 120) : undefined);
+  return makeLogicRule(trigger, action, value, threshold, message, raw.trim().slice(0, 90));
+}
+
+export function parseGameChatCommand(raw: string): GameChatCommand | null {
+  const text = String(raw || '').trim(); const t = normText(text);
+  if (!text) return null;
+  if (/^\/(gamechat|buildgame|build-game|logica-jogo)\b/.test(t)) {
+    const rest = text.replace(/^\/(gamechat|buildgame|build-game|logica-jogo)\s*/i, '');
+    if (!rest || /ajuda|help/.test(normText(rest))) return { kind: 'help', instruction: text };
+    return parseGameChatCommand(rest) || { kind: 'help', instruction: text };
+  }
+  const question = /\?\s*$/.test(text) && !/^(cria|faz|mete|poe|adiciona|move|muda|liga|desliga|quando|se)\b/.test(t);
+  if (question) return null;
+
+  // Mover objeto por nome/coordenadas/direcao (editar posicoes falando).
+  const moveM = t.match(/\b(?:move|mover|desloca|coloca|poe|mete|posiciona)\s+(?:o\s+|a\s+)?(.+?)(?:\s+para\b|\s+em\b|\s+\d|\s+x\s*=|$)/);
+  const looksMove = /\b(move|mover|desloca|posiciona)\b/.test(t)
+    || (/\b(coloca|poe|mete)\b/.test(t) && /\b(x\s*=|z\s*=|esquerda|direita|frente|tras|cima|baixo)\b/.test(t) && !/moeda|menu|gps|minimapa/.test(t));
+  if (looksMove && moveM) {
+    const name = moveM[1].replace(/\b(objeto|personagem)\b/g, '').trim();
+    const amount = num(t, /\b(\d+(?:[.,]\d+)?)\s*(?:metros|blocos|unidades)?\s*(?:para\s+)?(?:a\s+)?(?:esquerda|direita|frente|tras|cima|baixo)/) ?? 1;
+    const abs: { x?: number; y?: number; z?: number } = {
+      x: num(t, /\bx\s*=\s*(-?\d+(?:[.,]\d+)?)/), y: num(t, /\by\s*=\s*(-?\d+(?:[.,]\d+)?)/), z: num(t, /\bz\s*=\s*(-?\d+(?:[.,]\d+)?)/),
+    };
+    const coord = t.match(/(?:em|para)\s*\(?\s*(-?\d+(?:[.,]\d+)?)\s*[, ]\s*(-?\d+(?:[.,]\d+)?)(?:\s*[, ]\s*(-?\d+(?:[.,]\d+)?))?\)?/);
+    if (coord && abs.x == null) { abs.x = Number(coord[1].replace(',', '.')); if (coord[3] != null) { abs.y = Number(coord[2].replace(',', '.')); abs.z = Number(coord[3].replace(',', '.')); } else abs.z = Number(coord[2].replace(',', '.')); }
+    return {
+      kind: 'move', instruction: text, moveName: name, abs,
+      dx: /esquerda/.test(t) ? -amount : /direita/.test(t) ? amount : 0,
+      dz: /frente/.test(t) ? -amount : /tras/.test(t) ? amount : 0,
+      dy: /\bcima\b|sobe/.test(t) ? amount : /\bbaixo\b|desce/.test(t) ? -amount : 0,
+    };
+  }
+
+  const rule = parseRule(text, t);
+  if (rule) return { kind: 'logic', instruction: text, rule };
+
+  const verb = /\b(cria|criar|faz|fazer|mete|poe|adiciona|adicionar|liga|desliga|ativa|desativa|muda|define|quero|preciso)\b/.test(t);
+  const wantsCoins = /\bmoedas?\b/.test(t);
+  const wantsMenu = /\bmenu\b/.test(t);
+  const wantsMap = /\b(minimapa|mini mapa|mapa gps|gps)\b/.test(t);
+  const wantsGame = /\bjogo\b/.test(t);
+  if (verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo/.test(t))) {
+    return { kind: 'build', instruction: text, count: num(t, /(\d+)\s*moedas/) };
+  }
+  if (verb && wantsCoins) {
+    return { kind: 'coins', instruction: text, count: num(t, /(\d+)\s*moedas/) ?? 12,
+      value: num(t, /(?:valem?|cada uma|valor)\s*(?:de\s*)?(\d+)\s*pontos/), enabled: !/desliga|remove|tira|sem moedas/.test(t) };
+  }
+  if (verb && wantsMenu) {
+    const titleM = text.match(/menu(?:\s+inicial)?\s*(?:chamado|com titulo|titulo)?\s*[:“"]([^"”]{2,60})["”]?/i);
+    return { kind: 'menu', instruction: text, enabled: !/desliga|remove|tira|sem menu/.test(t), title: titleM?.[1]?.trim() };
+  }
+  if ((verb || /^gps\b/.test(t)) && /\bgps\b/.test(t) && !/minimapa/.test(t)) {
+    const coord = t.match(/(-?\d+(?:[.,]\d+)?)\s*[, ]\s*(-?\d+(?:[.,]\d+)?)/);
+    const targetM = text.match(/(?:para|ate|alvo|objetivo)\s+(?:o\s+|a\s+)?([A-Za-zÀ-ÿ0-9 _-]{2,40})$/i);
+    return { kind: 'gps', instruction: text, enabled: !/desliga|remove|tira|sem gps/.test(t),
+      x: num(t, /\bx\s*=\s*(-?\d+(?:[.,]\d+)?)/) ?? (coord ? Number(coord[1].replace(',', '.')) : undefined),
+      z: num(t, /\bz\s*=\s*(-?\d+(?:[.,]\d+)?)/) ?? (coord ? Number(coord[2].replace(',', '.')) : undefined),
+      targetName: targetM?.[1]?.trim() };
+  }
+  if (verb && wantsMap) return { kind: 'minimap', instruction: text, enabled: !/desliga|remove|tira|sem minimapa|sem gps/.test(t) };
+  if (/\bobjetivo\b/.test(t) && verb) return { kind: 'objective', instruction: text, title: text.replace(/^.*objetivo\s*(?:e|é|:)?\s*/i, '').trim().slice(0, 140) };
+  return null;
+}
+
+export interface LogicState { score: number; coins: number; lives: number; elapsed: number }
+export interface LogicEffect { action: LogicAction; value: number; message?: string; ruleName: string }
+/** Avalia regras de um evento. Limiar: moedas/pontos acumulados ou segundos. */
+export function evaluateLogicRules(rules: GameLogicRule[], trigger: LogicTrigger, state: LogicState, fired: Set<string>): LogicEffect[] {
+  const out: LogicEffect[] = [];
+  for (const r of rules) {
+    if (!r.enabled || r.trigger !== trigger) continue;
+    if (r.threshold != null) {
+      const current = trigger === 'coin' || trigger === 'item' ? state.coins
+        : trigger === 'score' ? state.score : trigger === 'timer' ? state.elapsed : state.score;
+      if (current < r.threshold) continue;
+      if (trigger !== 'timer') { if (fired.has(r.id)) continue; fired.add(r.id); }
+    }
+    out.push({ action: r.action, value: r.value, message: r.message, ruleName: r.name });
+  }
+  return out;
+}
+
+function coinObjects(count: number, project: Studio3DProject): Object3D[] {
+  const player = project.objects.find((o) => o.role === 'player');
+  const px = player?.x ?? 0; const pz = player?.z ?? 0;
+  return Array.from({ length: Math.max(1, Math.min(60, count)) }, (_, i) => {
+    const ring = Math.floor(i / 10); const a = (i % 10) / 10 * Math.PI * 2 + ring * 0.45;
+    const radius = 3 + ring * 2.6;
+    const coin = makeObject3D('sphere', `Moeda ${i + 1}`, '#facc15');
+    coin.role = 'item'; coin.collection = 'Jogo · Moedas';
+    coin.x = Math.round((px + Math.cos(a) * radius) * 10) / 10;
+    coin.z = Math.round((pz + Math.sin(a) * radius) * 10) / 10;
+    coin.y = 0.15; coin.sx = 0.58; coin.sy = 0.58; coin.sz = 0.14;
+    coin.material = 'metal'; coin.metallic = 0.85; coin.roughness = 0.25; coin.emissive = 0.55;
+    coin.animation = 'spin'; coin.animSpeed = 1.6;
+    return coin;
+  });
+}
+
+export function logicCode(project: Studio3DProject): string {
+  const logic = sanitizeGameLogic(project.game?.logic);
+  const lines = [
+    `// ${gameChatLogicVersion}`,
+    `moedas enabled=${logic.coinsEnabled} valor=${logic.coinValue} objetivo=${logic.coinTarget}`,
+    `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}"`,
+    `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
+    ...logic.rules.map((r) => `regra "${r.name}" quando=${r.trigger}${r.threshold != null ? ` limiar=${r.threshold}` : ''} -> ${r.action} valor=${r.value}${r.message ? ` mensagem="${r.message}"` : ''}`),
+  ];
+  return lines.join('\n');
+}
+
+export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCommand): { project: Studio3DProject; message: string; code: string; ok: boolean } {
+  let project = sanitizeStudio3DProject(projectIn);
+  const notes: string[] = [];
+
+  if (cmd.kind === 'build') {
+    const creator = parseCreatorCommand(cmd.instruction) || { kind: 'game' as const, instruction: cmd.instruction };
+    const applied = applyCreatorCommand(project, { ...creator, kind: 'game' });
+    if (!applied.ok) return { project: projectIn, message: applied.message, code: applied.code, ok: false };
+    project = applied.project; notes.push('jogo base criado e validado');
+  }
+  const game = sanitizeGame3DConfig(project.game);
+  const logic = sanitizeGameLogic(game.logic);
+  const t = normText(cmd.instruction);
+
+  if (cmd.kind === 'coins' || cmd.kind === 'build') {
+    const count = cmd.count ?? (cmd.kind === 'build' ? 12 : 12);
+    logic.coinsEnabled = cmd.enabled !== false;
+    if (cmd.value) logic.coinValue = cmd.value;
+    logic.coinTarget = Math.min(count, logic.coinTarget || count);
+    if (logic.coinsEnabled) {
+      const rest = project.objects.filter((o) => !/^moeda\s*\d+$/i.test(o.name));
+      project = { ...project, objects: [...rest, ...coinObjects(count, project)].slice(0, 120) };
+      notes.push(`${count} moedas apanháveis (valor ${logic.coinValue}, objetivo ${logic.coinTarget})`);
+    } else notes.push('moedas desligadas');
+  }
+  if (cmd.kind === 'menu' || cmd.kind === 'build') {
+    logic.menuEnabled = cmd.enabled !== false;
+    if (cmd.title) logic.menuTitle = cmd.title;
+    notes.push(logic.menuEnabled ? `menu inicial/pausa “${logic.menuTitle || project.name}”` : 'menu desligado');
+  }
+  if (cmd.kind === 'minimap' || cmd.kind === 'build') {
+    logic.minimapEnabled = cmd.enabled !== false;
+    if (cmd.kind === 'build') logic.gpsEnabled = true;
+    notes.push(logic.minimapEnabled ? 'minimapa + GPS ligados' : 'minimapa desligado');
+  }
+  if (cmd.kind === 'gps') {
+    logic.gpsEnabled = cmd.enabled !== false; logic.minimapEnabled = true;
+    const target = cmd.targetName
+      ? project.objects.find((o) => normText(o.name) === normText(cmd.targetName!))
+        || project.objects.find((o) => normText(o.name).includes(normText(cmd.targetName!)))
+      : undefined;
+    if (target) { logic.gpsX = target.x; logic.gpsZ = target.z; logic.gpsLabel = target.name; }
+    if (cmd.x != null) logic.gpsX = cmd.x;
+    if (cmd.z != null) logic.gpsZ = cmd.z;
+    if (cmd.targetName && !target && cmd.x == null) logic.gpsLabel = cmd.targetName;
+    notes.push(`GPS para ${logic.gpsLabel} (${logic.gpsX}, ${logic.gpsZ}) com distância/seta no minimapa`);
+  }
+  if (cmd.kind === 'logic' && cmd.rule) {
+    const dup = logic.rules.findIndex((r) => r.trigger === cmd.rule!.trigger && r.action === cmd.rule!.action && r.threshold === cmd.rule!.threshold);
+    if (dup >= 0) logic.rules[dup] = cmd.rule; else logic.rules.push(cmd.rule);
+    logic.rules = logic.rules.slice(-96);
+    notes.push(`regra de lógica: ${cmd.rule.name}`);
+  }
+  if (cmd.kind === 'build' && /logica|moeda/.test(t) && !logic.rules.length) {
+    logic.rules.push(makeLogicRule('coin', 'win', 0, logic.coinTarget, undefined, `Apanhar ${logic.coinTarget} moedas ganha o jogo`));
+    notes.push('regra inicial: apanhar as moedas ganha');
+  }
+  if (cmd.kind === 'objective' && cmd.title) {
+    game.objective = cmd.title; notes.push(`objetivo: ${cmd.title}`);
+  }
+  if (cmd.kind === 'move') {
+    const wanted = normText(cmd.moveName || '');
+    const target = project.objects.find((o) => normText(o.name) === wanted)
+      || project.objects.find((o) => wanted && (normText(o.name).includes(wanted) || wanted.includes(normText(o.name))))
+      || (/inimigo/.test(wanted) ? project.objects.find((o) => o.role === 'enemy') : undefined)
+      || (/jogador|personagem|heroi/.test(wanted) ? project.objects.find((o) => o.role === 'player') : undefined)
+      || (/estrela|item/.test(wanted) ? project.objects.find((o) => o.role === 'item') : undefined);
+    if (!target) {
+      return { project: projectIn, code: '', ok: false, message: `⚠️ Não encontrei “${cmd.moveName}” na cena. Objetos: ${project.objects.map((o) => o.name).join(', ')}. Nada foi alterado.` };
+    }
+    if (target.locked) return { project: projectIn, code: '', ok: false, message: `🔒 ${target.name} está bloqueado no Outliner. Desbloqueia-o e tento outra vez.` };
+    const moved = {
+      ...target,
+      x: cmd.abs?.x ?? target.x + (cmd.dx || 0),
+      y: cmd.abs?.y ?? target.y + (cmd.dy || 0),
+      z: cmd.abs?.z ?? target.z + (cmd.dz || 0),
+    };
+    project = { ...project, objects: project.objects.map((o) => (o.id === target.id ? moved : o)) };
+    notes.push(`${target.name} movido para X=${moved.x} Y=${moved.y} Z=${moved.z}`);
+  }
+
+  project = sanitizeStudio3DProject({ ...project, game: { ...game, logic: sanitizeGameLogic(logic) }, updatedAt: Date.now() });
+  const code = logicCode(project);
+  const validation = validateCreatorProject(project, 'cubo Validacao size=1 pos=0,1,0');
+  if (!validation.ok) {
+    return { project: projectIn, code, ok: false, message: `⚠️ **Sandbox rejeitou — nada foi alterado.**\n${validation.steps.join('\n')}` };
+  }
+  return {
+    project, code, ok: true,
+    message: [
+      `🎮 **Build Game Chat aplicado** (${gameChatLogicVersion}): ${notes.join(' · ')}.`,
+      ...validation.steps,
+      'Lógica guardada no projeto (código de referência reutilizável):\n```\n' + code + '\n```',
+      'Testa em Jogar: menu inicial, moedas, minimapa/GPS e regras disparam nos eventos. Edita posições falando (“move Caixa 2 para a direita”) ou nas Propriedades da aba Jogo 3D.',
+    ].join('\n'),
+  };
+}
+
+export const GAME_CHAT_HELP = [
+  `🎮 **Build Game Chat** (${gameChatLogicVersion}) — o chat constrói e configura o jogo todo:`,
+  GAME_CHAT_KNOWLEDGE,
+  'Exemplos: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “mete 20 moedas que valem 5 pontos” · “cria menu inicial chamado Aventura” · “liga o minimapa” · “GPS para a Estrela” / “GPS x=6 z=-6”',
+  'Lógica: “quando apanhar 10 moedas ganha o jogo” · “quando bater no inimigo perde 1 vida” · “a cada 10 segundos ganha 5 pontos” · “quando saltar mostra mensagem: Boa!” · “quando chegar ao GPS ganha o jogo”',
+  'Posições: “move Caixa para x=3 z=-2” · “move o inimigo 2 para a esquerda” · também sliders/números/setas em Propriedades.',
+  'Conversa normal continua conversa; só comandos claros de construção executam. Sandbox valida antes de aplicar.',
+].join('\n');

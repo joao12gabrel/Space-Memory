@@ -29,7 +29,7 @@ import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
-  CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, flushStudio3DSave, normalizeCamera, sanitizeCameraFollowMode, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, flushStudio3DSave, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
@@ -651,10 +651,28 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {(Object.keys(GAME3D_ROLE_LABEL) as Game3DRole[]).map((role) => <option key={role} value={role}>{GAME3D_ROLE_LABEL[role]}</option>)}
                 </select>
               </label>
+              {/* v218 editar posicoes na aba: sliders mundo inteiro + numeros + setas */}
+              <div className="rounded-xl border border-cyan-300/25 bg-cyan-400/[.06] p-2 space-y-2">
+                <p className="text-[11px] font-black text-cyan-100">📍 Posição de {selected.name} — X {selected.x.toFixed(1)} · Y {selected.y.toFixed(1)} · Z {selected.z.toFixed(1)}</p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['x','y','z'] as const).map((axis) => (
+                    <label key={axis} className="text-[11px] text-zinc-400">{axis.toUpperCase()}
+                      <input type="number" step={0.1} value={selected[axis]} disabled={selected.locked}
+                        onChange={(e) => patch(selected.id, { [axis]: Number(e.target.value) || 0 } as Partial<Object3D>)}
+                        className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2 text-sm" />
+                    </label>))}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {([['◀ X-1',{x:selected.x-1}],['X+1 ▶',{x:selected.x+1}],['▲ Z-1 frente',{z:selected.z-1}],['▼ Z+1 trás',{z:selected.z+1}],['⬆ Y+0.5',{y:selected.y+0.5}],['⬇ Y-0.5',{y:selected.y-0.5}]] as Array<[string,Partial<Object3D>]>).map(([label,delta])=>(
+                    <button key={label} type="button" disabled={selected.locked} onClick={() => patch(selected.id, delta)}
+                      className="min-h-[42px] px-3 rounded-lg bg-white/8 text-xs font-black">{label}</button>))}
+                </div>
+                <p className="text-[10px] text-zinc-400">Ou pelo chat: “move {selected.name} para x=3 z=-2” · “move {selected.name} 2 para a direita”.</p>
+              </div>
               <div className="grid grid-cols-3 gap-2">
-                {slider('X', selected.x, -4, 4, 0.1, (x) => patch(selected.id, { x }))}
-                {slider('Y', selected.y, -1.2, 3, 0.1, (y) => patch(selected.id, { y }))}
-                {slider('Z', selected.z, -4, 4, 0.1, (z) => patch(selected.id, { z }))}
+                {slider('X', selected.x, -24, 24, 0.1, (x) => patch(selected.id, { x }))}
+                {slider('Y', selected.y, -2, 12, 0.1, (y) => patch(selected.id, { y }))}
+                {slider('Z', selected.z, -24, 24, 0.1, (z) => patch(selected.id, { z }))}
                 {slider('Rot X°', selected.rx, -180, 180, 1, (rx) => patch(selected.id, { rx }))}
                 {slider('Rot Y°', selected.ry, -180, 180, 1, (ry) => patch(selected.id, { ry }))}
                 {slider('Rot Z°', selected.rz, -180, 180, 1, (rz) => patch(selected.id, { rz }))}
@@ -752,6 +770,44 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             {slider('Vidas', project.game?.lives ?? DEFAULT_GAME3D.lives, 1, 9, 1, (lives) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), lives: Math.round(lives) } }), false)}
             {slider('Pontos para ganhar', project.game?.scoreTarget ?? DEFAULT_GAME3D.scoreTarget, 10, 200, 10, (scoreTarget) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), scoreTarget: Math.round(scoreTarget) } }), false)}
           </div>
+          {/* game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 */}
+          {(() => { const logic = sanitizeGameLogic(project.game?.logic);
+            const setLogic = (patchLogic: Partial<typeof logic>) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), logic: sanitizeGameLogic({ ...logic, ...patchLogic }) } });
+            return (
+            <div className="rounded-xl bg-black/25 border border-amber-300/25 p-2.5 space-y-2">
+              <p className="text-xs font-black">🎮 Build Game Chat · lógica, moedas, menu, GPS/minimapa</p>
+              <div className="flex flex-wrap gap-1.5">
+                {([['🪙 Moedas','coinsEnabled'],['📋 Menu inicial/pausa','menuEnabled'],['🗺️ Minimapa','minimapEnabled'],['📍 GPS','gpsEnabled']] as const).map(([label,key])=>(
+                  <button key={key} type="button" aria-pressed={logic[key]} onClick={() => setLogic({ [key]: !logic[key] } as Partial<typeof logic>)}
+                    className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${logic[key] ? 'bg-amber-300 text-amber-950 border-amber-200' : 'bg-white/7 border-white/12'}`}>{logic[key] ? '✓ ' : ''}{label}</button>))}
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                {slider('Valor moeda', logic.coinValue, 1, 100, 1, (coinValue) => setLogic({ coinValue: Math.round(coinValue) }), false)}
+                {slider('Moedas p/ objetivo', logic.coinTarget, 1, 60, 1, (coinTarget) => setLogic({ coinTarget: Math.round(coinTarget) }), false)}
+                {slider('GPS X', logic.gpsX, -24, 24, 0.5, (gpsX) => setLogic({ gpsX }), false)}
+                {slider('GPS Z', logic.gpsZ, -24, 24, 0.5, (gpsZ) => setLogic({ gpsZ }), false)}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="text-[11px] text-zinc-400">Título do menu
+                  <input value={logic.menuTitle} placeholder={project.name} onChange={(e) => setLogic({ menuTitle: e.target.value.slice(0, 60) })}
+                    className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
+                <label className="text-[11px] text-zinc-400">Alvo GPS
+                  <input value={logic.gpsLabel} onChange={(e) => setLogic({ gpsLabel: e.target.value.slice(0, 40) })}
+                    className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
+              </div>
+              {!!logic.rules.length && <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-amber-100">🧩 Regras de lógica ({logic.rules.length}) — compõem-se sem limite de tipos</p>
+                {logic.rules.map((r) => (
+                  <div key={r.id} className="flex items-center gap-2 rounded-lg bg-white/5 border border-white/10 px-2 py-1.5">
+                    <button type="button" aria-pressed={r.enabled} onClick={() => setLogic({ rules: logic.rules.map((x) => x.id === r.id ? { ...x, enabled: !x.enabled } : x) })}
+                      className={`shrink-0 min-h-[38px] px-2.5 rounded-lg text-[11px] font-black ${r.enabled ? 'bg-emerald-400 text-emerald-950' : 'bg-white/10'}`}>{r.enabled ? 'ON' : 'OFF'}</button>
+                    <p className="flex-1 min-w-0 text-[11px] leading-tight">{r.name}<br /><span className="text-zinc-400">{r.trigger}{r.threshold != null ? ` ≥ ${r.threshold}` : ''} → {r.action} {r.value || ''}</span></p>
+                    <button type="button" aria-label={`Apagar regra ${r.name}`} onClick={() => setLogic({ rules: logic.rules.filter((x) => x.id !== r.id) })}
+                      className="shrink-0 min-h-[38px] px-2.5 rounded-lg bg-red-400/15 text-red-200 text-xs font-bold">Apagar</button>
+                  </div>))}
+              </div>}
+              <p className="text-[11px] text-zinc-400">Pelo chat: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “quando apanhar 10 moedas ganha o jogo” · “a cada 10 segundos ganha 5 pontos” · “GPS para a Estrela” · “move Caixa 2 para a direita”. DEFAULT {DEFAULT_GAME_LOGIC.coinTarget} moedas.</p>
+            </div>); })()}
           {/* skill-3d-inteligente-v188: referências, regras próprias e câmara */}
           <div className="rounded-xl bg-black/25 border border-white/10 p-2.5 space-y-2">
             <p className="text-xs font-black">🧠 Skill 3D inteligente {project.game?.referenceName ? `· ${project.game.referenceName}` : ''}</p>
