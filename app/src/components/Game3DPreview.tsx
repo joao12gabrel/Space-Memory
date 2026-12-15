@@ -269,6 +269,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       playGameAudio(audioProfileRef.current,'win'); fx('confetti',rt.body.x,rt.body.y+0.8,rt.body.z,1);
     };
     const handleDeath=(now:number,reason='Jogador morreu')=>{
+      if(profileId==='sports'||profileId==='fishing'||profileId==='puzzle')return; // v282 genero sem morte: futebol/pesca/puzzle nunca 'morreste'
       if(rt.dead)return; rt.dead=true; rt.diedAt=now; rt.respawnAt=respawnReadyAt(now,logic.systems);
       rt.deathReason=reason; feed(`💀 ${reason}`,now); fireLogic('death',now); playGameAudio(audioProfileRef.current,'death'); if(logic.presentation.crowdSounds)playGameAudio(audioProfileRef.current,'boo'); fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6); shake(1);
       if(shouldEnterSpectator(rt.lives,logic.systems)) enterSpectator(now,reason);
@@ -276,7 +277,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     };
     // v227 vida em pontos (estilo GTA): dano tira pontos, 0 morre.
     const syncLives=()=>{rt.lives=rt.health<=0?0:Math.max(1,Math.ceil(rt.health/logic.hud.healthMax*Math.max(1,game.lives)));};
-    const hurt=(amount:number,now:number,reason:string)=>{ if(rt.dead||rt.cheatsOn.has('god'))return; // v245 vida infinita
+    const hurt=(amount:number,now:number,reason:string)=>{ if(profileId==='sports'||profileId==='fishing'||profileId==='puzzle')return; // v282 sem dano/morte herdados
+      if(rt.dead||rt.cheatsOn.has('god'))return; // v245 vida infinita
       rt.health=damageHealth(rt.health,amount); syncLives();
       if(rt.health<=0)handleDeath(now,reason); };
     const heal=(amount:number)=>{ rt.health=healHealth(rt.health,amount,logic.hud.healthMax); syncLives(); };
@@ -360,7 +362,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           // jogador nem acaba cedo por scoreTarget herdado de outro genero.
           if(profileId==='sports'){const golos=rt.blueprintVars.golos||0;rt.state=golos>0?'won':'lost';say(golos>0?`🏁 Apito final — ganhaste ${golos} golo(s)!`:'🏁 Apito final — sem golos desta vez',now);feed('🏁 Apito final',now);}
           else if(rt.score>=game.scoreTarget){rt.state='won';say('⏱️ Ronda terminou — ganhaste!',now);feed('⏱️ Ronda terminou',now);}
-          else{say('⏱️ Ronda terminou',now);rt.health=0;rt.lives=0;handleDeath(now,'Ronda terminou');feed('⏱️ Ronda terminou',now);}}
+          else if(profileId==='fishing'||profileId==='puzzle'){rt.state=rt.score>0?'won':'lost';say('⏱️ Tempo terminou',now);feed('⏱️ Tempo terminou',now);}else{say('⏱️ Ronda terminou',now);rt.health=0;rt.lives=0;handleDeath(now,'Ronda terminou');feed('⏱️ Ronda terminou',now);}}
         if(pressed.has('scoreboard'))setShowScoreboard(v=>!v);
         if((pressed.has('spectator')||spectatorRequestRef.current===9)&&logic.systems.spectatorEnabled){
           spectatorRequestRef.current=0;
@@ -478,7 +480,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             chatAlertAtRef.current.set(o.id,now);
             pushChat(o.name,chatAlert({name:o.name,role:'enemy',objective:o.objective},'spotted'),'enemy'); // v226 policia/inimigo avisa
           }
-          if(brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500
+          if(profileId!=='sports'&&profileId!=='fishing'&&brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500
             &&hasLineOfSight({x:st.x,y:groundAt(st.x,st.z)+1.3,z:st.z},{x:rt.body.x,y:rt.body.y+0.3,z:rt.body.z},collidersRef.current.filter(c=>c.id!==o.id))){ // v227 nao dispara atraves de parede/arvore
             rt.brainAttackAt.set(o.id,now);hurt(DAMAGE.enemyShot,now,`Jogador morreu (${o.name})`);rt.invincibleUntil=now+1400;
             say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
