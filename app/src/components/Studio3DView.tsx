@@ -456,6 +456,20 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 className="min-h-[40px] px-2.5 rounded-full text-[11px] font-black bg-white/8">✕ Sem biomas</button>
             )}
           </div>
+          {/* agua-fisica-lava-vulcao-gelo-poeiras-v222 */}
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Água, vulcão, gelo e poeiras">
+            <span className="text-[11px] font-black text-zinc-300">💧🌋 Efeitos do mundo:</span>
+            <button type="button" aria-pressed={normalizeWorld3D(project.world).volcano}
+              onClick={() => { const w = normalizeWorld3D(project.world); const nw = { ...w, enabled: true, volcano: !w.volcano, waterLevel: Math.max(w.waterLevel, 0.15) }; update({ ...project, world: nw }); setNotice(nw.volcano ? '🌋 Vulcão ligado: lava a escorrer, fogo e brasas no topo. Pelo chat: “mete um vulcão com lava”.' : '🌋 Vulcão desligado.'); }}
+              className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-black border ${normalizeWorld3D(project.world).volcano ? 'bg-orange-400 text-orange-950 border-orange-200' : 'bg-black/30 border-white/12'}`}>🌋 Vulcão + lava</button>
+            <button type="button" onClick={() => { const w = normalizeWorld3D(project.world); update({ ...project, world: { ...w, enabled: true, waterLevel: Math.min(1, w.waterLevel + 0.35) } }); setNotice('💧 Mais água: ondas, ripples e salpicos quando o personagem entra — e flutua/nada.'); }}
+              className="min-h-[40px] px-2.5 rounded-full text-[11px] font-black bg-sky-400/90 text-sky-950">💧 Mais água</button>
+            {([['heat', '🔥 Poeira de calor'], ['cold', '🥶 Poeira de frio/neve'], ['embers', '✨ Brasas'], ['auto', '🌦️ Poeiras auto'], ['off', '✕ Sem poeiras']] as const).map(([id, label]) => (
+              <button key={id} type="button" aria-pressed={normalizeWorld3D(project.world).ambientFx === id}
+                onClick={() => { const w = normalizeWorld3D(project.world); update({ ...project, world: { ...w, ambientFx: id } }); setNotice(`${label} — poeiras ambientais do mundo.`); }}
+                className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-black border ${normalizeWorld3D(project.world).ambientFx === id ? 'bg-cyan-300 text-cyan-950 border-cyan-200' : 'bg-black/30 border-white/12'}`}>{label}</button>
+            ))}
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {slider('Tamanho do mundo', normalizeWorld3D(project.world).size, 16, 96, 8, (size) => update({ ...project, world: { ...normalizeWorld3D(project.world), enabled: true, size: Math.round(size) } }), false)}
             {slider('Altura terreno', normalizeWorld3D(project.world).height, 0, 8, 0.2, (height) => update({ ...project, world: { ...normalizeWorld3D(project.world), height } }), false)}

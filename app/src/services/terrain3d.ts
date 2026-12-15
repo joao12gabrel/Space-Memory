@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'biomas-zonas-sem-chip-v221 botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
+export const terrain3dVersion = 'agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -26,11 +26,13 @@ export interface World3DConfig {
   mapName: string;      // nome do mapa gerado por descrição
   mapDescription: string;
   biomes: WorldEnvironment[]; // v221 zonas de biomas no mesmo jogo (vazio = só environment)
+  volcano: boolean; // v222 vulcão com lava/fogo (ilha/montanhas por omissão)
+  ambientFx: 'auto' | 'heat' | 'cold' | 'embers' | 'pollen' | 'off'; // v222 poeiras
 }
 
 export const DEFAULT_WORLD3D: World3DConfig = {
   enabled: true, environment: 'plains', size: 48, height: 2.2,
-  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [],
+  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto',
 };
 
 export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; icon: string; hint: string }> = [
@@ -68,6 +70,9 @@ export function normalizeWorld3D(world?: Partial<World3DConfig> | null): World3D
     biomes: Array.isArray(world?.biomes)
       ? [...new Set(world!.biomes.filter((b) => WORLD_ENVIRONMENTS.some((e) => e.id === b)))].slice(0, 4) as WorldEnvironment[]
       : [],
+    volcano: typeof world?.volcano === 'boolean' ? world.volcano : (env === 'island' || env === 'mountains'),
+    ambientFx: ['auto', 'heat', 'cold', 'embers', 'pollen', 'off'].includes(world?.ambientFx as string)
+      ? world!.ambientFx as World3DConfig['ambientFx'] : 'auto',
   };
 }
 
@@ -348,7 +353,7 @@ export function worldFromText(text: string): Partial<World3DConfig> | null {
     : /\b(planicie|campo|relva|prado)\b/.test(t) ? 'plains' : undefined;
   const sizeMatch = t.match(/\b(16|24|32|40|48|56|64|72|80|96)\s*(?:x\s*\1|blocos|tamanho|mundo)?\b/);
   const endless = /\b(infinito|infinita|endless|runner|subway|loop|sem fim|nunca acaba)\b/.test(t);
-  const wantsWorld = endless || /\b(mundo|terreno|ambiente|ambientes|mapa|sandbox|bioma|biomas|zonas)\b/.test(t)
+  const wantsWorld = endless || /\b(mundo|terreno|ambiente|ambientes|mapa|sandbox|bioma|biomas|zonas|vulcao|lava|gelo|poeira|brasas)\b/.test(t)
     || (env && /\b(cria|faz|gera|muda|troca|poe|coloca|quero|jogo)\b/.test(t));
   if (!wantsWorld && !env) return null;
   const out: Partial<World3DConfig> = { enabled: true };
@@ -380,6 +385,13 @@ export function worldFromText(text: string): Partial<World3DConfig> | null {
   else if (/\b(grande|maior|amplo)\b/.test(t)) out.size = 64;
   else if (/\b(pequeno|menor)\b/.test(t)) out.size = 24;
   if (sizeMatch && /\b(mundo|terreno|mapa|blocos|tamanho)\b/.test(t)) out.size = Number(sizeMatch[1]);
+  // v222 água/lava/gelo/poeiras pelo chat
+  if (/\b(sem vulcao|tira o vulcao|sem lava)\b/.test(t)) out.volcano = false;
+  else if (/\b(vulcao|lava|erupcao|fogo no topo)\b/.test(t)) { out.volcano = true; if (!env) out.environment = 'island'; out.waterLevel = Math.max(out.waterLevel ?? 0, 0.15); }
+  if (/\b(poeira de calor|calor|brasas)\b/.test(t)) out.ambientFx = /\bbrasas\b/.test(t) ? 'embers' : 'heat';
+  if (/\b(poeira de frio|neve a cair|gelo)\b/.test(t)) { out.ambientFx = 'cold'; if (!env && /\bgelo\b/.test(t)) out.environment = 'snow'; }
+  if (/\b(sem poeiras|sem particulas)\b/.test(t)) out.ambientFx = 'off';
+  if (/\b(agua realista|ondas|fisica da agua|salpicos|ripples)\b/.test(t)) out.waterLevel = Math.max(out.waterLevel ?? 0, 0.3);
   if (/\b(sem agua|seco)\b/.test(t)) out.waterLevel = -1;
   if (/\b(muita agua|lago|rio|mar)\b/.test(t)) out.waterLevel = 0.25;
   if (/\b(muitas arvores|floresta densa)\b/.test(t)) out.treeDensity = 0.9;
@@ -416,6 +428,7 @@ export function applyWorldFromText(current: World3DConfig | undefined, text: str
   return { world, steps: [`mundo ${worldLabel(world)}`, world.mode === 'endless'
     ? `loop de ${world.loopLength} blocos reciclado sem fim · ${world.lanes} faixas · obstáculos/moedas gerados por segmento`
     : `terreno procedural seed ${world.seed} com spawn plano`,
+    ...(world.volcano ? ['🌋 vulcão com lava a escorrer, fogo e brasas no topo; água com ondas/ripples/salpicos e física ao entrar'] : []),
     ...(world.biomes.length > 1 ? [`zonas de biomas no mesmo mapa: ${world.biomes.join(' + ')} — anda pelo mapa e o ambiente muda (cores, árvores/cactos/prédios e altura por zona)`] : []),
     ...(world.mapName ? [`mapa gerado da descrição: “${world.mapName}”`] : [])] };
 }
@@ -461,5 +474,5 @@ export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () =
   return normalizeWorld3D({ ...w, enabled: true, mode: 'finite', seed,
     environment: envs[Math.floor(rand() * envs.length)] || 'plains',
     height: 1.6 + rand() * 2.2, treeDensity: 0.35 + rand() * 0.5,
-    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [] });
+    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [], volcano: rand() > 0.55, ambientFx: 'auto' });
 }

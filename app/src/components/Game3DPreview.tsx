@@ -13,6 +13,7 @@ import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type Physics
 import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../services/rigAnimation'; // andar-realista-bracos-pes-poeira-sons-v219
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
 import { loadQuality } from '../services/realistic3d';
+import { waterInteraction } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -24,6 +25,7 @@ interface Runtime {
   coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
   gaitPhase:number;footSide:number; // v219 passada ligada à distância
   actors:Map<string,{x:number;z:number;vx:number;vz:number;phase:number;health:number;seed:number;dead:boolean}>; // v220 NPC/inimigos
+  inWater:boolean;deepWater:boolean; // v222 fisica da agua
 }
 
 export function Game3DPreview({ project: projectIn, gallery, onClose }: {
@@ -115,7 +117,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false};
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -221,11 +223,27 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const colliderObjects=project.objects.map(o=>{const st=rt.actors.get(o.id);return st?{...o,x:st.x,z:st.z,y:groundAt(st.x,st.z)+0.95}
           :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};});
         const colliders=endless?[]:collidersFromObjects(colliderObjects.filter(o=>!rt.actors.get(o.id)?.dead),groundAt,{});
-        const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch'),now},dt,
+        // v222 física da água: entrar abranda/arrasta/flutua; fundo = nadar
+        {
+          const gyW=groundAt(rt.body.x,rt.body.z); const wyW=waterY(world);
+          const wi=waterInteraction({groundY:gyW,waterY:wyW,feetY:feetY(rt.body),vy:rt.body.vy,speed:Math.hypot(rt.body.vx,rt.body.vz)});
+          const activeWater=world.enabled&&world.environment!=='city'&&wi.inWater;
+          if(activeWater&&!rt.inWater){fx('splash',rt.body.x,wyW+0.06,rt.body.z,wi.splash);playGameAudio(audioProfileRef.current,'splash');say(wi.deep?'💦 Água funda — nadas! Salta para subir':'💦 Entraste na água',now);}
+          rt.inWater=activeWater; rt.deepWater=activeWater&&wi.deep;
+          if(activeWater){
+            desiredVx*=wi.speedFactor; desiredVz*=wi.speedFactor;
+            const dragF=Math.max(0,1-wi.drag*dt); rt.body.vx*=dragF; rt.body.vz*=dragF;
+            rt.body.vy+=wi.buoyancy*dt; rt.body.vy*=Math.max(0,1-2.6*dt);
+            if(active.has('jump'))rt.body.vy=Math.min(3.2,rt.body.vy+16*dt); // nadar para cima
+            if(Math.hypot(rt.body.vx,rt.body.vz)>1.2&&frame%9===0)fx('splash',rt.body.x,wyW+0.05,rt.body.z,0.65);
+          }
+        }
+        const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch')&&!rt.deepWater,now},dt,
           {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
         if(endless)rt.body.z=-rt.distance;
-        if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
+        if(phys.landed&&phys.impact>1.2&&rt.inWater){fx('splash',rt.body.x,waterY(world)+0.06,rt.body.z,Math.min(2.4,0.7+phys.impact/4));playGameAudio(audioProfileRef.current,'splash');}
+        else if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
         if(phys.landed&&phys.impact>2.2)playGameAudio(audioProfileRef.current,'land');
         if(!rt.body.grounded&&rt.body.vy<-4&&now-rt.trailAt>70){rt.trailAt=now;fx('fall-dust',rt.body.x,rt.body.y-0.7,rt.body.z,0.45);}
         { // v219 pés/poeira/som sincronizados com a distância percorrida
@@ -295,7 +313,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       const airborne=!rt.body.grounded;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
         if(o.id===player.id)return{...o,x:rt.body.x,y:rt.body.y-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,rx:0,rz:0,ry:rt.dir<0?-18:18, // personagem-em-pe-v216
-          sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:now<rt.attackUntil?genreAttackAnimation(profileRef.current.id):crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
+          sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:now<rt.attackUntil?genreAttackAnimation(profileRef.current.id):rt.deepWater?'swim' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
         if(endlessWorld)return{...o,visible:false};
         {const st=rt.actors.get(o.id);if(st){const moving=Math.hypot(st.vx,st.vz)>0.18;return{...o,visible:o.visible&&!st.dead,x:st.x,z:st.z,
           y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:0.95),rx:0,rz:0,

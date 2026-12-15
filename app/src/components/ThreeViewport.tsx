@@ -1,9 +1,10 @@
-// biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
 import React, { useEffect, useRef } from 'react';
 import { biomeAt, normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d'; // biomas-zonas-sem-chip-v221
+import { ambientFxFor, rippleHeightAt, volcanoSpot, waveHeightAt } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
 import { boneRole, bodyLife, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // animacoes-genero-rig-arma-chute-vida-v214
@@ -134,6 +135,23 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const contactShadow=new THREE.Mesh(new THREE.CircleGeometry(0.62,36),new THREE.MeshBasicMaterial({color:'#052e16',transparent:true,opacity:0.34,depthWrite:false}));
         contactShadow.rotation.x=-Math.PI/2; contactShadow.name='contact-shadow-v219';
         let water: AnyObj = null; let worldKey = ''; let treeCount = 0;
+        // v222: ripples/salpicos/vulcão/poeiras ambientais
+        let volcanoFx: AnyObj = null; let ambientFxSys: AnyObj = null;
+        const ripples: Array<{ x: number; z: number; born: number; power: number }> = [];
+        let lastRippleAt = 0; let lastPlayerPos: { x: number; z: number } | null = null;
+        const splashN = 260; const splashPos = new Float32Array(splashN * 3); const splashVel = new Float32Array(splashN * 3); const splashLife = new Float32Array(splashN);
+        let splashIdx = 0;
+        const splashGeo = new THREE.BufferGeometry(); splashGeo.setAttribute('position', new THREE.BufferAttribute(splashPos, 3));
+        const splashPoints = new THREE.Points(splashGeo, new THREE.PointsMaterial({ color: '#dff6ff', size: 0.14, transparent: true, opacity: 0.95, depthWrite: false }));
+        splashPoints.frustumCulled = false; scene.add(splashPoints);
+        const spawnSplash = (x: number, y: number, z: number, power: number) => {
+          const n = Math.round(16 * power);
+          for (let i = 0; i < n; i++) { const k = splashIdx; splashIdx = (splashIdx + 1) % splashN;
+            const a = Math.random() * Math.PI * 2, sp = 0.4 + Math.random() * 1.5 * power;
+            splashPos.set([x, y, z], k * 3);
+            splashVel.set([Math.cos(a) * sp, 1.6 + Math.random() * 2.4 * power, Math.sin(a) * sp], k * 3);
+            splashLife[k] = 0.45 + Math.random() * 0.5; }
+        };
         const disposeGroup = (group: AnyObj) => {
           group.traverse((node: AnyObj) => {
             node.geometry?.dispose?.();
@@ -147,7 +165,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const w = normalizeWorld3D(p.world);
           const key = q + JSON.stringify(w);
           if (key === worldKey) return;
-          worldKey = key; disposeGroup(worldGroup); water = null; treeCount = 0;
+          worldKey = key; disposeGroup(worldGroup); water = null; volcanoFx = null; ambientFxSys = null; treeCount = 0;
           if (!w.enabled) {
             const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 48),
               new THREE.MeshStandardMaterial({ map: detailTexture('#3f7d32', '#79b657', true), roughness: 0.95 }));
@@ -193,13 +211,15 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           }));
           terrain.receiveShadow = true; worldGroup.add(terrain);
           // Água animada com brilho do sol.
-          const waterTex = detailTexture('#2b8fc4', '#bfe9ff', false); waterTex.repeat.set(9, 9);
-          water = new THREE.Mesh(new THREE.PlaneGeometry(view, view, 1, 1),
-            new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.56, depthWrite: false, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
+          const waterTex = detailTexture('#1b7fc1', '#cdefff', false); waterTex.repeat.set(9, 9);
+          // v222: malha segmentada — ondas reais nos vértices, não folha lisa
+          const waterGeo = new THREE.PlaneGeometry(view, view, 56, 56); waterGeo.rotateX(-Math.PI / 2);
+          water = new THREE.Mesh(waterGeo,
+            new THREE.MeshPhysicalMaterial({ color: '#1597d6', map: waterTex, transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.08, metalness: 0.05, clearcoat: 1, emissive: new THREE.Color('#063a5c'), emissiveIntensity: 0.35 }));
           water.rotation.x = -Math.PI / 2; water.visible = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
           water.receiveShadow = true; worldGroup.add(water); // v219 água entra mesmo na cena (antes ficava no comentário)
           const foamTex=detailTexture('#dff6ff','#ffffff',false); foamTex.repeat.set(16,16);
-          const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.16,depthWrite:false}));
+          const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.24,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
           const spots: Array<{ x: number; y: number; z: number; s: number; r: number; env: string }> = []; // v221 decoração por bioma
@@ -258,6 +278,73 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               dummy.rotation.set(i, i * 1.7, 0); dummy.scale.set(1, 0.68, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
             });
             mesh.castShadow = true; mesh.receiveShadow = true; worldGroup.add(mesh);
+          }
+
+          // v222 🌋 vulcão com lava a escorrer, fogo e luz que tremeluz
+          if (w.volcano) {
+            const spot = volcanoSpot(w.size, w.seed);
+            const baseY = Math.max(terrainHeightAt(w, spot.x, spot.z), waterY(w) + 0.1);
+            const rockMat = new THREE.MeshStandardMaterial({ map: detailTexture('#4a4038', '#241c16', false), roughness: 0.98 });
+            const cone = new THREE.Mesh(new THREE.ConeGeometry(spot.radius, spot.height, 36, 6), rockMat);
+            cone.position.set(spot.x, baseY + spot.height / 2 - 0.4, spot.z); cone.castShadow = true; cone.receiveShadow = true; worldGroup.add(cone);
+            const craterY = baseY + spot.height - 0.42;
+            const lavaMat = new THREE.MeshStandardMaterial({ color: '#ff5a00', emissive: new THREE.Color('#ff6a00'), emissiveIntensity: 2.4, roughness: 0.35 });
+            const crater = new THREE.Mesh(new THREE.CircleGeometry(1.25, 28), lavaMat);
+            crater.rotation.x = -Math.PI / 2; crater.position.set(spot.x, craterY, spot.z); worldGroup.add(crater);
+            const rim = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.28, 10, 28), rockMat);
+            rim.rotation.x = Math.PI / 2; rim.position.set(spot.x, craterY + 0.05, spot.z); rim.castShadow = true; worldGroup.add(rim);
+            // lava a escorrer pela encosta virada ao spawn
+            const dirX = -Math.sign(spot.x || 1), dirZ = 0.55;
+            for (let i = 0; i < 7; i++) {
+              const f = i / 6; const lx = spot.x + dirX * (0.9 + f * 3.4); const lz = spot.z + dirZ * f * 2.2;
+              const ly = craterY - f * (spot.height - 0.9) + 0.12;
+              const flow = new THREE.Mesh(new THREE.SphereGeometry(0.42 - f * 0.12, 12, 10), lavaMat);
+              flow.scale.set(1.5, 0.32, 0.8); flow.position.set(lx, ly, lz); flow.rotation.y = Math.atan2(dirX, dirZ); worldGroup.add(flow);
+            }
+            const lavaLight = new THREE.PointLight('#ff7a1a', 60, 26, 1.8);
+            lavaLight.position.set(spot.x, craterY + 1.2, spot.z); worldGroup.add(lavaLight);
+            // fogo/brasas/fumo a subir da cratera
+            const fireN = 300; const firePos = new Float32Array(fireN * 3); const fireSeed = new Float32Array(fireN * 2);
+            for (let i = 0; i < fireN; i++) { fireSeed.set([Math.random(), Math.random()], i * 2); }
+            const fireGeo = new THREE.BufferGeometry(); fireGeo.setAttribute('position', new THREE.BufferAttribute(firePos, 3));
+            const fire = new THREE.Points(fireGeo, new THREE.PointsMaterial({ color: '#ffb347', size: 0.22, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
+            fire.frustumCulled = false; worldGroup.add(fire);
+            volcanoFx = { spot, craterY, lavaMat, lavaLight, fire, firePos, fireSeed, fireN };
+          }
+          // v222 ❄️ cristais de gelo nas zonas de neve/montanha
+          {
+            const envs = w.biomes.length > 1 ? w.biomes : [w.environment];
+            if (envs.includes('snow') || envs.includes('mountains')) {
+              const iceSpots: Array<{ x: number; y: number; z: number; s: number }> = [];
+              for (let i = 0; i < 500 && iceSpots.length < 80; i++) {
+                const x = (hash(w.seed + 131, i, 3) - 0.5) * (view - 4), z = (hash(w.seed + 137, i, 5) - 0.5) * (view - 4);
+                const env = biomeAt(w, x, z); if (env !== 'snow' && env !== 'mountains') continue;
+                const y = terrainHeightAt(w, x, z); if (y < waterY(w) + 0.05 || Math.hypot(x, z) < 4) continue;
+                iceSpots.push({ x, y, z, s: 0.5 + hash(w.seed, i, 7) * 1.1 });
+              }
+              if (iceSpots.length) {
+                const mesh = new THREE.InstancedMesh(new THREE.ConeGeometry(0.22, 1.15, 6),
+                  new THREE.MeshPhysicalMaterial({ color: '#bfe9ff', transparent: true, opacity: 0.82, roughness: 0.12, clearcoat: 1, emissive: new THREE.Color('#1d4e6b'), emissiveIntensity: 0.4 }), iceSpots.length);
+                iceSpots.forEach((sp, i) => { dummy.position.set(sp.x, sp.y + 0.5 * sp.s, sp.z); dummy.rotation.set((hash(w.seed, i, 1) - 0.5) * 0.5, i, (hash(w.seed, i, 2) - 0.5) * 0.5); dummy.scale.setScalar(sp.s); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+                mesh.castShadow = true; worldGroup.add(mesh);
+              }
+            }
+          }
+          // v222 poeiras ambientais: calor / frio-neve / brasas / pólen
+          {
+            const kind = ambientFxFor(w.environment, w.biomes, w.volcano, w.ambientFx);
+            if (kind !== 'off') {
+              const n = 420; const pos = new Float32Array(n * 3); const seedArr = new Float32Array(n * 3);
+              for (let i = 0; i < n; i++) {
+                pos.set([(hash(w.seed + 201, i, 1) - 0.5) * view, hash(w.seed + 203, i, 2) * 7 - 0.5, (hash(w.seed + 205, i, 3) - 0.5) * view], i * 3);
+                seedArr.set([hash(w.seed, i, 4), hash(w.seed, i, 5), hash(w.seed, i, 6)], i * 3);
+              }
+              const geo2 = new THREE.BufferGeometry(); geo2.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+              const color = kind === 'heat' ? '#f2c879' : kind === 'cold' ? '#ffffff' : kind === 'embers' ? '#ffb347' : '#cdea9a';
+              const points = new THREE.Points(geo2, new THREE.PointsMaterial({ color, size: kind === 'cold' ? 0.13 : 0.1, transparent: true, opacity: kind === 'cold' ? 0.9 : 0.65, depthWrite: false, blending: kind === 'embers' ? THREE.AdditiveBlending : THREE.NormalBlending }));
+              points.frustumCulled = false; worldGroup.add(points);
+              ambientFxSys = { kind, points, pos, seedArr, n, view };
+            }
           }
         };
 
@@ -461,7 +548,52 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           buildWorld(); syncObjects(); resize();
           const dt = Math.min(0.05, clock.getDelta());
           const t = clock.elapsedTime;
-          if (water) { water.material.map.offset.set(t * 0.012, t * 0.007); water.position.y = waterY(normalizeWorld3D(p.world)) + Math.sin(t * 1.4) * 0.018; const foam=water.userData.foam; if(foam){foam.material.map.offset.set(-t*0.02,t*0.011); foam.position.y=water.position.y+0.025;} }
+          if (water) { // v222 ondas + ripples do jogador nos vértices
+            water.material.map.offset.set(t * 0.012, t * 0.007);
+            water.position.y = waterY(w);
+            const wp = water.geometry.attributes.position;
+            for (let i = 0; i < wp.count; i++) {
+              const vx = wp.getX(i), vz = wp.getZ(i);
+              let y = waveHeightAt(vx + worldGroup.position.x, vz + worldGroup.position.z, t);
+              for (const r of ripples) y += rippleHeightAt(r, vx, vz - worldGroup.position.z, t);
+              wp.setY(i, y);
+            }
+            wp.needsUpdate = true; water.geometry.computeVertexNormals();
+            const foam = water.userData.foam; if (foam) { foam.material.map.offset.set(-t * 0.02, t * 0.011); foam.position.y = water.position.y + 0.06; }
+            for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].born > 1.7) ripples.splice(i, 1);
+          }
+          // v222 salpicos (partículas com gravidade)
+          for (let i = 0; i < splashN; i++) {
+            if (splashLife[i] <= 0) { splashPos[i * 3 + 1] = -50; continue; }
+            splashLife[i] -= dt; splashVel[i * 3 + 1] -= 9.8 * dt;
+            splashPos[i * 3] += splashVel[i * 3] * dt; splashPos[i * 3 + 1] += splashVel[i * 3 + 1] * dt; splashPos[i * 3 + 2] += splashVel[i * 3 + 2] * dt;
+          }
+          splashGeo.attributes.position.needsUpdate = true;
+          // v222 vulcão: lava pulsa, luz tremeluz, fogo/brasas sobem
+          if (volcanoFx) {
+            volcanoFx.lavaMat.emissiveIntensity = 2.2 + Math.sin(t * 3.1) * 0.55 + Math.sin(t * 7.7) * 0.25;
+            volcanoFx.lavaLight.intensity = 55 + Math.sin(t * 5.3) * 14 + Math.sin(t * 11.7) * 8;
+            const { spot, craterY, firePos, fireSeed, fireN } = volcanoFx;
+            for (let i = 0; i < fireN; i++) {
+              const life = (t * (0.22 + fireSeed[i * 2] * 0.3) + fireSeed[i * 2 + 1]) % 1;
+              const ang = fireSeed[i * 2] * Math.PI * 2 + t * 0.7;
+              const rad = (0.25 + life * 1.5) * (0.4 + fireSeed[i * 2 + 1]);
+              firePos.set([spot.x + Math.cos(ang) * rad, craterY + life * 6.5, spot.z + Math.sin(ang) * rad], i * 3);
+            }
+            volcanoFx.fire.geometry.attributes.position.needsUpdate = true;
+          }
+          // v222 poeiras: calor sobe/deriva, neve cai, brasas sobem, pólen flutua
+          if (ambientFxSys) {
+            const { kind, pos, seedArr, n, view } = ambientFxSys;
+            for (let i = 0; i < n; i++) {
+              const sd = seedArr[i * 3];
+              if (kind === 'cold') { pos[i * 3 + 1] -= dt * (0.7 + sd); pos[i * 3] += Math.sin(t * 1.3 + sd * 9) * dt * 0.5; if (pos[i * 3 + 1] < -0.8) pos[i * 3 + 1] = 7; }
+              else if (kind === 'heat') { pos[i * 3] += dt * (0.8 + sd * 1.4); pos[i * 3 + 1] += Math.sin(t * 2 + sd * 12) * dt * 0.35; if (pos[i * 3] > view / 2) pos[i * 3] = -view / 2; }
+              else if (kind === 'embers') { pos[i * 3 + 1] += dt * (0.5 + sd); pos[i * 3] += Math.sin(t * 2.4 + sd * 14) * dt * 0.7; if (pos[i * 3 + 1] > 8) pos[i * 3 + 1] = -0.4; }
+              else { pos[i * 3] += Math.sin(t * 0.8 + sd * 10) * dt * 0.45; pos[i * 3 + 1] += Math.cos(t * 1.1 + sd * 8) * dt * 0.25; }
+            }
+            ambientFxSys.points.geometry.attributes.position.needsUpdate = true;
+          }
           clouds.forEach((cloud, i) => { cloud.position.x += dt * (0.22 + i * 0.012); if (cloud.position.x > 52) cloud.position.x = -52; });
           birds.forEach((bird, i) => {
             const u = bird.userData;
@@ -517,6 +649,17 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           }
           const player = p.objects.find((o) => o.id === fid) || p.objects.find((o) => o.role === 'player');
           const target = new THREE.Vector3(player?.x || 0, (player?.y || 0) + 0.25, player?.z || 0);
+          // v222 jogador na água: ripple + salpico ao mexer/entrar
+          if (player && w.enabled && water?.visible) {
+            const gy = terrainHeightAt(w, player.x, player.z || 0); const wy = waterY(w);
+            const feet = (player.y || 0) - 0.95;
+            const moved = lastPlayerPos ? Math.hypot(player.x - lastPlayerPos.x, (player.z || 0) - lastPlayerPos.z) : 0;
+            if (gy < wy - 0.02 && feet < wy + 0.3 && (moved > 0.012 || t - lastRippleAt > 0.9)) {
+              if (t - lastRippleAt > 0.26) { lastRippleAt = t; ripples.push({ x: player.x, z: (player.z || 0) - worldGroup.position.z, born: t, power: Math.min(2, 0.7 + moved * 22) }); if (ripples.length > 14) ripples.shift(); }
+              if (moved > 0.02) spawnSplash(player.x, wy + 0.08, player.z || 0, Math.min(1.8, 0.6 + moved * 18));
+            }
+            lastPlayerPos = { x: player.x, z: player.z || 0 };
+          }
           const aspect = cam.aspect || 1;
           const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, player?.glb?.bounds?.[1] || 1.9, player?.glb?.bounds?.[0] || 1.4);
           cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
