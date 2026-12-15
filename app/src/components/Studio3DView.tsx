@@ -16,6 +16,7 @@ import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; //
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
+import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
@@ -79,6 +80,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
 
   const update = (next: Studio3DProject) => { setProject(next); saveStudio3DProject(next); };
+  useEffect(() => { // ai-sandbox-compilar-testar-v198: GLB vindo das Imagens entra como jogador
+    try {
+      const raw = localStorage.getItem(PENDING_GLB_KEY);
+      if (!raw) return;
+      localStorage.removeItem(PENDING_GLB_KEY);
+      const pending = JSON.parse(raw);
+      if (!pending?.mesh) return;
+      const obj = makeObject3D('glb', String(pending.name || 'Personagem GLB').slice(0, 32));
+      obj.glb = pending.mesh; obj.role = 'player'; obj.collection = 'Jogo · Jogador'; obj.animation = 'walk';
+      const base = loadStudio3DProject();
+      const objects = base.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o);
+      update({ ...base, objects: [...objects, obj] });
+      setSelectedId(obj.id);
+      setNotice(`🧍 GLB “${obj.name}” das Imagens entrou como jogador${pending.animations?.length ? ` · animações: ${pending.animations.join(', ')}` : ''}. Diz no chat “compila e testa o jogo”.`);
+    } catch { /* GLB pendente inválido: ignora */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const patch = (id: string, p: Partial<Object3D>) =>
     update({ ...project, objects: project.objects.map((o) => (o.id === id ? { ...o, ...p } : o)) });
 
@@ -240,7 +259,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -400,12 +419,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 setTestingCode(false);
                 setCodeTest(result.status === 'ok' ? '✅ Código testado em sandbox: executou sem erros. O mundo está pronto a programar.' : `⚠️ Sandbox: ${result.detail}`);
               }} className="min-h-[44px] px-4 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black disabled:opacity-60">{testingCode ? 'A testar…' : '🧪 Testar código'}</button>
+              <button type="button" disabled={testingCode} onClick={async () => { setTestingCode(true); setCodeTest('⏳ Passo 1 · a compilar… Passo 2 · a executar isolado… Passo 3 · a simular…'); const { result, project: next } = await compileTestAndUpdate(project, worldCode); if (result.ok) update(next); setTestingCode(false); setCodeTest(sandboxReport(result)); }} className="min-h-[44px] px-4 rounded-xl bg-fuchsia-400 text-fuchsia-950 text-xs font-black disabled:opacity-60">🤖 Compilar + testar + atualizar jogo</button>
               <button type="button" onClick={() => { setWorldCode(buildWorldCode(project.world)); setCodeTest('Código do mundo atual gerado.'); }}
                 className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black">Gerar código deste mundo</button>
               <button type="button" onClick={() => downloadStudio3D('space-memory-mundo.js', worldCode, 'text/javascript')}
                 className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black flex items-center gap-1"><Download className="w-3.5 h-3.5" /> JS</button>
             </div>
-            {!!codeTest && <p className="text-xs mt-2 text-zinc-100">{codeTest}</p>}
+            {!!codeTest && <p className="text-xs mt-2 text-zinc-100 whitespace-pre-line">{codeTest}</p>}
           </details>
         </section>
 

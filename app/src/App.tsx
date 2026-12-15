@@ -6,7 +6,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
-import { applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v197
+import { applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198
+import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
@@ -954,7 +955,27 @@ export default function App() {
     }
 
 
-    // 1a000a. glb-datasets-gamestudio-ai-v197: chat = Game Studio AI
+    // 1a000aa. ai-sandbox-compilar-testar-v198: a IA compila/testa na
+    // sandbox própria e só atualiza o painel do jogo se passar.
+    const sandboxCmd = parseSandboxCommand(text);
+    if (sandboxCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        setThinkingStatus('🧪 Passo 1/4 · Gemini/Gemma prepara o código do jogo…');
+        const { result, project: nextProject } = await compileTestAndUpdate(loadStudio3DProject(), sandboxCmd.code);
+        if (result.ok) saveStudio3DProject(nextProject);
+        setThinkingStatus('🧪 Passo 4/4 · Sandbox atualizou o painel do jogo…');
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: sandboxReport(result), createdAt: Date.now(), providerLabel: 'Sandbox da IA',
+        }]);
+        addLessonSilently({ category: 'style', sentiment: result.ok ? 'positive' : 'neutral', summary: `Sandbox compilar/testar pelo chat: ${result.ok ? 'passou e atualizou o jogo' : 'falhou, jogo intacto'}`, context: 'ai-sandbox-compilar-testar-v198: compilar->executar isolado->simular->atualizar painel; add folder/pasta; GLB imagens->jogo.' });
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // 1a000a. glb-datasets-gamestudio-ai-v198: chat = Game Studio AI
     // (GLB, datasets, preview de animação + feedback, gamepad, 3 IAs).
     const gameStudioCmd = parseGameStudioAiCommand(text);
     if (gameStudioCmd) {
@@ -975,7 +996,7 @@ export default function App() {
           content: `${applied.message}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}`,
           createdAt: Date.now(), providerLabel: 'Game Studio AI',
         }]);
-        addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'glb-datasets-gamestudio-ai-v197: GLB/datasets/preview de animação/feedback/gamepad pelo chat; 3 IAs com papéis.' });
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'glb-datasets-gamestudio-ai-v198: GLB/datasets/preview de animação/feedback/gamepad pelo chat; 3 IAs com papéis.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -2091,7 +2112,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v197
+            Space Memory · v198
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2184,6 +2205,7 @@ export default function App() {
             onRenameItem={(id, name) => { setGallery((prev) => prev.map((g) => g.id === id ? { ...g, name } : g)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João deu o nome “${name}” a uma imagem da galeria (pesquisável por esse nome).`, context: `Nome da imagem: ${name}` }); }}
             onImportFiles={(files) => void handleImportFilesToGallery(files)}
           onImportGalleryItems={(items) => void handleImportGalleryItems(items)}
+            onOpenGameStudio={() => setActiveTab('studio3d')} // ai-sandbox-compilar-testar-v198: GLB imagens->jogo
             onGenerate={handleGenerateImage}
             onCancelGenerate={handleCancelImageGeneration}
             onEditItem={setEditingImage}

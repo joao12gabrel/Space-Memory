@@ -114,6 +114,8 @@ const cleanName = (raw?: string) =>
 
 export function folderNameFrom(text: string): string | undefined {
   const m =
+    text.match(/(?:cria|criar|faz|fazer|nova|novo|add|adiciona|adicionar)\s+(?:uma\s+)?(?:pasta|folder)\s+(?:chamada\s+|com\s+(?:o\s+)?nome\s+|de\s+nome\s+)?["'«]?([^"'».,;!?]{1,48})/i) ||
+    text.match(/^["'«]?(?:add\s+folder|add\s+pasta|nova\s+pasta|pasta)\s*[:\-]?\s*["'«]?([^"'».,;!?]{1,48})/i) ||
     text.match(/(?:cria|criar|faz|fazer|nova|novo)\s+(?:uma\s+)?pasta\s+(?:chamada\s+|com\s+(?:o\s+)?nome\s+|de\s+nome\s+)?["'«]?([^"'».,;!?]{1,48})/i) ||
     text.match(/(?:na|para\s+a|para|à|a)\s+pasta\s+["'«]?([^"'».,;!?]{1,48})/i) ||
     text.match(/pasta\s*:\s*["'«]?([^"'».,;!?]{1,48})/i);
@@ -214,7 +216,7 @@ export function parseChatGalleryTask(
   }
 
   const folderName = folderNameFrom(raw);
-  const wantsCreateFolder = /\b(cria|criar|faz|fazer|nova)\b[^.?!]{0,20}\bpasta\b/.test(t);
+  const wantsCreateFolder = /\b(cria|criar|faz|fazer|nova|add|adiciona|adicionar)\b[^.?!]{0,20}\b(pasta|folder)\b/.test(t) || /^pasta\s*[:\-]/.test(t); // ai-sandbox-compilar-testar-v198: add folder/pasta pelo chat
   const wantsMove = /\b(mete|move|mover|guarda|guardar|poe|coloca|colocar|organiza)\b/.test(t) && /\bpasta\b/.test(t);
   if (folderName && wantsCreateFolder) steps.push({ kind: 'create-folder', folderName });
   if (folderName && wantsMove && (hasTarget || steps.some((s) => s.kind === 'web-search'))) {
