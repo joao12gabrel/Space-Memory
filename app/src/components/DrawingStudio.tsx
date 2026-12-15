@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Brush, Download, Eraser, Eye, EyeOff, Hand, Layers, Maximize2, Minimize2, PenTool, Pencil, Plus, Redo2, Save, Trash2, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Brush, Download, Eraser, Eye, EyeOff, Hand, Highlighter, Layers, Maximize2, Minimize2, PaintBucket, PenTool, Pencil, Plus, Redo2, Save, Shapes, SprayCan, Trash2, Type, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { autoCorrectStroke, buildDrawingGuide, extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist'; // desenho-zoom-autocorrigir-v150
 import { DRAWING_SKILL_ID, loadSkills } from '../services/skills';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
+import { SHAPE_KINDS, floodFillMask, shapeDragPoints, sprayDots, traceFeedbackAdjustments, type ShapeKind, type TraceFeedback } from '../services/traceTools'; // trace-ferramentas-v157
 
-type Tool = 'pencil' | 'pen' | 'brush' | 'eraser' | 'picker' | 'hand';
-interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean }
+type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand';
+interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string }
 interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[] }
 // trace-sem-camadas-imagem-v156: camadas de imagem só no editor de foto, não no trace.
 
@@ -16,14 +17,16 @@ const uid = () => `layer_${Date.now()}_${Math.random().toString(36).slice(2, 7)}
 // v150: nunca deixar um traço null/inválido entrar no render (erro 'tool').
 const validStroke = (s: Stroke | null | undefined): s is Stroke => !!s && Array.isArray(s.points) && s.points.length > 0 && s.points.every((q) => q && Number.isFinite(q.x) && Number.isFinite(q.y));
 
-export interface DrawingSavePayload { dataUrl: string; guess: string; originalUrl?: string; traced: boolean; width: number; height: number }
+export interface DrawingSavePayload { dataUrl: string; guess: string; originalUrl?: string; traced: boolean; width: number; height: number; feedback?: TraceFeedback }
+export type { TraceFeedback };
 
 export const DrawingStudio: React.FC<{
   initialTraceUrl?: string;
   initialPrompt?: string;
   onClose: () => void;
   onSave: (p: DrawingSavePayload) => void;
-}> = ({ initialTraceUrl, initialPrompt, onClose, onSave }) => {
+  onFeedback?: (f: TraceFeedback) => void;
+}> = ({ initialTraceUrl, initialPrompt, onClose, onSave, onFeedback }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [format, setFormat] = useState<FormatKey>('square');
@@ -32,10 +35,16 @@ export const DrawingStudio: React.FC<{
   const drawingRef = useRef<Stroke | null>(null);
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState('#111827');
-  const [sizes, setSizes] = useState<Record<'pencil'|'pen'|'brush'|'eraser', number>>({ pencil: 6, pen: 8, brush: 14, eraser: 24 });
+  const [sizes, setSizes] = useState<Record<'pencil'|'pen'|'brush'|'marker'|'spray'|'fill'|'shape'|'text'|'eraser', number>>({ pencil: 6, pen: 8, brush: 14, marker: 16, spray: 34, fill: 8, shape: 8, text: 44, eraser: 24 });
   const size = tool === 'picker' || tool === 'hand' ? sizes.pen : sizes[tool];
   const setSize = (v: number) => setSizes((p) => ({ ...p, [tool === 'picker' || tool === 'hand' ? 'pen' : tool]: v }));
-  const toolLabel = tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'eraser' ? 'Borracha' : tool === 'hand' ? 'Mover' : 'Caneta';
+  const toolLabel = tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'marker' ? 'Marcador' : tool === 'spray' ? 'Spray' : tool === 'fill' ? 'Balde de tinta' : tool === 'shape' ? 'Forma' : tool === 'text' ? 'Texto' : tool === 'eraser' ? 'Borracha' : tool === 'hand' ? 'Mover' : 'Caneta';
+  const [shapeKind, setShapeKind] = useState<ShapeKind>('rect'); // trace-ferramentas-v157
+  const [shapeFilled, setShapeFilled] = useState(false);
+  const [textValue, setTextValue] = useState('');
+  const [traceFeedback, setTraceFeedback] = useState<TraceFeedback | null>(null);
+  const shapeStartRef = useRef<SketchPoint | null>(null);
+  const fillImgCache = useRef(new Map<string, HTMLImageElement>());
   const [bg, setBg] = useState<'paper' | 'white' | 'dark'>('paper');
   const [layers, setLayers] = useState<DrawLayer[]>([{ id: uid(), name: 'Camada 1', visible: true, opacity: 1, strokes: [] }]);
   const [activeLayer, setActiveLayer] = useState(0);
@@ -76,7 +85,7 @@ export const DrawingStudio: React.FC<{
   const linesImgRef = useRef<HTMLImageElement | null>(null);
   const [, force] = useState(0);
 
-  const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).filter((s) => s.tool !== 'eraser')), [layers]);
+  const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).filter((s) => !['eraser', 'fill', 'text', 'spray'].includes(s.tool))), [layers]);
   const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / W, y: p.y / H })) }))), [allStrokes]);
 
   const render = useCallback((forExport = false, target?: HTMLCanvasElement | null) => {
@@ -105,12 +114,29 @@ export const DrawingStudio: React.FC<{
       const octx = off.getContext('2d'); if (!octx) continue;
       for (const stroke of layer.strokes || []) {
         if (!validStroke(stroke)) continue;
+        if (stroke.tool === 'fill' && stroke.fillMask) {
+          let img = fillImgCache.current.get(stroke.fillMask);
+          if (!img) { img = new Image(); img.onload = () => render(); img.src = stroke.fillMask; fillImgCache.current.set(stroke.fillMask, img); }
+          if (img.complete && img.naturalWidth) { octx.save(); octx.globalAlpha = 0.85; octx.drawImage(img, 0, 0, W, H); octx.restore(); }
+          continue;
+        }
+        if (stroke.tool === 'spray') {
+          octx.save(); octx.fillStyle = stroke.color; octx.globalAlpha = 0.5;
+          const r = Math.max(1.2, stroke.size * 0.06);
+          for (const pt of stroke.points) { octx.beginPath(); octx.arc(pt.x, pt.y, r, 0, Math.PI * 2); octx.fill(); }
+          octx.restore(); continue;
+        }
+        if (stroke.tool === 'text' && stroke.text) {
+          octx.save(); octx.fillStyle = stroke.color; octx.font = `800 ${Math.max(14, stroke.size)}px system-ui, sans-serif`; octx.textBaseline = 'middle';
+          octx.fillText(stroke.text, stroke.points[0].x, stroke.points[0].y); octx.restore(); continue;
+        }
         octx.save();
         octx.lineCap = 'round'; octx.lineJoin = 'round';
         octx.globalCompositeOperation = stroke.tool === 'eraser' ? 'destination-out' : 'source-over';
         octx.strokeStyle = stroke.color;
-        octx.lineWidth = stroke.tool === 'pencil' ? Math.max(1, stroke.size * 0.45) : stroke.tool === 'brush' ? stroke.size * 2.4 : stroke.size;
-        octx.globalAlpha = stroke.tool === 'pencil' ? 0.75 : stroke.tool === 'brush' ? 0.55 : 1;
+        octx.lineWidth = stroke.tool === 'pencil' ? Math.max(1, stroke.size * 0.45) : stroke.tool === 'brush' ? stroke.size * 2.4 : stroke.tool === 'marker' ? stroke.size * 1.8 : stroke.size;
+        octx.globalAlpha = stroke.tool === 'pencil' ? 0.75 : stroke.tool === 'brush' ? 0.55 : stroke.tool === 'marker' ? 0.38 : 1;
+        if (stroke.tool === 'marker') octx.lineCap = 'butt';
         if (stroke.tool === 'brush') { octx.shadowColor = stroke.color; octx.shadowBlur = stroke.size * 1.6; }
         octx.beginPath();
         stroke.points.forEach((p, i) => (i === 0 ? octx.moveTo(p.x, p.y) : octx.lineTo(p.x, p.y)));
@@ -165,6 +191,50 @@ export const DrawingStudio: React.FC<{
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), stroke] } : l)));
     setRedoStack([]);
   };
+  // Balde de tinta v157: preenche a região fechada pelo contorno desenhado
+  // na camada ativa (papel + traços, sem a foto, para o contorno fechar).
+  const bucketFill = (start: SketchPoint) => {
+    const base = document.createElement('canvas'); base.width = W; base.height = H;
+    const bctx = base.getContext('2d'); if (!bctx) return;
+    bctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
+    bctx.fillRect(0, 0, W, H);
+    const layer = layers[activeLayer];
+    for (const st of (layer?.strokes || []).filter(validStroke)) {
+      if (st.tool === 'fill' || st.tool === 'text') continue;
+      bctx.save(); bctx.lineCap = 'round'; bctx.lineJoin = 'round';
+      bctx.globalCompositeOperation = st.tool === 'eraser' ? 'destination-out' : 'source-over';
+      bctx.strokeStyle = st.color; bctx.lineWidth = Math.max(2, st.size);
+      bctx.beginPath(); st.points.forEach((pt, i) => (i === 0 ? bctx.moveTo(pt.x, pt.y) : bctx.lineTo(pt.x, pt.y)));
+      if (st.filled) { bctx.closePath(); bctx.fillStyle = st.color; bctx.fill(); }
+      bctx.stroke(); bctx.restore();
+    }
+    let imgData: ImageData;
+    try { imgData = bctx.getImageData(0, 0, W, H); } catch { setNotice('Balde bloqueado nesta folha. Desenha um contorno fechado e tenta outra vez.'); return; }
+    const { mask, ratio } = floodFillMask(imgData.data, W, H, start.x, start.y, 46);
+    if (ratio <= 0.0005) { setNotice('Balde: região demasiado pequena. Toca dentro de uma forma fechada.'); return; }
+    const out = document.createElement('canvas'); out.width = W; out.height = H;
+    const octx = out.getContext('2d'); if (!octx) return;
+    const outData = octx.createImageData(W, H);
+    const hex = color.replace('#', '');
+    const r = parseInt(hex.slice(0, 2), 16) || 0, g = parseInt(hex.slice(2, 4), 16) || 0, b = parseInt(hex.slice(4, 6), 16) || 0;
+    for (let i = 0; i < mask.length; i++) { if (!mask[i]) continue; const p = i * 4; outData.data[p] = r; outData.data[p + 1] = g; outData.data[p + 2] = b; outData.data[p + 3] = 255; }
+    octx.putImageData(outData, 0, 0);
+    addStroke({ tool: 'fill', color, size, points: [start], fillMask: out.toDataURL('image/png') });
+    setNotice(ratio > 0.92 ? '🪣 Balde encheu quase a folha toda (sem contorno fechado). Desfazer volta atrás.' : `🪣 Região preenchida (${Math.round(ratio * 100)}% da folha). Desfazer remove.`);
+  };
+  // Feedback bom/mau v157: vira lição (App) e ajusta já o próximo trace.
+  const sendTraceFeedback = (vote: 'ok' | 'nok', reason?: string) => {
+    const toolsUsed = Array.from(new Set(layers.flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => st.tool))));
+    const feedback: TraceFeedback = { vote, reason, tools: toolsUsed, traced: !!traceUrl, guess: guess.guess, at: Date.now() };
+    setTraceFeedback(feedback);
+    onFeedback?.(feedback);
+    const adj = traceFeedbackAdjustments(feedback);
+    if (adj.linesOpacity !== undefined) setLinesOpacity(adj.linesOpacity);
+    if (adj.showLines) setShowTraceLines(true);
+    if (adj.traceOpacity !== undefined) setTraceOpacity(adj.traceOpacity);
+    if (adj.grid) setGrid(true);
+    setNotice(adj.hint);
+  };
   const cancelProvisional = () => {
     const cur = drawingRef.current; drawingRef.current = null; setDrawingNow(false);
     if (cur) setLayers((prev) => prev.map((l) => ({ ...l, strokes: (l.strokes || []).filter((x) => validStroke(x) && x !== cur) })));
@@ -187,7 +257,18 @@ export const DrawingStudio: React.FC<{
       return;
     }
     setDrawingNow(true); setIdle(false); if (idleTimer.current) window.clearTimeout(idleTimer.current);
-    drawingRef.current = { tool, color, size, points: [pos(e)] };
+    const start = pos(e);
+    if (tool === 'fill') { setDrawingNow(false); bucketFill(start); return; }
+    if (tool === 'text') {
+      setDrawingNow(false);
+      const value = textValue.trim();
+      if (!value) { setNotice('Escreve primeiro o texto na caixa da ferramenta Texto e depois toca na folha onde ele entra.'); return; }
+      addStroke({ tool: 'text', color, size, points: [start], text: value });
+      setNotice(`Texto “${value}” colocado. Desfazer remove.`);
+      return;
+    }
+    if (tool === 'shape') shapeStartRef.current = start;
+    drawingRef.current = { tool, color, size, points: tool === 'spray' ? sprayDots(start, size, Date.now() % 100000) : [start], filled: tool === 'shape' ? shapeFilled : undefined };
     force((v) => v + 1);
   };
   const onMove = (e: React.PointerEvent) => {
@@ -208,7 +289,9 @@ export const DrawingStudio: React.FC<{
     }
     const current = drawingRef.current; // captura local: nunca null no updater
     if (!current) return;
-    current.points.push(pos(e));
+    if (current.tool === 'shape' && shapeStartRef.current) current.points = shapeDragPoints(shapeKind, shapeStartRef.current, pos(e));
+    else if (current.tool === 'spray') current.points.push(...sprayDots(pos(e), current.size, current.points.length + 7, 14));
+    else current.points.push(pos(e));
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter((x) => validStroke(x) && x !== current), current] } : l)));
   };
   const onUp = (e?: React.PointerEvent) => {
@@ -222,7 +305,7 @@ export const DrawingStudio: React.FC<{
     const stroke = drawingRef.current; drawingRef.current = null; setRedoStack([]);
     if (!validStroke(stroke)) return;
     if (stroke.points.length < 2) stroke.points = [stroke.points[0], { x: stroke.points[0].x + 0.1, y: stroke.points[0].y + 0.1 }];
-    if (smooth && stroke.tool !== 'eraser') {
+    if (smooth && !['eraser', 'spray', 'shape', 'text', 'fill'].includes(stroke.tool)) {
       let pts = stroke.points;
       for (let pass = 0; pass < 2; pass++) {
         const next: SketchPoint[] = [pts[0]];
@@ -231,7 +314,7 @@ export const DrawingStudio: React.FC<{
       }
       stroke.points = pts;
     }
-    if (symmetry && stroke.tool !== 'eraser') {
+    if (symmetry && !['eraser', 'text', 'fill'].includes(stroke.tool)) {
       const mirrored: Stroke = { ...stroke, points: stroke.points.map((pt) => ({ x: W - pt.x, y: pt.y })) };
       setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), mirrored] } : l)));
     }
@@ -477,7 +560,7 @@ export const DrawingStudio: React.FC<{
       catch { setNotice('⚠️ O navegador bloqueou exportar esta foto (CORS). Importa a foto para a galeria e abre o trace a partir dela — não guardei imagem branca.'); return; }
       if (!url || url.length < 1000 || !(await verifyFinalUrl(url))) { setNotice('⚠️ Verifiquei o ficheiro final e não vinha como a folha — não guardei nada. Toca outra vez.'); return; }
       if (save) {
-        onSave({ dataUrl: url, guess: guess.guess, originalUrl: undefined, traced: !!traceUrl, width: W, height: H });
+        onSave({ dataUrl: url, guess: guess.guess, originalUrl: undefined, traced: !!traceUrl, width: W, height: H, feedback: traceFeedback || undefined });
         return;
       }
       // Android: download por Blob (data URL grande falhava em silêncio).
@@ -501,7 +584,7 @@ export const DrawingStudio: React.FC<{
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
+        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { if (st.tool === 'fill' && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${0.85 * l.opacity}"/>`; if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`; if (st.tool === 'spray') return st.points.map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join(''); const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.tool === 'marker' ? st.size * 1.8 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : st.tool === 'marker' ? 0.38 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
         <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
         <button type="button" onClick={() => void exportImage(false, 'jpg')} disabled={!!exporting} aria-busy={exporting === 'jpg'} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'jpg' ? '⏳' : 'JPG'}</button>
         <button type="button" onClick={() => void exportImage(true, 'png')} disabled={!!exporting} aria-busy={exporting === 'guardar'} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Save className="w-4 h-4" />{exporting === 'guardar' ? 'A guardar…' : 'Guardar'}</button>
@@ -533,7 +616,7 @@ export const DrawingStudio: React.FC<{
 
         {wide && (
           <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border border-white/10 bg-white/[0.04] p-2">
-            {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('hand', 'Mover', Hand)}
+            {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('hand', 'Mover', Hand)}
             <button type="button" onClick={autoCorrectLast} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">✨ Auto-corrigir</button>
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
             {traceUrl && <label className="flex items-center gap-1.5 text-[11px] text-sky-100 shrink-0">Foto {Math.round(traceOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da foto de referência" className="w-24 accent-sky-400" /></label>}
@@ -629,10 +712,23 @@ export const DrawingStudio: React.FC<{
         </section>
 
         <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-3 gap-1.5">
-          {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
+          {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde de tinta', PaintBucket)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
           <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
           <button type="button" onClick={redo} disabled={!redoStack.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
         </div>
+          {tool === 'shape' && (
+            <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Tipo de forma por arrastar">
+              {SHAPE_KINDS.map((k) => <button key={k.id} type="button" aria-pressed={shapeKind === k.id} onClick={() => setShapeKind(k.id)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${shapeKind === k.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{k.label}</button>)}
+              <button type="button" aria-pressed={shapeFilled} onClick={() => setShapeFilled((v) => !v)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${shapeFilled ? 'bg-pink-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>Preenchida</button>
+              <p className="w-full text-[11px] text-zinc-400">Arrasta na folha do início ao fim da forma; solta para fixar.</p>
+            </div>
+          )}
+          {tool === 'text' && (
+            <label className="mt-2 block text-[11px] text-zinc-300">Texto a colocar (depois toca na folha)
+              <input value={textValue} onChange={(e) => setTextValue(e.target.value)} placeholder="Ex.: o meu gato" aria-label="Texto a colocar no desenho" className="mt-1 w-full min-h-[44px] rounded-xl bg-black/40 border border-white/15 px-3 text-sm text-zinc-50" />
+            </label>
+          )}
+          {tool === 'fill' && <p className="mt-2 text-[11px] text-zinc-400">🪣 Toca dentro de uma forma com contorno fechado para encher com a cor atual. Sem contorno, enche quase a folha toda.</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {([['Suavizar traço', smooth, setSmooth], ['Simetria ↔', symmetry, setSymmetry], ['Grelha guia', grid, setGrid]] as const).map(([label, val, set]) => (
               <button key={label} type="button" aria-pressed={val} onClick={() => set(!val)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${val ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>
@@ -645,7 +741,7 @@ export const DrawingStudio: React.FC<{
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Cor personalizada" className="w-10 h-10 rounded-lg bg-transparent" />
           <label className="flex-1 min-w-[150px] text-[11px] text-zinc-300">Tamanho {toolLabel}: {size}px <span aria-hidden className="inline-block rounded-full align-middle ml-1" style={{ width: Math.min(36, Math.max(3, size)), height: Math.min(36, Math.max(3, size)), background: color }} /><input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-full accent-emerald-400" /></label>
           <div className="flex gap-1.5">{[['Fino', 3], ['Médio', 8], ['Grosso', 18], ['Muito grosso', 36]].map(([label, v]) => <button key={label} type="button" onClick={() => setSize(Number(v))} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${size === v ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>)}</div>
-          <p className="w-full text-[11px] text-zinc-500">Cada ferramenta guarda o seu tamanho: lápis {sizes.pencil} · caneta {sizes.pen} · pincel {sizes.brush} · borracha {sizes.eraser}.</p>
+          <p className="w-full text-[11px] text-zinc-500">Cada ferramenta guarda o seu tamanho: lápis {sizes.pencil} · caneta {sizes.pen} · pincel {sizes.brush} · marcador {sizes.marker} · spray {sizes.spray} · borracha {sizes.eraser}.</p>
         </div></section>
 
         <section aria-label="Formas e fundo" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formas · Fundo</p><div className="flex flex-wrap gap-1.5">
@@ -674,6 +770,23 @@ export const DrawingStudio: React.FC<{
         </section>
 
 
+        <section aria-label="Feedback do trace bom ou mau" className="rounded-2xl border border-amber-300/25 bg-amber-400/[0.06] p-3 space-y-2 landscape:col-start-2">
+          <p className="text-xs font-bold text-amber-50">⭐ O {traceUrl ? 'trace' : 'desenho'} ficou bom?</p>
+          <p className="text-[11px] text-zinc-400">O teu voto vira lição para a nossa IA: bom repete o fluxo, mau corrige os ajustes da próxima vez.</p>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button type="button" aria-pressed={traceFeedback?.vote === 'ok'} onClick={() => sendTraceFeedback('ok')} className={`min-h-[44px] rounded-xl text-xs font-black ${traceFeedback?.vote === 'ok' ? 'bg-emerald-400 text-zinc-950' : 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-50'}`}>👍 Ficou bom</button>
+            <button type="button" aria-pressed={traceFeedback?.vote === 'nok'} onClick={() => sendTraceFeedback('nok')} className={`min-h-[44px] rounded-xl text-xs font-black ${traceFeedback?.vote === 'nok' ? 'bg-rose-400 text-zinc-950' : 'bg-rose-500/20 border border-rose-400/40 text-rose-50'}`}>👎 Ficou mau</button>
+          </div>
+          {traceFeedback?.vote === 'nok' && (
+            <div className="flex flex-wrap gap-1.5" aria-label="Motivo do trace mau">
+              {['linhas fracas', 'desalinhado', 'foto fraca', 'cores más', 'formas tortas'].map((reason) => (
+                <button key={reason} type="button" aria-pressed={traceFeedback.reason === reason} onClick={() => sendTraceFeedback('nok', reason)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${traceFeedback.reason === reason ? 'bg-rose-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{reason}</button>
+              ))}
+            </div>
+          )}
+          {traceFeedback && <p role="status" className="text-[11px] text-amber-100">{traceFeedback.vote === 'ok' ? '👍 Lição guardada: repetir este fluxo.' : `👎 Lição guardada${traceFeedback.reason ? ` (${traceFeedback.reason})` : ''}: ajustes corrigidos para a próxima.`}</p>}
+        </section>
+
         <section aria-label="Trace de foto e antes depois" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-2 landscape:col-start-2">
           <p className="text-xs font-bold text-sky-100">🖼️ Trace: copiar uma foto linha a linha</p>
           <div className="flex flex-wrap gap-1.5">
@@ -700,4 +813,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157';

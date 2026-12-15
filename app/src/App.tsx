@@ -16,6 +16,7 @@ import {
 import { buildMultimodalLesson } from './services/learningInbox';
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
+import { traceFeedbackLesson } from './services/traceTools'; // feedback-trace-v157
 import { analyzeExternalImage, applyImageLearning } from './services/imageLearning';
 import { advanceStudyState, fetchDailyStudyItems, loadDatasetStudyState, nextConcept, saveDatasetStudyState, shouldRunDatasetStudy } from './services/datasetStudy';
 import {
@@ -1222,7 +1223,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v156
+            Space Memory · v157
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1341,8 +1342,9 @@ export default function App() {
                 prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))
               )
             }
+            onDrawingFeedback={(f) => { const lesson = traceFeedbackLesson(f); addLessonSilently({ category: 'feedback', sentiment: lesson.sentiment, summary: lesson.summary, context: lesson.context }); }}
             onSaveDrawing={(p) => {
-              const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: p.width, height: p.height, sourceKind: 'imported', tags: ['desenho-manual', p.traced ? 'trace' : 'esboco'], description: `Desenho feito à mão no estúdio; assistente local percebeu: ${p.guess}.`, originalUrl: undefined, drawingGuess: p.guess, learningStatus: 'pending' };
+              const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: p.width, height: p.height, sourceKind: 'imported', tags: ['desenho-manual', p.traced ? 'trace' : 'esboco'], description: `Desenho feito à mão no estúdio; assistente local percebeu: ${p.guess}.`, originalUrl: undefined, drawingGuess: p.guess, learningStatus: 'pending', feedback: p.feedback?.vote, feedbackNote: p.feedback ? `Trace ${p.feedback.vote === 'ok' ? 'bom' : 'mau'}${p.feedback.reason ? `: ${p.feedback.reason}` : ''} (ferramentas: ${p.feedback.tools.join(', ') || 'básicas'})` : undefined };
               setGallery((prev) => [item, ...prev]);
               setHighlightedImageId(item.id);
               addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João desenhou à mão (${p.traced ? 'trace de foto' : 'esboço livre'}); assistente percebeu: ${p.guess}`, context: 'Estúdio de desenho v153 desenho-guardar-final-v153: camadas, lápis/caneta/pincel/borracha, formas e sugestões. Guardado na galeria para aprendizagem/Kaggle.' });

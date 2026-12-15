@@ -16,7 +16,7 @@ import { AppSettings, GalleryItem, ImageGenerationMode, Project } from '../types
 import { getMetaImageBudget, metaImageBudgetLabel } from '../services/metaImageBudget';
 import { FREE_DATASET_CATALOG, searchOpenverseFreeImages } from '../services/distillation';
 import { searchLicensedImages, triggerUnsplashDownload, STOCK_IMAGE_SOURCES, STOCK_SOURCE_INFO, type LicensedImageResult, type LicensedImageSource } from '../services/imageWebSearch';
-import { DrawingStudio, type DrawingSavePayload } from './DrawingStudio';
+import { DrawingStudio, type DrawingSavePayload, type TraceFeedback } from './DrawingStudio';
 import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromptIdeaFeedback, type PromptIdeaFeedback } from '../services/promptIdeas';
 import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemplates, saveCustomPromptTemplates, type PromptTemplate } from '../services/studioTemplates';
 import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
@@ -48,6 +48,7 @@ interface ImagesViewProps {
   onCaptchaAnnotate?: (item: GalleryItem, ann: NonNullable<GalleryItem['captchaAnnotations']>[number]) => void;
   onTogglePin?: (id: string) => void;
   onSaveDrawing?: (p: DrawingSavePayload) => void;
+  onDrawingFeedback?: (f: TraceFeedback) => void; // feedback-trace-v157
   onSwipeFeedback?: (item: GalleryItem, ok: boolean, why: string) => void;
   onDeleteProject?: (id: string) => void;
   onMoveItemToProject?: (itemId: string, projectId: string) => void;
@@ -81,6 +82,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onCaptchaAnnotate,
   onTogglePin,
   onSaveDrawing,
+  onDrawingFeedback,
   onSwipeFeedback,
   onDeleteProject,
   onMoveItemToProject,
@@ -910,7 +912,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       </div>
 
       {studio && (
-        <DrawingStudio initialTraceUrl={studio.traceUrl} initialPrompt={studio.prompt} onClose={() => setStudio(null)} onSave={(p) => { onSaveDrawing?.(p); setStudio(null); setSearchQuery(''); setFolderNotice('✅ Desenho final guardado e verificado — está no topo da galeria, exatamente como editaste.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /> // desenho-guardar-final-v153
+        <DrawingStudio initialTraceUrl={studio.traceUrl} initialPrompt={studio.prompt} onFeedback={onDrawingFeedback} onClose={() => setStudio(null)} onSave={(p) => { onSaveDrawing?.(p); setStudio(null); setSearchQuery(''); setFolderNotice('✅ Desenho final guardado e verificado — está no topo da galeria, exatamente como editaste.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /> // desenho-guardar-final-v153
       )}
       {reviewOpen && (() => {
         const queue = ordered.filter((i) => !reviewedIds.includes(i.id));
