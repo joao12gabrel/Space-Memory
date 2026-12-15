@@ -14,12 +14,14 @@ import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type Tradition
 export type { TraditionalSystemsConfig } from './gameSystems';
 import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { DEFAULT_PRESENTATION, sanitizePresentation, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
+import { sanitizePerspective, type Perspective } from './gameView'; // v235 vista/cover/nome-vida
 export type { PresentationConfig, DeathStyle } from './gamePresentation';
+export type { Perspective } from './gameView';
 import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -165,6 +167,7 @@ export interface GameLogicConfig {
   minimapEnabled: boolean; gpsEnabled: boolean; gpsLabel: string; gpsX: number; gpsZ: number;
   chatEnabled: boolean; chatTitle: string; // v226 chat no jogo OPCIONAL, so quando pedido
   swipeCamera?: boolean; // v230 deslize camara opcional por jogo (undefined = IA decide pelo genero)
+  perspective?: Perspective; nameplates?: boolean; coverEnabled?: boolean; feedbackLog?: string[]; // v235 por jogo
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
   hud: HudConfig; // v227
@@ -205,6 +208,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     gpsX: clamp(finiteOr(g.gpsX, 6), -96, 96), gpsZ: clamp(finiteOr(g.gpsZ, -6), -96, 96),
     chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
     swipeCamera: typeof g.swipeCamera === 'boolean' ? g.swipeCamera : undefined, // v230
+    perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates !== false, coverEnabled: g.coverEnabled !== false, feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [], // v235
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
       id: String(r?.id || `regra_${i}`).slice(0, 60),

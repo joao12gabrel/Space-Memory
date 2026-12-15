@@ -1010,6 +1010,19 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${sanitizeCameraFollowMode(project.game?.cameraFollowMode) === m ? 'bg-cyan-300 text-cyan-950 border-cyan-200' : 'bg-white/7 border-white/12'}`}>{CAMERA_FOLLOW_LABEL[m]}</button>
               ))}
             </div>
+            <div className="flex flex-wrap gap-1.5" aria-label="Vista, nome e vida, encostar">
+              {(['first','third'] as const).map((v)=><button key={v} type="button" aria-pressed={sanitizeGameLogic(project.game?.logic).perspective===v}
+                onClick={()=>{const logic=sanitizeGameLogic(project.game?.logic);update({...project,game:{...DEFAULT_GAME3D,...(project.game||{}),logic:{...logic,perspective:v}}});setNotice(v==='first'?'👁️ Primeira pessoa neste jogo':'🎥 Terceira pessoa neste jogo');}}
+                className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${sanitizeGameLogic(project.game?.logic).perspective===v?'bg-emerald-400 text-emerald-950 border-emerald-300':'bg-white/7 border-white/12'}`}>{v==='first'?'👁️ 1ª pessoa':'🎥 3ª pessoa'}</button>)}
+              <button type="button" aria-pressed={sanitizeGameLogic(project.game?.logic).nameplates!==false}
+                onClick={()=>{const logic=sanitizeGameLogic(project.game?.logic);update({...project,game:{...DEFAULT_GAME3D,...(project.game||{}),logic:{...logic,nameplates:logic.nameplates===false}}});}}
+                className="min-h-[42px] px-3 rounded-full text-xs font-black border bg-white/7 border-white/12">🏷️ Nome+vida {sanitizeGameLogic(project.game?.logic).nameplates===false?'OFF':'ON'}</button>
+              <button type="button" aria-pressed={sanitizeGameLogic(project.game?.logic).coverEnabled!==false}
+                onClick={()=>{const logic=sanitizeGameLogic(project.game?.logic);update({...project,game:{...DEFAULT_GAME3D,...(project.game||{}),logic:{...logic,coverEnabled:logic.coverEnabled===false}}});}}
+                className="min-h-[42px] px-3 rounded-full text-xs font-black border bg-white/7 border-white/12">🧱 Encostar {sanitizeGameLogic(project.game?.logic).coverEnabled===false?'OFF':'ON'}</button>
+              <button type="button" onClick={onPreviewGame} className="min-h-[42px] px-3 rounded-full text-xs font-black bg-sky-400 text-sky-950">↗ Pré-visualizar / nova aba</button>
+            </div>
+            <p className="text-[11px] text-zinc-400">Imagem → personagem: anexa no chat e diz “cria personagem desta imagem chamado …”. Feedback: “feedback: mapa pequeno, inimigos demais”.</p>
             {!!project.game?.customRules?.length && <p className="text-[11px] text-amber-100">📌 As tuas regras: {project.game.customRules.join(' · ')}</p>}
             <p className="text-[11px] text-zinc-400">Pelo chat: “faz um jogo tipo Minecraft” · cola YouTube + “jogo parecido” · “regra do jogo: …” · “pré-visualizar jogo”.</p>
           </div>

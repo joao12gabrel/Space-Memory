@@ -25,6 +25,8 @@ import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSou
 import { CREATOR_HELP, applyCreatorCommand, parseCreatorCommand } from './services/chatCreator'; // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
+import { appearanceFromImage } from './services/gameView'; // v235 imagem->personagem
+import { applyAppearanceToObject } from './services/studio3d';
 import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -1220,6 +1222,45 @@ export default function App() {
     // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: Build Game
     // Chat — logica composta, moedas, menus, GPS/minimapa, objetivos e
     // posicoes editaveis falando; sandbox valida antes de aplicar.
+    // v235 imagem -> personagem: cores da imagem + nome viram heroi editavel
+    const imgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+    if (localCmdsEnabled && imgAtt && /(personagem|heroi|boneco).*(desta|dessa|da) imagem|imagem.*(personagem|heroi|boneco)|redesenha.*3d/i.test(text)) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        setThinkingStatus('🖼️ Passo 1/3 · A ler cores/nome da imagem…');
+        const colors = await new Promise<{top?:string;mid?:string;bottom?:string}>((resolve) => {
+          const img = new Image();
+          img.onload = () => { try {
+            const c = document.createElement('canvas'); c.width = 24; c.height = 24;
+            const ctx = c.getContext('2d'); if (!ctx) return resolve({});
+            ctx.drawImage(img, 0, 0, 24, 24);
+            const avg = (y0:number,y1:number) => { const d = ctx.getImageData(4,y0,16,y1-y0).data; let r=0,g=0,b=0,n=0;
+              for (let i=0;i<d.length;i+=4){ if(d[i+3]<40)continue; r+=d[i];g+=d[i+1];b+=d[i+2];n++; }
+              return n ? '#'+[r/n,g/n,b/n].map(v=>Math.round(v).toString(16).padStart(2,'0')).join('') : undefined; };
+            resolve({ top: avg(1,7), mid: avg(9,16), bottom: avg(17,23) });
+          } catch { resolve({}); } };
+          img.onerror = () => resolve({}); img.src = imgAtt.dataUrl!;
+        });
+        const nameM = text.match(/chamad[oa]\s+([\p{L}0-9 _-]{2,40})/iu);
+        const made = appearanceFromImage({ name: nameM?.[1]?.trim() || imgAtt.name, prompt: text, ...colors });
+        const scene = loadStudio3DProject();
+        const playerObj = scene.objects.find((o) => o.role === 'player' && o.kind === 'character') || scene.objects.find((o) => o.kind === 'character');
+        if (playerObj) {
+          const next = { ...scene, objects: scene.objects.map((o) => o.id === playerObj.id ? { ...applyAppearanceToObject(o, made.appearance), name: made.name } : o), updatedAt: Date.now() };
+          saveStudio3DProject(next); setActiveTab('studio3d');
+        }
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: `🖼️ **Personagem da imagem criado: ${made.name}** — redesenhado no herói articulado que anda (cores da imagem no cabelo/roupa/calças, nome+vida por cima no jogo). Edita no chat (“cabelo azul comprido”, “roupa vermelha”) ou em Jogo 3D → Skins, e pré-visualiza em Jogar/nova aba.\nHonesto: não é reconstrução 3D fotorealista da foto; para malha real, TripoSR/InstantMesh em GPU/Kaggle e importar o GLB.`,
+          createdAt: Date.now(), providerLabel: 'Imagem → personagem · sandbox',
+          suggestions: ['pré-visualizar jogo', 'mete primeira pessoa', 'feedback: personagem está bom'],
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Imagem->personagem: ${made.name}`, context: 'imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235' });
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
     const gameChatCmd = parseGameChatCommand(text);
     if (localCmdsEnabled && gameChatCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
@@ -2586,7 +2627,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v234
+            Space Memory · v235
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

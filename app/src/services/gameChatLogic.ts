@@ -13,6 +13,7 @@ import { HUD_KNOWLEDGE, inferHudForIdea, type HudConfig } from './gameHud'; // s
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { appearanceLabel, parseSkinVehicleChat, skinById, variedAppearance, vehicleById, SKINS_KNOWLEDGE, type SkinVehicleCommand } from './gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234 // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { parsePresentationChat, PRESENTATION_KNOWLEDGE, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
+import { parseViewChat, perspectiveLabel, VIEW_KNOWLEDGE, type ViewCommand } from './gameView'; // v235
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
   ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D, makeVehicleObject,
@@ -20,7 +21,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -36,10 +37,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   HUD_KNOWLEDGE,
   SKINS_KNOWLEDGE,
   PRESENTATION_KNOWLEDGE,
+  VIEW_KNOWLEDGE,
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation'; // v232 apresentacao deslize opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view'; // v235 apresentacao deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -52,6 +54,7 @@ export interface GameChatCommand {
   hud?: Partial<HudConfig>; // v227
   skinVehicle?: SkinVehicleCommand; // v229
   presentation?: Partial<PresentationConfig>; presentationNote?: string; // v232
+  view?: ViewCommand; // v235
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -164,6 +167,7 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
+  const viewCmd = parseViewChat(text); if (viewCmd) return { kind: 'view', instruction: text, view: viewCmd }; // v235
   // v232 morte/mensagens do ambiente/contagem/publico pelo chat.
   const pres = parsePresentationChat(text);
   if (pres) return { kind: 'presentation', instruction: text, presentation: pres.patch, presentationNote: pres.note };
@@ -486,6 +490,24 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     logic.presentation = { ...logic.presentation, ...cmd.presentation,
       customMessages: { ...logic.presentation.customMessages, ...(cmd.presentation.customMessages || {}) } };
     notes.push(cmd.presentationNote || 'apresentação do jogo atualizada');
+  }
+  if (cmd.kind === 'view' && cmd.view) {
+    const v = cmd.view;
+    if (v.kind === 'perspective') { logic.perspective = v.perspective; notes.push(`${perspectiveLabel(v.perspective)} neste jogo — botão no preview troca quando quiseres`); }
+    if (v.kind === 'nameplates') { logic.nameplates = v.enabled; notes.push(v.enabled ? '🏷️ nome+vida por cima de jogador/NPC/inimigos LIGADO' : '🏷️ nomes por cima DESLIGADOS'); }
+    if (v.kind === 'cover') { logic.coverEnabled = v.enabled; notes.push(v.enabled ? '🧱 botão Encostar LIGADO: encosta à parede mais perto, agachado, câmara sem bug' : '🧱 encostar DESLIGADO neste jogo'); }
+    if (v.kind === 'feedback') {
+      logic.feedbackLog = [...(logic.feedbackLog || []), v.text].slice(-24);
+      for (const a of v.adjustments) {
+        if (a.what === 'mapa-maior' && project.world) project = { ...project, world: { ...project.world, size: Math.min(96, (project.world.size || 48) + 16) } };
+        if (a.what === 'mapa-menor' && project.world) project = { ...project, world: { ...project.world, size: Math.max(24, (project.world.size || 48) - 16) } };
+        if (a.what === 'menos-inimigos') game.enemySpeed = Math.max(0.4, game.enemySpeed * 0.8);
+        if (a.what === 'mais-desafio') game.enemySpeed = Math.min(3, game.enemySpeed * 1.25);
+        if (a.what === 'mais-rapido') game.moveSpeed = Math.min(6, game.moveSpeed * 1.2);
+        if (a.what === 'mais-lento') game.moveSpeed = Math.max(1.2, game.moveSpeed * 0.85);
+      }
+      notes.push(`💬 feedback guardado como lição/dataset: ${v.adjustments.map((a) => a.detail).join('; ') || 'registado'} — pré-visualiza em Jogar/nova aba e diz o próximo feedback`);
+    }
   }
   if (cmd.kind === 'swipe-camera') {
     logic.swipeCamera = cmd.enabled !== false;

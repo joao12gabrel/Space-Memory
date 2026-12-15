@@ -23,6 +23,7 @@ import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameCha
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipePitch } from '../services/gameCameraSwipe'; // v230 opcional por jogo // glb-npc-inimigo-heroi-bracos-swipe-camara-v228
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
+import { defaultPerspectiveFor, findCoverSpot, nameplate, perspectiveLabel, type Perspective } from '../services/gameView'; // v235
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -66,7 +67,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});
+  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
@@ -87,6 +88,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const candidates=project.objects.filter(isPlayableCharacter); // v228 trocaveis sem GLB (GLB so NPC/inimigo)
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
   const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:0); // v227 punho/soco por omissao
+  const [perspective,setPerspective]=useState<Perspective>(logic.perspective||defaultPerspectiveFor(profileId)); const perspectiveRef=useRef(perspective); perspectiveRef.current=perspective; const coverRequestRef=useRef(false); const [inCover,setInCover]=useState(false); const inCoverRef=useRef(false); // v235
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
@@ -134,7 +136,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -412,6 +414,11 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const colliderObjects=project.objects.filter(o=>o.id!==rt.activeId&&o.id!==rt.vehicleId&&!isRapierDynamicProp(o)).map(o=>{const st=rt.actors.get(o.id);return st?{...o,x:st.x,z:st.z,y:groundAt(st.x,st.z)+0.95}
           :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};}); // v233 props Rapier movem-se
         const colliders=endless?[]:[...collidersFromObjects(colliderObjects.filter(o=>!rt.actors.get(o.id)?.dead),groundAt,{}),...decorColliders]; collidersRef.current=colliders; // v227
+        if(coverRequestRef.current){coverRequestRef.current=false;
+          if(inCoverRef.current){inCoverRef.current=false;setInCover(false);say('🧱 Saíste do cover',now);}
+          else{const spot=findCoverSpot(rt.body.x,rt.body.z,colliders.map(c=>({minX:c.minX,maxX:c.maxX,minZ:c.minZ,maxZ:c.maxZ,label:c.name})));
+            if(spot){rt.body.x=spot.x;rt.body.z=spot.z;rt.body.vx=0;rt.body.vz=0;rt.faceRy=spot.faceRy;inCoverRef.current=true;setInCover(true);say(`🧱 Encostado: ${spot.label} — ◀▶ espreita, Encostar sai`,now);playGameAudio(audioProfileRef.current,'interact');}
+            else say('🧱 Sem parede perto para encostar',now);}} // v235 cover
         // v222 física da água: entrar abranda/arrasta/flutua; fundo = nadar
         {
           const gyW=groundAt(rt.body.x,rt.body.z); const wyW=waterY(world);
@@ -556,16 +563,16 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||''})); // v218 minimapa/GPS/moedas
+            feed:[...rt.feed],deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?10:Math.max(22,game.cameraPitch??27),camZoom:perspectiveRef.current==='first'?0.22:Math.max(1.3,game.cameraZoom??1.38),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
-      const crouch=active.has('crouch')&&rt.body.grounded;
+      const crouch=(active.has('crouch')||inCoverRef.current)&&rt.body.grounded; // v235 cover agachado
       const squash=now<rt.body.squashUntil?0.82:1;
       const airborne=!rt.body.grounded;
       if(Math.hypot(rt.body.vx,rt.body.vz)>0.35)rt.faceRy=Math.atan2(rt.body.vx,rt.body.vz)*180/Math.PI;
       const runtimeProject:Studio3DProject={...project,world:{...normalizeWorld3D(project.world),weather:rainOnRef.current?'rain':'clear'},objects:project.objects.map(o=>{
-        if(o.id===rt.activeId)return{...o,visible:o.visible&&!rt.dead,x:rt.body.x,y:rt.body.y+(rt.vehicleId?0.55:0) /* v234 sem desvio: sola no chao */,z:rt.body.z,rx:0,rz:0,ry:rt.faceRy, // personagem-em-pe-v216
+        if(o.id===rt.activeId)return{...o,visible:o.visible&&!rt.dead&&perspectiveRef.current!=='first',x:rt.body.x,y:rt.body.y+(rt.vehicleId?0.55:0) /* v234 sem desvio: sola no chao */,z:rt.body.z,rx:0,rz:0,ry:rt.faceRy, // personagem-em-pe-v216
           sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'drown' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
         if(o.kind==='vehicle'){const vs=rt.vehicles.get(o.id);const driving=rt.vehicleId===o.id;
           if(driving&&vs){vs.x=rt.body.x;vs.z=rt.body.z;vs.ry=rt.faceRy;}
@@ -614,7 +621,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
         rt.cameraYaw+=yawDiff*Math.min(1,dt*4.5);}
       const swapPh=rt.pendingSwapId?charSwapPhase(now-rt.swapStart):null;
-      const cam={yaw:rt.cameraYaw,pitch:swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38))*(swapPh?.zoomMul||1)};
+      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(10,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:firstPerson?0.22:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38))*(swapPh?.zoomMul||1)}; // v235 1a pessoa nos olhos, sem corpo a tapar
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
       if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
@@ -740,7 +747,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -812,6 +819,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${chatOpen?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>💬 Chat{chatMessages.length?` ${chatMessages.length}`:''}</button>}
           <button type="button" onClick={()=>setRainOn(v=>!v)} aria-pressed={rainOn} aria-label="Chuva"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${rainOn?'bg-sky-400 text-sky-950 border-sky-200':'bg-black/55 text-white border-white/25'}`}>🌧️ Chuva</button>
+          <button type="button" onClick={()=>setPerspective(v=>v==='first'?'third':'first')} aria-pressed={perspective==='first'} aria-label="Primeira ou terceira pessoa"
+            className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">{perspectiveLabel(perspective)}</button>
+          {logic.coverEnabled!==false&&<button type="button" onClick={()=>{startAudio();coverRequestRef.current=true;}} aria-pressed={inCover} aria-label="Encostar à parede"
+            className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${inCover?'bg-amber-300 text-amber-950 border-amber-100':'bg-black/55 text-white border-white/25'}`}>🧱 Encostar</button>}
         </div>
       </div>
       {/* v226 chat OPCIONAL: so existe se logic.chatEnabled (pedido da pessoa) */}
@@ -832,6 +843,18 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className="min-h-[48px] px-4 rounded-xl bg-emerald-400 text-emerald-950 font-black disabled:opacity-40">Enviar</button>
         </div>
       </section>}
+      {logic.nameplates!==false&&player&&<div className="absolute inset-0 z-[15] pointer-events-none" aria-label="Nome e vida dos jogadores">
+        {[{id:player.id,name:player.name,role:'player',x:hud.px,z:hud.pz,health:hud.health,max:logic.hud.healthMax},
+          ...project.objects.filter(o=>o.visible&&(o.role==='npc'||o.role==='enemy')&&!hud.actors[o.id]?.dead).map(o=>({id:o.id,name:o.name,role:o.role||'npc',x:hud.actors[o.id]?.x??o.x,z:hud.actors[o.id]?.z??(o.z||0),health:(hud.actors[o.id]?.health??o.actorHealth??3)*34,max:Math.max(34,(o.actorHealth??3)*34)}))]
+          .filter(n=>!(perspective==='first'&&n.role==='player')).map(n=>{
+            const [sx,sy]=projectPoint3D([n.x,1.55,n.z],{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom},1000,600,[hud.camX,hud.camY,hud.camZ]);
+            if(sx<20||sx>980||sy<30||sy>560)return null;
+            const plate=nameplate(n.name,n.health,n.max,n.role);
+            return <div key={n.id} className="absolute -translate-x-1/2 text-center" style={{left:`${sx/10}%`,top:`${sy/6}%`}}>
+              <p className="text-[11px] font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.9)] whitespace-nowrap">{plate.name}</p>
+              <div className="w-14 h-1.5 mx-auto rounded bg-black/70 border border-white/40 overflow-hidden"><div className="h-full" style={{width:`${plate.healthPct}%`,background:plate.color}}/></div>
+            </div>;})}
+      </div>}
       {/* v218 minimapa + GPS: jogador, moedas/itens, inimigos, NPC e alvo */}
       {logic.minimapEnabled&&player&&(()=>{const halfM=Math.max(6,normalizeWorld3D(project.world).size/2);const mx=(x:number)=>50+(x/halfM)*46;const mz=(z:number)=>50+(z/halfM)*46;
         const gpsDist=Math.hypot(logic.gpsX-hud.px,logic.gpsZ-hud.pz);const bearing=Math.atan2(logic.gpsX-hud.px,-(logic.gpsZ-hud.pz))*180/Math.PI;
