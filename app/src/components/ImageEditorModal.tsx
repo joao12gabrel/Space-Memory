@@ -179,6 +179,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const detectBorderRef = useRef<() => Promise<void>>(async () => undefined); // editor-ecra-preto-v145
   const objectMaskRef = useRef<{ mask: Uint8Array; width: number; height: number } | null>(null); // editor-objeto-pintar-v162
   const objectOverlayRef = useRef<HTMLCanvasElement | null>(null); // editor-objeto-pintar-v162
+  const renderTokenRef = useRef(0); // editor-render-sem-travar-v164
+  const renderQueuedRef = useRef(false); // editor-render-sem-travar-v164
 
   const pushHistory = useCallback(
     (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size = canvasSize) => {
@@ -614,15 +616,34 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, objectSelInfo, maskMode]
   );
 
+  // editor-render-sem-travar-v164: sliders (contraste/intensidade) disparam
+  // dezenas de renders; antes cada um limpava a tela e esperava recolorir a
+  // imagem grande -> xadrez transparente + página travada. Agora: coalesce
+  // por frame, desenha fora de ecrã e só mostra o render mais recente.
+  const renderSceneRef = useRef(renderSceneToCanvas); renderSceneRef.current = renderSceneToCanvas; // editor-render-sem-travar-v164
   const renderCanvas = useCallback(async () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    await renderSceneToCanvas(canvas, true);
-  }, [renderSceneToCanvas]);
+    if (renderQueuedRef.current) { renderTokenRef.current++; setTimeout(() => void renderCanvas(), 50); return; }
+    renderQueuedRef.current = true;
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    renderQueuedRef.current = false;
+    const token = ++renderTokenRef.current;
+    const off = document.createElement('canvas');
+    off.width = canvas.width; off.height = canvas.height;
+    await renderSceneRef.current(off, true);
+    if (token !== renderTokenRef.current || canvasRef.current !== canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.save(); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(off, 0, 0);
+    ctx.restore();
+  }, []);
 
   useEffect(() => {
     void renderCanvas();
-  }, [renderCanvas]);
+  }, [renderCanvas, renderSceneToCanvas]); // editor-render-sem-travar-v164
 
   // editor-ecra-preto-v145: este efeito TEM de ficar antes do return null —
   // um hook depois de um return condicional fazia o React rebentar ao abrir

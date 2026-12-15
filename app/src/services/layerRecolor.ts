@@ -81,14 +81,15 @@ const cache = new Map<string, Promise<string>>();
 
 /** Versão recolorida de um dataUrl (cacheada; original nunca é tocado). */
 export function recolorDataUrl(dataUrl: string, targetHex: string, strength = 0.85): Promise<string> {
-  const key = `${targetHex}|${strength.toFixed(2)}|${dataUrl.length}|${dataUrl.slice(0, 64)}|${dataUrl.slice(-32)}`;
+  const qStrength = Math.round(strength * 20) / 20; // editor-render-sem-travar-v164
+  const key = `${targetHex}|${qStrength.toFixed(2)}|${dataUrl.length}|${dataUrl.slice(0, 64)}|${dataUrl.slice(-32)}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const job = new Promise<string>((resolve) => {
     const img = new Image();
     img.onload = () => {
       try {
-        const maxSide = 1536;
+        const maxSide = 1024; // editor-render-sem-travar-v164: leve no telemóvel
         const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -97,7 +98,7 @@ export function recolorDataUrl(dataUrl: string, targetHex: string, strength = 0.
         if (!ctx) { resolve(dataUrl); return; }
         ctx.drawImage(img, 0, 0, c.width, c.height);
         const px = ctx.getImageData(0, 0, c.width, c.height);
-        recolorPixels(px.data, targetHex, strength);
+        recolorPixels(px.data, targetHex, qStrength);
         ctx.putImageData(px, 0, 0);
         resolve(c.toDataURL('image/png'));
       } catch { resolve(dataUrl); }
@@ -105,7 +106,7 @@ export function recolorDataUrl(dataUrl: string, targetHex: string, strength = 0.
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
-  if (cache.size > 24) cache.clear();
+  if (cache.size > 24) { const first = cache.keys().next().value; if (first) cache.delete(first); }
   cache.set(key, job);
   return job;
 }
