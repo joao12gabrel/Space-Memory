@@ -12,6 +12,7 @@ import {
   AnswerQuality,
 } from '../types/spaceMemory';
 import { buildMemoryPromptBlock } from './memoryEngine';
+import { buildSemanticPromptBlock } from './semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { buildSkillsPromptBlock, type SpaceSkill } from './skills';
 import { buildAnswerQuality } from './answerQuality';
 import { extractUrlsFromText, readLinkOrVideo } from './webReader';
@@ -1055,10 +1056,13 @@ export async function sendChatMessage(params: {
     }
   }
 
-  const memoryBlock =
+  const memoryBlock = [
     memoryProfile && activeProject
       ? buildMemoryPromptBlock(memoryProfile, activeProject, allProjects)
-      : '';
+      : '',
+    // v238: recordacao por significado (projeto ativo + global, sem segredos)
+    buildSemanticPromptBlock(prompt, activeProject?.id),
+  ].filter(Boolean).join('\n\n');
 
   let systemPrompt = buildSystemInstruction(
     settings.userName,

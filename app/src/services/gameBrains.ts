@@ -9,7 +9,7 @@ export interface BrainInput {
   playerX: number; playerZ: number; health?: number; seed?: number; nowMs: number;
   speed: number; goalX?: number; goalZ?: number; itemX?: number; itemZ?: number;
 }
-export interface BrainDecision { state: BrainState; vx: number; vz: number; attack: boolean; label: string }
+export interface BrainDecision { state: BrainState; vx: number; vz: number; attack: boolean; label: string; targetX: number; targetZ: number } // v238 destino p/ Recast
 const norm=(s='')=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function toward(x:number,z:number,tx:number,tz:number,speed:number,stop=0.55){
   const dx=tx-x,dz=tz-z,d=Math.hypot(dx,dz);
@@ -24,7 +24,7 @@ export function brainForGenre(genre=''):string{
   if(/aventura|rpg|plataforma/.test(g))return 'aventura: patrulhar, ajudar/proteger a zona e perseguir quem entra';
   return 'geral: patrulhar o spawn, reagir ao jogador e cumprir o objetivo';
 }
-export function decideBrain(i:BrainInput):BrainDecision{
+function decideBrainCore(i:BrainInput):Omit<BrainDecision,'targetX'|'targetZ'>{
   const genre=norm(i.genre), objective=norm(i.objective), beh=i.behavior||(i.role==='npc'?'talk':'patrol');
   const seed=i.seed??1, radius=Math.max(1.5,i.spawnRadius??5);
   const distP=Math.hypot(i.playerX-i.x,i.playerZ-i.z);
@@ -77,3 +77,12 @@ export const GAME_BRAINS_KNOWLEDGE=[
   'CEREBROS LOCAIS v225 (sem API/tokens): cada NPC/inimigo percebe distância/vida/objetivo e decide ajudar/passear/patrulhar/perseguir/strafear/cobertura/atacar/recuar/voar.',
   'Por género: tiro mantém distância e dispara; luta aproxima e ataca; desporto vai à bola/objetivo; aventura ajuda/protege; NPC nunca fica parado (passeia e aproxima-se para falar).',
 ].join('\n');
+
+// memoria-semantica-recast-mapa-projeto-partilha-v238: o cerebro continua a
+// decidir objetivo/ataque; expomos o destino para o Recast contornar solidos.
+export function decideBrain(i:BrainInput):BrainDecision{
+  const d=decideBrainCore(i);
+  const sp=Math.hypot(d.vx,d.vz);
+  const reach=sp>0.01?Math.min(14,4+sp*4):0;
+  return {...d,targetX:sp>0.01?i.x+d.vx/sp*reach:i.x,targetZ:sp>0.01?i.z+d.vz/sp*reach:i.z};
+}

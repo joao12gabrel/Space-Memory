@@ -19,6 +19,7 @@ import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/ga
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { backupProjectIfUnsaved, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237 aviso/backup
 import { parseMissionChat } from '../services/gameHome'; // v237 missoes
+import { encodeSharedGameLink } from '../services/shareGame'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
@@ -1290,6 +1291,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 className="min-h-[42px] px-3 rounded-lg bg-emerald-400/20 text-emerald-100 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> Exportar Godot</button>
               <button type="button" onClick={() => { downloadStudio3D(`${exportSlug(project.name)}.html`, buildPlayableGameHtml(project, imageById), 'text/html'); setNotice('🎮 HTML jogável descarregado — abre e joga offline no telemóvel (D-pad/teclado/gamepad).'); }}
                 className="min-h-[42px] px-3 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 🎮 HTML jogável offline</button>
+              <button type="button" onClick={async () => { const made = await encodeSharedGameLink({ name: project.name, scene: project, world: project.world, rules: project.game?.logic, missions: project.game?.logic?.missions }, window.location.href); if (!made.ok) { setNotice(`⚠️ ${made.reason}`); return; } try { await navigator.clipboard.writeText(made.url); setNotice('🔗 Link offline copiado — amigos abrem e jogam sozinhos, sem servidor. Juntos online precisa servidor realtime (Colyseus/Render).'); } catch { window.prompt('Copia o link do jogo:', made.url); } }}
+                className="min-h-[42px] px-3 rounded-lg bg-fuchsia-400 text-fuchsia-950 text-xs font-black flex items-center gap-1">🔗 Partilhar jogo (link offline)</button>
               <button type="button" onClick={() => { downloadBlob(`${exportSlug(project.name)}-pwa.zip`, buildZipBlob(buildPwaExportFiles(project, imageById))); setNotice('📱 ZIP PWA descarregado — publica a pasta em HTTPS e instala no Android; depois funciona offline.'); }}
                 className="min-h-[42px] px-3 rounded-lg bg-sky-400/25 text-sky-100 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 📱 ZIP PWA offline</button>
               <button type="button" onClick={() => { downloadBlob(`${exportSlug(project.name)}-capacitor-apk.zip`, buildZipBlob(buildCapacitorExportFiles(project, imageById))); setNotice('🤖 ZIP Capacitor descarregado — npm install, npx cap add android, sync e compilar APK no Android Studio/CI (README dentro).'); }}

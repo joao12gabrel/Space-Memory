@@ -25,6 +25,11 @@ import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSou
 import { CREATOR_HELP, applyCreatorCommand, parseCreatorCommand } from './services/chatCreator'; // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
+import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
+import { isMapBlueprintRequest, planMapFromImageDataUrl, planMapFromPrompt } from './services/mapBlueprint'; // v238 mapa prompt/foto/planta
+import { deleteProjectMemory, findProjectJournal, loadProjectJournals, parseProjectMemoryCommand, projectJournalSummary, projectListSummary, recordProjectMemory } from './services/projectMemory'; // v238 memoria exata projeto
+import { SHARE_OFFLINE_EXPLANATION, decodeSharedGameHash, encodeSharedGameLink, isShareGameRequest } from './services/shareGame'; // v238 partilha offline
+import { normalizeWorld3D } from './services/terrain3d'; // v238 mapa
 import { appearanceFromImage } from './services/gameView'; // v235 imagem->personagem
 import { applyAppearanceToObject } from './services/studio3d';
 import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
@@ -293,6 +298,27 @@ export default function App() {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
     window.addEventListener(STORAGE_WARNING_EVENT, onWarning);
     return () => window.removeEventListener(STORAGE_WARNING_EVENT, onWarning);
+  }, []);
+
+  // v238: abrir link partilhado #jogo= importa o jogo (offline, sem servidor),
+  // com backup automatico do projeto atual antes de substituir.
+  useEffect(() => {
+    if (!window.location.hash.startsWith('#jogo=')) return;
+    let alive = true;
+    void decodeSharedGameHash(window.location.hash).then((shared) => {
+      if (!alive || !shared) return;
+      try {
+        const current = loadStudio3DProject();
+        persistSavedGames(saveGameToLibrary(loadSavedGames(), current, { name: `${current.name || 'Jogo'} (backup antes de link partilhado)` }).list);
+        const scene = shared.scene as typeof current;
+        saveStudio3DProject({ ...scene, name: shared.name, world: normalizeWorld3D((shared.world || scene.world) as never), updatedAt: Date.now() });
+        recordProjectMemory(shared.name, 'system', 'Jogo importado de link partilhado offline; projeto anterior guardado como backup.');
+        setActiveTab('studio3d');
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch { /* link invalido: nao parte a app */ }
+    });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -1259,6 +1285,106 @@ export default function App() {
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Imagem->personagem: ${made.name}`, context: 'imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
+    }
+
+
+    // memoria-semantica-recast-mapa-projeto-partilha-v238: memoria semantica,
+    // memoria exata de projeto, mapa prompt/foto/planta e partilha offline.
+    const semanticCmd = localCmdsEnabled ? parseSemanticMemoryCommand(text) : null;
+    const projectCmd = localCmdsEnabled ? parseProjectMemoryCommand(text) : null;
+    const rememberCmd = localCmdsEnabled ? text.trim().match(/^(?:lembra-te que|lembra que|memoriza que|guarda na memória que)\s+(.+)$/i) : null;
+    const shareCmd = localCmdsEnabled && isShareGameRequest(text);
+    const mapCmd = localCmdsEnabled && isMapBlueprintRequest(text);
+    if (semanticCmd || projectCmd || rememberCmd || shareCmd || mapCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        const sceneNow = loadStudio3DProject();
+        const gameName = sceneNow.name || 'Jogo Space Memory';
+        let content = ''; let providerLabel = 'Memória · projeto · mapa · partilha v238';
+        if (rememberCmd?.[1]) {
+          const saved = rememberSemanticNow(rememberCmd[1], { projectId, scope: 'project', kind: 'user' });
+          content = saved ? `🧠 Guardado na memória semântica deste projeto: “${rememberCmd[1]}”. Pergunta “o que lembras sobre …?” quando quiseres.` : '🧠 Não guardei: texto demasiado curto ou parece conter um segredo/chave (nunca guardo segredos).';
+        } else if (semanticCmd) {
+          content = semanticMemorySummary(semanticCmd.query, projectId);
+        } else if (projectCmd?.type === 'list') {
+          content = projectListSummary();
+        } else if (projectCmd?.type === 'name') {
+          saveStudio3DProject({ ...sceneNow, name: projectCmd.name, updatedAt: Date.now() });
+          const journal = recordProjectMemory(projectCmd.name, 'decision', `Nome do projeto definido: ${projectCmd.name}. Pedido: ${text}`);
+          content = `📓 Projeto chamado **«${projectCmd.name}»**. A partir de agora guardo a memória exata (prompts, decisões, música, mapa, regras, missões).\n${journal ? projectJournalSummary(journal, 12) : ''}`;
+          setActiveTab('studio3d');
+        } else if (projectCmd?.type === 'continue' || projectCmd?.type === 'recall') {
+          const wanted = projectCmd.name || gameName;
+          const journal = findProjectJournal(loadProjectJournals(), wanted);
+          content = journal ? projectJournalSummary(journal)
+            : `📓 Ainda não tenho diário exato de «${wanted}». ${projectListSummary()}`;
+          if (journal && projectCmd.type === 'continue') {
+            recordProjectMemory(journal.name, 'system', 'Projeto retomado pelo chat para continuar exatamente daqui.');
+            content += '\n\n✅ Retomado: os próximos pedidos de jogo editam este projeto com esta memória. Diz o que queres mudar a seguir.';
+            setActiveTab('studio3d');
+          }
+        } else if (projectCmd?.type === 'delete') {
+          const journal = findProjectJournal(loadProjectJournals(), projectCmd.name);
+          if (!journal) content = `📓 Não encontrei o projeto «${projectCmd.name}». ${projectListSummary()}`;
+          else if (!/confirmo|confirmar|sim,? apaga|apaga mesmo/i.test(text)) {
+            content = `⚠️ Apagar **«${journal.name}»** apaga também a memória exata e semântica desse projeto. Se é mesmo isso, escreve: **confirmo, apaga o projeto ${journal.name}**.`;
+          } else {
+            deleteProjectMemory(journal.id);
+            content = `🗑️ Projeto «${journal.name}» e a sua memória foram apagados. Outros projetos ficaram intactos.`;
+          }
+        } else if (shareCmd) {
+          setThinkingStatus('🔗 A comprimir o jogo para link offline (sem segredos/imagens pesadas)…');
+          const made = await encodeSharedGameLink({
+            name: gameName, scene: sceneNow, world: sceneNow.world,
+            rules: sceneNow.game?.logic, missions: sceneNow.game?.logic?.missions,
+          }, window.location.href);
+          if (made.ok) {
+            try { await navigator.clipboard.writeText(made.url); } catch { /* copiar manual */ }
+            recordProjectMemory(gameName, 'decision', 'Link de partilha offline criado para amigos jogarem sozinhos.');
+            content = `🔗 **Link do jogo «${gameName}» pronto** (copiado se o Android deixou):\n${made.url}\n\n${SHARE_OFFLINE_EXPLANATION}`;
+          } else content = `⚠️ ${made.reason}\n\n${SHARE_OFFLINE_EXPLANATION}`;
+          providerLabel = 'Partilhar jogo · offline';
+        } else if (mapCmd) {
+          const img = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+          setThinkingStatus(img ? '🗺️ A interpretar foto/planta em mapa jogável…' : '🗺️ A criar mapa pelo prompt…');
+          const plan = img
+            ? await planMapFromImageDataUrl(img.dataUrl!, /planta|blueprint|desenho|esquema/i.test(text))
+            : planMapFromPrompt(text);
+          // Preserva jogador/NPC/inimigos/animais/veiculos/missoes/regras;
+          // substitui apenas objetos de mapa gerados antes (map238_).
+          const keep = sceneNow.objects.filter((o) => !o.id.startsWith('map238_')
+            && (o.role === 'player' || o.role === 'npc' || o.role === 'enemy'
+              || o.kind === 'character' || o.kind === 'animal' || o.kind === 'vehicle' || o.kind === 'glb' || o.kind === 'sprite' || o.kind === 'ball'));
+          const next = { ...sceneNow, objects: [...keep, ...plan.objects],
+            world: normalizeWorld3D({ ...normalizeWorld3D(sceneNow.world), ...plan.worldPatch }),
+            updatedAt: Date.now() };
+          saveStudio3DProject(next); setActiveTab('studio3d');
+          recordProjectMemory(gameName, 'map', `${plan.title} (${plan.source}): ${plan.summary.join('; ')}. Jogador/NPC/missões preservados.`);
+          rememberSemanticNow(`Mapa do jogo ${gameName}: ${plan.summary.join(', ')}`, { projectId, scope: 'project', kind: 'game' });
+          content = `🗺️ **${plan.title}** aplicado ao projeto «${gameName}».\n• ${plan.summary.join('\n• ')}\n• ${plan.objects.length} objeto(s) editáveis em Jogo 3D; jogador, NPC, missões e regras preservados.\n• NPC/inimigos contornam paredes/casas com Recast navmesh (fallback A*).\n${img ? 'Honesto: é uma interpretação jogável da foto/planta, não reconstrução arquitetónica exata — edita qualquer parede/casa no estúdio.' : 'Diz “mais casas”, “rio maior” ou anexa uma foto/planta e diz “faz mapa desta planta”.'}`;
+          providerLabel = 'Mapa prompt/foto/planta · sandbox';
+        }
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+          createdAt: Date.now(), providerLabel,
+          suggestions: ['pré-visualizar jogo', 'partilha o jogo', 'o que decidimos neste projeto?', '/projetos'],
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `v238 memoria/projeto/mapa/partilha: “${text.slice(0, 100)}”`, context: 'memoria-semantica-recast-mapa-projeto-partilha-v238: memoria semantica local, Recast navmesh, mapa prompt/foto/planta, memoria exata projeto, link offline.' });
+      } catch (e) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: `⚠️ Não consegui concluir agora: ${e instanceof Error ? e.message : 'erro desconhecido'}. O projeto ficou como estava.`,
+          createdAt: Date.now(), providerLabel: 'Memória · projeto · mapa · partilha v238',
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+    // v238: decisoes significativas entram na memoria semantica do projeto
+    // (sem segredos; comandos locais acima ja registaram as suas).
+    if (settings.autoLearnEnabled && text.trim().length >= 24
+      && /\b(quero|prefiro|sempre|nunca|decidi|decidimos|o jogo|a musica|o mapa|a missao)\b/i.test(text)) {
+      rememberSemanticNow(text, { projectId, scope: 'project', kind: /jogo|mapa|missao/i.test(text) ? 'game' : 'decision' });
     }
 
     const gameChatCmd = parseGameChatCommand(text);
@@ -2627,7 +2753,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v237
+            Space Memory · v238
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

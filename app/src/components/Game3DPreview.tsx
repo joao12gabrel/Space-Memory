@@ -10,6 +10,7 @@ import { drawTexturedPolygon } from '../services/materials3d'; // texturas-mater
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainHeightAt, waterY, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { createRapierPropWorld, isRapierDynamicProp, type RapierPose, type RapierPropWorld } from '../services/rapierPhysics'; // rapier-kaykit-kenney-v233
+import { createNavPathService, segmentCrossesObstacle, type NavBox, type NavPathService, type NavPoint } from '../services/recastNavmesh'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { collidersFromDecor, collidersFromObjects, feetY, firstSegmentHit, hasLineOfSight, makePhysicsBody, stepPhysics, type Collider3D, type PhysicsBody } from '../services/physics3d'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../services/rigAnimation'; // andar-realista-bracos-pes-poeira-sons-v219
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
@@ -214,6 +215,14 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     if(world.mode!=='endless')createRapierPropWorld(project.objects,
       [...collidersFromObjects(project.objects.filter(o=>o.id!==player.id&&o.role!=='item'&&!isRapierDynamicProp(o)),groundAt,{}),...decorColliders],
       groundAt,half,game.gravity).then(sim=>{if(rapierDisposed)sim.free();else rapier=sim;}).catch(()=>{rapier=null;});
+    // v238 Recast navmesh (lazy WASM) + fallback A*: NPC/inimigos/animais
+    // contornam casas/arvores/paredes; cerebros mantem objetivo/ataque.
+    let nav:NavPathService|null=null;let navDisposed=false;
+    const navObstacles:NavBox[]=[...collidersFromObjects(project.objects.filter(o=>o.visible&&o.role!=='item'&&!isActorCharacter(o)&&o.kind!=='plane'&&o.kind!=='stairs'&&o.kind!=='hole'),groundAt,{}),...decorColliders]
+      .map(c=>({x:(c.minX+c.maxX)/2,z:(c.minZ+c.maxZ)/2,halfX:Math.max(0.25,(c.maxX-c.minX)/2),halfZ:Math.max(0.25,(c.maxZ-c.minZ)/2),y:c.bottom,height:Math.max(1.2,c.top-c.bottom)}));
+    if(world.mode!=='endless')void createNavPathService({halfExtent:half,heightAt:(x,z)=>terrainHeightAt(world,x,z),obstacles:navObstacles})
+      .then(svc=>{if(navDisposed)svc.dispose();else nav=svc;}).catch(()=>{nav=null;});
+    const navPaths=new Map<string,{points:NavPoint[];idx:number;at:number;tx:number;tz:number}>();
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -400,6 +409,19 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             health:st.health,seed:st.seed,nowMs:now,speed:(o.kind==='animal'?animalById(o.animalKind).speed:o.role==='enemy'?game.enemySpeed:0.85)*(o.actorSpeed??1),
             goalX:logic.gpsX,goalZ:logic.gpsZ,itemX:item?.x,itemZ:item?.z});
           st.vx=brain.vx+st.vx*0.35;st.vz=brain.vz+st.vz*0.35;
+          { // v238 Recast: se o caminho direto cruza solido, segue waypoints
+            const speedNow=Math.hypot(brain.vx,brain.vz);
+            if(nav&&speedNow>0.05&&segmentCrossesObstacle({x:st.x,z:st.z},{x:brain.targetX,z:brain.targetZ},navObstacles)){
+              let cached=navPaths.get(o.id);
+              if(!cached||now-cached.at>1100||Math.hypot(cached.tx-brain.targetX,cached.tz-brain.targetZ)>2.5){
+                cached={points:nav.findPath({x:st.x,z:st.z},{x:brain.targetX,z:brain.targetZ}),idx:0,at:now,tx:brain.targetX,tz:brain.targetZ};
+                navPaths.set(o.id,cached);
+              }
+              while(cached.idx<cached.points.length&&Math.hypot(cached.points[cached.idx].x-st.x,cached.points[cached.idx].z-st.z)<0.65)cached.idx++;
+              const wp=cached.points[cached.idx];
+              if(wp){const dx=wp.x-st.x,dz=wp.z-st.z,d=Math.max(0.001,Math.hypot(dx,dz));st.vx=dx/d*speedNow;st.vz=dz/d*speedNow;}
+            }
+          }
           {const lights=project.objects.filter(x=>x.visible&&x.kind==='traffic-light');
            if(lights.length&&trafficShouldStop({x:st.x,z:st.z,vx:st.vx,vz:st.vz},lights,now/1000)){st.vx*=0.1;st.vz*=0.1;}} // v236 param no vermelho
           const stepLen=Math.hypot(st.vx,st.vz)*dt;st.x+=st.vx*dt;st.z+=st.vz*dt;
@@ -732,7 +754,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       raf=requestAnimationFrame(loop);
     };
     raf=requestAnimationFrame(loop);
-    return()=>{rapierDisposed=true;rapier?.free();cancelAnimationFrame(raf);window.removeEventListener('resize',resize);ro?.disconnect();};
+    return()=>{rapierDisposed=true;rapier?.free();navDisposed=true;nav?.dispose();nav=null;navPaths.clear();cancelAnimationFrame(raf);window.removeEventListener('resize',resize);ro?.disconnect();};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[runId]);
 
@@ -802,7 +824,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="memoria-semantica-recast-mapa-projeto-partilha-v238 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
