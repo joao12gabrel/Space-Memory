@@ -1,7 +1,7 @@
 // v268: pesquisar -> validar -> confirmar -> gerar. Bases de género
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
-export const gameGenreBasesVersion = 'chat-jogo-pesquisa-valida-confirma-bases-v268';
+export const gameGenreBasesVersion = 'chat-jogo-3-templates-escolha-v269';
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Com tiros ou sem tiros?','Túnel fechado ou estação aberta?'] },
@@ -21,7 +21,7 @@ export function genreBaseFor(prompt:string): GenreBase {
   return GENRE_BASES.find(b=>b.match.test(prompt)) || GENRE_BASES[5];
 }
 export interface PlanSource { title:string; url:string; origin:string; snippet?:string }
-export interface GamePlan { prompt:string; baseId:string; label:string; sources:PlanSource[]; confidence:number; validation:string[]; createdAt:number }
+export interface GamePlan { prompt:string; baseId:string; label:string; sources:PlanSource[]; confidence:number; validation:string[]; createdAt:number; template?:number }
 const PENDING='sm_pending_game_plan_v268', LEARNED='sm_genre_bases_learned_v268';
 export function wantsDirectCreation(text:string):boolean{return /\b(direto|directo|ja|já|sem perguntas|sem confirmar|cria logo|faz logo)\b/i.test(norm(text))||/confirmo|confirmado/.test(norm(text));}
 export function isPlanConfirmation(text:string):boolean{return /^(sim|confirmo|confirmado|ok|cria|faz|avanca|avança|✅)/i.test(text.trim())&&text.trim().length<60;}
@@ -37,14 +37,34 @@ export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
   const confidence=Math.min(95,55+relevant.length*12+(sources.length?8:0));
   return {prompt,baseId:base.id,label:base.label,sources:sources.slice(0,5),confidence,validation,createdAt:Date.now()};
 }
+
+// v269: 3 templates de pré-visualização para escolher antes de gerar final.
+export interface GameTemplate { n:number; name:string; desc:string; promptSuffix:string }
+export function templatesFor(plan:GamePlan):GameTemplate[]{
+  const base=genreBaseFor(plan.prompt);
+  return [
+    {n:1,name:'Fiel ao género',desc:`${base.map}. Visual clássico e claro, regras base.`,promptSuffix:'template 1 fiel ao género, visual clássico claro'},
+    {n:2,name:'Visual forte / neon',desc:`Mesmo mapa e regras, estética neon/noite, luzes e contraste fortes.`,promptSuffix:'template 2 visual forte neon noite, luzes neon, contraste alto'},
+    {n:3,name:'Leve e rápido',desc:`Mesmo género, menos objetos/decoração, mais leve no telemóvel e fácil.`,promptSuffix:'template 3 leve rápido, poucos objetos, fácil, leve no telemóvel'},
+  ];
+}
+export function parseTemplateChoice(text:string):number|null{
+  const t=norm(text);
+  const m=t.match(/(?:template|modelo|opcao|opção|numero|número|n\.?|#)?\s*([123])\b/);
+  if(/template|modelo|opcao|numero|escolho|quero o|fica o|melhor/.test(t)&&m) return Number(m[1]);
+  if(/\b(um|primeiro|primeira)\b/.test(t)&&/template|modelo|opcao|escolho|quero|numero|melhor/.test(t)) return 1;
+  if(/\b(dois|segundo|segunda)\b/.test(t)&&/template|modelo|opcao|escolho|quero|numero|melhor/.test(t)) return 2;
+  if(/\b(tres|terceiro|terceira)\b/.test(t)&&/template|modelo|opcao|escolho|quero|numero|melhor/.test(t)) return 3;
+  return null;
+}
 export function gamePlanMessage(plan:GamePlan):string{
   const base=genreBaseFor(plan.prompt);
-  return [`🎮 **Antes de gerar — confirma o plano** (confiança ${plan.confidence}%)`,`**Tipo:** ${base.label}`,`**Mapa:** ${base.map}`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,`**Liga só:** ${base.systemsOn.join(', ')}`,`**Fica desligado:** ${base.systemsOff.join(', ')}`,`**Regras:** ${base.rules.join(' · ')}`,plan.sources.length?`🔎 **Fontes:** ${plan.sources.map(s=>`[${s.title}](${s.url}) (${s.origin})`).join(' · ')}`:'🔎 Sem fontes novas agora — base do género, sem copiar assets.',`**Validação:**\n${plan.validation.join('\n')}`,base.questions.length?`❓ ${base.questions.join(' ')}`:'','Toca **✅ Confirmo, cria o jogo** ou corrige (ex.: “corrige: sem tiros, túnel fechado”).'].join('\n');
+  return [`🎮 **Antes de gerar — confirma o plano** (confiança ${plan.confidence}%)`,`**Tipo:** ${base.label}`,`**Mapa:** ${base.map}`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,`**Liga só:** ${base.systemsOn.join(', ')}`,`**Fica desligado:** ${base.systemsOff.join(', ')}`,`**Regras:** ${base.rules.join(' · ')}`,plan.sources.length?`🔎 **Fontes:** ${plan.sources.map(s=>`[${s.title}](${s.url}) (${s.origin})`).join(' · ')}`:'🔎 Sem fontes novas agora — base do género, sem copiar assets.',`**Validação:**\n${plan.validation.join('\n')}`,base.questions.length?`❓ ${base.questions.join(' ')}`:'',`🎨 **3 templates — qual é o melhor?**\n${templatesFor(plan).map(t=>`**${t.n}. ${t.name}** — ${t.desc}`).join('\n')}`,'Toca num template (1/2/3), **✅ Confirmo** (usa o 1) ou corrige (ex.: “corrige: sem tiros”). Depois refinamos o escolhido com mais prompts.'].join('\n');
 }
 export function learnConfirmedBase(plan:GamePlan,positive=true):void{
   try{const list=JSON.parse(localStorage.getItem(LEARNED)||'[]');const next=[{baseId:plan.baseId,label:plan.label,prompt:plan.prompt.slice(0,160),positive,at:Date.now()},...(Array.isArray(list)?list:[])].slice(0,40);localStorage.setItem(LEARNED,JSON.stringify(next));}catch{/* opcional */}
 }
 export function validateGameGenreBases():boolean{
   const p=validateGamePlan('cria jogo Subway com tiros e comboios',[{title:'Metro endless runner',url:'https://example.com',origin:'Teste',snippet:'metro comboio endless runner'}]);
-  return p.baseId==='endless-metro-shooter'&&p.confidence>60&&genreBaseFor('jogo de pesca no lago').id==='fishing'&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado');
+  return p.baseId==='endless-metro-shooter'&&p.confidence>60&&genreBaseFor('jogo de pesca no lago').id==='fishing'&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2;
 }

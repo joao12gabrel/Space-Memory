@@ -27,7 +27,7 @@ import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCo
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
-import { gamePlanMessage, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, savePendingGamePlan, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
+import { gamePlanMessage, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
 import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { isMapBlueprintRequest, planMapFromImageDataUrl, planMapFromPrompt } from './services/mapBlueprint'; // v238 mapa prompt/foto/planta
 import { deleteProjectMemory, findProjectJournal, loadProjectJournals, parseProjectMemoryCommand, projectJournalSummary, projectListSummary, recordProjectMemory } from './services/projectMemory'; // v238 memoria exata projeto
@@ -1491,10 +1491,12 @@ export default function App() {
     // com fontes e sistemas liga/desliga antes de criar; confirmação vira
     // base aprendida. "cria já/sem perguntas" salta direto.
     const pendingPlan = loadPendingGamePlan();
-    if (localCmdsEnabled && pendingPlan && isPlanConfirmation(text)) {
+    const templateChoice = pendingPlan ? parseTemplateChoice(text) : null;
+    if (localCmdsEnabled && pendingPlan && (isPlanConfirmation(text) || templateChoice)) {
       learnConfirmedBase(pendingPlan, true); savePendingGamePlan(null);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Base de género confirmada: ${pendingPlan.label}`, context: 'chat-jogo-pesquisa-valida-confirma-bases-v268: pessoa confirmou plano/fontes/sistemas; reutilizar esta base neste género.' });
-      text = `${pendingPlan.prompt} cria já`;
+      const chosen = templatesFor(pendingPlan).find((t) => t.n === (templateChoice || pendingPlan.template || 1));
+      text = `${pendingPlan.prompt}. ${chosen ? chosen.promptSuffix : ''} cria já`;
     } else if (localCmdsEnabled && !wantsDirectCreation(text) && !attachments.length) {
       const planPrompt = pendingPlan && /^corrige/i.test(text.trim()) ? `${pendingPlan.prompt}. Correção: ${text}` : text;
       const looksGame = Boolean(parseMultiPartGameRequest(planPrompt) || parseGameFromZero(planPrompt, false) || parseCreatorCommand(planPrompt)?.kind === 'game');
@@ -1510,7 +1512,7 @@ export default function App() {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: gamePlanMessage(plan),
             createdAt: Date.now(), providerLabel: 'Plano do jogo · pesquisa + validação',
-            suggestions: ['✅ Confirmo, cria o jogo', 'corrige: sem tiros', 'corrige: mapa fechado', 'cria já sem perguntas'],
+            suggestions: ['1️⃣ Template 1 fiel', '2️⃣ Template 2 neon', '3️⃣ Template 3 leve', '✅ Confirmo, cria o jogo', 'corrige: sem tiros', 'cria já sem perguntas'],
           }]);
         } finally { setIsThinking(false); setThinkingStatus(''); }
         return;
