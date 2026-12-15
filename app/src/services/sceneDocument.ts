@@ -200,6 +200,7 @@ export function validateSceneDocument(input: unknown): SceneValidation {
     const kind = OBJECT_KINDS.has(o.kind as Object3DKind) ? o.kind as Object3DKind : 'cube';
     if (kind !== o.kind) warnings.push(`Tipo desconhecido convertido para cubo: ${String(o.kind || 'sem tipo')}.`);
     let role = ROLES.has(o.role as Game3DRole) ? o.role as Game3DRole : kind === 'plane' ? 'background' : 'prop';
+    if (kind === 'glb' && role === 'player') { role = 'npc'; warnings.push(`GLB “${cleanName(o.name, id)}” entrou como NPC — GLB nunca é jogador (v228).`); }
     if (role === 'player') {
       players += 1;
       if (players > 1) { role = 'npc'; warnings.push(`Só um jogador principal: “${cleanName(o.name, id)}” passou a NPC.`); }
@@ -451,7 +452,7 @@ export function executeSceneCommand(
     case 'add-object': {
       if (next.objects.length >= MAX_SCENE_OBJECTS) { fail(`Limite de ${MAX_SCENE_OBJECTS} objetos atingido.`); break; }
       const object = makeObject3D(command.kind, cleanName(command.name, command.kind), command.color || '#10b981');
-      if (command.role) object.role = command.role;
+      if (command.role) object.role = command.kind === 'glb' && command.role === 'player' ? 'npc' : command.role; // v228 GLB nunca jogador
       const objects = object.role === 'player'
         ? [...next.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o), object]
         : [...next.objects, object];
@@ -477,7 +478,7 @@ export function executeSceneCommand(
       else next = {
         ...next,
         objects: next.objects.map((o) => o.id === object.id
-          ? { ...o, role: command.role }
+          ? { ...o, role: o.kind === 'glb' && command.role === 'player' ? 'npc' as const : command.role } // v228
           : command.role === 'player' && o.role === 'player' ? { ...o, role: 'npc' as const } : o),
       };
       break;

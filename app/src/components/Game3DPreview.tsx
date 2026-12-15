@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, isPlayableCharacter, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
+import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, isActorCharacter, isPlayableCharacter, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
 import { evaluateLogicRules } from '../services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
@@ -19,6 +19,7 @@ import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponI
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
+import { clampSwipePitchOffset, swipeCameraDelta, swipePitch } from '../services/gameCameraSwipe'; // glb-npc-inimigo-heroi-bracos-swipe-camara-v228
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -43,8 +44,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const project = ensureAnimatedPlayer(projectIn); // v220 jogador animado por omissão
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
-  const player = project.objects.find((o) => o.role === 'player' && o.visible)
-    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb') && o.visible); // v207 fallback GLB
+  const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb')
+    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // v228 GLB nunca jogador
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
   const rootRef = useRef<HTMLDivElement|null>(null);
   const canvasRef = useRef<HTMLCanvasElement|null>(null);
@@ -65,12 +66,26 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [runId,setRunId]=useState(0);
   const [audioOn,setAudioOn]=useState(()=>loadAudioProfile(project).enabled); // v204
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
-  const candidates=project.objects.filter(isPlayableCharacter); // v226 TODOS os personagens/GLB trocaveis
+  const candidates=project.objects.filter(isPlayableCharacter); // v228 trocaveis sem GLB (GLB so NPC/inimigo)
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
   const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:0); // v227 punho/soco por omissao
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
+  // v228 camara por deslize do dedo: deltas consumidos pelo loop do jogo
+  const swipeRef=useRef({pointerId:-1,x:0,y:0,yawDelta:0,pitchOffset:0,manualUntil:0});
+  const swipeHandlers={
+    onPointerDown:(e:React.PointerEvent)=>{if(menuOpenRef.current||pausedRef.current)return;startAudio();
+      swipeRef.current.pointerId=e.pointerId;swipeRef.current.x=e.clientX;swipeRef.current.y=e.clientY;
+      try{(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);}catch{/* ok */}},
+    onPointerMove:(e:React.PointerEvent)=>{const sw=swipeRef.current;if(sw.pointerId!==e.pointerId)return;
+      const d=swipeCameraDelta(e.clientX-sw.x,e.clientY-sw.y);sw.x=e.clientX;sw.y=e.clientY;
+      sw.yawDelta+=d.yawDelta;sw.pitchOffset=clampSwipePitchOffset(sw.pitchOffset+d.pitchDelta);
+      sw.manualUntil=performance.now()+2600;}, // camara manual nao luta com o follow
+    onPointerUp:(e:React.PointerEvent)=>{if(swipeRef.current.pointerId===e.pointerId)swipeRef.current.pointerId=-1;},
+    onPointerCancel:(e:React.PointerEvent)=>{if(swipeRef.current.pointerId===e.pointerId)swipeRef.current.pointerId=-1;},
+    onContextMenu:(e:React.MouseEvent)=>e.preventDefault(),
+  };
   // v226 chat no jogo OPCIONAL: estado existe sempre, UI so se logic.chatEnabled
   const [chatOpen,setChatOpen]=useState(false);
   const [chatDraft,setChatDraft]=useState('');
@@ -159,7 +174,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
-    for(const o of project.objects.filter(a=>isPlayableCharacter(a)||a.id===player.id)){ // v226 todos os GLB/personagens com ator
+    for(const o of project.objects.filter(a=>isActorCharacter(a)||a.id===player.id)){ // v228 GLB NPC/inimigo com ator/cerebro, sem ser jogador
       let ax=o.x,az=o.z||0;
       if(o.spawnMode==='random'){const r=Math.max(1,o.spawnRadius??5);const ang=Math.random()*Math.PI*2;const dist=r*(0.35+Math.random()*0.65);ax+=Math.cos(ang)*dist;az+=Math.sin(ang)*dist;
         if(Math.hypot(ax-player.x,az-(player.z||0))<2.6){ax=player.x+3.2;az=(player.z||0)-2.4;}}
@@ -533,11 +548,14 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       // v215 câmara segue sempre: direção do movimento define atrás/frente/lado/topo, yaw suavizado sem saltos
       if(Math.hypot(rt.body.vx,rt.body.vz)>0.35){rt.faceVx=rt.body.vx;rt.faceVz=rt.body.vz;}
       const anyDir=active.has('left')||active.has('right')||active.has('up')||active.has('down');
-      if(endlessWorld||!anyDir){const targetYaw=followCameraYaw(endlessWorld?0:rt.faceVx,endlessWorld?-1:rt.faceVz,rt.cameraMode,rt.cameraYaw);
+      // v228 deslize do dedo roda a camara (direita/esquerda/cima/baixo)
+      {const sw=swipeRef.current;if(sw.yawDelta){rt.cameraYaw+=sw.yawDelta;sw.yawDelta=0;}}
+      const swipeManual=performance.now()<swipeRef.current.manualUntil;
+      if(endlessWorld||(!anyDir&&!swipeManual)){const targetYaw=followCameraYaw(endlessWorld?0:rt.faceVx,endlessWorld?-1:rt.faceVz,rt.cameraMode,rt.cameraYaw);
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
         rt.cameraYaw+=yawDiff*Math.min(1,dt*4.5);}
       const swapPh=rt.pendingSwapId?charSwapPhase(now-rt.swapStart):null;
-      const cam={yaw:rt.cameraYaw,pitch:Math.min(72,followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0)),zoom:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38))*(swapPh?.zoomMul||1)};
+      const cam={yaw:rt.cameraYaw,pitch:swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38))*(swapPh?.zoomMul||1)};
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
       if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
@@ -663,7 +681,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -673,6 +691,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
         : <div className="absolute inset-0 grid place-items-center p-6 text-center">Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo”.</div>}
+      {/* v228 deslizar o dedo no ecra roda a camara; botoes/HUD ficam por cima (z-20+) */}
+      {player&&<div {...swipeHandlers} aria-label="Desliza o dedo para rodar a câmara" data-swipe-camera="glb-npc-inimigo-heroi-bracos-swipe-camara-v228"
+        className="absolute inset-0 z-[5] touch-none select-none" />}
 
       <header className="absolute top-0 inset-x-0 z-20 px-3 pt-safe pb-2 flex items-center gap-2 bg-gradient-to-b from-black/75 to-transparent">
         <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl bg-white/14 backdrop-blur text-sm font-bold flex items-center gap-1.5">

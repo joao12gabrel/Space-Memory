@@ -56,7 +56,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFo
       const command = executeSceneCommand(project, { type: 'replace-project', project: added.project, label: `Importar GLB ${parsed.name}` }, { source: 'studio', snapshotBefore: true });
       onUpdate(command.project);
       onFocusPlayer?.(); // v205 close-up imediato na personagem importada
-      onNotice(`🧍 GLB “${parsed.name}” importado como jogador, endireitado/centrado e em close-up: ${parsed.triangleCount.toLocaleString('pt-PT')} triângulos, ${parsed.meshCount} malha(s)${parsed.animations.length ? `, animações detetadas: ${parsed.animations.join(', ')}` : ''}. ${glbPreflightSummary(report)} ${command.message}`);
+      onNotice(`🧍 GLB “${parsed.name}” importado como NPC (GLB nunca é jogador; o herói animado é quem controlas), endireitado/centrado: ${parsed.triangleCount.toLocaleString('pt-PT')} triângulos, ${parsed.meshCount} malha(s)${parsed.animations.length ? `, animações detetadas: ${parsed.animations.join(', ')}` : ''}. ${glbPreflightSummary(report)} ${command.message}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não consegui importar esse GLB.');
     } finally { setBusy(false); }

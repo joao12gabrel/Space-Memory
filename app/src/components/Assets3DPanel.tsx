@@ -99,16 +99,12 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
         onApplyTexture({ galleryId: item.id, imageUrl: imported.imageUrl, name: r.title, attribution: r.attribution, license: r.license, sourceUrl: r.sourceUrl });
         onNotice(`🧱 ${r.source} (${r.license}): “${r.title}” aplicado a ${selected?.name || 'objeto'} e guardado na galeria.`);
       } else {
-        const added = addGlbToProject(project, await attachGlbSource(imported.parsed as ParsedGlb)); // v208 original HD guardado
-        const asPlayer = kind === 'character' || kind === 'animation';
-        const next = asPlayer ? added.project : {
-          ...added.project,
-          objects: added.project.objects.map((o) => o.id === added.object.id ? { ...o, role: 'prop' as const, collection: 'Assets importados' }
-            : o.role === 'npc' && project.objects.find((x) => x.id === o.id)?.role === 'player' ? { ...o, role: 'player' as const } : o),
-        };
+        const asNpc = kind === 'character' || kind === 'animation'; // v228 GLB so NPC, nunca jogador
+        const added = addGlbToProject(project, await attachGlbSource(imported.parsed as ParsedGlb), asNpc ? 'npc' : 'prop');
+        const next = added.project;
         const command = executeSceneCommand(project, { type: 'replace-project', project: next, label: `Importar GLB ${imported.parsed.name}` }, { source: 'studio', snapshotBefore: true });
         onUpdateProject(command.project);
-        onNotice(`🧍 ${r.source} (${r.license}): “${imported.parsed.name}” importado ${asPlayer ? 'como jogador' : 'para a cena'} — ${imported.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${imported.parsed.animations.length ? `, animações: ${imported.parsed.animations.join(', ')}` : ''}. ${imported.preflightSummary} ${command.message} Atribuição: ${r.attribution}`);
+        onNotice(`🧍 ${r.source} (${r.license}): “${imported.parsed.name}” importado ${asNpc ? 'como NPC (o herói animado continua jogador)' : 'para a cena'} — ${imported.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${imported.parsed.animations.length ? `, animações: ${imported.parsed.animations.join(', ')}` : ''}. ${imported.preflightSummary} ${command.message} Atribuição: ${r.attribution}`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Importação falhou. Nada foi fingido.');
@@ -166,7 +162,7 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
       <p className="text-[11px] leading-relaxed text-zinc-400">
         Fontes <b className="text-zinc-200">de jogo</b> pesquisadas e importadas aqui dentro, sem sair para sites.
         Textura aplica em <b className="text-zinc-200">{selected?.name || 'o objeto selecionado'}</b>;
-        <b className="text-zinc-200"> Personagem/Animação</b> entra como jogador (GLB real).
+        <b className="text-zinc-200"> Personagem/Animação</b> entra como NPC (GLB real; o herói animado é o jogador).
         Pelo chat: <b className="text-zinc-200">/assets madeira</b> · <b className="text-zinc-200">/assets personagem robô animado</b> · <b className="text-zinc-200">/assets som moeda</b> · <b className="text-zinc-200">/assets musica aventura</b> — uma pesquisa para personagens, fundos, assets, texturas e sons.
         Pexels/Pixabay/Unsplash são fotos — só fundo opcional, não servem como fonte de jogo.
       </p>

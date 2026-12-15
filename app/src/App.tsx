@@ -1504,16 +1504,12 @@ export default function App() {
                 content = `🔊 **Fontes unificadas** para “${assetCmd.query}”:\n${list}\n\nLiguei **${direct.title}** (${direct.source} · ${direct.license}) ao áudio deste projeto. Atribuição: ${direct.attribution}\nAjusta evento/buses em Jogo 3D → 🔊 Áudio.`;
               } else if (importedGame.type === 'model') {
                 const scene = loadStudio3DProject();
-                const added = addGlbToProject(scene, await attachGlbSource(importedGame.parsed)); // v208 original HD guardado
-                const asPlayer = assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation';
-                const nextScene = asPlayer ? added.project : {
-                  ...added.project,
-                  objects: added.project.objects.map((o) => o.id === added.object.id ? { ...o, role: 'prop' as const, collection: 'Assets importados' }
-                    : o.role === 'npc' && scene.objects.find((x) => x.id === o.id)?.role === 'player' ? { ...o, role: 'player' as const } : o),
-                };
+                const asNpc = assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation'; // v228 GLB so NPC
+                const added = addGlbToProject(scene, await attachGlbSource(importedGame.parsed), asNpc ? 'npc' : 'prop');
+                const nextScene = added.project;
                 const command = executeSceneCommand(scene, { type: 'replace-project', project: nextScene, label: `Importar GLB ${importedGame.parsed.name}` }, { source: 'ai', snapshotBefore: true });
                 saveStudio3DProject(command.project);
-                content = `🎮 **Fontes de jogo na app** para “${assetCmd.query}”:\n${list}\n\n🧍 Importei **${importedGame.parsed.name}** (${direct.source} · ${direct.license}) ${asPlayer ? 'como jogador' : 'para a cena'} — ${importedGame.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${importedGame.parsed.animations.length ? `, animações: ${importedGame.parsed.animations.join(', ')}` : ''}.\n${importedGame.preflightSummary}\n${command.message}\nAtribuição: ${direct.attribution}\nDiz “cria uma animação de correr realista com IA”, “desfaz o último comando” ou “pré-visualizar jogo”.`;
+                content = `🎮 **Fontes de jogo na app** para “${assetCmd.query}”:\n${list}\n\n🧍 Importei **${importedGame.parsed.name}** (${direct.source} · ${direct.license}) ${asNpc ? 'como NPC (o herói animado continua jogador)' : 'para a cena'} — ${importedGame.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${importedGame.parsed.animations.length ? `, animações: ${importedGame.parsed.animations.join(', ')}` : ''}.\n${importedGame.preflightSummary}\n${command.message}\nAtribuição: ${direct.attribution}\nDiz “cria uma animação de correr realista com IA”, “desfaz o último comando” ou “pré-visualizar jogo”.`;
               } else {
                 const item: GalleryItem = {
                   id: `img_game_${Date.now()}`, projectId: dest!.id, prompt: direct.title, name: direct.title,
@@ -2590,7 +2586,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v227
+            Space Memory · v228
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

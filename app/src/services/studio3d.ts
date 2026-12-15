@@ -15,7 +15,7 @@ export type { TraditionalSystemsConfig } from './gameSystems';
 import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'studio-3d-blender-v184';
+export const studio3dVersion = 'glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -444,6 +444,15 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     seen.add(clean.id);
     return clean;
   });
+  // v228: GLB nunca e jogador (nao anda de forma fiavel no telemovel);
+  // fica NPC/inimigo com cerebro local. Jogador = heroi articulado.
+  for (const o of objects) if (o.kind === 'glb' && o.role === 'player') {
+    o.role = 'npc'; o.collection = 'Jogo · NPCs';
+    if (!o.behavior || o.behavior === 'idle') o.behavior = 'wander';
+    if (!o.objective) o.objective = 'Vaguear pela zona, falar e ajudar o jogador';
+    if (!o.dialogue) o.dialogue = 'Olá! Sou um NPC. O herói animado é quem controlas.';
+    if (o.animation === 'none') o.animation = 'walk';
+  }
   let playerSeen = false;
   for (const o of objects) if (o.role === 'player') { if (playerSeen) o.role = 'npc'; else playerSeen = true; }
   return {
@@ -458,38 +467,32 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   };
 }
 
-/** v226 (agua-real-todos-glb-cara-heroi-chat-opcional-v226): TODOS os
- * personagens funcionam e mexem. O jogador escolhido/importado (GLB com
- * clips, GLB estatico, sprite, bola) FICA jogador controlavel — nunca e
- * despromovido. Se for estatico e ainda nao houver heroi articulado, junta
- * o Heroi como companheiro NPC (tambem trocavel/controlavel). */
+/** v228 (glb-npc-inimigo-heroi-bracos-swipe-camara-v228): GLB so NPC/
+ * inimigo (cerebro local, spawn, objetivo) — nunca jogador nem trocavel.
+ * O jogador e o heroi articulado (braços/pernas/pes mexem sempre). */
 export function isAnimatedPlayer(o: Object3D | undefined): boolean {
-  return !!o && (o.kind === 'character' || (o.kind === 'glb' && !!o.glb?.animations?.length));
+  return !!o && o.kind === 'character';
 }
 export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProject {
-  const project = sanitizeStudio3DProject(projectIn);
-  const player = project.objects.find((o) => o.role === 'player' && o.visible)
-    || project.objects.find((o) => o.visible && (o.kind === 'character' || o.kind === 'glb' || o.kind === 'sprite' || o.kind === 'ball'));
-  if (!player) {
-    const hero = makeObject3D('character', 'Herói animado', '#10b981');
-    hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
-    hero.objective = 'Explorar, falar com NPC e completar o objetivo';
-    return { ...project, objects: [...project.objects, hero].slice(0, 120), updatedAt: Date.now() };
+  const project = sanitizeStudio3DProject(projectIn); // GLB jogador -> NPC aqui
+  const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb');
+  if (player) return project;
+  const heroNpc = project.objects.find((o) => o.visible && o.kind === 'character');
+  if (heroNpc) {
+    return { ...project, objects: project.objects.map((o) => o.id === heroNpc.id
+      ? { ...o, role: 'player' as const, collection: 'Jogo · Jogador', visible: true, locked: false }
+      : o), updatedAt: Date.now() };
   }
-  const objects = project.objects.map((o) => o.id === player.id && o.role !== 'player' ? { ...o, role: 'player' as const } : o);
-  const hasHero = objects.some((o) => o.visible && o.kind === 'character');
-  if (isAnimatedPlayer(player) || hasHero || objects.length >= 120) return { ...project, objects };
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
-  hero.role = 'npc'; hero.collection = 'Jogo · NPCs'; hero.animation = 'wave'; hero.behavior = 'wander';
-  hero.x = player.x + 2.4; hero.z = player.z; hero.y = 0;
-  hero.objective = 'Acompanhar e ajudar o jogador';
-  hero.dialogue = 'Estou aqui! Podes trocar para mim nos botões de personagem.';
-  return { ...project, objects: [...objects, hero].slice(0, 120), updatedAt: Date.now() };
+  hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
+  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
+  return { ...project, objects: [...project.objects, hero].slice(0, 120), updatedAt: Date.now() };
 }
-/** v226: personagens trocaveis/controlaveis — todos os visiveis, qualquer papel. */
+/** v228: trocaveis/controlaveis — sem GLB. Atores com cerebro incluem GLB NPC/inimigo. */
 export const isPlayableCharacter = (o: Object3D): boolean =>
-  o.visible && (o.kind === 'character' || o.kind === 'glb' || o.kind === 'sprite' || o.kind === 'ball') && o.role !== 'item' && o.role !== 'background';
-
+  o.visible && o.kind !== 'glb' && (o.kind === 'character' || o.kind === 'sprite' || o.kind === 'ball') && o.role !== 'item' && o.role !== 'background';
+export const isActorCharacter = (o: Object3D): boolean =>
+  o.visible && (isPlayableCharacter(o) || (o.kind === 'glb' && (o.role === 'npc' || o.role === 'enemy')));
 export function loadStudio3DProject(): Studio3DProject {
   try {
     const raw = localStorage.getItem(STUDIO3D_KEY);

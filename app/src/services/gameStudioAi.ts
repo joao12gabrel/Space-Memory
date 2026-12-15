@@ -36,7 +36,7 @@ export const GAME_DATASET_SOURCES: GameDatasetSource[] = [
 export const GAME_STUDIO_AI_HELP = [
   '🎮 **Game Studio AI — o chat vira estúdio de jogos** (glb-datasets-gamestudio-ai-v197)',
   '• `/gamestudio` — esta ajuda · `/datasets jogos` — fontes grátis de personagens/assets/texturas (licenças indicadas)',
-  '• Importar personagem real: Jogo 3D → 🎮 Game Studio AI → **Importar GLB** (ficheiro .glb do telemóvel) — entra como jogador com a geometria real.',
+  '• Importar personagem real: Jogo 3D → 🎮 Game Studio AI → **Importar GLB** (ficheiro .glb do telemóvel) — entra como NPC (GLB nunca é jogador; o herói animado é quem controlas).',
   '• “quero ver a animação a correr” / “pré-visualiza a animação de saltar” — abre o jogo em tela cheia já nessa animação.',
   '• Feedback: “a animação está boa” · “está má/artificial” · “mais lenta/rápida/suave/realista” — ajusto e guardo como lição/dataset.',
   '• Gamepad: “gamepad Xbox” · “gamepad PlayStation” · “gamepad Switch” · “usa esta gamepad @foto como referência” — layout profissional aplicado.',
@@ -643,13 +643,19 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
   };
 }
 
-export function addGlbToProject(p: Studio3DProject, parsed: ParsedGlb): { project: Studio3DProject; object: Object3D } {
+export function addGlbToProject(p: Studio3DProject, parsed: ParsedGlb, role: 'npc' | 'enemy' | 'prop' = 'npc'): { project: Studio3DProject; object: Object3D } {
+  // v228: GLB so NPC/inimigo (ou prop de cenario) — nunca jogador, e nunca
+  // despromove o heroi animado que a pessoa controla.
   const object = makeObject3D('glb', parsed.name, parsed.mesh.faceColors[0] || '#10b981');
   object.glb = parsed.mesh;
-  object.role = 'player'; object.collection = 'Jogo · Jogador GLB'; object.x = 0; object.z = 0; object.y = 0; object.rx = 0; object.ry = 0; object.rz = 0; object.sx = object.sy = object.sz = 1; // v205 nasce centrada e direita
+  object.role = role;
+  object.collection = role === 'enemy' ? 'Jogo · Inimigos' : role === 'npc' ? 'Jogo · NPCs' : 'Assets importados';
+  object.x = role === 'prop' ? 0 : 2.8; object.z = role === 'prop' ? 0 : -1.6; object.y = 0;
+  object.rx = 0; object.ry = 0; object.rz = 0; object.sx = object.sy = object.sz = 1;
   object.animation = /run|corr/i.test(parsed.animations.join(' ')) ? 'run' : 'walk';
-  const objects = [...p.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o), object].slice(0, 40);
-  return { project: { ...p, objects, updatedAt: Date.now() }, object };
+  if (role === 'npc') { object.behavior = 'wander'; object.objective = 'Vaguear pela zona, falar e ajudar o jogador'; object.dialogue = 'Olá! Sou um NPC. Fala comigo com o botão Y.'; }
+  if (role === 'enemy') { object.behavior = 'patrol'; object.objective = 'Patrulhar e proteger a zona'; }
+  return { project: { ...p, objects: [...p.objects, object].slice(0, 120), updatedAt: Date.now() }, object };
 }
 
 // ---------- Feedback de animação (dataset do gosto) ----------
@@ -741,7 +747,7 @@ export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCo
   if (cmd.kind === 'help') return { project: p, message: GAME_STUDIO_AI_HELP, preview: false, openStudio: false };
   if (cmd.kind === 'datasets') return { project: p, message: gameDatasetSummary(), preview: false, openStudio: false };
   if (cmd.kind === 'import-glb') {
-    return { project: p, preview: false, openStudio: true, message: '🧍 Abri **Jogo 3D → 🎮 Game Studio AI**: toca **Importar GLB** e escolhe o ficheiro `.glb` do telemóvel. Entra como jogador com a geometria real, animações internas detetadas e nome do ficheiro. Fontes grátis: diz `/datasets jogos`.' };
+    return { project: p, preview: false, openStudio: true, message: '🧍 Abri **Jogo 3D → 🎮 Game Studio AI**: toca **Importar GLB** e escolhe o ficheiro `.glb` do telemóvel. Entra como NPC/inimigo com a geometria real, animações internas detetadas e nome do ficheiro; o jogador continua o herói animado. Fontes grátis: diz `/datasets jogos`.' };
   }
   if (cmd.kind === 'gamepad') {
     const layout = cmd.layout || 'xbox';

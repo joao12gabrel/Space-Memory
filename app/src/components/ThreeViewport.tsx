@@ -8,7 +8,7 @@ import { ambientFxFor, rippleHeightAt, volcanoSpot, waveHeightAt } from '../serv
 import { rainEnabledFor, stepRainDrop } from '../services/gameSwap'; // v223 chuva
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
-import { boneRole, bodyLife, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // animacoes-genero-rig-arma-chute-vida-v214
+import { boneRole, bodyLife, heroArmOutwardZ, HERO_ARM_RADIUS, HERO_SHOULDER_X, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // glb-npc-inimigo-heroi-bracos-swipe-camara-v228 // animacoes-genero-rig-arma-chute-vida-v214
 import { loadGlbSource } from '../services/glbSourceStore';
 import type { RealisticStats } from './RealisticViewport';
 
@@ -420,7 +420,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           if (o.kind === 'character') {
             const skin = new THREE.MeshStandardMaterial({ color: '#e8b58c', roughness: 0.65 });
             const pants = new THREE.MeshStandardMaterial({ color: '#26324a', roughness: 0.8 });
-            add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0);
+            const torso = add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0); torso.scale.set(0.92, 1, 0.86); // v228 tronco mais estreito: bracos fora do corpo
             // v226 cara do heroi: olhos/sobrancelhas/nariz/boca/orelhas/
             // bochechas (frente = +Z, como os sapatos). Cabelo atras/cima,
             // nunca a tapar os olhos.
@@ -465,8 +465,9 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               const em=new THREE.Mesh(endGeo,endMat); em.position.set(0,-0.03,endForward); em.castShadow=true; en.add(em);
             };
             const shoe=new THREE.MeshStandardMaterial({color:'#f8fafc',roughness:0.55});
-            limb('armL','foreL','handL',-0.3,0.38,new THREE.CapsuleGeometry(0.09,0.3,5,10),new THREE.CapsuleGeometry(0.075,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.085,14,10),skin);
-            limb('armR','foreR','handR',0.3,0.38,new THREE.CapsuleGeometry(0.09,0.3,5,10),new THREE.CapsuleGeometry(0.075,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.085,14,10),skin);
+            for (const side of [-1, 1]) { const sh = add(new THREE.SphereGeometry(0.115, 16, 12), side * 0.32, 0.4, 0); sh.scale.set(1, 0.9, 0.95); } // v228 ombros visiveis fora do tronco
+            limb('armL','foreL','handL',-HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.068,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
+            limb('armR','foreR','handR',HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.068,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
             limb('legL','shinL','footL',-0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
             limb('legR','shinR','footR',0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
           } else if (o.kind === 'ball' || o.kind === 'sphere') add(new THREE.SphereGeometry(0.52, 36, 24));
@@ -714,7 +715,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               } else if (entry.pivots) {
                 for (const role of ['armL','armR','foreL','foreR','legL','legR','shinL','shinR','footL','footR'] as BoneRole[]) {
                   const g = entry.pivots[role]; const a = pose[role]; if (!g) continue;
-                  if (a) { const [x, y, z] = poseRad(a); g.rotation.set(x, y, z + (role === 'armL' ? 0.24 : role === 'armR' ? -0.24 : 0)); }
+                  if (a) { const [x, y, z] = poseRad(a); g.rotation.set(x, y, z + heroArmOutwardZ(role)); } // v228 braco para FORA
                 }
               } else if ((o.kind === 'glb' || o.kind === 'character' || o.kind === 'sprite') && o.animation !== 'none' && !hasClip) {
                 const life = bodyLife(o.animation, gaitPhase!==undefined&&(o.animation==='walk'||o.animation==='walkback'||o.animation==='run')?gaitPhase/(o.animation==='run'?9.5:5.6):animT);

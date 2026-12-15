@@ -108,7 +108,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     || project.objects[0] || null;
   const glbFocusRef = useRef('');
   useEffect(() => { // v205 importar GLB (Assets/chat/Imagens) enquadra logo a personagem
-    const pl = project.objects.find((o) => o.role === 'player' && o.kind === 'glb');
+    const pl = project.objects.find((o) => o.kind === 'glb' && (o.role === 'npc' || o.role === 'enemy')); // v228 GLB NPC/inimigo
     const key = pl ? `${pl.id}:${pl.glb?.fileName || ''}` : '';
     if (key && key !== glbFocusRef.current) { const first = !glbFocusRef.current; glbFocusRef.current = key; setSelectedId(pl!.id); if (!first) { setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); } }
   }, [project.objects]);
@@ -159,13 +159,12 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
       const pending = JSON.parse(raw);
       if (!pending?.mesh) return;
       const obj = makeObject3D('glb', String(pending.name || 'Personagem GLB').slice(0, 32));
-      obj.glb = pending.mesh; obj.role = 'player'; obj.collection = 'Jogo · Jogador'; obj.animation = 'walk';
+      obj.glb = pending.mesh; obj.role = 'npc'; obj.collection = 'Jogo · NPCs'; obj.animation = 'walk'; obj.behavior = 'wander'; obj.objective = 'Vaguear pela zona, falar e ajudar o jogador'; obj.dialogue = 'Olá! Sou um NPC.'; obj.x = 2.8; obj.z = -1.6; // v228 GLB so NPC
       const base = loadStudio3DProject();
-      const objects = base.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o);
-      const command = executeSceneCommand(base, { type: 'replace-project', project: { ...base, objects: [...objects, obj] }, label: `Importar GLB ${obj.name} das Imagens` }, { source: 'import', snapshotBefore: true });
+      const command = executeSceneCommand(base, { type: 'replace-project', project: { ...base, objects: [...base.objects, obj] }, label: `Importar GLB ${obj.name} das Imagens como NPC` }, { source: 'import', snapshotBefore: true });
       update(command.project);
       setSelectedId(obj.id);
-      setNotice(`🧍 GLB “${obj.name}” das Imagens entrou como jogador${pending.animations?.length ? ` · animações: ${pending.animations.join(', ')}` : ''}. ${pending.preflightSummary || ''} ${command.message}`);
+      setNotice(`🧍 GLB “${obj.name}” das Imagens entrou como NPC (o herói animado continua jogador)${pending.animations?.length ? ` · animações: ${pending.animations.join(', ')}` : ''}. ${pending.preflightSummary || ''} ${command.message}`);
     } catch { /* GLB pendente inválido: ignora */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -676,13 +675,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <label className="block text-[11px] text-zinc-400">Papel no jogo
                 <select value={selected.role || 'prop'} disabled={selected.locked}
                   onChange={(e) => {
-                    const role = e.target.value as Game3DRole;
+                    const role = (selected.kind === 'glb' && e.target.value === 'player' ? 'npc' : e.target.value) as Game3DRole; // v228 GLB nunca jogador
                     update({ ...project, objects: project.objects.map((o) => o.id === selected.id
                       ? { ...o, role, collection: role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'npc' ? 'Jogo · NPCs' : role === 'item' ? 'Jogo · Itens' : o.collection }
                       : role === 'player' && o.role === 'player' ? { ...o, role: 'npc' as const } : o) });
                   }}
                   className="mt-1 w-full min-h-[42px] rounded-lg bg-zinc-900 border border-white/10 px-2 text-sm">
-                  {(Object.keys(GAME3D_ROLE_LABEL) as Game3DRole[]).map((role) => <option key={role} value={role}>{GAME3D_ROLE_LABEL[role]}</option>)}
+                  {(Object.keys(GAME3D_ROLE_LABEL) as Game3DRole[]).filter((role) => selected.kind !== 'glb' || role !== 'player').map((role) => <option key={role} value={role}>{GAME3D_ROLE_LABEL[role]}</option>)}{selected.kind === 'glb' && <option value="player" disabled>Jogador (GLB não pode — só NPC/inimigo)</option>}
                 </select>
               </label>
 

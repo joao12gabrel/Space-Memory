@@ -52,7 +52,20 @@ export const poseRad = (a: [number, number, number]): [number, number, number] =
 
 /** Pose procedural por animação e tempo (segundos). Braços/pernas opostos,
  *  joelhos/cotovelos dobram, pés acompanham — vida, não boneco rígido. */
-export const LOCOMOTION_VERSION='andar-realista-bracos-pes-poeira-sons-v219';
+export const LOCOMOTION_VERSION='glb-npc-inimigo-heroi-bracos-swipe-camara-v228 andar-realista-bracos-pes-poeira-sons-v219';
+/** v228 geometria do heroi: ombros FORA do tronco e inclinacao base para
+ * fora. Antes o pivo em x=+-0.30 com raio 0.09 entrava no tronco (meia
+ * largura 0.23) e a rotacao z tinha o sinal trocado (rodava para dentro),
+ * por isso os bracos ficavam dentro do corpo. */
+export const HERO_TORSO_HALF_WIDTH = 0.21;
+export const HERO_SHOULDER_X = 0.37;
+export const HERO_ARM_RADIUS = 0.082;
+export const HERO_ARM_OUTWARD_RAD = 0.30; // ~17 graus para fora, solto/natural
+export const heroArmInnerEdge = () => HERO_SHOULDER_X - HERO_ARM_RADIUS; // > tronco
+/** Sinal z que afasta o braco do corpo (esquerdo negativo, direito positivo). */
+export const heroArmOutwardZ = (role: string): number =>
+  role === 'armL' ? -HERO_ARM_OUTWARD_RAD : role === 'armR' ? HERO_ARM_OUTWARD_RAD
+  : role === 'foreL' ? -0.07 : role === 'foreR' ? 0.07 : 0;
 /** Fase da passada ligada à DISTÂNCIA (não ao relógio): os pés não deslizam. */
 export function advanceGaitPhase(phase:number,speed:number,dt:number,running=false){
  const stride=running?2.35:1.55; // metros por ciclo completo (2 passos)
