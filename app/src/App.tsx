@@ -7,7 +7,8 @@ import { ImagesView } from './components/ImagesView';
 import { GameStudioView } from './components/GameStudioView'; // game-studio-v183
 import { addGalleryCharacter, GAME_HELP, loadGameProject, parseGameChatCommand, ROLE_LABEL, saveGameProject, triageLocal } from './services/gameStudio'; // game-studio-v183
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
-import { applyStudio3DChatCommand, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
+import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
+import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
@@ -948,6 +949,114 @@ export default function App() {
       }
     }
 
+
+    // 1a00. sprites-licenciados-pintar-js3d-v185: /sprites, pesquisa
+    // licenciada, projetos/pastas, pintar/importar e código JS 3D pelo chat.
+    const spriteCmd = parseSpriteChatCommand(text);
+    if (spriteCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      const ensureAppFolder = (name: string): Project => {
+        const existing = findProjectByName(projects, name);
+        if (existing) return existing;
+        const baseConv = createDefaultConversation('Conversa geral', []);
+        const folder: Project = {
+          id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+          name, createdAt: Date.now(), updatedAt: Date.now(), messages: [],
+          conversations: [baseConv], activeConversationId: baseConv.id,
+        };
+        setProjects((prev) => (findProjectByName(prev, name) ? prev : [...prev, folder]));
+        return folder;
+      };
+      let content = SPRITE_HELP;
+      try {
+        if (spriteCmd.kind === 'open' || spriteCmd.kind === 'paint' || spriteCmd.kind === 'import') {
+          setActiveTab('studio3d');
+          content = spriteCmd.kind === 'paint'
+            ? '🎨 Abri o **pintor de sprites** no Estúdio 3D: escolhe cor, pinta na grelha 16×16, espelha/encher se quiseres e toca **Guardar sprite** — entra na galeria e na cena.'
+            : spriteCmd.kind === 'import'
+              ? '⬆ Abri **Sprites** no Estúdio 3D: toca **Escolher imagem / sprite** para importar de fora (PNG/JPG/WebP/GIF/SVG). Entra na galeria, na pasta escolhida e na cena.'
+              : '🎨 Abri **Sprites** no Estúdio 3D: pesquisa licenciada, pintar, importar, projetos/pastas e código JS 3D. Diz “/sprites gato” para procurar já.';
+        } else if (spriteCmd.kind === 'create-folder' && spriteCmd.folder) {
+          ensureAppFolder(spriteCmd.folder);
+          const { list, project } = upsertSpriteProject(loadSpriteProjects(), { name: spriteCmd.folder, folder: spriteCmd.folder });
+          saveSpriteProjects(list);
+          setActiveTab('studio3d');
+          content = `📁 Pasta “${spriteCmd.folder}” criada na app e na biblioteca de sprites (projeto “${project.name}”). Pesquisa com “/sprites gato” ou pinta/importa no painel.`;
+        } else if (spriteCmd.kind === 'create-project' && spriteCmd.projectName) {
+          const folderName = spriteCmd.folder || 'Sprites';
+          ensureAppFolder(folderName);
+          const code = buildJs3DCode(loadStudio3DProject(), new Map(gallery.map((g) => [g.id, g.imageUrl])));
+          const { list, project, created } = upsertSpriteProject(loadSpriteProjects(), { name: spriteCmd.projectName, folder: folderName, code });
+          saveSpriteProjects(list);
+          setActiveTab('studio3d');
+          content = `📦 Projeto de sprites “${project.name}” ${created ? 'criado' : 'atualizado'} na pasta “${project.folder}”, já com código JavaScript 3D da cena guardado. No painel podes pesquisar/pintar/importar sprites e abrir o código.`;
+        } else if (spriteCmd.kind === 'code') {
+          const scene = loadStudio3DProject();
+          const code = buildJs3DCode(scene, new Map(gallery.map((g) => [g.id, g.imageUrl])));
+          const folderName = spriteCmd.folder || 'Sprites';
+          const { list, project } = upsertSpriteProject(loadSpriteProjects(), { name: scene.name, folder: folderName, code });
+          saveSpriteProjects(list);
+          setActiveTab('studio3d');
+          content = `💻 Código JavaScript 3D gerado da cena “${scene.name}” e guardado no projeto “${project.name}” (pasta “${project.folder}”). No painel podes editar, pré-visualizar e descarregar JS/HTML.\n\n\`\`\`js\n${code}\n\`\`\``;
+        } else if (spriteCmd.kind === 'add-gallery' && spriteCmd.mention) {
+          const found = findGalleryItem(gallery, spriteCmd.mention)?.item;
+          if (!found) {
+            content = `Não encontrei @${spriteCmd.mention} na galeria. Escreve \`/myphotos\` ou “/sprites ${spriteCmd.mention}” para procurar licenciado.`;
+          } else {
+            const folderName = spriteCmd.folder || 'Sprites';
+            const added = addGalleryCharacter3D(loadStudio3DProject(), found);
+            saveStudio3DProject(added.project);
+            saveSpriteAssets(addSpriteAsset(loadSpriteAssets(), { name: galleryItemLabel(found), folder: folderName, source: 'gallery', galleryId: found.id }).list);
+            setActiveTab('studio3d');
+            content = `🎨 “${galleryItemLabel(found)}” entrou como sprite/personagem na cena 3D e na pasta “${folderName}”.`;
+          }
+        } else if (spriteCmd.kind === 'search' && spriteCmd.query) {
+          setIsThinking(true);
+          setThinkingStatus(`A procurar sprites licenciados de “${spriteCmd.query}”…`);
+          const folderName = spriteCmd.folder || 'Sprites';
+          const dest = ensureAppFolder(folderName);
+          const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
+          if (settings.pexelsKey.trim()) sources.push('Pexels');
+          if (settings.pixabayKey.trim()) sources.push('Pixabay');
+          if (settings.unsplashKey.trim()) sources.push('Unsplash');
+          const outcome = await searchLicensedImages(spriteSearchQuery(spriteCmd.query), {
+            sources, limit: 18,
+            keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey },
+          });
+          const ranked = rankSpriteResults(outcome.results, spriteCmd.query)
+            .filter((r) => !gallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl))
+            .slice(0, 4);
+          const imported = ranked.map((r) => licensedSpriteToGalleryItem(r, dest.id, folderName));
+          if (imported.length) {
+            setGallery((prev) => [...imported, ...prev]);
+            let assets = loadSpriteAssets();
+            ranked.forEach((r, i) => {
+              assets = addSpriteAsset(assets, { name: r.title, folder: folderName, source: 'licensed', galleryId: imported[i].id, imageUrl: r.imageUrl, attribution: r.attribution, license: r.license, sourceUrl: r.sourceUrl }).list;
+              if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || '');
+            });
+            saveSpriteAssets(assets);
+            const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0]);
+            saveStudio3DProject(added.project);
+          }
+          setActiveTab('studio3d');
+          content = imported.length
+            ? `🎨 Importei ${imported.length} sprite(s) licenciado(s) de “${spriteCmd.query}” para a pasta “${folderName}” (licença/atribuição guardadas):\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\nO primeiro já entrou na cena 3D; os outros estão na galeria/painel Sprites.`
+            : `Não encontrei sprites licenciados novos para “${spriteCmd.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo, ou pinta/importa o teu no painel Sprites.`;
+        }
+      } catch (e) {
+        content = `Sprites: ${e instanceof Error ? e.message : 'algo falhou'}. Nada foi fingido — tenta outra vez ou usa pintar/importar no painel.`;
+      } finally {
+        setIsThinking(false);
+        setThinkingStatus('');
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Sprites · JS 3D',
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Sprites pelo chat: “${text.slice(0, 120)}”`, context: 'sprites-licenciados-pintar-js3d-v185: sprites licenciados/pintados/importados, projetos/pastas e código JS 3D pelo chat.' });
+      return;
+    }
+
     // 1a0. studio-3d-blender-v184: /3d, personagens/objetos e animações
     // criados pelo chat em linguagem natural, direto para o Estúdio 3D.
     const studio3dCmd = parseStudio3DChatCommand(text);
@@ -1822,7 +1931,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v184
+            Space Memory · v185
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1848,7 +1957,10 @@ export default function App() {
 
       <main className="flex-1 min-h-0 overflow-hidden">
         {activeTab === 'studio3d' ? (
-          <Studio3DView gallery={gallery} onOpenGallery={() => setActiveTab('images')}
+          <Studio3DView gallery={gallery} activeProjectId={activeProject.id}
+            stockKeys={{ pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey }}
+            onSaveGalleryItem={(item) => setGallery((prev) => [item, ...prev])}
+            onOpenGallery={() => setActiveTab('images')}
             slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
             onOpenSettings={() => { setSettingsSection('connections'); setSettingsOpen(true); }} />
         ) : activeTab === 'game' ? (

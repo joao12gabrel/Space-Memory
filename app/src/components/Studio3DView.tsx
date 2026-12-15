@@ -5,6 +5,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Copy, Download, Eye, EyeOff, KeyRound, Lock, Pause, Play, Plus, RotateCcw, Trash2, Unlock } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
+import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
+import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
@@ -15,8 +17,11 @@ import {
 const KINDS: Object3DKind[] = ['character', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane'];
 const ANIMATIONS = Object.keys(ANIMATION_LABEL) as Animation3DKind[];
 
-export function Studio3DView({ gallery, onOpenGallery, onOpenSettings, slmConfigured }: {
+export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGalleryItem, onOpenGallery, onOpenSettings, slmConfigured }: {
   gallery: GalleryItem[];
+  activeProjectId: string;
+  stockKeys: StockImageKeys;
+  onSaveGalleryItem: (item: GalleryItem) => void;
   onOpenGallery: () => void;
   onOpenSettings: () => void;
   slmConfigured: boolean;
@@ -116,7 +121,7 @@ export function Studio3DView({ gallery, onOpenGallery, onOpenSettings, slmConfig
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" data-studio3d="studio-3d-blender-v184">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio 3D</h2>
@@ -306,6 +311,11 @@ export function Studio3DView({ gallery, onOpenGallery, onOpenSettings, slmConfig
             <span className="float-right">{project.durationFrames} frames · {(project.durationFrames / project.fps).toFixed(1)}s</span>
           </div>
         </section>
+
+        <SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
+          onSaveGalleryItem={onSaveGalleryItem}
+          onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item); update(added.project); setSelectedId(added.object.id); }}
+          onNotice={setNotice} />
 
         {/* Galeria + SLM + export */}
         <div className="grid gap-3 md:grid-cols-2">
