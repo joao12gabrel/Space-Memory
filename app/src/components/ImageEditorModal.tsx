@@ -6,7 +6,6 @@ import {
   Copy,
   Crop,
   Download,
-  Eraser,
   Eye,
   EyeOff,
   Hand,
@@ -14,7 +13,6 @@ import {
   Lasso,
   Layers,
   Move,
-  Paintbrush,
   Plus,
   Redo2,
   RotateCw,
@@ -44,7 +42,7 @@ import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NET
 import { loadSettings } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
-import { recolorMaskedPixels, rgbHex, selectConnectedColorRegion, smallestBoxAt } from '../services/objectPaint'; // editor-objeto-pintar-v162
+// sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
 interface ImageEditorModalProps {
@@ -59,7 +57,6 @@ type EditorTool =
   | 'adjust'
   | 'effects'
   | 'layers'
-  | 'draw'
   | 'text'
   | 'transform';
 
@@ -142,14 +139,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [cleanBrushSize, setCleanBrushSize] = useState(18);
   const [bgTolerance, setBgTolerance] = useState(() => { const prev = item?.bgRemovalFeedback; if (prev?.vote === 'nok' && prev.note?.includes('sobrou')) return Math.min(110, (prev.tolerance || 46) + 18); if (prev?.vote === 'nok' && prev.note?.includes('cortou')) return Math.max(12, (prev.tolerance || 46) - 16); return prev?.tolerance || 46; }); // feedback-fundo-v144
 
-  // Desenho e texto
-  const [drawMode, setDrawMode] = useState<'brush' | 'eraser' | 'object'>('brush'); // editor-objeto-pintar-v162
-  const [objectPaintTolerance, setObjectPaintTolerance] = useState(42); // editor-objeto-pintar-v162
-  const [objectPaintStrength, setObjectPaintStrength] = useState(0.85); // editor-objeto-pintar-v162
-  const [objectSelInfo, setObjectSelInfo] = useState<{ label: string; coverage: number; sampleHex: string } | null>(null); // editor-objeto-pintar-v162
-  const [objectPaintBusy, setObjectPaintBusy] = useState(false); // editor-objeto-pintar-v162
-  const [brushColor, setBrushColor] = useState('#10b981');
-  const [brushSize, setBrushSize] = useState(8);
+  // Texto
   const [newTextValue, setNewTextValue] = useState('Space Memory');
   const [newTextColor, setNewTextColor] = useState('#ffffff');
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9'>('1:1');
@@ -160,10 +150,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [timelineOpen, setTimelineOpen] = useState(false); // editor-espacoso-v140: fechada por defeito
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const paintBufferRef = useRef<HTMLCanvasElement | null>(null);
   const inpaintMaskRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
-  const dragModeRef = useRef<'none' | 'paint' | 'inpaint' | 'move' | 'lasso' | 'pan'>('none');
+  const dragModeRef = useRef<'none' | 'inpaint' | 'move' | 'lasso' | 'pan'>('none');
   const dragLayerIdRef = useRef<string>('');
   const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const dragMovedRef = useRef<boolean>(false);
@@ -175,12 +164,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const panDragRef = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
   const detectedForRef = useRef<string>(''); // fundo-por-cor-v142
   const detectBorderRef = useRef<() => Promise<void>>(async () => undefined); // editor-ecra-preto-v145
-  const objectMaskRef = useRef<{ mask: Uint8Array; width: number; height: number } | null>(null); // editor-objeto-pintar-v162
-  const objectOverlayRef = useRef<HTMLCanvasElement | null>(null); // editor-objeto-pintar-v162
   const renderTokenRef = useRef(0); // editor-render-sem-travar-v164
   const renderQueuedRef = useRef(false); // editor-render-sem-travar-v164: pedido pendente (dirty)
   const renderBusyRef = useRef(false); // mascara-sem-travar-v165: um render de cada vez
-  const paintSyncRafRef = useRef(0); // mascara-sem-travar-v165: toDataURL do pincel por frame
   const lassoRafRef = useRef(0); // mascara-sem-travar-v165: pontos do lasso por frame
   const lassoPointsRef = useRef<Array<{ x: number; y: number }>>([]); // mascara-sem-travar-v165
 
@@ -221,16 +207,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             },
           ];
 
-    if (!baseLayers.some((l) => l.type === 'paint')) {
-      baseLayers.push({
-        id: `layer_paint_${Date.now()}`,
-        name: 'Camada de pincel',
-        type: 'paint',
-        visible: true,
-        opacity: 1,
-        blendMode: 'source-over',
-      });
-    }
 
     const initAdj = item.adjustments ? { ...item.adjustments } : { ...DEFAULT_ADJUSTMENTS };
     // Dimensões reais: editorWidth/Height guardadas, senão item, senão imagem natural.
@@ -289,7 +265,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setActiveTool('objects');
     setSheetCollapsed(false);
     setBgPickMode(false); // sem-mascara-v166: modos não vazam entre imagens
-    objectMaskRef.current = null; objectOverlayRef.current = null; setObjectSelInfo(null);
     pointersRef.current.clear(); pinchRef.current = null; dragModeRef.current = 'none'; isDrawingRef.current = false;
     setObjectStatus('');
     setZoom(1);
@@ -428,7 +403,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           try {
             const img = await loadImage(await layerSourceUrl(layer));
             const lScale = layer.scale ?? 1;
-            // Pincel é tela inteira; imagem sem tamanho = tela inteira (mesma proporção).
+            // Camada de pintura antiga guardada é tela inteira; imagem sem tamanho = tela inteira.
             const fit = Math.min(w / Math.max(1, img.naturalWidth), h / Math.max(1, img.naturalHeight));
             const lw = layer.type === 'paint' ? w : (layer.width ?? img.naturalWidth * fit) * lScale;
             const lh = layer.type === 'paint' ? h : (layer.height ?? img.naturalHeight * fit) * lScale;
@@ -493,7 +468,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
 
       // Guia visual não destrutiva volta do objeto/texto selecionado para facilitar mover/editar
-      if (showSelectionOverlay && activeTool !== 'draw' && activeTool !== 'clean') {
+      if (showSelectionOverlay && activeTool !== 'clean') {
         const activeLayer = layers.find((l) => l.id === activeLayerId && l.visible);
         if (
           activeLayer &&
@@ -596,13 +571,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
 
-      // editor-objeto-pintar-v162: seleção do objeto a rosa (só prévia)
-      if (showSelectionOverlay && activeTool === 'draw' && objectOverlayRef.current) {
-        ctx.save();
-        ctx.globalAlpha = 0.45;
-        ctx.drawImage(objectOverlayRef.current, 0, 0, w, h);
-        ctx.restore();
-      }
 
       // Mostra máscara de borracha mágica enquanto o utilizador passa o dedo
       if (
@@ -618,7 +586,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, objectSelInfo]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline]
   );
 
   // editor-render-sem-travar-v164: sliders (contraste/intensidade) disparam
@@ -695,24 +663,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const sel = layers.find((l) => l.id === activeLayerId && l.type === 'image' && l.dataUrl);
     if (sel) return sel;
     return layers.find((l) => l.type === 'image' && l.dataUrl);
-  };
-
-  const getActivePaintLayer = (): EditorLayer => {
-    const found = layers.find((l) => l.id === activeLayerId && l.type === 'paint');
-    if (found) return found;
-    const anyPaint = layers.find((l) => l.type === 'paint');
-    if (anyPaint) return anyPaint;
-    const created: EditorLayer = {
-      id: `layer_paint_${Date.now()}`,
-      name: 'Camada de pincel',
-      type: 'paint',
-      visible: true,
-      opacity: 1,
-      blendMode: 'source-over',
-    };
-    setLayers((prev) => [...prev, created]);
-    setActiveLayerId(created.id);
-    return created;
   };
 
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {
@@ -836,107 +786,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     } catch (err) { failStatus('Remover fundo por cor falhou', err); } finally { setBgColorBusy(false); }
   };
 
-
-  // editor-objeto-pintar-v162: tocar num objeto seleciona a região ligada
-  // daquela cor (limitada à caixa da visão); pintar muda só a seleção.
-  const objectWorkCanvas = async () => {
-    // mascara-sem-travar-v165: base = composição visível (imagem + objetos),
-    // exatamente o que o João vê e toca, a <=1024px para não travar.
-    const off = await composeRasterLayersToCanvas(layers, { maxSide: 1024, includeObjects: true });
-    if (!off) return null;
-    const octx = off.getContext('2d')!;
-    return { off, octx, scale: off.width / Math.max(1, canvasSize.width) };
-  };
-  // Base nova a partir da composição editada (pintar objeto selecionado):
-  // substitui imagem+objetos compostos, mantém pincel/texto. Desfazer volta.
-  const composedBaseLayer = (dataUrl: string, name = 'Imagem base'): EditorLayer => ({
-    id: `layer_base_${Date.now()}`, name, type: 'image', visible: true, opacity: 1,
-    blendMode: 'source-over', dataUrl,
-    x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2),
-    width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0,
-  });
-  const keepPaintText = () => layers.filter((l) => l.type === 'paint' || l.type === 'text');
-
-  const refreshObjectOverlay = () => {
-    const sel = objectMaskRef.current;
-    if (!sel) { objectOverlayRef.current = null; return; }
-    const c = document.createElement('canvas');
-    c.width = sel.width; c.height = sel.height;
-    const ctx = c.getContext('2d')!;
-    const img = ctx.createImageData(sel.width, sel.height);
-    for (let i = 0; i < sel.mask.length; i++) {
-      if (!sel.mask[i]) continue;
-      img.data[i * 4] = 236; img.data[i * 4 + 1] = 72; img.data[i * 4 + 2] = 153; img.data[i * 4 + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
-    objectOverlayRef.current = c;
-  };
-
-  const handleSelectObjectAtPoint = async (pt: { x: number; y: number }) => {
-    if (objectPaintBusy) return;
-    setObjectPaintBusy(true);
-    setObjectStatus('A selecionar o objeto…');
-    await yieldToPaint(); // mascara-sem-travar-v165: pintar o estado antes do flood
-    try {
-      const work = await objectWorkCanvas();
-      if (!work) { setObjectStatus('Sem imagem base para selecionar o objeto.'); return; }
-      const { off, octx, scale } = work;
-      const imgData = octx.getImageData(0, 0, off.width, off.height);
-      const hit = smallestBoxAt(safeObjectBoxes, pt.x / canvasSize.width, pt.y / canvasSize.height);
-      const { mask, count, sample } = selectConnectedColorRegion(
-        imgData.data, off.width, off.height,
-        { x: pt.x * scale, y: pt.y * scale }, objectPaintTolerance, hit?.box,
-      );
-      if (!count) { setObjectStatus('Não consegui selecionar aí (zona transparente?). Toca dentro do objeto.'); return; }
-      // Pincel automático: cada toque SOMA a região à seleção atual.
-      const prev = objectMaskRef.current;
-      let total = count;
-      if (prev && prev.width === off.width && prev.height === off.height) {
-        total = 0;
-        for (let i = 0; i < mask.length; i++) { if (prev.mask[i]) mask[i] = 1; if (mask[i]) total++; }
-      }
-      objectMaskRef.current = { mask, width: off.width, height: off.height };
-      refreshObjectOverlay();
-      const label = hit?.labelPt || hit?.label || 'objeto tocado';
-      const coverage = total / (off.width * off.height);
-      setObjectSelInfo({ label, coverage, sampleHex: rgbHex(sample.r, sample.g, sample.b) });
-      setObjectStatus(coverage > 0.85
-        ? `Seleção muito grande (${Math.round(coverage * 100)}% — ${label}). Baixa a tolerância se apanhou o fundo; toca noutras partes para somar.`
-        : `Selecionado: ${label} (${Math.round(coverage * 100)}% da imagem, cor ${rgbHex(sample.r, sample.g, sample.b)}). Toca noutras partes para somar, escolhe a cor e pinta só isto.`);
-      void renderCanvas();
-    } catch (err) { failStatus('Selecionar objeto falhou', err); } finally { setObjectPaintBusy(false); }
-  };
-
-  const handlePaintSelectedObject = async (hex: string) => {
-    const sel = objectMaskRef.current;
-    if (!sel || objectPaintBusy) { setObjectStatus('Primeiro toca no objeto para o selecionar.'); return; }
-    setObjectPaintBusy(true);
-    setObjectStatus('A pintar só o objeto selecionado…');
-    await yieldToPaint();
-    try {
-      const work = await objectWorkCanvas();
-      if (!work) { setObjectStatus('Sem imagem visível para pintar.'); return; }
-      const { off, octx } = work;
-      if (off.width !== sel.width || off.height !== sel.height) { setObjectStatus('A imagem mudou de tamanho — seleciona o objeto outra vez.'); return; }
-      const imgData = octx.getImageData(0, 0, off.width, off.height);
-      const changed = recolorMaskedPixels(imgData.data, sel.mask, hex, objectPaintStrength);
-      if (!changed) { setObjectStatus('Nada pintado — seleciona o objeto outra vez.'); return; }
-      octx.putImageData(imgData, 0, 0);
-      const base = composedBaseLayer(off.toDataURL('image/png'));
-      const nextLayers = [base, ...keepPaintText()];
-      setLayers(nextLayers); setActiveLayerId(base.id);
-      pushHistory(nextLayers, adjustments, `Pintar objeto ${objectSelInfo?.label || ''} ${hex}`);
-      setObjectStatus(`Objeto pintado de ${hex} — luz, sombra e textura mantidas. Podes pintar outra cor ou limpar a seleção.`);
-    } catch (err) { failStatus('Pintar objeto falhou', err); } finally { setObjectPaintBusy(false); }
-  };
-
-  const clearObjectSelection = () => {
-    objectMaskRef.current = null;
-    objectOverlayRef.current = null;
-    setObjectSelInfo(null);
-    setObjectStatus('Seleção limpa. Toca num objeto para selecionar outra vez.');
-    void renderCanvas();
-  };
 
   /**
    * Executa inpainting por difusão de vizinhos sobre uma máscara numa lista de camadas.
@@ -1171,9 +1020,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       return;
     }
 
-    if (activeTool !== 'draw') {
-      const hit = findHitLayerAtPoint(pt);
-      if (hit) {
+    const hit = findHitLayerAtPoint(pt);
+    if (hit) {
         e.currentTarget.setPointerCapture(e.pointerId);
         setActiveLayerId(hit.id);
         dragModeRef.current = hit.locked ? 'none' : 'move'; // camadas-imagem-multiplas-v154 bloqueada nao arrasta
@@ -1184,48 +1032,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         };
         dragMovedRef.current = false;
         setObjectStatus(hit.locked ? `Selecionado: ${hit.name} (bloqueada 🔒)` : `Selecionado: ${hit.name} — arrasta para mover em tempo real.`);
-      }
-      return;
     }
-
-    if (drawMode === 'object') { await handleSelectObjectAtPoint(pt); return; } // editor-objeto-pintar-v162
-
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const paintLayer = getActivePaintLayer();
-    const canvas = canvasRef.current!;
-
-    if (!paintBufferRef.current) {
-      paintBufferRef.current = document.createElement('canvas');
-    }
-    const buf = paintBufferRef.current;
-    buf.width = canvas.width;
-    buf.height = canvas.height;
-    const bctx = buf.getContext('2d')!;
-    bctx.clearRect(0, 0, buf.width, buf.height);
-
-    if (paintLayer.dataUrl) {
-      try {
-        const img = await loadImage(paintLayer.dataUrl);
-        bctx.drawImage(img, 0, 0, buf.width, buf.height);
-      } catch {
-        // Sem camada prévia
-      }
-    }
-
-    isDrawingRef.current = true;
-    dragModeRef.current = 'paint';
-    lastPointRef.current = pt;
-
-    bctx.save();
-    bctx.globalCompositeOperation = drawMode === 'eraser' ? 'destination-out' : 'source-over';
-    bctx.fillStyle = brushColor;
-    bctx.beginPath();
-    bctx.arc(pt.x, pt.y, brushSize / 2, 0, Math.PI * 2);
-    bctx.fill();
-    bctx.restore();
-
-    const dataUrl = buf.toDataURL('image/png');
-    setLayers((prev) => prev.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l)));
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1297,33 +1104,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       return;
     }
 
-    if (activeTool !== 'draw' || !paintBufferRef.current) return;
-    const buf = paintBufferRef.current;
-    const bctx = buf.getContext('2d')!;
-
-    bctx.save();
-    bctx.globalCompositeOperation = drawMode === 'eraser' ? 'destination-out' : 'source-over';
-    bctx.strokeStyle = brushColor;
-    bctx.lineWidth = brushSize;
-    bctx.lineCap = 'round';
-    bctx.lineJoin = 'round';
-    bctx.beginPath();
-    bctx.moveTo(prevPt.x, prevPt.y);
-    bctx.lineTo(pt.x, pt.y);
-    bctx.stroke();
-    bctx.restore();
-
-    lastPointRef.current = pt;
-    // mascara-sem-travar-v165: codificar PNG 1536px + render a cada
-    // pointermove travava a aba Pincel; sincroniza no máximo 1x/frame.
-    if (!paintSyncRafRef.current) {
-      paintSyncRafRef.current = requestAnimationFrame(() => {
-        paintSyncRafRef.current = 0;
-        const paintLayer = getActivePaintLayer();
-        const dataUrl = buf.toDataURL('image/png');
-        setLayers((prev) => prev.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l)));
-      });
-    }
   };
 
   const handlePointerUp = async (e?: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1369,21 +1149,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     isDrawingRef.current = false;
     dragModeRef.current = 'none';
     lastPointRef.current = null;
-    if (paintSyncRafRef.current) { cancelAnimationFrame(paintSyncRafRef.current); paintSyncRafRef.current = 0; }
-    if (activeTool === 'draw' && paintBufferRef.current) {
-      const paintLayer = getActivePaintLayer();
-      const dataUrl = paintBufferRef.current.toDataURL('image/png');
-      const next = latestLayersRef.current.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l));
-      latestLayersRef.current = next;
-      setLayers(next);
-    }
-
     if (activeTool === 'clean' && cleanMode === 'inpaint') {
       await applyInpaintRemoval();
       return;
     }
 
-    pushHistory(latestLayersRef.current, adjustments, drawMode === 'eraser' ? 'Borracha' : 'Pincel');
   };
 
   const handleDuplicateSelectedLayer = () => {
@@ -2019,17 +1789,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       dataUrl: out.toDataURL('image/png'),
       x: Math.round(cw / 2), y: Math.round(ch / 2), width: cw, height: ch, scale: 1, rotation: 0,
     };
-    const nextLayers = [
-      croppedLayer,
-      {
-        id: `layer_paint_${Date.now() + 1}`,
-        name: 'Camada de pincel',
-        type: 'paint' as const,
-        visible: true,
-        opacity: 1,
-        blendMode: 'source-over' as BlendMode,
-      },
-    ];
+    const nextLayers = [croppedLayer];
     const nextSize = { width: cw, height: ch };
     setCanvasSize(nextSize);
     setLayers(nextLayers);
@@ -2271,7 +2031,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           onDoubleClick={() => (zoom > 1 ? resetZoom() : applyZoom(2.5))}
           style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center', aspectRatio: `${canvasSize.width} / ${canvasSize.height}`, ['--canvas-ratio' as string]: canvasSize.width / Math.max(1, canvasSize.height), height: 'auto', flex: 'none' } as React.CSSProperties}
           className={`editor-canvas max-h-full max-w-full h-auto rounded-2xl border border-white/12 shadow-2xl touch-none ${
-            panMode ? 'cursor-grab active:cursor-grabbing' : activeTool === 'draw' || lassoMode || (activeTool === 'clean' && cleanMode !== 'bg-auto')
+            panMode ? 'cursor-grab active:cursor-grabbing' : lassoMode || (activeTool === 'clean' && cleanMode !== 'bg-auto')
               ? 'cursor-crosshair'
               : 'cursor-grab active:cursor-grabbing'
           }`}
@@ -2279,7 +2039,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         </div>
         {selectedLayer &&
           (selectedLayer.type === 'object' || selectedLayer.type === 'text') &&
-          activeTool !== 'draw' &&
           activeTool !== 'clean' && (
             <div className="editor-selected-chip relative z-10 mt-1 mx-auto px-2.5 py-0.5 rounded-full bg-black/75 border border-emerald-500/35 flex items-center gap-2 text-[11px] text-zinc-200 max-w-full shrink-0">
               <Move className="w-3 h-3 text-emerald-400 shrink-0" />
@@ -2324,7 +2083,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('preto e branco com mais contraste'); applyNaturalAdjustment('preto e branco com mais contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">◐ Preto e branco</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('transform'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✂️ Cortar / rodar</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('text'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">T Adicionar texto</button>
-              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('draw'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🖌️ Desenhar por cima</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('clean'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🧹 Limpar texto/logo</button>
             </div>
             <div className="flex flex-wrap gap-1.5" aria-label="Prompts de ajuste sugeridos">
@@ -2880,26 +2638,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   <input type="file" accept="image/*" multiple className="hidden" aria-label="Adicionar várias imagens como camadas" onChange={(e) => { void handleAddImageLayers(e.target.files); e.target.value = ''; }} />
                 </label>
                 <button type="button" onClick={() => void handleMergeVisibleLayers()} className="min-h-[34px] px-2 rounded-lg bg-violet-500/20 border border-violet-400/35 text-violet-100 text-[11px] font-bold">🧩 Juntar visíveis</button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const newPaint: EditorLayer = {
-                      id: `layer_paint_${Date.now()}`,
-                      name: `Pintura ${layers.length + 1}`,
-                      type: 'paint',
-                      visible: true,
-                      opacity: 1,
-                      blendMode: 'source-over',
-                    };
-                    const next = [...layers, newPaint];
-                    setLayers(next);
-                    setActiveLayerId(newPaint.id);
-                    pushHistory(next, adjustments, 'Nova camada');
-                  }}
-                  className="min-h-[34px] px-2 rounded-lg bg-white/8 text-zinc-200 text-[11px] font-medium flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" /> +Pintura
-                </button>
               </div>
             </div>
 
@@ -3188,85 +2926,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </div>
         )}
 
-        {activeTool === 'draw' && (
-          <div className="max-w-lg mx-auto space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setDrawMode('brush')} aria-pressed={drawMode === 'brush'}
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${drawMode === 'brush' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200'}`}>
-                <Paintbrush className="w-3.5 h-3.5" /> Pincel livre
-              </button>
-              <button type="button" onClick={() => setDrawMode('object')} aria-pressed={drawMode === 'object'}
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 ${drawMode === 'object' ? 'bg-pink-400 text-zinc-950' : 'bg-pink-500/20 text-pink-100 border border-pink-400/40'}`}>
-                🎯 Objeto auto
-              </button>
-              <button type="button" onClick={() => setDrawMode('eraser')} aria-pressed={drawMode === 'eraser'}
-                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${drawMode === 'eraser' ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200'}`}>
-                <Eraser className="w-3.5 h-3.5" /> Borracha
-              </button>
-              <input type="color" value={brushColor} onChange={(e) => setBrushColor(e.target.value)}
-                aria-label="Cor do pincel" className="w-11 h-11 rounded-xl bg-transparent border border-white/15 cursor-pointer" />
-            </div>
-
-            {drawMode === 'object' ? (
-              <div className="rounded-2xl border border-pink-400/35 bg-pink-500/10 p-3 space-y-2.5">
-                <p className="text-[11px] leading-relaxed text-pink-50">
-                  <b>Pincel automático por objeto/cor:</b> toca no copo, carro, pele ou outro objeto — ele
-                  seleciona a região daquela cor{safeObjectBoxes.length ? ' dentro do objeto identificado pela visão' : ''} (rosa).
-                  Toca noutras partes para somar. Depois pinta só a seleção, com luz e sombra mantidas.
-                </p>
-                {objectSelInfo ? (
-                  <p className="text-[11px] font-bold text-pink-100">
-                    🎯 {objectSelInfo.label} · {Math.round(objectSelInfo.coverage * 100)}% da imagem · cor tocada {objectSelInfo.sampleHex}
-                  </p>
-                ) : <p className="text-[11px] text-zinc-300">Ainda sem seleção — toca dentro do objeto.</p>}
-                <div className="flex flex-wrap gap-1.5">
-                  {RECOLOR_PRESETS.map((c) => (
-                    <button key={c.hex} type="button" disabled={!objectSelInfo || objectPaintBusy}
-                      onClick={() => void handlePaintSelectedObject(c.hex)}
-                      className="min-h-[40px] px-2.5 rounded-full text-[11px] font-bold border bg-white/6 text-zinc-100 border-white/12 disabled:opacity-40">
-                      {c.label}
-                    </button>
-                  ))}
-                  <button type="button" disabled={!objectSelInfo || objectPaintBusy}
-                    onClick={() => void handlePaintSelectedObject(brushColor)}
-                    className="min-h-[40px] px-3 rounded-full text-[11px] font-black bg-pink-400 text-zinc-950 disabled:opacity-40">
-                    {objectPaintBusy ? 'A pintar…' : `Pintar com a minha cor ${brushColor}`}
-                  </button>
-                  {objectSelInfo && (
-                    <button type="button" onClick={clearObjectSelection}
-                      className="min-h-[40px] px-3 rounded-full text-[11px] font-bold bg-white/6 text-zinc-200 border border-white/12">
-                      Limpar seleção
-                    </button>
-                  )}
-                </div>
-                <label className="flex items-center gap-3 text-xs text-zinc-200">
-                  <span className="shrink-0">Tolerância da cor</span>
-                  <input type="range" min={10} max={90} value={objectPaintTolerance}
-                    onChange={(e) => setObjectPaintTolerance(Number(e.target.value))} className="flex-1 accent-pink-400" />
-                  <span className="font-mono w-8 text-right">{objectPaintTolerance}</span>
-                </label>
-                <label className="flex items-center gap-3 text-xs text-zinc-200">
-                  <span className="shrink-0">Intensidade</span>
-                  <input type="range" min={15} max={100} value={Math.round(objectPaintStrength * 100)}
-                    onChange={(e) => setObjectPaintStrength(Number(e.target.value) / 100)} className="flex-1 accent-pink-400" />
-                  <span className="font-mono w-10 text-right">{Math.round(objectPaintStrength * 100)}%</span>
-                </label>
-                <p className="text-[10px] text-zinc-400">Pouca seleção? Sobe a tolerância e toca outra vez. Apanhou o fundo? Baixa a tolerância, limpa e toca de novo. Desfazer volta atrás.</p>
-              </div>
-            ) : (
-              <>
-                <p className="text-[11px] text-zinc-400">Amplia com + ou pinça; usa a mão para mover e desliga a mão para pintar com precisão.</p>
-                <label className="flex items-center gap-3 text-xs text-zinc-300">
-                  <span>Espessura</span>
-                  <input type="range" min={2} max={32} value={brushSize}
-                    onChange={(e) => setBrushSize(Number(e.target.value))} className="flex-1 accent-emerald-500" />
-                  <span className="font-mono w-10 text-right">{brushSize}px</span>
-                </label>
-              </>
-            )}
-          </div>
-        )}
-
         {activeTool === 'text' && (
           <div className="max-w-lg mx-auto space-y-2.5">
             <div className="flex items-center gap-2">
@@ -3389,7 +3048,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             { id: 'objects', label: 'Objetos', icon: Shapes },
             { id: 'clean', label: 'Limpar', icon: WandSparkles },
             { id: 'layers', label: 'Camadas', icon: Layers },
-            { id: 'draw', label: 'Pincel', icon: Paintbrush },
             { id: 'text', label: 'Texto', icon: Type },
             { id: 'adjust', label: 'Luz', icon: SlidersHorizontal },
             { id: 'effects', label: 'Efeitos', icon: Sparkles },
