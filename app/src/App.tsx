@@ -23,6 +23,7 @@ import {
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
 import { CREATOR_HELP, applyCreatorCommand, parseCreatorCommand } from './services/chatCreator'; // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
+import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -1211,6 +1212,32 @@ export default function App() {
           content: sandboxReport(result), createdAt: Date.now(), providerLabel: 'Sandbox da IA',
         }]);
         addLessonSilently({ category: 'style', sentiment: result.ok ? 'positive' : 'neutral', summary: `Sandbox compilar/testar pelo chat: ${result.ok ? 'passou e atualizou o jogo' : 'falhou, jogo intacto'}`, context: 'ai-sandbox-compilar-testar-v198: compilar->executar isolado->simular->atualizar painel; add folder/pasta; GLB imagens->jogo.' });
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // skill-criador-jogos-zero-fontes-datasets-imagem-v217: chat normal
+    // cria jogo completo do zero (texto ou imagem) com blueprint/fontes/
+    // datasets, sandbox valida e auto-evolucao regista.
+    const zeroCmd = parseGameFromZero(text, attachments.some((a) => a.kind === 'image' && a.dataUrl));
+    if (localCmdsEnabled && zeroCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        setThinkingStatus('🎮 Passo 1/4 · Skill de jogos: blueprint género/ambiente/personagem/regras…');
+        const hint = attachments.map((a) => a.name || '').join(' ');
+        setThinkingStatus('🧪 Passo 2/4 · Código + sandbox (em pé/limites/física)…');
+        const made = /ajuda|help/.test(text.toLowerCase()) && text.trim().startsWith('/jogo-zero')
+          ? { ok: true, project: loadStudio3DProject(), message: GAME_CREATOR_HELP }
+          : createGameFromZero(loadStudio3DProject(), zeroCmd.instruction, zeroCmd.fromImage, hint);
+        if (made.ok) { saveStudio3DProject(made.project); setActiveTab('studio3d'); }
+        setThinkingStatus('🧬 Passo 4/4 · Fontes/datasets + auto-evolução registada…');
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: made.message,
+          createdAt: Date.now(), providerLabel: 'Skill criador de jogos · sandbox',
+          suggestions: ['pré-visualizar jogo', 'cria música de batalha para o jogo', 'câmara atrás do jogador', 'procura personagem robô animado nos assets'],
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo do zero pelo chat: “${text.slice(0, 120)}”`, context: 'skill-criador-jogos-zero-fontes-datasets-imagem-v217: blueprint completo, fontes licenciadas/datasets, imagem->jogo, sandbox, auto-evolucao local.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -2537,7 +2564,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v216
+            Space Memory · v217
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

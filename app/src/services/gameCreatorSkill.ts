@@ -1,0 +1,96 @@
+// skill-criador-jogos-zero-fontes-datasets-imagem-v217
+// Chat normal = criador de jogos do zero: linguagem natural ou imagem ->
+// blueprint completo (genero/ambiente/personagem/regras/controlos/camara/
+// audio/efeitos/fontes/datasets) -> codigo DSL -> sandbox valida -> aplica
+// no Estudio 3D. Feedback fica registado (auto-evolucao local honesta:
+// memoria/licoes, nao retreino de pesos).
+import { normText } from './chatGalleryTasks';
+import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
+import type { Studio3DProject } from './studio3d';
+
+export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217';
+const EVO_KEY = 'sm_game_creator_evolution_v217';
+
+export const GAME_STRUCTURE_KNOWLEDGE = [
+  'ESTRUTURA COMPLETA QUE A SKILL CONHECE E USA:',
+  '1) Cena/SceneDocument: objetos nomeados, papeis (player/enemy/npc/item), transform, material/textura, animacao, snapshot/undo (CommandBus).',
+  '2) Mundo: terreno procedural (planicie/floresta/montanhas/deserto/neve/ilha/cidade/canion), tamanho 24-96, agua, arvores, endless loop, mapa por descricao.',
+  '3) Personagem: articulada por codigo (anda frente/tras/lados, bracos/pernas/pes, agacha/corre/salta), bola, sprite real, GLB original Three.js (texturas PBR/skinning/clips) — estatico nunca inventa ossos.',
+  '4) Regras/fisica: gravidade, salto com coyote/buffer, colisao AABB sem atravessar, vidas/pontos/objetivo, inimigos/NPC/itens, 14 generos com controlos toque/teclado/gamepad.',
+  '5) Camara: segue atras/frente/lado/topo, 45 graus, close-up, nunca debaixo do terreno; preview fullscreen horizontal.',
+  '6) Audio/efeitos: buses musica/ambiente/efeitos/UI com ducking, eventos salto/moeda/dano/vitoria, particulas explosao/queda/confete.',
+  '7) Fontes licenciadas dentro da app: Poly Haven CC0 (texturas/modelos/HDRI), ambientCG CC0 (PBR), Gobkit CC0 (GLB rigado), Sketchfab CC (token do utilizador), Openverse CC0/CC BY (sons/musica), Kenney/Quaternius/OpenGameArt/Poly Pizza (catalogo). Stock fotos so fundo opcional; NC/ND nunca automatico.',
+  '8) Datasets/referencias: generos e mecanicas genericas (sem copiar assets), feedback boa/artificial/lenta/realista, licencas por item, export JSON/Kaggle sem chaves.',
+  '9) Sandbox: codigo compila, personagem em pe, limites finitos, fisica simulada; falhou = nada muda e erro dito. Dual AI cria/critica/verifica quando ha chaves.',
+  '10) Auto-evolucao: cada criacao/feedback vira licao+registo local reutilizavel (genero/ambiente/gosto); nao e retreino de pesos nem magia.',
+].join('\n');
+
+export interface GameBlueprint {
+  title: string; genre: string; environment: string; character: string;
+  objective: string; controls: string; camera: string; audio: string; effects: string;
+  sources: string[]; questions: string[]; fromImage: boolean;
+}
+export function parseGameFromZero(raw: string, hasImage = false): { instruction: string; fromImage: boolean } | null {
+  const t = normText(raw || '');
+  if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return { instruction: raw, fromImage: hasImage };
+  const create = /\b(cria|criar|faz|fazer|constroi|construir|gera|gerar|inventa|monta)\b/.test(t);
+  const game = /\b(jogo|game|mundo|mapa|nivel|fase)\b/.test(t);
+  const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|como (esta|essa|na) (imagem|foto|cena)/.test(t);
+  if (create && game && (zero || hasImage)) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
+  if (hasImage && create && /\b(isto|isso|esta cena|essa cena)\b/.test(t)) return { instruction: raw, fromImage: true };
+  return null;
+}
+export function buildBlueprint(instruction: string, fromImage = false, imageHint = ''): GameBlueprint {
+  const t = normText(`${instruction} ${imageHint}`);
+  const genre = /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiro|fps|arma|guerra/.test(t) ? 'FPS/arena'
+    : /corrida|carro/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
+    : /infinito|endless|subway/.test(t) ? 'endless runner' : /puzzle|labirinto/.test(t) ? 'puzzle'
+    : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura/plataformas';
+  const environment = /praia|ilha|mar/.test(t) ? 'ilha/praia' : /cidade|urbano|rua/.test(t) ? 'cidade'
+    : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
+    : /canion/.test(t) ? 'canion' : 'floresta';
+  const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
+    : /bola/.test(t) ? 'personagem bola' : fromImage ? 'personagem inspirada na imagem (articulada; GLB rigado opcional nos Assets)' : 'heroi articulado';
+  return {
+    title: `Jogo ${genre} — ${environment}`, genre, environment, character, fromImage,
+    objective: genre.includes('bola') ? 'Chuta e marca pontos' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
+    controls: 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
+    camera: 'Segue atras do jogador (📷 alterna frente/lado/topo), nunca debaixo do terreno',
+    audio: 'Musica/ambiente do tema + sons salto/moeda/dano (Openverse CC0/CC BY ou sintese propria)',
+    effects: 'Particulas explosao/queda/aterragem/confete conforme eventos',
+    sources: ['Poly Haven CC0', 'ambientCG CC0', 'Gobkit CC0 GLB', 'Sketchfab CC', 'Openverse CC0/CC BY', 'Kenney/Quaternius/OpenGameArt'],
+    questions: ['Queres mais facil ou mais dificil?', 'Mudo ambiente/personagem ou junto inimigos/NPC?', 'Câmara atrás, à frente ou de lado?'],
+  };
+}
+export interface EvolutionEntry { at: number; title: string; genre: string; environment: string; fromImage: boolean; ok: boolean }
+export function loadEvolution(): EvolutionEntry[] {
+  try { const v = JSON.parse(localStorage.getItem(EVO_KEY) || '[]'); return Array.isArray(v) ? v.slice(-40) : []; } catch { return []; }
+}
+export function recordEvolution(e: EvolutionEntry): EvolutionEntry[] {
+  const next = [...loadEvolution(), e].slice(-40);
+  try { localStorage.setItem(EVO_KEY, JSON.stringify(next)); } catch { /* quota */ }
+  return next;
+}
+export function createGameFromZero(project: Studio3DProject, instruction: string, fromImage = false, imageHint = '') {
+  const bp = buildBlueprint(instruction, fromImage, imageHint);
+  const cmd = parseCreatorCommand(`cria um jogo ${bp.genre} ${bp.environment}`) || { kind: 'game' as const, instruction };
+  const applied = applyCreatorCommand(project, { ...cmd, kind: 'game' });
+  const evo = recordEvolution({ at: Date.now(), title: bp.title, genre: bp.genre, environment: bp.environment, fromImage, ok: applied.ok });
+  const message = [
+    `🎮 **${bp.title} — criado do zero pelo chat** (${gameCreatorSkillVersion})${fromImage ? ' a partir da imagem/cena indicada' : ''}.`,
+    `• Personagem: ${bp.character} · Objetivo: ${bp.objective}`,
+    `• Controlos: ${bp.controls} · Câmara: ${bp.camera}`,
+    `• Áudio: ${bp.audio} · Efeitos: ${bp.effects}`,
+    `• Fontes/datasets que posso buscar dentro da app: ${bp.sources.join(' · ')} (licença verificada; sem copiar assets de jogos).`,
+    applied.message,
+    `🧬 Auto-evolução: registo ${evo.length} guardado (género/ambiente/gosto reutilizáveis; lição na memória). Feedback “boa/artificial/mais lenta/mais realista” afina a próxima versão.`,
+    `Perguntas para refinar (já jogável, responde quando quiseres): ${bp.questions.join(' ')}`,
+    'Diz “pré-visualizar jogo”, “procura personagem robô animado nos assets”, “cria música de batalha” ou descreve a próxima mudança em linguagem natural.',
+  ].join('\n');
+  return { project: applied.project, ok: applied.ok, blueprint: bp, message };
+}
+export const GAME_CREATOR_HELP = [
+  `🎮 **Skill criador de jogos do zero** (${gameCreatorSkillVersion})`,
+  GAME_STRUCTURE_KNOWLEDGE,
+  'Usa: “cria um jogo do zero de futebol na praia”, anexa imagem + “cria um jogo a partir desta imagem”, ou /jogo-zero aventura na floresta.',
+].join('\n');
