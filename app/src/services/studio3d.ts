@@ -154,13 +154,14 @@ export interface GameLogicRule {
 export interface GameLogicConfig {
   coinsEnabled: boolean; coinValue: number; coinTarget: number;
   menuEnabled: boolean; menuTitle: string; menuSubtitle: string;
+  menuStyle: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor: string; startLabel: string; shopEnabled: boolean; settingsEnabled: boolean; // npc-ia-local-menus-agua-controlos-v225
   minimapEnabled: boolean; gpsEnabled: boolean; gpsLabel: string; gpsX: number; gpsZ: number;
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
-  menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar',
+  menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: true, settingsEnabled: true,
   minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
   rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS },
 };
@@ -182,6 +183,10 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     menuEnabled: g.menuEnabled !== false,
     menuTitle: String(g.menuTitle || '').slice(0, 60),
     menuSubtitle: String(g.menuSubtitle || DEFAULT_GAME_LOGIC.menuSubtitle).slice(0, 120),
+    menuStyle: (['classic','neon','fantasy','minimal','racing'].includes(String(g.menuStyle)) ? g.menuStyle : 'classic') as GameLogicConfig['menuStyle'],
+    menuColor: /^#[0-9a-f]{6}$/i.test(String(g.menuColor)) ? String(g.menuColor) : '#10b981',
+    startLabel: String(g.startLabel || 'Jogar').slice(0, 28),
+    shopEnabled: g.shopEnabled !== false, settingsEnabled: g.settingsEnabled !== false,
     minimapEnabled: g.minimapEnabled !== false,
     gpsEnabled: g.gpsEnabled !== false,
     gpsLabel: String(g.gpsLabel || 'Objetivo').slice(0, 40),

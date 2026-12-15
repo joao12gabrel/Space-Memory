@@ -382,7 +382,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         </header>
         <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
           className="md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
-        {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
+        {/* npc-ia-local-menus-agua-controlos-v225: sem mensagem/aviso no topo do estúdio */}
         <details className="rounded-2xl border border-white/10 bg-black/30 p-3">
           <summary className="cursor-pointer text-xs font-black min-h-[36px] flex items-center">🧭 Como funciona cada parte (e o chat faz tudo)</summary>
           <div className="mt-2 grid gap-1.5 text-[11px] leading-relaxed text-zinc-300 sm:grid-cols-2">
@@ -859,6 +859,20 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                     className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
               </div>
 
+              {/* npc-ia-local-menus-agua-controlos-v225 menus personalizados */}
+              <div className="rounded-xl bg-emerald-400/8 border border-emerald-300/25 p-2.5 space-y-2">
+                <p className="text-xs font-black">🎮 Menu personalizado · Start / Loja / Configurações</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['classic','neon','fantasy','minimal','racing'] as const).map(st=>(
+                    <button key={st} type="button" aria-pressed={logic.menuStyle===st} onClick={()=>setLogic({menuStyle:st})}
+                      className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${logic.menuStyle===st?'bg-emerald-400 text-emerald-950':'bg-white/7 border-white/12'}`}>{st}</button>))}
+                  <button type="button" aria-pressed={logic.shopEnabled} onClick={()=>setLogic({shopEnabled:!logic.shopEnabled})} className="min-h-[42px] px-3 rounded-full text-xs font-black bg-white/7 border border-white/12">{logic.shopEnabled?'✓ ':''}🛒 Loja</button>
+                  <button type="button" aria-pressed={logic.settingsEnabled} onClick={()=>setLogic({settingsEnabled:!logic.settingsEnabled})} className="min-h-[42px] px-3 rounded-full text-xs font-black bg-white/7 border border-white/12">{logic.settingsEnabled?'✓ ':''}⚙️ Configurações</button>
+                  <label className="flex items-center gap-2 text-[11px] font-bold">Cor <input type="color" value={logic.menuColor} onChange={e=>setLogic({menuColor:e.target.value})} className="w-11 h-11 rounded-lg bg-black/35 border border-white/10" /></label>
+                  <label className="text-[11px] font-bold">Botão Start <input value={logic.startLabel} onChange={e=>setLogic({startLabel:e.target.value.slice(0,28)})} className="min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
+                </div>
+                <p className="text-[11px] text-zinc-400">Pelo chat: “menu neon azul com loja e configurações, botão Start” · NPC/inimigos têm cérebro local por género, sem API.</p>
+              </div>
               {/* modo-espectador-sistemas-tradicionais-v224 */}
               <div className="rounded-xl bg-cyan-400/8 border border-cyan-300/25 p-2.5 space-y-2">
                 <p className="text-xs font-black">👁️ Sistemas tradicionais · espectador, respawn, munições, inventário, placar</p>

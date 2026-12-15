@@ -1,7 +1,7 @@
 // comandos-ecra-troca-arma-personagem-chuva-v223: lógica pura testável.
 // Comandos relativos à câmara (ecrã), armas trocáveis, troca de personagem
 // estilo GTA (zoom out -> troca -> zoom in) e chuva com impactos na água.
-export const gameSwapVersion = 'comandos-ecra-troca-arma-personagem-chuva-v223';
+export const gameSwapVersion = 'comandos-ecra-troca-arma-personagem-chuva-v223 npc-ia-local-menus-agua-controlos-v225';
 
 /** Velocidade desejada a partir do D-pad, relativa à câmara.
  *  Convenção ThreeViewport: câmara em (sin yaw, cos yaw) a olhar p/ o alvo.
@@ -61,3 +61,10 @@ export function stepRainDrop(drop: RainDrop, dt: number, groundY: number, waterL
 export const rainEnabledFor = (weather: string | undefined, environment: string): boolean =>
   weather === 'rain' ? true : weather === 'clear' ? false
     : ['forest', 'island', 'plains', 'mountains'].includes(environment);
+
+/** v225: ▲ é sempre a frente do personagem no ecrã. Na câmara à frente
+ *  (a ver a cara) a frente aponta para o observador, por isso o eixo
+ *  vertical inverte — era isto que parecia "para a frente anda para trás". */
+export function screenInputVelocity(cameraYawDeg:number,inputX:number,inputZ:number,speed:number,cameraMode='behind'){
+  return cameraRelativeVelocity(cameraYawDeg,inputX,cameraMode==='front'?-inputZ:inputZ,speed);
+}

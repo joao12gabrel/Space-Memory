@@ -231,13 +231,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           // Água animada com brilho do sol.
           const waterTex = detailTexture('#1b7fc1', '#cdefff', false); waterTex.repeat.set(9, 9);
           // v222: malha segmentada — ondas reais nos vértices, não folha lisa
-          const waterGeo = new THREE.PlaneGeometry(view, view, 56, 56); waterGeo.rotateX(-Math.PI / 2);
+          const waterGeo = new THREE.PlaneGeometry(view, view, 72, 72); // npc-ia-local-menus-agua-controlos-v225 waterGeo.rotateX(-Math.PI / 2);
           water = new THREE.Mesh(waterGeo,
-            new THREE.MeshPhysicalMaterial({ color: '#1597d6', map: waterTex, transparent: true, opacity: 0.7, depthWrite: false, roughness: 0.08, metalness: 0.05, clearcoat: 1, emissive: new THREE.Color('#063a5c'), emissiveIntensity: 0.35 }));
-          water.rotation.x = -Math.PI / 2; water.visible = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
+            new THREE.MeshPhysicalMaterial({ color: '#0e8fd0', map: waterTex, transparent: true, opacity: 0.66, depthWrite: false, roughness: 0.03, metalness: 0.02, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5, emissive: new THREE.Color('#043d63'), emissiveIntensity: 0.42 }));
+          water.visible /* v225: geometria já rodada; rodar outra vez punha a água vertical/invisível */ = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
           water.receiveShadow = true; worldGroup.add(water); // v219 água entra mesmo na cena (antes ficava no comentário)
           const foamTex=detailTexture('#dff6ff','#ffffff',false); foamTex.repeat.set(16,16);
-          const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.24,depthWrite:false}));
+          const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
           const spots: Array<{ x: number; y: number; z: number; s: number; r: number; env: string }> = []; // v221 decoração por bioma

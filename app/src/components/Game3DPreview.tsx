@@ -14,8 +14,9 @@ import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../ser
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
 import { loadQuality } from '../services/realistic3d';
 import { waterInteraction } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
-import { cameraRelativeVelocity, charSwapPhase, nextWeaponIndex, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // comandos-ecra-troca-arma-personagem-chuva-v223
+import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponIndex, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // comandos-ecra-troca-arma-personagem-chuva-v223
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
+import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -31,7 +32,7 @@ interface Runtime {
   activeId:string;weaponIndex:number;weaponSwapUntil:number;swapStart:number;pendingSwapId:string;swapApplied:boolean;faceRy:number; // v223
   spectator:boolean;spectatorId:string;freeCam:boolean;freeX:number;freeZ:number;diedAt:number;respawnAt:number;dead:boolean; // v224 espectador/respawn
   ammo:AmmoState;ammoByWeapon:Map<number,AmmoState>;feed:KillFeedEntry[];checkpoint:{x:number;z:number;label:string}|null;
-  powerCollected:Map<string,number>;speedUntil:number;jumpUntil:number;roundEnded:boolean;
+  powerCollected:Map<string,number>;brainAttackAt:Map<string,number>;speedUntil:number;jumpUntil:number;roundEnded:boolean;
 }
 
 export function Game3DPreview({ project: projectIn, gallery, onClose }: {
@@ -66,7 +67,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
   const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:1);
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
-  const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); // v224
+  const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
   const runtimeProjectRef=useRef<Studio3DProject|null>(project);
   const runtimeCameraRef=useRef<{yaw:number;pitch:number;zoom:number}|null>(null);
@@ -129,7 +130,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,activeId:player.id,weaponIndex:profileId==='fps'?2:1,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,activeId:player.id,weaponIndex:profileId==='fps'?2:1,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false};
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -209,6 +210,15 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       padPrev=padActions;
       const active=new Set([...actionsRef.current,...padActions]);
       const pressed=new Set(pressedRef.current);pressedRef.current.clear();
+      if(shopRequestRef.current){const buy=shopRequestRef.current;shopRequestRef.current='';
+        const prices:Record<string,number>={life:3,ammo:2,speed:4,jump:4,weapon:6};const price=prices[buy]||0;
+        if(rt.coins<price){setShopNote(`🪙 Precisas de ${price} moedas (tens ${rt.coins}). Apanha moedas no jogo.`);}
+        else{rt.coins-=price;
+          if(buy==='life')rt.lives+=1; else if(buy==='ammo')rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+24};
+          else if(buy==='speed')rt.speedUntil=now+30000; else if(buy==='jump')rt.jumpUntil=now+30000;
+          else if(buy==='weapon'){rt.weaponIndex=nextWeaponIndex(rt.weaponIndex);setWeaponIndex(rt.weaponIndex);}
+          setShopNote(`✅ Comprado! Moedas restantes: ${rt.coins}`);playGameAudio(audioProfileRef.current,'coin');}
+        setHud(prev=>({...prev,coins:rt.coins,lives:rt.lives,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve}));}
 
       if(rt.state==='playing'&&!pausedRef.current&&!menuOpenRef.current){ // v218 menu bloqueia o jogo ate Jogar
         rt.elapsed+=dt;
@@ -290,26 +300,28 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         }else if(!swapping&&!rt.spectator){
           const inputX=(active.has('right')?1:0)-(active.has('left')?1:0);
           const inputZ=(active.has('down')?1:0)-(active.has('up')?1:0);
-          const rel=cameraRelativeVelocity(rt.cameraYaw,inputX,inputZ,speed);
+          const rel=screenInputVelocity(rt.cameraYaw,inputX,inputZ,speed,rt.cameraMode); // v225 frente do personagem
           desiredVx=rel.vx;desiredVz=rel.vz;
           if(desiredVx<-0.1)rt.dir=-1;else if(desiredVx>0.1)rt.dir=1;
         }
-        // v220 comportamentos NPC/inimigo por nome/objetivo
+        // npc-ia-local-menus-agua-controlos-v225: cérebros locais por género (sem API)
         for(const o of project.objects.filter(a=>(a.role==='npc'||a.role==='enemy')&&a.visible&&a.id!==rt.activeId)){
           const st=rt.actors.get(o.id); if(!st||st.dead)continue;
-          const dxp=rt.body.x-st.x,dzp=rt.body.z-st.z,distP=Math.hypot(dxp,dzp)||1;
-          const baseSpeed=(o.role==='enemy'?game.enemySpeed:0.75)*(o.actorSpeed??1);
-          let mvx=0,mvz=0; const beh=o.behavior||(o.role==='enemy'?'patrol':'talk');
-          if(beh==='patrol'){const tx=o.x+Math.sin(now/1400+st.seed)*Math.min(3.2,o.spawnRadius??5);mvx=(tx-st.x)*0.9;mvz=((o.z||0)-st.z)*0.9;}
-          else if(beh==='chase'&&distP<9&&distP>0.78){mvx=dxp/distP*baseSpeed;mvz=dzp/distP*baseSpeed;}
-          else if(beh==='guard'){if(distP<5&&distP>0.8){mvx=dxp/distP*baseSpeed;mvz=dzp/distP*baseSpeed;}else{mvx=(o.x-st.x)*0.7;mvz=((o.z||0)-st.z)*0.7;}}
-          else if(beh==='wander'){const h=st.seed+Math.floor(now/2600);mvx=Math.cos(h*2.39)*baseSpeed*0.65;mvz=Math.sin(h*2.39)*baseSpeed*0.65;
-            if(Math.hypot(st.x-o.x,st.z-(o.z||0))>(o.spawnRadius??5)){mvx=(o.x-st.x)*0.6;mvz=((o.z||0)-st.z)*0.6;}}
-          else if(beh==='fly'){const r=Math.min(4,Math.max(1.4,o.spawnRadius??4));const tx=o.x+Math.cos(now/900+st.seed)*r,tz=(o.z||0)+Math.sin(now/900+st.seed)*r;mvx=(tx-st.x)*1.6;mvz=(tz-st.z)*1.6;}
-          st.vx=mvx+st.vx*0.82;st.vz=mvz+st.vz*0.82;
+          const item=project.objects.find(x=>x.role==='item'&&x.visible&&!rt.collected.has(x.id));
+          const brain=decideBrain({role:o.role as 'npc'|'enemy',behavior:o.behavior,objective:o.objective,genre:`${profileId} ${game.objective||''}`,
+            x:st.x,z:st.z,homeX:o.x,homeZ:o.z||0,spawnRadius:o.spawnRadius,playerX:rt.body.x,playerZ:rt.body.z,
+            health:st.health,seed:st.seed,nowMs:now,speed:(o.role==='enemy'?game.enemySpeed:0.85)*(o.actorSpeed??1),
+            goalX:logic.gpsX,goalZ:logic.gpsZ,itemX:item?.x,itemZ:item?.z});
+          st.vx=brain.vx+st.vx*0.35;st.vz=brain.vz+st.vz*0.35;
           const stepLen=Math.hypot(st.vx,st.vz)*dt;st.x+=st.vx*dt;st.z+=st.vz*dt;
           st.x=Math.max(-half,Math.min(half,st.x));st.z=Math.max(-half,Math.min(half,st.z));
           if(stepLen>0.001)st.phase+=stepLen*5.2;
+          if(brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500){
+            rt.brainAttackAt.set(o.id,now);rt.lives-=1;rt.invincibleUntil=now+1400;
+            say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
+            playGameAudio(audioProfileRef.current,'hit');fx('sparks',rt.body.x,rt.body.y+0.5,rt.body.z,1);shake(0.8);
+            if(rt.lives<=0)handleDeath(now,`Jogador morreu (${o.name})`);
+          }
         }
         const actorOffsets:Record<string,{x:number;z:number}>={};
         for(const o of project.objects){const st=rt.actors.get(o.id);if(st)actorOffsets[o.id]={x:st.x-o.x,z:st.z-(o.z||0)};}
@@ -704,22 +716,46 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {!project.objects.some(o=>o.visible&&(o.role==='npc'||o.role==='enemy'))&&<p className="text-xs text-zinc-400">Sem NPC/inimigos em campo. No chat: “adiciona um inimigo chamado Guarda”.</p>}
       </section>}
 
-      {/* v218 menu inicial / pausa do jogo */}
+      {/* npc-ia-local-menus-agua-controlos-v225: menu personalizado Start/Loja/Configurações */}
       {(menuOpen||paused)&&logic.menuEnabled&&(
-        <section className="absolute z-40 inset-0 grid place-items-center bg-black/55 backdrop-blur-[2px] p-4" aria-label="Menu do jogo">
-          <div className="w-full max-w-sm rounded-3xl bg-zinc-950/92 border border-emerald-300/30 p-5 text-center space-y-3 shadow-2xl">
-            <p className="text-4xl" aria-hidden>🎮</p>
-            <h3 className="text-2xl font-black">{logic.menuTitle||project.name}</h3>
+        <section className="absolute z-40 inset-0 grid place-items-center bg-black/55 backdrop-blur-[2px] p-4 overflow-y-auto" aria-label="Menu do jogo">
+          <div className={`w-full max-w-md rounded-3xl border p-5 text-center space-y-3 shadow-2xl ${logic.menuStyle==='neon'?'bg-zinc-950/95':logic.menuStyle==='fantasy'?'bg-[#1c1207]/95':logic.menuStyle==='racing'?'bg-[#160b0b]/95':'bg-zinc-950/92'}`}
+            style={{borderColor:logic.menuColor,boxShadow:`0 0 34px ${logic.menuColor}55`}}>
+            <p className="text-4xl" aria-hidden>{logic.menuStyle==='fantasy'?'🏰':logic.menuStyle==='racing'?'🏁':logic.menuStyle==='neon'?'🕹️':'🎮'}</p>
+            <h3 className="text-2xl font-black" style={{color:logic.menuColor}}>{logic.menuTitle||project.name}</h3>
             <p className="text-sm text-zinc-300">{logic.menuSubtitle}</p>
             <p className="text-xs text-zinc-400">{game.objective}{logic.coinsEnabled?` · 🪙 ${hud.coins}/${logic.coinTarget}`:''} · ❤️ {Math.max(0,hud.lives)} · 🏆 {hud.score}</p>
-            <button type="button" onClick={()=>{setMenu(false);if(paused)togglePause();startAudio();sfx('ui');}}
-              className="w-full min-h-[54px] rounded-2xl bg-emerald-400 text-emerald-950 text-lg font-black">▶ {hud.score||hud.coins?'Continuar':'Jogar'}</button>
-            <button type="button" onClick={restart} className="w-full min-h-[48px] rounded-2xl bg-orange-400 text-orange-950 font-black">↻ Recomeçar</button>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={()=>{setMenu(false);setShowControls(true);}} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">🎮 Controlos</button>
-              <button type="button" onClick={onClose} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">← Estúdio</button>
+            <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Secções do menu">
+              <button type="button" role="tab" aria-selected={menuTab==='main'} onClick={()=>setMenuTab('main')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='main'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='main'?{background:logic.menuColor}:{}}>▶ Start</button>
+              {logic.shopEnabled&&<button type="button" role="tab" aria-selected={menuTab==='shop'} onClick={()=>setMenuTab('shop')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='shop'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='shop'?{background:logic.menuColor}:{}}>🛒 Loja</button>}
+              {logic.settingsEnabled&&<button type="button" role="tab" aria-selected={menuTab==='settings'} onClick={()=>setMenuTab('settings')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='settings'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='settings'?{background:logic.menuColor}:{}}>⚙️ Config.</button>}
             </div>
-            {!!logic.rules.length&&<p className="text-[11px] text-zinc-500">Regras ativas: {logic.rules.filter(r=>r.enabled).length} · pelo chat: “quando apanhar 10 moedas ganha o jogo”</p>}
+            {menuTab==='main'&&<>
+              <button type="button" onClick={()=>{setMenu(false);if(paused)togglePause();startAudio();sfx('ui');}}
+                className="w-full min-h-[56px] rounded-2xl text-zinc-950 text-lg font-black" style={{background:logic.menuColor}}>▶ {hud.score||hud.coins?'Continuar':logic.startLabel||'Jogar'}</button>
+              <button type="button" onClick={restart} className="w-full min-h-[48px] rounded-2xl bg-orange-400 text-orange-950 font-black">↻ Recomeçar</button>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={()=>{setMenu(false);setShowControls(true);}} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">🎮 Controlos</button>
+                <button type="button" onClick={onClose} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">← Estúdio</button>
+              </div></>}
+            {menuTab==='shop'&&logic.shopEnabled&&<div className="space-y-2 text-left">
+              <p className="text-sm font-black text-center">🛒 Loja · tens 🪙 {hud.coins} moedas</p>
+              {([['life','❤️ Vida extra',3],['ammo','🧨 +24 munições',2],['speed','⚡ Velocidade 30s',4],['jump','🦘 Salto alto 30s',4],['weapon','🔫 Trocar/desbloquear arma',6]] as const).map(([id,label,price])=>(
+                <button key={id} type="button" disabled={hud.coins<price} onClick={()=>{shopRequestRef.current=id;}}
+                  className="w-full min-h-[50px] rounded-2xl bg-white/10 font-bold flex items-center justify-between px-4 disabled:opacity-40"><span>{label}</span><span>🪙 {price}</span></button>))}
+              {!!shopNote&&<p className="text-xs text-center text-amber-100">{shopNote}</p>}
+            </div>}
+            {menuTab==='settings'&&logic.settingsEnabled&&<div className="space-y-2">
+              <p className="text-sm font-black">⚙️ Configurações do jogo</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" aria-pressed={audioOn} onClick={()=>{const next=saveAudioProfile({...audioProfileRef.current,enabled:!audioOn});audioProfileRef.current=next;setAudioOn(next.enabled);if(next.enabled){audioStartedRef.current=false;startAudio();}}} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">{audioOn?'🔊 Som ligado':'🔇 Som desligado'}</button>
+                <button type="button" aria-pressed={rainOn} onClick={()=>setRainOn(v=>!v)} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">{rainOn?'🌧️ Chuva ligada':'☀️ Sem chuva'}</button>
+                <button type="button" onClick={()=>{setMenu(false);setShowControls(true);}} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">🎮 Controlos/género</button>
+                <button type="button" onClick={()=>void enterFullscreen()} className="min-h-[48px] rounded-2xl bg-white/10 font-bold">⛶ Tela cheia</button>
+              </div>
+              <p className="text-[11px] text-zinc-400">Estilo {logic.menuStyle} · cor {logic.menuColor} · pelo chat: “menu neon azul com loja e configurações, botão Start”.</p>
+            </div>}
+            {!!logic.rules.length&&<p className="text-[11px] text-zinc-500">Regras ativas: {logic.rules.filter(r=>r.enabled).length}</p>}
           </div>
         </section>)}
 

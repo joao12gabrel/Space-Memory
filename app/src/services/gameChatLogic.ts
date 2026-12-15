@@ -7,6 +7,7 @@
 // numa mecanica: regras compoem-se (moedas+timer+inimigo+GPS+variaveis) e
 // cada regra nova entra no mesmo grafo guardado no projeto.
 import { normText } from './chatGalleryTasks';
+import { GAME_BRAINS_KNOWLEDGE } from './gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
@@ -25,6 +26,8 @@ export const GAME_CHAT_KNOWLEDGE = [
   'Editar posicoes falando ou na aba: "move Caixa para x=3 z=-2", "move o inimigo 2 para a esquerda", sliders/numeros/setas nas Propriedades (X/Y/Z mundo inteiro).',
   'Musica/efeitos sonoros/visuais, personagens, ambientes, assets/fontes licenciadas e datasets entram pelo mesmo chat; sandbox valida codigo, personagem em pe, limites e fisica antes de aplicar.',
   TRADITIONAL_SYSTEMS_KNOWLEDGE,
+  GAME_BRAINS_KNOWLEDGE,
+  'MENUS PERSONALIZADOS v225: Start/Loja/Configuracoes, estilos classic/neon/fantasy/minimal/racing, cor e rotulo Start pelo chat. Loja compra vida/municoes/velocidade/salto/arma com moedas.',
 ].join('\n');
 
 export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems'; // v224
@@ -36,6 +39,7 @@ export interface GameChatCommand {
   actorRole?: 'npc' | 'enemy'; actorName?: string; behavior?: ActorBehavior3D; spawnMode?: SpawnMode3D;
   spawnRadius?: number; actorObjective?: string; dialogue?: string; species?: string;
   systems?: Partial<TraditionalSystemsConfig>; // v224
+  menuStyle?: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor?: string; startLabel?: string; shopEnabled?: boolean; settingsEnabled?: boolean;
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -221,9 +225,11 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
     return { kind: 'coins', instruction: text, count: num(t, /(\d+)\s*moedas/) ?? 12,
       value: num(t, /(?:valem?|cada uma|valor)\s*(?:de\s*)?(\d+)\s*pontos/), enabled: !/desliga|remove|tira|sem moedas/.test(t) };
   }
-  if (verb && wantsMenu) {
+  if (verb && (wantsMenu || /\b(loja|shop|configuracoes|settings|botao start)\b/.test(t))) {
     const titleM = text.match(/menu(?:\s+inicial)?\s*(?:chamado|com titulo|titulo)?\s*[:“"]([^"”]{2,60})["”]?/i);
-    return { kind: 'menu', instruction: text, enabled: !/desliga|remove|tira|sem menu/.test(t), title: titleM?.[1]?.trim() };
+    const colors:Record<string,string>={azul:'#38bdf8',verde:'#10b981',vermelho:'#ef4444',roxo:'#a855f7',rosa:'#ec4899',laranja:'#f97316',dourado:'#facc15',ciano:'#22d3ee'};
+    const colorName=Object.keys(colors).find(c=>t.includes(c));
+    return { kind: 'menu', instruction: text, enabled: !/desliga|remove|tira|sem menu/.test(t), title: titleM?.[1]?.trim(), menuStyle:/neon|cyber/.test(t)?'neon':/fantasia|fantasy|castelo|medieval/.test(t)?'fantasy':/corrida|racing|carros/.test(t)?'racing':/minimal|simples|limpo/.test(t)?'minimal':undefined, menuColor:colorName?colors[colorName]:undefined, startLabel:/\bstart\b/.test(t)?'Start':undefined, shopEnabled:/loja|shop/.test(t)?!/sem loja/.test(t):undefined, settingsEnabled:/configuracoes|settings|opcoes/.test(t)?!/sem configuracoes/.test(t):undefined };
   }
   if ((verb || /^gps\b/.test(t)) && /\bgps\b/.test(t) && !/minimapa/.test(t)) {
     const coord = t.match(/(-?\d+(?:[.,]\d+)?)\s*[, ]\s*(-?\d+(?:[.,]\d+)?)/);
@@ -278,7 +284,7 @@ export function logicCode(project: Studio3DProject): string {
   const lines = [
     `// ${gameChatLogicVersion}`,
     `moedas enabled=${logic.coinsEnabled} valor=${logic.coinValue} objetivo=${logic.coinTarget}`,
-    `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}"`,
+    `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}" estilo=${logic.menuStyle} cor=${logic.menuColor} start="${logic.startLabel}" loja=${logic.shopEnabled} configuracoes=${logic.settingsEnabled}`,
     `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
     ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
       `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
@@ -316,7 +322,12 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
   if (cmd.kind === 'menu' || cmd.kind === 'build') {
     logic.menuEnabled = cmd.enabled !== false;
     if (cmd.title) logic.menuTitle = cmd.title;
-    notes.push(logic.menuEnabled ? `menu inicial/pausa “${logic.menuTitle || project.name}”` : 'menu desligado');
+    if (cmd.menuStyle) logic.menuStyle = cmd.menuStyle;
+    if (cmd.menuColor) logic.menuColor = cmd.menuColor;
+    if (cmd.startLabel) logic.startLabel = cmd.startLabel;
+    if (cmd.shopEnabled != null) logic.shopEnabled = cmd.shopEnabled;
+    if (cmd.settingsEnabled != null) logic.settingsEnabled = cmd.settingsEnabled;
+    notes.push(logic.menuEnabled ? `menu ${logic.menuStyle} “${logic.menuTitle || project.name}” · Start “${logic.startLabel}” · loja ${logic.shopEnabled?'ON':'OFF'} · configurações ${logic.settingsEnabled?'ON':'OFF'}` : 'menu desligado');
   }
   if (cmd.kind === 'minimap' || cmd.kind === 'build') {
     logic.minimapEnabled = cmd.enabled !== false;
