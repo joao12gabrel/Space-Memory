@@ -87,8 +87,16 @@ export const DrawingStudio: React.FC<{
 
   const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).filter((s) => !['eraser', 'fill', 'text', 'spray'].includes(s.tool))), [layers]);
   const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / W, y: p.y / H })) }))), [allStrokes]);
+  // trace-guardar-exato-v158: spray/balde/texto também são conteúdo visível
+  // (allStrokes exclui-os só para o reconhecimento de formas). E se a foto
+  // está visível na folha sem traços de caneta por cima, Guardar/PNG/JPG
+  // inclui a foto na opacidade atual — exatamente como se vê, nunca bloqueia
+  // com "folha vazia" tendo a foto à frente dos olhos.
+  const visibleStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke)), [layers]);
+  const photoVisible = !!traceUrl && traceOpacity > 0;
+  const exportWithPhoto = photoVisible && (includeTrace || allStrokes.length === 0);
 
-  const render = useCallback((forExport = false, target?: HTMLCanvasElement | null) => {
+  const render = useCallback((forExport = false, target?: HTMLCanvasElement | null, withPhoto?: boolean) => {
     const canvas = target || canvasRef.current; if (!canvas) return;
     const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
@@ -100,7 +108,7 @@ export const DrawingStudio: React.FC<{
       const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
       ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); ctx.restore();
     };
-    if (traceUrl && (forExport ? includeTrace : !showCompare && !(exportingRef.current && !includeTrace))) drawCover(traceImgRef.current, traceOpacity);
+    if (traceUrl && (forExport ? (withPhoto ?? includeTrace) : !showCompare && !(exportingRef.current && !includeTrace))) drawCover(traceImgRef.current, traceOpacity);
     if (showTraceLines && traceLinesUrl && !forExport && !exportingRef.current) drawCover(linesImgRef.current, linesOpacity);
     if (template && showGuide && !forExport && !exportingRef.current) {
       ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
@@ -488,8 +496,8 @@ export const DrawingStudio: React.FC<{
       return true;
     } catch { return false; }
   };
-  const loadTraceClean = async (): Promise<boolean> => {
-    if (!traceUrl || !includeTrace) return true;
+  const loadTraceClean = async (withPhoto: boolean): Promise<boolean> => {
+    if (!traceUrl || !withPhoto) return true;
     const cur = traceImgRef.current;
     if (cur && traceSrcRef.current === traceUrl && cur.complete && cur.naturalWidth && probeClean(cur)) return true;
     const tryImg = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((resolve) => {
@@ -534,7 +542,7 @@ export const DrawingStudio: React.FC<{
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const x = c.getContext('2d'); if (!x) { resolve(false); return; }
       x.drawImage(img, 0, 0);
-      resolve(nonPaperRatio(c) > 0.001);
+      resolve(nonPaperRatio(c) > 0.001 || visibleStrokes.length > 0); // trace-guardar-exato-v158: spray branco é conteúdo
     };
     img.onerror = () => { window.clearTimeout(t); resolve(false); };
     img.src = url;
@@ -545,14 +553,14 @@ export const DrawingStudio: React.FC<{
     setExporting(save ? 'guardar' : format);
     setNotice(save ? '⏳ A preparar a imagem final exatamente como se vê na folha…' : `⏳ A preparar o ${format.toUpperCase()} final exatamente como se vê na folha…`);
     try {
-      const loaded = await loadTraceClean();
-      if (traceUrl && includeTrace && !loaded) { setNotice('⚠️ Não consegui usar esta foto na exportação (o site da foto bloqueia, CORS). Importa a foto para a galeria e abre o Trace a partir dela. Não guardei imagem branca nem a original.'); return; }
-      const hasContent = (!!traceUrl && includeTrace && traceOpacity > 0) || allStrokes.length > 0;
+      const loaded = await loadTraceClean(exportWithPhoto);
+      if (traceUrl && exportWithPhoto && !loaded) { setNotice('⚠️ Não consegui usar esta foto na exportação (o site da foto bloqueia, CORS). Importa a foto para a galeria e abre o Trace a partir dela. Não guardei imagem branca nem a original.'); return; }
+      const hasContent = exportWithPhoto || visibleStrokes.length > 0; // trace-guardar-exato-v158
       if (!hasContent) { setNotice('⚠️ A folha está vazia (sem foto visível nem traços) — desenha alguma coisa ou sobe a opacidade da foto antes de guardar.'); return; }
       // Exatamente como se vê: papel + foto na opacidade atual + traços.
       const off = document.createElement('canvas'); off.width = W; off.height = H;
-      render(true, off);
-      if (nonPaperRatio(off) <= 0.001) { setNotice('⚠️ A exportação saiu em branco — não guardei nada. Sobe a opacidade da foto e toca Guardar outra vez.'); return; }
+      render(true, off, exportWithPhoto);
+      if (nonPaperRatio(off) <= 0.001 && visibleStrokes.length === 0) { setNotice('⚠️ A exportação saiu em branco — não guardei nada. Sobe a opacidade da foto e toca Guardar outra vez.'); return; }
       const effective = save ? 'jpg' : format;
       const mime = effective === 'jpg' ? 'image/jpeg' : 'image/png';
       let url = '';
@@ -570,7 +578,7 @@ export const DrawingStudio: React.FC<{
       a.href = href; a.download = `space-memory-desenho-final.${format}`; a.rel = 'noopener';
       document.body.appendChild(a); a.click(); a.remove();
       if (blob) window.setTimeout(() => URL.revokeObjectURL(href), 60000);
-      setNotice(`✅ ${format.toUpperCase()} final descarregado e verificado: ${includeTrace && traceUrl ? 'foto + desenho' : 'só o desenho'}, exatamente como se vê na folha. Se não aparecer nos Downloads, vê a barra de downloads do navegador.`);
+      setNotice(`✅ ${format.toUpperCase()} final descarregado e verificado: ${exportWithPhoto ? 'foto + desenho' : 'só o desenho'}, exatamente como se vê na folha. Se não aparecer nos Downloads, vê a barra de downloads do navegador.`);
     } catch {
       setNotice('⚠️ Algo falhou a preparar a imagem final — não guardei nada. Toca outra vez; se repetir, sobe a opacidade da foto para 100%.');
     } finally { exportingRef.current = false; setExporting(''); render(); }
@@ -584,7 +592,7 @@ export const DrawingStudio: React.FC<{
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { if (st.tool === 'fill' && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${0.85 * l.opacity}"/>`; if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`; if (st.tool === 'spray') return st.points.map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join(''); const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.tool === 'marker' ? st.size * 1.8 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : st.tool === 'marker' ? 0.38 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
+        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { if (st.tool === 'fill' && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${0.85 * l.opacity}"/>`; if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`; if (st.tool === 'spray') return st.points.map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join(''); const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.tool === 'marker' ? st.size * 1.8 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : st.tool === 'marker' ? 0.38 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = exportWithPhoto ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
         <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
         <button type="button" onClick={() => void exportImage(false, 'jpg')} disabled={!!exporting} aria-busy={exporting === 'jpg'} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'jpg' ? '⏳' : 'JPG'}</button>
         <button type="button" onClick={() => void exportImage(true, 'png')} disabled={!!exporting} aria-busy={exporting === 'guardar'} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Save className="w-4 h-4" />{exporting === 'guardar' ? 'A guardar…' : 'Guardar'}</button>
@@ -813,4 +821,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158';
