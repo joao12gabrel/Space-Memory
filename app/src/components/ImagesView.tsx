@@ -2,10 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUp,
-  Code2,
   Download,
-  FileCode2,
-  Image as ImageIcon,
   Paperclip,
   Pencil,
   Plus,
@@ -43,7 +40,6 @@ interface ImagesViewProps {
   onGenerate: (prompt: string, mode: ImageGenerationMode, referenceDataUrl?: string) => void;
   onCancelGenerate?: () => void;
   onEditItem: (item: GalleryItem) => void;
-  onVectorizeItem: (item: GalleryItem) => void;
   onLearnItem?: (item: GalleryItem) => void;
   onDeleteItem: (id: string) => void;
   onClearError: () => void;
@@ -77,7 +73,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onGenerate,
   onCancelGenerate,
   onEditItem,
-  onVectorizeItem,
   onLearnItem,
   onDeleteItem,
   onClearError,
@@ -92,7 +87,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onNaturalEdit,
   onEditFeedback,
 }) => {
-  const [mode, setMode] = useState<ImageGenerationMode>('real');
   const [prompt, setPrompt] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showAllProjects, setShowAllProjects] = useState(false);
@@ -280,7 +274,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const handleSubmit = () => {
     const trimmed = prompt.trim();
     if (!trimmed || isGenerating) return;
-    onGenerate(trimmed, mode, referenceImage?.dataUrl);
+    onGenerate(trimmed, 'real', referenceImage?.dataUrl);
     setPrompt('');
     setReferenceImage(null);
   };
@@ -454,7 +448,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 <p className="text-xs font-bold text-zinc-50">{idea.title}</p>
                 <p className="mt-0.5 text-[11px] text-emerald-200/90">{idea.why}</p>
                 <p className="mt-1 text-[11px] leading-relaxed text-zinc-300 line-clamp-3">{idea.prompt}</p>
-                <button type="button" onClick={() => { if (idea.projectId) { setShowAllProjects(false); onSelectProject(idea.projectId); } setPrompt(idea.prompt); setMode(idea.mode); setProjectIdeasOpen(false); }} className="mt-2 w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">Usar esta ideia</button>
+                <button type="button" onClick={() => { if (idea.projectId) { setShowAllProjects(false); onSelectProject(idea.projectId); } setPrompt(idea.prompt); setProjectIdeasOpen(false); }} className="mt-2 w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">Usar esta ideia</button>
               </article>
             ))}
           </div>
@@ -480,10 +474,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   <input value={templateValues[v] || ''} onChange={(e) => setTemplateValues((prev) => ({ ...prev, [v]: e.target.value }))} placeholder={`Ex.: ${v}`} className="mt-0.5 w-full min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
                 </label>
               ))}
-              <button type="button" onClick={() => { setPrompt(fillTemplate(activeTemplate.template, templateValues)); setMode(activeTemplate.mode); setTemplatesOpen(false); }} className="w-full min-h-[48px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-bold">Usar este prompt</button>
+              <button type="button" onClick={() => { setPrompt(fillTemplate(activeTemplate.template, templateValues)); setTemplatesOpen(false); }} className="w-full min-h-[48px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-bold">Usar este prompt</button>
             </div>
           )}
-          <button type="button" disabled={!prompt.trim()} onClick={() => { const t: PromptTemplate = { id: `custom_${Date.now()}`, category: 'Meu', name: prompt.trim().slice(0, 28), template: prompt.trim(), mode }; const next = [t, ...customTemplates].slice(0, 40); setCustomTemplates(next); saveCustomPromptTemplates(next); }} className="mt-2 min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold disabled:opacity-40">💾 Guardar prompt atual como template meu</button>
+          <button type="button" disabled={!prompt.trim()} onClick={() => { const t: PromptTemplate = { id: `custom_${Date.now()}`, category: 'Meu', name: prompt.trim().slice(0, 28), template: prompt.trim(), mode: 'real' }; const next = [t, ...customTemplates].slice(0, 40); setCustomTemplates(next); saveCustomPromptTemplates(next); }} className="mt-2 min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold disabled:opacity-40">💾 Guardar prompt atual como template meu</button>
         </section>
       )}
       {webOpen && (
@@ -592,8 +586,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               {showAllProjects ? 'Galeria vazia' : `Projeto "${activeProject.name}" vazio`}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm">
-              Gera em <span className="text-emerald-400">Imagem real</span>,{' '}
-              <span className="text-sky-300">Desenho por código</span>, pesquisa na internet ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e prompt para a galeria e Kaggle.
+              Gera uma <span className="text-emerald-400">imagem real</span>, pesquisa na internet, desenha à mão ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e descrição para a galeria e Kaggle.
             </p>
             <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar na internet (fora da app)</button>
           </div>
@@ -648,7 +641,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         </button>
                       </div>
                       <p className="mt-1 text-[11px] text-zinc-400 truncate">
-                        {item.mode === 'code' ? `Código · ${item.provider}` : `Real · ${item.provider}`}
+                        {item.mode === 'code' ? `Antiga · ${item.provider}` : `Real · ${item.provider}`}
                         {' · 📁 '}{projects.find((pr) => pr.id === (item.projectId || 'geral'))?.name || 'Geral'}
                       </p>
                       {renameItemId === item.id ? (
@@ -770,17 +763,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => onVectorizeItem(item)}
-                          title="Converter para SVG completo com cores e camadas exatas"
-                          aria-label="Converter para SVG completo"
-                          className="min-h-[44px] px-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 text-[11px] font-semibold flex items-center justify-center gap-1"
-                        >
-                          <FileCode2 className="w-3.5 h-3.5" />
-                          <span>SVG</span>
-                        </button>
-
-                        <button
-                          type="button"
                           onClick={() => handleExportItem(item)}
                           title={item.svgCode ? 'Exportar .SVG' : 'Exportar .PNG'}
                           aria-label="Exportار imagem"
@@ -855,22 +837,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onGenerate(errorState.prompt, errorState.mode)}
+                  onClick={() => onGenerate(errorState.prompt, 'real')}
                   className="min-h-[38px] px-3 rounded-xl bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Tentar outra vez
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClearError();
-                    setMode('code');
-                    onGenerate(errorState.prompt, 'code');
-                  }}
-                  className="min-h-[38px] px-3 rounded-xl bg-white/10 text-zinc-100 text-xs font-medium"
-                >
-                  Desenhar por código
                 </button>
               </div>
             </div>
@@ -891,29 +862,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           )}
 
           <div className="p-2 rounded-[24px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 space-y-2">
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-black/50 border border-white/6">
-              <button
-                type="button"
-                onClick={() => setMode('real')}
-                className={`min-h-[34px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                  mode === 'real' ? 'bg-emerald-500 text-zinc-950' : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                <ImageIcon className="w-4 h-4" />
-                Imagem real
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('code')}
-                className={`min-h-[34px] rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                  mode === 'code' ? 'bg-sky-400 text-zinc-950' : 'text-zinc-300 hover:text-white'
-                }`}
-              >
-                <Code2 className="w-4 h-4" />
-                Desenho por código
-              </button>
-            </div>
-
             <div className="flex items-end gap-1.5">
               <input ref={fileRef} type="file" accept="image/*" onChange={handleAttachRef} className="hidden" />
               <button
@@ -935,11 +883,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }
                 }}
                 rows={1}
-                placeholder={
-                  mode === 'code'
-                    ? 'Ex.: um gato astronauta ou stickman a saltar…'
-                    : 'Descreve a imagem a gerar…'
-                }
+                placeholder="Descreve a imagem real a gerar…"
                 className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
               />
 

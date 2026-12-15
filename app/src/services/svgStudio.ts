@@ -807,7 +807,7 @@ export function generateProgrammaticSvg(prompt: string): GeneratedSvgResult {
     dataUrl: svgToDataUrl(svgCode),
     width,
     height,
-    summary: `Desenho por código (${elements.map((e) => e.label).join(', ')} · ${objectLayers.length} camadas separadas · fundo ${bgType})`,
+    summary: `Desenho antigo (${elements.map((e) => e.label).join(', ')} · ${objectLayers.length} camadas separadas · fundo ${bgType})`,
     layers,
   };
 }

@@ -53,7 +53,7 @@ export interface PromptTemplate {
   category: string;
   name: string;
   template: string; // variáveis {assim}
-  mode: 'real' | 'code';
+  mode: 'real';
 }
 
 export const PROMPT_TEMPLATES: PromptTemplate[] = [
@@ -62,8 +62,6 @@ export const PROMPT_TEMPLATES: PromptTemplate[] = [
   { id: 'pt-cenario', category: 'Cenário', name: 'Cenário para história', mode: 'real', template: 'Cenário {lugar} à hora {hora}, atmosfera {clima}, sem pessoas, composição com espaço livre ao centro para personagens, cores {paleta}' },
   { id: 'pt-cartaz', category: 'Cartaz', name: 'Cartaz com título', mode: 'real', template: 'Cartaz vertical sobre {tema}, título grande "{título}" em cima, sujeito {sujeito} ao centro, cores {paleta}, texto legível, sem letras pequenas' },
   { id: 'pt-produto', category: 'Produto', name: 'Foto de produto', mode: 'real', template: 'Foto de produto: {produto} centrado, fundo {fundo}, luz suave de estúdio, sombra natural, reflexo subtil, aspeto premium' },
-  { id: 'pt-stickman', category: 'Código', name: 'Stickman por código', mode: 'code', template: 'stickman a {ação} em {lugar}, balão de fala "{fala}"' },
-  { id: 'pt-desenho-codigo', category: 'Código', name: 'Desenho por código', mode: 'code', template: '{sujeito 1} e {sujeito 2} em {lugar}, cores {paleta}' },
   { id: 'pt-editar', category: 'Editar', name: 'Editar mantendo o resto', mode: 'real', template: 'Edita só isto: {mudança}. Mantém exatamente o resto: mesma cara, roupa, pose, fundo e luz.' },
 ];
 
@@ -77,7 +75,7 @@ export function fillTemplate(template: string, values: Record<string, string>): 
 
 const CUSTOM_KEY = 'sm_prompt_templates_custom_v121';
 export function loadCustomPromptTemplates(): PromptTemplate[] {
-  try { const raw = localStorage.getItem(CUSTOM_KEY); const arr = raw ? JSON.parse(raw) : []; return Array.isArray(arr) ? arr.filter((t) => t && t.template) : []; } catch { return []; }
+  try { const raw = localStorage.getItem(CUSTOM_KEY); const arr = raw ? JSON.parse(raw) : []; return Array.isArray(arr) ? arr.filter((t) => t && t.template).map((t) => ({ ...t, mode: 'real' as const })) : []; } catch { return []; }
 }
 export function saveCustomPromptTemplates(list: PromptTemplate[]): void {
   try { localStorage.setItem(CUSTOM_KEY, JSON.stringify(list.slice(0, 40))); } catch { /* quota */ }

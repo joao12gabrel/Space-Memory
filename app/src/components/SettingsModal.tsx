@@ -36,7 +36,7 @@ import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '
 import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { extractYouTubeId } from '../services/webReader';
 import type { SpaceSkill } from '../services/skills';
-import { generateProgrammaticSvg, vectorizeCanvasToFullSvg } from '../services/svgStudio';
+import { decomposeCanvasIntoRealLayers, detectObjectsFromCanvas } from '../services/svgStudio';
 import {
   AppSettings,
   AutoTestResult,
@@ -315,33 +315,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       };
     });
 
-    runCheck('svg', 'Desenho por código (Gato, Cão e Stickman)', () => {
-      const catDog = generateProgrammaticSvg('quero um gato laranja e um cão no jardim');
-      const stick = generateProgrammaticSvg('stickman a saltar no espaço');
-      const ok =
-        catDog.svgCode.includes('<svg') &&
-        catDog.layers.length >= 2 &&
-        stick.svgCode.includes('circle');
-      return {
-        ok,
-        detail: `${catDog.summary} + Stickman com ${stick.layers.length} camadas.`,
-      };
-    });
-
-    runCheck('vectorizer', 'Conversão Imagem → SVG completo a cores', () => {
+    runCheck('objects', 'Editor: contornos/objetos e fundo/frente', () => {
       const c = document.createElement('canvas');
-      c.width = 64;
-      c.height = 64;
+      c.width = 512;
+      c.height = 512;
       const ctx = c.getContext('2d');
       if (!ctx) return { ok: false, detail: 'Canvas indisponível.' };
-      ctx.fillStyle = '#10b981';
-      ctx.fillRect(0, 0, 32, 64);
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(32, 0, 32, 64);
-      const vec = vectorizeCanvasToFullSvg(c, 32);
+      ctx.fillStyle = '#dbeafe';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.ellipse(256, 280, 120, 150, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const detected = detectObjectsFromCanvas(c, 42);
+      const layers = decomposeCanvasIntoRealLayers(c, 'subject-bg', 42);
       return {
-        ok: vec.svgCode.includes('<path') && vec.colorCount >= 2,
-        detail: `Vetorização completa com ${vec.colorCount} cores preservadas.`,
+        ok: detected.objectCount >= 1 && layers.length >= 2,
+        detail: `${detected.objectCount} objeto(s) com contorno; fundo/frente em ${layers.length} camadas. Zoom/pan e lasso no editor.`,
       };
     });
 

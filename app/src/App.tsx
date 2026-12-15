@@ -44,11 +44,7 @@ import {
   saveRules,
   saveSettings,
 } from './services/storage';
-import {
-  generateProgrammaticSvg,
-  parseImportedSvgToLayers,
-  vectorizeCanvasToFullSvg,
-} from './services/svgStudio';
+import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
   AppSettings,
   AppTab,
@@ -592,44 +588,6 @@ export default function App() {
       if (chatImageMatch) {
         const lower = text.toLowerCase();
         const imgPrompt = (chatImageMatch[1] || text).trim() || text.trim();
-        const wantsCode = /\b(?:c[óo]digo|svg|desenho|stickman|vetorial)\b/i.test(lower);
-
-        if (wantsCode) {
-          const svgResult = generateProgrammaticSvg(imgPrompt);
-          const newItem: GalleryItem = {
-            id: `img_${Date.now()}`,
-            projectId,
-            prompt: imgPrompt,
-            mode: 'code',
-            provider: 'SVG Programático',
-            imageUrl: svgResult.dataUrl,
-            svgCode: svgResult.svgCode,
-            createdAt: Date.now(),
-            width: svgResult.width,
-            height: svgResult.height,
-            layers: svgResult.layers,
-          };
-          setGallery((prev) => [newItem, ...prev]);
-          setHighlightedImageId(newItem.id);
-
-          const assistantMsg: ChatMessage = {
-            id: `msg_${Date.now()}_a`,
-            role: 'assistant',
-            content: `Criei o desenho por código e guardei-o na galeria do projeto **${currentProject.name}**.`,
-            createdAt: Date.now(),
-            providerLabel: 'Estúdio SVG',
-            generatedImage: {
-              id: newItem.id,
-              url: newItem.imageUrl,
-              prompt: newItem.prompt,
-              mode: 'code',
-              projectId,
-            },
-          };
-          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, assistantMsg]);
-          return;
-        }
-
         try {
           const realResult = await generateRealImageFree(
             imgPrompt,
@@ -676,7 +634,7 @@ export default function App() {
             role: 'assistant',
             content: `Não foi possível gerar a imagem real gratuita neste momento${
               details ? ` (${details})` : ''
-            }. Se quiseres desenho imediato por código offline, escreve «desenha ${imgPrompt} em SVG» ou gera na aba **Imagens**.`,
+            }. Tenta outra vez ou gera na aba **Imagens**.`,
             createdAt: Date.now(),
             providerLabel: 'Estúdio de Imagem',
           };
@@ -803,9 +761,10 @@ export default function App() {
 
   const handleGenerateImage = async (
     prompt: string,
-    mode: ImageGenerationMode,
+    _mode: ImageGenerationMode,
     referenceDataUrl?: string
   ) => {
+    void _mode; // v137: só imagem real; modo programado removido
     setImageError(null);
     imageAbortRef.current?.abort();
     const imgCtrl = new AbortController();
@@ -813,30 +772,7 @@ export default function App() {
     setIsGeneratingImage(true);
 
     try {
-      if (mode === 'code') {
-        setImageProgress('A construir desenho vetorial por código…');
-        const svgResult = generateProgrammaticSvg(prompt);
-        const newItem: GalleryItem = {
-          id: `img_${Date.now()}`,
-          projectId: activeProject.id,
-          prompt,
-          mode: 'code',
-          provider: 'SVG Programático',
-          imageUrl: svgResult.dataUrl,
-          svgCode: svgResult.svgCode,
-          createdAt: Date.now(),
-          width: svgResult.width,
-          height: svgResult.height,
-          layers: svgResult.layers,
-        };
-        setGallery((prev) => [newItem, ...prev]);
-        setHighlightedImageId(newItem.id);
-        addLessonSilently({
-          category: 'style',
-          sentiment: 'positive',
-          summary: `Desenho por código gerado: "${prompt}"`,
-        });
-      } else {
+      {
         const finalPrompt = referenceDataUrl
           ? `${prompt} (inspirado na imagem de referência anexada)`
           : prompt;
@@ -869,14 +805,14 @@ export default function App() {
           message: err.message,
           details: err.details,
           prompt,
-          mode,
+          mode: 'real',
         });
       } else {
         setImageError({
           message: err instanceof Error ? err.message : 'Erro ao gerar imagem.',
           details: [],
           prompt,
-          mode,
+          mode: 'real',
         });
       }
     } finally {
@@ -885,114 +821,6 @@ export default function App() {
       }
       setIsGeneratingImage(false);
       setImageProgress('');
-    }
-  };
-
-  const handleVectorizeGalleryItem = async (item: GalleryItem) => {
-    const loadSafeImage = async (src: string): Promise<HTMLImageElement> => {
-      try {
-        return await new Promise<HTMLImageElement>((resolve, reject) => {
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          img.onload = () => resolve(img);
-          img.onerror = reject;
-          img.src = src;
-        });
-      } catch {
-        const res = await fetch(src);
-        const blob = await res.blob();
-        const objUrl = URL.createObjectURL(blob);
-        try {
-          return await new Promise<HTMLImageElement>((resolve, reject) => {
-            const img = new Image();
-            img.onload = () => resolve(img);
-            img.onerror = reject;
-            img.src = objUrl;
-          });
-        } finally {
-          URL.revokeObjectURL(objUrl);
-        }
-      }
-    };
-
-    try {
-      const w = 512;
-      const h = 512;
-      const c = document.createElement('canvas');
-      c.width = w;
-      c.height = h;
-      const ctx = c.getContext('2d')!;
-
-      const adj = item.adjustments;
-      if (adj) {
-        let effectFilter = '';
-        if (adj.effect === 'grayscale') effectFilter = 'grayscale(100%)';
-        else if (adj.effect === 'sepia') effectFilter = 'sepia(85%)';
-        else if (adj.effect === 'invert') effectFilter = 'invert(100%)';
-        else if (adj.effect === 'blur') effectFilter = 'blur(2.5px)';
-        ctx.save();
-        ctx.translate(w / 2, h / 2);
-        ctx.rotate((adj.rotation * Math.PI) / 180);
-        ctx.scale(adj.flipH ? -1 : 1, 1);
-        ctx.translate(-w / 2, -h / 2);
-        ctx.filter = `brightness(${100 + adj.brightness}%) contrast(${100 + adj.contrast}%) saturate(${100 + adj.saturation}%) ${effectFilter}`.trim();
-      }
-
-      const rasterLayers =
-        item.layers && item.layers.length > 0
-          ? item.layers.filter((l) => l.visible && l.type === 'image' && l.dataUrl)
-          : [];
-
-      if (rasterLayers.length > 0) {
-        for (const layer of rasterLayers) {
-          if (!layer.dataUrl) continue;
-          const img = await loadSafeImage(layer.dataUrl);
-          ctx.save();
-          ctx.globalAlpha = layer.opacity;
-          ctx.globalCompositeOperation = layer.blendMode;
-          ctx.drawImage(img, 0, 0, w, h);
-          ctx.restore();
-        }
-      } else {
-        const img = await loadSafeImage(item.imageUrl);
-        ctx.drawImage(img, 0, 0, w, h);
-      }
-
-      if (adj) ctx.restore();
-
-      const overlayLayers =
-        item.layers?.filter(
-          (l) => l.visible && (l.type === 'object' || l.type === 'text' || l.type === 'paint')
-        ) || [];
-
-      const vec = vectorizeCanvasToFullSvg(c, 128, overlayLayers);
-      const newSvgItem: GalleryItem = {
-        id: `img_vec_${Date.now()}`,
-        projectId: item.projectId || activeProject.id,
-        prompt: `${item.prompt} (SVG completo)`,
-        mode: 'code',
-        provider: `SVG · ${vec.colorCount} cores · ${vec.layers.length} camadas`,
-        imageUrl: vec.dataUrl,
-        svgCode: vec.svgCode,
-        layers: vec.layers,
-        createdAt: Date.now(),
-        width: w,
-        height: h,
-      };
-      setGallery((prev) => [newSvgItem, ...prev]);
-      setHighlightedImageId(newSvgItem.id);
-      addLessonSilently({
-        category: 'style',
-        sentiment: 'positive',
-        summary: `Imagem convertida em SVG completo (${vec.colorCount} cores, ${vec.layers.length} camadas): "${item.prompt.slice(0, 60)}"`,
-      });
-    } catch {
-      setImageError({
-        message: 'Não foi possível aceder aos píxeis desta imagem remota para vetorizar.',
-        details: ['Abre a imagem em Editar e usa "Vetorizar SVG completo na galeria".'],
-        prompt: item.prompt,
-        mode: item.mode,
-      });
     }
   };
 
@@ -1359,7 +1187,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v136
+            Space Memory · v137
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1445,7 +1273,6 @@ export default function App() {
             onGenerate={handleGenerateImage}
             onCancelGenerate={handleCancelImageGeneration}
             onEditItem={setEditingImage}
-            onVectorizeItem={handleVectorizeGalleryItem}
             onLearnItem={(item) => void handleLearnGalleryItem(item)}
             onDeleteItem={(id) => setGallery((prev) => prev.filter((item) => item.id !== id))}
             onClearError={() => setImageError(null)}
@@ -1566,14 +1393,6 @@ export default function App() {
         item={editingImage}
         onClose={() => setEditingImage(null)}
         onSave={handleSaveEditedImage}
-        onSaveAsSvgCopy={(svgItem) => {
-          const withProj: GalleryItem = {
-            ...svgItem,
-            projectId: svgItem.projectId || editingImage?.projectId || activeProject.id,
-          };
-          setGallery((prev) => [withProj, ...prev]);
-          setHighlightedImageId(withProj.id);
-        }}
       />
 
       <SettingsModal

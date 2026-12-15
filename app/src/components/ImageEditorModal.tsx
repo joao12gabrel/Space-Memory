@@ -9,14 +9,14 @@ import {
   Eraser,
   Eye,
   EyeOff,
-  FileCode2,
+  Hand,
   FlipHorizontal,
+  Lasso,
   Layers,
   Move,
   Paintbrush,
   Plus,
   Redo2,
-  RefreshCw,
   RotateCw,
   ScanSearch,
   Scissors,
@@ -26,18 +26,14 @@ import {
   Trash2,
   Type,
   Undo2,
-  Wand2,
   WandSparkles,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
-  createSingleObjectDataUrl,
   decomposeCanvasIntoRealLayers,
-  detectBackgroundType,
   detectObjectsFromCanvas,
-  renderBackgroundSvg,
-  svgToDataUrl,
-  vectorizeCanvasToFullSvg,
 } from '../services/svgStudio';
 import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from '../types/spaceMemory';
 
@@ -45,11 +41,9 @@ interface ImageEditorModalProps {
   item: GalleryItem | null;
   onClose: () => void;
   onSave: (updated: GalleryItem) => void;
-  onSaveAsSvgCopy: (svgItem: GalleryItem) => void;
 }
 
 type EditorTool =
-  | 'prompt'
   | 'objects'
   | 'clean'
   | 'adjust'
@@ -77,17 +71,6 @@ const BLEND_OPTIONS: { value: BlendMode; label: string }[] = [
   { value: 'lighten', label: 'Clarear' },
 ];
 
-const QUICK_OBJECTS = [
-  'Gato laranja',
-  'Cão castanho',
-  'Stickman a acenar',
-  'Foguetão',
-  'Árvore',
-  'Casa',
-  'Carro vermelho',
-  'Robô',
-];
-
 interface HistorySnapshot {
   label: string;
   timestamp: number;
@@ -95,92 +78,27 @@ interface HistorySnapshot {
   adjustments: ImageAdjustments;
 }
 
-const PROMPT_COLORS_PT: Record<string, string> = {
-  branco: '#ffffff',
-  branca: '#ffffff',
-  preto: '#111827',
-  preta: '#111827',
-  azul: '#38bdf8',
-  verde: '#10b981',
-  vermelho: '#ef4444',
-  vermelha: '#ef4444',
-  amarelo: '#facc15',
-  amarela: '#facc15',
-  laranja: '#f97316',
-  roxo: '#a855f7',
-  roxa: '#a855f7',
-  rosa: '#f472b6',
-  dourado: '#eab308',
-};
-
-function normalizeMatchText(value: string): string {
-  return value
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-}
-
-function parseColorFromPrompt(lower: string, fallback: string): string {
-  for (const [word, hex] of Object.entries(PROMPT_COLORS_PT)) {
-    if (new RegExp(`\\b${word}\\b`, 'i').test(lower)) return hex;
-  }
-  return fallback;
-}
-
-function parsePlacementFromPrompt(lower: string): { x: number; y: number; scale: number } {
-  let x = 256;
-  let y = 276;
-  let scale = 1;
-
-  if (/esquerda|lado esquerdo/.test(lower)) x = 138;
-  else if (/direita|lado direito/.test(lower)) x = 374;
-
-  if (/em cima|no topo|topo|acima/.test(lower)) y = 112;
-  else if (/em baixo|embaixo|rodap[ée]/.test(lower)) y = 392;
-  else if (/centro|meio/.test(lower)) y = 256;
-
-  if (/grande|enorme|maior/.test(lower)) scale = 1.45;
-  else if (/pequen[oa]|mini|menor/.test(lower)) scale = 0.65;
-
-  return { x, y, scale };
-}
-
-function splitPromptClauses(raw: string): string[] {
-  const PLACEHOLDER = '__PEB_AND__';
-  const protectedStr = raw.replace(/\bpreto\s+e\s+branco\b/gi, PLACEHOLDER);
-  const rawParts = protectedStr
-    .split(/\s*(?:;|,|\be\s+depois\b|\bdepois\b)\s*/i)
-    .flatMap((chunk) =>
-      chunk.split(
-        /\s+\be\b\s+(?=(?:remov\w*|apag\w*|tir\w*|elimin\w*|limp\w*|mud\w*|troc\w*|adicion\w*|coloc\w*|desenh\w*|met\w*|cri\w*|escrev\w*|convert\w*|vetoriz\w*|rod\w*|gir\w*|espelh\w*|p[õo]e|deix\w*|aplic\w*)\b)/i
-      )
-    );
-  return rawParts
-    .map((p) => p.replace(new RegExp(PLACEHOLDER, 'g'), 'preto e branco').trim())
-    .filter(Boolean);
-}
-
 export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   item,
   onClose,
   onSave,
-  onSaveAsSvgCopy,
 }) => {
   const [layers, setLayers] = useState<EditorLayer[]>([]);
   const [activeLayerId, setActiveLayerId] = useState<string>('');
   const [adjustments, setAdjustments] = useState<ImageAdjustments>(DEFAULT_ADJUSTMENTS);
-  const [activeTool, setActiveTool] = useState<EditorTool>('prompt');
+  const [activeTool, setActiveTool] = useState<EditorTool>('objects');
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
-  // Prompt no editor
-  const [editPrompt, setEditPrompt] = useState('');
-  const [promptFeedback, setPromptFeedback] = useState('');
-
-  // Objetos, deteção e troca em tempo real
-  const [objectPrompt, setObjectPrompt] = useState('');
-  const [swapPrompt, setSwapPrompt] = useState('');
+  // editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
   const [objectStatus, setObjectStatus] = useState('');
+  const [showObjectOutline, setShowObjectOutline] = useState(true);
+  const [lassoMode, setLassoMode] = useState(false);
+  const [lassoPoints, setLassoPoints] = useState<Array<{ x: number; y: number }>>([]);
+
+  // Zoom/pan da prévia (não altera os píxeis guardados)
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panMode, setPanMode] = useState(false);
 
   // Limpeza: remover textos/logos (inpainting) & remover fundo
   const [cleanMode, setCleanMode] = useState<'inpaint' | 'bg-auto' | 'bg-pick'>('inpaint');
@@ -199,19 +117,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [timelineOpen, setTimelineOpen] = useState(true);
-  const [svgConvertStatus, setSvgConvertStatus] = useState('');
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paintBufferRef = useRef<HTMLCanvasElement | null>(null);
   const inpaintMaskRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
-  const dragModeRef = useRef<'none' | 'paint' | 'inpaint' | 'move'>('none');
+  const dragModeRef = useRef<'none' | 'paint' | 'inpaint' | 'move' | 'lasso' | 'pan'>('none');
   const dragLayerIdRef = useRef<string>('');
   const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
   const dragMovedRef = useRef<boolean>(false);
   const latestLayersRef = useRef<EditorLayer[]>([]);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const imageCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchRef = useRef<{ distance: number; zoom: number; pan: { x: number; y: number }; center: { x: number; y: number } } | null>(null);
+  const panDragRef = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
 
   const pushHistory = useCallback(
     (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string) => {
@@ -268,12 +188,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       },
     ]);
     setHistoryIndex(0);
-    setActiveTool('prompt');
+    setActiveTool('objects');
     setSheetCollapsed(false);
-    setPromptFeedback('');
     setObjectStatus('');
-    setSwapPrompt('');
-    setSvgConvertStatus('');
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setPanMode(false);
+    setLassoMode(false);
+    setLassoPoints([]);
+    setShowObjectOutline(true);
   }, [item]);
 
   useEffect(() => {
@@ -509,6 +432,56 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         }
       }
 
+
+      // v137: contorno real do objeto selecionado (silhueta da máscara, só prévia)
+      if (showSelectionOverlay && showObjectOutline && activeTool === 'objects') {
+        const activeLayer = layers.find((l) => l.id === activeLayerId && l.visible && l.type === 'object' && l.dataUrl);
+        if (activeLayer?.dataUrl) {
+          try {
+            const img = await loadImage(activeLayer.dataUrl);
+            const ow = (activeLayer.width ?? 180) * (activeLayer.scale ?? 1);
+            const oh = (activeLayer.height ?? 180) * (activeLayer.scale ?? 1);
+            ctx.save();
+            ctx.translate(w / 2, h / 2);
+            ctx.rotate((adjustments.rotation * Math.PI) / 180);
+            ctx.scale(adjustments.flipH ? -1 : 1, 1);
+            ctx.translate(-w / 2, -h / 2);
+            ctx.translate(activeLayer.x ?? w / 2, activeLayer.y ?? h / 2);
+            ctx.rotate(((activeLayer.rotation ?? 0) * Math.PI) / 180);
+            ctx.globalAlpha = 0.95;
+            ctx.filter = 'brightness(0) saturate(100%) invert(72%) sepia(70%) saturate(650%) hue-rotate(92deg)';
+            for (const [dx, dy] of [[-3,0],[3,0],[0,-3],[0,3],[-2,-2],[2,2],[-2,2],[2,-2]]) {
+              ctx.drawImage(img, -ow / 2 + dx, -oh / 2 + dy, ow, oh);
+            }
+            ctx.filter = 'none';
+            ctx.globalAlpha = activeLayer.opacity;
+            ctx.drawImage(img, -ow / 2, -oh / 2, ow, oh);
+            ctx.restore();
+          } catch { /* contorno é só prévia */ }
+        }
+      }
+
+      // v137: seleção manual à volta do objeto (lasso, só prévia até criar camada)
+      if (showSelectionOverlay && lassoPoints.length > 1) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(lassoPoints[0].x, lassoPoints[0].y);
+        for (const pt of lassoPoints.slice(1)) ctx.lineTo(pt.x, pt.y);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(56,189,248,0.16)';
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(lassoPoints[0].x, lassoPoints[0].y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
       // Mostra máscara de borracha mágica enquanto o utilizador passa o dedo
       if (
         showSelectionOverlay &&
@@ -523,7 +496,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline]
   );
 
   const renderCanvas = useCallback(async () => {
@@ -582,10 +555,37 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     };
   };
 
+  const clampPan = (nextZoom: number, nextPan: { x: number; y: number }) => {
+    if (nextZoom <= 1.01) return { x: 0, y: 0 };
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const base = rect ? Math.min(rect.width, rect.height) / Math.max(1, zoom) : 360;
+    const limit = Math.max(40, (base * (nextZoom - 1)) / 2 + 30);
+    return {
+      x: Math.max(-limit, Math.min(limit, nextPan.x)),
+      y: Math.max(-limit, Math.min(limit, nextPan.y)),
+    };
+  };
+
+  const applyZoom = (nextZoomRaw: number, nextPanRaw = pan) => {
+    const nextZoom = Math.max(1, Math.min(4, Number(nextZoomRaw.toFixed(2))));
+    setZoom(nextZoom);
+    setPan(clampPan(nextZoom, nextPanRaw));
+    if (nextZoom <= 1.01) setPanMode(false);
+  };
+
+  const resetZoom = () => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setPanMode(false);
+  };
+
+
   const getTargetImageLayerIn = (sourceLayers: EditorLayer[]): EditorLayer | undefined => {
-    const sel = sourceLayers.find((l) => l.id === activeLayerId && l.type === 'image' && l.dataUrl);
+    const background = sourceLayers.find((l) => l.type === 'image' && l.dataUrl && /fundo|base/i.test(l.name));
+    if (background) return background;
+    const sel = sourceLayers.find((l) => l.id === activeLayerId && l.type === 'image' && l.dataUrl && !/sujeito|frente/i.test(l.name));
     if (sel) return sel;
-    return sourceLayers.find((l) => l.type === 'image' && l.dataUrl);
+    return sourceLayers.find((l) => l.type === 'image' && l.dataUrl && !/sujeito|frente/i.test(l.name));
   };
 
   /**
@@ -845,7 +845,38 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      const pts = [...pointersRef.current.values()];
+      pinchRef.current = {
+        distance: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
+        zoom,
+        pan,
+        center: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 },
+      };
+      isDrawingRef.current = false;
+      dragModeRef.current = 'none';
+      panDragRef.current = null;
+      return;
+    }
     const pt = getCanvasPoint(e);
+
+    if (panMode) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dragModeRef.current = 'pan';
+      panDragRef.current = { x: e.clientX, y: e.clientY, pan };
+      return;
+    }
+
+    if (activeTool === 'objects' && lassoMode) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      isDrawingRef.current = true;
+      dragModeRef.current = 'lasso';
+      lastPointRef.current = pt;
+      setLassoPoints([pt]);
+      setObjectStatus('A marcar à volta do objeto… fecha o contorno e depois cria a camada ou fica só com isto.');
+      return;
+    }
 
     if (activeTool === 'clean' && cleanMode === 'bg-pick') {
       await removeBackgroundFromLayer(pt);
@@ -927,7 +958,38 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinchRef.current && pointersRef.current.size >= 2) {
+      const pts = [...pointersRef.current.values()].slice(0, 2);
+      const distance = Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      const center = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      const nextZoom = Math.max(1, Math.min(4, pinchRef.current.zoom * (distance / pinchRef.current.distance)));
+      const nextPan = {
+        x: pinchRef.current.pan.x + center.x - pinchRef.current.center.x,
+        y: pinchRef.current.pan.y + center.y - pinchRef.current.center.y,
+      };
+      setZoom(Number(nextZoom.toFixed(2)));
+      setPan(clampPan(nextZoom, nextPan));
+      return;
+    }
+    if (dragModeRef.current === 'pan' && panDragRef.current) {
+      setPan(clampPan(zoom, {
+        x: panDragRef.current.pan.x + e.clientX - panDragRef.current.x,
+        y: panDragRef.current.pan.y + e.clientY - panDragRef.current.y,
+      }));
+      return;
+    }
     const pt = getCanvasPoint(e);
+    if (dragModeRef.current === 'lasso') {
+      const prev = lastPointRef.current;
+      if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 3) {
+        lastPointRef.current = pt;
+        setLassoPoints((points) => [...points, pt]);
+      }
+      return;
+    }
 
     if (dragModeRef.current === 'move' && dragLayerIdRef.current) {
       const nextX = Math.round(Math.max(12, Math.min(500, pt.x - dragOffsetRef.current.dx)));
@@ -980,7 +1042,31 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setLayers((prev) => prev.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l)));
   };
 
-  const handlePointerUp = async () => {
+  const handlePointerUp = async (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e) pointersRef.current.delete(e.pointerId);
+    if (pinchRef.current) {
+      if (pointersRef.current.size < 2) pinchRef.current = null;
+      return;
+    }
+    if (dragModeRef.current === 'pan') {
+      dragModeRef.current = 'none';
+      panDragRef.current = null;
+      return;
+    }
+    if (dragModeRef.current === 'lasso') {
+      isDrawingRef.current = false;
+      dragModeRef.current = 'none';
+      lastPointRef.current = null;
+      setLassoPoints((points) => {
+        if (points.length < 3) {
+          setObjectStatus('Marca uma volta maior à volta do objeto.');
+          return [];
+        }
+        setObjectStatus('Seleção fechada: cria a camada do objeto ou fica só com isto (apaga o resto).');
+        return points;
+      });
+      return;
+    }
     if (dragModeRef.current === 'move') {
       const moved = dragMovedRef.current;
       const movedLayer = latestLayersRef.current.find((l) => l.id === dragLayerIdRef.current);
@@ -1006,64 +1092,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     pushHistory(latestLayersRef.current, adjustments, drawMode === 'eraser' ? 'Borracha' : 'Pincel');
   };
 
-  const handleAddObjectLayer = (promptDesc: string) => {
-    const clean = promptDesc.trim();
-    if (!clean) return;
-    const obj = createSingleObjectDataUrl(clean);
-    const newLayer: EditorLayer = {
-      id: `layer_obj_${Date.now()}`,
-      name: `Objeto: ${obj.label}`,
-      type: 'object',
-      visible: true,
-      opacity: 1,
-      blendMode: 'source-over',
-      dataUrl: obj.dataUrl,
-      x: 256,
-      y: 280,
-      width: 192,
-      height: 192,
-      scale: 1,
-      rotation: 0,
-      brightness: 0,
-      contrast: 0,
-      saturation: 0,
-      hueRotate: 0,
-      blur: 0,
-      sourcePrompt: clean,
-    };
-    const nextLayers = [...layers, newLayer];
-    setLayers(nextLayers);
-    setActiveLayerId(newLayer.id);
-    setObjectStatus(`Objeto adicionado: ${obj.label}. Toca e arrasta na imagem!`);
-    pushHistory(nextLayers, adjustments, `Objeto: ${obj.label}`);
-  };
-
-  const handleSwapObjectLayer = (newDesc: string, targetId = activeLayerId) => {
-    const clean = newDesc.trim();
-    if (!clean) return;
-    const target = layers.find((l) => l.id === targetId && l.type === 'object');
-    if (!target) return;
-    const obj = createSingleObjectDataUrl(clean);
-    const prevSpan = Math.max(target.width ?? 180, target.height ?? 180) * (target.scale ?? 1);
-    const nextScale = Number(Math.max(0.45, Math.min(2.2, prevSpan / 192)).toFixed(2));
-    const nextLayers = layers.map((l) =>
-      l.id === target.id
-        ? {
-            ...l,
-            name: `Objeto: ${obj.label}`,
-            dataUrl: obj.dataUrl,
-            width: 192,
-            height: 192,
-            scale: nextScale,
-            sourcePrompt: clean,
-          }
-        : l
-    );
-    setLayers(nextLayers);
-    setObjectStatus(`Objeto trocado para "${obj.label}" sem alterar o resto da imagem.`);
-    pushHistory(nextLayers, adjustments, `Trocar para ${obj.label}`);
-  };
-
   const handleDuplicateSelectedLayer = () => {
     const target = layers.find((l) => l.id === activeLayerId);
     if (!target) return;
@@ -1086,128 +1114,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const next = [...layers.filter((l) => l.id !== target.id), target];
     setLayers(next);
     pushHistory(next, adjustments, `Frente: ${target.name}`);
-  };
-
-  const buildVectorizedFromLayers = async (
-    targetLayers: EditorLayer[] = layers,
-    targetAdj: ImageAdjustments = adjustments
-  ) => {
-    const w = 512;
-    const h = 512;
-    const off = document.createElement('canvas');
-    off.width = w;
-    off.height = h;
-    const octx = off.getContext('2d')!;
-
-    const b = 100 + targetAdj.brightness;
-    const c = 100 + targetAdj.contrast;
-    const s = 100 + targetAdj.saturation;
-    let effectFilter = '';
-    if (targetAdj.effect === 'grayscale') effectFilter = 'grayscale(100%)';
-    else if (targetAdj.effect === 'sepia') effectFilter = 'sepia(85%)';
-    else if (targetAdj.effect === 'invert') effectFilter = 'invert(100%)';
-    else if (targetAdj.effect === 'blur') effectFilter = 'blur(2.5px)';
-
-    octx.save();
-    octx.translate(w / 2, h / 2);
-    octx.rotate((targetAdj.rotation * Math.PI) / 180);
-    octx.scale(targetAdj.flipH ? -1 : 1, 1);
-    octx.translate(-w / 2, -h / 2);
-    const rasterLayers = targetLayers.filter((l) => l.visible && l.type === 'image' && l.dataUrl);
-    for (const layer of rasterLayers) {
-      if (!layer.dataUrl) continue;
-      try {
-        const img = await loadImage(layer.dataUrl);
-        octx.save();
-        octx.globalAlpha = layer.opacity;
-        octx.globalCompositeOperation = layer.blendMode;
-        const lb = Math.max(10, b + (layer.brightness ?? 0));
-        const lc = Math.max(10, c + (layer.contrast ?? 0));
-        const ls = Math.max(0, s + (layer.saturation ?? 0));
-        const lHue = layer.hueRotate ?? 0;
-        const lBlur = layer.blur ?? 0;
-        const filterParts = [`brightness(${lb}%)`, `contrast(${lc}%)`, `saturate(${ls}%)`];
-        if (lHue !== 0) filterParts.push(`hue-rotate(${lHue}deg)`);
-        if (lBlur > 0) filterParts.push(`blur(${lBlur}px)`);
-        if (effectFilter) filterParts.push(effectFilter);
-        octx.filter = filterParts.join(' ');
-        const lScale = layer.scale ?? 1;
-        const lw = w * lScale;
-        const lh = h * lScale;
-        const lx = (layer.x ?? w / 2) - lw / 2;
-        const ly = (layer.y ?? h / 2) - lh / 2;
-        octx.drawImage(img, lx, ly, lw, lh);
-        octx.restore();
-      } catch {
-        // Ignora camada inacessível
-      }
-    }
-    octx.restore();
-
-    const rawOverlayLayers = targetLayers.filter(
-      (l) => l.visible && (l.type === 'object' || l.type === 'text' || l.type === 'paint')
-    );
-
-    const overlayLayers = await Promise.all(
-      rawOverlayLayers.map(async (layer) => {
-        if (
-          layer.type === 'object' &&
-          layer.dataUrl &&
-          ((layer.brightness ?? 0) !== 0 ||
-            (layer.contrast ?? 0) !== 0 ||
-            (layer.saturation ?? 0) !== 0 ||
-            (layer.hueRotate ?? 0) !== 0 ||
-            (layer.blur ?? 0) > 0)
-        ) {
-          try {
-            const img = await loadImage(layer.dataUrl);
-            const cW = Math.max(32, Math.round(layer.width ?? 180));
-            const cH = Math.max(32, Math.round(layer.height ?? 180));
-            const buf = document.createElement('canvas');
-            buf.width = cW;
-            buf.height = cH;
-            const bctx = buf.getContext('2d')!;
-            const lb = Math.max(10, 100 + (layer.brightness ?? 0));
-            const lc = Math.max(10, 100 + (layer.contrast ?? 0));
-            const ls = Math.max(0, 100 + (layer.saturation ?? 0));
-            const parts = [`brightness(${lb}%)`, `contrast(${lc}%)`, `saturate(${ls}%)`];
-            if (layer.hueRotate) parts.push(`hue-rotate(${layer.hueRotate}deg)`);
-            if (layer.blur && layer.blur > 0) parts.push(`blur(${layer.blur}px)`);
-            bctx.filter = parts.join(' ');
-            bctx.drawImage(img, 0, 0, cW, cH);
-            return { ...layer, dataUrl: buf.toDataURL('image/png') };
-          } catch {
-            return layer;
-          }
-        }
-        return layer;
-      })
-    );
-
-    return vectorizeCanvasToFullSvg(off, 128, overlayLayers);
-  };
-
-  const handleConvertToFullSvg = async (
-    customLayers?: EditorLayer[],
-    customAdj?: ImageAdjustments
-  ) => {
-    const result = await buildVectorizedFromLayers(customLayers || layers, customAdj || adjustments);
-    const svgItem: GalleryItem = {
-      id: `img_svg_${Date.now()}`,
-      prompt: `${item.prompt} (SVG completo)`,
-      mode: 'code',
-      provider: `SVG · ${result.colorCount} cores · ${result.layers.length} camadas`,
-      imageUrl: result.dataUrl,
-      svgCode: result.svgCode,
-      layers: result.layers,
-      createdAt: Date.now(),
-      width: 512,
-      height: 512,
-    };
-    onSaveAsSvgCopy(svgItem);
-    const msg = `SVG completo (${result.colorCount} cores, ${result.layers.length} camadas exatas) guardado na galeria!`;
-    setSvgConvertStatus(msg);
-    return msg;
   };
 
   const composeRasterLayersToCanvas = async (sourceLayers: EditorLayer[]): Promise<HTMLCanvasElement | null> => {
@@ -1325,444 +1231,106 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     );
   };
 
-  /**
-   * Editor por Prompt: interpreta pedidos simples ou compostos em português diretamente por camadas.
-   */
-  const handleRunPromptEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = editPrompt.trim();
-    if (!raw) return;
-
-    const clauses = splitPromptClauses(raw);
-    let workingLayers = layers.map((l) => ({ ...l }));
-    let workingAdj = { ...adjustments };
-    let nextActiveId = activeLayerId;
-    const steps: string[] = [];
-    let shouldVectorize = false;
-    let switchToInpaint = false;
-
-    for (const clause of clauses) {
-      const lower = clause.toLowerCase();
-
-      // 1. Remover fundo
-      if (/remov\w*.*fundo|tir\w*.*fundo|apag\w*.*fundo|sem fundo|limp\w*.*fundo/.test(lower)) {
-        const res = await computeRemovedBackgroundLayers(workingLayers);
-        if (res.changed) {
-          workingLayers = res.nextLayers;
-          steps.push('Fundo removido');
-        }
-        continue;
-      }
-
-      // 2. Remover textos, logos ou marcas d'água
-      if (
-        /(remov\w*|apag\w*|tir\w*|elimin\w*|limp\w*).*(texto|textos|frase|t[íi]tulo|legenda|letras|logo|log[óo]tipo|marca)/.test(
-          lower
-        )
-      ) {
-        const textLayers = workingLayers.filter((l) => l.type === 'text');
-        let removedTextLayer = false;
-
-        if (textLayers.length > 0) {
-          const quoted = clause.match(/["“']([^"”']+)["”']/);
-          if (quoted && quoted[1]) {
-            const qNorm = normalizeMatchText(quoted[1]);
-            const beforeLen = workingLayers.length;
-            workingLayers = workingLayers.filter(
-              (l) => l.type !== 'text' || !normalizeMatchText(l.text || l.name).includes(qNorm)
-            );
-            removedTextLayer = workingLayers.length < beforeLen;
-          } else {
-            workingLayers = workingLayers.filter((l) => l.type !== 'text');
-            removedTextLayer = true;
-          }
-          if (removedTextLayer) {
-            steps.push('Texto das camadas removido');
-          }
-        }
-
-        const hasExplicitBand =
-          /em cima|topo|em baixo|embaixo|rodap[ée]|centro|meio|canto|cantos/.test(lower);
-        if (hasExplicitBand) {
-          const region: 'top' | 'bottom' | 'center' | 'corners' = /em cima|topo/.test(lower)
-            ? 'top'
-            : /em baixo|embaixo|rodap[ée]/.test(lower)
-              ? 'bottom'
-              : /canto|cantos/.test(lower)
-                ? 'corners'
-                : 'center';
-          const res = await applyInpaintOnRegion(workingLayers, region);
-          if (res.changed) {
-            workingLayers = res.nextLayers;
-            steps.push(`Área limpa (${region})`);
-          }
-        } else if (!removedTextLayer) {
-          if (/logo|marca/.test(lower)) {
-            const res = await applyInpaintOnRegion(workingLayers, 'corners');
-            if (res.changed) {
-              workingLayers = res.nextLayers;
-              steps.push('Cantos/logo limpos');
-            }
-          } else {
-            switchToInpaint = true;
-          }
-        }
-        continue;
-      }
-
-      // 3. Remover objeto ou camada específica pelo nome
-      const removeObjMatch = clause.match(
-        /^(?:remov\w*|apag\w*|tir\w*|elimin\w*)\s+(?:o|a|os|as|esta|este)?\s*(.+)$/i
-      );
-      if (removeObjMatch && removeObjMatch[1]) {
-        const targetNorm = normalizeMatchText(removeObjMatch[1]);
-        const beforeLen = workingLayers.length;
-        const removable = workingLayers.filter((l) => l.id !== workingLayers[0]?.id);
-        const matchedIds = new Set(
-          removable
-            .filter((l) => {
-              const hay = normalizeMatchText(`${l.name} ${l.text || ''}`);
-              return targetNorm
-                .split(/\s+/)
-                .filter((w) => w.length >= 3)
-                .some((w) => hay.includes(w));
-            })
-            .map((l) => l.id)
-        );
-        if (matchedIds.size > 0) {
-          workingLayers = workingLayers.filter((l) => !matchedIds.has(l.id));
-          if (workingLayers.length < beforeLen) {
-            steps.push(`Camada removida (${removeObjMatch[1].trim()})`);
-            continue;
-          }
-        }
-      }
-
-      // 3b. Detetar objetos estilo Nano Banana 3 (separar cada objeto para camada móvel)
-      if (/detet\w*.*objet|nano\s*banana|separ\w*.*objet|camadas.*objet/.test(lower)) {
-        const res = await computeDetectedObjectsLayers(workingLayers);
-        if (res.nextLayers !== workingLayers) {
-          workingLayers = res.nextLayers;
-          const firstObj = workingLayers.find((l) => l.type === 'object');
-          if (firstObj) nextActiveId = firstObj.id;
-          steps.push(`${res.objectCount} objetos detetados`);
-        }
-        continue;
-      }
-
-      // 3c. Trocar objeto selecionado em tempo real sem alterar o resto da imagem
-      const swapSelectedMatch = clause.match(
-        /(?:troc\w*|mud\w*|substit\w*|alter\w*)\s+(?:o\s+)?(?:objeto|camada|selecionad[oa])(?:\s+(?:atual|selecionad[oa]))?\s+(?:para|por)\s+(.+)/i
-      );
-      if (swapSelectedMatch && swapSelectedMatch[1]) {
-        const targetObj =
-          workingLayers.find((l) => l.id === nextActiveId && l.type === 'object') ||
-          [...workingLayers].reverse().find((l) => l.type === 'object');
-        if (targetObj) {
-          const obj = createSingleObjectDataUrl(swapSelectedMatch[1]);
-          const prevSpan = Math.max(targetObj.width ?? 180, targetObj.height ?? 180) * (targetObj.scale ?? 1);
-          const nextScale = Number(Math.max(0.45, Math.min(2.2, prevSpan / 192)).toFixed(2));
-          workingLayers = workingLayers.map((l) =>
-            l.id === targetObj.id
-              ? {
-                  ...l,
-                  name: `Objeto: ${obj.label}`,
-                  dataUrl: obj.dataUrl,
-                  width: 192,
-                  height: 192,
-                  scale: nextScale,
-                  sourcePrompt: swapSelectedMatch[1].trim(),
-                }
-              : l
-          );
-          nextActiveId = targetObj.id;
-          steps.push(`Trocar para ${obj.label}`);
-          continue;
-        }
-      }
-
-      // 3d. Separar imagem real em camadas editáveis (Fundo/Frente ou Regiões de Cor)
-      if (/separ\w*.*(camada|fundo.*frente|sujeito|cor|regi)|decomp\w*.*camada/.test(lower)) {
-        const decompMode: 'subject-bg' | 'color-regions' = /cor|regi/.test(lower)
-          ? 'color-regions'
-          : 'subject-bg';
-        const res = await computeDecomposedRealLayers(workingLayers, decompMode);
-        if (res.count > 0) {
-          workingLayers = res.nextLayers;
-          nextActiveId = res.nextLayers[Math.max(0, res.count - 1)].id;
-          steps.push(
-            decompMode === 'subject-bg'
-              ? 'Separado em Fundo + Sujeito'
-              : `Separado em ${res.count} regiões`
-          );
-        }
-        continue;
-      }
-
-      // 4. Converter para SVG completo
-      if (/svg|vetoriza|converter.*svg/.test(lower)) {
-        shouldVectorize = true;
-        steps.push('Vetorizar SVG');
-        continue;
-      }
-
-      // 5. Mudar fundo
-      if (/muda.*fundo|novo fundo|fundo (?:para|de|no|na|estilo)|troca.*fundo/.test(lower)) {
-        const bgType = detectBackgroundType(lower);
-        const bgSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">${renderBackgroundSvg(bgType, 512, 512)}</svg>`;
-        const bgLayer: EditorLayer = {
-          id: `layer_bg_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          name: `Fundo (${bgType})`,
-          type: 'image',
-          visible: true,
-          opacity: 1,
-          blendMode: 'source-over',
-          dataUrl: svgToDataUrl(bgSvg),
-          x: 256,
-          y: 256,
-          width: 512,
-          height: 512,
-          scale: 1,
-          rotation: 0,
-        };
-        const withoutOldBg = workingLayers.filter((l) => !l.name.toLowerCase().includes('fundo'));
-        workingLayers = [bgLayer, ...withoutOldBg];
-        nextActiveId = bgLayer.id;
-        steps.push(`Fundo: ${bgType}`);
-        continue;
-      }
-
-      // 6. Adicionar texto por camada
-      const quotedTxt = clause.match(
-        /(?:texto|escrev\w*|frase|t[íi]tulo|escrito)\s*[:\-]?\s*["“']([^"”']+)["”']/i
-      );
-      const unquotedTxt = quotedTxt
-        ? null
-        : clause.match(/(?:adicion\w*|coloc\w*|met\w*|cri\w*)?\s*(?:o\s+)?(?:texto|escrev\w*)\s+(.+)$/i);
-      const txtCandidate = quotedTxt?.[1] || unquotedTxt?.[1];
-      if (txtCandidate && txtCandidate.trim()) {
-        const cleanedTxt = txtCandidate
-          .replace(/\b(em cima|no topo|em baixo|no centro|em (?:azul|verde|preto|branco|amarelo|vermelho|rosa|laranja|roxo))\b/gi, '')
-          .trim();
-        const finalTxt = cleanedTxt || txtCandidate.trim();
-        const placement = parsePlacementFromPrompt(lower);
-        const color = parseColorFromPrompt(lower, '#ffffff');
-        const newTextLayer: EditorLayer = {
-          id: `layer_text_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          name: `Texto: ${finalTxt.slice(0, 12)}`,
-          type: 'text',
-          visible: true,
-          opacity: 1,
-          blendMode: 'source-over',
-          text: finalTxt,
-          x: placement.x,
-          y: /em cima|topo|em baixo|centro|meio/.test(lower) ? placement.y : 88,
-          fontSize: Math.round(32 * placement.scale),
-          color,
-          rotation: 0,
-        };
-        workingLayers = [...workingLayers, newTextLayer];
-        nextActiveId = newTextLayer.id;
-        steps.push(`Texto "${finalTxt}"`);
-        continue;
-      }
-
-      // 7. Adicionar objeto / desenho por camada
-      if (
-        /(?:adicion\w*|coloc\w*|desenh\w*|met\w*|cri\w*|p[õo]e|inser\w*)\b/.test(lower) &&
-        !/brilho|luz|contraste|preto e branco|s[ée]pia|vinheta/.test(lower)
-      ) {
-        const obj = createSingleObjectDataUrl(clause);
-        const placement = parsePlacementFromPrompt(lower);
-        const newObjLayer: EditorLayer = {
-          id: `layer_obj_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          name: `Objeto: ${obj.label}`,
-          type: 'object',
-          visible: true,
-          opacity: 1,
-          blendMode: 'source-over',
-          dataUrl: obj.dataUrl,
-          x: placement.x,
-          y: placement.y,
-          width: 192,
-          height: 192,
-          scale: placement.scale,
-          rotation: 0,
-          brightness: 0,
-          contrast: 0,
-          saturation: 0,
-          hueRotate: 0,
-          blur: 0,
-          sourcePrompt: clause,
-        };
-        workingLayers = [...workingLayers, newObjLayer];
-        nextActiveId = newObjLayer.id;
-        steps.push(`+${obj.label}`);
-        continue;
-      }
-
-      // 7b. Edição isolada apenas no objeto/camada selecionado
-      const targetSelectedLayer = workingLayers.find((l) => l.id === nextActiveId);
-      if (
-        targetSelectedLayer &&
-        /(?:objeto|camada)\s+(?:selecionad[oa]|atual)|(?:este|neste|só\s+o)\s+objeto/.test(lower)
-      ) {
-        let layerChanged = false;
-        const patch: Partial<EditorLayer> = {};
-
-        if (/preto e branco|pb|cinza/.test(lower)) {
-          patch.saturation = -100;
-          layerChanged = true;
-        }
-        if (/mais luz|clarear|brilho/.test(lower)) {
-          patch.brightness = Math.min(60, (targetSelectedLayer.brightness ?? 0) + 25);
-          layerChanged = true;
-        }
-        if (/escurec|menos luz/.test(lower)) {
-          patch.brightness = Math.max(-60, (targetSelectedLayer.brightness ?? 0) - 25);
-          layerChanged = true;
-        }
-        if (/contraste/.test(lower)) {
-          patch.contrast = Math.min(60, (targetSelectedLayer.contrast ?? 0) + 25);
-          layerChanged = true;
-        }
-        if (/desfoc|suaviz/.test(lower)) {
-          patch.blur = Math.min(12, (targetSelectedLayer.blur ?? 0) + 3);
-          layerChanged = true;
-        }
-        if (/maior|aument|grande/.test(lower)) {
-          patch.scale = Math.min(2.2, Number(((targetSelectedLayer.scale ?? 1) + 0.25).toFixed(2)));
-          layerChanged = true;
-        }
-        if (/menor|diminu|pequen/.test(lower)) {
-          patch.scale = Math.max(0.4, Number(((targetSelectedLayer.scale ?? 1) - 0.2).toFixed(2)));
-          layerChanged = true;
-        }
-        if (/rodar|girar/.test(lower)) {
-          patch.rotation = (((targetSelectedLayer.rotation ?? 0) + 45 + 180) % 360) - 180;
-          layerChanged = true;
-        }
-        if (/azul|verde|vermelh|roxo|laranja|amarel|rosa/.test(lower)) {
-          patch.hueRotate = /azul/.test(lower)
-            ? 190
-            : /verde/.test(lower)
-              ? 100
-              : /roxo|rosa/.test(lower)
-                ? -65
-                : /amarel/.test(lower)
-                  ? 40
-                  : 0;
-          layerChanged = true;
-        }
-
-        if (layerChanged) {
-          workingLayers = workingLayers.map((l) =>
-            l.id === targetSelectedLayer.id ? { ...l, ...patch } : l
-          );
-          steps.push(`Só ${targetSelectedLayer.name}`);
-          continue;
-        }
-      }
-
-      // 8. Filtros, luz e transformações globais
-      let adjChanged = false;
-      if (/preto e branco|pb|cinza/.test(lower)) {
-        workingAdj = { ...workingAdj, effect: 'grayscale' };
-        adjChanged = true;
-      } else if (/s[ée]pia|antigo|vintage/.test(lower)) {
-        workingAdj = { ...workingAdj, effect: 'sepia' };
-        adjChanged = true;
-      } else if (/vinheta|escuro nas bordas/.test(lower)) {
-        workingAdj = { ...workingAdj, effect: 'vignette' };
-        adjChanged = true;
-      } else if (/suaviz|desfoc|blur/.test(lower)) {
-        workingAdj = { ...workingAdj, effect: 'blur' };
-        adjChanged = true;
-      } else if (/invert/.test(lower)) {
-        workingAdj = { ...workingAdj, effect: 'invert' };
-        adjChanged = true;
-      }
-
-      if (/mais luz|mais claro|clarear|aument.*brilho/.test(lower)) {
-        workingAdj = { ...workingAdj, brightness: Math.min(70, workingAdj.brightness + 22) };
-        adjChanged = true;
-      }
-      if (/mais escuro|menos luz|escurecer/.test(lower)) {
-        workingAdj = { ...workingAdj, brightness: Math.max(-70, workingAdj.brightness - 22) };
-        adjChanged = true;
-      }
-      if (/contraste/.test(lower)) {
-        workingAdj = { ...workingAdj, contrast: Math.min(70, workingAdj.contrast + 22) };
-        adjChanged = true;
-      }
-      if (/satura|mais cor|vivas/.test(lower)) {
-        workingAdj = { ...workingAdj, saturation: Math.min(100, workingAdj.saturation + 28) };
-        adjChanged = true;
-      }
-      if (/rodar|girar/.test(lower)) {
-        workingAdj = { ...workingAdj, rotation: (workingAdj.rotation + 90) % 360 };
-        adjChanged = true;
-      }
-      if (/espelhar|inverter horizontal/.test(lower)) {
-        workingAdj = { ...workingAdj, flipH: !workingAdj.flipH };
-        adjChanged = true;
-      }
-
-      if (adjChanged) {
-        steps.push('Ajustes/efeitos');
-      } else {
-        // Interpretação visual direta por camada caso seja apenas o nome de um objeto ("gato azul")
-        const obj = createSingleObjectDataUrl(clause);
-        const placement = parsePlacementFromPrompt(lower);
-        const fallbackLayer: EditorLayer = {
-          id: `layer_obj_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-          name: `Objeto: ${obj.label}`,
-          type: 'object',
-          visible: true,
-          opacity: 1,
-          blendMode: 'source-over',
-          dataUrl: obj.dataUrl,
-          x: placement.x,
-          y: placement.y,
-          width: 192,
-          height: 192,
-          scale: placement.scale,
-          rotation: 0,
-          brightness: 0,
-          contrast: 0,
-          saturation: 0,
-          hueRotate: 0,
-          blur: 0,
-          sourcePrompt: clause,
-        };
-        workingLayers = [...workingLayers, fallbackLayer];
-        nextActiveId = fallbackLayer.id;
-        steps.push(`+${obj.label}`);
-      }
+  const handleToggleBackgroundLayer = async () => {
+    const bg = layers.find((l) => l.type === 'image' && /fundo/i.test(l.name));
+    if (bg) {
+      const next = layers.map((l) => (l.id === bg.id ? { ...l, visible: !l.visible } : l));
+      setLayers(next);
+      setObjectStatus(bg.visible ? 'Camada de fundo oculta. O sujeito fica isolado.' : 'Camada de fundo visível outra vez.');
+      pushHistory(next, adjustments, bg.visible ? 'Ocultar fundo' : 'Mostrar fundo');
+      return;
     }
-
-    if (steps.length > 0) {
-      setLayers(workingLayers);
-      setAdjustments(workingAdj);
-      setActiveLayerId(nextActiveId);
-      pushHistory(workingLayers, workingAdj, steps.slice(0, 2).join(' · '));
-      setPromptFeedback(`Aplicado por camadas: ${steps.join(' · ')}.`);
+    const { nextLayers, count } = await computeDecomposedRealLayers(layers, 'subject-bg');
+    if (count === 0) {
+      setObjectStatus('Não consegui separar fundo/frente nesta imagem.');
+      return;
     }
+    const next = nextLayers.map((l) => (/fundo/i.test(l.name) ? { ...l, visible: false } : l));
+    const subject = next.find((l) => /sujeito|frente/i.test(l.name)) || next[0];
+    setLayers(next);
+    if (subject) setActiveLayerId(subject.id);
+    setObjectStatus('Fundo separado e oculto; sujeito isolado na sua camada.');
+    pushHistory(next, adjustments, 'Separar e ocultar fundo');
+  };
 
-    if (switchToInpaint) {
-      setActiveTool('clean');
-      setCleanMode('inpaint');
-      setPromptFeedback(
-        'Para apagar texto ou logo desenhado na foto, passa o dedo por cima ou escreve ex.: "apaga texto em cima".'
-      );
+  const handleKeepOnlySelectedObject = () => {
+    const selected = layers.find((l) => l.id === activeLayerId && (l.type === 'object' || /sujeito|frente/i.test(l.name)));
+    if (!selected) {
+      setObjectStatus('Seleciona primeiro um objeto detetado/separado, ou marca à volta dele.');
+      return;
     }
+    const keepPaint = layers.filter((l) => l.type === 'paint');
+    const next = [{ ...selected, visible: true }, ...keepPaint];
+    setLayers(next);
+    setActiveLayerId(selected.id);
+    setObjectStatus(`Só ficou ${selected.name}; o resto/fundo foi apagado das camadas.`);
+    pushHistory(next, adjustments, 'Só objeto (apagar resto)');
+  };
 
-    if (shouldVectorize) {
-      const svgMsg = await handleConvertToFullSvg(workingLayers, workingAdj);
-      setPromptFeedback(svgMsg);
+  const handleCreateLassoObject = async (keepOnly: boolean) => {
+    if (lassoPoints.length < 3) {
+      setObjectStatus('Marca primeiro uma volta fechada à volta do objeto.');
+      return;
     }
-
-    setEditPrompt('');
+    const off = await composeRasterLayersToCanvas(layers);
+    if (!off) {
+      setObjectStatus('Sem imagem base para recortar a seleção.');
+      return;
+    }
+    const minX = Math.max(0, Math.floor(Math.min(...lassoPoints.map((pt) => pt.x))));
+    const maxX = Math.min(511, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.x))));
+    const minY = Math.max(0, Math.floor(Math.min(...lassoPoints.map((pt) => pt.y))));
+    const maxY = Math.min(511, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.y))));
+    const width = Math.max(8, maxX - minX + 1);
+    const height = Math.max(8, maxY - minY + 1);
+    const crop = document.createElement('canvas');
+    crop.width = width;
+    crop.height = height;
+    const cctx = crop.getContext('2d')!;
+    cctx.save();
+    cctx.beginPath();
+    cctx.moveTo(lassoPoints[0].x - minX, lassoPoints[0].y - minY);
+    for (const pt of lassoPoints.slice(1)) cctx.lineTo(pt.x - minX, pt.y - minY);
+    cctx.closePath();
+    cctx.clip();
+    cctx.drawImage(off, minX, minY, width, height, 0, 0, width, height);
+    cctx.restore();
+    const known = (item.objectBoxes || []).find((ob) => {
+      const cx = (ob.box.x + ob.box.w / 2) * 512;
+      const cy = (ob.box.y + ob.box.h / 2) * 512;
+      return cx >= minX && cx <= maxX && cy >= minY && cy <= maxY;
+    });
+    const label = known?.labelPt || known?.label || 'objeto marcado';
+    const layer: EditorLayer = {
+      id: `object_lasso_${Date.now()}`,
+      name: `Objeto: ${label}`,
+      type: 'object',
+      visible: true,
+      opacity: 1,
+      blendMode: 'source-over',
+      dataUrl: crop.toDataURL('image/png'),
+      x: minX + width / 2,
+      y: minY + height / 2,
+      width,
+      height,
+      scale: 1,
+      rotation: 0,
+      hueRotate: 0,
+      brightness: 0,
+      contrast: 0,
+      saturation: 0,
+      blur: 0,
+    };
+    const next = keepOnly
+      ? [layer, ...layers.filter((l) => l.type === 'paint')]
+      : [...layers, layer];
+    setLayers(next);
+    setActiveLayerId(layer.id);
+    setLassoPoints([]);
+    setLassoMode(false);
+    setShowObjectOutline(true);
+    setObjectStatus(keepOnly ? `Só ficou ${label}; o resto foi apagado.` : `${label} criado como camada separada com o contorno que marcaste.`);
+    pushHistory(next, adjustments, keepOnly ? 'Só objeto marcado' : 'Objeto marcado à volta');
   };
 
   const handleApplyCrop = async () => {
@@ -1844,17 +1412,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     a.href = url;
     a.download = `space-memory-${item.id}.png`;
     a.click();
-  };
-
-  const handleExportSvg = async () => {
-    const vec = await buildVectorizedFromLayers(layers, adjustments);
-    const blob = new Blob([vec.svgCode], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `space-memory-${item.id}.svg`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   const handleSaveAndClose = async () => {
@@ -2007,6 +1564,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
       {/* Canvas central responsivo com seleção e arrasto direto em tempo real */}
       <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 bg-[#040605] overflow-hidden relative">
+        <div className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-2xl border border-white/12 bg-black/75 p-1 backdrop-blur" aria-label="Zoom e mover imagem">
+          <button type="button" onClick={() => applyZoom(zoom - 0.25)} disabled={zoom <= 1} aria-label="Diminuir zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-100 disabled:opacity-35 flex items-center justify-center"><ZoomOut className="w-4 h-4" /></button>
+          <button type="button" onClick={resetZoom} aria-label="Repor zoom" className="min-h-[44px] min-w-[52px] px-1 rounded-xl bg-white/8 text-[11px] font-bold text-zinc-100">{Math.round(zoom * 100)}%</button>
+          <button type="button" onClick={() => applyZoom(zoom + 0.25)} disabled={zoom >= 4} aria-label="Aumentar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-100 disabled:opacity-35 flex items-center justify-center"><ZoomIn className="w-4 h-4" /></button>
+          <button type="button" onClick={() => { if (zoom <= 1) applyZoom(2); setPanMode((v) => !v); }} aria-pressed={panMode} aria-label="Mover imagem ampliada" className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${panMode ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}><Hand className="w-4 h-4" /></button>
+        </div>
+        {panMode && <p className="absolute left-2 top-2 z-10 max-w-[150px] rounded-xl border border-emerald-400/30 bg-black/75 px-2.5 py-2 text-[11px] font-semibold text-emerald-200">Arrasta para mover · pinça para zoom</p>}
         <canvas
           ref={canvasRef}
           width={512}
@@ -2015,8 +1579,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
+          onWheel={(e) => { e.preventDefault(); applyZoom(zoom + (e.deltaY < 0 ? 0.2 : -0.2)); }}
+          onDoubleClick={() => (zoom > 1 ? resetZoom() : applyZoom(2.5))}
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center' }}
           className={`max-h-full max-w-full aspect-square rounded-2xl border border-white/12 shadow-2xl touch-none ${
-            activeTool === 'draw' || (activeTool === 'clean' && cleanMode !== 'bg-auto')
+            panMode ? 'cursor-grab active:cursor-grabbing' : activeTool === 'draw' || lassoMode || (activeTool === 'clean' && cleanMode !== 'bg-auto')
               ? 'cursor-crosshair'
               : 'cursor-grab active:cursor-grabbing'
           }`}
@@ -2025,7 +1592,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           (selectedLayer.type === 'object' || selectedLayer.type === 'text') &&
           activeTool !== 'draw' &&
           activeTool !== 'clean' && (
-            <div className="mt-1.5 px-2.5 py-1 rounded-full bg-black/75 border border-emerald-500/35 flex items-center gap-2 text-[11px] text-zinc-200 max-w-full">
+            <div className="relative z-10 mt-1.5 px-2.5 py-1 rounded-full bg-black/75 border border-emerald-500/35 flex items-center gap-2 text-[11px] text-zinc-200 max-w-full">
               <Move className="w-3 h-3 text-emerald-400 shrink-0" />
               <span className="truncate max-w-[170px] font-medium">{selectedLayer.name}</span>
               <button
@@ -2042,7 +1609,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           )}
       </div>
 
-      {/* Folha flutuante estilo Photoshop com Edição por Prompt, Objetos Nano Banana 3 e controlos por camadas */}
+      {/* Folha de ferramentas reais do editor */}
       <div className="rounded-t-3xl border-t border-white/15 bg-[#0a0f0d]/95 backdrop-blur-md shadow-[0_-14px_36px_rgba(0,0,0,0.72)] px-3 pt-2 pb-2.5 shrink-0 w-full max-w-3xl mx-auto">
         <button
           type="button"
@@ -2055,94 +1622,26 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
         {!sheetCollapsed && (
           <div className="max-h-[38dvh] md:max-h-[300px] overflow-y-auto">
-        {activeTool === 'prompt' && (
-          <div className="max-w-lg mx-auto space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-zinc-100 flex items-center gap-1.5">
-                <Wand2 className="w-3.5 h-3.5 text-emerald-400" />
-                Edição por Prompt
-              </span>
-              <button
-                type="button"
-                onClick={() => void handleDetectObjects()}
-                className="min-h-[30px] px-2.5 rounded-lg bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[11px] font-semibold flex items-center gap-1 shrink-0"
-              >
-                <ScanSearch className="w-3.5 h-3.5" />
-                Detetar objetos
-              </button>
-            </div>
-
-            <form onSubmit={handleRunPromptEdit} className="flex items-center gap-2">
-              <input
-                type="text"
-                value={editPrompt}
-                onChange={(e) => setEditPrompt(e.target.value)}
-                placeholder="Ex.: remove o fundo, apaga texto, troca objeto selecionado por cão…"
-                className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/12 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
-              />
-              <button
-                type="submit"
-                className="min-h-[44px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold whitespace-nowrap"
-              >
-                Aplicar
-              </button>
-            </form>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-              {[
-                'Detetar objetos por camadas',
-                'Remove o fundo',
-                'Apaga o texto em cima',
-                'Adiciona gato laranja',
-                'Trocar objeto selecionado por robô azul',
-                'Deixar objeto selecionado a preto e branco',
-                'Muda o fundo para espaço',
-                'Escreve "Space Memory" em azul',
-                'Converter para SVG',
-              ].map((quick) => (
-                <button
-                  key={quick}
-                  type="button"
-                  onClick={() => setEditPrompt(quick)}
-                  className="min-h-[34px] px-2.5 rounded-lg bg-white/5 border border-white/8 hover:border-emerald-500/35 text-[11px] text-zinc-300 whitespace-nowrap shrink-0"
-                >
-                  {quick}
-                </button>
-              ))}
-            </div>
-            {promptFeedback && <p className="text-xs text-emerald-400">{promptFeedback}</p>}
-          </div>
-        )}
-
         {activeTool === 'objects' && (
           <div className="max-w-lg mx-auto space-y-2.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void handleDetectObjects()}
-                className="min-h-[40px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-semibold flex items-center gap-1.5 shrink-0"
-              >
-                <ScanSearch className="w-3.5 h-3.5" />
-                Detetar objetos
-              </button>
-              <input
-                type="text"
-                value={objectPrompt}
-                onChange={(e) => setObjectPrompt(e.target.value)}
-                placeholder="Novo objeto (ex.: carro azul)…"
-                className="flex-1 min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  handleAddObjectLayer(objectPrompt || 'Stickman');
-                  setObjectPrompt('');
-                }}
-                className="min-h-[40px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1 shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" /> Criar
-              </button>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" onClick={() => void handleDetectObjects()} className="min-h-[44px] px-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"><ScanSearch className="w-4 h-4" /> Detetar contornos</button>
+              <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do gato/objeto na imagem.'); }} aria-pressed={lassoMode} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta</button>
+              <button type="button" onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><Layers className="w-4 h-4" /> Fundo / frente</button>
+              <button type="button" onClick={() => void removeBackgroundFromLayer()} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><Scissors className="w-4 h-4" /> Remover fundo</button>
+              <button type="button" onClick={() => void handleToggleBackgroundLayer()} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><EyeOff className="w-4 h-4" /> Ocultar / mostrar fundo</button>
+              <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado' : 'desligado'}</button>
             </div>
+            {lassoPoints.length >= 3 && (
+              <div className="grid grid-cols-3 gap-1.5" aria-label="Ações da seleção manual">
+                <button type="button" onClick={() => void handleCreateLassoObject(false)} className="min-h-[44px] px-1 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-black">Criar camada</button>
+                <button type="button" onClick={() => void handleCreateLassoObject(true)} className="min-h-[44px] px-1 rounded-xl bg-sky-400 text-zinc-950 text-[11px] font-black">Só isto · apagar resto</button>
+                <button type="button" onClick={() => { setLassoPoints([]); setLassoMode(false); }} className="min-h-[44px] px-1 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold">Cancelar</button>
+              </div>
+            )}
+            {selectedLayer?.type === 'object' && (
+              <button type="button" onClick={handleKeepOnlySelectedObject} className="w-full min-h-[44px] rounded-xl bg-sky-400 text-zinc-950 text-xs font-black">Só este objeto · apagar fundo/resto</button>
+            )}
 
             {(item.objectBoxes || []).length > 0 && (
               <div className="space-y-1"><span className="text-[11px] text-zinc-400 block">Memória fotográfica: objetos com caixa/partes/cores — toca para separar e recolore só esse objeto:</span>
@@ -2185,18 +1684,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               </div>
             )}
 
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {QUICK_OBJECTS.map((objName) => (
-                <button
-                  key={objName}
-                  type="button"
-                  onClick={() => handleAddObjectLayer(objName)}
-                  className="min-h-[32px] px-2.5 rounded-lg bg-white/6 border border-white/8 text-[11px] text-zinc-200 whitespace-nowrap shrink-0"
-                >
-                  + {objName}
-                </button>
-              ))}
-            </div>
 
             {selectedLayer?.type === 'object' && (
               <div className="p-2.5 rounded-xl bg-white/4 border border-emerald-500/25 space-y-2">
@@ -2222,29 +1709,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                       <ArrowUp className="w-3 h-3" /> Frente
                     </button>
                   </div>
-                </div>
-
-                {/* Trocar objeto selecionado em tempo real */}
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    value={swapPrompt}
-                    onChange={(e) => setSwapPrompt(e.target.value)}
-                    placeholder="Trocar este objeto por (ex.: gato azul, robô)…"
-                    className="flex-1 min-h-[34px] px-2.5 rounded-lg bg-black/60 border border-white/10 text-[11px] text-zinc-100"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (swapPrompt.trim()) {
-                        handleSwapObjectLayer(swapPrompt);
-                        setSwapPrompt('');
-                      }
-                    }}
-                    className="min-h-[34px] px-2.5 rounded-lg bg-sky-400 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0"
-                  >
-                    <RefreshCw className="w-3 h-3" /> Trocar
-                  </button>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-zinc-300">
@@ -2881,6 +2345,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               />
             </div>
 
+            <p className="text-[11px] text-zinc-400">Amplia com + ou pinça; usa a mão para mover e desliga a mão para pintar com precisão.</p>
             <label className="flex items-center gap-3 text-xs text-zinc-300">
               <span>Espessura</span>
               <input
@@ -3004,23 +2469,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/8">
-              <button
-                type="button"
-                onClick={() => void handleConvertToFullSvg()}
-                className="min-h-[40px] px-3.5 rounded-xl bg-emerald-500/18 border border-emerald-500/35 text-emerald-300 text-xs font-semibold flex items-center gap-1.5"
-              >
-                <FileCode2 className="w-3.5 h-3.5" /> Vetorizar SVG completo na galeria
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleExportSvg()}
-                className="min-h-[40px] px-3 rounded-xl bg-white/6 text-zinc-200 text-xs font-medium flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" /> Exportar .SVG
-              </button>
-            </div>
-            {svgConvertStatus && <p className="text-xs text-emerald-400">{svgConvertStatus}</p>}
           </div>
         )}
           </div>
@@ -3031,7 +2479,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       <nav aria-label="Ferramentas do editor" className="border-t border-white/10 bg-[#070a09] px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 md:justify-center">
         {(
           [
-            { id: 'prompt', label: 'Prompt', icon: Wand2 },
             { id: 'objects', label: 'Objetos', icon: Shapes },
             { id: 'clean', label: 'Limpar', icon: WandSparkles },
             { id: 'layers', label: 'Camadas', icon: Layers },
@@ -3039,7 +2486,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             { id: 'text', label: 'Texto', icon: Type },
             { id: 'adjust', label: 'Luz', icon: SlidersHorizontal },
             { id: 'effects', label: 'Efeitos', icon: Sparkles },
-            { id: 'transform', label: 'SVG/Rodar', icon: Crop },
+            { id: 'transform', label: 'Rodar/Cortar', icon: Crop },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
