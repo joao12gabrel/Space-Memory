@@ -453,7 +453,7 @@ export function executeSceneCommand(
     case 'add-object': {
       if (next.objects.length >= MAX_SCENE_OBJECTS) { fail(`Limite de ${MAX_SCENE_OBJECTS} objetos atingido.`); break; }
       const object = makeObject3D(command.kind, cleanName(command.name, command.kind), command.color || '#10b981');
-      if (command.role) object.role = command.kind === 'glb' && command.role === 'player' ? 'npc' : command.role; // v228 GLB nunca jogador
+      if (command.role) object.role = command.role; // v280 GLB animado pode ser jogador (sanitize valida clips)
       const objects = object.role === 'player'
         ? [...next.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o), object]
         : [...next.objects, object];
@@ -479,7 +479,7 @@ export function executeSceneCommand(
       else next = {
         ...next,
         objects: next.objects.map((o) => o.id === object.id
-          ? { ...o, role: o.kind === 'glb' && command.role === 'player' ? 'npc' as const : command.role } // v228
+          ? { ...o, role: command.role } // v280 sanitize: GLB sem clips -> NPC
           : command.role === 'player' && o.role === 'player' ? { ...o, role: 'npc' as const } : o),
       };
       break;

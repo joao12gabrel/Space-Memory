@@ -21,7 +21,7 @@ export type { Perspective } from './gameView';
 import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins';
 import { animalById, sanitizeAnimalKind, type AnimalKind } from './gameLife'; // v236 animais/semaforos
 import { sanitizeMissions, type GameMission } from './gameHome'; // v237 casas/escadas/folego/missoes
-import { glbCanBePlayer } from './glbPlayer'; // v279 GLB animado pode ser jogador
+import { DEFAULT_GLB_PLAYER, glbCanBePlayer } from './glbPlayer'; // v280 jogador GLB por omissao
 export type { GameMission, MissionKind } from './gameHome';
  export type { AnimalKind } from './gameLife'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
@@ -92,6 +92,18 @@ export function repairGlbMesh(mesh: GlbMeshData, rotation: GlbRepairRotation = '
 /** Valida/sanea geometria GLB guardada/importada: índices dentro do intervalo,
  * múltiplos de 3, sem triângulos degenerados, cores alinhadas às faces. */
 export function sanitizeGlbMesh(mesh: GlbMeshData | undefined | null): GlbMeshData | undefined {
+  // v280: GLB remoto leve (so sourceUrl, sem geometria guardada) e valido:
+  // o ThreeViewport carrega o original comprimido da fonte licenciada.
+  if (mesh && typeof mesh.sourceUrl === 'string' && /^https:\/\//i.test(mesh.sourceUrl)
+      && (!Array.isArray(mesh.positions) || mesh.positions.length < 9)) {
+    return { fileName: String(mesh.fileName || 'personagem.glb').slice(0, 100),
+      animations: Array.isArray(mesh.animations) ? mesh.animations.map(String).slice(0, 24) : [],
+      meshCount: Math.max(1, Math.round(Number.isFinite(mesh.meshCount) ? mesh.meshCount : 1)),
+      triangleCount: Math.max(0, Math.round(Number.isFinite(mesh.triangleCount) ? mesh.triangleCount : 0)),
+      positions: [], indices: [], faceColors: [], upright: true,
+      bounds: Array.isArray(mesh.bounds) && mesh.bounds.length === 3 && mesh.bounds.every((v) => Number.isFinite(v) && v > 0) ? mesh.bounds as [number, number, number] : [0.9, 1.9, 0.9],
+      repairVersion: GLB_REPAIR_VERSION, sourceUrl: mesh.sourceUrl.slice(0, 600), sourceKind: 'glb' };
+  }
   if (!mesh || !Array.isArray(mesh.positions) || !Array.isArray(mesh.indices)) return undefined;
   const vertCount = Math.floor(mesh.positions.length / 3);
   if (vertCount < 3) return undefined;
@@ -415,12 +427,22 @@ export function makeHoleObject(x = 4.5, z = -5.5, ry = 0): Object3D {
   o.x = x; o.z = z; o.ry = ry; o.animation = 'none';
   return o;
 }
+/** v280: jogador GLB animado por omissao (KayKit Knight CC0 leve). */
+export function makeDefaultGlbPlayer(): Object3D {
+  const hero = makeObject3D('glb', 'Personagem', '#10b981');
+  hero.animation = 'idle'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
+  hero.objective = 'Jogador GLB animado (KayKit Knight, CC0) — troca no menu/chat';
+  hero.glb = { fileName: 'Knight.glb', animations: [...DEFAULT_GLB_PLAYER.animations],
+    meshCount: 1, triangleCount: 0, positions: [], indices: [], faceColors: [],
+    upright: true, bounds: [0.9, 1.9, 0.9], repairVersion: GLB_REPAIR_VERSION,
+    sourceUrl: DEFAULT_GLB_PLAYER.url, sourceKind: 'glb' };
+  return hero;
+}
 export function defaultStudio3DProject(): Studio3DProject {
   // v273: default = só personagem + mapa genérico (trocável por género/pedido).
   // NPC/inimigo/itens/sistemas/HUD nascem DESLIGADOS; só o jogo pedido os liga.
-  const hero = makeObject3D('character', 'Personagem', '#10b981');
-  hero.animation = 'idle'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
-  hero.objective = 'Explorar o mapa genérico'; hero.appearance = defaultAppearance('man', 27);
+  const hero = makeDefaultGlbPlayer(); // v280 GLB real por omissao, nao boneco JS
+  hero.objective = 'Explorar o mapa genérico';
   const floor = makeObject3D('plane', 'Mapa genérico', '#14532d');
   floor.locked = true; floor.collection = 'Cena';
   return { name: 'Mapa genérico', objects: [floor, hero], game: { ...DEFAULT_GAME3D, logic: { ...DEFAULT_GAME_LOGIC } }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
@@ -684,9 +706,8 @@ export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProjec
       ? { ...o, role: 'player' as const, collection: 'Jogo · Jogador', visible: true, locked: false }
       : o), updatedAt: Date.now() };
   }
-  const hero = makeObject3D('character', 'Herói animado', '#10b981');
-  hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
-  hero.objective = 'Explorar, falar com NPC e completar o objetivo'; hero.appearance = defaultAppearance('man', 27);
+  const hero = makeDefaultGlbPlayer(); // v280
+  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
   return { ...project, objects: [...project.objects, hero].slice(0, 120), updatedAt: Date.now() };
 }
 /** v267: prova da sincronização género/blueprint/controlos/skill/sistemas. */
@@ -730,7 +751,9 @@ export function validateGenrePanelSync(): boolean {
 }
 /** v228: trocaveis/controlaveis — sem GLB. Atores com cerebro incluem GLB NPC/inimigo. */
 export const isPlayableCharacter = (o: Object3D): boolean =>
-  o.visible && o.kind !== 'glb' && (o.kind === 'character' || o.kind === 'sprite' || o.kind === 'ball') && o.role !== 'item' && o.role !== 'background';
+  o.visible && (o.kind === 'character' || o.kind === 'sprite' || o.kind === 'ball'
+    || (o.kind === 'glb' && glbCanBePlayer(o.glb?.animations))) // v280 GLB animado jogavel
+  && o.role !== 'item' && o.role !== 'background';
 export const isActorCharacter = (o: Object3D): boolean =>
   o.visible && (isPlayableCharacter(o) || o.kind === 'animal' || (o.kind === 'glb' && (o.role === 'npc' || o.role === 'enemy'))); // v236 animais com cerebro
 export function loadStudio3DProject(): Studio3DProject {

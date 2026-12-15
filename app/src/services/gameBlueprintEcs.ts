@@ -5,7 +5,7 @@
 // nem floresta antiga). Mecânica em falta vira variável/sistema seguro.
 import { World } from 'miniplex';
 import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
-import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
+import { makeDefaultGlbPlayer, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
 export const gameBlueprintEcsVersion = 'futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
@@ -336,7 +336,13 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       threshold:s.trigger === 'timer' ? 5 : undefined, action:'message', value:s.delta,
       message:`${s.name} · ${s.variable}`, enabled:true });
   }
-  const player = project.objects.find((o) => o.role === 'player') || makeObject3D('character', 'Jogador', '#38bdf8');
+  const foundPlayer = project.objects.find((o) => o.role === 'player');
+  // v280: jogo novo nasce com jogador GLB animado (nao boneco JS); bola/
+  // sprite/GLB escolhido pela pessoa mantem-se.
+  const player = !foundPlayer ? makeDefaultGlbPlayer()
+    : foundPlayer.kind === 'character'
+      ? { ...makeDefaultGlbPlayer(), id: foundPlayer.id, name: foundPlayer.name || 'Personagem', x: foundPlayer.x, y: foundPlayer.y, z: foundPlayer.z, ry: foundPlayer.ry }
+      : foundPlayer;
   const world = normalizeWorld3D({ ...project.world, enabled:true, environment:bp.environment as WorldEnvironment,
     biomes:[], mode:bp.sceneKind.startsWith('endless-metro') ? 'endless' : 'finite',
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,

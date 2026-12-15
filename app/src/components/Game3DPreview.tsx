@@ -61,8 +61,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const hybridShooter = logic.blueprint?.sceneKind==='endless-metro-shooter'; const gameLabel = hybridShooter ? 'Metro Infinito: Tiros · híbrido Subway + shooter' : (logic.blueprint?.title || project.name); // v262 etiqueta híbrida visível
   const perspectiveOn = !!logic.blueprint && ['fps','survival'].includes(logic.blueprint.genre); const coverOn = logic.coverEnabled===true && (!logic.blueprint || bpRel.cover===true); // v273 só género/pedido
   const rainOnRelevant = !!logic.blueprint && (logic.blueprint.systems||[]).some((x:any)=>x.id==='clima'); // v273 chuva só se o jogo a tem
-  const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb')
-    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // v228 GLB nunca jogador
+  const player = project.objects.find((o) => o.role === 'player' && o.visible)
+    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb') && o.visible); // v280 GLB animado e o jogador
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
   const rootRef = useRef<HTMLDivElement|null>(null);
   const canvasRef = useRef<HTMLCanvasElement|null>(null);
@@ -640,8 +640,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
               playGameAudio(audioProfileRef.current,'coin');fx('confetti',px2,groundAt(px2,pz2)+1,pz2,1);fireLogic('powerup',now);
             }}
         }
-        if(world.mode!=='endless'&&!rt.dead&&rt.score>=game.scoreTarget)rt.state='won';
-        for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible&&o.id!==rt.activeId&&!rt.actors.get(o.id)?.dead)){
+        if(world.mode!=='endless'&&profileId!=='sports'&&profileId!=='fishing'&&!rt.dead&&rt.score>=game.scoreTarget)rt.state='won'; // v280 futebol/pesca nao acabam por pontos
+        for(const enemy of profileId==='sports'?[]:project.objects.filter(o=>o.role==='enemy'&&o.visible&&o.id!==rt.activeId&&!rt.actors.get(o.id)?.dead)){ // v280 adversario de futebol pressiona, nao mata
           const est=rt.actors.get(enemy.id);const ex=est?.x??enemy.x,ez=est?.z??(enemy.z||0);
           if(!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-ez)<0.85&&feetY(rt.body)<groundAt(ex,ez)+0.75){
             hurt(DAMAGE.enemyTouch,now,`Jogador morreu (${enemy.name})`);rt.invincibleUntil=now+1400;
@@ -840,7 +840,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   },[runId]);
 
   const holdPointersRef=useRef(new Map<GameAction,Set<number>>());
-  const [touchUI]=useState(()=>typeof window!=='undefined'&&(window.matchMedia?.('(pointer:coarse)').matches||'ontouchstart' in window)); // v278 PC sem pad no ecra
+  const [touchUI]=useState(()=>typeof window!=='undefined'&&(window.matchMedia?.('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&!window.matchMedia?.('(pointer:fine)').matches))); // v280 telemovel analogico; PC (rato fino) sem pad
   const [stick,setStick]=useState({x:0,y:0}); const stickRef=useRef(-1);
   const stickMove=(e:React.PointerEvent)=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();let dx=(e.clientX-(r.left+r.width/2))/(r.width/2);let dy=(e.clientY-(r.top+r.height/2))/(r.height/2);const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}setStick({x:dx,y:dy});
     const set=(a:GameAction,on:boolean)=>{if(on){if(!actionsRef.current.has(a))pressedRef.current.add(a);actionsRef.current.add(a);}else actionsRef.current.delete(a);};

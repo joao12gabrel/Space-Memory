@@ -700,13 +700,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <label className="block text-[11px] text-zinc-400">Papel no jogo
                 <select value={selected.role || 'prop'} disabled={selected.locked}
                   onChange={(e) => {
-                    const role = (selected.kind === 'glb' && e.target.value === 'player' ? 'npc' : e.target.value) as Game3DRole; // v228 GLB nunca jogador
+                    const role = e.target.value as Game3DRole; // v280 GLB animado pode ser jogador
                     update({ ...project, objects: project.objects.map((o) => o.id === selected.id
                       ? { ...o, role, collection: role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'npc' ? 'Jogo · NPCs' : role === 'item' ? 'Jogo · Itens' : o.collection }
                       : role === 'player' && o.role === 'player' ? { ...o, role: 'npc' as const } : o) });
                   }}
                   className="mt-1 w-full min-h-[42px] rounded-lg bg-zinc-900 border border-white/10 px-2 text-sm">
-                  {(Object.keys(GAME3D_ROLE_LABEL) as Game3DRole[]).filter((role) => selected.kind !== 'glb' || role !== 'player').map((role) => <option key={role} value={role}>{GAME3D_ROLE_LABEL[role]}</option>)}{selected.kind === 'glb' && <option value="player" disabled>Jogador (GLB não pode — só NPC/inimigo)</option>}
+                  {(Object.keys(GAME3D_ROLE_LABEL) as Game3DRole[]).map((role) => <option key={role} value={role}>{GAME3D_ROLE_LABEL[role]}{selected.kind === 'glb' && role === 'player' ? ' (GLB animado)' : ''}</option>)}
                 </select>
               </label>
 

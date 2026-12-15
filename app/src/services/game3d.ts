@@ -120,9 +120,9 @@ function ensurePlayable(pIn: Studio3DProject, steps: string[]): Studio3DProject 
     steps.push('chão/cenário criado');
   }
   let player = objects.find((o) => o.role === 'player')
-    || objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // v228 GLB nunca jogador
+    || objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb') && o.visible); // v280 GLB jogador
   if (!player) {
-    player = makeObject3D('character', 'Jogador', '#10b981');
+    player = makeObject3D('glb', 'Jogador', '#10b981'); // v280 (ensureAnimatedPlayer mete GLB default)
     objects.push(player);
     steps.push('jogador criado');
   }
