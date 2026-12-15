@@ -9,6 +9,7 @@ import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
+import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
@@ -156,7 +157,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio Jogo 3D</h2>
@@ -395,6 +396,17 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <p className="text-[11px] text-zinc-300">🎥 Câmara: <b>{project.game?.cameraMode || 'segue suave/natural'}</b> · {project.game?.cameraYaw ?? -24}° / {project.game?.cameraPitch ?? 18}° — pelo chat: “câmara 45 graus”, “câmara de topo”, “câmara perto”.</p>
             {!!project.game?.customRules?.length && <p className="text-[11px] text-amber-100">📌 As tuas regras: {project.game.customRules.join(' · ')}</p>}
             <p className="text-[11px] text-zinc-400">Pelo chat: “faz um jogo tipo Minecraft” · cola YouTube + “jogo parecido” · “regra do jogo: …” · “pré-visualizar jogo”.</p>
+          </div>
+          {/* preview-fullscreen-controlos-v190: perfil pré-definido por género */}
+          <div className="rounded-xl bg-black/25 border border-white/10 p-2.5 space-y-2">
+            <p className="text-xs font-black">🎮 Controlos pré-definidos · tela cheia + gamepad</p>
+            <div className="flex flex-wrap gap-1.5">
+              {CONTROL_PROFILES.map((cp) => (
+                <button key={cp.id} type="button" onClick={() => { localStorage.setItem('sm_control_profile_v190', cp.id); update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), controlProfile: cp.id } }); setNotice(`🎮 Controlos: ${cp.name}. Pré-visualizar abre em tela cheia.`); }}
+                  className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${(project.game?.controlProfile || 'platform') === cp.id ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-white/7 border-white/12'}`}>{cp.icon} {cp.name}</button>
+              ))}
+            </div>
+            <p className="text-[11px] text-zinc-300">{controlsSummary(project.game?.controlProfile)} · D-pad completo com profundidade ▲▼, A saltar, X atacar, Y interagir, LT correr, B agachar, 📷 câmara.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="min-h-[42px] px-3 rounded-lg bg-black/30 border border-white/10 text-xs font-semibold flex items-center gap-2">

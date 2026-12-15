@@ -5,6 +5,7 @@
 // consultar; o utilizador pode juntar regras próprias.
 import { normText } from './chatGalleryTasks';
 import { makeObject3D, type Object3D, type Studio3DProject } from './studio3d';
+import { controlProfileFromText } from './gameControls'; // preview-fullscreen-controlos-v190
 
 export const gameSkill3dVersion = 'skill-3d-inteligente-v188';
 export const GAME3D_SKILL_ID = 'skill_3d_game_intelligent';
@@ -101,8 +102,9 @@ export function applyGameReference(p: Studio3DProject, ref: GameReference): { pr
   const game = { ...(p.game as any), enabled:true, referenceId:ref.id, referenceName:ref.name,
     objective:ref.objective, lives:ref.lives, scoreTarget:ref.scoreTarget, gravity:ref.gravity,
     moveSpeed:ref.moveSpeed, jumpPower:ref.jumpPower, enemySpeed:ref.enemySpeed,
-    cameraYaw:ref.camera.yaw, cameraPitch:ref.camera.pitch, cameraZoom:ref.camera.zoom, cameraMode:ref.camera.mode, cameraFollow:true };
-  steps.push(`regras ${ref.genre} aplicadas`, `câmara ${ref.camera.mode}`, `objetivo: ${ref.objective}`);
+    cameraYaw:ref.camera.yaw, cameraPitch:ref.camera.pitch, cameraZoom:ref.camera.zoom, cameraMode:ref.camera.mode, cameraFollow:true,
+    controlProfile: controlProfileFromText(`${ref.id} ${ref.genre} ${ref.name}`) || 'platform' };
+  steps.push(`regras ${ref.genre} aplicadas`, `câmara ${ref.camera.mode}`, `controlos ${game.controlProfile} pré-definidos`, `objetivo: ${ref.objective}`);
   return { project:{ ...p, objects:[...p.objects, ...props].slice(0,40), game, updatedAt:Date.now() }, steps };
 }
 

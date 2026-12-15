@@ -1,0 +1,145 @@
+# Teste Space Memory v166
+
+✅ 141 · ❌ 0
+
+- ✅ Versão v190 visível
+- ✅ Resposta sem clutter v117
+- ✅ Compositor largura total botões abaixo v114
+- ✅ Página principal compacta v113
+- ✅ Index React v190
+- ✅ Chat estilo ChatGPT v117
+- ✅ Teclado visualViewport v117
+- ✅ Chat Básico/Médio/Super
+- ✅ Código cartão Copiar/Editar/Testar/Descarregar
+- ✅ Sandbox + correção anti-repetição
+- ✅ Citar/responder mensagem
+- ✅ Pesquisa + YouTube aprendizagem
+- ✅ Projetos/regras/memória
+- ✅ Imagem real OVH/Kavel/AI Horde
+- ✅ Sem imagem programada v137
+- ✅ Galeria + editor por imagem
+- ✅ Definições chaves/testador/Kaggle
+- ✅ Sem enlatadas
+- ✅ Sem rotas removidas ativas
+- ✅ Layout fluxo sem fixed composer
+- ✅ Menu profissional v84
+- ✅ Contadores uso Gemma/OpenRouter/Groq v90
+- ✅ Raciocínio todas rotas v90
+- ✅ Dual AI Economizar Gemma v90
+- ✅ Anti-template título fora do código + timeout honesto v90
+- ✅ Sandbox timeout não é sucesso + YouTube fallback v90
+- ✅ Nemotron 3 Ultra crítico/reserva v91
+- ✅ Zro DeepSeek reserva v92
+- ✅ NVIDIA direto slot/guia/fallback v93
+- ✅ Meta Muse Image teto 200/€2 v94
+- ✅ Kaggle imagem feedback/galeria v94
+- ✅ Aprendizagem imagem externa/Meta AI v95
+- ✅ Pack 200 ideias variáveis/tags/feedback v95
+- ✅ Memória fotográfica objetos v96
+- ✅ Gemma teste curto fallback chat v99
+- ✅ NVIDIA mesma chave modelos v99
+- ✅ Lição diária jogos mobile seed-merge v103
+- ✅ Dual colaboração v100/v103
+- ✅ Cobra correção tátil anti-repetição
+- ✅ API Render Kaggle sync
+- ✅ Agente web snapshot Obscura/GitHub/consola v103
+- ✅ Qualidade resposta v104
+- ✅ Produtividade tutoriais/tarefas/gráfico/PDF v108
+- ✅ Anti-cache versão/tabela/memória longa/Dual claro v108
+- ✅ Pesquisa internet automática sem negação v108
+- ✅ Lâmpada sugestões contextuais v109
+- ✅ Endpoint próprio FreeLLMAPI/local v109
+- ✅ PDF Android HTML preview + nome próprio v109
+- ✅ Gemini principal Gemma fallback + crítico OpenRouter v110
+- ✅ Distilação/auto-teste/datasets/esclarecimento/validação visão v112
+- ✅ Captcha objeto + link preview YouTube transcrição dataset v112
+- ✅ Código sem clutter gráfico/confiança sandbox-dual v118
+- ✅ Estúdio desenho camadas/ferramentas v119
+- ✅ Assistente esboço reconhecimento/sugestões v119
+- ✅ Trace foto linhas + antes/depois v119
+- ✅ Swipe bom/mau porquê aprendizagem v119
+- ✅ Estúdio minimalista responsivo v120
+- ✅ IA assiste nao faz tudo v120
+- ✅ Principios open-source legais v120
+- ✅ Templates canvas guia nao exporta v121
+- ✅ Templates prompt variaveis/custom v121
+- ✅ Pastas capa/contagem/drag/mover/apagar v121
+- ✅ Antes/depois por imagem + feedback edicao v121
+- ✅ Ajustar com prompt linguagem natural v121
+- ✅ Sugestoes desenho suaves sem chatear v121
+- ✅ Paineis scroll nao preso mobile v122
+- ✅ Galeria viva stats/badges v122
+- ✅ Ideias dos projetos passados v122
+- ✅ Sugestoes edicao por imagem v122
+- ✅ IA aprende acoes do editor v122
+- ✅ Treino imagem geracao/edicao/desenho/feedback v123
+- ✅ DSPy/Unsloth/Axolotl imagem+preferencias v123
+- ✅ Auto-evolucao texto+imagem v123
+- ✅ Respostas profissionais por tipo v126
+- ✅ Galeria compacta mobile v126
+- ✅ Desenho tela cheia/formato/tamanhos/referência v126
+- ✅ Assistente desenho pintar/centrar/paletas v126
+- ✅ Galeria/desenho/editor auditados v127
+- ✅ Skills auto/custom/desenho v127
+- ✅ Desenho sem overlap header/landscape v127
+- ✅ Guia passo a passo + linha fantasma v128
+- ✅ Pesquisa imagens web licenciadas v129
+- ✅ Bancos stock Pexels/Pixabay/Unsplash v130
+- ✅ Pesquisa web botão primário visível v131
+- ✅ Estudo diário datasets licenciados v132
+- ✅ Painel evolução conceitos/Kaggle/fila v133
+- ✅ Galeria pesquisa dentro/fora + renomear + visão título/significado v134
+- ✅ Pesquisa web PT traduzida + painel scroll sem overlap v135
+- ✅ Chat routing/contexto v136
+- ✅ Editor zoom/pan/lasso/contorno/fundo v137
+- ✅ Editor proporção original v138
+- ✅ Objetos identificados selecionar/só este v138
+- ✅ Editor sem programados + ajuste natural v139
+- ✅ Editor espaçoso + ideias + fundo refinado + Fixar/OK + desenho vertical v140
+- ✅ Editor responsivo qualquer ecrã v141
+- ✅ Remover fundo por cor/objeto protegido v142
+- ✅ Fundo leve visão+cor + objetos em camadas v143
+- ✅ Feedback fundo bom/mau lição v144
+- ✅ Sem RMBG pesado v146
+- ✅ Editor sem ecrã preto + error boundary v145
+- ✅ Limpeza neve/residuos + contorno fino v147
+- ✅ Fundo IA leve U2Netp + Poof opcional v148
+- ✅ Imagem Horde fila 3min leve + HF honesto v149
+- ✅ Desenho zoom pinch/pan + auto-corrigir forma + sem traço null v150
+- ✅ Desenho guardar com foto sem branco v151
+- ✅ Trace zoom visível + final PNG/JPG v152
+- ✅ Botão Aprender corrigido v155
+- ✅ Trace ferramentas balde/formas/spray/marcador/texto + feedback lição v158
+- ✅ Desenho guardar final verificado v153
+- ✅ Camadas imagem só editor v156
+- ✅ Trace guardar exato foto visível+spray sem folha vazia v158
+- ✅ SVG IA visão OpenRouter/NVIDIA vetorizar v159
+- ✅ Popup apagar profissional + recolorir camada + filtros + trace mistura v160
+- ✅ Trace pintura realista + clone + recolorir traços + Pintura IA v161
+- ✅ Sem aba Pincel no editor v167
+- ✅ Ocultar fundo seguro v163 (sem máscara)
+- ✅ Editor render sem travar v164
+- ✅ Abas sem travar v165
+- ✅ Sem máscara de objeto v166 + camadas nomeadas + objetos da visão
+- ✅ Contornos criam camadas + Marcar à volta visível + auditoria abas v168
+- ✅ Estilos texto + Limpar textura real sem blur v169
+- ✅ Detetar texto/logo pequeno + apagar textura envolvente v170
+- ✅ Fundos biblioteca/web licenciado/molduras cor v171
+- ✅ Trace Pintura local/Clone ativos com aviso e scroll v172
+- ✅ Efeitos galeria Meta editor+trace código+IA v173
+- ✅ Formas/fundos/autocorreção linhas + efeitos avançados v174
+- ✅ Chat ligado galeria tarefas @foto pastas v175
+- ✅ Slash /search /myphotos nome camada chat v176
+- ✅ Chat explica galeria + fundo ambiente -fundo/background v177
+- ✅ Trace desfazer/refazer topo + pintura desativada até tocar v178
+- ✅ Banner Chat Galeria home largura total v179
+- ✅ Editor avançado curvas/níveis/nitidez/intensidade/recorte livre v180
+- ✅ Estilos favoritos receitas memória editor/chat/trace v181
+- ✅ Antes/depois chat+galeria download exato sem esticar v182
+- ✅ v183→v188 aba Jogo 2D removida, jogo vive no 3D
+- ✅ Estúdio 3D Blender personagens/animações chat + SLM API v184
+- ✅ Sprites licenciados pintar importar JS 3D projetos pastas chat v185
+- ✅ Yaw null crash + personagem real galeria + menus fáceis v186
+- ✅ Preview fullscreen controlos completos gamepad v190
+- ✅ Skill 3D inteligente v188 dataset/câmara/nova aba
+- ✅ SLM secção própria topo + biblioteca jogos + passos chat v189

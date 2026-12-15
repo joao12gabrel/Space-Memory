@@ -57,11 +57,12 @@ export interface Game3DConfig {
   referenceName?: string;
   customRules?: string[];
   cameraYaw?: number; cameraPitch?: number; cameraZoom?: number; cameraMode?: string;
+  controlProfile?: string; // preview-fullscreen-controlos-v190
 }
 
 export const DEFAULT_GAME3D: Game3DConfig = {
   enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
-  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -24, cameraPitch: 18, cameraZoom: 1.05, cameraMode: 'segue suave/natural', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
+  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -24, cameraPitch: 18, cameraZoom: 1.05, cameraMode: 'segue suave/natural', controlProfile: 'platform', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
 };
 
 export interface Studio3DProject {

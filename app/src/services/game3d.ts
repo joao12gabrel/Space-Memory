@@ -9,6 +9,7 @@ import {
   type Animation3DKind, type Game3DRole, type Object3D, type Studio3DProject,
 } from './studio3d';
 import { applyGameReference, cameraFromText, findGameReference, GAME_SKILL_HELP, referenceMessage } from './gameSkill3d'; // skill-3d-inteligente-v188
+import { controlProfile, controlProfileFromText, controlsSummary } from './gameControls'; // preview-fullscreen-controlos-v190
 
 export const game3dVersion = 'jogo-3d-chat-preview-v187';
 
@@ -75,7 +76,7 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
     return { kind: 'repair', role, mention, name, animation, instruction: raw };
   }
   const wantsProgram = /\b(programa|programar|faz|fazer|poe|coloca|ativa|ativar|configura|muda|aumenta|diminui)\b/.test(t)
-    && /\b(jogo|jogador|personagem|inimigo|gravidade|pontos|vidas|camera|controlos|controles|salto|saltar|andar|correr|patrulha|estrelas|moedas|objetivo|nivel)\b/.test(t)
+    && /\b(jogo|jogador|personagem|inimigo|gravidade|pontos|vidas|camera|controlos|controles|gamepad|teclado|salto|saltar|andar|correr|patrulha|estrelas|moedas|objetivo|nivel)\b/.test(t)
     && (/\bjogo\b/.test(t) || /\b(gravidade|pontos|vidas|camera|controlos|controles|patrulha|objetivo)\b/.test(t));
   if (wantsProgram) return { kind: 'program', role, mention, name, animation, instruction: raw };
 
@@ -209,6 +210,11 @@ export function applyGame3DChatCommand(
   if (lives) { game.lives = Math.max(1, Math.min(9, Number(lives[1]))); steps.push(`${game.lives} vidas`); }
   const target = t.match(/\b(\d{1,3})\s+pontos\b/);
   if (target) { game.scoreTarget = Math.max(10, Math.min(500, Number(target[1]))); steps.push(`objetivo de ${game.scoreTarget} pontos`); }
+  const wantedProfile = controlProfileFromText(cmd.instruction);
+  if (wantedProfile && (/\b(controlos|controles|gamepad|teclado|perfil)\b/.test(t) || cmd.kind === 'create' || cmd.kind === 'program')) {
+    game.controlProfile = wantedProfile;
+    steps.push(`controlos ${controlProfile(wantedProfile).name} pré-definidos (teclado+toque+gamepad)`);
+  }
   project = { ...project, game };
 
   if (cmd.kind === 'repair') {
@@ -234,8 +240,9 @@ export function applyGame3DChatCommand(
     message: [
       `🎮 **${project.name}** programado no Estúdio 3D${player ? ` — jogador: **${player.name}**` : ''}.`,
       ...steps.map((s) => `✓ ${s}`),
-      `Regras: andar ◀ ▶ · saltar ⬆ · apanhar estrelas (+10) · evitar inimigo · ${project.game?.lives || 3} vidas · objetivo ${project.game?.scoreTarget || 30} pontos.`,
-      preview ? 'Abri a **pré-visualização do jogo numa página à parte**.' : 'Toca **▶ Pré-visualizar jogo** no Estúdio 3D ou diz no chat “pré-visualizar jogo”.',
+      `Regras: andar ◀ ▶ ▲ ▼ (profundidade) · saltar · atacar · interagir · correr · agachar · câmara · apanhar estrelas (+10) · ${project.game?.lives || 3} vidas · objetivo ${project.game?.scoreTarget || 30} pontos.`,
+      controlsSummary(project.game?.controlProfile),
+      preview ? 'Abri o **jogo em página separada e tela cheia** (⛶ se o Android pedir toque).' : 'Toca **▶ Pré-visualizar jogo** — abre em tela cheia — ou diz no chat “pré-visualizar jogo”.',
     ].join('\n'),
   };
 }
@@ -248,7 +255,8 @@ export const GAME3D_HELP = [
   '• “programa o jogo: jogador mais rápido, salto alto, inimigo rápido, 5 vidas, 50 pontos, câmara segue”',
   '• “faz um sprite de robô” / `/sprites robô` — criar/procurar sprite e meter no jogo',
   '• “corrige o jogo, o personagem não mexe” — auto-correção de jogador/controlos/gravidade/câmara',
-  '• “pré-visualizar jogo” — abre o jogo jogável numa página à parte',
+  '• “pré-visualizar jogo” — página separada em tela cheia, D-pad completo + A/X/Y/LT/B + gamepad',
+  '• “controlos de aventura/FPS/corrida/puzzle/plataformas” — perfil pré-definido teclado+toque+gamepad',
   '• Skill 3D: “tipo Minecraft”, “câmara 45 graus”, “regra do jogo: …”, `/skill3d`',
   '• 📚 “guarda o jogo chamado Aventura na pasta Favoritos” · `/jogos` lista guardados · “abre o jogo Aventura”',
   '• “guarda referência: gostei da câmara 45 graus do jogo X” — fica ligada ao jogo guardado',

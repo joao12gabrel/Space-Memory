@@ -1,0 +1,713 @@
+{
+  "at": "2026-12-15T05:17:28.084Z",
+  "version": "v190",
+  "pass": 141,
+  "fail": 0,
+  "results": [
+    {
+      "name": "Versão v190 visível",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Resposta sem clutter v117",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Compositor largura total botões abaixo v114",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Página principal compacta v113",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Index React v190",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat estilo ChatGPT v117",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Teclado visualViewport v117",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat Básico/Médio/Super",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Código cartão Copiar/Editar/Testar/Descarregar",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sandbox + correção anti-repetição",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Citar/responder mensagem",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa + YouTube aprendizagem",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Projetos/regras/memória",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem real OVH/Kavel/AI Horde",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem imagem programada v137",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria + editor por imagem",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Definições chaves/testador/Kaggle",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem enlatadas",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem rotas removidas ativas",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Layout fluxo sem fixed composer",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Menu profissional v84",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contadores uso Gemma/OpenRouter/Groq v90",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Raciocínio todas rotas v90",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Dual AI Economizar Gemma v90",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Anti-template título fora do código + timeout honesto v90",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sandbox timeout não é sucesso + YouTube fallback v90",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Nemotron 3 Ultra crítico/reserva v91",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Zro DeepSeek reserva v92",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "NVIDIA direto slot/guia/fallback v93",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Meta Muse Image teto 200/€2 v94",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Kaggle imagem feedback/galeria v94",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Aprendizagem imagem externa/Meta AI v95",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pack 200 ideias variáveis/tags/feedback v95",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Memória fotográfica objetos v96",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gemma teste curto fallback chat v99",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "NVIDIA mesma chave modelos v99",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Lição diária jogos mobile seed-merge v103",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Dual colaboração v100/v103",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cobra correção tátil anti-repetição",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "API Render Kaggle sync",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agente web snapshot Obscura/GitHub/consola v103",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Qualidade resposta v104",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Produtividade tutoriais/tarefas/gráfico/PDF v108",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Anti-cache versão/tabela/memória longa/Dual claro v108",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa internet automática sem negação v108",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Lâmpada sugestões contextuais v109",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Endpoint próprio FreeLLMAPI/local v109",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PDF Android HTML preview + nome próprio v109",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gemini principal Gemma fallback + crítico OpenRouter v110",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Distilação/auto-teste/datasets/esclarecimento/validação visão v112",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Captcha objeto + link preview YouTube transcrição dataset v112",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Código sem clutter gráfico/confiança sandbox-dual v118",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estúdio desenho camadas/ferramentas v119",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Assistente esboço reconhecimento/sugestões v119",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace foto linhas + antes/depois v119",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Swipe bom/mau porquê aprendizagem v119",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estúdio minimalista responsivo v120",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "IA assiste nao faz tudo v120",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Principios open-source legais v120",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Templates canvas guia nao exporta v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Templates prompt variaveis/custom v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pastas capa/contagem/drag/mover/apagar v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Antes/depois por imagem + feedback edicao v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ajustar com prompt linguagem natural v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sugestoes desenho suaves sem chatear v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paineis scroll nao preso mobile v122",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria viva stats/badges v122",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ideias dos projetos passados v122",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sugestoes edicao por imagem v122",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "IA aprende acoes do editor v122",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Treino imagem geracao/edicao/desenho/feedback v123",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "DSPy/Unsloth/Axolotl imagem+preferencias v123",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Auto-evolucao texto+imagem v123",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Respostas profissionais por tipo v126",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria compacta mobile v126",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho tela cheia/formato/tamanhos/referência v126",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Assistente desenho pintar/centrar/paletas v126",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria/desenho/editor auditados v127",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Skills auto/custom/desenho v127",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho sem overlap header/landscape v127",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Guia passo a passo + linha fantasma v128",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa imagens web licenciadas v129",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Bancos stock Pexels/Pixabay/Unsplash v130",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa web botão primário visível v131",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estudo diário datasets licenciados v132",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Painel evolução conceitos/Kaggle/fila v133",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria pesquisa dentro/fora + renomear + visão título/significado v134",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa web PT traduzida + painel scroll sem overlap v135",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat routing/contexto v136",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor zoom/pan/lasso/contorno/fundo v137",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor proporção original v138",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Objetos identificados selecionar/só este v138",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor sem programados + ajuste natural v139",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor espaçoso + ideias + fundo refinado + Fixar/OK + desenho vertical v140",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor responsivo qualquer ecrã v141",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Remover fundo por cor/objeto protegido v142",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fundo leve visão+cor + objetos em camadas v143",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Feedback fundo bom/mau lição v144",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem RMBG pesado v146",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor sem ecrã preto + error boundary v145",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Limpeza neve/residuos + contorno fino v147",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fundo IA leve U2Netp + Poof opcional v148",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem Horde fila 3min leve + HF honesto v149",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho zoom pinch/pan + auto-corrigir forma + sem traço null v150",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho guardar com foto sem branco v151",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace zoom visível + final PNG/JPG v152",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Botão Aprender corrigido v155",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace ferramentas balde/formas/spray/marcador/texto + feedback lição v158",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho guardar final verificado v153",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Camadas imagem só editor v156",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace guardar exato foto visível+spray sem folha vazia v158",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SVG IA visão OpenRouter/NVIDIA vetorizar v159",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Popup apagar profissional + recolorir camada + filtros + trace mistura v160",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace pintura realista + clone + recolorir traços + Pintura IA v161",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem aba Pincel no editor v167",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Ocultar fundo seguro v163 (sem máscara)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor render sem travar v164",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Abas sem travar v165",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem máscara de objeto v166 + camadas nomeadas + objetos da visão",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contornos criam camadas + Marcar à volta visível + auditoria abas v168",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estilos texto + Limpar textura real sem blur v169",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Detetar texto/logo pequeno + apagar textura envolvente v170",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fundos biblioteca/web licenciado/molduras cor v171",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace Pintura local/Clone ativos com aviso e scroll v172",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Efeitos galeria Meta editor+trace código+IA v173",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Formas/fundos/autocorreção linhas + efeitos avançados v174",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat ligado galeria tarefas @foto pastas v175",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Slash /search /myphotos nome camada chat v176",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat explica galeria + fundo ambiente -fundo/background v177",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Trace desfazer/refazer topo + pintura desativada até tocar v178",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Banner Chat Galeria home largura total v179",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor avançado curvas/níveis/nitidez/intensidade/recorte livre v180",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estilos favoritos receitas memória editor/chat/trace v181",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Antes/depois chat+galeria download exato sem esticar v182",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "v183→v188 aba Jogo 2D removida, jogo vive no 3D",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estúdio 3D Blender personagens/animações chat + SLM API v184",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sprites licenciados pintar importar JS 3D projetos pastas chat v185",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Yaw null crash + personagem real galeria + menus fáceis v186",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Preview fullscreen controlos completos gamepad v190",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Skill 3D inteligente v188 dataset/câmara/nova aba",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SLM secção própria topo + biblioteca jogos + passos chat v189",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

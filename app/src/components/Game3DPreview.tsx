@@ -1,236 +1,306 @@
-// jogo-3d-chat-preview-v187: pré-visualização jogável numa página à parte.
-// O projeto continua no Estúdio 3D; aqui só se joga/testa (teclado+toque).
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Heart, RotateCcw, Trophy } from 'lucide-react';
+// preview-fullscreen-controlos-v190: página de jogo separada, tela cheia,
+// controlos completos pré-definidos (teclado + toque + gamepad standard).
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import {
-  DEFAULT_GAME3D, projectGrid, projectScene,
-  type Studio3DProject,
-} from '../services/studio3d';
+import { DEFAULT_GAME3D, projectGrid, projectScene, type Studio3DProject } from '../services/studio3d';
+import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 
 interface Runtime {
-  x: number; y: number; vy: number; dir: number;
-  score: number; lives: number; collected: Set<string>;
-  enemyDir: number; enemyOffset: number; invincibleUntil: number;
-  state: 'playing' | 'won' | 'lost';
+  x:number;y:number;z:number;vy:number;dir:number;score:number;lives:number;
+  collected:Set<string>;enemyDir:number;enemyOffset:number;enemyKnock:number;
+  invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
+  cameraYaw:number;state:'playing'|'won'|'lost';
 }
 
 export function Game3DPreview({ project, gallery, onClose }: {
-  project: Studio3DProject;
-  gallery: GalleryItem[];
-  onClose: () => void;
+  project: Studio3DProject; gallery: GalleryItem[]; onClose: () => void;
 }) {
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const player = project.objects.find((o) => o.role === 'player' && o.visible)
     || project.objects.find((o) => (o.kind === 'character' || o.kind === 'sprite') && o.visible);
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const keysRef = useRef(new Set<string>());
-  const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
-  const [hud, setHud] = useState({ score: 0, lives: game.lives, state: 'playing' as Runtime['state'] });
-  const [runId, setRunId] = useState(0);
+  const rootRef = useRef<HTMLDivElement|null>(null);
+  const canvasRef = useRef<HTMLCanvasElement|null>(null);
+  const actionsRef = useRef(new Set<GameAction>());
+  const pressedRef = useRef(new Set<GameAction>());
+  const imageCacheRef = useRef(new Map<string,HTMLImageElement>());
+  const pausedRef = useRef(false);
+  const [profileId,setProfileId]=useState(()=>localStorage.getItem('sm_control_profile_v190')||game.controlProfile||'platform');
+  const profile=controlProfile(profileId);
+  const profileRef=useRef(profile); profileRef.current=profile;
+  const [paused,setPaused]=useState(false);
+  const [showControls,setShowControls]=useState(false);
+  const [padName,setPadName]=useState('');
+  const [isFullscreen,setIsFullscreen]=useState(false);
+  const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:''});
+  const [runId,setRunId]=useState(0);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx || !player) return;
-    const W = canvas.width, H = canvas.height;
-    const groundY = Math.max(-0.1, player.y);
-    const rt: Runtime = {
-      x: player.x, y: groundY, vy: 0, dir: 1, score: 0, lives: game.lives,
-      collected: new Set(), enemyDir: 1, enemyOffset: 0, invincibleUntil: 0, state: 'playing',
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;setHud({score:0,lives:game.lives,state:'playing',message:''});setRunId(v=>v+1);},[game.lives]);
+  const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
+  const enterFullscreen=useCallback(async()=>{
+    try{
+      if(!document.fullscreenElement) await rootRef.current?.requestFullscreen();
+      const orientation=screen.orientation as ScreenOrientation & {lock?:(o:string)=>Promise<void>};
+      await orientation.lock?.('landscape').catch(()=>undefined);
+    }catch{/* Android pode exigir toque; a página já ocupa todo o ecrã */}
+  },[]);
+  useEffect(()=>{void enterFullscreen();
+    const onFs=()=>setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange',onFs);
+    return()=>{document.removeEventListener('fullscreenchange',onFs);
+      if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);};
+  },[enterFullscreen]);
+  useEffect(()=>{localStorage.setItem('sm_control_profile_v190',profileId);},[profileId]);
+
+  useEffect(()=>{
+    const press=(action:GameAction|null,down:boolean)=>{
+      if(!action)return;
+      if(down){if(!actionsRef.current.has(action))pressedRef.current.add(action);actionsRef.current.add(action);}
+      else actionsRef.current.delete(action);
+      if(down&&action==='pause')togglePause();
+      if(down&&action==='restart')restart();
     };
-    let raf = 0;
-    let last = performance.now();
-    let frame = 0;
+    const down=(e:KeyboardEvent)=>{const a=actionForKey(profileRef.current,e.key);
+      if(a){e.preventDefault();press(a,true);} if(e.key==='Escape'&&!document.fullscreenElement)onClose();};
+    const up=(e:KeyboardEvent)=>press(actionForKey(profileRef.current,e.key),false);
+    const connected=(e:GamepadEvent)=>setPadName(e.gamepad.id.slice(0,42));
+    const disconnected=()=>setPadName('');
+    window.addEventListener('keydown',down);window.addEventListener('keyup',up);
+    window.addEventListener('gamepadconnected',connected);window.addEventListener('gamepaddisconnected',disconnected);
+    return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);
+      window.removeEventListener('gamepadconnected',connected);window.removeEventListener('gamepaddisconnected',disconnected);};
+  },[onClose,restart,togglePause]);
 
-    const imageFor = (url: string) => {
-      let img = imageCacheRef.current.get(url);
-      if (!img) { img = new Image(); img.src = url; imageCacheRef.current.set(url, img); }
-      return img;
-    };
+  useEffect(()=>{
+    const canvas=canvasRef.current,ctx=canvas?.getContext('2d');
+    if(!canvas||!ctx||!player)return;
+    const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+      canvas.width=Math.max(640,Math.round(r.width*dpr));canvas.height=Math.max(360,Math.round(r.height*dpr));};
+    resize();window.addEventListener('resize',resize);
+    const groundY=Math.max(-0.1,player.y);
+    const rt:Runtime={x:player.x,y:groundY,z:player.z||0,vy:0,dir:1,score:0,lives:game.lives,
+      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-24,state:'playing'};
+    let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
+    const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
+      if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
+    const say=(message:string,now:number)=>{rt.message=message;rt.messageUntil=now+2200;};
 
-    const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
-      frame += 1;
-      if (rt.state === 'playing') {
-        const left = keysRef.current.has('left');
-        const right = keysRef.current.has('right');
-        if (left) { rt.x -= game.moveSpeed * dt; rt.dir = -1; }
-        if (right) { rt.x += game.moveSpeed * dt; rt.dir = 1; }
-        rt.x = Math.max(-4.4, Math.min(4.4, rt.x));
-        if (keysRef.current.has('jump') && rt.y <= groundY + 0.02) rt.vy = game.jumpPower;
-        rt.vy -= game.gravity * dt;
-        rt.y += rt.vy * dt;
-        if (rt.y < groundY) { rt.y = groundY; rt.vy = 0; }
-        rt.enemyOffset += rt.enemyDir * game.enemySpeed * dt;
-        if (Math.abs(rt.enemyOffset) > 1.15) rt.enemyDir *= -1;
+    const loop=(now:number)=>{
+      const dt=Math.min(0.05,(now-last)/1000);last=now;frame+=1;
+      const W=canvas.width,H=canvas.height;
+      // Gamepad standard: analógico/D-pad + A/B/X/Y/LT/RT/RB/Start/Back.
+      const pads=navigator.getGamepads?.()||[];const pad=[...pads].find(Boolean)||null;
+      const padActions=readGamepadActions(pad);
+      if(pad&&!padName)setPadName(pad.id.slice(0,42));
+      for(const a of padActions)if(!padPrev.has(a)){pressedRef.current.add(a);
+        if(a==='pause')togglePause();if(a==='restart')restart();}
+      padPrev=padActions;
+      const active=new Set([...actionsRef.current,...padActions]);
+      const pressed=new Set(pressedRef.current);pressedRef.current.clear();
 
-        for (const item of project.objects.filter((o) => o.role === 'item' && o.visible && !rt.collected.has(o.id))) {
-          if (Math.abs(rt.x - item.x) < 0.55 && Math.abs(rt.y - item.y) < 0.85) {
-            rt.collected.add(item.id);
-            rt.score += 10;
-            if (rt.score >= game.scoreTarget) rt.state = 'won';
+      if(rt.state==='playing'&&!pausedRef.current){
+        const speed=game.moveSpeed*(active.has('run')?1.65:active.has('crouch')?0.45:1);
+        if(active.has('left')){rt.x-=speed*dt;rt.dir=-1;}
+        if(active.has('right')){rt.x+=speed*dt;rt.dir=1;}
+        if(active.has('up'))rt.z-=speed*0.72*dt;       // profundidade: para longe
+        if(active.has('down'))rt.z+=speed*0.72*dt;     // profundidade: para perto
+        rt.x=Math.max(-4.6,Math.min(4.6,rt.x));rt.z=Math.max(-2.4,Math.min(2.4,rt.z));
+        if(pressed.has('jump')&&rt.y<=groundY+0.02&&!active.has('crouch'))rt.vy=game.jumpPower;
+        rt.vy-=game.gravity*dt;rt.y+=rt.vy*dt;
+        if(rt.y<groundY){rt.y=groundY;rt.vy=0;}
+        if(pressed.has('camera')){rt.cameraYaw=rt.cameraYaw<=-70?24:rt.cameraYaw-22;say(`📷 Câmara ${Math.round(rt.cameraYaw)}°`,now);}
+        if(pressed.has('attack')&&now>=rt.attackReadyAt){
+          rt.attackUntil=now+260;rt.attackReadyAt=now+420;
+          const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
+          if(enemy&&Math.abs(rt.x-(enemy.x+rt.enemyOffset))<1.05&&Math.abs(rt.z-(enemy.z||0))<1){
+            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);
+            navigator.vibrate?.(35);
+          }else say('⚔️ Ataque',now);
+        }
+        if(pressed.has('interact')){
+          const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.x-o.x)<1&&Math.abs(rt.z-(o.z||0))<1);
+          const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.x-o.x)<1);
+          if(npc)say(`💬 ${npc.name}: “Boa sorte!”`,now);
+          else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);}
+          else say('👋 Interagir: aproxima-te de um NPC/item',now);
+        }
+        rt.enemyOffset+=rt.enemyDir*game.enemySpeed*dt+rt.enemyKnock*dt;
+        rt.enemyKnock*=Math.pow(0.02,dt);
+        if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
+        for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
+          if(Math.abs(rt.x-item.x)<0.55&&Math.abs(rt.z-(item.z||0))<0.8&&Math.abs(rt.y-item.y)<0.9){
+            rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);
           }
         }
-        for (const enemy of project.objects.filter((o) => o.role === 'enemy' && o.visible)) {
-          const ex = enemy.x + rt.enemyOffset;
-          if (now > rt.invincibleUntil && Math.abs(rt.x - ex) < 0.5 && rt.y < groundY + 0.55) {
-            rt.lives -= 1;
-            rt.invincibleUntil = now + 1400;
-            rt.x = player.x; rt.y = groundY; rt.vy = 0;
-            if (rt.lives <= 0) rt.state = 'lost';
+        if(rt.score>=game.scoreTarget)rt.state='won';
+        for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible)){
+          const ex=enemy.x+rt.enemyOffset;
+          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.x-ex)<0.5&&Math.abs(rt.z-(enemy.z||0))<0.8&&rt.y<groundY+0.55){
+            rt.lives-=1;rt.invincibleUntil=now+1400;rt.x=player.x;rt.z=player.z||0;rt.y=groundY;rt.vy=0;
+            say('💥 O inimigo acertou-te!',now);navigator.vibrate?.([60,40,60]);
+            if(rt.lives<=0)rt.state='lost';
           }
         }
-        setHud((prev) => (prev.score === rt.score && prev.lives === rt.lives && prev.state === rt.state
-          ? prev : { score: rt.score, lives: rt.lives, state: rt.state }));
+        const message=now<rt.messageUntil?rt.message:'';
+        setHud(prev=>prev.score===rt.score&&prev.lives===rt.lives&&prev.state===rt.state&&prev.message===message?prev:{score:rt.score,lives:rt.lives,state:rt.state,message});
       }
 
-      const follow = game.cameraFollow ? -rt.x * 0.38 : 0;
-      const runtimeProject: Studio3DProject = {
-        ...project,
-        objects: project.objects.map((o) => {
-          if (o.id === player.id) return { ...o, x: rt.x + follow, y: rt.y, ry: rt.dir < 0 ? -24 : 24, animation: keysRef.current.size ? 'walk' as const : o.animation };
-          if (o.role === 'enemy') return { ...o, x: o.x + rt.enemyOffset + follow };
-          if (o.role === 'item' && rt.collected.has(o.id)) return { ...o, visible: false };
-          return { ...o, x: o.x + follow };
-        }),
-      };
-      const grad = ctx.createLinearGradient(0, 0, 0, H);
-      grad.addColorStop(0, '#172554'); grad.addColorStop(0.62, '#14532d'); grad.addColorStop(1, '#052e16');
-      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(255,255,255,.18)';
-      for (const line of projectGrid({ yaw: game.cameraYaw ?? -24, pitch: game.cameraPitch ?? 18, zoom: game.cameraZoom ?? 1.05 }, W, H)) { // skill-3d-inteligente-v188
-        ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
-      }
-      for (const poly of projectScene(runtimeProject, frame, { yaw: game.cameraYaw ?? -24, pitch: game.cameraPitch ?? 18, zoom: game.cameraZoom ?? 1.05 }, W, H)) {
-        if (poly.spriteGalleryId || poly.spriteImageUrl) {
-          const url = (poly.spriteGalleryId ? imageById.get(poly.spriteGalleryId) : '') || poly.spriteImageUrl || '';
-          const img = url ? imageFor(url) : null;
-          ctx.beginPath();
-          ctx.ellipse(poly.cx, poly.cy + 4, Math.max(18, poly.size * 0.34), Math.max(5, poly.size * 0.07), 0, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.fill();
-          if (img?.complete && img.naturalWidth) {
-            const ratio = img.naturalWidth / img.naturalHeight;
-            const h = poly.size, w = h * Math.min(1.5, Math.max(0.4, ratio));
-            ctx.drawImage(img, poly.cx - w / 2, poly.cy - h, w, h);
-          } else {
-            ctx.font = `${Math.max(30, poly.size * 0.62)}px serif`; ctx.textAlign = 'center';
-            ctx.fillText('🧍', poly.cx, poly.cy - poly.size * 0.3);
-          }
-          if (poly.spriteName) {
-            ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
-            ctx.fillText(poly.spriteName.slice(0, 24), poly.cx, poly.cy + 22);
-          }
+      const follow=game.cameraFollow?-rt.x*0.38:0;
+      const crouch=active.has('crouch')&&rt.y<=groundY+0.02;
+      const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
+        if(o.id===player.id)return{...o,x:rt.x+follow,y:rt.y,z:rt.z,ry:rt.dir<0?-24:24,
+          sy:o.sy*(crouch?0.62:1),animation:now<rt.attackUntil?'wave' as const:active.size?'walk' as const:o.animation};
+        if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset+follow};
+        if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
+        return{...o,x:o.x+follow};
+      })};
+      const cam={yaw:rt.cameraYaw,pitch:game.cameraPitch??18,zoom:game.cameraZoom??1.05};
+      const grad=ctx.createLinearGradient(0,0,0,H);
+      grad.addColorStop(0,'#172554');grad.addColorStop(0.62,'#14532d');grad.addColorStop(1,'#052e16');
+      ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+      ctx.strokeStyle='rgba(255,255,255,.18)';
+      for(const line of projectGrid(cam,W,H)){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}
+      for(const poly of projectScene(runtimeProject,frame,cam,W,H)){
+        if(poly.spriteGalleryId||poly.spriteImageUrl){
+          const url=(poly.spriteGalleryId?imageById.get(poly.spriteGalleryId):'')||poly.spriteImageUrl||'';
+          const img=url?imageFor(url):null;
+          ctx.beginPath();ctx.ellipse(poly.cx,poly.cy+4,Math.max(18,poly.size*0.34),Math.max(5,poly.size*0.07),0,0,Math.PI*2);
+          ctx.fillStyle='rgba(0,0,0,.4)';ctx.fill();
+          if(img?.complete&&img.naturalWidth){const ratio=img.naturalWidth/img.naturalHeight;
+            const h=poly.size,w=h*Math.min(1.5,Math.max(0.4,ratio));ctx.drawImage(img,poly.cx-w/2,poly.cy-h,w,h);}
+          else{ctx.font=`${Math.max(30,poly.size*0.62)}px serif`;ctx.textAlign='center';ctx.fillText('🧍',poly.cx,poly.cy-poly.size*0.3);}
+          if(poly.spriteName){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(poly.spriteName.slice(0,24),poly.cx,poly.cy+22);}
           continue;
         }
-        ctx.beginPath();
-        poly.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.closePath(); ctx.fillStyle = poly.fill; ctx.fill();
-        ctx.strokeStyle = 'rgba(0,0,0,.4)'; ctx.stroke();
+        ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));
+        ctx.closePath();ctx.fillStyle=poly.fill;ctx.fill();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.stroke();
       }
-      if (rt.state !== 'playing') {
-        ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
-        ctx.font = 'bold 42px system-ui';
-        ctx.fillText(rt.state === 'won' ? '🏆 Ganhaste!' : '💥 Fim do jogo', W / 2, H / 2 - 10);
-        ctx.font = '18px system-ui';
-        ctx.fillText(`Pontos: ${rt.score}`, W / 2, H / 2 + 28);
+      if(pausedRef.current||rt.state!=='playing'){
+        ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';
+        ctx.font=`bold ${Math.max(30,W*0.045)}px system-ui`;
+        ctx.fillText(pausedRef.current?'⏸ Pausa':rt.state==='won'?'🏆 Ganhaste!':'💥 Fim do jogo',W/2,H/2-10);
+        ctx.font='18px system-ui';ctx.fillText(pausedRef.current?'P / Start para continuar':`Pontos: ${rt.score} · R para jogar outra vez`,W/2,H/2+30);
       }
-      raf = requestAnimationFrame(loop);
+      raf=requestAnimationFrame(loop);
     };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-    // runId reinicia a partida; project/game são a fotografia ao abrir.
+    raf=requestAnimationFrame(loop);
+    return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);};
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId]);
+  },[runId]);
 
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') keysRef.current.add('left');
-      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') keysRef.current.add('right');
-      if (e.key === 'ArrowUp' || e.key === ' ' || e.key.toLowerCase() === 'w') { keysRef.current.add('jump'); e.preventDefault(); }
-      if (e.key === 'Escape') onClose();
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') keysRef.current.delete('left');
-      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') keysRef.current.delete('right');
-      if (e.key === 'ArrowUp' || e.key === ' ' || e.key.toLowerCase() === 'w') keysRef.current.delete('jump');
-    };
-    window.addEventListener('keydown', down);
-    window.addEventListener('keyup', up);
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
-  }, [onClose]);
-
-  const hold = (key: string) => ({
-    onPointerDown: (e: React.PointerEvent) => { e.preventDefault(); keysRef.current.add(key); },
-    onPointerUp: () => keysRef.current.delete(key),
-    onPointerLeave: () => keysRef.current.delete(key),
-    onPointerCancel: () => keysRef.current.delete(key),
+  const hold=(action:GameAction)=>({
+    onPointerDown:(e:React.PointerEvent)=>{e.preventDefault();(e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+      if(!actionsRef.current.has(action))pressedRef.current.add(action);actionsRef.current.add(action);},
+    onPointerUp:()=>actionsRef.current.delete(action),
+    onPointerCancel:()=>actionsRef.current.delete(action),
+    onContextMenu:(e:React.MouseEvent)=>e.preventDefault(),
   });
+  const btn='rounded-full bg-white/14 backdrop-blur border border-white/25 text-white font-black flex items-center justify-center touch-none select-none active:bg-emerald-400 active:text-emerald-950 shadow-xl';
 
-  const openNewTab = () => { // skill-3d-inteligente-v188: jogo jogável em nova aba (blob autónomo)
-    const data = JSON.stringify({ name: project.name, game, objects: project.objects.filter((o)=>o.visible).map((o)=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,img:o.galleryId?imageById.get(o.galleryId)||o.imageUrl||'':o.imageUrl||''})) }).replace(/</g,'\\u003c');
-    const html = `<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${project.name.replace(/</g,'')}</title>
-<body style="margin:0;background:#050706;color:#fff;font-family:system-ui;text-align:center"><h2>▶ ${project.name.replace(/</g,'')}</h2><p id="hud"></p>
-<canvas id="c" width="960" height="560" style="width:100%;max-width:960px;height:auto;background:linear-gradient(#172554,#14532d);border-radius:16px;touch-action:none"></canvas>
-<div><button id="l" style="font-size:28px;padding:16px 34px">◀</button> <button id="j" style="font-size:20px;padding:16px 34px">⬆ Saltar</button> <button id="r" style="font-size:28px;padding:16px 34px">▶</button></div>
-<script>const D=${data},cv=document.getElementById('c'),x=cv.getContext('2d'),keys=new Set();let px=0,py=0,vy=0,score=0,lives=D.game.lives||3,got=new Set(),last=performance.now();
-const P=D.objects.find(o=>o.role==='player')||D.objects[0];px=P?P.x:0;const imgs={};D.objects.forEach(o=>{if(o.img){const i=new Image();i.src=o.img;imgs[o.name]=i}});
-addEventListener('keydown',e=>keys.add(e.key));addEventListener('keyup',e=>keys.delete(e.key));
-[['l','ArrowLeft'],['r','ArrowRight'],['j','ArrowUp']].forEach(([id,k])=>{const b=document.getElementById(id);b.onpointerdown=e=>{e.preventDefault();keys.add(k)};b.onpointerup=b.onpointerleave=()=>keys.delete(k)});
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(keys.has('ArrowLeft')||keys.has('a'))px-=(D.game.moveSpeed||3.2)*dt;if(keys.has('ArrowRight')||keys.has('d'))px+=(D.game.moveSpeed||3.2)*dt;
-if((keys.has('ArrowUp')||keys.has(' '))&&py<=0.01)vy=D.game.jumpPower||6.2;vy-=(D.game.gravity||14)*dt;py+=vy*dt;if(py<0){py=0;vy=0}px=Math.max(-4.4,Math.min(4.4,px));
-D.objects.filter(o=>o.role==='item'&&!got.has(o.name)).forEach(o=>{if(Math.abs(px-o.x)<.55&&Math.abs(py-o.y)<.9){got.add(o.name);score+=10}});
-document.getElementById('hud').textContent='Pontos '+score+'/'+(D.game.scoreTarget||30)+' · Vidas '+lives+' · '+(D.game.objective||'');
-x.clearRect(0,0,960,560);x.fillStyle='#14532d';x.fillRect(0,430,960,130);const sx=v=>480+v*95,sy=v=>430-v*95;
-D.objects.forEach(o=>{if(o.role==='item'&&got.has(o.name))return;const isP=o===P,cx=sx(isP?px:o.x),cy=sy(isP?py:o.y);const img=imgs[o.name];
-if(img&&img.complete&&img.naturalWidth){x.drawImage(img,cx-35,cy-95,70,95)}else{x.fillStyle=o.color||'#10b981';x.fillRect(cx-28,cy-70,56,70)}x.fillStyle='#fff';x.font='bold 13px system-ui';x.textAlign='center';x.fillText(o.name,cx,cy+18)});
-if(score>=(D.game.scoreTarget||30)){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,960,560);x.fillStyle='#fff';x.font='bold 44px system-ui';x.fillText('🏆 Ganhaste!',480,280)}
-requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></body></html>`;
-    const url = URL.createObjectURL(new Blob([html], { type:'text/html' }));
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  const openNewTab=()=>{
+    const data=JSON.stringify({name:project.name,game:{...game,controlProfile:profileId},
+      objects:project.objects.filter(o=>o.visible).map(o=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,z:o.z,
+        img:o.galleryId?imageById.get(o.galleryId)||o.imageUrl||'':o.imageUrl||''}))}).replace(/</g,'\\u003c');
+    const html=`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${project.name.replace(/</g,'')}</title>
+<style>html,body{margin:0;height:100%;background:#050706;color:#fff;font-family:system-ui;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;top:0;left:0;right:0;padding:12px;text-align:center;font-weight:800;text-shadow:0 2px 8px #000;z-index:2}
+.pad{position:fixed;bottom:18px;z-index:2;display:grid;grid-template-columns:58px 58px 58px;grid-template-rows:58px 58px 58px;gap:4px}
+.pad button,.acts button{border-radius:999px;border:1px solid #ffffff55;background:#ffffff22;color:#fff;font-size:22px;font-weight:900;touch-action:none}
+.acts{position:fixed;right:16px;bottom:18px;z-index:2;display:grid;grid-template-columns:64px 64px;gap:10px}.acts button{height:64px}
+#fs{position:fixed;top:48px;right:12px;z-index:3;padding:10px 14px;border-radius:12px;border:0;background:#34d399;font-weight:900}</style>
+<canvas id="c"></canvas><div id="hud"></div><button id="fs">⛶ Tela cheia</button>
+<div class="pad" style="left:14px"><span></span><button data-a="up">▲</button><span></span><button data-a="left">◀</button><button data-a="down">▼</button><button data-a="right">▶</button></div>
+<div class="acts"><button data-a="attack">X</button><button data-a="interact">Y</button><button data-a="crouch">B</button><button data-a="jump">A</button></div>
+<script>const D=${data},cv=document.getElementById('c'),x=cv.getContext('2d'),keys=new Set();let px=0,py=0,pz=0,vy=0,score=0,lives=D.game.lives||3,got=new Set(),last=performance.now(),paused=false,msg='';
+const P=D.objects.find(o=>o.role==='player')||D.objects[0];px=P?P.x:0;pz=P?P.z||0:0;const imgs={};D.objects.forEach(o=>{if(o.img){const i=new Image();i.src=o.img;imgs[o.name]=i}});
+function resize(){cv.width=innerWidth*Math.min(2,devicePixelRatio||1);cv.height=innerHeight*Math.min(2,devicePixelRatio||1)}addEventListener('resize',resize);resize();
+document.getElementById('fs').onclick=async()=>{await document.documentElement.requestFullscreen().catch(()=>{});screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape').catch(()=>{})};
+const KM={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',' ':'jump',c:'crouch',Shift:'run',j:'attack',f:'attack',e:'interact',q:'camera',p:'pause',r:'restart'};
+addEventListener('keydown',e=>{const a=KM[e.key]||KM[e.key.toLowerCase()];if(a){e.preventDefault();if(a==='pause')paused=!paused;if(a==='restart')location.reload();keys.add(a)}});
+addEventListener('keyup',e=>keys.delete(KM[e.key]||KM[e.key.toLowerCase()]));
+document.querySelectorAll('[data-a]').forEach(b=>{const a=b.dataset.a;b.onpointerdown=e=>{e.preventDefault();keys.add(a)};b.onpointerup=b.onpointercancel=()=>keys.delete(a)});
+function padKeys(){const g=[...(navigator.getGamepads?navigator.getGamepads():[])].find(Boolean),s=new Set();if(!g)return s;const ax=g.axes[0]||0,ay=g.axes[1]||0,b=i=>g.buttons[i]&&g.buttons[i].pressed;
+if(ax<-.28||b(14))s.add('left');if(ax>.28||b(15))s.add('right');if(ay<-.28||b(12))s.add('up');if(ay>.28||b(13))s.add('down');
+if(b(0))s.add('jump');if(b(1))s.add('crouch');if(b(2)||b(7))s.add('attack');if(b(3))s.add('interact');if(b(6)||b(4))s.add('run');if(b(5))s.add('camera');return s}
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;const A=new Set([...keys,...padKeys()]),sp=(D.game.moveSpeed||3.2)*(A.has('run')?1.65:A.has('crouch')?.45:1);
+if(!paused){if(A.has('left'))px-=sp*dt;if(A.has('right'))px+=sp*dt;if(A.has('up'))pz-=sp*.72*dt;if(A.has('down'))pz+=sp*.72*dt;
+if(A.has('jump')&&py<=.01)vy=D.game.jumpPower||6.2;vy-=(D.game.gravity||14)*dt;py+=vy*dt;if(py<0){py=0;vy=0}
+px=Math.max(-4.6,Math.min(4.6,px));pz=Math.max(-2.4,Math.min(2.4,pz));
+D.objects.filter(o=>o.role==='item'&&!got.has(o.name)).forEach(o=>{if(Math.abs(px-o.x)<.55&&Math.abs(pz-(o.z||0))<.8&&Math.abs(py-o.y)<.9){got.add(o.name);score+=10;msg='⭐ +10'}})}
+document.getElementById('hud').textContent='▶ '+D.name+' · 🏆 '+score+'/'+(D.game.scoreTarget||30)+' · ❤️ '+lives+' · WASD/setas · Espaço saltar · J atacar · E interagir · Shift correr · C agachar · Q câmara · P pausa · gamepad '+(msg?'· '+msg:'');
+const W=cv.width,H=cv.height,g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#172554');g.addColorStop(.65,'#14532d');g.addColorStop(1,'#052e16');x.fillStyle=g;x.fillRect(0,0,W,H);
+const sx=v=>W/2+v*W*.11,sy=(v,z)=>H*.72-v*H*.16+(z||0)*H*.045;
+D.objects.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(o=>{if(o.role==='item'&&got.has(o.name))return;const isP=o===P,cx=sx(isP?px:o.x),cy=sy(isP?py:o.y,isP?pz:o.z),s=H*.16*(1+(isP?pz:o.z||0)*.06),img=imgs[o.name];
+x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(cx,cy+5,s*.36,s*.07,0,0,7);x.fill();
+if(img&&img.complete&&img.naturalWidth)x.drawImage(img,cx-s*.36,cy-s,s*.72,s);else{x.fillStyle=o.color||'#10b981';x.fillRect(cx-s*.3,cy-s*.78,s*.6,s*.78)}
+x.fillStyle='#fff';x.font='bold 13px system-ui';x.textAlign='center';x.fillText(o.name,cx,cy+20)});
+if(paused||score>=(D.game.scoreTarget||30)){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 44px system-ui';x.textAlign='center';x.fillText(paused?'⏸ Pausa':'🏆 Ganhaste!',W/2,H/2)}
+requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
+    const url=URL.createObjectURL(new Blob([html],{type:'text/html'}));
+    window.open(url,'_blank','noopener');setTimeout(()=>URL.revokeObjectURL(url),60000);
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#050706] text-zinc-100 flex flex-col" role="dialog" aria-label="Pré-visualização do jogo 3D">
-      <header className="min-h-[56px] px-3 pt-safe flex items-center gap-2 border-b border-white/10 bg-black/60">
-        <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-sm font-bold flex items-center gap-1.5">
-          <ArrowLeft className="w-4 h-4" /> Voltar ao estúdio
-        </button>
+    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190"
+      className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
+      {player
+        ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
+        : <div className="absolute inset-0 grid place-items-center p-6 text-center">Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo”.</div>}
+
+      <header className="absolute top-0 inset-x-0 z-20 px-3 pt-safe pb-2 flex items-center gap-2 bg-gradient-to-b from-black/75 to-transparent">
+        <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl bg-white/14 backdrop-blur text-sm font-bold flex items-center gap-1.5">
+          <ArrowLeft className="w-4 h-4"/> Estúdio</button>
         <div className="flex-1 min-w-0">
-          <h2 className="font-bold truncate">▶ {project.name}</h2>
-          <p className="text-[11px] text-zinc-400 truncate">{game.objective}</p>
+          <h2 className="font-black truncate drop-shadow">▶ {project.name}</h2>
+          <p className="text-[11px] text-zinc-200 truncate">{game.objective} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
         </div>
-        <span className="text-sm font-bold flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300" /> {hud.score}/{game.scoreTarget}</span>
-        <span className="text-sm font-bold flex items-center gap-1"><Heart className="w-4 h-4 text-red-400" /> {Math.max(0, hud.lives)}</span>
+        <span className="font-black flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300"/>{hud.score}/{game.scoreTarget}</span>
+        <span className="font-black flex items-center gap-1"><Heart className="w-4 h-4 text-red-400"/>{Math.max(0,hud.lives)}</span>
+        <button type="button" onClick={togglePause} aria-label="Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
+          {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
+        <button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>
+        <button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>
       </header>
-      <main className="flex-1 min-h-0 overflow-y-auto p-3 pb-safe">
-        <div className="max-w-5xl mx-auto space-y-3">
-          {player ? (
-            <canvas ref={canvasRef} width={960} height={640} className="w-full h-auto rounded-2xl border border-white/12 bg-black touch-none" />
-          ) : (
-            <div className="rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4 text-sm">
-              Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo” ou “cria um jogo 3D com @personagem”.
-            </div>
-          )}
-          <div className="grid grid-cols-3 gap-2 max-w-xl mx-auto select-none">
-            <button type="button" {...hold('left')} className="min-h-[64px] rounded-2xl bg-white/10 text-2xl font-black flex items-center justify-center touch-none" aria-label="Andar para a esquerda"><ChevronLeft className="w-9 h-9" /></button>
-            <button type="button" {...hold('jump')} className="min-h-[64px] rounded-2xl bg-emerald-400 text-emerald-950 font-black flex items-center justify-center gap-1 touch-none"><ArrowUp className="w-6 h-6" /> Saltar</button>
-            <button type="button" {...hold('right')} className="min-h-[64px] rounded-2xl bg-white/10 text-2xl font-black flex items-center justify-center touch-none" aria-label="Andar para a direita"><ChevronRight className="w-9 h-9" /></button>
+
+      {!!hud.message&&<div className="absolute z-20 top-[74px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
+
+      {showControls&&(
+        <section className="absolute z-30 inset-x-3 top-[70px] max-w-2xl mx-auto rounded-2xl bg-zinc-950/92 backdrop-blur border border-white/15 p-3 space-y-2 max-h-[72dvh] overflow-y-auto">
+          <h3 className="font-black">🎮 Controlos pré-definidos</h3>
+          <div className="flex flex-wrap gap-1.5">{CONTROL_PROFILES.map(p=>(
+            <button key={p.id} type="button" onClick={()=>setProfileId(p.id)}
+              className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${p.id===profileId?'bg-emerald-400 text-emerald-950':'bg-white/8 border-white/15'}`}>{p.icon} {p.name}</button>))}
           </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            <button type="button" onClick={() => { setHud({ score: 0, lives: game.lives, state: 'playing' }); setRunId((v) => v + 1); }}
-              className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 font-bold text-sm flex items-center gap-1.5">
-              <RotateCcw className="w-4 h-4" /> Jogar outra vez
-            </button>
-            <button type="button" onClick={openNewTab} className="min-h-[44px] px-4 rounded-xl bg-sky-400 text-sky-950 font-bold text-sm">↗ Abrir jogo em nova aba</button>
-            <p className="w-full text-center text-[11px] text-zinc-400">Teclado: ◀ ▶ ou A/D para andar · ⬆/espaço para saltar · Esc volta ao estúdio. Página separada só para testar — o projeto fica guardado no Estúdio 3D.</p>
+          <p className="text-xs text-zinc-300">{profile.description}</p>
+          <p className="text-xs leading-6">{controlsSummary(profileId)}</p>
+          <p className="text-[11px] text-zinc-400">Gamepad: {padName?`ligado — ${padName}`:'liga por Bluetooth/USB e prime um botão; analógico/D-pad, A/B/X/Y, LT correr, RT atacar, RB câmara, Start pausa.'}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={restart} className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 font-black flex items-center gap-1.5"><RotateCcw className="w-4 h-4"/> Jogar outra vez</button>
+            <button type="button" onClick={openNewTab} className="min-h-[44px] px-4 rounded-xl bg-sky-400 text-sky-950 font-black">↗ Abrir em nova aba · tela cheia</button>
+            <button type="button" onClick={()=>setShowControls(false)} className="min-h-[44px] px-4 rounded-xl bg-white/10 font-bold">Fechar</button>
           </div>
-        </div>
-      </main>
+        </section>)}
+
+      {/* D-pad completo: esquerda/direita + profundidade cima/baixo */}
+      <div className="absolute z-20 left-3 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-3 grid-rows-3 gap-1 w-[168px] h-[168px]" aria-label="Direções">
+        <span/><button type="button" {...hold('up')} className={`${btn} text-2xl`} aria-label="Para longe">▲</button><span/>
+        <button type="button" {...hold('left')} className={`${btn} text-2xl`} aria-label="Esquerda">◀</button>
+        <button type="button" {...hold('down')} className={`${btn} text-2xl`} aria-label="Para perto">▼</button>
+        <button type="button" {...hold('right')} className={`${btn} text-2xl`} aria-label="Direita">▶</button>
+        <span/><button type="button" {...hold('crouch')} className={`${btn} text-[11px]`}>AGACHAR</button><span/>
+      </div>
+
+      {/* Botões de ação estilo gamepad */}
+      <div className="absolute z-20 right-3 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2.5 w-[142px]" aria-label="Ações">
+        <button type="button" {...hold('attack')} className={`${btn} w-16 h-16 flex-col`}><span className="text-xl leading-none">X</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>
+        <button type="button" {...hold('interact')} className={`${btn} w-16 h-16 flex-col`}><span className="text-xl leading-none">Y</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>
+        <button type="button" {...hold('run')} className={`${btn} w-16 h-16 flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
+        <button type="button" {...hold('jump')} className={`${btn} w-16 h-16 flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
+      </div>
+      <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-4 bottom-[190px] w-14 h-14 text-xl`} aria-label="Câmara">📷</button>
+      {!isFullscreen&&<p className="absolute z-10 bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/70 whitespace-nowrap">Toca ⛶ para tela cheia horizontal</p>}
     </div>
   );
 }
