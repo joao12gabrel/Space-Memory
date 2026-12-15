@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
+export const gameCreatorSkillVersion = 'subway-endless-comboios-faixas-moedas-v250+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -43,26 +43,27 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return { instruction: raw, fromImage: hasImage };
   const create = /\b(cria|criar|faz|fazer|constroi|construir|gera|gerar|inventa|monta)\b/.test(t);
   const game = /\b(jogo|game|mundo|mapa|nivel|fase)\b/.test(t);
-  const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|como (esta|essa|na) (imagem|foto|cena)/.test(t);
+  const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|tipo|como (esta|essa|na) (imagem|foto|cena)|subway|endless/.test(t); // v250 referencia Subway cria jogo completo
   if (create && game && (zero || hasImage)) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
   if (hasImage && create && /\b(isto|isso|esta cena|essa cena)\b/.test(t)) return { instruction: raw, fromImage: true };
   return null;
 }
 export function buildBlueprint(instruction: string, fromImage = false, imageHint = ''): GameBlueprint {
   const t = normText(`${instruction} ${imageHint}`);
-  const genre = /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiro|fps|arma|guerra/.test(t) ? 'FPS/arena'
+  const genre = /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
+    : /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiro|fps|arma|guerra/.test(t) ? 'FPS/arena'
     : /corrida|carro/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
-    : /infinito|endless|subway/.test(t) ? 'endless runner' : /puzzle|labirinto/.test(t) ? 'puzzle'
+    : /puzzle|labirinto/.test(t) ? 'puzzle'
     : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura/plataformas';
-  const environment = /praia|ilha|mar/.test(t) ? 'ilha/praia' : /cidade|urbano|rua/.test(t) ? 'cidade'
+  const environment = /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';
   const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
     : /bola/.test(t) ? 'personagem bola' : fromImage ? 'personagem inspirada na imagem (articulada; GLB rigado opcional nos Assets)' : 'heroi articulado';
   return {
     title: `Jogo ${genre} — ${environment}`, genre, environment, character, fromImage,
-    objective: genre.includes('bola') ? 'Chuta e marca pontos' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
-    controls: 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
+    objective: genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas' : genre.includes('bola') ? 'Chuta e marca pontos' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
+    controls: genre.includes('endless') ? 'Endless: ◀ ▶ muda faixa, A/Espaco salta, C/▼ agacha, gamepad D-pad/A/B' : 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
     camera: 'Segue atras do jogador (📷 alterna frente/lado/topo), nunca debaixo do terreno',
     audio: 'Musica/ambiente do tema + sons salto/moeda/dano (Openverse CC0/CC BY ou sintese propria)',
     effects: 'Particulas explosao/queda/aterragem/confete conforme eventos',
@@ -84,7 +85,7 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
   const cmd = parseCreatorCommand(`cria um jogo ${bp.genre} ${bp.environment}`) || { kind: 'game' as const, instruction };
   const baseApplied = applyCreatorCommand(project, { ...cmd, kind: 'game', instruction }); // v237 «do zero» substitui com backup/aviso; sem isso continua o mesmo projeto
   // v218: jogo do zero ja nasce com moedas/menu/GPS/minimapa + regra de vitoria
-  const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(normText(instruction)) || /aventura|plataformas/.test(bp.genre);
+  const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(normText(instruction)) || /aventura|plataformas|endless/.test(bp.genre); // v250 moedas endless
   const enriched = baseApplied.ok
     ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;

@@ -414,7 +414,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             if(ob.kind==='coin'){rt.coins+=1;rt.score+=logic.coinValue;say(`🪙 ${rt.coins}/${logic.coinTarget} +${logic.coinValue}`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.6,rt.body.z,0.7);fireLogic('coin',now);fireLogic('score',now);}
             else if(ob.kind==='jump'&&feetY(rt.body)>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
             else if(ob.kind==='duck'&&active.has('crouch')){rt.score+=5;say('✨ Passaste por baixo +5',now);}
-            else if(now>rt.invincibleUntil){hurt(DAMAGE.obstacle,now,'Jogador morreu no obstáculo');rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.4,rt.body.z,1.15);fx('shockwave',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,1);shake(1.4);navigator.vibrate?.([60,40,60]);feed('💥 Jogador bateu num obstáculo',now);}
+            else if(now>rt.invincibleUntil){hurt(DAMAGE.obstacle,now,'Jogador morreu no obstáculo');rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say(ob.kind==='train'?'🚇 Bateste num comboio! Muda de faixa ◀ ▶':'💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.4,rt.body.z,1.15);fx('shockwave',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,1);shake(1.4);navigator.vibrate?.([60,40,60]);feed('💥 Jogador bateu num obstáculo',now);}
           }
         }else if(!swapping&&!rt.spectator){
           const inputX=(active.has('right')?1:0)-(active.has('left')?1:0);
@@ -700,11 +700,14 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(endlessWorld){
         for(const ob of endlessObstacles(world,rt.distance,64)){
           const ahead=ob.distance-rt.distance; if(ahead<-1||ahead>64)continue;
-          runtimeProject.objects.push({...player,id:ob.id,name:ob.kind==='coin'?'Moeda':ob.kind==='duck'?'Barra baixa':ob.kind==='jump'?'Barreira':'Bloco',
-            kind:ob.kind==='coin'?'sphere':'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,
-            x:ob.lane*1.7,z:-ob.distance,y:groundAt(ob.lane*1.7,-ob.distance)+(ob.kind==='duck'?1.55:ob.kind==='coin'?1.15:0.75),
-            sx:ob.kind==='coin'?0.55:1.25,sy:ob.kind==='duck'?0.5:ob.kind==='coin'?0.55:1.1,sz:0.6,
-            color:ob.kind==='coin'?'#facc15':ob.kind==='duck'?'#f97316':ob.kind==='jump'?'#ef4444':'#64748b',animation:'none',visible:true} as typeof player);
+          const train=ob.kind==='train'; // v250 comboio comprido na faixa, com frente/janelas
+          runtimeProject.objects.push({...player,id:ob.id,name:ob.kind==='coin'?'Moeda':train?'Comboio':ob.kind==='duck'?'Barra baixa':ob.kind==='jump'?'Barreira':'Bloco',
+            kind:ob.kind==='coin'?'sphere':'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
+            x:ob.lane*1.7,z:-ob.distance-(train?3.2:0),y:groundAt(ob.lane*1.7,-ob.distance)+(ob.kind==='duck'?1.55:ob.kind==='coin'?1.15:train?1.05:0.75),
+            sx:ob.kind==='coin'?0.55:train?1.45:1.25,sy:ob.kind==='duck'?0.5:ob.kind==='coin'?0.55:train?1.9:1.1,sz:train?7.5:0.6,
+            color:ob.kind==='coin'?'#facc15':train?'#2563eb':ob.kind==='duck'?'#f97316':ob.kind==='jump'?'#ef4444':'#64748b',material:train?'metal':'smooth',metallic:train?0.55:0.1,animation:'none',visible:true} as typeof player);
+          if(train)runtimeProject.objects.push({...player,id:`${ob.id}-frente`,name:'Frente do comboio',kind:'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
+            x:ob.lane*1.7,z:-ob.distance+0.62,y:groundAt(ob.lane*1.7,-ob.distance)+1.35,sx:1.18,sy:0.72,sz:0.12,color:'#bae6fd',material:'metal',emissive:0.35,animation:'none',visible:true} as typeof player);
         }
       }
       // Câmara perto e estável: segue o jogador com suavização, sem balançar.

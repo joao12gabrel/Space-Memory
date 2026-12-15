@@ -8,12 +8,12 @@
 import { normText } from './chatGalleryTasks';
 import { runModelingCode } from './codeModeling';
 import { validateGamePhysics } from './physics3d';
-import { makeObject3D, sanitizeGame3DConfig, sanitizeStudio3DProject, type Animation3DKind, type Studio3DProject } from './studio3d';
+import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Animation3DKind, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -41,7 +41,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     if (!rest || /ajuda|help/.test(normText(rest))) return { kind: 'help', instruction: text };
     return parseCreatorCommand(`cria ${rest}`) || { kind: 'help', instruction: text };
   }
-  const verb = /\b(cria|criar|faz|fazer|constroi|construir|modela|modelar|gera|gerar|desenha|inventa)\b/.test(t);
+  const verb = /\b(cria|criar|faz|fazer|constroi|construir|modela|modelar|gera|gerar|desenha|inventa|quero|monta)\b/.test(t); // v250 «quero um jogo tipo Subway» tambem cria
   if (!verb) return null;
   const color = COLORS.find(([re]) => re.test(t));
   const env = ENVS.find(([re]) => re.test(t));
@@ -60,11 +60,12 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     return { kind: 'effects', instruction: text, theme: /explos/.test(t) ? 'explosão' : /chuva/.test(t) ? 'chuva' : /confete/.test(t) ? 'confete' : /fogo|chama/.test(t) ? 'fogo' : 'partículas' };
   }
   if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
-    const genre = /futebol|bola|desporto|esporte/.test(t) ? 'sports' : /tiro|fps|arma|guerra/.test(t) ? 'fps'
+    const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(t) ? 'endless' // v250 antes de corrida
+      : /futebol|bola|desporto|esporte/.test(t) ? 'sports' : /tiro|fps|arma|guerra/.test(t) ? 'fps'
       : /corrida|carro|velocidade/.test(t) ? 'racing' : /luta|boxe|murro/.test(t) ? 'fighting'
-      : /terror|horror|sobrevivencia/.test(t) ? 'survival' : /endless|infinito|subway/.test(t) ? 'endless'
+      : /terror|horror|sobrevivencia/.test(t) ? 'survival'
       : /puzzle|quebra/.test(t) ? 'puzzle' : 'adventure';
-    return { kind: 'game', instruction: text, genre, environment: env?.[1], color: color?.[1], theme: env?.[2] };
+    return { kind: 'game', instruction: text, genre, environment: genre === 'endless' && !env ? 'city' : env?.[1], color: color?.[1], theme: genre === 'endless' && !env ? 'cidade/metro' : env?.[2] }; // v250
   }
   return null;
 }
@@ -107,7 +108,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const rest = next.objects.filter((o) => o.role !== 'player');
     next = { ...next, objects: [...rest, ...parsed.objects].slice(0, 160) };
   } else if (cmd.kind === 'game') {
-    const env = cmd.environment || 'forest';
+    const env = cmd.environment || (cmd.genre === 'endless' ? 'city' : 'forest'); const endless = cmd.genre === 'endless'; // v250
     code = [`personagem Jogador pos=0,0,0 cor=${cmd.color || '#38bdf8'} anim=idle role=player`,
       'esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
       'esfera Estrela2 size=0.5 pos=-3,1.2,-2 cor=amarelo brilho=1.2 anim=bounce',
@@ -120,10 +121,11 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const kept = next.objects.filter((o) => o.kind === 'plane'
       || (!explicitNew && (['house','stairs','hole','animal','vehicle','traffic-light','glb','sprite'].includes(o.kind) || o.role === 'npc' || o.role === 'enemy')));
     next = { ...next, objects: [...kept, ...parsed.objects],
-      world: normalizeWorld3D({ ...next.world, enabled: true, environment: env, mode: cmd.genre === 'endless' ? 'endless' : 'finite', seed: Math.floor(Math.random() * 90000) + 1000 }),
-      game: sanitizeGame3DConfig({ ...next.game, objective: cmd.genre === 'sports' ? 'Chuta a bola e marca pontos' : cmd.genre === 'fps' ? 'Mira, dispara e sobrevive' : 'Apanha as estrelas e explora o mundo' }) };
+      world: normalizeWorld3D({ ...next.world, enabled: true, environment: env, mode: endless ? 'endless' : 'finite', size: endless ? 64 : next.world?.size, loopLength: endless ? 48 : next.world?.loopLength, lanes: endless ? 3 : next.world?.lanes, autoRunSpeed: endless ? 6.5 : next.world?.autoRunSpeed, obstacleDensity: endless ? 0.62 : next.world?.obstacleDensity, seed: Math.floor(Math.random() * 90000) + 1000, mapName: endless ? 'Metro infinito' : next.world?.mapName }),
+      game: sanitizeGame3DConfig({ ...next.game, controlProfile: endless ? 'endless' : next.game?.controlProfile, cameraFollowMode: endless ? 'behind' : next.game?.cameraFollowMode, objective: endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios' : cmd.genre === 'sports' ? 'Chuta a bola e marca pontos' : cmd.genre === 'fps' ? 'Mira, dispara e sobrevive' : 'Apanha as estrelas e explora o mundo',
+        logic: sanitizeGameLogic({ ...next.game?.logic, ...(endless ? { coinsEnabled: true, coinValue: 10, coinTarget: 30, menuEnabled: true, menuTitle: 'Metro Infinito', minimapEnabled: false, gpsEnabled: false, hud: { ...sanitizeGameLogic(next.game?.logic).hud, scoreEnabled: true, coinsEnabled: true, healthEnabled: true, ammoEnabled: false } } : {}) }) }) }; // v250 loop+comboios+faixas+moedas+controlos
     const player = next.objects.find((o) => o.role === 'player');
-    if (player) player.animation = 'idle';
+    if (player) { player.animation = endless ? 'run' : 'idle'; if (endless) { player.x = 0; player.z = 0; } } // v250 nasce na faixa central a correr
     void GENRE_ANIM;
   } else if (cmd.kind === 'effects') {
     code = ['esfera FocoEfeito size=0.4 pos=0,1.6,2 cor=laranja brilho=1.6 anim=bounce',
@@ -138,7 +140,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
   }
   const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
-    : cmd.kind === 'game' ? `jogo **${cmd.genre}** em ${cmd.theme || 'floresta'} com jogador, estrelas e plataforma`
+    : cmd.kind === 'game' ? (cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || 'floresta'} com jogador, estrelas e plataforma`)
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
   return { project: next, code, ok: true, message: [
     `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,
@@ -148,15 +150,28 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     ...(cmd.kind === 'game' ? [isExplicitNewGame(cmd.instruction)
       ? '🗂️ Jogo novo: a cena anterior foi substituída (backup acima, se não estava guardada). Apagar de vez só em Biblioteca, quando abandonares o projeto.'
       : '🗂️ Mesmo projeto: continuei o teu jogo sem apagar casas/NPC/inimigos/animais/veículos/missões — prompts seguintes editam este jogo. Para começar outro diz “novo jogo do zero” (aviso para guardar primeiro).'] : []),
+    ...(cmd.kind === 'game' && cmd.genre === 'endless' ? ['🚇 **Passos Subway/endless v250:** ✓ género endless · ✓ cidade/metro · ✓ loop 48 reciclado · ✓ 3 faixas (◀ ▶/A-D/setas/gamepad) · ✓ comboios + barreiras + barras baixas · ✓ moedas/pontos/distância · ✓ A/Espaço salta, C/▼ agacha. Toca **Pré-visualizar** e corre.'] : []),
     'Já está no Estúdio 3D. Diz “pré-visualizar jogo”, “câmara atrás do jogador” ou pede ajustes em linguagem natural — eu corrijo e valido outra vez antes de aplicar.',
   ].join('\n') };
 }
 export const CREATOR_HELP = [
   `✨ **Chat cria tudo** (${chatCreatorVersion}) — linguagem natural → código → sandbox valida → aplica:`,
   '• “cria uma personagem robô azul com chapéu chamada Bolt” · “cria um ninja com espada”',
-  '• “cria um jogo de futebol na praia” · “cria um jogo de tiro na cidade” · “cria um mundo infinito”',
+  '• “cria um jogo de futebol na praia” · “cria um jogo tipo Subway Surfers” (endless: comboios/faixas/moedas) · “cria um mundo infinito”',
   '• “cria música de batalha para o jogo” (procura CC0/CC BY e liga à cena) · “cria efeitos de explosão”',
   '• Anexa uma imagem e descreve: uso a descrição/cor para gerar a personagem por código (articulada, com vida).',
   'Honesto: personagem por código é articulada do estúdio, não GLB fotorrealista; para isso importa GLB rigado (Assets).',
 ].join('\n');
 export { makeObject3D };
+
+export const SUBWAY_ENDLESS_KNOWLEDGE = 'SUBWAY ENDLESS v250 (subway-endless-comboios-faixas-moedas-v250): prompt «cria/quero jogo tipo Subway Surfers/endless/metro/comboios» ativa genero endless ANTES de corrida, cidade/metro, loop reciclado, 3 faixas, comboios/barreiras/barras, moedas/pontos/distancia, perfil controlos endless (◀▶ faixas, A/Espaco salta, C/▼ agacha, gamepad), passos visiveis no chat e sandbox antes de aplicar; versao propria sem copiar assets/nome comercial.';
+export function validateSubwayEndless(): boolean {
+  const cmd = parseCreatorCommand('cria um jogo tipo Subway Surfers com comboios e moedas');
+  if (!cmd || cmd.kind !== 'game' || cmd.genre !== 'endless' || cmd.environment !== 'city') return false;
+  const base = sanitizeStudio3DProject({ name: 'teste', objects: [], durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0 } as Studio3DProject);
+  const applied = applyCreatorCommand(base, cmd);
+  const w = normalizeWorld3D(applied.project.world);
+  return applied.ok && w.mode === 'endless' && w.environment === 'city' && w.lanes === 3 && w.loopLength === 48
+    && applied.project.game?.controlProfile === 'endless' && applied.project.game?.logic?.coinsEnabled === true
+    && /comboios/.test(applied.message) && /3 faixas/.test(applied.message);
+}

@@ -120,7 +120,7 @@ export function wrapLoop(value: number, length: number): number {
   const len = Math.max(1, length);
   return ((value % len) + len) % len;
 }
-export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin'; }
+export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin' | 'train'; } // v250 comboio numa faixa
 /** Obstáculos/moedas determinísticos por segmento — reciclados, nunca acabam. */
 export function endlessObstacles(worldInput: Partial<World3DConfig> | null | undefined, fromDistance: number, ahead = 72): EndlessObstacle[] {
   const w = normalizeWorld3D(worldInput);
@@ -133,11 +133,12 @@ export function endlessObstacles(worldInput: Partial<World3DConfig> | null | und
     if (roll > 0.25 + w.obstacleDensity * 0.7) continue;
     const lane = Math.floor(hash2(w.seed + 99, row, 3) * w.lanes) - Math.floor(w.lanes / 2);
     const kindRoll = hash2(w.seed + 7, row, 11);
-    const kind: EndlessObstacle['kind'] = kindRoll < 0.3 ? 'coin' : kindRoll < 0.58 ? 'jump' : kindRoll < 0.82 ? 'barrier' : 'duck';
+    const kind: EndlessObstacle['kind'] = row % 5 === 3 ? 'train' : kindRoll < 0.3 ? 'coin' : kindRoll < 0.58 ? 'jump' : kindRoll < 0.82 ? 'barrier' : 'duck'; // v250 comboio regular, sempre com faixas livres
     out.push({ id: `endless-${row}`, distance: row * rowGap, lane, kind });
     if (w.lanes >= 3 && hash2(w.seed + 55, row, 5) < w.obstacleDensity * 0.45) {
       const lane2 = lane >= Math.floor(w.lanes / 2) ? lane - 1 : lane + 1;
       out.push({ id: `endless-${row}-b`, distance: row * rowGap, lane: lane2, kind: 'coin' });
+      out.push({ id: `endless-${row}-c`, distance: row * rowGap + 2.2, lane: lane2, kind: 'coin' }); // v250 linha de moedas
     }
   }
   return out;

@@ -1442,9 +1442,9 @@ export default function App() {
           } catch { refNote = `\n🔎 Não consegui pesquisar «${refGame}» agora; construí com regras genéricas sem copiar assets. ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}`; }
           recordTabMemory('studio3d', projectId, `Jogo de referência pesquisado: ${refGame}`);
         }
-        setThinkingStatus('🎮 Passo 2/5 · Skill de jogos: blueprint género/ambiente/personagem/regras…');
+        setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🚇 Passo 2/5 · Endless: género + cidade/metro + loop + 3 faixas…' : '🎮 Passo 2/5 · Skill de jogos: blueprint género/ambiente/personagem/regras…'); // v250 passos visiveis
         const hint = attachments.map((a) => a.name || '').join(' ');
-        setThinkingStatus('🧪 Passo 3/5 · Código + sandbox (em pé/limites/física)…');
+        setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🧪 Passo 3/5 · Sandbox: comboios, moedas, controlos endless e física…' : '🧪 Passo 3/5 · Código + sandbox (em pé/limites/física)…'); // v250
         const made = /ajuda|help/.test(text.toLowerCase()) && text.trim().startsWith('/jogo-zero')
           ? { ok: true, project: loadStudio3DProject(), message: GAME_CREATOR_HELP }
           : createGameFromZero(loadStudio3DProject(), zeroCmd.instruction, zeroCmd.fromImage, hint);
@@ -1468,7 +1468,7 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
-        setThinkingStatus('✨ Passo 1/3 · A transformar o pedido em código…');
+        setThinkingStatus(creatorCmd.genre==='endless' ? '🚇 Passo 1/3 · Endless reconhecido: loop, 3 faixas, comboios e moedas…' : '✨ Passo 1/3 · A transformar o pedido em código…'); // v250
         let content = CREATOR_HELP;
         if (creatorCmd.kind === 'music') {
           setThinkingStatus('🎵 Passo 2/3 · Sandbox: a procurar música CC0/CC BY e ligar à cena…');
@@ -1486,7 +1486,7 @@ export default function App() {
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
           content = applied.message;
         }
-        setThinkingStatus('✨ Passo 3/3 · Pronto no Estúdio 3D…');
+        setThinkingStatus(creatorCmd.genre==='endless' ? '🚇 Passo 3/3 · Pronto: Pré-visualizar e correr ◀ ▶ / saltar / agachar…' : '✨ Passo 3/3 · Pronto no Estúdio 3D…'); // v250
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
           createdAt: Date.now(), providerLabel: 'Chat criador · sandbox',
@@ -2795,7 +2795,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v249
+            Space Memory · v250
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

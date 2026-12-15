@@ -51,6 +51,7 @@ import { validateTaskTiming } from '../services/taskSteps'; // v246
 import { validateVideoReference } from '../services/videoReference'; // v247
 import { validateMediabunnyFrames } from '../services/videoFramesMediabunny'; // v248
 import { runEndToEndFlow } from '../services/endToEndFlow'; // v249
+import { validateSubwayEndless } from '../services/chatCreator'; // v250
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
@@ -431,6 +432,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('cheats-sequencia-memoria-aba-tempo-v246','Cheats sequencia + memoria aba + tempo tarefa v246',()=>({ok:validateGameCheats()&&validateTabMemory()&&validateTaskTiming(),detail:'Sequencia cima/baixo/triangulo por layout, IA gera cheats, memoria por aba isolada, tempo por passo/eficiencia e referencia pesquisada com perguntas.'}));
     runCheck('video-referencia-captura-v247','Video referencia fotogramas + captura erro v247',()=>({ok:validateVideoReference(),detail:'YouTube metadados/legendas/3 fotogramas URL sem guardar video; video local fotogramas no aparelho; captura de erro ligada ao contexto.'}));
     runCheck('mediabunny-webcodecs-v248','Video local Mediabunny+WebCodecs leve v248',()=>({ok:validateMediabunnyFrames(),detail:'Mediabunny lazy + WebCodecs do aparelho extrai ate 4 fotogramas JPEG pequenos sem enviar/guardar video; sem WebCodecs/codec cai para fallback video+seek+canvas.'}));
+    runCheck('subway-endless-v250','Subway/endless: loop, comboios, 3 faixas, moedas, controlos v250',()=>({ok:validateSubwayEndless(),detail:'Prompt Subway ativa endless cidade, loop 48, faixas/moedas/controlos e passos.'}));
     runCheck('horizontal-fluxo-cobra-v249','Horizontal todas paginas + fluxo entrada-saida/cobra v249',()=>{const f=runEndToEndFlow();return {ok:f.ok,detail:`${f.detail}. Total ${f.totalMs.toFixed(1)}ms.`};});
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
