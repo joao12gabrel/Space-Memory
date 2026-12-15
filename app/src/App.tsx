@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Gamepad2, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
+import { Box, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
-import { GameStudioView } from './components/GameStudioView'; // game-studio-v183
-import { addGalleryCharacter, GAME_HELP, loadGameProject, parseGameChatCommand, ROLE_LABEL, saveGameProject, triageLocal } from './services/gameStudio'; // game-studio-v183
+import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v187
+import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v187
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -218,6 +218,7 @@ export default function App() {
   const [skills, setSkills] = useState<SpaceSkill[]>(() => loadSkills());
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
+  const [gamePreviewOpen, setGamePreviewOpen] = useState(false); // jogo-3d-chat-preview-v187: página à parte
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
@@ -950,6 +951,42 @@ export default function App() {
     }
 
 
+    // 1a000. jogo-3d-chat-preview-v187: o chat principal programa o jogo 3D
+    // (sem aba 2D) — criar/programar/animar/corrigir/pré-visualizar.
+    const game3dCmd = parseGame3DChatCommand(text);
+    if (game3dCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      let content = GAME3D_HELP;
+      if (game3dCmd.kind === 'open') {
+        setActiveTab('studio3d');
+        content = '🎮 Abri o **Estúdio Jogo 3D** — é aqui que o jogo vive (a aba 2D saiu). Diz “cria um jogo 3D com @personagem”, “programa o jogo: salto alto e 5 vidas” ou “pré-visualizar jogo”.';
+      } else if (game3dCmd.kind !== 'help') {
+        setIsThinking(true);
+        try {
+          for (const stage of ['🎮 A criar a tarefa do jogo 3D…', '🧍 A programar jogador, inimigo e animações…', '✓ A verificar controlos, gravidade e câmara…']) {
+            setThinkingStatus(stage);
+            await new Promise((resolve) => setTimeout(resolve, 220));
+          }
+          const found = game3dCmd.mention ? findGalleryItem(gallery, game3dCmd.mention)?.item : null;
+          const applied = applyGame3DChatCommand(loadStudio3DProject(), game3dCmd, found);
+          saveStudio3DProject(applied.project);
+          content = applied.message;
+          if (applied.preview) setGamePreviewOpen(true);
+          else setActiveTab('studio3d');
+        } finally {
+          setIsThinking(false);
+          setThinkingStatus('');
+        }
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Jogo 3D · chat',
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo 3D pelo chat: “${text.slice(0, 120)}”`, context: 'jogo-3d-chat-preview-v187: sem aba 2D; chat programa/anima/corrige o jogo 3D e abre pré-visualização separada.' });
+      return;
+    }
+
+
     // 1a00. sprites-licenciados-pintar-js3d-v185: /sprites, pesquisa
     // licenciada, projetos/pastas, pintar/importar e código JS 3D pelo chat.
     const spriteCmd = parseSpriteChatCommand(text);
@@ -1077,34 +1114,6 @@ export default function App() {
         createdAt: Date.now(), providerLabel: 'Estúdio 3D',
       }]);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `3D pelo chat: “${text.slice(0, 120)}”`, context: 'studio-3d-blender-v184: personagens/animações criadas pelo chat; SLM API opcional nas Definições.' });
-      return;
-    }
-
-    // 1a. game-studio-v183: /jogo e personagens da galeria/chat para a cena.
-    const gameCmd = parseGameChatCommand(text);
-    if (gameCmd) {
-      const project0 = loadGameProject();
-      const triage = triageLocal(text);
-      let content = GAME_HELP;
-      if (gameCmd.kind === 'open') {
-        setActiveTab('game');
-        content = '🎮 Abri o **Game Studio**: cena estilo Godot com os teus personagens. Toca ▶ Jogar para testar, ou adiciona imagens da galeria à cena.';
-      } else if (gameCmd.kind === 'add-character') {
-        const found = gameCmd.mention ? findGalleryItem(gallery, gameCmd.mention)?.item : gallery[0];
-        if (found) {
-          saveGameProject(addGalleryCharacter(project0, found, gameCmd.role));
-          setActiveTab('game');
-          content = `🎮 “${galleryItemLabel(found)}” entrou na cena como **${ROLE_LABEL[gameCmd.role]}**. Abri o Game Studio — ▶ Jogar para testar; no Inspetor mudas velocidade/tamanho/nome.`;
-        } else {
-          content = `Não encontrei ${gameCmd.mention ? `@${gameCmd.mention}` : 'nenhuma imagem'} na galeria. Escreve \`/myphotos\` para veres as fotos, ou gera/importa uma personagem primeiro.`;
-        }
-      }
-      if (project0.slmTriage) content += `\n\n⚡ Triagem local: ${triage.route === 'local' ? 'pedido simples, resolvido no aparelho' : 'pedido complexo — os cérebros maiores tratam do resto'}.`;
-      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
-        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
-        createdAt: Date.now(), providerLabel: 'Game Studio',
-      }]);
-      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo pelo chat: “${text.slice(0, 120)}”`, context: 'game-studio-v183: personagens da galeria/chat na cena estilo Godot; export GDScript/HTML.' });
       return;
     }
 
@@ -1931,7 +1940,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v186
+            Space Memory · v187
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1939,8 +1948,7 @@ export default function App() {
         <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/8" role="tablist" aria-label="Navegação principal">
           <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
           <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
-          <button type="button" role="tab" aria-selected={activeTab === 'game'} onClick={() => setActiveTab('game')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'game' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Gamepad2 className="w-4 h-4" /> Jogo</button>
-          <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> 3D</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> Jogo 3D</button>
         </div>
         <button
           type="button"
@@ -1962,9 +1970,8 @@ export default function App() {
             onSaveGalleryItem={(item) => setGallery((prev) => [item, ...prev])}
             onOpenGallery={() => setActiveTab('images')}
             slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
-            onOpenSettings={() => { setSettingsSection('connections'); setSettingsOpen(true); }} />
-        ) : activeTab === 'game' ? (
-          <GameStudioView gallery={gallery} onOpenGallery={() => setActiveTab('images')} />
+            onOpenSettings={() => { setSettingsSection('connections'); setSettingsOpen(true); }}
+            onPreviewGame={() => setGamePreviewOpen(true)} />
         ) : activeTab === 'chat' ? (
           <ChatView
             userName={settings.userName || 'João'}
@@ -2100,7 +2107,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-4 shrink-0 pb-safe z-30"
+        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
@@ -2126,26 +2133,19 @@ export default function App() {
 
         <button
           type="button"
-          onClick={() => setActiveTab('game')}
-          className={`flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
-            activeTab === 'game' ? 'text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          <Gamepad2 className="w-4 h-4" />
-          <span>Jogo</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => setActiveTab('studio3d')}
           className={`flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
             activeTab === 'studio3d' ? 'text-orange-300' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <Box className="w-4 h-4" />
-          <span>3D</span>
+          <span>Jogo 3D</span>
         </button>
       </nav>
+
+      {gamePreviewOpen && (
+        <Game3DPreview project={loadStudio3DProject()} gallery={gallery} onClose={() => setGamePreviewOpen(false)} />
+      )}
 
       <MenuDrawer
         open={menuOpen}

@@ -1,4 +1,4 @@
-// studio-3d-blender-v184 + yaw-null-personagem-real-menus-v186: estúdio 3D leve estilo Blender no browser.
+// studio-3d-blender-v184 + yaw-null-personagem-real-menus-v186 + jogo-3d-chat-preview-v187: estúdio 3D leve estilo Blender no browser.
 // Outliner/camadas, viewport orbitável (render próprio em canvas, sem
 // descarregar bibliotecas pesadas), propriedades, timeline com keyframes
 // e animações prontas. Personagens: primitivas articuladas ou imagem da
@@ -6,12 +6,12 @@
 // Honesto: não é o Blender — é um estúdio 3D simples e rápido no telemóvel.
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel, normText } from './chatGalleryTasks';
-import { downloadTextFile } from './gameStudio';
 
 export const studio3dVersion = 'studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'sprite' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane';
+export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
 export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'jump' | 'dance';
 
 export interface Keyframe3D {
@@ -28,6 +28,7 @@ export interface Object3D {
   galleryId?: string;
   imageUrl?: string; // yaw-null-personagem-real-menus-v186: URL remota da imagem real (data URLs ficam na galeria)
   collection: string;
+  role?: Game3DRole; // jogo-3d-chat-preview-v187: papel jogável do objeto
   color: string;
   roughness: number; // 0..1 (visual)
   metallic: number; // 0..1 (visual)
@@ -42,9 +43,27 @@ export interface Object3D {
   keyframes: Keyframe3D[];
 }
 
+export interface Game3DConfig {
+  enabled: boolean;
+  gravity: number;
+  moveSpeed: number;
+  jumpPower: number;
+  enemySpeed: number;
+  lives: number;
+  scoreTarget: number;
+  cameraFollow: boolean;
+  objective: string;
+}
+
+export const DEFAULT_GAME3D: Game3DConfig = {
+  enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
+  lives: 3, scoreTarget: 30, cameraFollow: true, objective: 'Apanha as estrelas e evita o inimigo',
+};
+
 export interface Studio3DProject {
   name: string;
   objects: Object3D[];
+  game?: Game3DConfig; // jogo-3d-chat-preview-v187
   durationFrames: number;
   fps: number;
   shading: 'solid' | 'wireframe';
@@ -71,7 +90,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981'): Object3D {
   const base: Object3D = {
     id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'sprite' ? 'Personagens' : 'Objetos',
-    color, roughness: 0.55, metallic: 0.1,
+    color, role: kind === 'plane' ? 'background' : 'prop', roughness: 0.55, metallic: 0.1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
     sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
     visible: true, locked: false, animation: kind === 'character' ? 'idle' : 'none',
@@ -84,14 +103,14 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
 
 export function defaultStudio3DProject(): Studio3DProject {
   const hero = makeObject3D('character', 'Personagem', '#10b981');
-  hero.animation = 'wave';
+  hero.animation = 'walk'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
   const ball = makeObject3D('sphere', 'Bola', '#f59e0b');
-  ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
+  ball.role = 'item'; ball.collection = 'Jogo · Itens'; ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
   const box = makeObject3D('cube', 'Caixa', '#38bdf8');
   box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
   const floor = makeObject3D('plane', 'Chão', '#14532d');
   floor.locked = true; floor.collection = 'Cena';
-  return { name: 'A minha cena 3D', objects: [floor, hero, ball, box], durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
+  return { name: 'O meu jogo 3D', objects: [floor, hero, ball, box], game: { ...DEFAULT_GAME3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
 }
 
 export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): Camera3D {
@@ -111,7 +130,17 @@ export function loadStudio3DProject(): Studio3DProject {
     if (!raw) return defaultStudio3DProject();
     const p = JSON.parse(raw) as Studio3DProject;
     if (!p || !Array.isArray(p.objects)) return defaultStudio3DProject();
-    return { ...defaultStudio3DProject(), ...p, objects: p.objects.slice(0, 40) };
+    const base = defaultStudio3DProject();
+    const objects = p.objects.slice(0, 40).map((o) => ({
+      ...o,
+      role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'sprite' ? 'player' as const : 'prop' as const),
+    }));
+    // Só um jogador principal: os restantes personagens passam a NPC.
+    let playerSeen = false;
+    for (const o of objects) {
+      if (o.role === 'player') { if (playerSeen) o.role = 'npc'; else playerSeen = true; }
+    }
+    return { ...base, ...p, objects, game: { ...DEFAULT_GAME3D, ...(p.game || {}) } };
   } catch { return defaultStudio3DProject(); }
 }
 
@@ -119,15 +148,18 @@ export function saveStudio3DProject(p: Studio3DProject): void {
   try { localStorage.setItem(STUDIO3D_KEY, JSON.stringify({ ...p, updatedAt: Date.now() })); } catch { /* quota: fica em memória */ }
 }
 
-export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, animation: Animation3DKind = 'bounce'): { project: Studio3DProject; object: Object3D } {
+export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, animation: Animation3DKind = 'bounce', role: Game3DRole = 'player'): { project: Studio3DProject; object: Object3D } {
   const label = galleryItemLabel(item).replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 24) || 'Personagem';
   const object = makeObject3D('sprite', label, '#ffffff');
   object.galleryId = item.id;
   if (/^https?:\/\//i.test(item.imageUrl)) object.imageUrl = item.imageUrl;
-  object.collection = 'Personagens reais';
+  object.role = role; object.collection = role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'item' ? 'Jogo · Itens' : 'Personagens reais';
   object.animation = animation;
   object.x = (p.objects.filter((o) => o.kind === 'sprite').length % 3 - 1) * 1.5;
-  return { project: { ...p, objects: [...p.objects, object].slice(0, 40), updatedAt: Date.now() }, object };
+  const objects = role === 'player'
+    ? [...p.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o), object]
+    : [...p.objects, object];
+  return { project: { ...p, objects: objects.slice(0, 40), game: { ...DEFAULT_GAME3D, ...(p.game || {}), enabled: true }, updatedAt: Date.now() }, object };
 }
 
 // ---- Geometria (malhas próprias, leves) ----
@@ -428,13 +460,14 @@ export function applyStudio3DChatCommand(p: Studio3DProject, cmd: Studio3DChatCo
 }
 
 export const STUDIO3D_HELP = [
-  '🧊 **Estúdio 3D (estilo Blender, leve no telemóvel)**',
+  '🎮 **Estúdio Jogo 3D (Blender leve + jogo jogável; sem aba 2D)**',
   '• `/3d` — abre o estúdio (outliner, viewport, propriedades, timeline)',
   '• “cria uma personagem 3D chamada Robo azul a dançar”',
   '• “cria um cubo 3D vermelho a girar” / “cria uma esfera 3D a saltitar”',
   '• “adiciona @gato ao 3D” — a foto da galeria vira personagem animada',
   '• “anima o Robo a acenar” / “animação de dança para o Robo”',
   '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
+  '• “cria um jogo 3D com @personagem” · “programa o jogo: salto alto, 5 vidas” · “corrige o jogo” · “pré-visualizar jogo” (página à parte)',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
 ].join('\n');
 
@@ -506,5 +539,10 @@ draw();
 }
 
 export function downloadStudio3D(name: string, content: string, mime = 'text/plain'): void {
-  downloadTextFile(name, content, mime);
+  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }

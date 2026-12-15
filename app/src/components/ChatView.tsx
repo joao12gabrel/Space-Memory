@@ -370,6 +370,8 @@ const CHAT_GALLERY_EXAMPLES = [
   { label: '✨ Editar @foto', prompt: 'Quero editar uma imagem: aplica Animé a @foto e guarda na galeria.' },
   { label: '🌃 -fundo noite', prompt: '-fundo noite' },
   { label: '🌐 /search praia', prompt: '/search praia' },
+  { label: '🎮 Criar jogo 3D', prompt: 'Cria um jogo 3D com @personagem, salto alto, 5 vidas e 50 pontos.' },
+  { label: '▶ Pré-visualizar jogo', prompt: 'Pré-visualizar jogo' },
   { label: '❓ Como funciona?', prompt: '/ajuda' },
 ];
 
@@ -1700,7 +1702,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 Não precisas de saber códigos: fala em linguagem natural — “quero editar esta imagem…” — e a IA percebe e faz.
                 Os códigos são atalhos: <b className="text-zinc-100">/myphotos</b> mostra as tuas fotos, <b className="text-zinc-100">@nome</b> escolhe uma foto,
                 <b className="text-zinc-100"> /search praia</b> procura nas bibliotecas licenciadas e <b className="text-zinc-100">-fundo noite</b> troca o ambiente.
-                Edita, aplica efeitos, remove/troca fundos, cria pastas — o resultado fica aqui no chat e guardado na galeria, com o original intacto.
+                Edita imagens e também programa o <b className="text-zinc-100">jogo 3D</b>: “cria um jogo 3D com @personagem”, “corrige o jogo” ou “pré-visualizar jogo”.
                 Usa a tua mente e sê criativo: testa agora a nossa ferramenta!
               </p>
               <div className="mt-2.5 flex flex-wrap gap-1.5">

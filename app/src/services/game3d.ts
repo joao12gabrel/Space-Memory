@@ -1,0 +1,223 @@
+// jogo-3d-chat-preview-v187: o chat principal programa o jogo 3D.
+// Sem aba 2D: criar personagem/sprite, papéis jogáveis, física, pontos,
+// vidas, câmara, animações, auto-correção e pré-visualização separada —
+// tudo em linguagem natural ou comandos /jogo, /preview.
+import type { GalleryItem } from '../types/spaceMemory';
+import { galleryItemLabel, normText } from './chatGalleryTasks';
+import {
+  addGalleryCharacter3D, animationFromText, DEFAULT_GAME3D, makeObject3D,
+  type Animation3DKind, type Game3DRole, type Object3D, type Studio3DProject,
+} from './studio3d';
+
+export const game3dVersion = 'jogo-3d-chat-preview-v187';
+
+export const GAME3D_ROLE_LABEL: Record<Game3DRole, string> = {
+  player: 'Jogador', enemy: 'Inimigo', npc: 'NPC', item: 'Item/estrela',
+  background: 'Fundo/chão', prop: 'Objeto/cenário',
+};
+
+export interface Game3DChatCommand {
+  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery';
+  role: Game3DRole;
+  mention?: string;
+  name?: string;
+  animation: Animation3DKind;
+  instruction: string;
+}
+
+const roleFromText = (t: string): Game3DRole =>
+  /\binimigo\b/.test(t) ? 'enemy'
+    : /\bnpc\b/.test(t) ? 'npc'
+      : /\b(item|estrela|moeda|power ?up)\b/.test(t) ? 'item'
+        : /\b(fundo|cenario|chao)\b/.test(t) ? 'background' : 'player';
+
+export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
+  const raw = text.trim();
+  const t = normText(raw);
+  const mention = raw.match(/@"([^"]+)"|@([\p{L}\p{N}_-]+)/u)?.slice(1).find(Boolean);
+  const animation = animationFromText(t);
+  const role = roleFromText(t);
+  const name = raw.match(/chamad[oa]\s+["“]?([\p{L}\p{N} _-]{1,28}?)[”"]?(?=\s+(?:a\s|e\s|com\s)|$)/iu)?.[1]?.trim();
+
+  if (/^\/(jogo|jogo3d|game|game3d)\s+(ajuda|help)\b/.test(t) || /como (crio|faco|programo|uso).{0,36}jogo/.test(t)) {
+    return { kind: 'help', role, mention, name, animation, instruction: raw };
+  }
+  if (/^\/(preview|previsualizar|jogar|testar-jogo)\b/.test(t)
+    || /\b(pre[- ]?visualizar|previsualizacao|testar|jogar|abrir)\b.{0,28}\bjogo\b/.test(t)
+    || /\bjogo\b.{0,28}\b(pre[- ]?visualizar|testar|jogar)\b/.test(t)) {
+    return { kind: 'preview', role, mention, name, animation, instruction: raw };
+  }
+  if (/^\/(jogo|jogo3d|game|game3d)\b/.test(t) || /^(abre|mostra) (o )?(estudio )?(do )?jogo( 3d)?\b/.test(t)) {
+    return { kind: 'open', role, mention, name, animation, instruction: raw };
+  }
+  const wantsFix = /\b(corrige|corrigir|conserta|repara|arranja|nao (anda|mexe|salta|funciona)|esta (parado|travado|bugado))\b/.test(t);
+  if (wantsFix && /\b(jogo|personagem|boneco|jogador|3d)\b/.test(t)) {
+    return { kind: 'repair', role, mention, name, animation, instruction: raw };
+  }
+  const wantsProgram = /\b(programa|programar|faz|fazer|poe|coloca|ativa|ativar|configura|muda|aumenta|diminui)\b/.test(t)
+    && /\b(jogo|jogador|personagem|inimigo|gravidade|pontos|vidas|camera|controlos|controles|salto|saltar|andar|correr|patrulha|estrelas|moedas|objetivo|nivel)\b/.test(t)
+    && (/\bjogo\b/.test(t) || /\b(gravidade|pontos|vidas|camera|controlos|controles|patrulha|objetivo)\b/.test(t));
+  if (wantsProgram) return { kind: 'program', role, mention, name, animation, instruction: raw };
+
+  const wantsCreate = /\b(cria|criar|faz|fazer|adiciona|adicionar|mete|meter|coloca|usa|usar|transforma|quero)\b/.test(t);
+  if (wantsCreate && /\bjogo\b/.test(t)) {
+    return { kind: mention ? 'add-gallery' : 'create', role, mention, name, animation, instruction: raw };
+  }
+  if (mention && wantsCreate && /\b(inimigo|npc|jogador)\b/.test(t)) {
+    return { kind: 'add-gallery', role, mention, name, animation, instruction: raw };
+  }
+  return null;
+}
+
+function ensurePlayable(p: Studio3DProject, steps: string[]): Studio3DProject {
+  let objects = p.objects.map((o) => ({ ...o }));
+  if (!objects.some((o) => o.kind === 'plane')) {
+    const floor = makeObject3D('plane', 'Chão', '#14532d');
+    floor.locked = true; floor.collection = 'Cena'; floor.role = 'background';
+    objects = [floor, ...objects];
+    steps.push('chão/cenário criado');
+  }
+  let player = objects.find((o) => o.role === 'player')
+    || objects.find((o) => (o.kind === 'character' || o.kind === 'sprite') && o.visible);
+  if (!player) {
+    player = makeObject3D('character', 'Jogador', '#10b981');
+    objects.push(player);
+    steps.push('jogador criado');
+  }
+  objects = objects.map((o) => o.id === player!.id
+    ? { ...o, role: 'player' as const, visible: true, locked: false, collection: 'Jogo · Jogador', animation: o.animation === 'none' ? 'walk' as const : o.animation }
+    : o.role === 'player' ? { ...o, role: 'npc' as const } : o);
+  if (!objects.some((o) => o.role === 'item')) {
+    const star = makeObject3D('sphere', 'Estrela', '#f59e0b');
+    star.role = 'item'; star.collection = 'Jogo · Itens';
+    star.x = 1.8; star.y = -0.2; star.sx = star.sy = star.sz = 0.55; star.animation = 'bounce';
+    objects.push(star);
+    steps.push('estrela de pontos adicionada');
+  }
+  if (!objects.some((o) => o.role === 'enemy')) {
+    const enemy = makeObject3D('capsule', 'Inimigo', '#a855f7');
+    enemy.role = 'enemy'; enemy.collection = 'Jogo · Inimigos';
+    enemy.x = 3.1; enemy.y = -0.25; enemy.animation = 'walk';
+    objects.push(enemy);
+    steps.push('inimigo em patrulha adicionado');
+  }
+  return {
+    ...p,
+    objects: objects.slice(0, 40),
+    game: { ...DEFAULT_GAME3D, ...(p.game || {}), enabled: true },
+    updatedAt: Date.now(),
+  };
+}
+
+export function repairGame3D(p: Studio3DProject): { project: Studio3DProject; steps: string[] } {
+  const steps: string[] = [];
+  let project = ensurePlayable(p, steps);
+  const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
+  if (!Number.isFinite(game.gravity) || game.gravity < 4 || game.gravity > 30) { game.gravity = DEFAULT_GAME3D.gravity; steps.push('gravidade reposta'); }
+  if (!Number.isFinite(game.moveSpeed) || game.moveSpeed <= 0) { game.moveSpeed = DEFAULT_GAME3D.moveSpeed; steps.push('velocidade do jogador reposta'); }
+  if (!Number.isFinite(game.jumpPower) || game.jumpPower <= 0) { game.jumpPower = DEFAULT_GAME3D.jumpPower; steps.push('salto reposto'); }
+  if (!game.cameraFollow) { game.cameraFollow = true; steps.push('câmara a seguir o jogador ligada'); }
+  project = {
+    ...project, game,
+    objects: project.objects.map((o) => o.role === 'player'
+      ? { ...o, visible: true, locked: false, y: Math.max(o.y, -0.1), animation: o.animation === 'none' ? 'walk' as const : o.animation }
+      : o),
+  };
+  if (!steps.length) steps.push('jogador visível, controlos, gravidade, salto e câmara verificados');
+  return { project, steps };
+}
+
+export function applyGame3DChatCommand(
+  p: Studio3DProject,
+  cmd: Game3DChatCommand,
+  galleryItem?: GalleryItem | null,
+): { project: Studio3DProject; message: string; steps: string[]; preview: boolean } {
+  const t = normText(cmd.instruction);
+  const steps: string[] = [];
+  let project: Studio3DProject = { ...p, game: { ...DEFAULT_GAME3D, ...(p.game || {}), enabled: true } };
+
+  if (cmd.kind === 'add-gallery') {
+    if (!galleryItem) {
+      return { project: p, steps, preview: false, message: `Não encontrei ${cmd.mention ? `@${cmd.mention}` : 'a imagem'} na galeria. Escreve \`/myphotos\`, escolhe com @nome e diz “cria um jogo 3D com @nome”.` };
+    }
+    const added = addGalleryCharacter3D(project, galleryItem, cmd.animation === 'none' ? 'walk' : cmd.animation, cmd.role);
+    project = added.project;
+    steps.push(`“${galleryItemLabel(galleryItem)}” entrou como ${GAME3D_ROLE_LABEL[cmd.role]}`);
+  }
+  if (cmd.kind === 'create' && !project.objects.some((o) => o.role === 'player')) {
+    const hero = makeObject3D('character', cmd.name || 'Jogador', '#10b981');
+    hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = cmd.animation === 'none' ? 'walk' : cmd.animation;
+    project = { ...project, objects: [...project.objects, hero].slice(0, 40) };
+    steps.push(`jogador “${hero.name}” criado`);
+  }
+  if (cmd.name && (cmd.kind === 'create' || cmd.kind === 'program')) {
+    project = { ...project, name: cmd.name.slice(0, 44) };
+    steps.push(`jogo chamado “${project.name}”`);
+  }
+
+  // Programação por linguagem natural: regras reais da pré-visualização.
+  const game = { ...DEFAULT_GAME3D, ...(project.game || {}), enabled: true };
+  if (/\b(sem gravidade|gravidade baixa|flutuar)\b/.test(t)) { game.gravity = 7; steps.push('gravidade baixa'); }
+  else if (/\b(gravidade alta|mais gravidade|pesado)\b/.test(t)) { game.gravity = 22; steps.push('gravidade alta'); }
+  if (/\b(mais rapido|correr|velocidade alta)\b/.test(t)) { game.moveSpeed = 4.6; steps.push('jogador mais rápido'); }
+  else if (/\b(mais lento|devagar)\b/.test(t)) { game.moveSpeed = 2.1; steps.push('jogador mais lento'); }
+  if (/\b(salto alto|saltar alto|pular alto)\b/.test(t)) { game.jumpPower = 8.2; steps.push('salto alto'); }
+  if (/\b(inimigo rapido|inimigos rapidos)\b/.test(t)) { game.enemySpeed = 1.9; steps.push('inimigo mais rápido'); }
+  if (/\b(camera segue|camara segue|seguir o jogador)\b/.test(t)) { game.cameraFollow = true; steps.push('câmara a seguir o jogador'); }
+  const lives = t.match(/\b(\d{1,2})\s+vidas?\b/);
+  if (lives) { game.lives = Math.max(1, Math.min(9, Number(lives[1]))); steps.push(`${game.lives} vidas`); }
+  const target = t.match(/\b(\d{1,3})\s+pontos\b/);
+  if (target) { game.scoreTarget = Math.max(10, Math.min(500, Number(target[1]))); steps.push(`objetivo de ${game.scoreTarget} pontos`); }
+  project = { ...project, game };
+
+  if (cmd.kind === 'repair') {
+    const repaired = repairGame3D(project);
+    project = repaired.project;
+    steps.push(...repaired.steps);
+  } else {
+    project = ensurePlayable(project, steps);
+  }
+  if (cmd.animation !== 'none' && cmd.kind !== 'add-gallery') {
+    project = {
+      ...project,
+      objects: project.objects.map((o) => o.role === 'player' ? { ...o, animation: cmd.animation } : o),
+    };
+    steps.push(`animação do jogador programada`);
+  }
+  if (!steps.length) steps.push('regras do jogo verificadas e guardadas');
+
+  const preview = cmd.kind === 'preview' || /\b(pre[- ]?visualizar|testar|jogar agora)\b/.test(t);
+  const player = project.objects.find((o) => o.role === 'player');
+  return {
+    project, steps, preview,
+    message: [
+      `🎮 **${project.name}** programado no Estúdio 3D${player ? ` — jogador: **${player.name}**` : ''}.`,
+      ...steps.map((s) => `✓ ${s}`),
+      `Regras: andar ◀ ▶ · saltar ⬆ · apanhar estrelas (+10) · evitar inimigo · ${project.game?.lives || 3} vidas · objetivo ${project.game?.scoreTarget || 30} pontos.`,
+      preview ? 'Abri a **pré-visualização do jogo numa página à parte**.' : 'Toca **▶ Pré-visualizar jogo** no Estúdio 3D ou diz no chat “pré-visualizar jogo”.',
+    ].join('\n'),
+  };
+}
+
+export const GAME3D_HELP = [
+  '🎮 **Jogo 3D pelo chat** — sem aba 2D, tudo no Estúdio 3D:',
+  '• `/jogo` — abre o Estúdio Jogo 3D',
+  '• “cria um jogo 3D com @personagem” — a foto/sprite vira Jogador',
+  '• “adiciona @gato ao jogo como inimigo” (ou npc/item/fundo)',
+  '• “programa o jogo: jogador mais rápido, salto alto, inimigo rápido, 5 vidas, 50 pontos, câmara segue”',
+  '• “faz um sprite de robô” / `/sprites robô` — criar/procurar sprite e meter no jogo',
+  '• “corrige o jogo, o personagem não mexe” — auto-correção de jogador/controlos/gravidade/câmara',
+  '• “pré-visualizar jogo” — abre o jogo jogável numa página à parte',
+].join('\n');
+
+export function game3dChecklist(p: Studio3DProject): Array<{ label: string; ok: boolean }> {
+  return [
+    { label: 'Jogador', ok: p.objects.some((o) => o.role === 'player' && o.visible) },
+    { label: 'Inimigo', ok: p.objects.some((o) => o.role === 'enemy' && o.visible) },
+    { label: 'Estrelas/pontos', ok: p.objects.some((o) => o.role === 'item' && o.visible) },
+    { label: 'Controlos + salto', ok: !!p.game?.enabled && (p.game?.moveSpeed || 0) > 0 && (p.game?.jumpPower || 0) > 0 },
+    { label: 'Câmara segue', ok: !!p.game?.cameraFollow },
+  ];
+}
+
+export type { Object3D };
