@@ -986,7 +986,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
-        {!isUser && !msg.feedback && isFeedbackOpen && feedbackVote && (
+        {!isUser && isFeedbackOpen && feedbackVote && (
           <div className="mt-2.5 p-2.5 rounded-xl bg-black/50 border border-white/10 space-y-2">
             <input
               type="text"
@@ -1014,7 +1014,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                 onClick={() => onSaveFeedback(msg.id, feedbackVote, feedbackNote.trim() || undefined)}
                 className="min-h-[44px] px-3.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold"
               >
-                Guardar lição
+                Guardar nota (voto já guardado)
               </button>
             </div>
           </div>
@@ -1141,10 +1141,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }, []);
 
   const handleStartFeedback = useCallback((msgId: string, vote: 'up' | 'mid' | 'down') => {
+    // v272: voto guarda JÁ localmente (sem chave/backend); nota é opcional depois.
+    onSubmitFeedback(msgId, vote);
     setFeedbackDraftId(msgId);
     setFeedbackDraftVote(vote);
     setFeedbackNote('');
-  }, []);
+  }, [onSubmitFeedback]);
 
   const handleCancelFeedback = useCallback(() => {
     setFeedbackDraftId(null);

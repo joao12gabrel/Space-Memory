@@ -2450,27 +2450,23 @@ export default function App() {
   };
 
   const handleSubmitFeedback = (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => {
+    // v272 feedback LOCAL imediato: guarda no telemóvel sem chave/backend e
+    // mesmo com aprendizagem automática desligada (foi a pessoa que votou).
     const targetMsg = activeConversation.messages.find((m) => m.id === messageId);
+    const already = !!targetMsg?.feedback;
     mutateProjectConversation(activeProject.id, activeConversation.id, (msgs) =>
       msgs.map((m) =>
-        m.id === messageId && !m.feedback
-          ? { ...m, feedback: { vote, note, savedAt: Date.now() } }
+        m.id === messageId
+          ? { ...m, feedback: { vote, note: note || m.feedback?.note, savedAt: Date.now() } }
           : m
       )
     );
-
-    addLessonSilently({
-      category: 'feedback',
-      sentiment: vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative', // v270 mais ou menos
-      summary:
-        note ||
-        (vote === 'up'
-          ? 'Resposta aprovada pelo utilizador.'
-          : vote === 'mid'
-            ? 'Resposta mais ou menos: parte certa, parte a melhorar — não treinar como boa nem má.'
-            : 'Resposta marcada para melhoria.'),
-      context: targetMsg?.content.slice(0, 140),
-    });
+    if (already && !note) return; // voto já guardado; nota nova vira lição de correção
+    recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
+    setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
+      sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,
+      summary: note || (vote === 'up' ? 'Resposta aprovada pelo utilizador.' : vote === 'mid' ? 'Resposta mais ou menos: parte certa, parte a melhorar — não treinar como boa nem má.' : 'Resposta marcada para melhoria.'),
+      context: targetMsg?.content.slice(0, 140) }, ...prev]);
   };
 
   const confirmPaidMetaImage = (info: { costLabel: string; budgetLabel: string; warning: string }) =>

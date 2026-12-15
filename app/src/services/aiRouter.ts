@@ -1697,19 +1697,24 @@ async function generateRealImageFreeOnly(
   const encodedPrompt = encodeURIComponent(prompt.slice(0, 420));
   const seed = Math.floor(Math.random() * 999999);
 
-  for (const engine of settings.imagePriority) {
+  // v272 fila de imagem: sem espera duplicada Kavel+Render (mesmo servidor),
+  // progresso com tempo decorrido e prazos por motor — nunca silêncio longo.
+  const engines = settings.imagePriority.filter((e, i, all) => !(e === 'render' && all.includes('kavel')) && all.indexOf(e) === i);
+  const queueStarted = Date.now();
+  const queueNote = (label: string) => onProgress?.(`${label} · há ${Math.round((Date.now() - queueStarted) / 1000)}s na fila grátis (podes cancelar; se falhar digo o erro, sem desenho programado)`);
+  for (const engine of engines) {
     if (signal?.aborted) {
       throw new DOMException('Geração cancelada.', 'AbortError');
     }
 
     if (engine === 'ovh') {
       // OVH SDXL grátis sem chave, direto do telemóvel (quota por IP do Joao).
-      onProgress?.('A gerar imagem real grátis via OVH… pode demorar até 90s.');
+      queueNote('A gerar imagem real grátis via OVH (1ª rota, até ~75s)');
       try {
         const res = await fetchWithTimeout('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ model: 'stable-diffusion-xl-base-1-0', prompt, n: 1, size: '768x768', response_format: 'b64_json' }),
-        }, 90000, signal);
+        }, 75000, signal);
         const data = await res.json().catch(() => ({} as any)) as any;
         if (!res.ok) throw new Error(`OVH HTTP ${res.status} ${String(data?.message || data?.error?.message || '').slice(0,120)}`);
         const item = data?.data?.[0] || {};
@@ -1725,14 +1730,14 @@ async function generateRealImageFreeOnly(
     if (engine === 'kavel' || engine === 'render') {
       // Reserva no nosso servidor Render: Kavel -> AI Horde, freeOnly.
       // Nunca cai para Cloudflare/Hugging Face/Meta nem rotas removidas.
-      onProgress?.('A tentar reserva grátis Kavel/AI Horde…');
+      queueNote('A tentar reserva grátis Kavel/AI Horde (até ~90s)');
       try {
         const base = (settings.renderApiUrl || '').replace(/\/$/, ''); // v239 sem servidor pessoal por omissao
         if (!base) throw new Error('Sem servidor Render teu definido: reserva Kavel via servidor nao usada.');
         const res = await fetchWithTimeout(`${base}/image`, {
           method: 'POST', headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
           body: JSON.stringify({ prompt, quality: 'eco', ovh: false, kavel: true, freeOnly: true }),
-        }, 150000, signal);
+        }, 90000, signal);
         const data = await res.json().catch(() => ({} as any)) as any;
         if (!res.ok) throw new Error(String(data?.error || data?.message || `Render HTTP ${res.status}`).slice(0, 220));
         const imageUrl = data.imageUrl || data.url || data.image || data.data?.[0]?.url;
@@ -1819,7 +1824,7 @@ async function generateRealImageFreeOnly(
         jobId = startData.id;
         // Espera realista pela fila: até ~3 min, a mostrar posição/estimativa.
         // Fila longa não é erro; o utilizador pode cancelar a qualquer momento.
-        const deadline = Date.now() + 180000;
+        const deadline = Date.now() + 120000; // v272 fila com prazo visível
         let finished = false;
         let faulted = false;
         let lastQueue = '';
@@ -1853,14 +1858,14 @@ async function generateRealImageFreeOnly(
           };
           if (check.faulted) { faulted = true; break; }
           if (check.done) { finished = true; break; }
-          const elapsed = Math.round((180000 - (deadline - Date.now())) / 1000);
+          const elapsed = Math.round((120000 - (deadline - Date.now())) / 1000);
           const queueLabel =
             (check.processing ?? 0) > 0
               ? 'um voluntário já está a gerar'
               : `fila #${check.queue_position ?? '?'}${typeof check.wait_time === 'number' ? `, estimativa ~${check.wait_time}s` : ''}`;
           lastQueue = queueLabel;
           onProgress?.(
-            `AI Horde: ${queueLabel} · à espera há ${elapsed}s (máx. 3 min, podes cancelar). Fila longa não é erro${anonymous ? ' — anónimo vai atrás de quem tem kudos' : ''}.`
+            `AI Horde: ${queueLabel} · à espera há ${elapsed}s (máx. 2 min nesta rota, podes cancelar). Fila longa não é erro${anonymous ? ' — anónimo vai atrás de quem tem kudos' : ''}.`
           );
         }
 
@@ -1871,7 +1876,7 @@ async function generateRealImageFreeOnly(
         if (!finished) {
           cancelHordeJob();
           errors.push(
-            `AI Horde: a fila não terminou em 3 min${lastQueue ? ` (${lastQueue})` : ''}. Não é erro teu nem limite diário fixo: é fila de voluntários${anonymous ? ' e anónimo tem a prioridade mais baixa' : ''}. Tenta outra vez ou regista uma chave grátis para prioridade.`
+            `AI Horde: a fila não terminou em 2 min${lastQueue ? ` (${lastQueue})` : ''}. Não é erro teu nem limite diário fixo: é fila de voluntários${anonymous ? ' e anónimo tem a prioridade mais baixa' : ''}. Tenta outra vez ou regista uma chave grátis para prioridade.`
           );
           continue;
         }
@@ -2011,7 +2016,7 @@ async function generateMetaImagePaid(
       method: 'POST',
       headers: renderHeaders(settings, { 'Content-Type': 'application/json', Authorization: `Bearer ${settings.metaImageKey.trim()}` }),
       body: JSON.stringify({ prompt, spentImages: before.count + before.reserved, capImages: 200, capEurCents: 200 }),
-    }, 150000, signal);
+    }, 90000, signal);
     const data = await res.json().catch(() => ({} as any)) as any;
     if (!res.ok) {
       releaseMetaImageReservation();

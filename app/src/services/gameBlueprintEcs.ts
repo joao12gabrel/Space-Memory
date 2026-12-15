@@ -8,7 +8,7 @@ import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negaco
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -23,13 +23,14 @@ export interface GameBlueprint {
 }
 type EcsEntity = { id: string; name: string; position: { x: number; z: number }; velocity?: { x: number; z: number }; health?: { current: number }; collectible?: true; obstacle?: true; custom?: Record<string, number> };
 const LEARN_KEY = 'sm_blueprint_attempts_v252';
-const KNOWN = new Set(['movimento','salto','moedas','inimigos','npc','missoes','menu','hud','audio','fisica','camera','veiculos','semaforos','casas','animais','armas','cheats','gps','minimapa','espectador','inventario','comboios-faixas','voltas-cronometro']);
+const KNOWN = new Set(['movimento','salto','moedas','inimigos','npc','missoes','menu','hud','audio','fisica','camera','veiculos','semaforos','casas','animais','armas','cheats','gps','minimapa','espectador','inventario','comboios-faixas','voltas-cronometro','futebol-golos']);
 const MECHANICS: Array<[RegExp,string,string,string,number]> = [
   [/comboio|metro|faixas|subway|endless/, 'comboios-faixas', 'Comboios e 3 faixas', 'distancia_m', 0],
   [/volta|circuito|pista|corrida|carro/, 'voltas-cronometro', 'Voltas e cronómetro', 'voltas', 0],
   [/porta(l|is)|teleport/, 'portais', 'Portais de teletransporte', 'portais_usados', 0],
   [/gravidade|planeta|lua|espaco/, 'gravidade-variavel', 'Gravidade variável', 'gravidade_extra', 0],
   [/pesca|peixe|anzol/, 'pesca', 'Pesca e captura', 'peixes', 0],
+  [/futebol|soccer|baliza|golo/, 'futebol-golos', 'Futebol: passe, remate e golos', 'golos', 0],
   [/plantar|colheita|fazenda|quinta|agricultura/, 'cultivo', 'Cultivo e colheita', 'colheitas', 0],
   [/ritmo|musica|nota|batida/, 'ritmo', 'Notas no ritmo', 'notas_certas', 0],
   [/torre|defesa|ondas de inimigos/, 'torres-ondas', 'Torres e ondas', 'onda', 1],
@@ -87,10 +88,10 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     palette: { sky:night?'#0b1026':'#79b8ec', ground:'#1f2937', accent:'#fb923c', menu:'#ea580c' },
     relevant: { ...base.relevant, health:false, coins:/moeda/.test(t), nameplates:false } };
   if (genre === 'sports') return { ...base,
-    layout: 'Campo aberto com bola e baliza; sem armas/munições.',
+    layout: 'Campo de futebol completo: relva com linhas/círculo central/áreas, duas balizas com postes, travessão e redes, bola no centro, companheiros, adversários e guarda-redes; placar+tempo ligados, sem armas/munições/inventário/GPS.',
     camera: { mode:'behind', yaw:-10, pitch:26, zoom:1.55 },
     palette: { sky:'#79b8ec', ground:'#22c55e', accent:'#f8fafc', menu:'#16a34a' },
-    relevant: { ...base.relevant, health:false, teams:true, nameplates:true } };
+    relevant: { ...base.relevant, health:false, teams:true, nameplates:true, score:true, coins:false, ammo:false, weapons:false, inventory:false, gps:false, killFeed:false, spectator:false } };
   if (genre === 'fps' || genre === 'survival') return { ...base,
     layout: 'Arena com cobertura, inimigos e pontos de respawn; armas/munições só aqui.',
     camera: { mode:genre==='fps'?'first':'behind', yaw:0, pitch:genre==='fps'?0:18, zoom:genre==='fps'?1:1.15 }, // v264 shooter 1a pessoa coerente
@@ -166,10 +167,11 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const pres = presentationFor(sceneKind, genre, env, promptT);
   return {
     version: gameBlueprintEcsVersion,
-    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing ? 'Pesca na margem' : `Jogo ${genre || 'aventura'}`,
+    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing ? 'Pesca na margem' : genre === 'sports' ? 'Futebol 3D' : `Jogo ${genre || 'aventura'}`,
     genre: endless ? 'endless' : genre || 'adventure', environment: env,
     objective: hybrid ? 'Corre nas 3 vias entre comboios, apanha moedas e dispara (X/J) nos inimigos das faixas; recarrega quando precisares.' : endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
       : fishing ? 'Pesca no cais: aproxima-te da água, interage para lançar/apanhar peixes e vigia o oxigénio se mergulhares.'
+      : genre === 'sports' ? 'Futebol: corre com a bola, passa aos companheiros (Y), remata à baliza (X) e marca golos antes do fim do tempo; guarda-redes e adversários defendem.'
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
@@ -270,8 +272,27 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return out;
   }
   if (bp.genre === 'sports') {
-    out.push(obj('ball', 'Bola', '#f8fafc', { role:'item', x:1.6, y:-0.5, z:-2, sx:0.62, sy:0.62, sz:0.62, animation:'bounce' }));
-    out.push(obj('cube', 'Baliza', '#e2e8f0', { x:0, y:0.1, z:-11, sx:5, sy:2.2, sz:0.25, opacity:0.35, material:'metal' }));
+    // v272 futebol completo: campo com linhas, 2 balizas, equipas e GR.
+    const line = (name:string,x:number,z:number,sx:number,sz:number)=>out.push(obj('cube',name,'#f8fafc',{x,y:-0.97,z,sx,sy:0.05,sz,emissive:0.25,objective:'Linha do campo'}));
+    line('Linha de meio-campo',0,-6,16,0.18); line('Linha lateral esquerda',-8,-6,0.18,24); line('Linha lateral direita',8,-6,0.18,24);
+    line('Linha de fundo ataque',0,-18,16,0.18); line('Linha de fundo defesa',0,6,16,0.18);
+    line('Área de ataque',0,-15.5,9,0.16); line('Área de defesa',0,3.5,9,0.16);
+    for (let i=0;i<12;i++){const a=i/12*Math.PI*2;out.push(obj('cube',`Círculo central ${i+1}`,'#f8fafc',{x:Math.cos(a)*2.4,y:-0.97,z:-6+Math.sin(a)*2.4,sx:0.7,sy:0.05,sz:0.16,ry:-a*57.3,emissive:0.25}));}
+    out.push(obj('sphere','Marca central','#f8fafc',{x:0,y:-0.95,z:-6,sx:0.35,sy:0.08,sz:0.35,emissive:0.4}));
+    const goal=(z:number,label:string)=>{
+      for(const px of[-2.6,2.6]) out.push(obj('cylinder',`Poste ${label} ${px<0?'E':'D'}`,'#f8fafc',{x:px,y:0.15,z,sx:0.16,sy:2.3,sz:0.16,material:'metal',objective:'Poste da baliza'}));
+      out.push(obj('cylinder',`Travessão ${label}`,'#f8fafc',{x:0,y:1.28,z,sx:0.16,sy:5.4,sz:0.16,rz:90,material:'metal',objective:'Travessão da baliza'}));
+      out.push(obj('cube',`Rede ${label}`,'#e2e8f0',{x:0,y:0.1,z:z+(z<0?-0.7:0.7),sx:5.2,sy:2.2,sz:0.12,opacity:0.3,material:'smooth',objective:'Rede — bola aqui dentro é golo'}));
+    };
+    goal(-18,'ataque'); goal(6,'defesa');
+    for(const [x,z] of [[-8,-18],[8,-18],[-8,6],[8,6]] as const) out.push(obj('cone','Bandeira de canto','#facc15',{x,y:-0.55,z,sx:0.35,sy:0.9,sz:0.35,emissive:0.3}));
+    out.push(obj('ball', 'Bola de futebol', '#f8fafc', { role:'item', collection:'Blueprint · Futebol', x:0, y:-0.62, z:-6, sx:0.62, sy:0.62, sz:0.62, animation:'bounce', objective:'Bola no centro: passa (Y), remata (X), marca golo' }));
+    const mate=(name:string,x:number,z:number)=>out.push(obj('character',name,'#2563eb',{role:'npc',x,y:0,z,ry:180,animation:'walk',behavior:'patrol',objective:'Companheiro: apoia e recebe passes'}));
+    const foe=(name:string,x:number,z:number)=>out.push(obj('character',name,'#dc2626',{role:'enemy',x,y:0,z,ry:0,animation:'walk',behavior:'chase',objective:'Adversário: pressiona quem tem a bola'}));
+    mate('Companheiro esquerdo',-3.5,-8); mate('Companheiro direito',3.5,-8); mate('Companheiro avançado',0,-12);
+    foe('Adversário esquerdo',-3,-11); foe('Adversário direito',3,-11); foe('Adversário central',0,-14.5);
+    out.push(obj('character','Guarda-redes adversário','#f59e0b',{role:'enemy',x:0,y:0,z:-17.2,ry:0,animation:'idle',behavior:'guard',objective:'Guarda a baliza de ataque'}));
+    out.push(obj('character','Guarda-redes da tua equipa','#0ea5e9',{role:'npc',x:0,y:0,z:5.2,ry:180,animation:'idle',behavior:'guard',objective:'Guarda a tua baliza'}));
     return out;
   }
   if (bp.genre === 'fps' || bp.genre === 'survival') {
@@ -330,7 +351,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       respawnEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind.startsWith('endless-metro'),
       checkpointEnabled:!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
       killFeedEnabled:!!rel.killFeed, scoreboardEnabled:!!rel.teams, teamsEnabled:!!rel.teams,
-      roundTimerSeconds:bp.genre === 'racing' ? logic.systems.roundTimerSeconds : 0,
+      roundTimerSeconds:bp.genre === 'sports' ? 120 : bp.genre === 'racing' ? logic.systems.roundTimerSeconds : 0, // v272 tempo de jogo futebol
       powerupsEnabled:!!rel.powerups },
     hud:{ ...logic.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
       healthEnabled:!!rel.health, ammoEnabled:!!rel.ammo },
@@ -386,6 +407,8 @@ export function validateBlueprintEcs(): boolean {
     && fish.game?.logic?.systems.ammoEnabled === false
     && (()=>{const hy=applyBlueprintToProject(base,buildGameBlueprint('cria jogo tipo Subway Surfers com tiros, pistola e inimigos nas faixas','endless','city',[]));const hn=hy.objects.map(o=>o.name).join(' ');return hy.game?.logic?.blueprint?.sceneKind==='endless-metro-shooter'&&/Comboio/.test(hn)&&hy.objects.filter(o=>o.role==='enemy').length>=2&&hy.game?.logic?.systems.ammoEnabled===true&&hy.game?.logic?.systems.inventoryEnabled===false&&hy.game?.logic?.hud.ammoEnabled===true&&normalizeWorld3D(hy.world).mode==='endless'&&hy.game?.controlProfile==='endless';})()
     && buildGameBlueprint('cria jogo Subway sem pistola','endless','city',[]).sceneKind==='endless-metro'
+    && buildGameBlueprint('cria Subway Surfers sem disparar alvos','endless','city',[]).sceneKind==='endless-metro'
+    && (()=>{const f=applyBlueprintToProject(base,buildGameBlueprint('cria jogo de futebol completo com equipas balizas e guarda-redes','sports','plains',[]));const fn=f.objects.map(o=>o.name).join(' ');return /Bola de futebol/.test(fn)&&/Rede ataque/.test(fn)&&/Rede defesa/.test(fn)&&/Guarda-redes/.test(fn)&&f.objects.filter(o=>/Companheiro/.test(o.name)).length>=3&&f.objects.filter(o=>/Adversário/.test(o.name)).length>=3&&f.game?.logic?.systems.teamsEnabled===true&&f.game?.logic?.systems.scoreboardEnabled===true&&f.game?.logic?.systems.roundTimerSeconds===120&&f.game?.logic?.systems.ammoEnabled===false&&f.game?.logic?.variables.golos===0;})()
     && buildGameBlueprint('cria jogo Subway, não quero tiros','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria jogo de tiros sem metro nem comboios','fps','city',[]).sceneKind==='fps'
     && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
