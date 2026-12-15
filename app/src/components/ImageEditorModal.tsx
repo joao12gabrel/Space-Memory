@@ -45,6 +45,7 @@ import { loadSettings } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
 import { recolorMaskedPixels, rgbHex, selectConnectedColorRegion, smallestBoxAt } from '../services/objectPaint'; // editor-objeto-pintar-v162
+import { extractMaskedPixels, maskBounds, normalizeMaskName } from '../services/maskObject'; // editor-mascara-objeto-v163
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -147,6 +148,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [objectPaintStrength, setObjectPaintStrength] = useState(0.85); // editor-objeto-pintar-v162
   const [objectSelInfo, setObjectSelInfo] = useState<{ label: string; coverage: number; sampleHex: string } | null>(null); // editor-objeto-pintar-v162
   const [objectPaintBusy, setObjectPaintBusy] = useState(false); // editor-objeto-pintar-v162
+  const [maskMode, setMaskMode] = useState(false); // editor-mascara-objeto-v163
+  const [maskName, setMaskName] = useState(''); // editor-mascara-objeto-v163 nome dado pelo João (ex.: copo)
   const [brushColor, setBrushColor] = useState('#10b981');
   const [brushSize, setBrushSize] = useState(8);
   const [newTextValue, setNewTextValue] = useState('Space Memory');
@@ -255,6 +258,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         if (next.fontSize !== undefined) next.fontSize = Math.max(8, Math.round(next.fontSize * Math.sqrt(sx * sy)));
         return next;
       });
+      // ocultar-fundo-seguro-v163: recuperar edições guardadas em que o
+      // fundo ficou oculto e o sujeito vazio (ecrã todo transparente).
+      if (!scaled.some((l) => l.visible && l.dataUrl)) {
+        const firstRaster = scaled.find((l) => l.dataUrl && l.type !== 'paint');
+        if (firstRaster) firstRaster.visible = true;
+      }
       setCanvasSize(size);
       setLayers(scaled);
       latestLayersRef.current = scaled;
@@ -581,7 +590,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
 
       // editor-objeto-pintar-v162: seleção do objeto a rosa (só prévia)
-      if (showSelectionOverlay && activeTool === 'draw' && objectOverlayRef.current) {
+      if (showSelectionOverlay && (activeTool === 'draw' || maskMode) && objectOverlayRef.current) {
         ctx.save();
         ctx.globalAlpha = 0.45;
         ctx.drawImage(objectOverlayRef.current, 0, 0, w, h);
@@ -602,7 +611,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, objectSelInfo]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, objectSelInfo, maskMode]
   );
 
   const renderCanvas = useCallback(async () => {
@@ -834,9 +843,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const label = hit?.labelPt || hit?.label || 'objeto tocado';
       const coverage = total / (off.width * off.height);
       setObjectSelInfo({ label, coverage, sampleHex: rgbHex(sample.r, sample.g, sample.b) });
+      if (hit && label !== 'objeto tocado') setMaskName((prev) => prev.trim() ? prev : label); // editor-mascara-objeto-v163
       setObjectStatus(coverage > 0.85
         ? `Seleção muito grande (${Math.round(coverage * 100)}% — ${label}). Baixa a tolerância se apanhou o fundo; toca noutras partes para somar.`
         : `Selecionado: ${label} (${Math.round(coverage * 100)}% da imagem, cor ${rgbHex(sample.r, sample.g, sample.b)}). Toca noutras partes para somar, escolhe a cor e pinta só isto.`);
+      if (maskMode) setSheetCollapsed(false); // editor-mascara-objeto-v163: mostrar nome/ações
       void renderCanvas();
     } finally { setObjectPaintBusy(false); }
   };
@@ -871,6 +882,65 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectSelInfo(null);
     setObjectStatus('Seleção limpa. Toca num objeto para selecionar outra vez.');
     void renderCanvas();
+  };
+
+  // editor-mascara-objeto-v163: a máscara tocada vira camada com o nome que
+  // o João der (ex.: "copo"). Separar = objeto sai da base para a camada;
+  // apagar = sai da imagem mas fica camada oculta recuperável; só = resto oculto.
+  const handleMaskObjectLayer = async (mode: 'copy' | 'separate' | 'erase' | 'only') => {
+    const sel = objectMaskRef.current;
+    if (!sel || objectPaintBusy) { setObjectStatus('Primeiro ativa a Máscara e toca no objeto para o selecionar.'); return; }
+    if (objectSelInfo && objectSelInfo.coverage > 0.95) { setObjectStatus('Seleção grande demais (quase a imagem toda). Baixa a tolerância, limpa e toca outra vez.'); return; }
+    const name = normalizeMaskName(maskName, objectSelInfo?.label || 'objeto');
+    setObjectPaintBusy(true);
+    setObjectStatus(`A criar a camada “${name}” a partir da máscara…`);
+    await yieldToPaint();
+    try {
+      const work = await objectWorkCanvas();
+      if (!work) { setObjectStatus('Sem imagem base para criar a camada da máscara.'); return; }
+      const { target, off, octx, scale } = work;
+      if (off.width !== sel.width || off.height !== sel.height) { setObjectStatus('A imagem mudou de tamanho — seleciona o objeto outra vez.'); return; }
+      const bounds = maskBounds(sel.mask, sel.width, sel.height);
+      if (!bounds) { setObjectStatus('Máscara vazia — toca dentro do objeto.'); return; }
+      const imgData = octx.getImageData(0, 0, off.width, off.height);
+      const cutData = extractMaskedPixels(imgData.data, sel.mask, 'keep');
+      const cutFull = document.createElement('canvas'); cutFull.width = off.width; cutFull.height = off.height;
+      const cutCtx = cutFull.getContext('2d')!;
+      const cutImg = cutCtx.createImageData(off.width, off.height);
+      cutImg.data.set(cutData); cutCtx.putImageData(cutImg, 0, 0);
+      const crop = document.createElement('canvas'); crop.width = bounds.width; crop.height = bounds.height;
+      crop.getContext('2d')!.drawImage(cutFull, bounds.x, bounds.y, bounds.width, bounds.height, 0, 0, bounds.width, bounds.height);
+      const layer: EditorLayer = {
+        id: `mask_object_${Date.now()}`, name, type: 'object',
+        visible: mode !== 'erase', opacity: 1, blendMode: 'source-over',
+        dataUrl: crop.toDataURL('image/png'),
+        x: Math.round((bounds.x + bounds.width / 2) / scale), y: Math.round((bounds.y + bounds.height / 2) / scale),
+        width: Math.max(8, Math.round(bounds.width / scale)), height: Math.max(8, Math.round(bounds.height / scale)),
+        scale: 1, rotation: 0, hueRotate: 0, brightness: 0, contrast: 0, saturation: 0, blur: 0,
+        sourcePrompt: `Máscara de objeto: ${name}${objectSelInfo?.label ? ` · identificado: ${objectSelInfo.label}` : ''} · ${Math.round((objectSelInfo?.coverage || 0) * 100)}% da imagem`,
+      };
+      let next: EditorLayer[];
+      if (mode === 'copy') {
+        next = [...layers, layer];
+      } else if (mode === 'only') {
+        next = [...layers.map((l) => (l.type === 'text' ? l : { ...l, visible: false })), layer];
+      } else {
+        const restData = extractMaskedPixels(imgData.data, sel.mask, 'remove');
+        const restImg = octx.createImageData(off.width, off.height);
+        restImg.data.set(restData); octx.putImageData(restImg, 0, 0);
+        next = [...layers.map((l) => l.id === target.id
+          ? { ...l, dataUrl: off.toDataURL('image/png'), x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height }
+          : l), layer];
+      }
+      setLayers(next); setActiveLayerId(layer.id); setMaskMode(false);
+      objectMaskRef.current = null; objectOverlayRef.current = null; setObjectSelInfo(null);
+      const label = mode === 'copy' ? `Camada “${name}” criada`
+        : mode === 'separate' ? `“${name}” separado da imagem para a sua camada — move, oculta ou recolore em Camadas`
+        : mode === 'erase' ? `“${name}” apagado da imagem — ficou camada oculta em Camadas, toca no olho para voltar`
+        : `Só ficou “${name}”; o resto ficou oculto nas camadas`;
+      setObjectStatus(label + '. Desfazer volta atrás.');
+      pushHistory(next, adjustments, `Máscara: ${name} (${mode})`);
+    } finally { setObjectPaintBusy(false); }
   };
 
   /**
@@ -1087,6 +1157,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         setObjectStatus(`Cor escolhida: ${colorNamePt(hex)} ${hex}. Ajusta a tolerância e toca “Remover esta cor”.`);
       }
       setBgPickMode(false); setSheetCollapsed(false); setActiveTool('objects');
+      return;
+    }
+
+    if (activeTool === 'objects' && maskMode) {
+      await handleSelectObjectAtPoint(pt); // editor-mascara-objeto-v163
       return;
     }
 
@@ -1557,8 +1632,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handleDecomposeRealLayers = async (mode: 'subject-bg' | 'color-regions') => {
+    if (objectBusy || bgColorBusy) return;
+    setObjectBusy(true);
+    setObjectStatus('A separar fundo/frente sem bloquear a página…');
+    await yieldToPaint();
+    try {
     const { nextLayers, count } = await computeDecomposedRealLayers(layers, mode);
-    if (count === 0) return;
+    if (count === 0) { setObjectStatus('Não consegui separar fundo/frente com segurança — imagem original intacta. Usa “Remover fundo IA leve” ou a Máscara de objeto.'); return; }
     setLayers(nextLayers);
     setActiveLayerId(nextLayers[Math.max(0, count - 1)].id);
     pushHistory(
@@ -1566,28 +1646,43 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       adjustments,
       mode === 'subject-bg' ? 'Separar Fundo/Frente' : `Separar ${count} regiões`
     );
+    setObjectStatus(mode === 'subject-bg' ? 'Fundo e frente separados em camadas. “Ocultar fundo” isola o sujeito; toca outra vez para mostrar.' : `${count} regiões separadas em camadas.`);
+    } finally { setObjectBusy(false); }
   };
 
   const handleToggleBackgroundLayer = async () => {
+    // ocultar-fundo-seguro-v163: nunca deixar o ecrã todo transparente nem
+    // bloquear a página; sem separação segura, original intacto.
+    if (objectBusy || bgColorBusy) return;
     const bg = layers.find((l) => l.type === 'image' && /fundo/i.test(l.name));
     if (bg) {
+      if (bg.visible && !layers.some((l) => l.id !== bg.id && l.visible && l.dataUrl)) {
+        setObjectStatus('Não ocultei: não há sujeito visível por cima do fundo. A imagem fica como está — usa “Remover fundo IA leve” ou a Máscara.');
+        return;
+      }
       const next = layers.map((l) => (l.id === bg.id ? { ...l, visible: !l.visible } : l));
       setLayers(next);
-      setObjectStatus(bg.visible ? 'Camada de fundo oculta. O sujeito fica isolado.' : 'Camada de fundo visível outra vez.');
+      setObjectStatus(bg.visible ? 'Fundo oculto; sujeito isolado. Toca “Mostrar fundo” para voltar.' : 'Fundo visível outra vez.');
       pushHistory(next, adjustments, bg.visible ? 'Ocultar fundo' : 'Mostrar fundo');
       return;
     }
-    const { nextLayers, count } = await computeDecomposedRealLayers(layers, 'subject-bg');
-    if (count === 0) {
-      setObjectStatus('Não consegui separar fundo/frente nesta imagem.');
-      return;
-    }
-    const next = nextLayers.map((l) => (/fundo/i.test(l.name) ? { ...l, visible: false } : l));
-    const subject = next.find((l) => /sujeito|frente/i.test(l.name)) || next[0];
-    setLayers(next);
-    if (subject) setActiveLayerId(subject.id);
-    setObjectStatus('Fundo separado e oculto; sujeito isolado na sua camada.');
-    pushHistory(next, adjustments, 'Separar e ocultar fundo');
+    setObjectBusy(true);
+    setObjectStatus('A separar o fundo do sujeito…');
+    await yieldToPaint();
+    try {
+      const { nextLayers, count } = await computeDecomposedRealLayers(layers, 'subject-bg');
+      if (count === 0) {
+        setObjectStatus('Não consegui separar o fundo com segurança nesta imagem — original intacto, nada foi apagado. Usa “Remover fundo IA leve” ou toca no objeto com a Máscara.');
+        return;
+      }
+      const next = nextLayers.map((l) => (/fundo/i.test(l.name) ? { ...l, visible: false } : l));
+      const subject = next.find((l) => /sujeito|frente/i.test(l.name) && l.visible) || next.find((l) => l.visible);
+      if (!subject) { setObjectStatus('Separação recusada: ficaria tudo transparente. Original intacto.'); return; }
+      setLayers(next);
+      setActiveLayerId(subject.id);
+      setObjectStatus('Fundo oculto; sujeito isolado na sua camada. Toca “Mostrar fundo” para voltar.');
+      pushHistory(next, adjustments, 'Separar e ocultar fundo');
+    } finally { setObjectBusy(false); }
   };
 
 
@@ -2237,6 +2332,33 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             </div>
             {safeObjectBoxes.length > 0 && <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleSeparateVisionObjects()} className="w-full min-h-[48px] px-3 rounded-2xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-xs font-black disabled:opacity-50">{objectBusy ? 'A separar objetos…' : `🧩 Separar objetos da visão em camadas (${safeObjectBoxes.length})`}</button>}
 
+            <div className="rounded-2xl border border-pink-400/35 bg-pink-500/10 p-2.5 space-y-2" aria-label="Máscara de objeto">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-black text-pink-100">🎭 Máscara de objeto</p>
+                  <p className="text-[11px] text-zinc-300">Ativa e toca no objeto (ex.: o copo na mesa): a seleção rosa soma a cada toque. Dá-lhe um nome e cria a camada, separa, apaga ou fica só com ele. O “Contorno” é só prévia visual — não apaga nada.</p>
+                </div>
+                <button type="button" aria-pressed={maskMode} onClick={() => { setMaskMode((v) => !v); setLassoMode(false); setBgPickMode(false); setPanMode(false); setSheetCollapsed(!maskMode); setObjectStatus(maskMode ? 'Máscara desligada.' : 'Máscara ligada: toca dentro do objeto. Folha recolhida para veres a imagem maior; volta a Objetos para dar o nome.'); }} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-black shrink-0 ${maskMode ? 'bg-pink-400 text-zinc-950' : 'bg-pink-500/25 border border-pink-400/45 text-pink-100'}`}>{maskMode ? '✓ Máscara ligada' : 'Ativar máscara'}</button>
+              </div>
+              {objectSelInfo && <p className="text-[11px] font-bold text-pink-100">🎯 {objectSelInfo.label} · {Math.round(objectSelInfo.coverage * 100)}% da imagem · cor {objectSelInfo.sampleHex}</p>}
+              <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-200">
+                <span className="shrink-0">Nome da camada</span>
+                <input type="text" value={maskName} onChange={(e) => setMaskName(e.target.value)} placeholder="ex.: copo" aria-label="Nome da camada do objeto" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-pink-400/35 text-xs text-zinc-100" />
+              </label>
+              <label className="flex items-center gap-2 text-[11px] font-semibold text-zinc-300">
+                <span className="shrink-0">Tolerância {objectPaintTolerance}</span>
+                <input type="range" min={10} max={90} value={objectPaintTolerance} onChange={(e) => setObjectPaintTolerance(Number(e.target.value))} className="flex-1 accent-pink-400" aria-label="Tolerância da máscara" />
+                <span className="text-zinc-500">mais = apanha mais</span>
+              </label>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button type="button" disabled={!objectSelInfo || objectPaintBusy} onClick={() => void handleMaskObjectLayer('copy')} className="min-h-[44px] px-2 rounded-xl bg-pink-400 text-zinc-950 text-[11px] font-black disabled:opacity-40">{objectPaintBusy ? 'A criar…' : 'Criar camada nomeada'}</button>
+                <button type="button" disabled={!objectSelInfo || objectPaintBusy} onClick={() => void handleMaskObjectLayer('separate')} className="min-h-[44px] px-2 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-[11px] font-black disabled:opacity-40">Separar da imagem</button>
+                <button type="button" disabled={!objectSelInfo || objectPaintBusy} onClick={() => void handleMaskObjectLayer('erase')} className="min-h-[44px] px-2 rounded-xl bg-red-500/25 border border-red-400/45 text-red-100 text-[11px] font-black disabled:opacity-40">Apagar objeto</button>
+                <button type="button" disabled={!objectSelInfo || objectPaintBusy} onClick={() => void handleMaskObjectLayer('only')} className="min-h-[44px] px-2 rounded-xl bg-sky-400 text-zinc-950 text-[11px] font-black disabled:opacity-40">Só este objeto</button>
+              </div>
+              {objectSelInfo && <button type="button" onClick={clearObjectSelection} className="min-h-[36px] px-3 rounded-full bg-white/6 border border-white/12 text-[11px] font-bold text-zinc-200">Limpar seleção</button>}
+              <p className="text-[10px] text-zinc-400">“Apagar” não destrói: o objeto fica camada oculta em Camadas. Partes de outra cor: toca nelas para somar antes de criar.</p>
+            </div>
             <div className="rounded-2xl border border-sky-400/25 bg-sky-500/8 p-2.5 space-y-2" aria-label="Remover fundo por cor">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -2266,8 +2388,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setSheetCollapsed(true); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do objeto. Folha recolhida para veres a imagem maior.'); }} aria-pressed={lassoMode} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta</button>
             </div>
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Mais ações de objetos">
-              <button type="button" onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0"><Layers className="w-3.5 h-3.5" /> Fundo / frente</button>
-              <button type="button" onClick={() => void handleToggleBackgroundLayer()} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0"><EyeOff className="w-3.5 h-3.5" /> Ocultar fundo</button>
+              <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0"><Layers className="w-3.5 h-3.5" /> Fundo / frente</button>
+              <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleToggleBackgroundLayer()} aria-pressed={layers.some((l) => /fundo/i.test(l.name) && !l.visible)} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50">{layers.some((l) => /fundo/i.test(l.name) && !l.visible) ? <><Eye className="w-3.5 h-3.5" /> Mostrar fundo</> : <><EyeOff className="w-3.5 h-3.5" /> {objectBusy ? 'A separar…' : 'Ocultar fundo'}</>}</button>
               <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[40px] px-3 rounded-full border text-[11px] font-bold shrink-0 ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado' : 'desligado'}</button>
             </div>
             {lassoPoints.length >= 3 && (

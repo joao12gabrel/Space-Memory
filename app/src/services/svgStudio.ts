@@ -1,4 +1,5 @@
 import { EditorLayer } from '../types/spaceMemory';
+import { isSafeSubjectCoverage } from './maskObject'; // ocultar-fundo-seguro-v163
 
 // v139 sem-imagem-programada: este módulo só trabalha sobre imagens reais
 // (decompor/detetar objetos e importar SVG do utilizador). A geração de
@@ -60,184 +61,100 @@ export function decomposeCanvasIntoRealLayers(
   const stamp = Date.now();
 
   if (mode === 'subject-bg') {
-    // Amostra cores das bordas para identificar o fundo com flood-fill conectado + distância
-    const borderSamples: Array<[number, number, number]> = [];
-    const step = 16;
-    for (let x = 0; x < w; x += step) {
-      const top = x * 4;
-      const bot = ((h - 1) * w + x) * 4;
-      if (px[top + 3] > 24) borderSamples.push([px[top], px[top + 1], px[top + 2]]);
-      if (px[bot + 3] > 24) borderSamples.push([px[bot], px[bot + 1], px[bot + 2]]);
-    }
-    for (let y = 0; y < h; y += step) {
-      const left = y * w * 4;
-      const right = (y * w + (w - 1)) * 4;
-      if (px[left + 3] > 24) borderSamples.push([px[left], px[left + 1], px[left + 2]]);
-      if (px[right + 3] > 24) borderSamples.push([px[right], px[right + 1], px[right + 2]]);
-    }
+    // ocultar-fundo-seguro-v163: trabalhar a <=1024px (não encravar o
+    // telemóvel), só cores DOMINANTES das bordas e gradiente local apertado.
+    // Antes, todas as cores das bordas + tolerância larga faziam o flood
+    // vazar pelo sujeito inteiro (gato verde/branco/bambu): o "sujeito"
+    // ficava vazio e Ocultar fundo deixava o ecrã todo transparente.
+    const workScale = Math.min(1, 1024 / Math.max(w, h));
+    const ww = Math.max(8, Math.round(w * workScale));
+    const wh = Math.max(8, Math.round(h * workScale));
+    const work = document.createElement('canvas');
+    work.width = ww; work.height = wh;
+    const wctx = work.getContext('2d')!;
+    wctx.imageSmoothingEnabled = true; wctx.imageSmoothingQuality = 'high';
+    wctx.drawImage(sourceCanvas, 0, 0, ww, wh);
+    const wpx = wctx.getImageData(0, 0, ww, wh).data;
 
-    const tolSq = sensitivity * sensitivity * 3;
-    const isBgPixel = new Uint8Array(w * h);
+    // Clusters dominantes das bordas (quantizados), não cada cor solta.
+    const clusters = new Map<string, { r: number; g: number; b: number; n: number }>();
+    let borderTotal = 0;
+    const sampleBorder = (idx: number) => {
+      const p = idx * 4;
+      if (wpx[p + 3] < 24) return;
+      borderTotal++;
+      const key = `${wpx[p] >> 5},${wpx[p + 1] >> 5},${wpx[p + 2] >> 5}`;
+      const c = clusters.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+      c.r += wpx[p]; c.g += wpx[p + 1]; c.b += wpx[p + 2]; c.n++;
+      clusters.set(key, c);
+    };
+    for (let x = 0; x < ww; x += 2) { sampleBorder(x); sampleBorder((wh - 1) * ww + x); }
+    for (let y = 0; y < wh; y += 2) { sampleBorder(y * ww); sampleBorder(y * ww + ww - 1); }
+    const borderColors = [...clusters.values()]
+      .filter((c) => c.n >= Math.max(4, borderTotal * 0.04))
+      .sort((a, b) => b.n - a.n).slice(0, 5)
+      .map((c) => [c.r / c.n, c.g / c.n, c.b / c.n] as [number, number, number]);
+    if (!borderColors.length) return [];
 
-    // Flood-fill BFS pelas bordas para separar fundo contínuo do sujeito central
-    const visited = new Uint8Array(w * h);
-    const queue = new Int32Array(w * h);
-    let qHead = 0;
-    let qTail = 0;
-
+    const borderTol = Math.max(24, Math.min(58, sensitivity * 0.85));
+    const localTolSq = 26 * 26; // gradiente suave, sem saltar para o sujeito
     const matchesBorder = (idx: number): boolean => {
       const p = idx * 4;
-      if (px[p + 3] < 24) return true;
-      const r = px[p];
-      const g = px[p + 1];
-      const b = px[p + 2];
-      for (let s = 0; s < borderSamples.length; s++) {
-        const [sr, sg, sb] = borderSamples[s];
-        const d = (r - sr) ** 2 + (g - sg) ** 2 + (b - sb) ** 2;
-        if (d <= tolSq) return true;
+      if (wpx[p + 3] < 24) return true;
+      for (const [sr, sg, sb] of borderColors) {
+        const dr = wpx[p] - sr, dg = wpx[p + 1] - sg, db = wpx[p + 2] - sb;
+        if (Math.sqrt(0.30 * dr * dr + 0.59 * dg * dg + 0.11 * db * db) <= borderTol) return true;
       }
       return false;
     };
 
-    for (let x = 0; x < w; x++) {
-      const top = x;
-      const bot = (h - 1) * w + x;
-      if (!visited[top] && matchesBorder(top)) {
-        visited[top] = 1;
-        queue[qTail++] = top;
-      }
-      if (!visited[bot] && matchesBorder(bot)) {
-        visited[bot] = 1;
-        queue[qTail++] = bot;
-      }
-    }
-    for (let y = 1; y < h - 1; y++) {
-      const left = y * w;
-      const right = y * w + (w - 1);
-      if (!visited[left] && matchesBorder(left)) {
-        visited[left] = 1;
-        queue[qTail++] = left;
-      }
-      if (!visited[right] && matchesBorder(right)) {
-        visited[right] = 1;
-        queue[qTail++] = right;
-      }
-    }
-
+    const isBgPixel = new Uint8Array(ww * wh);
+    const visited = new Uint8Array(ww * wh);
+    const queue = new Int32Array(ww * wh);
+    let qHead = 0, qTail = 0;
+    const seed = (idx: number) => {
+      if (!visited[idx] && matchesBorder(idx)) { visited[idx] = 1; queue[qTail++] = idx; }
+    };
+    for (let x = 0; x < ww; x++) { seed(x); seed((wh - 1) * ww + x); }
+    for (let y = 1; y < wh - 1; y++) { seed(y * ww); seed(y * ww + ww - 1); }
     while (qHead < qTail) {
       const curr = queue[qHead++];
       isBgPixel[curr] = 1;
-      const cx = curr % w;
-      const cy = (curr - cx) / w;
-      const cp = curr * 4;
-
-      const neighbors: number[] = [];
-      if (cx > 0) neighbors.push(curr - 1);
-      if (cx < w - 1) neighbors.push(curr + 1);
-      if (cy > 0) neighbors.push(curr - w);
-      if (cy < h - 1) neighbors.push(curr + w);
-
+      const cx = curr % ww, cy = (curr - cx) / ww, cp = curr * 4;
+      const neighbors = [cx > 0 ? curr - 1 : -1, cx < ww - 1 ? curr + 1 : -1, cy > 0 ? curr - ww : -1, cy < wh - 1 ? curr + ww : -1];
       for (const nb of neighbors) {
-        if (visited[nb]) continue;
+        if (nb < 0 || visited[nb]) continue;
         const np = nb * 4;
-        const localDist =
-          (px[np] - px[cp]) ** 2 + (px[np + 1] - px[cp + 1]) ** 2 + (px[np + 2] - px[cp + 2]) ** 2;
-        if (localDist <= tolSq * 0.45 || matchesBorder(nb)) {
-          visited[nb] = 1;
-          queue[qTail++] = nb;
+        const localDist = (wpx[np] - wpx[cp]) ** 2 + (wpx[np + 1] - wpx[cp + 1]) ** 2 + (wpx[np + 2] - wpx[cp + 2]) ** 2;
+        if (wpx[np + 3] < 24 || localDist <= localTolSq || matchesBorder(nb)) {
+          visited[nb] = 1; queue[qTail++] = nb;
         }
       }
     }
 
-    // Se o flood-fill cobriu menos de 5% ou mais de 96%, usa distância global às bordas + elipse central
     let bgCount = 0;
-    for (let i = 0; i < w * h; i++) if (isBgPixel[i]) bgCount++;
-    if (bgCount < w * h * 0.05 || bgCount > w * h * 0.96) {
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const i = y * w + x;
-          const dx = (x - w / 2) / (w * 0.34);
-          const dy = (y - h / 2) / (h * 0.38);
-          const insideCenter = dx * dx + dy * dy < 1;
-          isBgPixel[i] = insideCenter && !matchesBorder(i) ? 0 : matchesBorder(i) ? 1 : 0;
-        }
-      }
-    }
+    for (let i = 0; i < ww * wh; i++) if (isBgPixel[i]) bgCount++;
+    const fgCoverage = 1 - bgCount / (ww * wh);
+    // Sem sujeito claro não se inventa separação: devolver [] mantém a
+    // imagem original intacta (o editor sugere IA leve ou Máscara).
+    if (!isSafeSubjectCoverage(fgCoverage)) return [];
 
-    const bgCanvas = document.createElement('canvas');
-    bgCanvas.width = w;
-    bgCanvas.height = h;
-    const bgCtx = bgCanvas.getContext('2d')!;
-    const bgImg = bgCtx.createImageData(w, h);
-
-    const fgCanvas = document.createElement('canvas');
-    fgCanvas.width = w;
-    fgCanvas.height = h;
-    const fgCtx = fgCanvas.getContext('2d')!;
-    const fgImg = fgCtx.createImageData(w, h);
-
-    for (let i = 0; i < w * h; i++) {
+    const bgCanvas = document.createElement('canvas'); bgCanvas.width = ww; bgCanvas.height = wh;
+    const fgCanvas = document.createElement('canvas'); fgCanvas.width = ww; fgCanvas.height = wh;
+    const bgCtx = bgCanvas.getContext('2d')!, fgCtx = fgCanvas.getContext('2d')!;
+    const bgImg = bgCtx.createImageData(ww, wh), fgImg = fgCtx.createImageData(ww, wh);
+    for (let i = 0; i < ww * wh; i++) {
       const p = i * 4;
-      if (isBgPixel[i]) {
-        bgImg.data[p] = px[p];
-        bgImg.data[p + 1] = px[p + 1];
-        bgImg.data[p + 2] = px[p + 2];
-        bgImg.data[p + 3] = px[p + 3];
-      } else {
-        fgImg.data[p] = px[p];
-        fgImg.data[p + 1] = px[p + 1];
-        fgImg.data[p + 2] = px[p + 2];
-        fgImg.data[p + 3] = px[p + 3];
-        // Deixa o fundo por trás suavemente preenchido com transparência limpa para permitir desfocar/trocar
-        bgImg.data[p] = px[p];
-        bgImg.data[p + 1] = px[p + 1];
-        bgImg.data[p + 2] = px[p + 2];
-        bgImg.data[p + 3] = 28;
-      }
+      const target = isBgPixel[i] ? bgImg : fgImg;
+      target.data[p] = wpx[p]; target.data[p + 1] = wpx[p + 1];
+      target.data[p + 2] = wpx[p + 2]; target.data[p + 3] = wpx[p + 3];
     }
-
     bgCtx.putImageData(bgImg, 0, 0);
     fgCtx.putImageData(fgImg, 0, 0);
-
+    const layerBase = { type: 'image' as const, visible: true, opacity: 1, blendMode: 'source-over' as const, x: Math.round(w / 2), y: Math.round(h / 2), width: w, height: h, scale: 1, brightness: 0, contrast: 0, saturation: 0, hueRotate: 0, blur: 0 };
     return [
-      {
-        id: `real_bg_${stamp}`,
-        name: 'Fundo da foto',
-        type: 'image',
-        visible: true,
-        opacity: 1,
-        blendMode: 'source-over',
-        dataUrl: bgCanvas.toDataURL('image/png'),
-        x: Math.round(w / 2),
-        y: Math.round(h / 2),
-        width: w,
-        height: h,
-        scale: 1,
-        brightness: 0,
-        contrast: 0,
-        saturation: 0,
-        hueRotate: 0,
-        blur: 0,
-      },
-      {
-        id: `real_fg_${stamp}`,
-        name: 'Sujeito principal (frente)',
-        type: 'image',
-        visible: true,
-        opacity: 1,
-        blendMode: 'source-over',
-        dataUrl: fgCanvas.toDataURL('image/png'),
-        x: Math.round(w / 2),
-        y: Math.round(h / 2),
-        width: w,
-        height: h,
-        scale: 1,
-        brightness: 0,
-        contrast: 0,
-        saturation: 0,
-        hueRotate: 0,
-        blur: 0,
-      },
+      { ...layerBase, id: `real_bg_${stamp}`, name: 'Fundo da foto', dataUrl: bgCanvas.toDataURL('image/png') },
+      { ...layerBase, id: `real_fg_${stamp}`, name: 'Sujeito principal (frente)', dataUrl: fgCanvas.toDataURL('image/png') },
     ];
   }
 
