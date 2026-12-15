@@ -29,7 +29,7 @@ import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
-  DEFAULT_GAME3D, flushStudio3DSave, normalizeCamera, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, flushStudio3DSave, normalizeCamera, sanitizeCameraFollowMode, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
@@ -54,6 +54,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const [notice, setNotice] = useState('');
+  useEffect(() => { // v215 aviso desaparece sozinho (ecrã limpo)
+    if (!notice) return; const id = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(id);
+  }, [notice]);
+  const [chipVisible, setChipVisible] = useState(true); // v215 chip do personagem temporário
+  const selectedIdRef = useRef<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false); // vida-camara-reorganizado-v193
   const [workspace, setWorkspace] = useState('Cena');
   const [lifeMode, setLifeMode] = useState<'cinematic'|'orbit'|'dolly'|'still'>('cinematic');
@@ -101,6 +106,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     || project.objects.find((o) => o.role === 'player') // v205 GLB importado e o foco, nao o NPC antigo
     || project.objects.find((o) => o.kind === 'glb' || o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite')
     || project.objects[0] || null;
+  useEffect(() => { setChipVisible(true); const id = setTimeout(() => setChipVisible(false), 3000); return () => clearTimeout(id); }, [selected?.id, lifeMode, renderMode, quality]); // v215 aparece ao ativar, depois sai
   const glbFocusRef = useRef('');
   useEffect(() => { // v205 importar GLB (Assets/chat/Imagens) enquadra logo a personagem
     const pl = project.objects.find((o) => o.role === 'player' && o.kind === 'glb');
@@ -564,7 +570,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             {renderMode==='realistic' ? (
               <div onPointerDown={(e) => { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointersRef.current.size === 1) dragRef.current = { x: e.clientX, y: e.clientY, yaw: camera.yaw, pitch: camera.pitch }; if (pointersRef.current.size === 2) { const [a,b] = Array.from(pointersRef.current.values()); pinchRef.current = { d: Math.hypot(a.x-b.x, a.y-b.y), zoom: camera.zoom }; dragRef.current = null; } }}
                 onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(4, Math.min(68, drag.pitch - (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
-                onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; if (camera.pitch < 14) returnCameraToPlayer(); } }}
+                onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; if (camera.pitch < 16) returnCameraToPlayer(); } }}
                 onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}>
                 {threeFailed ? (
                     <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
@@ -599,18 +605,18 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   setCamera((c) => ({ ...c, zoom }));
                 } else if (drag) {
                   const yaw = drag.yaw + (e.clientX - drag.x) * 0.35;
-                  const pitch = Math.max(4, Math.min(68, drag.pitch - (e.clientY - drag.y) * 0.3)); // v213 arrastar p/ baixo sobe a vista, nunca sob o terreno
+                  const pitch = Math.max(12, Math.min(68, drag.pitch - (e.clientY - drag.y) * 0.3)); // v215 câmara nunca desce ao chão/debaixo do terreno
                   setCamera((c) => ({ ...c, yaw, pitch }));
                 }
               }}
-              onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; if (camera.pitch < 14) returnCameraToPlayer(); } }}
+              onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; if (camera.pitch < 16) returnCameraToPlayer(); } }}
               onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
               onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.16, Math.min(2.2, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
             />)}
-            <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10">
+            {chipVisible && <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10 transition-opacity">
               <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
               <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {renderMode==='realistic' ? threeFailed ? `WebGL reserva ${quality}` : `Three.js HD ${quality}` : project.shading}</p>
-            </div>
+            </div>}
             <div className="flex flex-wrap items-center gap-2 mt-1.5">
               <p className="text-[11px] text-zinc-400 basis-full sm:basis-auto sm:flex-1">Arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
               <button type="button" onClick={newMap} className="shrink-0 min-h-[44px] px-3 rounded-xl bg-amber-400 text-amber-950 text-xs font-black">🎲 Novo mapa</button>
@@ -755,7 +761,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   className={`min-h-[40px] px-3 rounded-full text-xs font-bold border ${project.game?.referenceId === ref.id ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-white/7 border-white/12'}`}>{ref.name}</button>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-300">🎥 Câmara: <b>{project.game?.cameraMode || 'segue suave/natural'}</b> · {project.game?.cameraYaw ?? -18}° / {project.game?.cameraPitch ?? 27}° — pelo chat: “câmara 45 graus”, “câmara de topo”, “câmara perto”.</p>
+            <p className="text-[11px] text-zinc-300">🎥 Câmara segue sempre o jogador: <b>{CAMERA_FOLLOW_LABEL[sanitizeCameraFollowMode(project.game?.cameraFollowMode)]}</b> — pelo chat: “câmara atrás do jogador”, “câmara à frente”, “câmara de lado/topo”. No jogo 📷/Q/RB alterna. Nunca desce debaixo do terreno.</p>
+            <div className="flex flex-wrap gap-1.5">
+              {CAMERA_FOLLOW_MODES.map((m: CameraFollowMode) => (
+                <button key={m} type="button" onClick={() => { update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), cameraFollow: true, cameraFollowMode: m, cameraMode: CAMERA_FOLLOW_LABEL[m], cameraPitch: m === 'top' ? 68 : 24 } }); setNotice(`📷 ${CAMERA_FOLLOW_LABEL[m]} do jogador — testa em Jogar.`); }}
+                  className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${sanitizeCameraFollowMode(project.game?.cameraFollowMode) === m ? 'bg-cyan-300 text-cyan-950 border-cyan-200' : 'bg-white/7 border-white/12'}`}>{CAMERA_FOLLOW_LABEL[m]}</button>
+              ))}
+            </div>
             {!!project.game?.customRules?.length && <p className="text-[11px] text-amber-100">📌 As tuas regras: {project.game.customRules.join(' · ')}</p>}
             <p className="text-[11px] text-zinc-400">Pelo chat: “faz um jogo tipo Minecraft” · cola YouTube + “jogo parecido” · “regra do jogo: …” · “pré-visualizar jogo”.</p>
           </div>

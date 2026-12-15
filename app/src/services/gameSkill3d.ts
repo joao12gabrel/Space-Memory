@@ -4,7 +4,7 @@
 // primeira versão jogável no Estúdio 3D. Fontes = wikis/documentação para
 // consultar; o utilizador pode juntar regras próprias.
 import { normText } from './chatGalleryTasks';
-import { makeObject3D, type Object3D, type Studio3DProject } from './studio3d';
+import { makeObject3D, type CameraFollowMode, type Object3D, type Studio3DProject } from './studio3d'; // v215
 import { controlProfileFromText } from './gameControls'; // preview-fullscreen-controlos-v190
 import { normalizeWorld3D } from './terrain3d'; // mundo-grande-terreno-ambientes-v194
 
@@ -132,19 +132,20 @@ export function findGameReference(text: string): GameReference | null {
   return GAME_REFERENCES.find((r) => r.aliases.some((a) => t.includes(normText(a)))) || null;
 }
 
-export function cameraFromText(text: string): { yaw: number; pitch: number; zoom: number; mode: string } | null {
+export function cameraFromText(text: string): { yaw: number; pitch: number; zoom: number; mode: string; followMode: CameraFollowMode } | null {
+  // camara-segue-frente-tras-toast-v215: atrás/frente/lado/topo a seguir
   const t = normText(text);
   if (!/\b(camera|camara|vista|angulo)\b/.test(t)) return null;
   const deg = t.match(/(\d{1,3})\s*(?:graus|°)/);
-  if (/isometric|45/.test(t) || (deg && Number(deg[1]) === 45)) return { yaw:-45, pitch:42, zoom:.95, mode:'isométrica 45°' };
-  if (deg) return { yaw:-Math.min(90, Number(deg[1])), pitch:24, zoom:1, mode:`ângulo ${deg[1]}°` };
-  if (/topo|de cima/.test(t)) return { yaw:0, pitch:68, zoom:.9, mode:'topo' };
-  if (/frente/.test(t)) return { yaw:0, pitch:8, zoom:1.05, mode:'frente' };
-  if (/lado|lateral/.test(t)) return { yaw:-90, pitch:10, zoom:1, mode:'lateral' };
-  if (/perto|zoom in|aproxima/.test(t)) return { yaw:-24, pitch:18, zoom:1.45, mode:'perto do jogador' };
-  if (/longe|zoom out|afasta|panoramica/.test(t)) return { yaw:-30, pitch:30, zoom:.65, mode:'panorâmica' };
-  if (/segue|seguir|natural|suave/.test(t)) return { yaw:-24, pitch:18, zoom:1.05, mode:'segue suave/natural' };
-  return { yaw:-24, pitch:18, zoom:1.05, mode:'segue o jogador' };
+  if (/atras|de tras|costas/.test(t)) return { yaw:0, pitch:24, zoom:1.38, mode:'segue atrás do jogador', followMode:'behind' };
+  if (/frente|de frente|cara/.test(t)) return { yaw:180, pitch:20, zoom:1.38, mode:'segue à frente do jogador', followMode:'front' };
+  if (/lado|lateral/.test(t)) return { yaw:90, pitch:22, zoom:1.3, mode:'segue de lado', followMode:'side' };
+  if (/topo|de cima/.test(t)) return { yaw:0, pitch:68, zoom:.95, mode:'segue de topo', followMode:'top' };
+  if (/isometric|45/.test(t) || (deg && Number(deg[1]) === 45)) return { yaw:-45, pitch:42, zoom:.95, mode:'isométrica 45°', followMode:'side' };
+  if (deg) return { yaw:-Math.min(90, Number(deg[1])), pitch:24, zoom:1, mode:`ângulo ${deg[1]}°`, followMode:'behind' };
+  if (/perto|zoom in|aproxima/.test(t)) return { yaw:-24, pitch:18, zoom:1.6, mode:'perto do jogador · segue atrás', followMode:'behind' };
+  if (/longe|zoom out|afasta|panoramica/.test(t)) return { yaw:-30, pitch:30, zoom:.8, mode:'panorâmica · segue atrás', followMode:'behind' };
+  return { yaw:0, pitch:24, zoom:1.38, mode:'segue atrás do jogador', followMode:'behind' };
 }
 
 export function applyGameReference(p: Studio3DProject, ref: GameReference): { project: Studio3DProject; steps: string[] } {

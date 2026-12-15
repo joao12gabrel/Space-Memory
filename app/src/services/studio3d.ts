@@ -144,13 +144,14 @@ export interface Game3DConfig {
   referenceName?: string;
   customRules?: string[];
   cameraYaw?: number; cameraPitch?: number; cameraZoom?: number; cameraMode?: string;
+  cameraFollowMode?: CameraFollowMode; // camara-segue-frente-tras-toast-v215
   controlProfile?: string; // preview-fullscreen-controlos-v190
   gamepadLayout?: string; // glb-datasets-gamestudio-ai-v197: xbox/playstation/switch-pro
 }
 
 export const DEFAULT_GAME3D: Game3DConfig = {
   enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
-  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'perto do jogador · segue suave/natural', controlProfile: 'platform', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
+  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'segue atrás do jogador', cameraFollowMode: 'behind', controlProfile: 'platform', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
 };
 
 export interface Studio3DProject {
@@ -209,13 +210,43 @@ export function defaultStudio3DProject(): Studio3DProject {
   return { name: 'O meu jogo 3D', objects: [floor, hero, ball, box], game: { ...DEFAULT_GAME3D }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
 }
 
+
+// camara-segue-frente-tras-toast-v215: câmara segue sempre o jogador —
+// atrás (vê as costas), à frente (vê a cara), de lado ou de topo.
+// Convenção ThreeViewport: offset da câmara = (sin yaw, cos yaw) em XZ.
+export type CameraFollowMode = 'behind' | 'front' | 'side' | 'top';
+export const CAMERA_FOLLOW_LABEL: Record<CameraFollowMode, string> = {
+  behind: '⬅️ Segue atrás', front: '➡️ Segue à frente', side: '↔️ Segue de lado', top: '🔝 Segue de topo',
+};
+export const CAMERA_FOLLOW_MODES: CameraFollowMode[] = ['behind', 'front', 'side', 'top'];
+export function sanitizeCameraFollowMode(v: unknown): CameraFollowMode {
+  return v === 'front' || v === 'side' || v === 'top' ? v : 'behind';
+}
+export function nextCameraFollowMode(v: unknown): CameraFollowMode {
+  const i = CAMERA_FOLLOW_MODES.indexOf(sanitizeCameraFollowMode(v));
+  return CAMERA_FOLLOW_MODES[(i + 1) % CAMERA_FOLLOW_MODES.length];
+}
+/** Yaw da câmara para seguir o jogador dada a direção de movimento (vx,vz).
+ *  Sem movimento mantém o yaw anterior (nunca salta). */
+export function followCameraYaw(vx: number, vz: number, mode: CameraFollowMode, fallbackYaw = -18): number {
+  if (!Number.isFinite(vx) || !Number.isFinite(vz) || Math.hypot(vx, vz) < 0.05) return fallbackYaw;
+  const behind = Math.atan2(-vx, -vz) * 180 / Math.PI; // câmara oposta ao movimento
+  if (mode === 'front') return behind + 180;
+  if (mode === 'side') return behind + 90;
+  return behind; // behind e top (topo muda o pitch, não o yaw)
+}
+export function followCameraPitch(mode: CameraFollowMode, pitch = 27): number {
+  // nunca debaixo do terreno: mínimo 14° (colisão câmara-terreno reforça)
+  return mode === 'top' ? 68 : Math.max(14, Math.min(72, Number.isFinite(pitch) ? pitch : 27));
+}
+
 export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): Camera3D {
   // yaw-null-personagem-real-menus-v186: nunca deixar yaw/pitch/zoom null/NaN
   // chegarem à projeção (crash ao orbitar/soltar o dedo).
   const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
   return {
     yaw: finite(camera?.yaw, -18),
-    pitch: clamp(finite(camera?.pitch, 27), 4, 72), // camara-retorno-animacoes-pes-v213 nunca debaixo do terreno
+    pitch: clamp(finite(camera?.pitch, 27), 12, 72), // v215 nunca debaixo do terreno (mínimo 12°)
     zoom: clamp(finite(camera?.zoom, 1.38), 0.16, 2.6), // v200: perto do jogador; afastar continua possível
   };
 }
@@ -240,7 +271,7 @@ export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefi
     cameraFollow: g.cameraFollow !== false,
     objective: String(g.objective || DEFAULT_GAME3D.objective).slice(0, 160),
     cameraYaw: clamp(finiteOr(g.cameraYaw, -18), -180, 180),
-    cameraPitch: clamp(finiteOr(g.cameraPitch, 27), -75, 75),
+    cameraPitch: clamp(finiteOr(g.cameraPitch, 27), 12, 72), cameraFollowMode: sanitizeCameraFollowMode(g.cameraFollowMode), // v215
     cameraZoom: clamp(finiteOr(g.cameraZoom, 1.38), 0.16, 2.6),
     customRules: Array.isArray(g.customRules) ? g.customRules.map((r) => String(r).slice(0, 160)).filter(Boolean).slice(0, 24) : [],
   };

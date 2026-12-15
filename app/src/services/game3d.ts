@@ -185,10 +185,10 @@ export function applyGame3DChatCommand(
     return { project, steps:[`regra guardada: ${rule}`], preview:false, message:`🧠 **Regra tua guardada na skill do jogo:** “${rule}”\n✓ Fica neste projeto e entra nas próximas correções. Diz “pré-visualizar jogo” para testar.` };
   }
   if (cmd.kind === 'camera') {
-    const cam = cameraFromText(cmd.instruction) || { yaw:-24, pitch:18, zoom:1.05, mode:'segue o jogador' };
-    project = { ...project, game:{ ...DEFAULT_GAME3D, ...(project.game||{}), enabled:true, cameraFollow:true, cameraYaw:cam.yaw, cameraPitch:cam.pitch, cameraZoom:cam.zoom, cameraMode:cam.mode } };
+    const cam = cameraFromText(cmd.instruction) || { yaw:0, pitch:24, zoom:1.38, mode:'segue atrás do jogador', followMode:'behind' as const }; // v215
+    project = { ...project, game:{ ...DEFAULT_GAME3D, ...(project.game||{}), enabled:true, cameraFollow:true, cameraYaw:cam.yaw, cameraPitch:cam.pitch, cameraZoom:cam.zoom, cameraMode:cam.mode, cameraFollowMode:cam.followMode } }; // v215
     project = ensurePlayable(project, steps);
-    return { project, steps:[`câmara ${cam.mode}`], preview:/pre[- ]?visualizar|testar|jogar/.test(t), message:`🎥 **Câmara do jogo: ${cam.mode}** (yaw ${cam.yaw}°, pitch ${cam.pitch}°, zoom ${cam.zoom}).\n✓ Guardada no projeto e usada na pré-visualização. Diz “pré-visualizar jogo” para veres a mexer.` };
+    return { project, steps:[`câmara ${cam.mode}`], preview:/pre[- ]?visualizar|testar|jogar/.test(t), message:`🎥 **Câmara do jogo: ${cam.mode}** (yaw ${cam.yaw}°, pitch ${cam.pitch}°, zoom ${cam.zoom}).\n✓ Guardada no projeto e usada na pré-visualização. Diz “pré-visualizar jogo” para testar; no jogo, 📷/Q/RB alterna atrás → frente → lado → topo.` };
   }
   if (cmd.kind === 'reference') {
     const ref = findGameReference(cmd.instruction);
@@ -278,7 +278,7 @@ export const GAME3D_HELP = [
   '• “pré-visualizar jogo” — página separada em tela cheia, D-pad completo + A/X/Y/LT/B + gamepad',
   '• “controlos de aventura/FPS/corrida/puzzle/plataformas” — perfil pré-definido teclado+toque+gamepad',
   '• 🌍 Mundo grande/infinito: “mundo Minecraft 64” · “mundo infinito” · “endless runner tipo Subway” · “cria um mapa de floresta com rio” · “mundo finito”',
-  '• Skill 3D: “tipo Minecraft”, “câmara 45 graus”, “regra do jogo: …”, `/skill3d`',
+  '• Skill 3D: “tipo Minecraft”, “câmara atrás do jogador”, “câmara à frente”, “câmara de lado/topo”, “câmara 45 graus”, “regra do jogo: …”, `/skill3d`',
   '• 📚 “guarda o jogo chamado Aventura na pasta Favoritos” · `/jogos` lista guardados · “abre o jogo Aventura”',
   '• “guarda referência: gostei da câmara 45 graus do jogo X” — fica ligada ao jogo guardado',
 ].join('\n');

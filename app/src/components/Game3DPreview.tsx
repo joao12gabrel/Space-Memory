@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { DEFAULT_GAME3D, projectGrid, projectPoint3D, projectScene, type Studio3DProject } from '../services/studio3d';
+import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
 import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
@@ -18,7 +18,7 @@ interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;camX:number;camY:number;camZ:number;
   collected:Set<string>;enemyDir:number;enemyOffset:number;enemyKnock:number;
   invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
-  cameraYaw:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
+  cameraYaw:number;cameraMode:CameraFollowMode;faceVx:number;faceVz:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
 }
 
@@ -107,7 +107,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-18,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0};
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -178,7 +178,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(pressed.has('jump')&&phys.body.vy>2)playGameAudio(audioProfileRef.current,'jump');
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
-        if(pressed.has('camera')){rt.cameraYaw=rt.cameraYaw<=-62?18:rt.cameraYaw-20;say(`📷 Câmara perto ${Math.round(rt.cameraYaw)}°`,now);}
+        if(pressed.has('camera')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB alterna atrás/frente/lado/topo
         if(pressed.has('attack')&&now>=rt.attackReadyAt){
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
           const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
@@ -241,7 +241,12 @@ export function Game3DPreview({ project, gallery, onClose }: {
       // Câmara perto e estável: segue o jogador com suavização, sem balançar.
       const camBlend=Math.min(1,dt*5.5);
       rt.camX+=(rt.body.x-rt.camX)*camBlend;rt.camY+=(rt.body.y-rt.camY)*Math.min(1,dt*4);rt.camZ+=(rt.body.z-rt.camZ)*(endlessWorld?1:camBlend);
-      const cam={yaw:endlessWorld?0:rt.cameraYaw,pitch:endlessWorld?24:Math.max(22,game.cameraPitch??27),zoom:endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)};
+      // v215 câmara segue sempre: direção do movimento define atrás/frente/lado/topo, yaw suavizado sem saltos
+      if(Math.hypot(rt.body.vx,rt.body.vz)>0.35){rt.faceVx=rt.body.vx;rt.faceVz=rt.body.vz;}
+      const targetYaw=followCameraYaw(endlessWorld?0:rt.faceVx,endlessWorld?-1:rt.faceVz,rt.cameraMode,rt.cameraYaw);
+      let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
+      rt.cameraYaw+=yawDiff*Math.min(1,dt*4.5);
+      const cam={yaw:rt.cameraYaw,pitch:followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27)),zoom:endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)};
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
       if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
@@ -367,7 +372,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={project} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}

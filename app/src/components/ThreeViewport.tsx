@@ -496,13 +496,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const aspect = cam.aspect || 1;
           const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, player?.glb?.bounds?.[1] || 1.9, player?.glb?.bounds?.[0] || 1.4);
           cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
-          const yaw = c.yaw * Math.PI / 180, pitch = Math.max(0.07, Math.min(1.22, c.pitch * Math.PI / 180)) // camara-retorno-animacoes-pes-v213;
+          const yaw = c.yaw * Math.PI / 180, pitch = Math.max(0.21, Math.min(1.22, c.pitch * Math.PI / 180)) // v215 mínimo 12°: nunca debaixo do terreno;
           cam.position.set(
             target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
             target.y + Math.sin(pitch) * dist,
             target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
           );
-          if (w.enabled) cam.position.y = Math.max(cam.position.y, terrainHeightAt(w, cam.position.x, cam.position.z) + 0.5); // v213 colisao camara-terreno
+          if (w.enabled) cam.position.y = Math.max(cam.position.y, terrainHeightAt(w, cam.position.x, cam.position.z) + 0.85); // v215 colisão câmara-terreno reforçada
           cam.lookAt(target);
           // v212: mundo acompanha o jogador no endless (por múltiplos do
           // loop, altura idêntica) e anel luminoso marca o personagem.
