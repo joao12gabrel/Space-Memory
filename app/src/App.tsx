@@ -27,7 +27,7 @@ import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCo
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
-import { gamePlanMessage, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
+import { gamePlanMessage, isGamePlanCommand, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
 import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { isMapBlueprintRequest, planMapFromImageDataUrl, planMapFromPrompt } from './services/mapBlueprint'; // v238 mapa prompt/foto/planta
 import { deleteProjectMemory, findProjectJournal, loadProjectJournals, parseProjectMemoryCommand, projectJournalSummary, projectListSummary, recordProjectMemory } from './services/projectMemory'; // v238 memoria exata projeto
@@ -1490,6 +1490,17 @@ export default function App() {
     // com fontes e sistemas liga/desliga antes de criar; confirmação vira
     // base aprendida. "cria já/sem perguntas" salta direto.
     const pendingPlan = loadPendingGamePlan();
+    // v271: comandos locais do plano (concorrentes: conceito visivel e
+    // reabrivel) — nunca caem no modelo real nem falham sem chave.
+    if (localCmdsEnabled && isGamePlanCommand(text)) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: pendingPlan ? gamePlanMessage(pendingPlan) : '🎮 Ainda não há plano pendente. Diz o jogo que queres (ex.: “faz um Subway no túnel fechado”, “jogo de pesca no lago”, “shooter FPS em arena”) e eu mostro a ficha com loop, objetivo, sistemas liga/desliga e 3 templates antes de gerar.',
+        createdAt: Date.now(), providerLabel: 'Plano do jogo · local',
+        suggestions: pendingPlan ? ['1️⃣ Template 1 fiel', '2️⃣ Template 2 neon', '3️⃣ Template 3 leve', '✅ Confirmo, cria o jogo'] : ['faz um Subway no túnel fechado', 'faz um jogo de pesca no lago', 'faz um shooter FPS em arena fechada'],
+      }]);
+      return;
+    }
     const templateChoice = pendingPlan ? parseTemplateChoice(text) : null;
     if (localCmdsEnabled && pendingPlan && (isPlanConfirmation(text) || templateChoice)) {
       learnConfirmedBase(pendingPlan, true); savePendingGamePlan(null);
@@ -1498,7 +1509,7 @@ export default function App() {
       text = `${pendingPlan.prompt}. ${chosen ? chosen.promptSuffix : ''} cria já`;
     } else if (localCmdsEnabled && !wantsDirectCreation(text) && !attachments.length) {
       const planPrompt = pendingPlan && /^corrige/i.test(text.trim()) ? `${pendingPlan.prompt}. Correção: ${text}` : text;
-      const looksGame = Boolean(parseMultiPartGameRequest(planPrompt) || parseGameFromZero(planPrompt, false) || parseCreatorCommand(planPrompt)?.kind === 'game');
+      const looksGame = Boolean(parseMultiPartGameRequest(planPrompt) || parseGameFromZero(planPrompt, false) || parseCreatorCommand(planPrompt)?.kind === 'game' || looksLikeGameUpdate(planPrompt));
       if (looksGame && !/ajuda|help/i.test(planPrompt)) {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
         setIsThinking(true);

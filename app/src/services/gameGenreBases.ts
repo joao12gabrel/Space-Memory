@@ -1,7 +1,7 @@
 // v268: pesquisar -> validar -> confirmar -> gerar. Bases de género
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
-export const gameGenreBasesVersion = 'apagar-projeto-jogo-feedback-meio-fontes-pesca-v270';
+export const gameGenreBasesVersion = 'concorrentes-ficha-jogo-passos-ajustes-v271';
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Com tiros ou sem tiros?','Túnel fechado ou estação aberta?'] },
@@ -58,6 +58,43 @@ export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
   return {prompt,baseId:base.id,label:base.label,sources:relevant,confidence,validation,createdAt:Date.now()};
 }
 
+// v271 (ideias adaptadas de concorrentes prompt-to-game, sem copiar):
+// conceito/ficha antes de gerar, verbo central + loop + objetivo +
+// vitoria/derrota, passos visiveis, ajustes proprios deste jogo e
+// edicoes uma coisa de cada vez com checkpoint (backup).
+export const CORE_LOOP: Record<string,{verb:string;loop:string;objective:string;winLose:string}> = {
+  'endless-metro':{verb:'correr e desviar',loop:'correr → mudar de faixa/saltar → apanhar moedas → acelerar',objective:'ir o mais longe possível sem bater',winLose:'bate em comboio/barreira e perde vida; sem vida, fim e recorde de distância'},
+  'endless-metro-shooter':{verb:'correr, desviar e disparar',loop:'correr → desviar → disparar nos inimigos → apanhar moedas/munições',objective:'sobreviver longe no túnel fechado',winLose:'bater ou ficar sem vida termina; distância e abates contam'},
+  fps:{verb:'mirar e disparar',loop:'mover → procurar cobertura → mirar/disparar → recarregar',objective:'derrotar os inimigos da arena',winLose:'vida a zero perde; limpar a arena vence a ronda'},
+  fishing:{verb:'lançar e recolher',loop:'lançar a cana → esperar a bóia → recolher na mordida → contar peixe',objective:'apanhar peixes e somar pontos',winLose:'sem derrota dura: falhar a mordida perde o peixe e lança outra vez'},
+  racing:{verb:'acelerar e curvar',loop:'acelerar → curvar → ultrapassar → completar voltas',objective:'terminar as voltas no melhor tempo',winLose:'bater abranda; tempo/voltas decidem'},
+  platform:{verb:'saltar e explorar',loop:'mover → saltar vãos → apanhar itens → checkpoint',objective:'chegar ao fim da plataforma',winLose:'cair volta ao checkpoint; sem vida recomeça'},
+  adventure:{verb:'explorar e cumprir missões',loop:'explorar → falar com NPC → missão → recompensa',objective:'completar missões e avançar a história',winLose:'vida a zero volta ao ponto seguro'},
+  sports:{verb:'correr, passar e chutar',loop:'correr com a bola → passar → chutar → golo',objective:'marcar mais golos que o adversário',winLose:'placar no fim do tempo decide'},
+  puzzle:{verb:'pensar e abrir caminho',loop:'explorar → apanhar chave → abrir porta → saída',objective:'sair do labirinto',winLose:'tempo a acabar (se ligado) recomeça o nível'},
+};
+export function coreLoopFor(plan:GamePlan){return CORE_LOOP[plan.baseId]||CORE_LOOP.adventure;}
+// Perguntas so do que ainda nao foi dito (sem redundancia).
+export function openQuestions(plan:GamePlan):string[]{
+  const base=genreBaseFor(plan.prompt); const t=norm(plan.prompt);
+  return base.questions.filter(q=>{
+    const nq=norm(q);
+    if(/tiros/.test(nq)&&/(tiros|pistola|dispar|sem tiros|sem armas)/.test(t)) return false;
+    if(/tunel fechado|estacao aberta/.test(nq)&&/(fechado|tunel|aberta|estacao)/.test(t)) return false;
+    if(/1a ou 3a|primeira|terceira/.test(nq)&&/(1a pessoa|primeira pessoa|3a pessoa|terceira pessoa|fps)/.test(t)) return false;
+    if(/arena fechada|mapa aberto/.test(nq)&&/(arena|fechad|aberto)/.test(t)) return false;
+    if(/cais|barco|mergulhar/.test(nq)&&/(cais|barco|mergulh|lago)/.test(t)) return false;
+    return true;
+  });
+}
+export function isGamePlanCommand(text:string):boolean{
+  return /^\/?(game plan|plano do jogo|templates|mostra(r)? (os )?templates|ver plano)\b/i.test(text.trim());
+}
+export function looksLikeGameUpdate(text:string):boolean{
+  const t=norm(text);
+  return /(atualiza|muda|transforma|converte|passa)/.test(t)&&/(subway|endless|metro|shooter|fps|tiros|pesca|corrida|futebol|plataforma|aventura|puzzle|tunel)/.test(t);
+}
+
 // v269: 3 templates de pré-visualização para escolher antes de gerar final.
 export interface GameTemplate { n:number; name:string; desc:string; promptSuffix:string }
 export function templatesFor(plan:GamePlan):GameTemplate[]{
@@ -78,8 +115,19 @@ export function parseTemplateChoice(text:string):number|null{
   return null;
 }
 export function gamePlanMessage(plan:GamePlan):string{
-  const base=genreBaseFor(plan.prompt);
-  return [`🎮 **Antes de gerar — confirma o plano** (confiança ${plan.confidence}%)`,`**Tipo:** ${base.label}`,`**Mapa:** ${base.map}`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,`**Liga só:** ${base.systemsOn.join(', ')}`,`**Fica desligado:** ${base.systemsOff.join(', ')}`,`**Regras:** ${base.rules.join(' · ')}`,plan.sources.length?`🔎 **Fontes relevantes:** ${plan.sources.map(s=>`[${s.title}](${s.url}) (${s.origin})`).join(' · ')}`:'🔎 Sem fontes relevantes agora — base do género, sem inventar nem copiar assets.',`**Validação:**\n${plan.validation.join('\n')}`,base.questions.length?`❓ ${base.questions.join(' ')}`:'',`🎨 **3 templates — qual é o melhor?**\n${templatesFor(plan).map(t=>`**${t.n}. ${t.name}** — ${t.desc}`).join('\n')}`,'Toca num template (1/2/3), **✅ Confirmo** (usa o 1) ou corrige (ex.: “corrige: sem tiros”). Depois refinamos o escolhido com mais prompts.'].join('\n');
+  const base=genreBaseFor(plan.prompt); const core=coreLoopFor(plan); const qs=openQuestions(plan);
+  return [`🎮 **Ficha do jogo — antes de gerar, confirma o plano** (confiança ${plan.confidence}%)`,
+  `**Passos:** ✓ pesquisar género/fontes · ✓ validar contra a base · ⏳ confirmar contigo · ○ gerar · ○ testar no Estúdio (checkpoint/backup antes de substituir)`,
+  `**Tipo:** ${base.label} · **Verbo central:** ${core.verb}`,`**Loop:** ${core.loop}`,`**Objetivo:** ${core.objective}`,`**Vitória/derrota:** ${core.winLose}`,
+  `**Mapa:** ${base.map}`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,
+  `**Liga só:** ${base.systemsOn.join(', ')}`,`**Fica desligado:** ${base.systemsOff.join(', ')}`,
+  `**Ajustes deste jogo (só os dele):** ${base.systemsOn.join(' · ')} — pede um de cada vez (ex.: “mais rápido”, “menos inimigos”) e eu mudo só isso.`,
+  `**Regras:** ${base.rules.join(' · ')}`,
+  plan.sources.length?`🔎 **Fontes relevantes:** ${plan.sources.map(s=>`[${s.title}](${s.url}) (${s.origin})`).join(' · ')}`:'🔎 Sem fontes relevantes agora — base do género, sem inventar nem copiar assets.',
+  `**Validação:**\n${plan.validation.join('\n')}`,
+  qs.length?`❓ Só falta saber: ${qs.join(' ')}`:'✓ Sem perguntas redundantes — já disseste o essencial.',
+  `🎨 **3 templates — qual é o melhor?**\n${templatesFor(plan).map(t=>`**${t.n}. ${t.name}** — ${t.desc}`).join('\n')}`,
+  'Toca num template (1/2/3), **✅ Confirmo** (usa o 1) ou corrige (ex.: “corrige: sem tiros”). Depois refinamos o escolhido uma coisa de cada vez; se algo ficar mal, mostra captura do erro e eu corrijo só isso.'].join('\n');
 }
 export function learnConfirmedBase(plan:GamePlan,positive=true):void{
   try{const list=JSON.parse(localStorage.getItem(LEARNED)||'[]');const next=[{baseId:plan.baseId,label:plan.label,prompt:plan.prompt.slice(0,160),positive,at:Date.now()},...(Array.isArray(list)?list:[])].slice(0,40);localStorage.setItem(LEARNED,JSON.stringify(next));}catch{/* opcional */}
@@ -91,5 +139,5 @@ export function validateGameGenreBases():boolean{
     {title:'Farm Valley simulation',url:'https://example.com/farm',origin:'FreeToGame',snippet:'farm crops simulation'}]);
   return p.baseId==='endless-metro-shooter'&&p.confidence>60&&genreBaseFor('jogo de pesca no lago').id==='fishing'
     &&fish.baseId==='fishing'&&fish.sources.length===1&&fish.sources[0].title.includes('Fishing')
-    &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2;
+    &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&gamePlanMessage(p).includes('Verbo central')&&gamePlanMessage(p).includes('Ajustes deste jogo')&&openQuestions(validateGamePlan('Subway shooter no túnel fechado com tiros',[])).length===0&&isGamePlanCommand('/templates')&&isGamePlanCommand('game plan')&&looksLikeGameUpdate('atualiza o jogo para Subway shooter no túnel fechado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2;
 }
