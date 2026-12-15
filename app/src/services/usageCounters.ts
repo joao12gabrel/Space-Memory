@@ -121,7 +121,7 @@ export function resetUsageCounters(): UsageToday {
   return getUsageToday();
 }
 
-export const GEMMA_TARGET_SHARE = 30;
+export const GEMMA_TARGET_SHARE = 45; // passos-vivos-chat-v193: Gemini/Gemma 40-50%, outras complementam
 export function gemmaShareToday(usage: UsageToday = getUsageToday()): { gemma: number; total: number; share: number; target: number } {
   const total = USAGE_KINDS.reduce((n, k) => n + usage[k].requests, 0);
   const gemma = usage.gemma.requests;

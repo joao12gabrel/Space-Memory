@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-15T05:22:08.279Z",
-  "version": "v192",
-  "pass": 142,
+  "at": "2026-12-15T05:26:50.366Z",
+  "version": "v193",
+  "pass": 144,
   "fail": 0,
   "results": [
     {
-      "name": "Versão v192 visível",
+      "name": "Versão v193 visível",
       "ok": true,
       "detail": ""
     },
@@ -25,7 +25,7 @@
       "detail": ""
     },
     {
-      "name": "Index React v192",
+      "name": "Index React v193",
       "ok": true,
       "detail": ""
     },
@@ -716,6 +716,11 @@
     },
     {
       "name": "Assets texturas licenciados v192",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Vida câmara reorganizado + passos vivos + Gemini 40-50 v193",
       "ok": true,
       "detail": ""
     }

@@ -2,7 +2,7 @@
 // Blender, leve para o telemóvel. Arrastar orbita; timeline reproduz
 // animações e keyframes; personagens vêm da galeria ou do chat.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Pause, Play, Plus, RotateCcw, Trash2, Unlock, Wrench } from 'lucide-react';
+import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Menu, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Unlock, Video, Wrench, X } from 'lucide-react'; // vida-camara-reorganizado-v193
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
@@ -42,6 +42,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const [notice, setNotice] = useState('');
+  const [menuOpen, setMenuOpen] = useState(false); // vida-camara-reorganizado-v193
+  const [workspace, setWorkspace] = useState('Cena');
+  const [lifeMode, setLifeMode] = useState<'cinematic'|'orbit'|'dolly'|'still'>('cinematic');
+  const [ambient, setAmbient] = useState(true);
+  const [lifeTick, setLifeTick] = useState(0);
   const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
   const [saveFolder, setSaveFolder] = useState('Os meus jogos');
   const [saveReference, setSaveReference] = useState('');
@@ -53,6 +58,12 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [imageTick, setImageTick] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollToSection = (id: string) => rootRef.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const goWorkspace = (label: string, id: string) => { setWorkspace(label); setMenuOpen(false); scrollToSection(id); }; // vida-camara-reorganizado-v193
+  const displayCamera = normalizeCamera(lifeMode === 'still' ? camera : {
+    yaw: camera.yaw + Math.sin(lifeTick / 18) * (lifeMode === 'orbit' ? 14 : 6),
+    pitch: camera.pitch + Math.sin(lifeTick / 23) * 2.5,
+    zoom: camera.zoom * (lifeMode === 'dolly' ? 1 + Math.sin(lifeTick / 20) * 0.13 : 1 + Math.sin(lifeTick / 31) * 0.025),
+  });
 
   const selected = project.objects.find((o) => o.id === selectedId)
     || project.objects.find((o) => o.kind === 'character' || o.kind === 'sprite')
@@ -69,16 +80,26 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     return () => window.clearInterval(timer);
   }, [playing, project.durationFrames, project.fps]);
 
+  useEffect(() => { // vida-camara-reorganizado-v193: respiração da cena/câmara
+    if (!playing || lifeMode === 'still') return;
+    const t = window.setInterval(() => setLifeTick((v) => v + 1), 80);
+    return () => window.clearInterval(t);
+  }, [playing, lifeMode]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     const W = canvas.width, H = canvas.height;
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#2b2b2b'); grad.addColorStop(0.72, '#1f2937'); grad.addColorStop(1, '#111827');
+    grad.addColorStop(0, '#172554'); grad.addColorStop(0.45, '#12312e'); grad.addColorStop(0.78, '#1f2937'); grad.addColorStop(1, '#090d12'); // vida-camara-reorganizado-v193
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    const sun = ctx.createRadialGradient(W*0.78,H*0.16,4,W*0.78,H*0.16,W*0.42);
+    sun.addColorStop(0,'rgba(251,191,36,.55)'); sun.addColorStop(0.25,'rgba(249,115,22,.18)'); sun.addColorStop(1,'rgba(249,115,22,0)');
+    ctx.fillStyle=sun; ctx.fillRect(0,0,W,H);
+    if (ambient) for (let i=0;i<42;i++){ const x=(i*97+lifeTick*(0.35+(i%5)*0.12))%W; const y=(i*61+Math.sin((lifeTick+i*9)/12)*14+H)%H; ctx.beginPath(); ctx.arc(x,y,1+(i%3),0,Math.PI*2); ctx.fillStyle=i%4?'rgba(167,243,208,.35)':'rgba(251,191,36,.55)'; ctx.fill(); }
     ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
-    for (const line of projectGrid(camera, W, H)) {
+    for (const line of projectGrid(displayCamera, W, H)) {
       ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
     }
     // yaw-null-personagem-real-menus-v186: cache de imagens reais — não
@@ -114,7 +135,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     let raf = 0;
     const draw = () => {
       // Redesenha só sprites quando a imagem acaba de carregar.
-      for (const poly of projectScene(project, frame, camera, W, H)) {
+      for (const poly of projectScene(project, frame, displayCamera, W, H)) {
         if (poly.spriteGalleryId) {
           const img = imgs.get(poly.objectId);
           // Sombra de contacto: a imagem real assenta no chão da cena.
@@ -151,12 +172,12 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         ctx.stroke();
       }
       ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
-      ctx.fillText(`Frame ${frame + 1}/${project.durationFrames} · arrasta para orbitar`, 12, 20);
+      ctx.fillText(`🎥 ${lifeMode==='cinematic'?'Câmara cinematográfica':lifeMode==='orbit'?'Órbita viva':lifeMode==='dolly'?'Dolly suave':'Câmara fixa'} · Frame ${frame + 1}/${project.durationFrames}`, 12, 20);
     };
     draw();
     raf = window.setTimeout(draw, 350) as unknown as number;
     return () => window.clearTimeout(raf);
-  }, [project, frame, camera, imageById, selected?.id, imageTick]);
+  }, [project, frame, camera, displayCamera.yaw, displayCamera.pitch, displayCamera.zoom, lifeTick, ambient, lifeMode, imageById, selected?.id, imageTick]);
 
   const addKind = (kind: Object3DKind) => {
     const object = makeObject3D(kind);
@@ -182,45 +203,67 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio Jogo 3D</h2>
-          <span className="text-[11px] px-2 py-1 rounded-full bg-orange-400/15 text-orange-200 border border-orange-300/25">Blender + jogo jogável · chat programa</span>
-          <input aria-label="Nome da cena 3D" value={project.name}
-            onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
-            className="min-h-[40px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm flex-1 min-w-[140px]" />
-          <button type="button" onClick={() => setPlaying((p) => !p)}
-            className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 font-bold text-sm flex items-center gap-1.5">
-            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />} {playing ? 'Pausar' : 'Reproduzir'}
-          </button>
-          <button type="button" onClick={onPreviewGame}
-            className="min-h-[44px] px-4 rounded-xl bg-emerald-400 text-emerald-950 font-black text-sm flex items-center gap-1.5">
-            <Gamepad2 className="w-4 h-4" /> Pré-visualizar jogo
-          </button>
-        </div>
+        {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
+        <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label="Abrir menu do Estúdio 3D" aria-expanded={menuOpen} onClick={() => setMenuOpen((v)=>!v)}
+              className="min-h-[46px] min-w-[46px] rounded-xl bg-white/8 grid place-items-center">{menuOpen ? <X className="w-5 h-5"/> : <Menu className="w-5 h-5"/>}</button>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm sm:text-base font-black flex items-center gap-1.5 truncate"><Box className="w-5 h-5 text-orange-400 shrink-0" /> Estúdio Jogo 3D <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full bg-orange-400/15 text-orange-200">vivo · chat programa</span></h2>
+              <p className="text-[10px] text-zinc-400 truncate">{workspace} · {project.objects.length} objetos · {selected ? `selecionado: ${selected.name}` : 'sem seleção'} · frame {frame+1}/{project.durationFrames}</p>
+            </div>
+            <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
+              className="hidden md:block min-h-[42px] w-44 rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
+            <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[46px] px-3 rounded-xl bg-orange-400 text-orange-950 font-black text-xs flex items-center gap-1.5">
+              {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}<span className="hidden sm:inline">{playing ? 'Pausar' : 'Reproduzir'}</span>
+            </button>
+            <button type="button" onClick={onPreviewGame} className="min-h-[46px] px-3 rounded-xl bg-emerald-400 text-emerald-950 font-black text-xs flex items-center gap-1.5">
+              <Gamepad2 className="w-4 h-4" /><span className="hidden sm:inline">Pré-visualizar</span><span className="sm:hidden">Jogar</span>
+            </button>
+          </div>
+          <nav aria-label="Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
+            {([['Cena','studio3d-cena'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Assets','studio3d-assets'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
+              <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
+                className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-black ${workspace===label?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
+            ))}
+          </nav>
+          {menuOpen && (
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Menu agrupado do Estúdio 3D">
+              {([
+                ['✨ Criar',[['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets']]],
+                ['🎬 Cena',[['Viewport','studio3d-cena'],['Outliner/camadas','studio3d-outliner'],['Propriedades','studio3d-propriedades'],['Timeline','studio3d-animacao']]],
+                ['🎮 Jogo',[['Regras/controlos','studio3d-jogo'],['Biblioteca','studio3d-biblioteca']]],
+                ['⚙️ Sistema',[['SLM/exportar','studio3d-exportar'],['Ajuda no chat','studio3d-exportar']]],
+              ] as const).map(([title,items])=>(
+                <div key={title} className="rounded-xl bg-black/35 border border-white/10 p-2">
+                  <p className="text-[11px] font-black text-orange-200 mb-1">{title}</p>
+                  {items.map(([label,id])=><button key={label} type="button" onClick={()=>goWorkspace(label,id)} className="block w-full min-h-[40px] text-left px-2 rounded-lg hover:bg-white/8 text-xs font-semibold">{label}</button>)}
+                </div>
+              ))}
+            </div>
+          )}
+        </header>
+        <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
+          className="md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
         {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
-        {/* biblioteca-jogos-guardados-v189: barra de workspaces profissional */}
-        <div className="flex items-center gap-2 overflow-x-auto rounded-xl border border-white/10 bg-[#242424] px-2 py-1.5" aria-label="Workspaces do estúdio">
-          {([['Layout','studio3d-cena'],['Modelação','studio3d-cena'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Sprites','studio3d-sprites'],['🧱 Assets','studio3d-assets'],['📚 Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id],i) => (
-            <button key={label} type="button" onClick={() => scrollToSection(id)}
-              className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-bold ${i===0?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
-          ))}
-          <span className="shrink-0 text-[11px] text-zinc-400 ml-auto">{project.objects.length} objetos · {project.objects.filter(o=>o.visible).length} visíveis · frame {frame+1}/{project.durationFrames} · {project.shading}</span>
-        </div>
-
-        {/* yaw-null-personagem-real-menus-v186: menu fácil em 3 passos */}
-        <nav aria-label="Menu fácil do Estúdio 3D" className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-[#1b1b1b]/95 backdrop-blur rounded-2xl">
-          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {([['studio3d-cena','1 · 🎬 Cena'],['studio3d-personagem','2 · 🧍 Personagem real'],['studio3d-sprites','🎨 Sprites'],['studio3d-assets','🧱 Assets/Texturas'],['studio3d-animacao','3 · ▶ Animação'],['studio3d-jogo','🎮 Regras do jogo'],['studio3d-biblioteca','📚 Biblioteca'],['studio3d-exportar','⬇ Exportar']] as const).map(([id,label]) => (
-              <button key={id} type="button" onClick={() => scrollToSection(id)}
-                className="shrink-0 min-h-[46px] px-3.5 rounded-xl bg-orange-400/15 border border-orange-300/30 text-orange-100 text-[13px] font-bold">
-                {label}
-              </button>
+        <section aria-label="Câmara viva e ambiente" className="rounded-2xl border border-cyan-300/20 bg-gradient-to-r from-cyan-400/10 via-emerald-400/5 to-orange-400/10 p-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-black flex items-center gap-1.5 mr-1"><Video className="w-4 h-4 text-cyan-300"/> Câmara viva</span>
+            {([['cinematic','🎬 Cinematográfica'],['orbit','🌀 Órbita'],['dolly','🔭 Dolly'],['still','⏸ Fixa']] as const).map(([id,label])=>(
+              <button key={id} type="button" aria-pressed={lifeMode===id} onClick={()=>{setLifeMode(id); setNotice(`🎥 Câmara: ${label}. Arrasta no viewport para orbitar manualmente.`);}}
+                className={`min-h-[40px] px-3 rounded-full text-xs font-black border ${lifeMode===id?'bg-cyan-300 text-cyan-950 border-cyan-200':'bg-black/30 border-white/12'}`}>{label}</button>
+            ))}
+            <button type="button" aria-pressed={ambient} onClick={()=>setAmbient(v=>!v)} className={`min-h-[40px] px-3 rounded-full text-xs font-black border ${ambient?'bg-emerald-400 text-emerald-950 border-emerald-300':'bg-black/30 border-white/12'}`}>
+              <Sparkles className="inline w-3.5 h-3.5"/> Ambiente {ambient?'ligado':'desligado'}
+            </button>
+            {([['45°',-45,24,1.05],['Topo',0,72,1],['Frente',0,8,1],['Perto',-18,14,1.35]] as const).map(([label,yaw,pitch,zoom])=>(
+              <button key={label} type="button" onClick={()=>setCamera({yaw,pitch,zoom})} className="min-h-[40px] px-3 rounded-full bg-white/7 text-xs font-bold">{label}</button>
             ))}
           </div>
-          <p className="text-[11px] text-zinc-400 px-1 pt-1">Fácil: <b>1</b> vê a cena · <b>2</b> personagem real/sprite · <b>3</b> regras/animação · <b>Pré-visualizar jogo</b> abre página jogável à parte. Ou pede tudo no chat.</p>
-        </nav>
+          <p className="text-[11px] text-zinc-300 mt-1.5">A cena respira: luz, partículas leves e movimento suave de câmara — sem pesar no Android. Pelo chat: “câmara 45 graus”.</p>
+        </section>
 
         <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Adicionar objeto 3D">
           {KINDS.map((kind) => (
@@ -233,7 +276,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
         <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
           {/* Outliner estilo Blender */}
-          <section aria-label="Outliner 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 order-2 lg:order-1">
+          <section id="studio3d-outliner" aria-label="Outliner 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 order-2 lg:order-1">
             <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-400">Outliner · camadas</h3>
             {Array.from(new Set(project.objects.map((o) => o.collection))).map((collection) => (
               <div key={collection} className="mt-2">
@@ -273,7 +316,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </section>
 
           {/* Viewport */}
-          <section id="studio3d-cena" aria-label="Viewport 3D" className="rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2">
+          <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
             <canvas ref={canvasRef} width={900} height={620} className="w-full h-auto rounded-xl touch-none cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => {
                 (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
@@ -308,11 +351,15 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
               onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.55, Math.min(1.8, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
             />
+            <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10">
+              <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
+              <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {project.shading}</p>
+            </div>
             <p className="text-[11px] text-zinc-400 text-center mt-1.5">Arrasta para orbitar · pinça para zoom · pelo chat: “cria uma personagem 3D chamada Robo azul a dançar”.</p>
           </section>
 
           {/* Propriedades */}
-          <section aria-label="Propriedades 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 space-y-2.5 order-3">
+          <section id="studio3d-propriedades" aria-label="Propriedades 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 space-y-2.5 order-3">
             <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-400">Propriedades</h3>
             {selected ? (<>
               <label className="block text-[11px] text-zinc-400">Nome

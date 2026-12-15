@@ -40,6 +40,7 @@ import { ProductivityPanel } from './ProductivityPanel';
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
+import { appendLiveStep, type LiveTaskStep } from '../services/taskSteps'; // passos-vivos-chat-v193
 
 interface ChatViewProps {
   userName: string;
@@ -1032,6 +1033,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSubmitFeedback,
 }) => {
   const [input, setInput] = useState('');
+  const [liveSteps, setLiveSteps] = useState<LiveTaskStep[]>([]); // passos-vivos-chat-v193
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [quoted, setQuoted] = useState<ChatMessage['quote']>(undefined);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -1106,6 +1108,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
     },
     [onSubmitFeedback]
   );
+
+  useEffect(() => { // passos-vivos-chat-v193: checklist viva por IA/ferramenta
+    if (!isThinking) { setLiveSteps([]); return; }
+    setLiveSteps((prev) => appendLiveStep(prev, thinkingStatus || 'A perceber o pedido'));
+  }, [isThinking, thinkingStatus]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: streamingMessage ? 'auto' : 'smooth' });
@@ -1793,11 +1800,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ) : (
           isThinking && (
             <div className="flex items-start">
-              <div className="rounded-2xl px-4 py-3 bg-[#0c120f] border border-white/10 w-80 max-w-full space-y-2">
+              <div className="rounded-2xl px-4 py-3 bg-[#0c120f] border border-emerald-400/25 w-[92%] sm:w-96 max-w-full space-y-2" data-task-steps="passos-vivos-chat-v193">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-zinc-200 truncate">
-                    {thinkingStatus || 'A pensar…'}
-                  </p>
+                  <p className="text-xs font-black text-emerald-200">⚙️ A trabalhar por passos</p>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
@@ -1808,6 +1813,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     </button>
                   </div>
                 </div>
+                <ol className="space-y-1.5" aria-live="polite" aria-label="Passos da tarefa">
+                  {(liveSteps.length ? liveSteps : [{ label: 'A perceber o pedido', tool: 'Memória' }]).map((step, i, arr) => (
+                    <li key={`${step.label}-${i}`} className={`flex items-start gap-2 text-[12px] leading-snug ${i === arr.length - 1 ? 'text-zinc-50' : 'text-zinc-400'}`}>
+                      <span className={`mt-0.5 shrink-0 w-5 h-5 rounded-full grid place-items-center text-[10px] font-black ${i === arr.length - 1 ? 'bg-emerald-400 text-emerald-950 animate-pulse' : 'bg-emerald-400/20 text-emerald-200'}`}>{i === arr.length - 1 ? '…' : '✓'}</span>
+                      <span className="flex-1"><b>Passo {i + 1}:</b> {step.label} <span className="text-sky-300 font-semibold">· {step.tool}</span></span>
+                    </li>
+                  ))}
+                </ol>
                 <div className="h-1 w-full rounded-full bg-white/8 overflow-hidden">
                   <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 animate-thinking-bar" />
                 </div>

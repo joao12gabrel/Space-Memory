@@ -553,7 +553,7 @@ export default function App() {
       autoTitle: deriveConversationTitle(task.instruction),
     });
     setIsThinking(true);
-    setThinkingStatus('Camada de tarefa: a tratar da galeria…');
+    setThinkingStatus('Passo 1 · A perceber a tarefa da galeria (Galeria/editor)…'); // passos-vivos-chat-v193
     const done: string[] = [];
     const problems: string[] = [];
     let nextGallery = [...gallery];
@@ -1386,7 +1386,7 @@ export default function App() {
     chatAbortRef.current = abortCtrl;
     forcedLocalAbortRef.current = false;
     setIsThinking(true);
-    setThinkingStatus(settings.reasoningMode === 'super' ? 'Super raciocínio: a analisar e verificar…' : settings.reasoningMode === 'basic' ? 'A responder rápido…' : 'A pensar…');
+    setThinkingStatus(settings.reasoningMode === 'super' ? 'Passo 1 · Super raciocínio: a analisar o pedido (Memória + Gemini/Gemma)…' : settings.reasoningMode === 'basic' ? 'Passo 1 · A perceber o pedido (Memória)…' : 'Passo 1 · A perceber o pedido e o contexto (Memória)…'); // passos-vivos-chat-v193
     setStreamingMessage(null);
 
     const scopedRules = updatedRules.filter(
@@ -2064,7 +2064,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v192
+            Space Memory · v193
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

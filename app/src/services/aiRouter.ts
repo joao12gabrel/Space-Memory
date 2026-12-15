@@ -723,10 +723,10 @@ export function groqModelOrder(settings: AppSettings): string[] {
 }
 export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const;
 
-// --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
+// --- v88/v193: Dual AI / Gemini-Gemma 40-50%, outras IAs complementam sem limite artificial ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
 export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // slm-api-v184
-export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','groq','openrouter','gemini','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // slm-api-v184: simples primeiro no SLM se ligado
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','gemini','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // passos-vivos-chat-v193: Gemini entra cedo; SLM simples se ligado
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -744,8 +744,8 @@ export function classifyDualAiRoute(input: { prompt: string; reasoningMode: Reas
   const save = input.saveGemma !== false;
   if (!save) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Gemini Flash-Lite principal (funciona melhor), Gemma fallback.', gemmaShare: share };
   if (tier === 'complex') return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Complexo/importante/código/Super: Gemini Flash-Lite principal, Gemma fallback, OpenRouter/NVIDIA verifica (Dual).', gemmaShare: share };
-  if (tier === 'medium' && !(total >= 10 && share > 35)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio: Gemini Flash-Lite principal, Gemma fallback (uso Gemma ${share}% hoje).`, gemmaShare: share };
-  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemma já em ${share}% hoje: Gemini/outras primeiro.` : 'Simples/Básico: Groq/OpenRouter/Gemini primeiro; Gemma fica fallback.', gemmaShare: share };
+  if (tier === 'medium' && !(total >= 10 && share > 50)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio: Gemini Flash-Lite principal, Gemma fallback (meta 40–50%; uso ${share}% hoje).`, gemmaShare: share };
+  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemini/Gemma já em ${share}% hoje: outras IAs complementam este passo.` : 'Simples/Básico: SLM/Gemini/Groq/OpenRouter por função; Gemma fallback.', gemmaShare: share };
 }
 // v100: colaboração dual só onde compensa. Simples/médio sem código = 1 modelo
 // (poupa quota/tempo); complexo/código/correção/Super/anexos = rascunho
