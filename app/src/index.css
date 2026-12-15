@@ -82,3 +82,70 @@
 /* v117 teclado aberto: esconder navegação/disclaimer, compositor compacto acima do teclado */
 body.kb-open .kb-nav, body.kb-open .kb-hide { display: none !important; }
 body.kb-open .sm-composer-input { max-height: 96px !important; }
+
+/* editor-responsivo-v141: qualquer ecrã, sem sobreposições.
+   Retrato telemóvel/tablet: coluna (cabeçalho que dobra, imagem flexível,
+   folha de ferramentas com scroll próprio, navegação em baixo).
+   Paisagem baixa e desktop: ferramentas em painel lateral direito. */
+.editor-shell {
+  height: 100dvh;
+  max-height: 100dvh;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+.editor-shell :where(input, select, label) { min-width: 0; }
+.editor-shell input[type="range"] { width: 100%; }
+.editor-canvas-wrap { container-type: size; }
+.editor-canvas {
+  /* Fallback sem container queries, depois tamanho exato do espaço livre. */
+  width: min(100%, calc((100dvh - 330px) * var(--canvas-ratio, 1)));
+  width: min(100cqw, calc(100cqh * var(--canvas-ratio, 1)));
+}
+@media (orientation: landscape) and (max-height: 620px), (min-width: 1024px) {
+  .editor-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "header header"
+      "status status"
+      "timeline timeline"
+      "zoom sheet"
+      "stage sheet"
+      "stage nav";
+  }
+  .editor-header { grid-area: header; }
+  .editor-status { grid-area: status; }
+  .editor-timeline { grid-area: timeline; }
+  .editor-zoom { grid-area: zoom; }
+  .editor-stage { grid-area: stage; }
+  .editor-sheet {
+    grid-area: sheet;
+    max-width: none;
+    margin: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .editor-sheet-scroll {
+    flex: 1 1 auto;
+    max-height: none !important;
+  }
+  .editor-nav {
+    grid-area: nav;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 359px) {
+  .editor-sheet { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .editor-stage { padding-left: 0.25rem; padding-right: 0.25rem; }
+}
+@media (orientation: portrait) and (max-height: 700px) {
+  /* Ecrã baixo: folha mais curta para a imagem respirar; Recolher dá o resto. */
+  .editor-sheet-scroll { max-height: 24dvh; }
+}
