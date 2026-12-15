@@ -1140,8 +1140,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           className="w-full min-h-[48px] rounded-xl bg-black/50 border border-white/15 px-3 text-base" />
         <div className="flex gap-2">
           {([['ok','👍 Funcionou'],['nok','👎 Falhou']] as const).map(([vote,label])=><button key={vote} type="button" className={`flex-1 min-h-[48px] rounded-xl font-black ${vote==='ok'?'bg-emerald-400 text-emerald-950':'bg-red-400 text-red-950'}`}
-            onClick={()=>{recordTestFeedback(project.name,profileId,vote,feedbackNote,[`câmara ${perspective==='first'?'1ª pessoa':'3ª pessoa'}`,`arma ${weaponAt(weaponIndex).name}`,`inimigos ${project.objects.filter(o=>o.role==='enemy'&&o.visible).length}`]);
-              setFeedbackDone(vote==='ok'?'Guardado 👍 Obrigado!':'Guardado 👎 Vamos corrigir.');setFeedbackNote('');}}>{label}</button>)}
+            onClick={()=>{const fb=recordTestFeedback(project.name,profileId,vote,feedbackNote,[`câmara ${perspective==='first'?'1ª pessoa':'3ª pessoa'}`,`arma ${weaponAt(weaponIndex).name}`,`inimigos ${project.objects.filter(o=>o.role==='enemy'&&o.visible).length}`]);
+              setFeedbackDone(fb.saved?(vote==='ok'?'Guardado 👍 Obrigado!':'Guardado 👎 Vamos corrigir.'):'Feedback registado nesta sessão; armazenamento cheio/privado não deixou guardar.');setFeedbackNote('');}}>{label}</button>)}
         </div>
         {!!feedbackDone&&<p className="text-xs font-bold text-emerald-200" aria-live="polite">{feedbackDone}</p>}
         <button type="button" onClick={()=>setFeedbackOpen(false)} className="w-full min-h-[44px] rounded-xl bg-white/10 font-bold">Fechar</button>

@@ -8,7 +8,7 @@ import { normText } from './chatGalleryTasks';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'fontes-jogos-alem-wikipedia-v257+camara-sem-tunel-shooter-v256+blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
+export const gameBlueprintEcsVersion = 'fontes-assets-feedback-storage-camara-voxel-v258+camara-sem-tunel-shooter-v256+blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }

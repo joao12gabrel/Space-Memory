@@ -465,10 +465,14 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
   // yaw-null-personagem-real-menus-v186: nunca deixar yaw/pitch/zoom null/NaN
   // chegarem à projeção (crash ao orbitar/soltar o dedo).
   const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  const firstPerson = camera?.firstPerson === true;
   return {
     yaw: finite(camera?.yaw, -18),
-    pitch: clamp(finite(camera?.pitch, 27), 12, 72), // v215 nunca debaixo do terreno (mínimo 12°)
-    zoom: clamp(finite(camera?.zoom, 1.38), 0.16, 2.6), // v200: perto do jogador; afastar continua possível
+    // v258 voxel/canvas: 1a pessoa pitch 0 e zoom de focal (0.22 do Three
+    // encolhia o mundo); 3a pessoa mantem minimo anti-terreno.
+    pitch: firstPerson ? clamp(finite(camera?.pitch, 0), -55, 55) : clamp(finite(camera?.pitch, 27), 12, 72),
+    zoom: firstPerson ? clamp(Math.max(finite(camera?.zoom, 1.15), 0.9), 0.9, 2.2) : clamp(finite(camera?.zoom, 1.38), 0.16, 2.6),
+    firstPerson,
   };
 }
 
@@ -1020,7 +1024,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         const light = Math.abs((normal[0] * -0.45 + normal[1] * 0.8 + normal[2] * 0.55) / len);
         const projected = pts3.map(project);
         const depth = projected.reduce((s, q) => s + q[2], 0) / projected.length;
-        if (depth < 3.6) continue; // near-plane-v212
+        if (depth < (camera.firstPerson ? 1.2 : 3.6)) continue; // v258 near-plane 1a pessoa voxel
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
           fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
@@ -1033,7 +1037,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
       }
     }
   }
-  return polys.filter((poly) => poly.depth >= 3.4).sort((a, b) => b.depth - a.depth); // near-plane-v212
+  return polys.filter((poly) => poly.depth >= (camera.firstPerson ? 1.0 : 3.4)).sort((a, b) => b.depth - a.depth); // v258
 }
 
 /** efeitos-explosao-queda-particulas-v209: projeta um ponto 3D com a mesma

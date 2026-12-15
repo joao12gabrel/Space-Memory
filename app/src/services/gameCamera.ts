@@ -1,7 +1,7 @@
 // camara-sem-tunel-shooter-direito-arma-visivel-feedback-teste-v256
 // Câmara nunca dentro de parede/túnel nem inclinada (roll=0); shooter em
 // 1ª pessoa vê arma+mira; feedback de cada teste fica guardado como lição.
-export const gameCameraVersion = 'fontes-jogos-camara-sem-cache-shooter-chao-arma3d-v257+camara-sem-tunel-v256';
+export const gameCameraVersion = 'fontes-assets-feedback-storage-camara-voxel-v258+camara-sem-tunel-v256';
 export interface Vec3 { x: number; y: number; z: number }
 export interface CameraObstacle { min: Vec3; max: Vec3; label?: string }
 export interface CameraPose { position: Vec3; lookAt: Vec3; roll: 0; distance: number; blockedBy?: string; firstPerson: boolean }
@@ -74,22 +74,26 @@ export function obstacleFromObject(o: { name?: string; x: number; y: number; z?:
   const y = o.y || 0, z = o.z || 0;
   return { label: o.name, min: { x: o.x - hx, y: y - hy, z: z - hz }, max: { x: o.x + hx, y: y + hy, z: z + hz } };
 }
-export interface TestFeedback { id: string; game: string; genre: string; vote: 'ok' | 'nok'; note: string; checks: string[]; at: number }
+export interface TestFeedback { id: string; game: string; genre: string; vote: 'ok' | 'nok'; note: string; checks: string[]; at: number; saved?: boolean }
 const FEEDBACK_KEY = 'sm_game_test_feedback_v256';
 export function recordTestFeedback(game: string, genre: string, vote: 'ok' | 'nok', note: string, checks: string[] = []): TestFeedback {
   const entry: TestFeedback = { id: `fb_${Date.now().toString(36)}`, game: String(game || 'Jogo').slice(0, 80), genre: String(genre || '').slice(0, 32),
     vote, note: String(note || '').slice(0, 400), checks: checks.slice(0, 8).map((c) => String(c).slice(0, 120)), at: Date.now() };
+  let saved = false;
   try {
     const all = JSON.parse(localStorage.getItem(FEEDBACK_KEY) || '[]');
-    localStorage.setItem(FEEDBACK_KEY, JSON.stringify([...(Array.isArray(all) ? all : []), entry].slice(-80)));
-    // Lição reutilizável: feedback negativo nunca treina como positivo.
+    const list = [...(Array.isArray(all) ? all : []), entry];
+    for (const keep of [80, 30, 8]) { try { localStorage.setItem(FEEDBACK_KEY, JSON.stringify(list.slice(-keep))); saved = true; break; } catch { /* quota: encolhe */ } }
+  } catch { /* privado */ }
+  try {
     const lessons = JSON.parse(localStorage.getItem('sm_lessons_v2') || '[]');
     if (Array.isArray(lessons)) {
-      lessons.push({ id: entry.id, text: `Feedback teste ${entry.game} (${entry.genre}): ${vote === 'ok' ? 'funcionou' : 'FALHOU — corrigir'}${entry.note ? ` · ${entry.note}` : ''}${entry.checks.length ? ` · verificações: ${entry.checks.join('; ')}` : ''}`,
-        category: 'feedback', sentiment: vote === 'ok' ? 'positive' : 'negative', createdAt: entry.at, updatedAt: entry.at });
-      localStorage.setItem('sm_lessons_v2', JSON.stringify(lessons.slice(-400)));
+      const next = [...lessons, { id: entry.id, text: `Feedback teste ${entry.game} (${entry.genre}): ${vote === 'ok' ? 'funcionou' : 'FALHOU — corrigir'}${entry.note ? ` · ${entry.note}` : ''}${entry.checks.length ? ` · verificações: ${entry.checks.join('; ')}` : ''}`,
+        category: 'feedback', sentiment: vote === 'ok' ? 'positive' : 'negative', createdAt: entry.at, updatedAt: entry.at }];
+      for (const keep of [160, 80, 30]) { try { localStorage.setItem('sm_lessons_v2', JSON.stringify(next.slice(-keep))); saved = true; break; } catch { /* quota: nao apagar feedback ja guardado */ } }
     }
-  } catch { /* privado/cheio: feedback fica só nesta sessão */ }
+  } catch { /* licao opcional */ }
+  entry.saved = saved;
   return entry;
 }
 export function readTestFeedback(): TestFeedback[] {

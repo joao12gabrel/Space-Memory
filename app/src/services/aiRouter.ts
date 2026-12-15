@@ -219,7 +219,7 @@ export async function searchWebWithSources(
   }
   const urlsForCache = extractUrlsFromText(query);
   const minimized = urlsForCache.length ? query : minimizeWebSearchQuery(query);
-  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}`; // v257
+  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::v258`; // v258 nao reutilizar cache vazia/antiga
   const cached = webSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { sources: cached.sources, previews: cached.previews, note: cached.note };
@@ -417,7 +417,7 @@ export async function searchWebWithSources(
 
   // v257: em pedidos de jogo, fontes de jogo/imagem vêm antes da Wikipédia.
   const gameFirst = /(jogo|game|gameplay|subway|shooter|endless)/i.test(cleanQuery)
-    ? [...combined].sort((a, b) => Number(/wikipedia/i.test(a.origin || '')) - Number(/wikipedia/i.test(b.origin || '')))
+    ? [...combined].sort((a, b) => (Number(/wikipedia/i.test(a.origin || '')) - Number(/wikipedia/i.test(b.origin || ''))) || (Number(!!b.imageUrl) - Number(!!a.imageUrl))) // v258 assets de referencia primeiro
     : combined;
   const finalResult =
     combined.length > 0 || previews.length > 0
