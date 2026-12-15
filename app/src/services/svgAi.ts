@@ -81,6 +81,8 @@ export function sanitizeAiSvg(raw: string, width: number, height: number): strin
   return svg;
 }
 
+export const svgAiVersion = 'svg-ia-vetorizar-v159 pintura-ia-realista-v161';
+
 export async function improveSvgWithAi(params: {
   settings: AppSettings;
   imageDataUrl: string;
@@ -88,21 +90,26 @@ export async function improveSvgWithAi(params: {
   height: number;
   guess?: string;
   prompt?: string;
+  style?: 'vector' | 'paint'; // trace-pintura-clone-v161: pintura realista IA
   onStatus?: (status: string) => void;
 }): Promise<{ svg: string; providerLabel: string }> {
-  const { settings, imageDataUrl, width, height, guess, prompt, onStatus } = params;
+  const { settings, imageDataUrl, width, height, guess, prompt, style = 'vector', onStatus } = params;
   if (!settings.openRouterKey?.trim() && !settings.nvidiaKey?.trim() && !settings.geminiKey?.trim()) {
     throw new Error('Sem chave de visão guardada. Cola OpenRouter ou NVIDIA nas Definições (só no telemóvel) e tenta outra vez; o SVG local continua a funcionar.');
   }
-  onStatus?.('✨ SVG IA: a enviar a folha à visão (OpenRouter → NVIDIA → Gemini/Gemma)…');
+  onStatus?.(style === 'paint' ? '🎨 Pintura IA: a enviar a folha à visão para pintar com luz/sombra realistas…' : '✨ SVG IA: a enviar a folha à visão (OpenRouter → NVIDIA → Gemini/Gemma)…');
   const ask = (extra: string) => sendChatMessage({
     prompt: [
-      `Recria a imagem anexada como um SVG vetorial limpo e melhorado, viewBox="0 0 ${width} ${height}".`,
+      style === 'paint'
+        ? `Pinta a imagem anexada como uma pintura digital realista em SVG, viewBox="0 0 ${width} ${height}": mantém exatamente o sujeito, pose e composição do trace/foto, mas preenche cada região com cor, gradientes, luz, sombra, reflexos e textura pintada (pinceladas suaves com paths e opacidades), como uma pintura acabada sobre o traceamento.`
+        : `Recria a imagem anexada como um SVG vetorial limpo e melhorado, viewBox="0 0 ${width} ${height}".`,
       'Responde APENAS com o código <svg>...</svg>, sem markdown e sem explicação.',
       'Regras: sem <image>, sem foto raster, sem script, sem links externos, sem fontes externas.',
       'Usa no máximo 90 elementos: paths suaves com curvas Bézier, formas, gradientes internos (defs/linearGradient/radialGradient) e opacidades para luz/sombra.',
       'Preserva sujeito, pose/composição, cores principais e enquadramento da imagem. Melhora contornos, limpa tremidos do trace e completa detalhes visíveis sem inventar objetos novos.',
-      'Estilo: ilustração vetorial detalhada e limpa (não promete fotografia). Fundo com gradiente/forma simples coerente com a imagem.',
+      style === 'paint'
+        ? 'Estilo: pintura realista detalhada — volumes com gradiente, brilhos especulares, sombras suaves e cores fiéis à foto; contornos do trace fundidos na pintura, sem linhas pretas duras. Fundo pintado coerente (céu/chão/ambiente), não chapado.'
+        : 'Estilo: ilustração vetorial detalhada e limpa (não promete fotografia). Fundo com gradiente/forma simples coerente com a imagem.',
       guess ? `O assistente local percebeu: ${guess}.` : '',
       prompt ? `Tema/pedido original: ${prompt}.` : '',
       extra,

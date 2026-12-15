@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Brush, Download, Eraser, Eye, EyeOff, Hand, Highlighter, Layers, Maximize2, Minimize2, PaintBucket, PenTool, Pencil, Plus, Redo2, Save, Shapes, SprayCan, Trash2, Type, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Brush, Copy, Download, Eraser, Eye, EyeOff, Hand, Highlighter, Layers, Maximize2, Minimize2, PaintBucket, Paintbrush, Palette, PenTool, Pencil, Plus, Redo2, Save, Shapes, SprayCan, Trash2, Type, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { autoCorrectStroke, buildDrawingGuide, extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist'; // desenho-zoom-autocorrigir-v150
 import { DRAWING_SKILL_ID, loadSkills } from '../services/skills';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
 import { SHAPE_KINDS, floodFillMask, shapeDragPoints, sprayDots, traceFeedbackAdjustments, type ShapeKind, type TraceFeedback } from '../services/traceTools'; // trace-ferramentas-v157
 import type { AppSettings } from '../types/spaceMemory';
 import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-vetorizar-v159
+import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes } from '../services/tracePaint'; // trace-pintura-clone-v161
 
-type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand';
-interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string }
+type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'paint' | 'clone' | 'recolor' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand'; // trace-pintura-clone-v161
+interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string; cloneFrom?: SketchPoint }
 type TraceBlend = 'source-over' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'soft-light' | 'difference';
 const TRACE_BLENDS: { value: TraceBlend; label: string }[] = [
   { value: 'source-over', label: 'Normal' }, { value: 'multiply', label: 'Multiplicar' },
@@ -45,10 +46,10 @@ export const DrawingStudio: React.FC<{
   const drawingRef = useRef<Stroke | null>(null);
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState('#111827');
-  const [sizes, setSizes] = useState<Record<'pencil'|'pen'|'brush'|'marker'|'spray'|'fill'|'shape'|'text'|'eraser', number>>({ pencil: 6, pen: 8, brush: 14, marker: 16, spray: 34, fill: 8, shape: 8, text: 44, eraser: 24 });
-  const size = tool === 'picker' || tool === 'hand' ? sizes.pen : sizes[tool];
-  const setSize = (v: number) => setSizes((p) => ({ ...p, [tool === 'picker' || tool === 'hand' ? 'pen' : tool]: v }));
-  const toolLabel = tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'marker' ? 'Marcador' : tool === 'spray' ? 'Spray' : tool === 'fill' ? 'Balde de tinta' : tool === 'shape' ? 'Forma' : tool === 'text' ? 'Texto' : tool === 'eraser' ? 'Borracha' : tool === 'hand' ? 'Mover' : 'Caneta';
+  const [sizes, setSizes] = useState<Record<'pencil'|'pen'|'brush'|'marker'|'spray'|'fill'|'paint'|'clone'|'shape'|'text'|'eraser', number>>({ pencil: 6, pen: 8, brush: 14, marker: 16, spray: 34, fill: 8, paint: 8, clone: 42, shape: 8, text: 44, eraser: 24 });
+  const size = tool === 'picker' || tool === 'hand' || tool === 'recolor' ? sizes.pen : sizes[tool];
+  const setSize = (v: number) => setSizes((p) => ({ ...p, [tool === 'picker' || tool === 'hand' || tool === 'recolor' ? 'pen' : tool]: v }));
+  const toolLabel = tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'marker' ? 'Marcador' : tool === 'spray' ? 'Spray' : tool === 'fill' ? 'Balde de tinta' : tool === 'paint' ? 'Pintura realista' : tool === 'clone' ? 'Clone stamp' : tool === 'recolor' ? 'Recolorir traço' : tool === 'shape' ? 'Forma' : tool === 'text' ? 'Texto' : tool === 'eraser' ? 'Borracha' : tool === 'hand' ? 'Mover' : 'Caneta';
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect'); // trace-ferramentas-v157
   const [shapeFilled, setShapeFilled] = useState(false);
   const [textValue, setTextValue] = useState('');
@@ -75,6 +76,12 @@ export const DrawingStudio: React.FC<{
   const [aiSvg, setAiSvg] = useState(''); // svg-ia-vetorizar-v159
   const [aiSvgProvider, setAiSvgProvider] = useState('');
   const [aiSvgBusy, setAiSvgBusy] = useState(false);
+  const [paintStrength, setPaintStrength] = useState(0.72); // trace-pintura-clone-v161
+  const [cloneSource, setCloneSource] = useState<SketchPoint | null>(null);
+  const [cloneArming, setCloneArming] = useState(false);
+  const [aiPaint, setAiPaint] = useState('');
+  const [aiPaintProvider, setAiPaintProvider] = useState('');
+  const [aiPaintBusy, setAiPaintBusy] = useState(false);
   const [ghost, setGhost] = useState<{ label: string; strokes: Stroke[] } | null>(null);
   const [guideStep, setGuideStep] = useState(0);
   const [smooth, setSmooth] = useState(true);
@@ -100,7 +107,7 @@ export const DrawingStudio: React.FC<{
   const linesImgRef = useRef<HTMLImageElement | null>(null);
   const [, force] = useState(0);
 
-  const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).filter((s) => !['eraser', 'fill', 'text', 'spray'].includes(s.tool))), [layers]);
+  const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).filter((s) => !['eraser', 'fill', 'paint', 'clone', 'text', 'spray'].includes(s.tool))), [layers]);
   const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / W, y: p.y / H })) }))), [allStrokes]);
   // trace-guardar-exato-v158: spray/balde/texto também são conteúdo visível
   // (allStrokes exclui-os só para o reconhecimento de formas). E se a foto
@@ -170,10 +177,31 @@ export const DrawingStudio: React.FC<{
       const octx = off.getContext('2d'); if (!octx) continue;
       for (const stroke of layer.strokes || []) {
         if (!validStroke(stroke)) continue;
-        if (stroke.tool === 'fill' && stroke.fillMask) {
+        if (stroke.tool === 'clone' && stroke.cloneFrom) {
+          // Clone stamp v161: copia píxeis reais da foto (origem deslocada).
+          const img = traceImgRef.current;
+          if (img && img.complete && img.naturalWidth) {
+            const off2 = cloneOffset(stroke.points[0], stroke.cloneFrom);
+            const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+            const iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
+            const r = Math.max(6, stroke.size / 2);
+            let lastPt: SketchPoint | null = null;
+            for (const pt of stroke.points) {
+              if (lastPt && Math.hypot(pt.x - lastPt.x, pt.y - lastPt.y) < r * 0.45) continue;
+              lastPt = pt;
+              octx.save();
+              octx.beginPath(); octx.arc(pt.x, pt.y, r, 0, Math.PI * 2); octx.clip();
+              octx.globalAlpha = 0.96;
+              octx.drawImage(img, (W - iw) / 2 + off2.x, (H - ih) / 2 + off2.y, iw, ih);
+              octx.restore();
+            }
+          }
+          continue;
+        }
+        if ((stroke.tool === 'fill' || stroke.tool === 'paint') && stroke.fillMask) {
           let img = fillImgCache.current.get(stroke.fillMask);
           if (!img) { img = new Image(); img.onload = () => render(); img.src = stroke.fillMask; fillImgCache.current.set(stroke.fillMask, img); }
-          if (img.complete && img.naturalWidth) { octx.save(); octx.globalAlpha = 0.85; octx.drawImage(img, 0, 0, W, H); octx.restore(); }
+          if (img.complete && img.naturalWidth) { octx.save(); octx.globalAlpha = stroke.tool === 'paint' ? 0.97 : 0.85; octx.drawImage(img, 0, 0, W, H); octx.restore(); }
           continue;
         }
         if (stroke.tool === 'spray') {
@@ -211,6 +239,13 @@ export const DrawingStudio: React.FC<{
       }
       ctx.restore();
     }
+    if (tool === 'clone' && cloneSource && !forExport && !exportingRef.current) {
+      ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.95)'; ctx.lineWidth = 4; ctx.setLineDash([10, 8]);
+      ctx.beginPath(); ctx.arc(cloneSource.x, cloneSource.y, Math.max(14, sizes.clone / 2), 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]); ctx.beginPath();
+      ctx.moveTo(cloneSource.x - 16, cloneSource.y); ctx.lineTo(cloneSource.x + 16, cloneSource.y);
+      ctx.moveTo(cloneSource.x, cloneSource.y - 16); ctx.lineTo(cloneSource.x, cloneSource.y + 16); ctx.stroke(); ctx.restore();
+    }
     if (showCompare && traceUrl && !forExport) {
       // Antes/depois: original à esquerda do cursor, desenho à direita.
       ctx.save();
@@ -221,7 +256,7 @@ export const DrawingStudio: React.FC<{
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
       ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', W - 190, 52);
     }
-  }, [layers, bg, traceUrl, traceOpacity, traceBlend, linesFollowTool, tool, color, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, W, H]);
+  }, [layers, bg, traceUrl, traceOpacity, traceBlend, linesFollowTool, tool, color, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, cloneSource, sizes.clone, W, H]);
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
@@ -256,7 +291,7 @@ export const DrawingStudio: React.FC<{
     bctx.fillRect(0, 0, W, H);
     const layer = layers[activeLayer];
     for (const st of (layer?.strokes || []).filter(validStroke)) {
-      if (st.tool === 'fill' || st.tool === 'text') continue;
+      if (st.tool === 'fill' || st.tool === 'paint' || st.tool === 'clone' || st.tool === 'text') continue;
       bctx.save(); bctx.lineCap = 'round'; bctx.lineJoin = 'round';
       bctx.globalCompositeOperation = st.tool === 'eraser' ? 'destination-out' : 'source-over';
       bctx.strokeStyle = st.color; bctx.lineWidth = Math.max(2, st.size);
@@ -277,6 +312,70 @@ export const DrawingStudio: React.FC<{
     octx.putImageData(outData, 0, 0);
     addStroke({ tool: 'fill', color, size, points: [start], fillMask: out.toDataURL('image/png') });
     setNotice(ratio > 0.92 ? '🪣 Balde encheu quase a folha toda (sem contorno fechado). Desfazer volta atrás.' : `🪣 Região preenchida (${Math.round(ratio * 100)}% da folha). Desfazer remove.`);
+  };
+  // Pintura realista v161: toca numa região fechada e ela é pintada com a
+  // cor escolhida preservando luz/sombra/textura da foto (não cor chapada).
+  const realisticPaint = (start: SketchPoint) => {
+    const base = document.createElement('canvas'); base.width = W; base.height = H;
+    const bctx = base.getContext('2d'); if (!bctx) return;
+    bctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
+    bctx.fillRect(0, 0, W, H);
+    const layer = layers[activeLayer];
+    for (const st of (layer?.strokes || []).filter(validStroke)) {
+      if (['fill', 'paint', 'clone', 'text', 'spray'].includes(st.tool)) continue;
+      bctx.save(); bctx.lineCap = 'round'; bctx.lineJoin = 'round';
+      bctx.globalCompositeOperation = st.tool === 'eraser' ? 'destination-out' : 'source-over';
+      bctx.strokeStyle = st.color; bctx.lineWidth = Math.max(2, st.size);
+      bctx.beginPath(); st.points.forEach((pt, i) => (i === 0 ? bctx.moveTo(pt.x, pt.y) : bctx.lineTo(pt.x, pt.y)));
+      if (st.filled) { bctx.closePath(); bctx.fillStyle = st.color; bctx.fill(); }
+      bctx.stroke(); bctx.restore();
+    }
+    let imgData: ImageData;
+    try { imgData = bctx.getImageData(0, 0, W, H); } catch { setNotice('Pintura bloqueada nesta folha. Desenha um contorno fechado e tenta outra vez.'); return; }
+    const { mask, ratio } = floodFillMask(imgData.data, W, H, start.x, start.y, 46);
+    if (ratio <= 0.0005) { setNotice('🎨 Pintura: região demasiado pequena. Toca dentro de uma forma fechada (ex.: dentro do carro).'); return; }
+    if (ratio > 0.92) { setNotice('🎨 Pintura não aplicada: sem contorno fechado pintaria quase a folha toda. Fecha o contorno do objeto e toca dentro dele.'); return; }
+    // píxeis da foto na mesma posição (cover) para amostrar luz/textura
+    let photoData: Uint8ClampedArray | null = null;
+    const img = traceImgRef.current;
+    if (img && img.complete && img.naturalWidth) {
+      try {
+        const pc = document.createElement('canvas'); pc.width = W; pc.height = H;
+        const pctx = pc.getContext('2d');
+        if (pctx) {
+          const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+          pctx.drawImage(img, (W - img.naturalWidth * sc) / 2, (H - img.naturalHeight * sc) / 2, img.naturalWidth * sc, img.naturalHeight * sc);
+          photoData = pctx.getImageData(0, 0, W, H).data;
+        }
+      } catch { photoData = null; }
+    }
+    const out = document.createElement('canvas'); out.width = W; out.height = H;
+    const octx = out.getContext('2d'); if (!octx) return;
+    const outData = octx.createImageData(W, H);
+    outData.data.set(realisticPaintPixels(mask, photoData, W, H, color, paintStrength));
+    octx.putImageData(outData, 0, 0);
+    addStroke({ tool: 'paint', color, size, points: [start], fillMask: out.toDataURL('image/png') });
+    setNotice(`🎨 Região pintada de forma realista (${Math.round(ratio * 100)}% da folha, intensidade ${Math.round(paintStrength * 100)}%${photoData ? ', luz/textura da foto preservadas' : ', sombreado suave sem foto'}). Vota 👍/👎 em baixo se ficou bom.`);
+  };
+  // Mudar a cor dos traços já desenhados v161.
+  const recolorByMode = (mode: 'last' | 'layer' | 'all') => {
+    let changed = 0;
+    setLayers((prev) => prev.map((l, i) => {
+      if (mode !== 'all' && i !== activeLayer) return l;
+      const r = recolorStrokes((l.strokes || []).filter(validStroke), color, mode === 'last' ? 'last' : 'all');
+      changed += r.changed;
+      return { ...l, strokes: r.strokes };
+    }));
+    setNotice(changed ? `🎨 Cor mudada em ${changed} traço(s) para a cor atual. Desfazer não desfaz cor — volta a recolorir se precisares.` : 'Sem traços para recolorir aqui (ou já estão nesta cor). Desenha primeiro.');
+  };
+  const recolorAt = (at: SketchPoint) => {
+    const layer = layers[activeLayer];
+    const valid = (layer?.strokes || []).filter(validStroke);
+    const idx = nearestStrokeIndex(valid, at, 80);
+    if (idx < 0) { setNotice('🎨 Recolorir: toca mesmo em cima de um traço para mudar a cor dele.'); return; }
+    const target = valid[idx];
+    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => (st === target ? { ...st, color } : st)) } : l)));
+    setNotice('🎨 Traço recolorido para a cor atual.');
   };
   // Feedback bom/mau v157: vira lição (App) e ajusta já o próximo trace.
   const sendTraceFeedback = (vote: 'ok' | 'nok', reason?: string) => {
@@ -315,6 +414,13 @@ export const DrawingStudio: React.FC<{
     setDrawingNow(true); setIdle(false); if (idleTimer.current) window.clearTimeout(idleTimer.current);
     const start = pos(e);
     if (tool === 'fill') { setDrawingNow(false); bucketFill(start); return; }
+    if (tool === 'paint') { setDrawingNow(false); realisticPaint(start); return; }
+    if (tool === 'recolor') { setDrawingNow(false); recolorAt(start); return; }
+    if (tool === 'clone' && (cloneArming || !cloneSource)) {
+      setDrawingNow(false); setCloneSource(start); setCloneArming(false);
+      setNotice(traceUrl ? '🧬 Origem do clone definida aqui. Agora arrasta noutra zona para copiar esta textura/píxeis reais da foto.' : '🧬 Origem definida, mas o clone copia da foto de referência — carrega uma foto para trace primeiro.');
+      return;
+    }
     if (tool === 'text') {
       setDrawingNow(false);
       const value = textValue.trim();
@@ -324,7 +430,7 @@ export const DrawingStudio: React.FC<{
       return;
     }
     if (tool === 'shape') shapeStartRef.current = start;
-    drawingRef.current = { tool, color, size, points: tool === 'spray' ? sprayDots(start, size, Date.now() % 100000) : [start], filled: tool === 'shape' ? shapeFilled : undefined };
+    drawingRef.current = { tool, color, size, points: tool === 'spray' ? sprayDots(start, size, Date.now() % 100000) : [start], filled: tool === 'shape' ? shapeFilled : undefined, cloneFrom: tool === 'clone' && cloneSource ? cloneSource : undefined };
     force((v) => v + 1);
   };
   const onMove = (e: React.PointerEvent) => {
@@ -361,7 +467,7 @@ export const DrawingStudio: React.FC<{
     const stroke = drawingRef.current; drawingRef.current = null; setRedoStack([]);
     if (!validStroke(stroke)) return;
     if (stroke.points.length < 2) stroke.points = [stroke.points[0], { x: stroke.points[0].x + 0.1, y: stroke.points[0].y + 0.1 }];
-    if (smooth && !['eraser', 'spray', 'shape', 'text', 'fill'].includes(stroke.tool)) {
+    if (smooth && !['eraser', 'spray', 'shape', 'text', 'fill', 'paint', 'clone'].includes(stroke.tool)) {
       let pts = stroke.points;
       for (let pass = 0; pass < 2; pass++) {
         const next: SketchPoint[] = [pts[0]];
@@ -370,7 +476,7 @@ export const DrawingStudio: React.FC<{
       }
       stroke.points = pts;
     }
-    if (symmetry && !['eraser', 'text', 'fill'].includes(stroke.tool)) {
+    if (symmetry && !['eraser', 'text', 'fill', 'paint', 'clone'].includes(stroke.tool)) {
       const mirrored: Stroke = { ...stroke, points: stroke.points.map((pt) => ({ x: W - pt.x, y: pt.y })) };
       setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), mirrored] } : l)));
     }
@@ -636,7 +742,8 @@ export const DrawingStudio: React.FC<{
   // suavizados em curvas Bézier) + SVG IA recriado pela visão.
   const buildLocalSvg = (): string => {
     const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => {
-      if (st.tool === 'fill' && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${0.85 * l.opacity}"/>`;
+      if ((st.tool === 'fill' || st.tool === 'paint') && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${(st.tool === 'paint' ? 0.97 : 0.85) * l.opacity}"/>`;
+      if (st.tool === 'clone' && st.cloneFrom && traceUrl) { const off2 = cloneOffset(st.points[0], st.cloneFrom); const cid = `clone${Math.abs(Math.round(st.points[0].x * 7 + st.points[0].y * 13))}`; const circles = st.points.filter((_, i) => i % 3 === 0).map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(6, st.size / 2)}"/>`).join(''); return `<clipPath id="${cid}">${circles}</clipPath><image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" x="${off2.x}" y="${off2.y}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${cid})" opacity="${l.opacity}"/>`; }
       if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
       if (st.tool === 'spray') return st.points.filter((_, i) => i % Math.max(1, Math.floor(st.points.length / 700)) === 0).map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join('');
       const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
@@ -684,6 +791,32 @@ export const DrawingStudio: React.FC<{
       setNotice(`⚠️ SVG IA não conseguiu agora: ${err instanceof Error ? err.message : 'sem rota de visão a responder.'} O SVG local suavizado continua disponível no botão SVG.`);
     } finally { setAiSvgBusy(false); render(); }
   };
+  // Pintura IA realista v161: a visão pinta sobre o trace (luz/sombra/
+  // textura) e devolve SVG pintado; feedback bom/mau vira lição.
+  const paintWithAi = async () => {
+    if (aiPaintBusy) return;
+    if (!settings) { setNotice('⚠️ Pintura IA indisponível aqui: abre o trace a partir das Imagens. A 🎨 Pintura local continua a funcionar.'); return; }
+    if (!exportWithPhoto && visibleStrokes.length === 0) { setNotice('⚠️ Folha vazia para a IA pintar: mostra a foto ou desenha o trace primeiro.'); return; }
+    setAiPaintBusy(true);
+    try {
+      const loaded = await loadTraceClean(exportWithPhoto);
+      if (traceUrl && exportWithPhoto && !loaded) { setNotice('⚠️ Não consegui ler esta foto para enviar à visão (CORS). Importa-a para a galeria e abre o Trace a partir dela.'); return; }
+      const off = document.createElement('canvas'); off.width = W; off.height = H;
+      render(true, off, exportWithPhoto);
+      const scale = Math.min(1, 768 / Math.max(W, H));
+      const small = document.createElement('canvas');
+      small.width = Math.max(1, Math.round(W * scale)); small.height = Math.max(1, Math.round(H * scale));
+      const sctx = small.getContext('2d'); if (!sctx) throw new Error('Canvas indisponível.');
+      sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, small.width, small.height);
+      sctx.drawImage(off, 0, 0, small.width, small.height);
+      const result = await improveSvgWithAi({ settings, imageDataUrl: small.toDataURL('image/jpeg', 0.88), width: W, height: H, guess: guess.guess, prompt: initialPrompt, style: 'paint', onStatus: setNotice });
+      setAiPaint(result.svg); setAiPaintProvider(result.providerLabel);
+      downloadSvgText(result.svg, 'space-memory-pintura-ia.svg');
+      setNotice(`✅ Pintura IA realista descarregada (${result.providerLabel}). Vê a prévia no painel 🎨 e vota 👍/👎 — se ficou irrealista, diz o motivo e vira lição.`);
+    } catch (err) {
+      setNotice(`⚠️ Pintura IA não conseguiu agora: ${err instanceof Error ? err.message : 'sem rota de visão a responder.'} A 🎨 Pintura local e o Clone continuam disponíveis.`);
+    } finally { setAiPaintBusy(false); render(); }
+  };
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
     <button type="button" onClick={() => setTool(t)} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
   );
@@ -725,7 +858,7 @@ export const DrawingStudio: React.FC<{
 
         {wide && (
           <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border border-white/10 bg-white/[0.04] p-2">
-            {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('hand', 'Mover', Hand)}
+            {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('paint', 'Pintura', Paintbrush)}{toolBtn('clone', 'Clone', Copy)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('hand', 'Mover', Hand)}
             <button type="button" onClick={autoCorrectLast} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">✨ Auto-corrigir</button>
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
             {traceUrl && <label className="flex items-center gap-1.5 text-[11px] text-sky-100 shrink-0">Foto {Math.round(traceOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da foto de referência" className="w-24 accent-sky-400" /></label>}
@@ -821,7 +954,7 @@ export const DrawingStudio: React.FC<{
         </section>
 
         <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-3 gap-1.5">
-          {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde de tinta', PaintBucket)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
+          {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde de tinta', PaintBucket)}{toolBtn('paint', '🎨 Pintura realista', Paintbrush)}{toolBtn('clone', '🧬 Clone stamp', Copy)}{toolBtn('recolor', 'Recolorir traço', Palette)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
           <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
           <button type="button" onClick={redo} disabled={!redoStack.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
         </div>
@@ -838,6 +971,19 @@ export const DrawingStudio: React.FC<{
             </label>
           )}
           {tool === 'fill' && <p className="mt-2 text-[11px] text-zinc-400">🪣 Toca dentro de uma forma com contorno fechado para encher com a cor atual. Sem contorno, enche quase a folha toda.</p>}
+          {tool === 'paint' && (
+            <div className="mt-2 space-y-1.5">
+              <p className="text-[11px] text-zinc-400">🎨 <b>Pintura realista:</b> toca dentro de uma região fechada (ex.: dentro do carro/gato) e ela é pintada com a cor atual preservando luz, sombra e textura da foto — não fica cor chapada. Fecha o contorno primeiro.</p>
+              <label className="block text-[11px] text-zinc-300">Intensidade da pintura: {Math.round(paintStrength * 100)}%<input type="range" min={15} max={100} value={Math.round(paintStrength * 100)} onChange={(e) => setPaintStrength(Number(e.target.value) / 100)} aria-label="Intensidade da pintura realista" className="w-full accent-pink-400" /></label>
+            </div>
+          )}
+          {tool === 'clone' && (
+            <div className="mt-2 space-y-1.5">
+              <p className="text-[11px] text-zinc-400">🧬 <b>Clone stamp:</b> {cloneSource && !cloneArming ? 'origem definida — arrasta noutra zona para copiar os píxeis/textura reais da foto (tamanho = pincel do clone).' : 'toca primeiro na zona da foto que queres copiar (origem), depois arrasta onde queres colar.'}</p>
+              <button type="button" onClick={() => { setCloneArming(true); setNotice('🧬 Toca na folha onde fica a nova origem do clone.'); }} className="min-h-[40px] px-3 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">◎ Definir origem do clone</button>
+            </div>
+          )}
+          {tool === 'recolor' && <p className="mt-2 text-[11px] text-zinc-400">🎨 Toca em cima de um traço para mudar a cor dele para a cor atual. Em baixo, em Cor e espessura, também podes recolorir o último traço, a camada ativa ou todos.</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             {([['Suavizar traço', smooth, setSmooth], ['Simetria ↔', symmetry, setSymmetry], ['Grelha guia', grid, setGrid]] as const).map(([label, val, set]) => (
               <button key={label} type="button" aria-pressed={val} onClick={() => set(!val)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${val ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>
@@ -850,7 +996,13 @@ export const DrawingStudio: React.FC<{
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Cor personalizada" className="w-10 h-10 rounded-lg bg-transparent" />
           <label className="flex-1 min-w-[150px] text-[11px] text-zinc-300">Tamanho {toolLabel}: {size}px <span aria-hidden className="inline-block rounded-full align-middle ml-1" style={{ width: Math.min(36, Math.max(3, size)), height: Math.min(36, Math.max(3, size)), background: color }} /><input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-full accent-emerald-400" /></label>
           <div className="flex gap-1.5">{[['Fino', 3], ['Médio', 8], ['Grosso', 18], ['Muito grosso', 36]].map(([label, v]) => <button key={label} type="button" onClick={() => setSize(Number(v))} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${size === v ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>)}</div>
-          <p className="w-full text-[11px] text-zinc-500">Cada ferramenta guarda o seu tamanho: lápis {sizes.pencil} · caneta {sizes.pen} · pincel {sizes.brush} · marcador {sizes.marker} · spray {sizes.spray} · borracha {sizes.eraser}.</p>
+          <p className="w-full text-[11px] text-zinc-500">Cada ferramenta guarda o seu tamanho: lápis {sizes.pencil} · caneta {sizes.pen} · pincel {sizes.brush} · marcador {sizes.marker} · spray {sizes.spray} · clone {sizes.clone} · borracha {sizes.eraser}.</p>
+          <div className="flex flex-wrap gap-1.5" aria-label="Mudar cor dos traços já desenhados">
+            <span className="w-full text-[11px] font-bold text-zinc-300">Mudar cor dos traços para a cor atual:</span>
+            <button type="button" onClick={() => recolorByMode('last')} className="min-h-[40px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Último traço</button>
+            <button type="button" onClick={() => recolorByMode('layer')} className="min-h-[40px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Camada ativa</button>
+            <button type="button" onClick={() => recolorByMode('all')} className="min-h-[40px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Todos os traços</button>
+          </div>
         </div></section>
 
         <section aria-label="Formas e fundo" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formas · Fundo</p><div className="flex flex-wrap gap-1.5">
@@ -883,6 +1035,23 @@ export const DrawingStudio: React.FC<{
 
 
 
+        <section aria-label="Pintura realista com IA" className="rounded-2xl border border-pink-300/30 bg-pink-400/[0.07] p-3 space-y-2 landscape:col-start-2">
+          <p className="text-xs font-bold text-pink-50">🎨 Pintura IA realista sobre o trace</p>
+          <p className="text-[11px] leading-relaxed text-zinc-300">A visão (OpenRouter → NVIDIA → Gemini/Gemma) pinta por cima do teu trace/foto com cor, gradientes, luz, sombra e textura — como uma pintura acabada, mantendo sujeito e composição. Local e sem quota: 🎨 Pintura realista (toca na região) e 🧬 Clone stamp (copia textura real da foto). Depois vota 👍/👎: se ficar irrealista, o motivo vira lição.</p>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => void paintWithAi()} disabled={aiPaintBusy} aria-busy={aiPaintBusy} className="min-h-[44px] px-3 rounded-xl bg-pink-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiPaintBusy ? '⏳ A pintar com IA…' : '🎨 Pintar com IA (realista)'}</button>
+            <button type="button" onClick={() => setTool('paint')} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">🎨 Pintura local</button>
+            <button type="button" onClick={() => setTool('clone')} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">🧬 Clone stamp</button>
+            {aiPaint && <button type="button" onClick={() => downloadSvgText(aiPaint, 'space-memory-pintura-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Pintura IA outra vez</button>}
+          </div>
+          {aiPaint && (
+            <div className="space-y-1.5">
+              <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(aiPaint)}`} alt="Prévia da pintura realista feita pela IA sobre o trace" className="w-full rounded-xl border border-pink-300/30 bg-white" />
+              <p role="status" className="text-[11px] text-pink-100">Prévia da Pintura IA{aiPaintProvider ? ` · ${aiPaintProvider}` : ''}. Ficou bom ou mau? Vota em baixo — a nossa IA aprende com isso.</p>
+            </div>
+          )}
+        </section>
+
         <section aria-label="SVG melhorado por IA" className="rounded-2xl border border-violet-300/30 bg-violet-400/[0.07] p-3 space-y-2 landscape:col-start-2">
           <p className="text-xs font-bold text-violet-50">✨ SVG IA — vetorizar e melhorar</p>
           <p className="text-[11px] leading-relaxed text-zinc-300">A visão recria a folha como vetor limpo (curvas, formas e gradientes, <b>sem foto raster embutida</b>). Rotas: <b>OpenRouter → NVIDIA → Gemini/Gemma</b>, com as tuas chaves só neste telemóvel. Não é fotografia: é ilustração vetorial detalhada. O botão <b>SVG</b> no topo é o local instantâneo, com os teus traços suavizados.</p>
@@ -908,7 +1077,7 @@ export const DrawingStudio: React.FC<{
           </div>
           {traceFeedback?.vote === 'nok' && (
             <div className="flex flex-wrap gap-1.5" aria-label="Motivo do trace mau">
-              {['linhas fracas', 'desalinhado', 'foto fraca', 'cores más', 'formas tortas'].map((reason) => (
+              {['linhas fracas', 'desalinhado', 'foto fraca', 'cores más', 'formas tortas', 'pintura irrealista'].map((reason) => (
                 <button key={reason} type="button" aria-pressed={traceFeedback.reason === reason} onClick={() => sendTraceFeedback('nok', reason)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${traceFeedback.reason === reason ? 'bg-rose-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{reason}</button>
               ))}
             </div>
@@ -954,4 +1123,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159 trace-mistura-ferramenta-v160';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159 trace-mistura-ferramenta-v160 trace-pintura-clone-v161 pintura-ia-realista-v161';

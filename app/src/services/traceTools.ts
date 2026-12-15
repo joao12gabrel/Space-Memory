@@ -91,7 +91,7 @@ export function floodFillMask(data: Uint8ClampedArray, w: number, h: number, sx:
 
 export type TraceVote = 'ok' | 'nok';
 export interface TraceFeedback { vote: TraceVote; reason?: string; tools: string[]; traced: boolean; guess: string; at: number }
-export const TRACE_BAD_REASONS = ['linhas fracas', 'desalinhado', 'foto fraca', 'cores más', 'formas tortas'] as const;
+export const TRACE_BAD_REASONS = ['linhas fracas', 'desalinhado', 'foto fraca', 'cores más', 'formas tortas', 'pintura irrealista'] as const; // trace-pintura-clone-v161
 
 /** Lição guardada para a IA aprender com o trace (bom repete, mau corrige). */
 export function traceFeedbackLesson(f: TraceFeedback): { summary: string; context: string; sentiment: 'positive' | 'negative' } {
@@ -108,6 +108,7 @@ export function traceFeedbackLesson(f: TraceFeedback): { summary: string; contex
     : f.reason === 'foto fraca' ? 'subir opacidade da foto de referência'
     : f.reason === 'cores más' ? 'sugerir paletas por tema e conta-gotas da foto'
     : f.reason === 'formas tortas' ? 'sugerir formas por arrastar e auto-corrigir o traço'
+    : f.reason === 'pintura irrealista' ? 'baixar a intensidade da pintura, amostrar a cor da foto com conta-gotas e usar clone stamp para textura real'
     : 'melhorar o fluxo do trace na próxima vez';
   return {
     sentiment: 'negative',
@@ -125,6 +126,7 @@ export function traceFeedbackAdjustments(f: TraceFeedback): { linesOpacity?: num
     case 'foto fraca': return { traceOpacity: 0.75, hint: '👎 Guardado como lição. Subi a foto de referência para 75% para veres melhor o que copiar.' };
     case 'cores más': return { hint: '👎 Guardado como lição. Usa as paletas por tema e o conta-gotas para apanhar a cor certa da foto.' };
     case 'formas tortas': return { hint: '👎 Guardado como lição. Experimenta as formas por arrastar (retângulo/círculo/seta) e o ✨ Auto-corrigir.' };
+    case 'pintura irrealista': return { hint: '👎 Guardado como lição. Baixa a intensidade da 🎨 Pintura, apanha a cor da foto com o conta-gotas e usa o Clone para textura real.' };
     default: return { hint: '👎 Guardado como lição para melhorar o trace da próxima vez.' };
   }
 }
