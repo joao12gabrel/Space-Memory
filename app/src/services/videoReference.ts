@@ -51,7 +51,7 @@ export function screenshotErrorContext(text: string): string {
   ].join('\n');
 }
 
-export const VIDEO_REFERENCE_KNOWLEDGE = 'VIDEO REFERENCIA/CAPTURA ERRO v247 (video-referencia-fotogramas-captura-erro-v247): link YouTube ou video local viram referencia leve — metadados, legendas publicas quando existem e ate 3-4 fotogramas (URLs publicas YouTube ou extraidos no aparelho), sem descarregar/guardar video pesado nem no servidor. IA de visao analisa fotogramas+legendas, extrai bases/regras/genero e constroi versao propria sem copiar assets; sem fotogramas/legendas diz o limite. Captura/foto de erro do jogo/app: IA ve a imagem, liga ao projeto/aba/conversa, diagnostica o visivel e corrige a causa (sandbox antes de aplicar codigo/logica); se nao der para ver, pede captura mais proxima.';
+export const VIDEO_REFERENCE_KNOWLEDGE = 'VIDEO REFERENCIA/CAPTURA ERRO v247 (video-referencia-fotogramas-captura-erro-v247): link YouTube ou video local viram referencia leve — metadados, legendas publicas quando existem e ate 3-4 fotogramas (URLs publicas YouTube ou extraidos no aparelho via Mediabunny+WebCodecs leve v248, fallback video+seek), sem descarregar/guardar video pesado nem no servidor. IA de visao analisa fotogramas+legendas, extrai bases/regras/genero e constroi versao propria sem copiar assets; sem fotogramas/legendas diz o limite. Captura/foto de erro do jogo/app: IA ve a imagem, liga ao projeto/aba/conversa, diagnostica o visivel e corrige a causa (sandbox antes de aplicar codigo/logica); se nao der para ver, pede captura mais proxima.';
 
 export function validateVideoReference(): boolean {
   const frames = youtubeFrameUrls('abcdefghijk');

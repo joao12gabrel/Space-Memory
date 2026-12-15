@@ -1,5 +1,6 @@
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { youtubeFrameUrls } from './videoReference'; // v247
+import { extractFramesMediabunny } from './videoFramesMediabunny'; // v248 Mediabunny+WebCodecs leve, fallback <video>+seek
 import { AppSettings, ChatAttachment, VideoKeyframe, WebPreviewItem } from '../types/spaceMemory';
 
 const sessionVideoUrls = new Map<string, string>();
@@ -605,10 +606,25 @@ export async function analyzeLocalVideoFile(
   let durationSec = 0;
   let width = 0;
   let height = 0;
-  const videoFrames: VideoKeyframe[] = [];
+  let videoFrames: VideoKeyframe[] = [];
 
+  // v248: rota leve Mediabunny+WebCodecs (descodificador do aparelho);
+  // se nao der (sem WebCodecs/codec), cai para o fallback <video>+seek.
   try {
     onProgress?.('A ler cenas do vídeo do início ao fim…');
+    const mb = await extractFramesMediabunny(file);
+    if (mb?.frames.length) {
+      videoFrames = mb.frames;
+      durationSec = mb.durationSec;
+      width = mb.width;
+      height = mb.height;
+    }
+  } catch {
+    // fallback abaixo
+  }
+
+  try {
+    if (videoFrames.length) throw new Error('fotogramas mediabunny prontos');
     const videoEl = document.createElement('video');
     videoEl.muted = true;
     videoEl.playsInline = true;
