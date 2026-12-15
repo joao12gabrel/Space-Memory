@@ -523,7 +523,7 @@ function preserveCorruptRaw(key: string, raw: string | null): void {
   if (!raw) return;
   try {
     const backupKey = `${key}_corrupt_backup`;
-    if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey, raw.slice(0, 2_000_000));
+    if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey, raw.slice(0, 120_000)); // v268: backup corrupto nao pode comer a quota
   } catch { /* quota: não bloquear arranque */ }
 }
 export function loadProjects(): Project[] {
@@ -536,18 +536,51 @@ export function loadProjects(): Project[] {
   }
   return projects;
 }
+// v268: conversas completas em IndexedDB (quota grande); localStorage só
+// guarda cópia compacta de arranque. Anexos base64 já não enchem a quota
+// de ~5MB nem fazem falhar definições/lições/feedback.
+const PROJECTS_DB = 'space-memory-projects-v268';
+function projectsDb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => { try {
+    if (typeof indexedDB === 'undefined') return resolve(null);
+    const req = indexedDB.open(PROJECTS_DB, 1);
+    req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('kv')) req.result.createObjectStore('kv'); };
+    req.onsuccess = () => resolve(req.result); req.onerror = () => resolve(null); req.onblocked = () => resolve(null);
+  } catch { resolve(null); } });
+}
+export async function loadProjectsIndexedDb(): Promise<Project[]> {
+  const db = await projectsDb(); if (!db) return [];
+  return new Promise((resolve) => { try {
+    const req = db.transaction('kv', 'readonly').objectStore('kv').get('projects');
+    req.onsuccess = () => resolve(validateProjects(req.result)); req.onerror = () => resolve([]);
+  } catch { resolve([]); } });
+}
+export function mergeProjectsByUpdated(primary: Project[], secondary: Project[]): Project[] {
+  const byId = new Map<string, Project>();
+  validateProjects(secondary).forEach((p) => byId.set(p.id, p));
+  const msgCount = (p: Project) => (p.conversations || []).reduce((a, c) => a + c.messages.length, 0);
+  validateProjects(primary).forEach((p) => { const old = byId.get(p.id); if (!old || (p.updatedAt || 0) > (old.updatedAt || 0) || ((p.updatedAt || 0) === (old.updatedAt || 0) && msgCount(p) >= msgCount(old))) byId.set(p.id, p); });
+  return Array.from(byId.values());
+}
+export function validateProjectsStorageV268(): boolean {
+  const a = [{ id:'g', name:'G', createdAt:1, updatedAt:2, messages:[], conversations:[{id:'c',title:'C',createdAt:1,updatedAt:2,messages:[{id:'m',role:'user',content:'ola',createdAt:1}]}] }] as unknown as Project[];
+  return mergeProjectsByUpdated(a, []).length === 1 && compactProjectsForStorage(a)[0].conversations?.[0].messages.length === 1;
+}
+let projectsSaveQueue: Promise<unknown> = Promise.resolve();
 export function saveProjects(projects: Project[]): void {
-  scheduleWrite(STORAGE_KEYS.PROJECTS, () => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
-    } catch {
-      try {
-        localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(compactProjectsForStorage(projects)));
-        warnStorage('Armazenamento quase cheio: guardei uma cópia compacta das conversas (anexos antigos sem píxeis). Exporta um backup e liberta espaço.');
-      } catch {
-        warnStorage('Não consegui guardar as conversas: armazenamento do browser cheio. Exporta um backup nas Definições e liberta espaço — as alterações recentes podem não ficar guardadas.');
-      }
-    }
+  const snapshot = projects;
+  projectsSaveQueue = projectsSaveQueue.catch(() => undefined).then(async () => {
+    let idbOk = false;
+    const db = await projectsDb();
+    if (db) idbOk = await new Promise<boolean>((resolve) => { try {
+      const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(snapshot, 'projects');
+      tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false); tx.onabort = () => resolve(false);
+    } catch { resolve(false); } });
+    scheduleWrite(STORAGE_KEYS.PROJECTS, () => {
+      try { localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(compactProjectsForStorage(snapshot))); }
+      catch { try { localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(compactProjectsForStorage(snapshot).slice(0, 3))); } catch { /* IDB guarda completo */ } }
+      if (!idbOk) warnStorage('Base local grande indisponível: guardei só cópia compacta das conversas. Exporta um backup nas Definições.');
+    });
   });
 }
 export function loadActiveProjectId(projects: Project[]): string {
