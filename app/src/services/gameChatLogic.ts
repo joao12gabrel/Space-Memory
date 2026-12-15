@@ -19,7 +19,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -37,7 +37,7 @@ export const GAME_CHAT_KNOWLEDGE = [
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle'; // v229 skins/veiculos
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera'; // v230 deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -151,6 +151,11 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   if (question) return null;
 
 
+  // v230 deslize do dedo para rodar a camara: OPCIONAL por jogo.
+  if (/\b(desliz\w*|swipe|arrastar o dedo|rodar a camara com o dedo|camara (com|pelo|por) (o )?dedo)\b/.test(t)
+      && /\b(liga|desliga|ativa|desativa|mete|poe|coloca|cria|quero|preciso|tira|remove|sem|com)\b/.test(t)) {
+    return { kind: 'swipe-camera', instruction: text, enabled: !/desliga|desativa|tira|remove|sem (desliz|swipe)/.test(t) };
+  }
   // v226 chat DENTRO do jogo: OPCIONAL, so com pedido explicito para este jogo.
   if (/\b(chat (no|do|dentro do) jogo|chat com (a )?(policia|npc|inimigos|amigos)|jogo (multiplayer|com chat|para jogar com (amigos|mais pessoas))|jogar com (amigos|mais pessoas).*chat|sem chat|tira(r)? o chat)\b/.test(t)
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
@@ -466,6 +471,12 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     notes.push(logic.chatEnabled
       ? '💬 chat dentro do jogo LIGADO (pediste): botão 💬 no preview, NPC responde, polícia/inimigos avisam os outros'
       : '💬 chat dentro do jogo DESLIGADO: sem botão nem painel no jogo');
+  }
+  if (cmd.kind === 'swipe-camera') {
+    logic.swipeCamera = cmd.enabled !== false;
+    notes.push(logic.swipeCamera
+      ? '👆 deslize do dedo LIGADO neste jogo: arrastar direita/esquerda roda a câmara'
+      : '👆 deslize do dedo DESLIGADO neste jogo: câmara só segue o jogador/botão 📷');
   }
   if (cmd.kind === 'hud' && cmd.hud) {
     logic.hud = { ...logic.hud, ...cmd.hud };

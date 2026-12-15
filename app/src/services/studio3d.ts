@@ -17,7 +17,7 @@ import { sanitizeAccessory, sanitizeSkinId, sanitizeVehicleKind, skinById, vehic
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -162,6 +162,7 @@ export interface GameLogicConfig {
   menuStyle: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor: string; startLabel: string; shopEnabled: boolean; settingsEnabled: boolean; // npc-ia-local-menus-agua-controlos-v225
   minimapEnabled: boolean; gpsEnabled: boolean; gpsLabel: string; gpsX: number; gpsZ: number;
   chatEnabled: boolean; chatTitle: string; // v226 chat no jogo OPCIONAL, so quando pedido
+  swipeCamera?: boolean; // v230 deslize camara opcional por jogo (undefined = IA decide pelo genero)
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
   hud: HudConfig; // v227 HUD opcional por jogo + vida 0..100 personalizavel
@@ -200,6 +201,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     gpsLabel: String(g.gpsLabel || 'Objetivo').slice(0, 40),
     gpsX: clamp(finiteOr(g.gpsX, 6), -96, 96), gpsZ: clamp(finiteOr(g.gpsZ, -6), -96, 96),
     chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
+    swipeCamera: typeof g.swipeCamera === 'boolean' ? g.swipeCamera : undefined, // v230
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
       id: String(r?.id || `regra_${i}`).slice(0, 60),

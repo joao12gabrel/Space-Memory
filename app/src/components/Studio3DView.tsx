@@ -881,6 +881,16 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {logic.chatEnabled?'✓ Chat ligado neste jogo':'Chat desligado (normal)'}</button>
                 <p className="text-[11px] text-zinc-400">Só liga quando pedires para este jogo (jogar com mais pessoas, NPC/polícia a avisar). Sem pedido, o jogo não tem chat nenhum. Pelo chat: “mete chat neste jogo” · “tira o chat do jogo”.</p>
               </div>
+              {/* swipe-opcional-lava-mortal-agua-aviso-v230 deslize opcional + perigos reais */}
+              <div className="rounded-xl bg-sky-400/8 border border-sky-300/25 p-2.5 space-y-2">
+                <p className="text-xs font-black">👆 Deslizar dedo = rodar câmara · opcional por jogo</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {([['Automático (género)',undefined],['✓ Ligado',true],['Desligado',false]] as const).map(([label,val])=>(
+                    <button key={label} type="button" aria-pressed={logic.swipeCamera===val} onClick={()=>setLogic({swipeCamera:val})}
+                      className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${logic.swipeCamera===val?'bg-sky-300 text-sky-950 border-sky-100':'bg-white/7 border-white/12'}`}>{label}</button>))}
+                </div>
+                <p className="text-[11px] text-zinc-400">Não é para todos os jogos: automático liga em tiro/aventura/corrida/desporto/sobrevivência/furtivo/luta/simulação e desliga em plataformas/puzzle/endless/tower/ritmo/estratégia. Pelo chat: “liga o deslize da câmara” · “sem deslize”. Perigos: tocar na lava do vulcão mata na hora; água funda avisa e tira vida só lá dentro — na margem seca não aparece mensagem nenhuma.</p>
+              </div>
               {/* soco-fisica-sem-atravessar-vida-hud-opcional-v227 HUD opcional + vida */}
               <div className="rounded-xl bg-red-400/8 border border-red-300/25 p-2.5 space-y-2">
                 <p className="text-xs font-black">❤️ HUD e vida · só o que este jogo pede</p>

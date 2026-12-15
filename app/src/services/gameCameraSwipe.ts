@@ -3,7 +3,21 @@
 // vista para a direita, para a esquerda roda para a esquerda; arrastar
 // para cima/baixo inclina a câmara dentro de limites seguros (nunca
 // debaixo do terreno). Puro/testável, sem API nem tokens.
-export const cameraSwipeVersion = 'glb-npc-inimigo-heroi-bracos-swipe-camara-v228';
+export const cameraSwipeVersion = 'swipe-opcional-lava-mortal-agua-aviso-v230 glb-npc-inimigo-heroi-bracos-swipe-camara-v228';
+
+/** v230: deslizar NAO e para todos os jogos. A IA liga so nos generos em
+ * que rodar a vista com o dedo ajuda (tiro/aventura/corrida/desporto/
+ * sobrevivencia/furtivo/luta/simulacao); plataformas/puzzle/endless/
+ * tower/ritmo/estrategia ficam sem deslize (conflita com os controlos).
+ * A pessoa pode sempre pedir ligar/desligar para este jogo. */
+const SWIPE_GENRES = new Set(['fps', 'adventure', 'racing', 'sports', 'survival', 'stealth', 'fighting', 'simulation']);
+export function swipeCameraForGenre(profileId: string | undefined | null): boolean {
+  return SWIPE_GENRES.has(String(profileId || '').toLowerCase());
+}
+/** Escolha explicita da pessoa ganha sempre; sem escolha, decide o genero. */
+export function resolveSwipeCamera(explicit: boolean | undefined | null, profileId: string | undefined | null): boolean {
+  return typeof explicit === 'boolean' ? explicit : swipeCameraForGenre(profileId);
+}
 
 export interface SwipeDelta { yawDelta: number; pitchDelta: number }
 

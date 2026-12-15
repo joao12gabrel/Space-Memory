@@ -14,12 +14,12 @@ import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../ser
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
 import { loadQuality, qualityProfile } from '../services/realistic3d';
 import { DAMAGE, damageHealth, healHealth, healthPercent, heartsFilled } from '../services/gameHud'; // v227 vida/HUD
-import { waterInteraction } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
+import { drowningDamage, lavaDangerAt, volcanoSpot, waterInteraction, waterWarning } from '../services/environmentFx'; // swipe-opcional-lava-mortal-agua-aviso-v230 // agua-fisica-lava-vulcao-gelo-poeiras-v222
 import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponIndex, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // comandos-ecra-troca-arma-personagem-chuva-v223
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
-import { clampSwipePitchOffset, swipeCameraDelta, swipePitch } from '../services/gameCameraSwipe'; // glb-npc-inimigo-heroi-bracos-swipe-camara-v228
+import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipePitch } from '../services/gameCameraSwipe'; // v230 opcional por jogo // glb-npc-inimigo-heroi-bracos-swipe-camara-v228
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
@@ -32,7 +32,7 @@ interface Runtime {
   coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
   gaitPhase:number;footSide:number; // v219 passada ligada à distância
   actors:Map<string,{x:number;z:number;vx:number;vz:number;phase:number;health:number;seed:number;dead:boolean}>; // v220 NPC/inimigos
-  inWater:boolean;deepWater:boolean; // v222 fisica da agua
+  inWater:boolean;deepWater:boolean;deepSeconds:number;lavaWarnAt:number;waterWarnAt:number; // v230 agua funda/lava
   activeId:string;weaponIndex:number;weaponSwapUntil:number;swapStart:number;pendingSwapId:string;swapApplied:boolean;faceRy:number; // v223
   spectator:boolean;spectatorId:string;freeCam:boolean;freeX:number;freeZ:number;diedAt:number;respawnAt:number;dead:boolean; // v224 espectador/respawn
   ammo:AmmoState;ammoByWeapon:Map<number,AmmoState>;feed:KillFeedEntry[];checkpoint:{x:number;z:number;label:string}|null;
@@ -57,6 +57,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const pausedRef = useRef(false);
   const [profileId,setProfileId]=useState(()=>{try{return localStorage.getItem('sm_control_profile_v190')||game.controlProfile||'platform';}catch{return game.controlProfile||'platform';}});
   const profile=controlProfile(profileId);
+  const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v230 so neste jogo/genero
   const profileRef=useRef(profile); profileRef.current=profile;
   const [paused,setPaused]=useState(false);
   const [showControls,setShowControls]=useState(false);
@@ -172,7 +173,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}]))};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}]))};
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -392,6 +393,20 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           const activeWater=world.enabled&&world.environment!=='city'&&wi.inWater;
           if(activeWater&&!rt.inWater){fx('splash',rt.body.x,wyW+0.06,rt.body.z,wi.splash);playGameAudio(audioProfileRef.current,'splash');say(wi.deep?'💦 Água funda — nadas! Salta para subir':'💦 Entraste na água',now);}
           rt.inWater=activeWater; rt.deepWater=activeWater&&wi.deep;
+          // v230 aviso/perda de vida SO dentro de agua funda (margem seca: nada)
+          rt.deepSeconds=rt.deepWater?rt.deepSeconds+dt:0;
+          {const warn=waterWarning(rt.deepWater,rt.deepSeconds);
+           if(warn&&now-rt.waterWarnAt>3500){rt.waterWarnAt=now;say(warn,now);}
+           const dmg=drowningDamage(rt.deepSeconds,dt);
+           if(dmg>0&&!rt.dead&&!rt.spectator)hurt(dmg,now,'Afogaste-te na água funda');}
+          // v230 lava do vulcao mata na hora; perto so avisa; longe nada
+          if(world.enabled&&world.volcano&&!rt.dead&&!rt.spectator){
+            const spot=volcanoSpot(world.size,world.seed);
+            const baseY=Math.max(groundAt(spot.x,spot.z),waterY(world)+0.1);
+            const danger=lavaDangerAt({volcano:true,size:world.size,seed:world.seed,baseY,x:rt.body.x,z:rt.body.z,feetY:feetY(rt.body)});
+            if(danger.touching){fx('explosion',rt.body.x,rt.body.y+0.5,rt.body.z,1.6);playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.(80);say('🌋 Tocaste na lava — morreste!',now);hurt(logic.hud.healthMax+1,now,'Tocaste na lava do vulcão');}
+            else if(danger.near&&now-rt.lavaWarnAt>5000){rt.lavaWarnAt=now;say('🔥 Perto da lava — afasta-te, tocar mata!',now);}
+          }
           if(activeWater){
             desiredVx*=wi.speedFactor; desiredVz*=wi.speedFactor;
             const dragF=Math.max(0,1-wi.drag*dt); rt.body.vx*=dragF; rt.body.vz*=dragF;
@@ -688,7 +703,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -699,7 +714,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
         : <div className="absolute inset-0 grid place-items-center p-6 text-center">Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo”.</div>}
       {/* v228 deslizar o dedo no ecra roda a camara; botoes/HUD ficam por cima (z-20+) */}
-      {player&&<div {...swipeHandlers} aria-label="Desliza o dedo para rodar a câmara" data-swipe-camera="glb-npc-inimigo-heroi-bracos-swipe-camara-v228"
+      {player&&swipeCameraOn&&<div {...swipeHandlers} aria-label="Desliza o dedo para rodar a câmara" data-swipe-camera="swipe-opcional-lava-mortal-agua-aviso-v230"
         className="absolute inset-0 z-[5] touch-none select-none" />}
 
       <header className="absolute top-0 inset-x-0 z-20 px-3 pt-safe pb-2 flex items-center gap-2 bg-gradient-to-b from-black/75 to-transparent">

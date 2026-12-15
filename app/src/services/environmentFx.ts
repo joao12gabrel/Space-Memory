@@ -3,7 +3,7 @@
 // testáveis sem browser. O ThreeViewport desenha; o preview aplica a física.
 import type { WorldEnvironment } from './terrain3d';
 
-export const environmentFxVersion = 'agua-fisica-lava-vulcao-gelo-poeiras-v222+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
+export const environmentFxVersion = 'swipe-opcional-lava-mortal-agua-aviso-v230 agua-fisica-lava-vulcao-gelo-poeiras-v222+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
 
 export type AmbientFxKind = 'auto' | 'heat' | 'cold' | 'embers' | 'pollen' | 'off';
 
@@ -80,3 +80,46 @@ export const AMBIENT_FX_LABEL: Record<AmbientFxKind, string> = {
   auto: '🌦️ Poeiras automáticas', heat: '🔥 Poeira de calor', cold: '🥶 Poeira de frio/neve',
   embers: '🌋 Brasas do vulcão', pollen: '🌿 Pólen/poeira leve', off: '✕ Sem poeiras',
 };
+
+/** v230 lava MORTAL: tocar na lava da cratera ou do escoamento mata na
+ * hora (fogo). Perto do vulcao so avisa; longe nao acontece nada — sem
+ * mensagens falsas. Geometria igual a desenhada no ThreeViewport. */
+export interface LavaDanger { touching: boolean; near: boolean; distance: number }
+export function lavaDangerAt(input: {
+  volcano: boolean; size: number; seed: number; baseY: number;
+  x: number; z: number; feetY: number;
+}): LavaDanger {
+  if (!input.volcano) return { touching: false, near: false, distance: Infinity };
+  const spot = volcanoSpot(input.size, input.seed);
+  const craterY = input.baseY + spot.height - 0.42;
+  const distCrater = Math.hypot(input.x - spot.x, input.z - spot.z);
+  // cratera: disco de lava no topo (raio 1.25 desenhado)
+  if (distCrater < 1.45 && input.feetY > craterY - 1.1) return { touching: true, near: true, distance: distCrater };
+  // escoamento pela encosta virada ao spawn (7 bolhas, como desenhado)
+  const dirX = -Math.sign(spot.x || 1), dirZ = 0.55;
+  let minFlow = Infinity;
+  for (let i = 0; i < 7; i++) {
+    const f = i / 6;
+    const lx = spot.x + dirX * (0.9 + f * 3.4), lz = spot.z + dirZ * f * 2.2;
+    const ly = craterY - f * (spot.height - 0.9) + 0.12;
+    const d = Math.hypot(input.x - lx, input.z - lz);
+    minFlow = Math.min(minFlow, d);
+    if (d < 0.85 && Math.abs(input.feetY - ly) < 1.15) return { touching: true, near: true, distance: d };
+  }
+  const distance = Math.min(distCrater, minFlow);
+  return { touching: false, near: distance < spot.radius + 1.6, distance };
+}
+
+/** v230 agua: aviso/perda de vida SO dentro de agua funda e so depois de
+ * tempo submerso — na margem/areia seca nunca avisa nem tira vida. */
+export const DROWN_GRACE_SECONDS = 6;
+export function drowningDamage(deepSeconds: number, dt: number): number {
+  if (!(deepSeconds > DROWN_GRACE_SECONDS) || !(dt > 0)) return 0;
+  return Math.min(20, 5 * dt); // ~5 vida/s depois da graca
+}
+export function waterWarning(deep: boolean, deepSeconds: number): string {
+  if (!deep) return '';
+  if (deepSeconds > DROWN_GRACE_SECONDS) return '🫧 Estás a perder vida na água funda — sai já!';
+  if (deepSeconds > 3) return '💦 Água funda — sai ou sobe, senão perdes vida';
+  return '';
+}
