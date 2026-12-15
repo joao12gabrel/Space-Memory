@@ -17,14 +17,16 @@ import { DEFAULT_PRESENTATION, sanitizePresentation, type PresentationConfig } f
 import { sanitizePerspective, type Perspective } from './gameView'; // v235 vista/cover/nome-vida
 export type { PresentationConfig, DeathStyle } from './gamePresentation';
 export type { Perspective } from './gameView';
-import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins';
+import { animalById, sanitizeAnimalKind, type AnimalKind } from './gameLife'; // v236 animais/semaforos
+ export type { AnimalKind } from './gameLife'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
-export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
+export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'animal' | 'traffic-light' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
 export type ActorBehavior3D = 'idle' | 'talk' | 'patrol' | 'chase' | 'guard' | 'wander' | 'fly'; // jogador-animado-npc-inimigos-spawn-v220
 export type SpawnMode3D = 'fixed' | 'random';
@@ -32,7 +34,7 @@ export const ACTOR_BEHAVIOR_LABEL: Record<ActorBehavior3D, string> = {
   idle: 'Parado', talk: 'Falar / missão', patrol: 'Patrulhar', chase: 'Perseguir jogador',
   guard: 'Guardar ponto', wander: ' vaguear'.trim(), fly: 'Voar em círculo',
 };
-export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim' | 'drown' | 'aim' | 'kick' | 'punch';
+export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim' | 'drown' | 'aim' | 'kick' | 'punch' | 'sword' | 'knife';
 
 export interface Keyframe3D {
   frame: number;
@@ -144,7 +146,7 @@ export interface Object3D {
   animPhase?: number; // v219 fase da passada (runtime, ligada à distância)
   behavior?: ActorBehavior3D; objective?: string; dialogue?: string; // v220 NPC/inimigo
   spawnMode?: SpawnMode3D; spawnRadius?: number; actorSpeed?: number; actorHealth?: number;
-  skinId?: string; accessory?: AccessoryKind; vehicleKind?: VehicleKind; appearance?: CharacterAppearance; // v234 cara/idade/forma proprias
+  skinId?: string; accessory?: AccessoryKind; vehicleKind?: VehicleKind; animalKind?: AnimalKind; appearance?: CharacterAppearance; // v234 cara/idade/forma proprias
   animSpeed: number;
   animAmp: number;
   keyframes: Keyframe3D[];
@@ -265,15 +267,15 @@ export interface Studio3DProject {
 
 export const KIND_LABEL: Record<Object3DKind, string> = {
   character: 'Personagem', ball: 'Personagem bola', sprite: 'Personagem real 3D', glb: 'Personagem GLB', cube: 'Cubo', sphere: 'Esfera',
-  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão', vehicle: 'Veículo',
+  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão', vehicle: 'Veículo', animal: 'Animal', 'traffic-light': 'Semáforo',
 };
 export const KIND_ICON: Record<Object3DKind, string> = {
   character: '🧍', ball: '⚽', sprite: '🖼️', glb: '🧍‍♂️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
-  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜', vehicle: '🚗',
+  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜', vehicle: '🚗', animal: '🐶', 'traffic-light': '🚦',
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
-  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar (espada)', crouch: 'Agachar', swim: 'Nadar', drown: '🫧 Afogar-se (água ao peito)', aim: '🎯 Mirar arma (FPS)', kick: '⚽ Chutar bola', punch: '🥊 Murro (luta)', // v214
+  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar (espada)', crouch: 'Agachar', swim: 'Nadar', drown: '🫧 Afogar-se (água ao peito)', aim: '🎯 Mirar arma (FPS)', kick: '⚽ Chutar bola', punch: '🥊 Murro (luta)', sword: '⚔️ Cortar com espada', knife: '🔪 Estocada de faca', // v214/v236
 };
 
 let seq = 0;
@@ -282,12 +284,12 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981'): Object3D {
   const base: Object3D = {
-    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' || kind === 'glb' ? 'Personagens' : 'Objetos',
+    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' || kind === 'glb' ? 'Personagens' : kind === 'animal' ? 'Jogo · Animais' : kind === 'traffic-light' ? 'Jogo · Cidade' : 'Objetos',
     color, role: kind === 'plane' ? 'background' : 'prop', roughness: 0.55, metallic: 0.1,
     material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : kind === 'ball' ? 'checker' : 'smooth', textureScale: 1, textureStrength: kind === 'ball' ? 0.45 : 0.75, emissive: 0, opacity: 1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
     sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
-    visible: true, locked: false, behavior: 'idle', objective: '', dialogue: '', spawnMode: 'fixed', spawnRadius: 5, actorSpeed: 1, actorHealth: 3, animation: kind === 'character' || kind === 'glb' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
+    visible: true, locked: false, behavior: 'idle', objective: '', dialogue: '', spawnMode: 'fixed', spawnRadius: 5, actorSpeed: 1, actorHealth: 3, animation: kind === 'character' || kind === 'glb' || kind === 'animal' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
     animSpeed: 1, animAmp: 1, keyframes: [],
   };
   if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
@@ -295,6 +297,8 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
   if (kind === 'ball') { base.sx = base.sy = base.sz = 1.05; base.y = -0.25; }
   if (kind === 'character') { base.skinId = 'heroi'; base.accessory = 'backpack'; base.appearance = variedAppearance(base.id + (name || '')); } // v234 nunca clone
   if (kind === 'vehicle') { base.vehicleKind = 'car'; base.collection = 'Jogo · Veículos'; base.sx = 1; base.sy = 1; base.sz = 1; } // v229
+  if (kind === 'animal') { base.animalKind = 'dog'; base.role = 'npc'; base.behavior = 'wander'; base.collection = 'Jogo · Animais'; } // v236
+  if (kind === 'traffic-light') { base.role = 'prop'; base.collection = 'Jogo · Cidade'; base.color = '#27272a'; } // v236
   return base;
 }
 
@@ -316,6 +320,31 @@ export function makeVehicleObject(vehicleKind: VehicleKind, x = 2.6, z = 2.2): O
   o.x = x; o.z = z; o.y = def.flies ? 0.4 : -0.55; o.ry = -18; o.animation = 'none';
   o.objective = def.flies ? 'Voar pelo mapa' : def.floats ? 'Navegar na água' : 'Conduzir pelo mapa';
   return o;
+}
+/** v236: animal vivo (vagueia/voa, reage, fala ao interagir). */
+export function makeAnimalObject(animalKind: AnimalKind, x = 2.4, z = -2.2): Object3D {
+  const def = animalById(sanitizeAnimalKind(animalKind));
+  const o = makeObject3D('animal', def.name, def.color);
+  o.animalKind = def.id; o.role = 'npc'; o.collection = 'Jogo · Animais';
+  o.x = x; o.z = z; o.y = def.flies ? 0.8 : -0.55; o.animation = 'walk'; o.sx = o.sy = o.sz = def.scale;
+  o.behavior = def.flies ? 'fly' : 'wander'; o.actorSpeed = def.speed;
+  o.objective = def.flies ? 'Voar sobre o mapa e avisar' : 'Vaguear, seguir cheiros e interagir';
+  o.dialogue = def.dialogue; o.spawnMode = 'random'; o.spawnRadius = 5;
+  return o;
+}
+/** v236: semaforo de cruzamento (eixo pelo ry: 0/180=NS, 90/270=EO). */
+export function makeTrafficLightObject(x = 3.4, z = -3.4, ry = 0): Object3D {
+  const o = makeObject3D('traffic-light', 'Semáforo', '#27272a');
+  o.role = 'prop'; o.collection = 'Jogo · Cidade'; o.x = x; o.z = z; o.y = -0.1; o.ry = ry;
+  o.animation = 'none'; o.objective = 'Controlar o cruzamento: verde/amarelo/vermelho';
+  return o;
+}
+/** v236: cruzamento completo — 4 semaforos, eixos opostos sincronizados. */
+export function makeTrafficCrossing(cx = 4, cz = -4): Object3D[] {
+  return [
+    makeTrafficLightObject(cx - 2.2, cz - 2.2, 0), makeTrafficLightObject(cx + 2.2, cz + 2.2, 180),
+    makeTrafficLightObject(cx + 2.2, cz - 2.2, 90), makeTrafficLightObject(cx - 2.2, cz + 2.2, 270),
+  ];
 }
 export function defaultStudio3DProject(): Studio3DProject {
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
@@ -378,9 +407,9 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
 }
 
 const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
-const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','vehicle','cube','sphere','cylinder','cone','torus','capsule','plane']);
+const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','vehicle','animal','traffic-light','cube','sphere','cylinder','cone','torus','capsule','plane']);
 const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
-const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','drown','aim','kick','punch']);
+const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','drown','aim','kick','punch','sword','knife']);
 
 /** Sanea config do jogo vinda de storage/import/chat: nunca NaN/strings. */
 export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefined): Game3DConfig {
@@ -433,7 +462,7 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     textureGalleryId: typeof o.textureGalleryId === 'string' ? o.textureGalleryId.slice(0, 120) : undefined,
     collection: String(o.collection || base.collection).slice(0, 60),
     role: (ROLES.has(String(o.role)) ? o.role : base.role) as Game3DRole,
-    skinId: kind === 'character' ? sanitizeSkinId(o.skinId) : undefined, accessory: kind === 'character' ? sanitizeAccessory(o.accessory) : undefined, vehicleKind: kind === 'vehicle' ? sanitizeVehicleKind(o.vehicleKind) : undefined, appearance: kind === 'character' ? sanitizeAppearance(o.appearance, `${o.id||index}-${base.name}-${o.role||''}`) : undefined, // v234 variados
+    skinId: kind === 'character' ? sanitizeSkinId(o.skinId) : undefined, accessory: kind === 'character' ? sanitizeAccessory(o.accessory) : undefined, vehicleKind: kind === 'vehicle' ? sanitizeVehicleKind(o.vehicleKind) : undefined, animalKind: kind === 'animal' ? sanitizeAnimalKind(o.animalKind) : undefined, appearance: kind === 'character' ? sanitizeAppearance(o.appearance, `${o.id||index}-${base.name}-${o.role||''}`) : undefined, // v234 variados
     color: base.color,
     roughness: clamp(finiteOr(o.roughness, base.roughness), 0, 1),
     metallic: clamp(finiteOr(o.metallic, base.metallic), 0, 1),
@@ -527,7 +556,7 @@ export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProjec
 export const isPlayableCharacter = (o: Object3D): boolean =>
   o.visible && o.kind !== 'glb' && (o.kind === 'character' || o.kind === 'sprite' || o.kind === 'ball') && o.role !== 'item' && o.role !== 'background';
 export const isActorCharacter = (o: Object3D): boolean =>
-  o.visible && (isPlayableCharacter(o) || (o.kind === 'glb' && (o.role === 'npc' || o.role === 'enemy')));
+  o.visible && (isPlayableCharacter(o) || o.kind === 'animal' || (o.kind === 'glb' && (o.role === 'npc' || o.role === 'enemy'))); // v236 animais com cerebro
 export function loadStudio3DProject(): Studio3DProject {
   try {
     const raw = localStorage.getItem(STUDIO3D_KEY);
@@ -773,6 +802,8 @@ function cachedPrimitive(kind: string, build: () => Mesh[]): Mesh[] {
 
 export function objectMeshes(o: Object3D, phase: number): Mesh[] {
   switch (o.kind) {
+    case 'animal': return cachedPrimitive('animal', () => [boxMesh(0, 0, 0, 0.62, 0.58, 1.15), boxMesh(0, 0.32, 0.72, 0.5, 0.5, 0.5)]); // v236 reserva canvas
+    case 'traffic-light': return cachedPrimitive('traffic-light', () => [boxMesh(0, -0.2, 0, 0.14, 2.2, 0.14), boxMesh(0, 1.25, 0, 0.46, 1.05, 0.34)]); // v236
     case 'character': return characterMeshes(o.color, phase, o.animation);
     case 'ball': return ballCharacterMeshes(o.color, phase, o.animation);
     case 'cube': return cachedPrimitive('cube', () => [boxMesh(0, 0, 0, 1.15, 1.15, 1.15)]);
@@ -992,6 +1023,8 @@ const KIND_WORDS: Array<[RegExp, Object3DKind]> = [
 export function animationFromText(t: string): Animation3DKind {
   if (/\b(mira|mirar|mirando|arma|pistola|dispara|disparar|tiro|fps)\b/.test(t)) return 'aim'; // v214
   if (/\b(chuta|chutar|chutando|remata|rematar|pontape)\b/.test(t)) return 'kick';
+  if (/\b(faca|estocada)\b/.test(t)) return 'knife';
+  if (/\b(espada|cortar|golpe de espada)\b/.test(t)) return 'sword';
   if (/\b(murro|murros|soco|boxe|luta)\b/.test(t)) return 'punch';
   if (/\b(ataca|atacar|atacando|espada)\b/.test(t)) return 'attack';
   if (/\b(agacha|agachar|agachado)\b/.test(t)) return 'crouch';

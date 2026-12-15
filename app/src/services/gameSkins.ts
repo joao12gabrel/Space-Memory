@@ -4,7 +4,7 @@
 // GLB continua so NPC/inimigo/prop (v228) — skins vestem o heroi que anda.
 import { normText } from './chatGalleryTasks';
 
-export const gameSkinsVersion = 'pes-chao-personagens-variados-export-pwa-apk-v234 skins-acessorios-armas-veiculos-fontes-glb-v229';
+export const gameSkinsVersion = 'swipe-animais-semaforos-som-espacial-v236 pes-chao-personagens-variados-export-pwa-apk-v234 skins-acessorios-armas-veiculos-fontes-glb-v229';
 export const CHARACTER_SOLE_Y = -0.92; // v234 sola exatamente no centro fisico -halfHeight
 
 export type AccessoryKind = 'none' | 'cap' | 'hat' | 'helmet' | 'crown' | 'glasses' | 'backpack' | 'cape' | 'shield' | 'headphones';
@@ -47,6 +47,7 @@ export const sanitizeSkinId = (v: unknown): string =>
 export interface WeaponGrip { weaponId: string; twoHanded: boolean; grip: string; length: number }
 export const WEAPON_GRIPS: Record<string, WeaponGrip> = {
   punho: { weaponId: 'punho', twoHanded: false, grip: 'punho fechado, guarda a frente da cara', length: 0 },
+  faca: { weaponId: 'faca', twoHanded: false, grip: 'mao direita no cabo curto, lamina para a frente', length: 0.34 },
   espada: { weaponId: 'espada', twoHanded: false, grip: 'mao direita no cabo, lamina para a frente/cima', length: 0.85 },
   pistola: { weaponId: 'pistola', twoHanded: false, grip: 'mao direita no punho, cano para a frente', length: 0.34 },
   espingarda: { weaponId: 'espingarda', twoHanded: true, grip: 'duas maos: direita no gatilho, esquerda no cano', length: 0.95 },

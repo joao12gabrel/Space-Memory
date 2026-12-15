@@ -1,7 +1,7 @@
 // comandos-ecra-troca-arma-personagem-chuva-v223: lógica pura testável.
 // Comandos relativos à câmara (ecrã), armas trocáveis, troca de personagem
 // estilo GTA (zoom out -> troca -> zoom in) e chuva com impactos na água.
-export const gameSwapVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 comandos-ecra-troca-arma-personagem-chuva-v223';
+export const gameSwapVersion = 'swipe-animais-semaforos-som-espacial-v236 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 comandos-ecra-troca-arma-personagem-chuva-v223';
 
 /** Velocidade desejada a partir do D-pad, relativa à câmara.
  *  Convenção ThreeViewport: câmara em (sin yaw, cos yaw) a olhar p/ o alvo.
@@ -22,12 +22,13 @@ export function cameraRelativeVelocity(
 
 export interface WeaponDef {
   id: string; name: string; icon: string; damage: number; range: number;
-  cooldownMs: number; animation: 'punch' | 'attack' | 'aim'; color: string;
+  cooldownMs: number; animation: 'punch' | 'sword' | 'knife' | 'aim'; color: string;
   kind: 'sphere' | 'cube' | 'capsule' | 'cone'; scale: [number, number, number];
 }
 export const WEAPONS: WeaponDef[] = [
   { id: 'punho', name: 'Punho', icon: '🥊', damage: 1, range: 1.35, cooldownMs: 380, animation: 'punch', color: '#f2c49b', kind: 'sphere', scale: [0.22, 0.22, 0.22] },
-  { id: 'espada', name: 'Espada', icon: '⚔️', damage: 2, range: 1.8, cooldownMs: 460, animation: 'attack', color: '#dbeafe', kind: 'cube', scale: [0.09, 1.05, 0.16] },
+  { id: 'espada', name: 'Espada', icon: '⚔️', damage: 2, range: 1.8, cooldownMs: 560, animation: 'sword', color: '#dbeafe', kind: 'cube', scale: [0.09, 1.05, 0.16] },
+  { id: 'faca', name: 'Faca', icon: '🔪', damage: 2, range: 1.25, cooldownMs: 340, animation: 'knife', color: '#e2e8f0', kind: 'cube', scale: [0.06, 0.55, 0.1] }, // v236
   { id: 'pistola', name: 'Pistola', icon: '🔫', damage: 2, range: 5.5, cooldownMs: 520, animation: 'aim', color: '#334155', kind: 'cube', scale: [0.14, 0.24, 0.62] },
   { id: 'espingarda', name: 'Espingarda', icon: '🎯', damage: 4, range: 7, cooldownMs: 950, animation: 'aim', color: '#7c4a21', kind: 'capsule', scale: [0.16, 1.15, 0.16] },
   { id: 'arco', name: 'Arco', icon: '🏹', damage: 2, range: 6.5, cooldownMs: 700, animation: 'aim', color: '#a16207', kind: 'cone', scale: [0.3, 1.05, 0.3] },

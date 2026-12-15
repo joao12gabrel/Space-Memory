@@ -20,7 +20,8 @@ import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponI
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
-import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipePitch } from '../services/gameCameraSwipe'; // v230 opcional por jogo // glb-npc-inimigo-heroi-bracos-swipe-camara-v228
+import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe'; // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
+import { animalById, trafficShouldStop } from '../services/gameLife'; // v236 animais/semaforos/som espacial
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { defaultPerspectiveFor, findCoverSpot, nameplate, perspectiveLabel, type Perspective } from '../services/gameView'; // v235
@@ -29,7 +30,7 @@ import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, sto
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
   collected:Set<string>;enemyDir:number;enemyOffset:number;enemyKnock:number;
-  invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
+  invincibleUntil:number;attackUntil:number;attackReadyAt:number;attackStartedAt:number;attackSide:number;animalSoundAt:number;trafficWarnAt:number;message:string;messageUntil:number;
   cameraYaw:number;cameraMode:CameraFollowMode;faceVx:number;faceVz:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
   coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
@@ -61,7 +62,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const pausedRef = useRef(false);
   const [profileId,setProfileId]=useState(()=>{try{return localStorage.getItem('sm_control_profile_v190')||game.controlProfile||'platform';}catch{return game.controlProfile||'platform';}});
   const profile=controlProfile(profileId);
-  const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v230 so neste jogo/genero
+  const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v236 ligado em TODOS os jogos, so desliga a pedido
   const profileRef=useRef(profile); profileRef.current=profile;
   const [paused,setPaused]=useState(false);
   const [showControls,setShowControls]=useState(false);
@@ -93,14 +94,14 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
   // v228 camara por deslize do dedo: deltas consumidos pelo loop do jogo
-  const swipeRef=useRef({pointerId:-1,x:0,y:0,yawDelta:0,pitchOffset:0,manualUntil:0});
+  const swipeRef=useRef({pointerId:-1,x:0,y:0,yawDelta:0,pitchOffset:0,manualUntil:0,vel:0}); // v236 inercia
   const swipeHandlers={
     onPointerDown:(e:React.PointerEvent)=>{if(menuOpenRef.current||pausedRef.current)return;startAudio();
       swipeRef.current.pointerId=e.pointerId;swipeRef.current.x=e.clientX;swipeRef.current.y=e.clientY;
       try{(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);}catch{/* ok */}},
     onPointerMove:(e:React.PointerEvent)=>{const sw=swipeRef.current;if(sw.pointerId!==e.pointerId)return;
       const d=swipeCameraDelta(e.clientX-sw.x,e.clientY-sw.y);sw.x=e.clientX;sw.y=e.clientY;
-      sw.yawDelta+=d.yawDelta;sw.pitchOffset=clampSwipePitchOffset(sw.pitchOffset+d.pitchDelta);
+      sw.yawDelta+=d.yawDelta;sw.vel=d.yawDelta*22;sw.pitchOffset=clampSwipePitchOffset(sw.pitchOffset+d.pitchDelta);
       sw.manualUntil=performance.now()+2600;}, // camara manual nao luta com o follow
     onPointerUp:(e:React.PointerEvent)=>{if(swipeRef.current.pointerId===e.pointerId)swipeRef.current.pointerId=-1;},
     onPointerCancel:(e:React.PointerEvent)=>{if(swipeRef.current.pointerId===e.pointerId)swipeRef.current.pointerId=-1;},
@@ -194,7 +195,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
-      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
+      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
       attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:''};
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
@@ -381,14 +382,16 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           if(desiredVx<-0.1)rt.dir=-1;else if(desiredVx>0.1)rt.dir=1;
         }
         // npc-ia-local-menus-agua-controlos-v225: cérebros locais por género (sem API)
-        for(const o of project.objects.filter(a=>isPlayableCharacter(a)&&a.id!==rt.activeId)){ // v226 todos mexem
+        for(const o of project.objects.filter(a=>isActorCharacter(a)&&a.id!==rt.activeId)){ // v236 animais/GLB NPC tambem com cerebro
           const st=rt.actors.get(o.id); if(!st||st.dead)continue;
           const item=project.objects.find(x=>x.role==='item'&&x.visible&&!rt.collected.has(x.id));
-          const brain=decideBrain({role:o.role==='enemy'?'enemy':'npc',behavior:o.behavior||(o.role==='enemy'?'patrol':'wander'),objective:o.objective,genre:`${profileId} ${game.objective||''}`,
+          const brain=decideBrain({role:o.role==='enemy'?'enemy':'npc',behavior:(o.behavior==='fly'?'wander':o.behavior)||(o.role==='enemy'?'patrol':'wander'),objective:o.objective,genre:`${profileId} ${game.objective||''}`,
             x:st.x,z:st.z,homeX:o.x,homeZ:o.z||0,spawnRadius:o.spawnRadius,playerX:rt.body.x,playerZ:rt.body.z,
-            health:st.health,seed:st.seed,nowMs:now,speed:(o.role==='enemy'?game.enemySpeed:0.85)*(o.actorSpeed??1),
+            health:st.health,seed:st.seed,nowMs:now,speed:(o.kind==='animal'?animalById(o.animalKind).speed:o.role==='enemy'?game.enemySpeed:0.85)*(o.actorSpeed??1),
             goalX:logic.gpsX,goalZ:logic.gpsZ,itemX:item?.x,itemZ:item?.z});
           st.vx=brain.vx+st.vx*0.35;st.vz=brain.vz+st.vz*0.35;
+          {const lights=project.objects.filter(x=>x.visible&&x.kind==='traffic-light');
+           if(lights.length&&trafficShouldStop({x:st.x,z:st.z,vx:st.vx,vz:st.vz},lights,now/1000)){st.vx*=0.1;st.vz*=0.1;}} // v236 param no vermelho
           const stepLen=Math.hypot(st.vx,st.vz)*dt;st.x+=st.vx*dt;st.z+=st.vz*dt;
           st.x=Math.max(-half,Math.min(half,st.x));st.z=Math.max(-half,Math.min(half,st.z));
           for(const c of collidersRef.current){ if(c.id===o.id)continue; const gyA=groundAt(st.x,st.z);
@@ -406,7 +409,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             &&hasLineOfSight({x:st.x,y:groundAt(st.x,st.z)+1.3,z:st.z},{x:rt.body.x,y:rt.body.y+0.3,z:rt.body.z},collidersRef.current.filter(c=>c.id!==o.id))){ // v227 nao dispara atraves de parede/arvore
             rt.brainAttackAt.set(o.id,now);hurt(DAMAGE.enemyShot,now,`Jogador morreu (${o.name})`);rt.invincibleUntil=now+1400;
             say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
-            playGameAudio(audioProfileRef.current,'hit');fx('sparks',rt.body.x,rt.body.y+0.5,rt.body.z,1);shake(0.8);
+            playGameAudio(audioProfileRef.current,'shot',{listener:rt.body,source:{x:st.x,z:st.z},cameraYaw:rt.cameraYaw});playGameAudio(audioProfileRef.current,'hit',{distance:0.4});fx('sparks',rt.body.x,rt.body.y+0.5,rt.body.z,1);shake(0.8); // v236 tiro espacial: longe baixo/abafado
           }
         }
         const actorOffsets:Record<string,{x:number;z:number}>={};
@@ -454,6 +457,10 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             if(Math.hypot(rt.body.vx,rt.body.vz)>1.2&&frame%9===0)fx('splash',rt.body.x,wyW+0.05,rt.body.z,0.65);
           }
         }
+        {const lights=project.objects.filter(x=>x.visible&&x.kind==='traffic-light');
+         if(rt.vehicleId&&lights.length&&Math.hypot(desiredVx,desiredVz)>1.2&&trafficShouldStop({x:rt.body.x,z:rt.body.z,vx:desiredVx,vz:desiredVz},lights,now/1000,5.2)){
+           desiredVx*=0.16;desiredVz*=0.16;
+           if(now>rt.trafficWarnAt){rt.trafficWarnAt=now+6000;say('🚦 Semáforo vermelho — abranda e para',now);}}} // v236
         const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch')&&!rt.deepWater,now},dt,
           {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul*(powerupActive(rt.jumpUntil,now)?1.35:1),bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
@@ -496,7 +503,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           if(!shot.fired){say(shot.needsReload?'🧨 Sem munições — a recarregar (L)':'🧨 A recarregar…',now);
             if(shot.needsReload)rt.ammo=startReload(rt.ammo,logic.systems,now);playGameAudio(audioProfileRef.current,'ui');}
           else{
-          rt.attackUntil=now+(weapon.id==='punho'?560:380);rt.attackReadyAt=now+weapon.cooldownMs; // v227 soco ve-se sair e voltar
+          rt.attackStartedAt=now;rt.attackSide=rt.attackSide?0:1;rt.attackUntil=now+(weapon.id==='punho'?620:weapon.id==='faca'?420:weapon.id==='espada'?780:380);rt.attackReadyAt=now+weapon.cooldownMs; // v236 golpe com antecipacao/impacto/recuperacao, braco alterna
           rapier?.impulseAt(rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*1.1,rt.body.y,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*1.1,ranged?2.2:1.7,ranged?5.5:3.4,Math.sin(rt.faceRy*Math.PI/180),Math.cos(rt.faceRy*Math.PI/180)); // v233 ataque empurra props Rapier
           const enemy=project.objects.filter(o=>o.role==='enemy'&&o.visible&&o.id!==rt.activeId&&!rt.actors.get(o.id)?.dead)
             .sort((a,b)=>Math.hypot(rt.body.x-(rt.actors.get(a.id)?.x??a.x),rt.body.z-(rt.actors.get(a.id)?.z??(a.z||0)))-Math.hypot(rt.body.x-(rt.actors.get(b.id)?.x??b.x),rt.body.z-(rt.actors.get(b.id)?.z??(b.z||0))))[0];
@@ -513,8 +520,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           else if(enemy&&est&&enemyDist<weapon.range){
             est.health-=weapon.damage;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
             if(est.health<=0){est.dead=true;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}}else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
-            navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
-          }else{say(`${weapon.icon} ${weapon.name}`,now);playGameAudio(audioProfileRef.current,'attack');fx('sparks',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*0.9,rt.body.y+0.45,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*0.9,0.85);}}
+            navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
+          }else{say(`${weapon.icon} ${weapon.name}`,now);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*0.9,rt.body.y+0.45,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*0.9,0.85);}}
         }
         if(pressed.has('interact')&&!rt.spectator){
           const nearVeh=project.objects.find(o=>o.kind==='vehicle'&&o.visible&&Math.hypot(rt.body.x-(rt.vehicles.get(o.id)?.x??o.x),rt.body.z-(rt.vehicles.get(o.id)?.z??(o.z||0)))<2.4);
@@ -523,7 +530,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           else{
           const npc=project.objects.find(o=>{const st=rt.actors.get(o.id);return o.role==='npc'&&o.visible&&Math.abs(rt.body.x-(st?.x??o.x))<1.35&&Math.abs(rt.body.z-(st?.z??(o.z||0)))<1.35;});
           const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.body.x-o.x)<1);
-          if(npc){say(`💬 ${npc.name}: “${npc.dialogue||'Boa sorte!'}”${npc.objective?` · Objetivo: ${npc.objective}`:''}`,now);playGameAudio(audioProfileRef.current,'interact');fireLogic('interact',now);}
+          if(npc){if(npc.kind==='animal')playGameAudio(audioProfileRef.current,'animal',{listener:rt.body,source:{x:rt.actors.get(npc.id)?.x??npc.x,z:rt.actors.get(npc.id)?.z??(npc.z||0)},cameraYaw:rt.cameraYaw});say(`${npc.kind==='animal'?'🐾':'💬'} ${npc.name}: “${npc.dialogue||'Boa sorte!'}”${npc.objective?` · Objetivo: ${npc.objective}`:''}`,now);playGameAudio(audioProfileRef.current,'interact');fireLogic('interact',now);}
           else if(item){rt.collected.add(item.id);const isCoin=/^moeda/i.test(item.name);if(isCoin)rt.coins+=1;rt.score+=isCoin?logic.coinValue:10;say(isCoin?`🪙 ${rt.coins}/${logic.coinTarget}`:`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);fireLogic(isCoin?'coin':'item',now);fireLogic('score',now);}
           else say('👋 Interagir: aproxima-te de um NPC/item/veículo',now);
           }
@@ -559,6 +566,10 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           }
         }
         if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won'&&logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
+        {if(now>rt.animalSoundAt){rt.animalSoundAt=now+5200+Math.random()*4200;
+          const near=project.objects.filter(o=>o.kind==='animal'&&o.visible&&rt.actors.get(o.id)&&Math.hypot(rt.actors.get(o.id)!.x-rt.body.x,rt.actors.get(o.id)!.z-rt.body.z)<26);
+          const one=near[Math.floor(Math.random()*near.length)];const st=one?rt.actors.get(one.id):undefined;
+          if(one&&st)playGameAudio(audioProfileRef.current,'animal',{listener:rt.body,source:{x:st.x,z:st.z},cameraYaw:rt.cameraYaw});}} // v236
         const message=now<rt.messageUntil?rt.message:'';
         const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
@@ -573,7 +584,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(Math.hypot(rt.body.vx,rt.body.vz)>0.35)rt.faceRy=Math.atan2(rt.body.vx,rt.body.vz)*180/Math.PI;
       const runtimeProject:Studio3DProject={...project,world:{...normalizeWorld3D(project.world),weather:rainOnRef.current?'rain':'clear'},objects:project.objects.map(o=>{
         if(o.id===rt.activeId)return{...o,visible:o.visible&&!rt.dead&&perspectiveRef.current!=='first',x:rt.body.x,y:rt.body.y+(rt.vehicleId?0.55:0) /* v234 sem desvio: sola no chao */,z:rt.body.z,rx:0,rz:0,ry:rt.faceRy, // personagem-em-pe-v216
-          sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'drown' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
+          sy:o.sy*(crouch?0.62:squash),animPhase:now<rt.attackUntil?Math.max(0,(now-rt.attackStartedAt)/1000)+rt.attackSide*10:rt.gaitPhase,animation: /* v236 pose desde o ataque */rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'drown' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
         if(o.kind==='vehicle'){const vs=rt.vehicles.get(o.id);const driving=rt.vehicleId===o.id;
           if(driving&&vs){vs.x=rt.body.x;vs.z=rt.body.z;vs.ry=rt.faceRy;}
           const vx=vs?.x??o.x,vz=vs?.z??(o.z||0);const def=vehicleById(o.vehicleKind);
@@ -582,9 +593,9 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         if(endlessWorld)return{...o,visible:false};
         {const pose=rapierPoses.get(o.id);if(pose)return{...o,x:pose.x,y:pose.y,z:pose.z,rx:pose.rx,ry:pose.ry,rz:pose.rz,animation:'none' as const};} // v233 pose Rapier
         {const st=rt.actors.get(o.id);if(st){const moving=Math.hypot(st.vx,st.vz)>0.18;return{...o,visible:o.visible&&!st.dead,x:st.x,z:st.z,
-          y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:0.92),rx:0,rz:0,
+          y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:o.kind==='animal'?0.62*(o.sy||1):0.92),rx:0,rz:0,
           ry:moving?Math.atan2(st.vx,st.vz)*180/Math.PI:o.ry,animPhase:st.phase,
-          animation:o.behavior==='fly'?'bounce' as const:moving?'walk' as const:o.role==='npc'?'wave' as const:'idle' as const};}}
+          animation:o.behavior==='fly'?'bounce' as const:moving?'walk' as const:o.kind==='animal'?'idle' as const:o.role==='npc'?'wave' as const:'idle' as const};}}
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
         return{...o,y:o.kind==='plane'?o.y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};
       })};
@@ -615,7 +626,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(Math.hypot(rt.body.vx,rt.body.vz)>0.35){rt.faceVx=rt.body.vx;rt.faceVz=rt.body.vz;}
       const anyDir=active.has('left')||active.has('right')||active.has('up')||active.has('down');
       // v228 deslize do dedo roda a camara (direita/esquerda/cima/baixo)
-      {const sw=swipeRef.current;if(sw.yawDelta){rt.cameraYaw+=sw.yawDelta;sw.yawDelta=0;}}
+      {const sw=swipeRef.current;if(sw.yawDelta){rt.cameraYaw+=sw.yawDelta;sw.yawDelta=0;}
+      else if(sw.pointerId<0&&sw.vel){const inertia=swipeInertiaStep(sw.vel,dt);rt.cameraYaw+=inertia.yawDelta;sw.vel=inertia.velocity;sw.manualUntil=Math.max(sw.manualUntil,performance.now()+350);}} // v236 inercia ao soltar
       const swipeManual=performance.now()<swipeRef.current.manualUntil;
       if(endlessWorld||(!anyDir&&!swipeManual)){const targetYaw=followCameraYaw(endlessWorld?0:rt.faceVx,endlessWorld?-1:rt.faceVz,rt.cameraMode,rt.cameraYaw);
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
@@ -758,7 +770,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
         : <div className="absolute inset-0 grid place-items-center p-6 text-center">Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo”.</div>}
       {/* v228 deslizar o dedo no ecra roda a camara; botoes/HUD ficam por cima (z-20+) */}
-      {player&&swipeCameraOn&&<div {...swipeHandlers} aria-label="Desliza o dedo para rodar a câmara" data-swipe-camera="swipe-opcional-lava-mortal-agua-aviso-v230"
+      {player&&swipeCameraOn&&<div {...swipeHandlers} aria-label="Desliza o dedo para rodar a câmara" data-swipe-camera="swipe-animais-semaforos-som-espacial-v236"
         className="absolute inset-0 z-[5] touch-none select-none" />}
 
       <header className="absolute top-0 inset-x-0 z-20 px-3 pt-safe pb-2 flex items-center gap-2 bg-gradient-to-b from-black/75 to-transparent">

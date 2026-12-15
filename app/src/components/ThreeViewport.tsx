@@ -1,4 +1,4 @@
-// comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// swipe-animais-semaforos-som-espacial-v236 comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
@@ -12,6 +12,7 @@ import { boneRole, bodyLife, heroArmOutwardZ, HERO_ARM_RADIUS, HERO_SHOULDER_X, 
 import { loadGlbSource } from '../services/glbSourceStore';
 import { CHARACTER_SOLE_Y, gripForWeapon, sanitizeAppearance, skinById, vehicleById } from '../services/gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234 // skins-acessorios-armas-veiculos-fontes-glb-v229
 import type { RealisticStats } from './RealisticViewport';
+import { animalById, trafficAxisForRy, trafficLightState } from '../services/gameLife'; // v236
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -512,7 +513,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                 const metal = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.8 });
                 const dark = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.5, metalness: 0.3 });
                 const wadd = (geo: AnyObj, x: number, y: number, z: number, m: AnyObj, rx = 0, rz = 0) => { const mm = new THREE.Mesh(geo, m); mm.position.set(x, y, z); mm.rotation.set(rx, 0, rz); mm.castShadow = true; wg.add(mm); return mm; };
-                if (wid === 'espada') { wadd(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), 0, 0, 0.02, dark, Math.PI / 2); wadd(new THREE.BoxGeometry(0.2, 0.035, 0.05), 0, 0, 0.14, metal); const blade = wadd(new THREE.BoxGeometry(0.055, 0.012, grip.length), 0, 0, 0.16 + grip.length / 2, metal); blade.rotation.y = 0.02; wadd(new THREE.ConeGeometry(0.04, 0.16, 4), 0, 0, 0.2 + grip.length, metal, Math.PI / 2); }
+                if (wid === 'faca') { wadd(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 10), 0, 0, 0.01, dark, Math.PI / 2); wadd(new THREE.BoxGeometry(0.14, 0.03, 0.04), 0, 0, 0.11, metal); wadd(new THREE.BoxGeometry(0.045, 0.01, grip.length), 0, 0, 0.13 + grip.length / 2, metal); wadd(new THREE.ConeGeometry(0.032, 0.11, 4), 0, 0, 0.16 + grip.length, metal, Math.PI / 2); }
+                else if (wid === 'espada') { wadd(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), 0, 0, 0.02, dark, Math.PI / 2); wadd(new THREE.BoxGeometry(0.2, 0.035, 0.05), 0, 0, 0.14, metal); const blade = wadd(new THREE.BoxGeometry(0.055, 0.012, grip.length), 0, 0, 0.16 + grip.length / 2, metal); blade.rotation.y = 0.02; wadd(new THREE.ConeGeometry(0.04, 0.16, 4), 0, 0, 0.2 + grip.length, metal, Math.PI / 2); }
                 else if (wid === 'pistola') { wadd(new THREE.BoxGeometry(0.06, 0.16, 0.08), 0, -0.05, 0.02, dark, 0.35); wadd(new THREE.BoxGeometry(0.055, 0.07, grip.length), 0, 0.03, 0.16, dark); }
                 else if (wid === 'espingarda') { wadd(new THREE.BoxGeometry(0.07, 0.12, 0.34), 0, -0.02, 0.05, new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.7 })); wadd(new THREE.CylinderGeometry(0.028, 0.028, grip.length, 12), 0, 0.05, 0.45, dark, Math.PI / 2); }
                 else if (wid === 'arco') { const bow = wadd(new THREE.TorusGeometry(0.42, 0.025, 8, 24, Math.PI * 1.15), 0, 0.1, 0.18, new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.7 })); bow.rotation.z = Math.PI / 2 + 0.24; wadd(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6), 0, 0.1, 0.05, metal, 0, 0); }
@@ -520,6 +522,64 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                 hand.add(wg);
               }
             }
+          } else if (o.kind === 'animal') { // v236 animal vivo: corpo/cabeca/orelhas/cauda/pernas (asas no passaro)
+            const def = animalById(o.animalKind);
+            const fur = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.85 });
+            const belly = new THREE.MeshStandardMaterial({ color: def.belly, roughness: 0.9 });
+            const darkM = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 0.6 });
+            const parts: Record<string, AnyObj> = {};
+            const body = add(new THREE.CapsuleGeometry(0.30, 0.62, 6, 14), 0, 0.02, 0, fur); body.rotation.x = Math.PI / 2; body.scale.set(0.92, 1, 1);
+            const chest = add(new THREE.SphereGeometry(0.27, 18, 12), 0, -0.05, 0.34, belly); chest.scale.set(0.9, 0.95, 1);
+            const headG = new THREE.Group(); headG.position.set(0, 0.30, 0.58); group.add(headG); parts.head = headG;
+            const hadd = (geo: AnyObj, x: number, y: number, z: number, m: AnyObj) => { const mm = new THREE.Mesh(geo, m); mm.position.set(x, y, z); mm.castShadow = true; headG.add(mm); return mm; };
+            const skull = hadd(new THREE.SphereGeometry(def.id === 'horse' ? 0.24 : 0.27, 22, 16), 0, 0, 0, fur); skull.scale.set(0.92, 0.95, 1.05);
+            const snout = hadd(new THREE.CapsuleGeometry(def.id === 'bird' ? 0.07 : 0.13, def.id === 'horse' ? 0.34 : 0.18, 5, 10), 0, -0.06, 0.30, def.id === 'bird' ? new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.6 }) : belly);
+            snout.rotation.x = Math.PI / 2; if (def.id === 'bird') snout.scale.set(0.7, 1, 0.7);
+            hadd(new THREE.SphereGeometry(0.045, 10, 8), 0, -0.03, def.id === 'horse' ? 0.52 : 0.44, darkM); // nariz/bico
+            for (const side of [-1, 1]) {
+              hadd(new THREE.SphereGeometry(0.045, 12, 10), side * 0.13, 0.09, 0.22, darkM); // olhos
+              const ear = hadd(new THREE.ConeGeometry(def.id === 'rabbit' ? 0.07 : 0.10, def.id === 'rabbit' ? 0.52 : 0.26, 8), side * 0.15, def.id === 'rabbit' ? 0.42 : 0.28, -0.04, fur);
+              ear.rotation.z = side * -0.18; if (def.id === 'dog') { ear.scale.set(1, 1, 0.45); ear.rotation.x = 0.5; }
+            }
+            if (def.id === 'horse') { const mane = add(new THREE.BoxGeometry(0.10, 0.62, 0.30), 0, 0.38, 0.34, darkM); mane.rotation.x = 0.45; }
+            if (def.id === 'fox' || def.id === 'cat' || def.id === 'dog') {
+              const tailG = new THREE.Group(); tailG.position.set(0, 0.16, -0.58); group.add(tailG); parts.tail = tailG;
+              const tail = new THREE.Mesh(new THREE.CapsuleGeometry(def.id === 'fox' ? 0.13 : 0.07, def.id === 'fox' ? 0.55 : 0.42, 5, 10), def.id === 'fox' ? belly : fur);
+              tail.position.set(0, 0.16, -0.26); tail.rotation.x = -0.85; tail.castShadow = true; tailG.add(tail);
+            } else if (def.id === 'rabbit') add(new THREE.SphereGeometry(0.14, 14, 10), 0, 0.05, -0.58, belly);
+            else if (def.id === 'horse') { const tail = add(new THREE.CapsuleGeometry(0.07, 0.62, 5, 10), 0, -0.05, -0.62, darkM); tail.rotation.x = 0.35; }
+            if (def.id === 'bird') {
+              for (const side of [-1, 1]) {
+                const wing = new THREE.Group(); wing.position.set(side * 0.24, 0.18, 0.02); group.add(wing);
+                const wm = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.035, 0.34), fur);
+                wm.position.x = side * 0.32; wm.castShadow = true; wing.add(wm);
+                parts[side < 0 ? 'wingL' : 'wingR'] = wing;
+              }
+              const tailF = add(new THREE.BoxGeometry(0.30, 0.03, 0.34), 0, 0.08, -0.58, fur); tailF.rotation.x = -0.35;
+            }
+            const legAt = (name: string, x: number, z: number) => {
+              const g = new THREE.Group(); g.position.set(x, -0.20, z); group.add(g);
+              const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.30, 5, 10), fur);
+              leg.position.y = -0.20; leg.castShadow = true; g.add(leg);
+              const paw = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.22), belly);
+              paw.position.set(0, -0.42, 0.05); paw.castShadow = true; g.add(paw);
+              parts[name] = g;
+            };
+            legAt('legFL', -0.20, 0.36); legAt('legFR', 0.20, 0.36); legAt('legBL', -0.20, -0.38); legAt('legBR', 0.20, -0.38);
+            group.userData.animalParts = parts; group.userData.animalKind = def.id;
+          } else if (o.kind === 'traffic-light') { // v236 semaforo: poste + 3 luzes reais por eixo
+            const pole = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.45, metalness: 0.55 });
+            add(new THREE.CylinderGeometry(0.09, 0.13, 0.22, 14), 0, -0.88, 0, pole);
+            add(new THREE.CylinderGeometry(0.055, 0.055, 2.55, 12), 0, 0.32, 0, pole);
+            add(new THREE.BoxGeometry(0.46, 1.08, 0.34), 0, 1.42, 0, pole);
+            const lamps: Record<string, AnyObj> = {};
+            ([['red', '#ef4444', 1.76], ['yellow', '#facc15', 1.42], ['green', '#22c55e', 1.08]] as const).forEach(([name, color, y]) => {
+              const lampMat = new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(color), emissiveIntensity: 0.08, roughness: 0.3 });
+              const lamp = add(new THREE.SphereGeometry(0.125, 20, 14), 0, y, 0.19, lampMat); lamp.scale.set(1, 1, 0.55);
+              const hood = add(new THREE.BoxGeometry(0.34, 0.045, 0.24), 0, y + 0.15, 0.22, pole); hood.rotation.x = 0.35;
+              lamps[name] = lampMat;
+            });
+            group.userData.trafficLamps = lamps;
           } else if (o.kind === 'vehicle') {
             // v229 veiculo procedural com rodas/rotor (spin no tick)
             const def = vehicleById(o.vehicleKind);
@@ -609,7 +669,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const p = liveProject();
           const w = normalizeWorld3D(p.world);
           const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
-          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
+          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
           if (key === objectsKey) {
             visible.forEach((o) => { const e = entries.get(o.id); if (e) e.object = o; });
             return;
@@ -618,7 +678,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const keep = new Set(visible.map((o) => o.id));
           for (const [id, entry] of entries) if (!keep.has(id)) { disposeGroup(entry.group); objectGroup.remove(entry.group); entries.delete(id); }
           for (const o of visible) {
-            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
+            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
             const existing = entries.get(o.id);
             if (existing && existing.group.userData.signature === signature) { existing.object = o; continue; }
             if (existing) { disposeGroup(existing.group); objectGroup.remove(existing.group); entries.delete(o.id); }
@@ -820,6 +880,29 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             }
           }
           for (const entry of entries.values()) { const spin: AnyObj[] = entry.group.userData.spin || []; const moving = Math.abs((entry.object as AnyObj).animPhase || 0) > 0 || entry.object.animation === 'run'; for (const part of spin) { if (entry.group.userData.vehicleKind === 'helicopter') part.rotation.y += dt * 22; else part.rotation.x += dt * (moving ? 9 : 1.2); } } // v229 rodas/rotor
+          for (const entry of entries.values()) { // v236 animais vivos + luzes do semaforo
+            const parts = entry.group.userData.animalParts;
+            if (parts) {
+              const phase = (entry.object as AnyObj).animPhase as number | undefined;
+              const moving = entry.object.animation === 'walk' || entry.object.animation === 'run';
+              const g = phase !== undefined ? phase : t * 5.2;
+              const amp = moving ? 0.62 : 0.06;
+              if (parts.legFL) parts.legFL.rotation.x = Math.sin(g) * amp;
+              if (parts.legBR) parts.legBR.rotation.x = Math.sin(g) * amp;
+              if (parts.legFR) parts.legFR.rotation.x = Math.sin(g + Math.PI) * amp;
+              if (parts.legBL) parts.legBL.rotation.x = Math.sin(g + Math.PI) * amp;
+              if (parts.tail) parts.tail.rotation.y = Math.sin(t * (moving ? 7 : 3.2)) * 0.55;
+              if (parts.head) { parts.head.rotation.y = Math.sin(t * 0.9 + entry.object.x) * (moving ? 0.12 : 0.38); parts.head.rotation.x = Math.sin(t * 1.7) * 0.07 + (moving ? Math.abs(Math.sin(g)) * 0.08 : 0); }
+              if (parts.wingL) parts.wingL.rotation.z = 0.25 + Math.sin(t * 11) * 0.75;
+              if (parts.wingR) parts.wingR.rotation.z = -0.25 - Math.sin(t * 11) * 0.75;
+              entry.group.position.y += moving ? Math.abs(Math.cos(g)) * 0.045 : Math.sin(t * 2.1) * 0.012;
+            }
+            const lamps = entry.group.userData.trafficLamps;
+            if (lamps) {
+              const state = trafficLightState(t, trafficAxisForRy(entry.object.ry || 0));
+              for (const [name, lampMat] of Object.entries(lamps)) (lampMat as AnyObj).emissiveIntensity = name === state ? 2.6 : 0.07;
+            }
+          }
           const player = p.objects.find((o) => o.id === fid) || p.objects.find((o) => o.role === 'player');
           const target = new THREE.Vector3(player?.x || 0, (player?.y || 0) + 0.25, player?.z || 0);
           // v222 jogador na água: ripple + salpico ao mexer/entrar

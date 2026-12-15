@@ -22,14 +22,15 @@ import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; //
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
 import { recoverPolyHavenModel } from '../services/gameSources';
-import { ACCESSORIES, CHARACTER_FORMS, defaultAppearance, sanitizeAppearance, SKINS, VEHICLES } from '../services/gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234
+import { ACCESSORIES, CHARACTER_FORMS, defaultAppearance, sanitizeAppearance, SKINS, VEHICLES } from '../services/gameSkins';
+import { ANIMALS } from '../services/gameLife'; // v236 animais/semaforos // pes-chao-personagens-variados-export-pwa-apk-v234
 import { buildCapacitorExportFiles, buildPlayableGameHtml, buildPwaExportFiles, buildZipBlob, downloadBlob, exportSlug } from '../services/gameExport'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { attachGlbSource } from '../services/gameStudioAi'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
 import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
-  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeVehicleObject,
+  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeAnimalObject, makeTrafficCrossing, makeVehicleObject,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
   ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
@@ -884,13 +885,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               </div>
               {/* swipe-opcional-lava-mortal-agua-aviso-v230 deslize opcional + perigos reais */}
               <div className="rounded-xl bg-sky-400/8 border border-sky-300/25 p-2.5 space-y-2">
-                <p className="text-xs font-black">👆 Deslizar dedo = rodar câmara · opcional por jogo</p>
+                <p className="text-xs font-black">👆 Deslizar dedo = rodar câmara · ligado em todos os jogos</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {([['Automático (género)',undefined],['✓ Ligado',true],['Desligado',false]] as const).map(([label,val])=>(
+                  {([['✓ Automático (ligado)',undefined],['✓ Ligado',true],['Desligado',false]] as const).map(([label,val])=>(
                     <button key={label} type="button" aria-pressed={logic.swipeCamera===val} onClick={()=>setLogic({swipeCamera:val})}
                       className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${logic.swipeCamera===val?'bg-sky-300 text-sky-950 border-sky-100':'bg-white/7 border-white/12'}`}>{label}</button>))}
                 </div>
-                <p className="text-[11px] text-zinc-400">Não é para todos os jogos: automático liga em tiro/aventura/corrida/desporto/sobrevivência/furtivo/luta/simulação e desliga em plataformas/puzzle/endless/tower/ritmo/estratégia. Pelo chat: “liga o deslize da câmara” · “sem deslize”. Perigos: tocar na lava do vulcão mata na hora; água funda avisa e tira vida só lá dentro — na margem seca não aparece mensagem nenhuma.</p>
+                <p className="text-[11px] text-zinc-400">Automático = LIGADO em todos os jogos (plataformas/puzzle/endless incluídos), com inércia ao soltar o dedo; só desliga se escolheres Desligado para este jogo. Pelo chat: “liga o deslize da câmara” · “sem deslize”. Perigos: tocar na lava do vulcão mata na hora; água funda avisa e tira vida só lá dentro — na margem seca não aparece mensagem nenhuma.</p>
               </div>
               {/* soco-fisica-sem-atravessar-vida-hud-opcional-v227 HUD opcional + vida */}
               <div className="rounded-xl bg-red-400/8 border border-red-300/25 p-2.5 space-y-2">
@@ -1131,6 +1132,23 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </div>
           </div>
           <div>
+            <p className="text-xs font-black mb-1.5">🐶 Animais vivos + 🚦 semáforos (vagueiam/voam, param no vermelho, som espacial)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mb-3">
+              {ANIMALS.map((a) => (
+                <button key={a.id} type="button"
+                  onClick={() => { const player = project.objects.find((o) => o.role === 'player'); const obj = makeAnimalObject(a.id, (player?.x ?? 0) + 2.4, (player?.z ?? 0) - 2.2); update({ ...project, objects: [...project.objects, obj].slice(0, 120) }); setSelectedId(obj.id); setNotice(`${a.icon} ${a.name} no mapa — vagueia${a.flies ? '/voa' : ''}, Y interage.`); scrollToSection('studio3d-cena'); }}
+                  className="min-h-[52px] rounded-xl border border-white/10 bg-black/30 p-2 text-left">
+                  <span className="text-lg" aria-hidden>{a.icon}</span>
+                  <span className="block text-xs font-black">{a.name}</span>
+                </button>
+              ))}
+              <button type="button"
+                onClick={() => { const player = project.objects.find((o) => o.role === 'player'); const crossing = makeTrafficCrossing((player?.x ?? 0) + 4, (player?.z ?? 0) - 4); update({ ...project, objects: [...project.objects.filter((o) => o.kind !== 'traffic-light'), ...crossing].slice(0, 120) }); setNotice('🚦 Cruzamento com 4 semáforos sincronizados — NPC/animais param no vermelho.'); scrollToSection('studio3d-cena'); }}
+                className="min-h-[52px] rounded-xl border border-amber-300/30 bg-amber-400/10 p-2 text-left">
+                <span className="text-lg" aria-hidden>🚦</span>
+                <span className="block text-xs font-black">Cruzamento c/ semáforos</span>
+              </button>
+            </div>
             <p className="text-xs font-black mb-1.5">🚗 Veículos para o cenário (conduzir com Y no jogo)</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {VEHICLES.map((veh) => (

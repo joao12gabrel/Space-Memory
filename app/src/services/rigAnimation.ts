@@ -31,21 +31,24 @@ export function genreAttackAnimation(profileId?: string): Animation3DKind {
     case 'fps': case 'survival': case 'stealth': return 'aim'; // mão da arma para a frente
     case 'sports': return 'kick'; // chutar a bola com o pé
     case 'fighting': return 'punch'; // murro
-    case 'adventure': return 'attack'; // espada
+    case 'adventure': return 'sword'; // espada
     default: return 'attack';
   }
 }
 
-/** v227 extensao do soco 0..1: guarda -> mao totalmente a frente -> guarda.
- * Rapido a sair, breve pausa no impacto, volta controlada (nao e seno mole). */
-export function punchExtension(t: number): number {
-  const cycle = ((t * 5.2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
-  const u = cycle / (Math.PI * 2); // 0..1 por soco de um braco
-  if (u < 0.32) { const k = u / 0.32; return k * k * (3 - 2 * k); }        // sai
-  if (u < 0.45) return 1;                                                    // impacto
-  if (u < 0.8) { const k = (u - 0.45) / 0.35; return 1 - k * k * (3 - 2 * k); } // volta a guarda
-  return 0;                                                                  // guarda
+/** v236 extensao de UM golpe (segundos desde o ataque): antecipacao
+ *  (puxa atras) -> disparo -> impacto -> recuperacao. Antes usava o
+ *  relogio global e o soco comecava a meio, irrealista. */
+export function strikePhase(elapsedSec: number, strikeAt = 0.16, holdUntil = 0.30, total = 0.62): number {
+  const t = Math.max(0, Number.isFinite(elapsedSec) ? elapsedSec : 0);
+  const ease = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); };
+  if (t < strikeAt * 0.55) return -0.28 * ease(t / (strikeAt * 0.55)); // antecipacao
+  if (t < strikeAt) { const k = (t - strikeAt * 0.55) / (strikeAt * 0.45); return -0.28 + 1.28 * (k * k); } // disparo
+  if (t < holdUntil) return 1; // impacto
+  if (t < total) return 1 - ease((t - holdUntil) / (total - holdUntil)); // volta a guarda
+  return 0;
 }
+export function punchExtension(t: number): number { return Math.max(0, strikePhase(t)); }
 export type PoseAngles = Partial<Record<BoneRole, [number, number, number]>>; // graus [x,y,z]
 const D = Math.PI / 180;
 export const poseRad = (a: [number, number, number]): [number, number, number] => [a[0] * D, a[1] * D, a[2] * D];
@@ -75,8 +78,12 @@ export function advanceGaitPhase(phase:number,speed:number,dt:number,running=fal
 export function footfallsBetween(prev:number,next:number){
  const a=Math.floor(prev/Math.PI),b=Math.floor(next/Math.PI);return Math.max(0,Math.min(3,b-a));
 }
-export function poseAngles(animation: Animation3DKind, t: number, phaseOverride?:number): PoseAngles {
+export function poseAngles(animation: Animation3DKind, tIn: number, phaseOverride?:number): PoseAngles {
   const s = Math.sin, c = Math.cos;
+  // v236 golpes usam o tempo DESDE o ataque (animPhase codifica lado+10)
+  const strikeT = phaseOverride !== undefined && (animation==='punch'||animation==='sword'||animation==='knife'||animation==='attack') ? phaseOverride % 10 : tIn;
+  const strikeSide = phaseOverride !== undefined && phaseOverride >= 10 ? 1 : 0;
+  const t = strikeT;
   switch (animation) {
     case 'aim': { // arma: dois braços para a frente, cotovelos firmes, respiração curta, recuo
       const recoil = Math.max(0, s(t * 7)) * 4;
@@ -96,15 +103,43 @@ export function poseAngles(animation: Animation3DKind, t: number, phaseOverride?
         chest: [6 + power * 10, -power * 22, 0], head: [4, power * 12, 0], hips: [0, -power * 18, 3],
       };
     }
-    case 'punch': { // v227 SOCO: mao sai da guarda, estica a frente e VOLTA; outra mao guarda a cara
-      const r = punchExtension(t), l = punchExtension(t + Math.PI / 5.2);
+    case 'punch': { // v236 SOCO real: guarda -> antecipa -> dispara com passo/anca -> impacto -> volta; braco alterna
+      const e = strikePhase(t, 0.16, 0.30, 0.62);
+      const hit = Math.max(0, e), wind = Math.max(0, -e);
+      const r = strikeSide === 0 ? hit : 0, l = strikeSide === 1 ? hit : 0;
+      const guardR = strikeSide === 0 ? wind : 0, guardL = strikeSide === 1 ? wind : 0;
       return {
-        armR: [-46 - r * 50, -r * 14, -8 + r * 6], foreR: [-108 + r * 104, 0, 0],
-        armL: [-46 - l * 50, l * 14, 8 - l * 6], foreL: [-108 + l * 104, 0, 0],
-        chest: [10 + Math.max(r, l) * 6, (l - r) * 34, (r - l) * 4], head: [7, (l - r) * 14, 0],
-        legL: [-24 - r * 8, 0, 6], shinL: [30, 0, 0], footL: [-8, 0, 0],
-        legR: [20 + l * 8, 0, -6], shinR: [24, 0, 0], footR: [14, 0, 0],
-        hips: [4, (l - r) * 22, 0],
+        armR: [-52 - r * 44 + guardR * 18, -r * 16 + guardR * 10, -10 + r * 7], foreR: [-116 + r * 112 - guardR * 8, 0, 0],
+        armL: [-52 - l * 44 + guardL * 18, l * 16 - guardL * 10, 10 - l * 7], foreL: [-116 + l * 112 - guardL * 8, 0, 0],
+        chest: [9 + hit * 9 - wind * 4, (l - r) * 38 + (guardR - guardL) * 16, (r - l) * 5], head: [8, (l - r) * 16, 0],
+        legL: [-26 - r * 14 + l * 8, 0, 6], shinL: [34 - hit * 10, 0, 0], footL: [-10 + hit * 8, 0, 0],
+        legR: [22 + l * 14 - r * 8, 0, -6], shinR: [28 - hit * 8, 0, 0], footR: [16 - hit * 10, 0, 0],
+        hips: [5 + hit * 4, (l - r) * 26 + (guardR - guardL) * 12, 0],
+      };
+    }
+    case 'sword': case 'attack': { // v236 ESPADA: levanta diagonal -> corta em arco pelo corpo -> segue -> recupera
+      const e = strikePhase(t, 0.24, 0.40, 0.78);
+      const slash = Math.max(0, e), wind = Math.max(0, -e);
+      return {
+        armR: [-38 - wind * 92 + slash * 58, -wind * 34 + slash * 46, -34 + wind * 26 - slash * 30],
+        foreR: [-58 - wind * 44 + slash * 62, 0, 0],
+        armL: [-18 + wind * 22 - slash * 34, slash * 20, 30 - slash * 12], foreL: [-46 + slash * 18, 0, 0],
+        chest: [7 - wind * 5 + slash * 13, wind * 30 - slash * 52, wind * 7 - slash * 9], head: [5, -slash * 18 + wind * 10, 0],
+        legL: [-24 - slash * 18, 0, 7], shinL: [34 - slash * 12, 0, 0], footL: [-8, 0, 0],
+        legR: [24 + wind * 8 - slash * 6, 0, -7], shinR: [26, 0, 0], footR: [18 - slash * 12, 0, 0],
+        hips: [4 + slash * 5, wind * 20 - slash * 34, 0],
+      };
+    }
+    case 'knife': { // v236 FACA: agacha, estocada curta e rapida, recolhe logo
+      const e = strikePhase(t, 0.11, 0.20, 0.42);
+      const thrust = Math.max(0, e), wind = Math.max(0, -e);
+      return {
+        armR: [-58 - thrust * 42 + wind * 16, -thrust * 8, -14 + thrust * 6], foreR: [-102 + thrust * 98, 0, 0],
+        armL: [-34 - thrust * 18, thrust * 14, 24], foreL: [-72 + thrust * 20, 0, 0],
+        chest: [16 + thrust * 12 - wind * 3, -thrust * 22 + wind * 10, thrust * 4], head: [10, thrust * 8, 0],
+        legL: [-38 - thrust * 12, 0, 8], shinL: [52 - thrust * 14, 0, 0], footL: [-12, 0, 0],
+        legR: [30 - thrust * 6, 0, -8], shinR: [40, 0, 0], footR: [22 - thrust * 14, 0, 0],
+        hips: [10 + thrust * 5, -thrust * 16, 0],
       };
     }
     case 'walk': case 'walkback': case 'run': {
@@ -125,7 +160,6 @@ export function poseAngles(animation: Animation3DKind, t: number, phaseOverride?
       const up = Math.abs(s(t * 2.6));
       return { legL: [-38 * up, 0, 6], legR: [24 * up, 0, -6], shinL: [55 * up, 0, 0], shinR: [30 * up, 0, 0], armL: [-150 * up, 0, 24], armR: [-150 * up, 0, -24], chest: [-6 * up, 0, 0], head: [-4, 0, 0] };
     }
-    case 'attack': { const a = s(t * 4.6); return { armR: [-40 - Math.max(0, a) * 95, 0, -18], foreR: [-30 + Math.max(0, a) * 24, 0, 0], armL: [a * 26, 0, 20], chest: [8, -a * 26, 0], legL: [-18, 0, 5], legR: [16, 0, -5], shinL: [22, 0, 0], shinR: [16, 0, 0], head: [4, a * 8, 0] }; }
     case 'wave': return { armR: [-155, 0, -18 + s(t * 6) * 26], foreR: [-14 + s(t * 6) * 18, 0, 0], armL: [6, 0, 10], head: [0, s(t * 1.4) * 6, s(t * 6) * 2], chest: [2, 0, s(t * 2) * 2] };
     case 'dance': { const g = t * 5; return { armL: [-90 + s(g) * 55, 0, 34], armR: [-90 + c(g) * 55, 0, -34], foreL: [-40 + s(g * 2) * 30, 0, 0], foreR: [-40 + c(g * 2) * 30, 0, 0], legL: [s(g) * 26, 0, 8], legR: [c(g) * 26, 0, -8], shinL: [Math.max(0, s(g)) * 40, 0, 0], shinR: [Math.max(0, c(g)) * 40, 0, 0], hips: [0, s(g) * 18, s(g * 2) * 6], chest: [6, -s(g) * 14, 0], head: [0, s(g) * 12, s(g) * 5] }; }
     case 'drown': { const g=t*7.2; return { armL:[-128+s(g)*58,0,42],armR:[-128+s(g+Math.PI)*58,0,-42],foreL:[-34+Math.max(0,s(g))*42,0,0],foreR:[-34+Math.max(0,-s(g))*42,0,0],legL:[s(g*1.35)*34,0,7],legR:[s(g*1.35+Math.PI)*34,0,-7],shinL:[42+Math.max(0,s(g))*38,0,0],shinR:[42+Math.max(0,-s(g))*38,0,0],chest:[s(g*.7)*10,s(g)*14,s(g*.9)*8],head:[-18+s(g*1.2)*8,s(g*.8)*12,0] }; } // v231 bracos a bater, cabeca a lutar
@@ -143,12 +177,13 @@ export function bodyLife(animation: Animation3DKind, t: number): { rx: number; r
   switch (animation) {
     case 'aim': return { rx: 3, ry: -12 + s(t * 1.8) * 2, rz: s(t * 7) * 0.8, bob: s(t * 1.8) * 0.012 };
     case 'kick': { const p = Math.pow(Math.max(0, s(t * 3.4)), 1.4); return { rx: -p * 9, ry: -p * 20, rz: p * 7, bob: p * 0.09 }; }
-    case 'punch': { const p = s(t * 5.2); return { rx: 5, ry: p * 18, rz: p * 3, bob: Math.abs(s(t * 5.2)) * 0.03 }; }
+    case 'punch': { const e = strikePhase(t % 10, 0.16, 0.30, 0.62); return { rx: 5 + Math.max(0,e)*7, ry: e * 24, rz: e * 4, bob: Math.max(0,e) * 0.035 }; }
     case 'walk': case 'walkback': { const g = t * 5.6 * (animation === 'walkback' ? -1 : 1); return { rx: 4, ry: s(g) * 9, rz: s(g) * 6, bob: Math.abs(Math.cos(g)) * 0.085 }; }
     case 'run': { const g = t * 9.5; return { rx: 13, ry: s(g) * 11, rz: s(g) * 7, bob: Math.abs(Math.cos(g)) * 0.16 }; }
     case 'crouch': return { rx: 14, ry: 0, rz: 0, bob: -0.16 };
     case 'jump': return { rx: -5, ry: 0, rz: s(t * 2.6) * 3, bob: Math.abs(s(t * 2.6)) * 0.22 };
-    case 'attack': return { rx: 6, ry: s(t * 4.6) * 16, rz: s(t * 4.6) * 4, bob: Math.abs(s(t * 4.6)) * 0.04 };
+    case 'sword': case 'attack': { const e = strikePhase(t % 10, 0.24, 0.40, 0.78); return { rx: 6 + Math.max(0,e)*8, ry: -e * 30, rz: e * 6, bob: Math.max(0,e) * 0.04 }; }
+    case 'knife': { const e = strikePhase(t % 10, 0.11, 0.20, 0.42); return { rx: 12 + Math.max(0,e)*9, ry: -e * 18, rz: e * 3, bob: -0.05 + Math.max(0,e) * 0.03 }; }
     case 'dance': return { rx: s(t * 5) * 5, ry: s(t * 2.5) * 24, rz: s(t * 5) * 8, bob: Math.abs(s(t * 5)) * 0.12 };
     case 'wave': return { rx: 0, ry: s(t * 1.4) * 5, rz: s(t * 6) * 2.5, bob: s(t * 1.7) * 0.015 };
     case 'drown': return { rx:s(t*4.6)*8,ry:s(t*3.8)*14,rz:s(t*5.1)*10,bob:s(t*6.4)*0.09 };
@@ -156,4 +191,4 @@ export function bodyLife(animation: Animation3DKind, t: number): { rx: number; r
   }
 }
 
-export const GENRE_ANIMATION_HINT = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227 andar-realista-bracos-pes-poeira-sons-v219 animacoes-genero-rig-arma-chute-vida-v214';
+export const GENRE_ANIMATION_HINT = 'swipe-animais-semaforos-som-espacial-v236 soco-fisica-sem-atravessar-vida-hud-opcional-v227 andar-realista-bracos-pes-poeira-sons-v219 animacoes-genero-rig-arma-chute-vida-v214';

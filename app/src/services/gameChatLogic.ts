@@ -14,14 +14,15 @@ import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './
 import { appearanceLabel, parseSkinVehicleChat, skinById, variedAppearance, vehicleById, SKINS_KNOWLEDGE, type SkinVehicleCommand } from './gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234 // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { parsePresentationChat, PRESENTATION_KNOWLEDGE, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { parseViewChat, perspectiveLabel, VIEW_KNOWLEDGE, type ViewCommand } from './gameView'; // v235
+import { animalById, parseLifeChat, GAME_LIFE_KNOWLEDGE, type LifeChatCommand } from './gameLife'; // v236
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
-  ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D, makeVehicleObject,
+  ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeObject3D, makeTrafficCrossing, makeVehicleObject,
   sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -38,10 +39,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   SKINS_KNOWLEDGE,
   PRESENTATION_KNOWLEDGE,
   VIEW_KNOWLEDGE,
+  GAME_LIFE_KNOWLEDGE, // v236
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view'; // v235 apresentacao deslize opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life'; // v236 animais/semaforos // v235 apresentacao deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -55,6 +57,7 @@ export interface GameChatCommand {
   skinVehicle?: SkinVehicleCommand; // v229
   presentation?: Partial<PresentationConfig>; presentationNote?: string; // v232
   view?: ViewCommand; // v235
+  life?: LifeChatCommand; // v236
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -167,6 +170,7 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
+  const lifeCmd = parseLifeChat(text); if (lifeCmd) return { kind: 'life', instruction: text, life: lifeCmd }; // v236 animais/semaforos/som espacial
   const viewCmd = parseViewChat(text); if (viewCmd) return { kind: 'view', instruction: text, view: viewCmd }; // v235
   // v232 morte/mensagens do ambiente/contagem/publico pelo chat.
   const pres = parsePresentationChat(text);
@@ -514,6 +518,26 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     notes.push(logic.swipeCamera
       ? '👆 deslize do dedo LIGADO neste jogo: arrastar direita/esquerda roda a câmara'
       : '👆 deslize do dedo DESLIGADO neste jogo: câmara só segue o jogador/botão 📷');
+  }
+  if (cmd.kind === 'life' && cmd.life) { // v236 criar do zero o que o jogo precisa
+    const life = cmd.life;
+    if (life.kind === 'animal' && life.animal) {
+      const count = life.count || 1; const made: string[] = [];
+      for (let i = 0; i < count; i++) {
+        const kind = count > 1 && /animais/.test(t) ? (['dog','cat','bird','rabbit','fox','horse'] as const)[i % 6] : life.animal;
+        const a = makeAnimalObject(kind, 2.4 + i * 1.7, -2.2 - (i % 3) * 1.6);
+        project = { ...project, objects: [...project.objects, a] }; made.push(`${animalById(kind).icon} ${a.name}`);
+      }
+      notes.push(`${made.join(', ')} no mapa: vagueiam/voam, reagem a ti, Y interage e fazem o seu som espacial`);
+    } else if (life.kind === 'traffic-lights') {
+      const crossing = makeTrafficCrossing(4, -4);
+      project = { ...project, objects: [...project.objects.filter((o) => o.kind !== 'traffic-light'), ...crossing] };
+      notes.push('🚦 cruzamento com 4 semáforos sincronizados (verde 6s → amarelo 1,5s → vermelho; eixos opostos nunca verdes ao mesmo tempo): NPC/animais param no vermelho e a conduzir abrandas');
+    } else {
+      notes.push(life.enabled === false
+        ? '🔊 som espacial continua ligado por omissão (distância/lado/abafamento); troca sons individuais no painel Áudio se algum não te agradar'
+        : '🔊 som espacial/variado LIGADO: volume, lado e abafamento pela distância — tiro longe baixo e abafado, perto alto e nítido; cada ambiente/ocorrência soa diferente');
+    }
   }
   if (cmd.kind === 'hud' && cmd.hud) {
     logic.hud = { ...logic.hud, ...cmd.hud };

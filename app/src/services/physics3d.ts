@@ -200,7 +200,7 @@ const KIND_HALF_HEIGHT: Record<string, number> = {
 export function collidersFromObjects(objects: Object3D[], groundAt: (x: number, z: number) => number, offsets: Record<string, { x?: number; z?: number }> = {}): Collider3D[] {
   void groundAt;
   return objects
-    .filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane')
+    .filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane' && o.kind !== 'animal') // v236 animal nao bloqueia; poste do semaforo sim
     .map((o) => {
       const x = fin(o.x, 0) + (offsets[o.id]?.x || 0), z = fin(o.z, 0) + (offsets[o.id]?.z || 0);
       const sx = Math.abs(fin(o.sx, 1)) || 1, sy = Math.abs(fin(o.sy, 1)) || 1, sz = Math.abs(fin(o.sz, 1)) || 1;
@@ -264,7 +264,7 @@ export function validateGamePhysics(project: Studio3DProject): PhysicsValidation
   checks.push({ name: 'Limite do mundo segura', ok: edge.body.x <= bounds + 0.001, detail: `x máximo ${edge.body.x.toFixed(2)} / limite ${bounds.toFixed(2)}` });
 
   const solidCount = colliders.length;
-  const expectedSolids = project.objects.filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane').length;
+  const expectedSolids = project.objects.filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane' && o.kind !== 'animal').length; // v236 animal nao bloqueia; poste do semaforo sim
   const collidersValid = colliders.every((c) => c.maxX > c.minX && c.maxZ > c.minZ && c.top > c.bottom
     && [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite));
   checks.push({ name: 'Objetos sólidos com colisão', ok: collidersValid && solidCount === expectedSolids,

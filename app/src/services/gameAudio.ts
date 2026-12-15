@@ -7,16 +7,17 @@
 // catálogo de packs. Sem Google/Bing, sem scraping, licença/atribuição guardadas.
 import { normText } from './chatGalleryTasks';
 import type { Studio3DProject } from './studio3d';
+import { soundVariation, spatialAudioFor } from './gameLife'; // v236 som espacial/variado
 
-export const gameAudioVersion = 'morte-mensagens-ambiente-contagem-publico-v232 andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameAudioVersion = 'swipe-animais-semaforos-som-espacial-v236 morte-mensagens-ambiente-contagem-publico-v232 andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
-export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash' | 'cheer' | 'clap' | 'boo' | 'count' | 'go' | 'death'; // v232 publico/contagem/morte
+export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash' | 'cheer' | 'clap' | 'boo' | 'count' | 'go' | 'death' | 'shot' | 'punch' | 'sword' | 'knife' | 'animal'; // v236 tiro/soco/espada/faca/animal espaciais
 export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
   jump: '🦘 Salto', land: '🦶 Aterragem', coin: '🪙 Moeda/ponto', hit: '💥 Dano/impacto',
   attack: '⚔️ Ataque', interact: '💬 Interagir', win: '🏆 Vitória', lose: '💀 Derrota',
   ui: '🔘 Botões/UI', music: '🎵 Música da cena', ambience: '🌿 Ambiente da cena',
   step:'👣 Passo a andar', run:'🏃 Passo a correr', splash:'💦 Passo na água',
-  cheer:'🎉 Público a gritar/euforia', clap:'👏 Palmas do público', boo:'😖 Vaia/irritação do público', count:'3️⃣ Contagem 3-2-1', go:'🚀 LUTA/START', death:'💀 Morte (WASTED)',
+  shot:'🔫 Tiro (espacial)', punch:'🥊 Soco', sword:'⚔️ Espada', knife:'🔪 Faca', animal:'🐶 Animal', cheer:'🎉 Público a gritar/euforia', clap:'👏 Palmas do público', boo:'😖 Vaia/irritação do público', count:'3️⃣ Contagem 3-2-1', go:'🚀 LUTA/START', death:'💀 Morte (WASTED)',
 };
 export const AUDIO_BUS_LABEL: Record<AudioBus, string> = { music: '🎵 Música', ambience: '🌿 Ambiente', sfx: '💥 Efeitos', ui: '🔘 UI' };
 export const eventBus = (e: AudioEvent): AudioBus => e === 'music' ? 'music' : e === 'ambience' ? 'ambience' : e === 'ui' ? 'ui' : 'sfx';
@@ -240,7 +241,12 @@ export const guessAudioEvent = (query: string, kind: 'sound' | 'music'): AudioEv
   if (/agua|splash|salpico/.test(t)) return 'splash';
   if (/salto|jump/.test(t)) return 'jump';
   if (/aterra|land|queda/.test(t)) return 'land';
-  if (/ataque|espada|sword|tiro|shoot/.test(t)) return 'attack';
+  if (/faca|knife/.test(t)) return 'knife';
+  if (/espada|sword/.test(t)) return 'sword';
+  if (/tiro|shoot|gunshot|disparo/.test(t)) return 'shot';
+  if (/soco|murro|punch/.test(t)) return 'punch';
+  if (/cao|gato|cavalo|passaro|animal|latido|miado/.test(t)) return 'animal';
+  if (/ataque/.test(t)) return 'attack';
   if (/vitoria|victory|win|fanfarra/.test(t)) return 'win';
   if (/derrota|game over|lose/.test(t)) return 'lose';
   if (/clique|click|botao|ui/.test(t)) return 'ui';
@@ -275,7 +281,9 @@ function ensureEngine(profile: ProjectAudioProfile): Engine | null {
   if (engine.ctx.state === 'suspended') void engine.ctx.resume().catch(() => undefined);
   return engine;
 }
-function tone(eng: Engine, bus: AudioBus, freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
+let spatialDest: AudioNode | null = null; let pitchMul = 1; // v236
+function tone(eng: Engine, bus: AudioBus, freqIn: number, dur: number, type: OscillatorType, vol: number, slideToIn?: number, delay = 0) {
+  const freq = freqIn * pitchMul; const slideTo = slideToIn ? slideToIn * pitchMul : undefined;
   const t0 = eng.ctx.currentTime + delay;
   const osc = eng.ctx.createOscillator(); const gain = eng.ctx.createGain();
   osc.type = type; osc.frequency.setValueAtTime(freq, t0);
@@ -283,7 +291,7 @@ function tone(eng: Engine, bus: AudioBus, freq: number, dur: number, type: Oscil
   gain.gain.setValueAtTime(0.0001, t0);
   gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(gain); gain.connect(eng.buses[bus]); osc.start(t0); osc.stop(t0 + dur + 0.05);
+  osc.connect(gain); gain.connect(spatialDest || eng.buses[bus]); osc.start(t0); osc.stop(t0 + dur + 0.05);
 }
 function noise(eng: Engine, bus: AudioBus, dur: number, vol: number, filterFreq: number, delay = 0) {
   const t0 = eng.ctx.currentTime + delay;
@@ -294,7 +302,7 @@ function noise(eng: Engine, bus: AudioBus, dur: number, vol: number, filterFreq:
   const src = eng.ctx.createBufferSource(); src.buffer = buffer;
   const filter = eng.ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = filterFreq;
   const gain = eng.ctx.createGain(); gain.gain.value = vol;
-  src.connect(filter); filter.connect(gain); gain.connect(eng.buses[bus]); src.start(t0);
+  filter.frequency.value = filterFreq * pitchMul; src.connect(filter); filter.connect(gain); gain.connect(spatialDest || eng.buses[bus]); src.start(t0);
 }
 function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile) {
   const scale = audioMoodFor(profile.learned.environment).scale;
@@ -319,6 +327,11 @@ function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile
     case 'count': tone(eng,'ui',440,0.16,'square',0.32); break;
     case 'go': tone(eng,'ui',880,0.42,'square',0.36,1320); noise(eng,'sfx',0.5,0.14,2200); break;
     case 'death': tone(eng,'sfx',196,1.1,'sine',0.5,49); noise(eng,'sfx',0.7,0.22,500); break;
+    case 'shot': noise(eng,'sfx',0.16,0.85,5200); tone(eng,'sfx',150,0.18,'sawtooth',0.45,55); noise(eng,'sfx',0.35,0.20,900,0.03); break; // v236 tiro seco+eco
+    case 'punch': noise(eng,'sfx',0.10,0.55,1100); tone(eng,'sfx',95,0.12,'sine',0.55,48); break;
+    case 'sword': noise(eng,'sfx',0.22,0.34,4200); tone(eng,'sfx',1450,0.20,'triangle',0.16,520); break;
+    case 'knife': noise(eng,'sfx',0.12,0.28,5600); tone(eng,'sfx',1900,0.10,'triangle',0.10,760); break;
+    case 'animal': tone(eng,'sfx',620,0.14,'triangle',0.30,880); tone(eng,'sfx',740,0.16,'triangle',0.26,520,0.15); break;
     default: break;
   }
 }
@@ -328,10 +341,30 @@ function duckMusic(eng: Engine, profile: ProjectAudioProfile) {
   eng.buses.music.gain.setTargetAtTime(clampVolume(profile.volumes.music) * 0.35, t, 0.03);
   eng.buses.music.gain.setTargetAtTime(profile.enabled ? clampVolume(profile.volumes.music) : 0, t + 0.45, 0.25);
 }
-export function playGameAudio(profile: ProjectAudioProfile, event: AudioEvent): boolean {
+export interface PlayAudioOptions { distance?: number; pan?: number; listener?: {x:number;z:number}; source?: {x:number;z:number}; cameraYaw?: number }
+const occurrenceByEvent = new Map<string, number>();
+export function playGameAudio(profile: ProjectAudioProfile, event: AudioEvent, options: PlayAudioOptions = {}): boolean {
   if (!profile.enabled) return false;
   const eng = ensureEngine(profile); if (!eng) return false;
   if (event === 'hit' || event === 'win' || event === 'lose') duckMusic(eng, profile);
+  // v236 espacial: distancia/lado/abafamento + variacao por ocorrencia
+  const occ = (occurrenceByEvent.get(event) || 0) + 1; occurrenceByEvent.set(event, occ);
+  pitchMul = soundVariation(event, profile.learned.environment, occ);
+  const spatial = options.listener && options.source
+    ? spatialAudioFor(options.listener, options.source, options.cameraYaw || 0)
+    : options.distance !== undefined
+      ? spatialAudioFor({x:0,z:0},{x:(options.pan||0)*options.distance,z:-Math.sqrt(Math.max(0,options.distance**2-((options.pan||0)*options.distance)**2))},0)
+      : null;
+  let spatialNodes: AudioNode[] = [];
+  if (spatial) {
+    const g = eng.ctx.createGain(); g.gain.value = Math.max(0.02, spatial.gain);
+    const f = eng.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = spatial.lowpassHz;
+    let head: AudioNode = g;
+    if (typeof eng.ctx.createStereoPanner === 'function') { const panNode = eng.ctx.createStereoPanner(); panNode.pan.value = spatial.pan; g.connect(panNode); head = panNode; }
+    head.connect(f); f.connect(eng.buses[eventBus(event)]);
+    spatialDest = g; spatialNodes = [g, f];
+    window.setTimeout(() => { spatialNodes.forEach((n) => { try { n.disconnect(); } catch { /* ok */ } }); }, 4000);
+  }
   const assigned = profile.assignments[event];
   if (assigned?.url && event !== 'music' && event !== 'ambience') {
     try {
@@ -347,13 +380,14 @@ export function playGameAudio(profile: ProjectAudioProfile, event: AudioEvent): 
       const idx = (eng.poolIdx.get(assigned.url) || 0) % pool.length;
       eng.poolIdx.set(assigned.url, idx + 1);
       const audio = pool[idx];
-      audio.volume = clampVolume(profile.volumes[eventBus(event)], 0.9);
+      audio.volume = clampVolume(profile.volumes[eventBus(event)], 0.9) * (spatial ? spatial.gain : 1); audio.playbackRate = Math.max(0.7, Math.min(1.4, pitchMul));
       try { audio.currentTime = 0; } catch { /* stream sem seek */ }
       void audio.play().catch(() => synthEvent(eng, event, profile));
-      return true;
+      spatialDest = null; return true;
     } catch { /* cai para síntese */ }
   }
   synthEvent(eng, event, profile);
+  spatialDest = null; pitchMul = 1;
   return true;
 }
 export function startSceneAudio(profile: ProjectAudioProfile): boolean {
@@ -422,6 +456,7 @@ export const GAME_AUDIO_HELP = [
   '• “procura som de moeda para o jogo” · “mete música de aventura no jogo” · “procura ambiente de floresta para o jogo” — Openverse CC0/CC BY dentro da app, importa e liga ao evento.',
   '• “liga o som do jogo” / “desliga o som do jogo” · “volume da música 40” · “testa os sons do jogo”.',
   '• No Estúdio 3D → 🔊 Áudio: buses música/ambiente/efeitos/UI, testar cada evento, importar ficheiro/URL, exportar créditos.',
+  '• Sons espaciais/variados v236: volume, lado e abafamento pela distância (tiro longe baixo/abafado, perto alto/nítido) e tom diferente a cada ocorrência/ambiente — nunca o mesmo som clássico repetido. Troca qualquer som no painel ou pelo chat.\n' +
   '• Sem sons externos, a síntese própria dá vida: salto, aterragem, moeda, dano, ataque, vitória/derrota + música/ambiente do ambiente. O preview toca ao primeiro toque (regra do browser).',
 ].join('\n');
 
