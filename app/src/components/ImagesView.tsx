@@ -21,6 +21,7 @@ import { PROMPT_IDEAS, PROMPT_IDEA_CATEGORIES, loadPromptIdeaFeedback, savePromp
 import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemplates, saveCustomPromptTemplates, type PromptTemplate } from '../services/studioTemplates';
 import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
 import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdeas';
+import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
 
 interface ImagesViewProps {
   projects: Project[];
@@ -140,6 +141,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const [folderNotice, setFolderNotice] = useState('');
   const [learningIds, setLearningIds] = useState<string[]>([]); // aprender-v155 estado do botão
+  // popup-apagar-profissional-v160: nada do confirm feio do navegador.
+  const [pendingDelete, setPendingDelete] = useState<
+    | { kind: 'item'; id: string; name: string }
+    | { kind: 'project'; id: string; name: string; count: number }
+    | null
+  >(null);
   const [editPrompt, setEditPrompt] = useState<Record<string, string>>({});
   const [editBusy, setEditBusy] = useState<string | null>(null);
   const [editNotice, setEditNotice] = useState<Record<string, string>>({});
@@ -331,7 +338,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 </button>
                 {projects.length > 1 && onDeleteProject && (
                   <button type="button" aria-label={`Apagar pasta ${proj.name}`} title="Apagar pasta (imagens vão para outra pasta, não são apagadas)"
-                    onClick={() => { if (window.confirm(`Apagar a pasta “${proj.name}”? As ${items.length} imagem(ns) passam para outra pasta (não são apagadas). A conversa deste projeto é apagada.`)) { onDeleteProject(proj.id); setFolderNotice(`Pasta “${proj.name}” apagada; imagens guardadas noutra pasta.`); } }}
+                    onClick={() => setPendingDelete({ kind: 'project', id: proj.id, name: proj.name, count: items.length })}
                     className="absolute top-1 right-1 min-h-[32px] min-w-[32px] rounded-lg bg-black/70 text-red-300 flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></button>
                 )}
               </div>
@@ -783,7 +790,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => { if (window.confirm('Apagar esta imagem da galeria?')) onDeleteItem(item.id); }}
+                          onClick={() => setPendingDelete({ kind: 'item', id: item.id, name: item.name || item.visionTitle || item.prompt || 'esta imagem' })}
                           aria-label="Apagar imagem"
                           className="min-h-[44px] min-w-[44px] rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-300 flex items-center justify-center"
                         >
@@ -954,6 +961,26 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           </div>
         );
       })()}
+      <ConfirmDialog
+        open={!!pendingDelete}
+        title={pendingDelete?.kind === 'project' ? `Apagar a pasta “${pendingDelete.name}”?` : 'Apagar esta imagem?'}
+        message={pendingDelete?.kind === 'project'
+          ? `As ${pendingDelete.count} imagem(ns) passam para outra pasta — não são apagadas.`
+          : `“${pendingDelete?.kind === 'item' ? pendingDelete.name.slice(0, 80) : ''}” sai da galeria.`}
+        detail={pendingDelete?.kind === 'project' ? 'A conversa deste projeto também é apagada. Esta ação não tem desfazer.' : 'Esta ação não tem desfazer.'}
+        confirmLabel={pendingDelete?.kind === 'project' ? 'Apagar pasta' : 'Apagar imagem'}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => {
+          if (!pendingDelete) return;
+          if (pendingDelete.kind === 'project') {
+            onDeleteProject?.(pendingDelete.id);
+            setFolderNotice(`Pasta “${pendingDelete.name}” apagada; imagens guardadas noutra pasta.`);
+          } else {
+            onDeleteItem(pendingDelete.id);
+          }
+          setPendingDelete(null);
+        }}
+      />
     </div>
   );
 };

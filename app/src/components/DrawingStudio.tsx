@@ -9,7 +9,14 @@ import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand';
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string }
-interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[] }
+type TraceBlend = 'source-over' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'soft-light' | 'difference';
+const TRACE_BLENDS: { value: TraceBlend; label: string }[] = [
+  { value: 'source-over', label: 'Normal' }, { value: 'multiply', label: 'Multiplicar' },
+  { value: 'screen', label: 'Ecrã' }, { value: 'overlay', label: 'Sobrepor' },
+  { value: 'darken', label: 'Escurecer' }, { value: 'lighten', label: 'Clarear' },
+  { value: 'soft-light', label: 'Luz suave' }, { value: 'difference', label: 'Diferença' },
+]; // trace-mistura-ferramenta-v160
+interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[]; blend?: TraceBlend }
 // trace-sem-camadas-imagem-v156: camadas de imagem só no editor de foto, não no trace.
 
 const FORMATS = { square: { label: '⬜ Quadrado', w: 1024, h: 1024 }, landscape: { label: '▭ Paisagem 16:9', w: 1280, h: 720 }, portrait: { label: '▯ Vertical 9:16', w: 720, h: 1280 } } as const;
@@ -59,6 +66,8 @@ export const DrawingStudio: React.FC<{
   const [compare, setCompare] = useState(50);
   const [showCompare, setShowCompare] = useState(false);
   const [linesOpacity, setLinesOpacity] = useState(0.85);
+  const [traceBlend, setTraceBlend] = useState<TraceBlend>('source-over'); // trace-mistura-ferramenta-v160
+  const [linesFollowTool, setLinesFollowTool] = useState(true); // linhas no estilo da ferramenta ativa
   // v151: guardar/descarregar inclui a foto como se vê (antes saía papel branco).
   const [includeTrace, setIncludeTrace] = useState(!!initialTraceUrl); // desenho-guardar-com-foto-v151
   const [notice, setNotice] = useState('');
@@ -108,14 +117,47 @@ export const DrawingStudio: React.FC<{
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
     ctx.fillRect(0, 0, W, H);
-    const drawCover = (img: HTMLImageElement | null, alpha: number) => {
+    const drawCover = (img: HTMLImageElement | null, alpha: number, blend: TraceBlend = 'source-over') => {
       if (!img || !img.complete || !img.naturalWidth) return;
       const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
       const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-      ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); ctx.restore();
+      ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = blend; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); ctx.restore();
     };
-    if (traceUrl && (forExport ? (withPhoto ?? includeTrace) : !showCompare && !(exportingRef.current && !includeTrace))) drawCover(traceImgRef.current, traceOpacity);
-    if (showTraceLines && traceLinesUrl && !forExport && !exportingRef.current) drawCover(linesImgRef.current, linesOpacity);
+    if (traceUrl && (forExport ? (withPhoto ?? includeTrace) : !showCompare && !(exportingRef.current && !includeTrace))) drawCover(traceImgRef.current, traceOpacity, traceBlend);
+    if (showTraceLines && traceLinesUrl && !forExport && !exportingRef.current) {
+      // trace-mistura-ferramenta-v160: as linhas extraídas seguem a ferramenta
+      // ativa — lápis fino/cinzento, caneta firme, pincel grosso/suave,
+      // marcador translúcido largo, spray pontilhado.
+      const img = linesImgRef.current;
+      if (img && img.complete && img.naturalWidth && linesFollowTool && ['pencil','pen','brush','marker','spray'].includes(tool)) {
+        const off = document.createElement('canvas'); off.width = W; off.height = H;
+        const octx = off.getContext('2d');
+        if (octx) {
+          const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+          const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+          octx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+          octx.globalCompositeOperation = 'source-in';
+          octx.fillStyle = tool === 'pencil' ? '#4b5563' : color;
+          octx.fillRect(0, 0, W, H);
+          const style = tool === 'pencil' ? { alpha: 0.55, blur: 0, spread: 0 }
+            : tool === 'brush' ? { alpha: 0.5, blur: 6, spread: 5 }
+            : tool === 'marker' ? { alpha: 0.38, blur: 1, spread: 7 }
+            : tool === 'spray' ? { alpha: 0.3, blur: 2, spread: 10 }
+            : { alpha: 0.95, blur: 0, spread: 1 };
+          ctx.save();
+          ctx.globalAlpha = linesOpacity * style.alpha;
+          if (style.blur) { ctx.shadowColor = tool === 'pencil' ? '#4b5563' : color; ctx.shadowBlur = style.blur; }
+          ctx.drawImage(off, 0, 0);
+          if (style.spread > 1) {
+            ctx.globalAlpha = linesOpacity * style.alpha * 0.55;
+            for (const [dx, dy] of [[-style.spread,0],[style.spread,0],[0,-style.spread],[0,style.spread]] as const) ctx.drawImage(off, dx, dy);
+          }
+          ctx.restore();
+        }
+      } else {
+        drawCover(linesImgRef.current, linesOpacity, traceBlend === 'source-over' ? 'multiply' : traceBlend);
+      }
+    }
     if (template && showGuide && !forExport && !exportingRef.current) {
       ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
       for (const [x1, y1, x2, y2] of template.lines) { ctx.beginPath(); ctx.moveTo(x1 * W, y1 * H); ctx.lineTo(x2 * W, y2 * H); ctx.stroke(); }
@@ -158,7 +200,7 @@ export const DrawingStudio: React.FC<{
         if (stroke.filled) { octx.closePath(); octx.globalAlpha = 0.35; octx.fillStyle = stroke.color; octx.fill(); octx.globalAlpha = 1; }
         octx.stroke(); octx.restore();
       }
-      ctx.save(); ctx.globalAlpha = layer.opacity; ctx.drawImage(off, 0, 0); ctx.restore();
+      ctx.save(); ctx.globalAlpha = layer.opacity; ctx.globalCompositeOperation = layer.blend || 'source-over'; ctx.drawImage(off, 0, 0); ctx.restore();
     }
     if (ghost && !forExport && !exportingRef.current) {
       // Linha-guia fantasma v128: tracejado ciano/violeta, nunca exporta.
@@ -179,7 +221,7 @@ export const DrawingStudio: React.FC<{
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
       ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', W - 190, 52);
     }
-  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, W, H]);
+  }, [layers, bg, traceUrl, traceOpacity, traceBlend, linesFollowTool, tool, color, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, W, H]);
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
@@ -355,7 +397,7 @@ export const DrawingStudio: React.FC<{
     const cx = b ? (b.x + b.w / 2) * W : W / 2;
     const cy = b ? (b.y + b.h / 2) * H : H / 2;
     const r = b ? Math.max(60, Math.max(b.w * W, b.h * H) * 0.42) : Math.min(W, H) * 0.18;
-    const mk = (pts: SketchPoint[], c = color, sz = size): Stroke => ({ tool: 'pen', color: c, size: sz, points: pts });
+    const mk = (pts: SketchPoint[], c = color, sz = size): Stroke => ({ tool: (['pencil','pen','brush','marker','spray'].includes(tool) ? tool : 'pen') as Tool, color: c, size: sz, points: pts }); // trace-mistura-ferramenta-v160
     if (['star', 'circle', 'square', 'triangle', 'heart'].includes(kind)) { push(mk(shapePoints(kind, cx, cy, r))); return out; }
     if (kind === 'rays') { for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; push(mk([{ x: cx + Math.cos(a) * r * 1.15, y: cy + Math.sin(a) * r * 1.15 }, { x: cx + Math.cos(a) * r * 1.55, y: cy + Math.sin(a) * r * 1.55 }], '#f59e0b')); } return out; }
     if (kind === 'eyes') { push(mk(shapePoints('circle', cx - r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); push(mk(shapePoints('circle', cx + r * 0.35, cy - r * 0.2, r * 0.12), '#111827')); const smile: SketchPoint[] = []; for (let i = 0; i <= 20; i++) { const a = Math.PI * (0.15 + 0.7 * (i / 20)); smile.push({ x: cx + Math.cos(a) * r * 0.5, y: cy + Math.sin(a) * r * 0.45 }); } push(mk(smile, '#111827')); return out; }
@@ -398,7 +440,7 @@ export const DrawingStudio: React.FC<{
     setLayers((prev) => prev.map((l, i) => {
       const valid = (l.strokes || []).filter(validStroke); if (i !== activeLayer || !valid.length) return { ...l, strokes: valid };
       const last = valid[valid.length - 1];
-      return { ...l, strokes: [...valid.slice(0, -1), { ...last, tool: 'pen' as Tool, points: shapePoints(perfectKind, cx, cy, r) }] };
+      return { ...l, strokes: [...valid.slice(0, -1), { ...last, points: shapePoints(perfectKind, cx, cy, r) }] };
     }));
     setNotice('Forma aperfeiçoada pelo assistente. Desfazer volta atrás.');
   };
@@ -412,7 +454,7 @@ export const DrawingStudio: React.FC<{
     if (!last) { setNotice('Desenha primeiro uma linha, círculo, retângulo ou triângulo e toca Auto-corrigir.'); return; }
     const fixed = autoCorrectStroke(last.points);
     if (!fixed) { setNotice('Não reconheci uma forma simples nesse traço. Tenta fechar mais o círculo/retângulo ou desenhar a linha mais direita.'); return; }
-    setLayers((prev) => prev.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, tool: 'pen' as Tool, points: fixed.points } : st) } : l));
+    setLayers((prev) => prev.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: fixed.points } : st) } : l));
     setNotice(`✨ Auto-corrigido: virou ${fixed.label} perfeito no mesmo lugar. Desfazer volta ao traço original.`);
   };
 
@@ -825,7 +867,10 @@ export const DrawingStudio: React.FC<{
             {layers.map((l, i) => (
               <div key={l.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 ${i === activeLayer ? 'bg-emerald-500/15 border border-emerald-400/30' : 'bg-black/30 border border-white/8'}`}>
                 <button type="button" onClick={() => setActiveLayer(i)} className="flex-1 min-w-0 text-left text-xs text-zinc-100 truncate">{l.name} · {(l.strokes || []).filter(validStroke).length} traço(s)</button>
-                <input type="range" min={10} max={100} value={Math.round(l.opacity * 100)} aria-label={`Opacidade ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, opacity: Number(e.target.value) / 100 } : x)))} className="w-20 accent-emerald-400" />
+                <input type="range" min={10} max={100} value={Math.round(l.opacity * 100)} aria-label={`Opacidade ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, opacity: Number(e.target.value) / 100 } : x)))} className="w-16 accent-emerald-400" />
+                <select value={l.blend || 'source-over'} aria-label={`Mistura ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, blend: e.target.value as TraceBlend } : x)))} className="min-h-[40px] max-w-[104px] px-1.5 rounded-lg bg-black/60 border border-white/10 text-[11px] text-zinc-100">
+                  {TRACE_BLENDS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
+                </select>
                 <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => setLayers((p) => p.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
                 <button type="button" aria-label={`Duplicar ${l.name}`} onClick={() => { const copy = { ...l, id: uid(), name: `${l.name} cópia`, strokes: [...(l.strokes || [])] }; setLayers((p) => [...p.slice(0, i + 1), copy, ...p.slice(i + 1)]); setActiveLayer(i + 1); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black">⧉</button>
                 <button type="button" aria-label={`Mover ${l.name} para a frente`} disabled={i === layers.length - 1} onClick={() => { setLayers((p) => { const n = [...p]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; return n; }); setActiveLayer(i + 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↑</button>
@@ -888,6 +933,18 @@ export const DrawingStudio: React.FC<{
                 <button type="button" aria-pressed={includeTrace} onClick={() => setIncludeTrace((v) => !v)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${includeTrace ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{includeTrace ? '✓ Guardar com foto (como vês)' : 'Guardar só o desenho (sem foto)'}</button>
               </div>
               {showTraceLines && <label className="block text-[11px] text-violet-100">Linhas extraídas: {Math.round(linesOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(linesOpacity * 100)} onChange={(e) => setLinesOpacity(Number(e.target.value) / 100)} aria-label="Opacidade das linhas extraídas" className="w-full accent-violet-400" /></label>}
+              <div className="flex flex-wrap items-center gap-1.5" aria-label="Modo de mistura do trace">
+                <span className="text-[11px] font-bold text-sky-100">Mistura da foto:</span>
+                {TRACE_BLENDS.map((b) => (
+                  <button key={b.value} type="button" aria-pressed={traceBlend === b.value} onClick={() => setTraceBlend(b.value)}
+                    className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${traceBlend === b.value ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{b.label}</button>
+                ))}
+              </div>
+              <button type="button" aria-pressed={linesFollowTool} onClick={() => setLinesFollowTool((v) => !v)}
+                className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${linesFollowTool ? 'bg-violet-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>
+                {linesFollowTool ? `✓ Linhas no estilo: ${toolLabel}` : 'Linhas no estilo da ferramenta'}
+              </button>
+              <p className="text-[11px] text-zinc-400">Com isto ligado, as linhas extraídas mudam com a ferramenta ativa: lápis fino, pincel grosso e suave, marcador translúcido, spray pontilhado. A mistura (multiplicar, clarear…) aplica-se à foto e a cada camada de desenho.</p>
             </div>
           )}
           {showCompare && <label className="block text-[11px] text-emerald-100">Antes ↔ Depois<input type="range" min={0} max={100} value={compare} onChange={(e) => setCompare(Number(e.target.value))} className="w-full accent-emerald-400" /></label>}
@@ -897,4 +954,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159 trace-mistura-ferramenta-v160';

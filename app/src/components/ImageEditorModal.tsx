@@ -43,6 +43,7 @@ import { colorNamePt, detectBorderColor, hexToRgb, removeConnectedColorBackgroun
 import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NETP_SIZE } from '../services/backgroundRemoval'; // fundo-u2netp-v148
 import { loadSettings } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
+import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -324,6 +325,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     }
   };
 
+  // editor-recolorir-camada-v160: fonte já pintada (cacheada); original intacto.
+  const layerSourceUrl = async (layer: EditorLayer): Promise<string> => {
+    if (!layer.dataUrl) return '';
+    if (layer.tintColor && (layer.tintStrength ?? 0.85) > 0.01 && layer.type !== 'paint') {
+      return recolorDataUrl(layer.dataUrl, layer.tintColor, layer.tintStrength ?? 0.85);
+    }
+    return layer.dataUrl;
+  };
+
   const renderSceneToCanvas = useCallback(
     async (targetCanvas: HTMLCanvasElement, showSelectionOverlay: boolean) => {
       const ctx = targetCanvas.getContext('2d');
@@ -352,6 +362,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       else if (adjustments.effect === 'sepia') effectFilter = 'sepia(85%)';
       else if (adjustments.effect === 'invert') effectFilter = 'invert(100%)';
       else if (adjustments.effect === 'blur') effectFilter = 'blur(2.5px)';
+      else if (adjustments.effect === 'vivid') effectFilter = 'saturate(165%) contrast(112%)';
+      else if (adjustments.effect === 'warm') effectFilter = 'sepia(38%) saturate(128%) hue-rotate(-8deg) brightness(104%)';
+      else if (adjustments.effect === 'cool') effectFilter = 'hue-rotate(14deg) saturate(108%) brightness(102%) contrast(106%)';
+      else if (adjustments.effect === 'noir') effectFilter = 'grayscale(100%) contrast(138%) brightness(96%)';
+      else if (adjustments.effect === 'pastel') effectFilter = 'saturate(68%) contrast(90%) brightness(108%)';
+      else if (adjustments.effect === 'dramatic') effectFilter = 'contrast(132%) saturate(118%) brightness(94%)';
+      else if (adjustments.effect === 'fade') effectFilter = 'contrast(82%) saturate(76%) brightness(110%) sepia(16%)';
+      else if (adjustments.effect === 'neon') effectFilter = 'saturate(190%) contrast(122%) hue-rotate(-12deg)';
 
       ctx.save();
       ctx.translate(w / 2, h / 2);
@@ -382,9 +400,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         if (effectFilter) layerFilterParts.push(effectFilter);
         ctx.filter = layerFilterParts.join(' ');
 
+        if ((layer.shadow ?? 0) > 0 && layer.type !== 'text') { ctx.shadowColor = layer.tintColor || 'rgba(0,0,0,0.85)'; ctx.shadowBlur = layer.shadow ?? 0; }
         if ((layer.type === 'image' || layer.type === 'paint') && layer.dataUrl) {
           try {
-            const img = await loadImage(layer.dataUrl);
+            const img = await loadImage(await layerSourceUrl(layer));
             const lScale = layer.scale ?? 1;
             // Pincel é tela inteira; imagem sem tamanho = tela inteira (mesma proporção).
             const fit = Math.min(w / Math.max(1, img.naturalWidth), h / Math.max(1, img.naturalHeight));
@@ -400,7 +419,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           }
         } else if (layer.type === 'object' && layer.dataUrl) {
           try {
-            const img = await loadImage(layer.dataUrl);
+            const img = await loadImage(await layerSourceUrl(layer));
             const scale = layer.scale ?? 1;
             const ow = (layer.width ?? 180) * scale;
             const oh = (layer.height ?? 180) * scale;
@@ -1267,7 +1286,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     for (const layer of rasterTargets) {
       if (!layer.dataUrl) continue;
       try {
-        const img = await loadImage(layer.dataUrl);
+        const img = await loadImage(await layerSourceUrl(layer));
         octx.save();
         octx.globalAlpha = layer.opacity;
         octx.globalCompositeOperation = layer.blendMode;
@@ -1460,7 +1479,34 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   const applyNaturalAdjustment = (text: string) => {
     const ask = text.trim();
-    if (!ask) { setNaturalStatus('Escreve ex.: “mais luz e contraste” ou toca numa sugestão.'); return; }
+    if (!ask) { setNaturalStatus('Escreve ex.: “mais luz e contraste”, “pinta o carro de vermelho” ou toca numa sugestão.'); return; }
+    // editor-recolorir-camada-v160: "pinta o carro de vermelho" pinta só a
+    // camada selecionada (objeto recortado/camada de imagem), com luz/sombra.
+    const recolor = parseRecolorPrompt(ask);
+    if (recolor) {
+      const target = layers.find((l) => l.id === activeLayerId && l.dataUrl && l.type !== 'paint')
+        || layers.find((l) => l.type === 'object' && l.dataUrl);
+      if (!target) { setNaturalStatus('Seleciona primeiro a camada do objeto (Objetos → selecionar, ou Camadas) e depois pede a cor.'); return; }
+      const next = layers.map((l) => (l.id === target.id ? { ...l, tintColor: recolor.hex, tintStrength: l.tintStrength ?? 0.85 } : l));
+      setLayers(next); setActiveLayerId(target.id);
+      pushHistory(next, adjustments, `Pintar ${target.name} de ${recolor.label}`);
+      setNaturalStatus(`🎨 “${target.name}” pintado de ${recolor.label} — só esta camada, com luz e sombra. Ajusta a intensidade em Camadas.`);
+      return;
+    }
+    const lowAsk = ask.toLowerCase();
+    const filterWords: [RegExp, ImageAdjustments['effect'], string][] = [
+      [/noite|neon/, 'neon', 'Noite neon'], [/por do sol|pôr do sol|dourad/, 'warm', 'Pôr do sol dourado'],
+      [/frio|azulad|gelad/, 'cool', 'Frio azul'], [/dramatic|dramátic|cinema/, 'dramatic', 'Cinema dramático'],
+      [/pastel|suave/, 'pastel', 'Pastel suave'], [/desbotad|fade|apagad/, 'fade', 'Desbotado'],
+      [/noir|preto.*contraste/, 'noir', 'Noir'], [/viv|vibrante/, 'vivid', 'Cores vivas'],
+    ];
+    const fw = filterWords.find(([re]) => re.test(lowAsk));
+    if (fw && !/mais|menos/.test(lowAsk)) {
+      const next = { ...adjustments, effect: fw[1] };
+      setAdjustments(next); pushHistory(layers, next, `Filtro: ${fw[2]}`);
+      setNaturalStatus(`Feito: filtro ${fw[2]}. Proporção preservada.`);
+      return;
+    }
     const plan = parseNaturalEdit(ask);
     if (!plan.actions.length) {
       setNaturalStatus(plan.unsupported[0] || 'Não percebi um ajuste de luz/contraste/cor. Ex.: “mais luz”, “mais contraste”, “cores vivas”, “melhorar”.');
@@ -2452,13 +2498,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         {activeTool === 'adjust' && (
           <div className="max-w-lg mx-auto space-y-2.5">
             <div className="space-y-1.5" aria-label="Ajuste por linguagem natural">
-              <span className="text-[11px] font-bold text-zinc-200 block">✨ Diz o ajuste (só luz/contraste/cor)</span>
+              <span className="text-[11px] font-bold text-zinc-200 block">✨ Diz o ajuste ou a cor da camada (ex.: “pinta o carro de vermelho”)</span>
               <div className="flex gap-1.5">
                 <input value={naturalText} onChange={(e) => setNaturalText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyNaturalAdjustment(naturalText); }} placeholder="Ex.: mais luz e contraste" className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-xl bg-black/50 border border-white/12 text-sm text-zinc-100" />
                 <button type="button" onClick={() => applyNaturalAdjustment(naturalText)} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black shrink-0">Aplicar</button>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {['Melhorar automático', 'Mais luz e contraste', 'Cores vivas', 'Tom quente dourado', 'Vinheta suave', 'Mais suave', 'Preto e branco com mais contraste', 'Sépia vintage'].map((chip) => (
+                {['Melhorar automático', 'Mais luz e contraste', 'Cores vivas', 'Pôr do sol dourado', 'Noite neon', 'Frio azul', 'Cinema dramático', 'Pastel suave', 'Desbotado', 'Vinheta suave', 'Preto e branco com mais contraste', 'Sépia vintage', 'Pinta de vermelho', 'Pinta de azul'].map((chip) => (
                   <button key={chip} type="button" onClick={() => { setNaturalText(chip); applyNaturalAdjustment(chip); }} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/12 text-[11px] font-semibold text-zinc-100">{chip}</button>
                 ))}
               </div>
@@ -2525,6 +2571,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 { id: 'vignette', label: 'Vinheta' },
                 { id: 'blur', label: 'Suavizar' },
                 { id: 'invert', label: 'Inverter' },
+                { id: 'vivid', label: '🌈 Cores vivas' },
+                { id: 'warm', label: '🌇 Pôr do sol' },
+                { id: 'cool', label: '❄️ Frio azul' },
+                { id: 'noir', label: '🎬 Noir' },
+                { id: 'pastel', label: '🍬 Pastel' },
+                { id: 'dramatic', label: '🎥 Cinema' },
+                { id: 'fade', label: '🌫️ Desbotado' },
+                { id: 'neon', label: '🌃 Noite neon' },
               ] as const
             ).map((ef) => (
               <button
@@ -2733,8 +2787,58 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   </select>
                 </div>
 
+                {selectedLayer.dataUrl && selectedLayer.type !== 'paint' && (
+                  <div className="rounded-xl border border-pink-300/25 bg-pink-400/[0.06] p-2.5 space-y-2" aria-label="Pintar só esta camada">
+                    <p className="text-[11px] font-black text-pink-50">🎨 Pintar só esta camada{selectedLayer.tintColor ? ` · ${selectedLayer.tintColor}` : ''}</p>
+                    <p className="text-[11px] text-zinc-400">Muda a cor do objeto selecionado (ex.: carro castanho → vermelho) mantendo luz, sombra e brilhos. Não pinta o resto da imagem.</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {RECOLOR_PRESETS.map((c) => (
+                        <button key={c.hex} type="button" aria-label={`Pintar camada de ${c.label}`} aria-pressed={selectedLayer.tintColor === c.hex}
+                          onClick={() => patchSelectedLayer({ tintColor: c.hex, tintStrength: selectedLayer.tintStrength ?? 0.85 }, `Pintar camada ${c.label}`)}
+                          className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold border ${selectedLayer.tintColor === c.hex ? 'bg-pink-400 text-zinc-950 border-pink-300' : 'bg-white/6 text-zinc-100 border-white/12'}`}>
+                          <span aria-hidden className="inline-block w-3 h-3 rounded-full align-middle mr-1 border border-white/40" style={{ background: c.hex }} />{c.label}
+                        </button>
+                      ))}
+                      <label className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/12 text-[11px] font-bold text-zinc-100 flex items-center gap-1.5">
+                        Outra cor
+                        <input type="color" value={selectedLayer.tintColor || '#dc2626'} aria-label="Cor personalizada da camada"
+                          onChange={(e) => setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, tintColor: e.target.value, tintStrength: l.tintStrength ?? 0.85 } : l)))}
+                          className="w-8 h-8 rounded-lg bg-transparent" />
+                      </label>
+                      {selectedLayer.tintColor && (
+                        <button type="button" onClick={() => patchSelectedLayer({ tintColor: undefined }, 'Tirar pintura da camada')}
+                          className="min-h-[40px] px-2.5 rounded-full bg-white/8 border border-white/14 text-[11px] font-bold text-zinc-100">↩ Cor original</button>
+                      )}
+                    </div>
+                    <label className="flex items-center gap-2 text-[11px] text-zinc-300">
+                      <span className="w-20">Intensidade</span>
+                      <input type="range" min={5} max={100} value={Math.round((selectedLayer.tintStrength ?? 0.85) * 100)} aria-label="Intensidade da pintura da camada"
+                        onChange={(e) => { const v = Number(e.target.value) / 100; setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, tintStrength: v, tintColor: l.tintColor || '#dc2626' } : l))); }}
+                        className="flex-1 accent-pink-400" />
+                      <span className="w-10 text-right">{Math.round((selectedLayer.tintStrength ?? 0.85) * 100)}%</span>
+                    </label>
+                  </div>
+                )}
                 {selectedLayer.type !== 'text' && (
                   <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-2 text-[11px] text-zinc-300">
+                    <label className="flex items-center gap-2">
+                      <span className="w-14">Contraste</span>
+                      <input type="range" min={-60} max={60} value={selectedLayer.contrast ?? 0} aria-label="Contraste da camada"
+                        onChange={(e) => { const contrast = Number(e.target.value); setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, contrast } : l))); }}
+                        className="flex-1 accent-emerald-500" />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span className="w-14">Saturação</span>
+                      <input type="range" min={-100} max={100} value={selectedLayer.saturation ?? 0} aria-label="Saturação da camada"
+                        onChange={(e) => { const saturation = Number(e.target.value); setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, saturation } : l))); }}
+                        className="flex-1 accent-emerald-500" />
+                    </label>
+                    <label className="flex items-center gap-2">
+                      <span className="w-14">Contorno</span>
+                      <input type="range" min={0} max={40} value={selectedLayer.shadow ?? 0} aria-label="Contorno e brilho da camada"
+                        onChange={(e) => { const shadow = Number(e.target.value); setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, shadow } : l))); }}
+                        className="flex-1 accent-sky-400" />
+                    </label>
                     <label className="flex items-center gap-2">
                       <span className="w-14">Cor/Matiz</span>
                       <input

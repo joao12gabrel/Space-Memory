@@ -183,6 +183,9 @@ export interface EditorLayer {
   blur?: number;
   sourcePrompt?: string;
   locked?: boolean; // camadas-imagem-multiplas-v154
+  tintColor?: string; // editor-recolorir-camada-v160: pintar só esta camada
+  tintStrength?: number; // 0..1 intensidade da pintura
+  shadow?: number; // contorno/brilho da camada (px)
   flipH?: boolean;
 }
 
@@ -190,7 +193,7 @@ export interface ImageAdjustments {
   brightness: number;
   contrast: number;
   saturation: number;
-  effect: 'none' | 'grayscale' | 'sepia' | 'invert' | 'blur' | 'vignette';
+  effect: 'none' | 'grayscale' | 'sepia' | 'invert' | 'blur' | 'vignette' | 'vivid' | 'warm' | 'cool' | 'noir' | 'pastel' | 'dramatic' | 'fade' | 'neon'; // filtros-v160
   rotation: number;
   flipH: boolean;
 }
