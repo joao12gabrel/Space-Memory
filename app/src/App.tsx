@@ -20,6 +20,7 @@ import {
   undoLastSceneCommand,
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
+import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
@@ -1005,6 +1006,57 @@ export default function App() {
       return;
     }
 
+
+    // 1a000aaaa2. audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204:
+    // skill de áudio adaptativa por projeto + sons externos pelo chat.
+    const audioCmd = parseAudioChatCommand(text);
+    if (audioCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      const scene = loadStudio3DProject();
+      let profile = loadAudioProfile(scene);
+      let content = GAME_AUDIO_HELP;
+      try {
+        if (audioCmd.kind === 'summary') content = audioProfileSummary(profile);
+        else if (audioCmd.kind === 'toggle') {
+          profile = saveAudioProfile({ ...profile, enabled: audioCmd.enabled ?? true });
+          content = profile.enabled ? '🔊 Som do jogo **ligado** neste projeto (música/ambiente/efeitos/UI). Toca Jogar — começa ao primeiro toque.' : '🔇 Som do jogo **desligado** neste projeto. Diz “liga o som do jogo” para voltar.';
+          if (profile.enabled) playGameAudio(profile, 'ui');
+        } else if (audioCmd.kind === 'volume' && audioCmd.bus) {
+          profile = saveAudioProfile({ ...profile, volumes: { ...profile.volumes, [audioCmd.bus]: audioCmd.volume ?? 0.5 } });
+          content = `🔊 ${AUDIO_BUS_LABEL[audioCmd.bus]} a **${Math.round((audioCmd.volume ?? 0.5) * 100)}%** neste projeto.\n\n${audioProfileSummary(profile)}`;
+          playGameAudio(profile, 'ui');
+        } else if (audioCmd.kind === 'test') {
+          setActiveTab('studio3d');
+          startSceneAudio(profile);
+          (['jump', 'coin', 'attack', 'win'] as const).forEach((event, i) => window.setTimeout(() => playGameAudio(profile, event), i * 420));
+          content = '🔊 A testar: música+ambiente da cena e salto → moeda → ataque → vitória. Ajusta buses/eventos em Jogo 3D → 🔊 Áudio.';
+        } else if (audioCmd.kind === 'search' && audioCmd.query) {
+          setIsThinking(true);
+          setThinkingStatus('🔊 Passo 1/3 · A procurar sons CC0/CC BY no Openverse (sem chave)…');
+          const sounds = await searchExternalSounds(audioCmd.query, audioCmd.soundKind || 'sound');
+          setThinkingStatus('🔊 Passo 2/3 · A ligar o melhor ao evento do jogo…');
+          const event = audioCmd.event || 'interact';
+          const best = sounds[0];
+          profile = saveAudioProfile({ ...profile, assignments: { ...profile.assignments, [event]: best },
+            learned: { ...profile.learned, searches: [audioCmd.query, ...profile.learned.searches.filter((x) => x !== audioCmd.query)].slice(0, 10) } });
+          profile = learnAudioPreference(profile, `${AUDIO_EVENT_LABEL[event]}: ${best.title} (${best.license})`);
+          setThinkingStatus('🔊 Passo 3/3 · Skill de áudio aprendeu este projeto…');
+          playGameAudio(profile, event === 'music' || event === 'ambience' ? 'interact' : event);
+          setActiveTab('studio3d');
+          content = `🔊 **Sons externos dentro da app** para “${audioCmd.query}” (Openverse CC0/CC BY):\n${sounds.slice(0, 6).map((snd) => `• ${snd.title} — ${snd.source} · ${snd.license}${snd.durationSec ? ` · ${snd.durationSec}s` : ''}`).join('\n')}\n\nLiguei **${best.title}** a ${AUDIO_EVENT_LABEL[event]} neste projeto. Atribuição: ${best.attribution}\nA skill de áudio guardou o gosto/ambiente deste jogo — quando voltares, reutiliza sem refazer. Troca no painel 🔊 Áudio ou diz “procura outro som de ${audioCmd.query} para o jogo”.`;
+        }
+      } catch (e) {
+        content = `⚠️ ${e instanceof Error ? e.message : 'Áudio indisponível agora.'} Os sons sintetizados próprios continuam a funcionar no preview.`;
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Áudio do jogo · skill adaptativa',
+        suggestions: ['/sons', 'procura som de moeda para o jogo', 'mete música de aventura no jogo', 'testa os sons do jogo'],
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Áudio do jogo pelo chat: “${text.slice(0, 120)}”`, context: 'audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204: skill de áudio por projeto, buses/ducking, Openverse CC0/CC BY dentro da app, síntese própria, céu/sol realista.' });
+      return;
+    }
+
     // 1a000aaa. ideias-jogo-sprites-assets-chat-v199: sugestões de ideias
     // para o jogo atual, executáveis com um toque (sprites/assets/câmara…).
     const ideasCmd = parseGameIdeasCommand(text);
@@ -1200,7 +1252,15 @@ export default function App() {
               const token = (() => { try { return localStorage.getItem('sm_sketchfab_token_v201') || ''; } catch { return ''; } })();
               const importedGame = await importGameSource(direct, { sketchfabToken: token });
               const list = game.results.slice(0, 6).map((r) => `• ${r.title} — ${r.source} · ${r.license}${r.animated ? ' · 🎬 animado' : ''}${r.needsToken ? ' · token Sketchfab' : ''}`).join('\n');
-              if (importedGame.type === 'model') {
+              if (importedGame.type === 'audio') {
+                const event = assetCmd.assetKind === 'music' ? 'music' as const : 'interact' as const;
+                const profile = loadAudioProfile(loadStudio3DProject());
+                saveAudioProfile({ ...profile, assignments: { ...profile.assignments, [event]: {
+                  title: direct.title, url: importedGame.audioUrl, source: direct.source, license: direct.license,
+                  creator: direct.creator, sourceUrl: direct.sourceUrl, attribution: direct.attribution, durationSec: direct.durationSec,
+                } } });
+                content = `🔊 **Fontes unificadas** para “${assetCmd.query}”:\n${list}\n\nLiguei **${direct.title}** (${direct.source} · ${direct.license}) ao áudio deste projeto. Atribuição: ${direct.attribution}\nAjusta evento/buses em Jogo 3D → 🔊 Áudio.`;
+              } else if (importedGame.type === 'model') {
                 const scene = loadStudio3DProject();
                 const added = addGlbToProject(scene, importedGame.parsed);
                 const asPlayer = assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation';
@@ -2273,7 +2333,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v203
+            Space Memory · v204
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

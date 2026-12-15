@@ -1,0 +1,363 @@
+// audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204: skill de áudio de
+// jogo que se adapta a CADA projeto (aprende género/ambiente/gosto e reutiliza
+// sem refazer), roteamento por buses (música/ambiente/efeitos/UI) com ducking,
+// sons sintetizados próprios (sem quota) e sons externos licenciados
+// pesquisados/importados DENTRO da app via Openverse (CC0/CC BY, sem chave;
+// Freesound/Jamendo/Wikimedia indexados). Kenney/OpenGameArt continuam no
+// catálogo de packs. Sem Google/Bing, sem scraping, licença/atribuição guardadas.
+import { normText } from './chatGalleryTasks';
+import type { Studio3DProject } from './studio3d';
+
+export const gameAudioVersion = 'audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
+export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience';
+export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
+  jump: '🦘 Salto', land: '🦶 Aterragem', coin: '🪙 Moeda/ponto', hit: '💥 Dano/impacto',
+  attack: '⚔️ Ataque', interact: '💬 Interagir', win: '🏆 Vitória', lose: '💀 Derrota',
+  ui: '🔘 Botões/UI', music: '🎵 Música da cena', ambience: '🌿 Ambiente da cena',
+};
+export const AUDIO_BUS_LABEL: Record<AudioBus, string> = { music: '🎵 Música', ambience: '🌿 Ambiente', sfx: '💥 Efeitos', ui: '🔘 UI' };
+export const eventBus = (e: AudioEvent): AudioBus => e === 'music' ? 'music' : e === 'ambience' ? 'ambience' : e === 'ui' ? 'ui' : 'sfx';
+
+export interface AudioAssignment {
+  title: string; url: string; source: string; license: string;
+  creator?: string; sourceUrl?: string; attribution?: string; durationSec?: number;
+}
+export interface ProjectAudioProfile {
+  projectKey: string; projectName: string; enabled: boolean;
+  volumes: Record<AudioBus, number>;
+  assignments: Partial<Record<AudioEvent, AudioAssignment>>;
+  learned: { environment: string; genre: string; mood: string; preferences: string[]; searches: string[]; uses: number };
+  updatedAt: number;
+}
+const KEY = 'sm_game_audio_v204';
+export const audioProjectKey = (name: string) => normText(name || 'jogo').replace(/\s+/g, '-').slice(0, 60) || 'jogo';
+
+const MOOD_BY_ENV: Record<string, { mood: string; musicQuery: string; ambienceQuery: string; scale: number[] }> = {
+  plains: { mood: 'aventura leve e luminosa', musicQuery: 'adventure orchestral loop', ambienceQuery: 'birds meadow wind', scale: [261.6, 329.6, 392, 523.3] },
+  forest: { mood: 'floresta calma e misteriosa', musicQuery: 'forest ambient piano', ambienceQuery: 'forest birds leaves', scale: [220, 261.6, 329.6, 440] },
+  mountains: { mood: 'épico de altitude', musicQuery: 'epic mountain adventure', ambienceQuery: 'mountain wind', scale: [196, 246.9, 293.7, 392] },
+  desert: { mood: 'deserto quente e espaçoso', musicQuery: 'desert ambient', ambienceQuery: 'desert wind', scale: [220, 261.6, 311.1, 440] },
+  snow: { mood: 'neve fria e cristalina', musicQuery: 'winter ambient piano', ambienceQuery: 'winter wind snow', scale: [293.7, 349.2, 440, 587.3] },
+  island: { mood: 'ilha tropical relaxada', musicQuery: 'tropical island loop', ambienceQuery: 'ocean waves seagulls', scale: [261.6, 329.6, 392, 493.9] },
+  city: { mood: 'cidade energética', musicQuery: 'city electronic loop', ambienceQuery: 'city street traffic', scale: [220, 277.2, 329.6, 440] },
+  canyon: { mood: 'cânion western espaçoso', musicQuery: 'western canyon ambient', ambienceQuery: 'canyon wind birds', scale: [196, 233.1, 293.7, 392] },
+};
+export const audioMoodFor = (environment?: string) => MOOD_BY_ENV[environment || 'plains'] || MOOD_BY_ENV.plains;
+
+export function defaultAudioProfile(project: Pick<Studio3DProject, 'name' | 'world' | 'game'>): ProjectAudioProfile {
+  const environment = (project.world as { environment?: string } | undefined)?.environment || 'plains';
+  return {
+    projectKey: audioProjectKey(project.name), projectName: project.name || 'Jogo', enabled: true,
+    volumes: { music: 0.5, ambience: 0.55, sfx: 0.9, ui: 0.7 },
+    assignments: {},
+    learned: {
+      environment, genre: project.game?.controlProfile || 'platform',
+      mood: audioMoodFor(environment).mood, preferences: [], searches: [], uses: 0,
+    },
+    updatedAt: Date.now(),
+  };
+}
+function loadAll(): Record<string, ProjectAudioProfile> {
+  try { const raw = JSON.parse(localStorage.getItem(KEY) || '{}'); return raw && typeof raw === 'object' ? raw : {}; } catch { return {}; }
+}
+export function loadAudioProfile(project: Pick<Studio3DProject, 'name' | 'world' | 'game'>): ProjectAudioProfile {
+  const base = defaultAudioProfile(project);
+  const saved = loadAll()[base.projectKey];
+  if (!saved) return base;
+  // Skill adaptativa: o projeto manda — ambiente/género atuais atualizam o
+  // perfil aprendido, mas volumes/atribuições/gosto guardados não se perdem.
+  return {
+    ...base, ...saved, projectName: base.projectName,
+    volumes: { ...base.volumes, ...(saved.volumes || {}) },
+    assignments: saved.assignments || {},
+    learned: { ...base.learned, ...(saved.learned || {}), environment: base.learned.environment, genre: base.learned.genre, mood: base.learned.mood },
+  };
+}
+export function saveAudioProfile(profile: ProjectAudioProfile): ProjectAudioProfile {
+  const next = { ...profile, updatedAt: Date.now() };
+  try {
+    const all = loadAll(); all[next.projectKey] = next;
+    const entries = Object.entries(all).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)).slice(0, 24);
+    localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch { /* quota: perfil fica em memória nesta sessão */ }
+  return next;
+}
+export function learnAudioPreference(profile: ProjectAudioProfile, note: string): ProjectAudioProfile {
+  const clean = note.trim().slice(0, 120); if (!clean) return profile;
+  const preferences = [clean, ...profile.learned.preferences.filter((p) => p !== clean)].slice(0, 12);
+  return saveAudioProfile({ ...profile, learned: { ...profile.learned, preferences, uses: profile.learned.uses + 1 } });
+}
+export function audioCreditsManifest(profile: ProjectAudioProfile): string {
+  const rows = (Object.entries(profile.assignments) as Array<[AudioEvent, AudioAssignment]>)
+    .map(([event, a]) => ({ event, title: a.title, source: a.source, license: a.license, creator: a.creator || '', sourceUrl: a.sourceUrl || '', attribution: a.attribution || `${a.title} — ${a.creator || a.source}, ${a.license}` }));
+  return JSON.stringify({ project: profile.projectName, generatedBy: `Space Memory ${gameAudioVersion}`, credits: rows }, null, 2);
+}
+export function audioProfileSummary(profile: ProjectAudioProfile): string {
+  const assigned = Object.entries(profile.assignments) as Array<[AudioEvent, AudioAssignment]>;
+  return [
+    `🔊 **Skill de áudio adaptativa — ${profile.projectName}** (${gameAudioVersion})`,
+    `• Aprendido deste projeto: ambiente **${profile.learned.environment}**, género **${profile.learned.genre}**, clima **${profile.learned.mood}**${profile.learned.preferences.length ? `; gosto: ${profile.learned.preferences.slice(0, 3).join(' · ')}` : ''}. Reutiliza sem refazer quando voltares a este jogo.`,
+    `• Buses: ${(['music', 'ambience', 'sfx', 'ui'] as AudioBus[]).map((b) => `${AUDIO_BUS_LABEL[b]} ${Math.round(profile.volumes[b] * 100)}%`).join(' · ')} · som ${profile.enabled ? 'ligado' : 'desligado'}.`,
+    assigned.length
+      ? `• Sons externos ligados:\n${assigned.map(([e, a]) => `  - ${AUDIO_EVENT_LABEL[e]}: **${a.title}** (${a.source} · ${a.license})`).join('\n')}`
+      : '• Ainda sem sons externos: usa os sintetizados próprios (salto/moeda/dano/ataque/vitória + música/ambiente por ambiente). Diz “procura som de moeda para o jogo” ou “mete música de aventura no jogo”.',
+    '• Fontes dentro da app: Openverse áudio CC0/CC BY sem chave (Freesound/Jamendo/Wikimedia) + importar ficheiro/URL teu. Licença/atribuição guardadas; exporta créditos no painel 🔊 Áudio.',
+  ].join('\n');
+}
+
+// ---------- Pesquisa externa licenciada (Openverse áudio, sem chave) ----------
+export interface ExternalSound extends AudioAssignment { id: string; kind: 'sound' | 'music'; }
+const PT_SOUND_WORDS: Record<string, string> = {
+  moeda: 'coin pickup', moedas: 'coin pickup', salto: 'jump', saltar: 'jump', dano: 'hit hurt',
+  impacto: 'impact hit', ataque: 'sword swing attack', espada: 'sword swing', vitoria: 'victory fanfare',
+  derrota: 'game over', clique: 'ui click', botao: 'button click', vento: 'wind ambience',
+  chuva: 'rain ambience', passaro: 'birds', passaros: 'birds singing', floresta: 'forest ambience',
+  mar: 'ocean waves', praia: 'beach waves', cidade: 'city ambience', aventura: 'adventure',
+  musica: 'music loop', ambiente: 'ambience loop', explosao: 'explosion', tiro: 'gunshot',
+  motor: 'engine', carro: 'car engine', porta: 'door creak', passos: 'footsteps', agua: 'water splash',
+};
+export const englishSoundQuery = (q: string) => normText(q).split(/\s+/).map((w) => PT_SOUND_WORDS[w] || w).join(' ').trim() || q;
+
+export function parseOpenverseAudio(data: unknown, kind: 'sound' | 'music', limit = 12): ExternalSound[] {
+  const results = (data as { results?: any[] })?.results || [];
+  return results
+    .filter((r) => r?.url && ['cc0', 'by', 'pdm'].includes(String(r.license || '').toLowerCase()))
+    .slice(0, limit)
+    .map((r) => {
+      const lic = String(r.license).toUpperCase();
+      const license = lic === 'PDM' ? 'Public Domain' : lic === 'CC0' ? 'CC0' : `CC ${lic}${r.license_version ? ` ${r.license_version}` : ''}`;
+      const creator = String(r.creator || 'autor desconhecido');
+      const title = String(r.title || 'Som sem título').slice(0, 90);
+      const sourceUrl = String(r.foreign_landing_url || '');
+      return {
+        id: `openverse_${r.id}`, kind, title, url: String(r.url),
+        source: `Openverse${r.source ? ` · ${r.source}` : ''}`, license, creator, sourceUrl,
+        attribution: String(r.attribution || `${title} — ${creator}, ${license}${sourceUrl ? `: ${sourceUrl}` : ''}`),
+        durationSec: r.duration ? Math.round(Number(r.duration) / 1000) : undefined,
+      };
+    });
+}
+export async function searchExternalSounds(
+  query: string, kind: 'sound' | 'music',
+  options: { fetchFn?: typeof fetch; limit?: number } = {},
+): Promise<ExternalSound[]> {
+  const doFetch = options.fetchFn ?? ((url: string, init?: RequestInit) => fetch(url, init));
+  // Sem filtro category: ao vivo, category=sound_effect devolve 0 para
+  // termos comuns (coin/jump). Fallback: frase completa -> palavras-chave.
+  const english = englishSoundQuery(query);
+  const attempts = Array.from(new Set([
+    kind === 'music' && !/music|loop|song/.test(english) ? `${english} music` : english,
+    english.split(/\s+/).slice(0, 2).join(' '),
+    english.split(/\s+/)[0],
+  ].filter(Boolean)));
+  let sounds: ExternalSound[] = [];
+  for (const attempt of attempts) {
+    const params = new URLSearchParams({ q: attempt, license: 'cc0,by', page_size: String(options.limit ?? 12) });
+    const res = await doFetch(`https://api.openverse.org/v1/audio/?${params.toString()}`, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`Openverse áudio HTTP ${res.status}${res.status === 429 ? ' (limite anónimo; tenta daqui a pouco)' : ''}`);
+    sounds = parseOpenverseAudio(await res.json(), kind, options.limit ?? 12);
+    if (sounds.length) break;
+  }
+  if (!sounds.length) throw new Error(`Sem sons CC0/CC BY para “${query}” no Openverse. Tenta outro termo — nada foi fingido.`);
+  return sounds;
+}
+export const guessAudioEvent = (query: string, kind: 'sound' | 'music'): AudioEvent => {
+  if (kind === 'music') return 'music';
+  const t = normText(query);
+  if (/moeda|coin|ponto|pickup|estrela/.test(t)) return 'coin';
+  if (/salto|jump/.test(t)) return 'jump';
+  if (/aterra|land|queda/.test(t)) return 'land';
+  if (/ataque|espada|sword|tiro|shoot/.test(t)) return 'attack';
+  if (/vitoria|victory|win|fanfarra/.test(t)) return 'win';
+  if (/derrota|game over|lose/.test(t)) return 'lose';
+  if (/clique|click|botao|ui/.test(t)) return 'ui';
+  if (/ambiente|vento|chuva|floresta|mar|passaro|ambience/.test(t)) return 'ambience';
+  if (/dano|hit|impacto|explosao/.test(t)) return 'hit';
+  return 'interact';
+};
+
+// ---------- Motor WebAudio: buses, ducking, síntese própria ----------
+interface Engine {
+  ctx: AudioContext; master: GainNode; buses: Record<AudioBus, GainNode>;
+  ambientNodes: AudioNode[]; musicTimer: number; external: Map<string, HTMLAudioElement>;
+}
+let engine: Engine | null = null;
+function ensureEngine(profile: ProjectAudioProfile): Engine | null {
+  if (typeof window === 'undefined') return null;
+  const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return null;
+  if (!engine) {
+    const ctx = new AC();
+    const master = ctx.createGain(); master.gain.value = 0.9;
+    const comp = ctx.createDynamicsCompressor();
+    master.connect(comp); comp.connect(ctx.destination);
+    const buses = {} as Record<AudioBus, GainNode>;
+    (Object.keys(AUDIO_BUS_LABEL) as AudioBus[]).forEach((b) => { const g = ctx.createGain(); g.connect(master); buses[b] = g; });
+    engine = { ctx, master, buses, ambientNodes: [], musicTimer: 0, external: new Map() };
+  }
+  (Object.keys(AUDIO_BUS_LABEL) as AudioBus[]).forEach((b) => {
+    engine!.buses[b].gain.setTargetAtTime(profile.enabled ? profile.volumes[b] : 0, engine!.ctx.currentTime, 0.03);
+  });
+  if (engine.ctx.state === 'suspended') void engine.ctx.resume().catch(() => undefined);
+  return engine;
+}
+function tone(eng: Engine, bus: AudioBus, freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number, delay = 0) {
+  const t0 = eng.ctx.currentTime + delay;
+  const osc = eng.ctx.createOscillator(); const gain = eng.ctx.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), t0 + dur);
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  osc.connect(gain); gain.connect(eng.buses[bus]); osc.start(t0); osc.stop(t0 + dur + 0.05);
+}
+function noise(eng: Engine, bus: AudioBus, dur: number, vol: number, filterFreq: number, delay = 0) {
+  const t0 = eng.ctx.currentTime + delay;
+  const len = Math.max(1, Math.floor(eng.ctx.sampleRate * dur));
+  const buffer = eng.ctx.createBuffer(1, len, eng.ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+  const src = eng.ctx.createBufferSource(); src.buffer = buffer;
+  const filter = eng.ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = filterFreq;
+  const gain = eng.ctx.createGain(); gain.gain.value = vol;
+  src.connect(filter); filter.connect(gain); gain.connect(eng.buses[bus]); src.start(t0);
+}
+function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile) {
+  const scale = audioMoodFor(profile.learned.environment).scale;
+  switch (event) {
+    case 'jump': tone(eng, 'sfx', 320, 0.22, 'sine', 0.5, 720); break;
+    case 'land': noise(eng, 'sfx', 0.16, 0.5, 420); tone(eng, 'sfx', 110, 0.14, 'sine', 0.4, 60); break;
+    case 'coin': tone(eng, 'sfx', 988, 0.09, 'square', 0.22); tone(eng, 'sfx', 1319, 0.22, 'square', 0.22, undefined, 0.08); break;
+    case 'hit': noise(eng, 'sfx', 0.25, 0.7, 900); tone(eng, 'sfx', 180, 0.28, 'sawtooth', 0.35, 70); break;
+    case 'attack': noise(eng, 'sfx', 0.18, 0.45, 2600); tone(eng, 'sfx', 880, 0.16, 'triangle', 0.3, 240); break;
+    case 'interact': tone(eng, 'sfx', scale[1], 0.14, 'sine', 0.4); tone(eng, 'sfx', scale[2], 0.2, 'sine', 0.4, undefined, 0.1); break;
+    case 'win': scale.concat([scale[3] * 2]).forEach((f, i) => tone(eng, 'sfx', f, 0.34, 'triangle', 0.42, undefined, i * 0.13)); break;
+    case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(eng, 'sfx', f, 0.36, 'triangle', 0.4, undefined, i * 0.17)); break;
+    case 'ui': tone(eng, 'ui', 660, 0.07, 'sine', 0.35, 880); break;
+    default: break;
+  }
+}
+function duckMusic(eng: Engine, profile: ProjectAudioProfile) {
+  const t = eng.ctx.currentTime;
+  eng.buses.music.gain.cancelScheduledValues(t);
+  eng.buses.music.gain.setTargetAtTime(profile.volumes.music * 0.35, t, 0.03);
+  eng.buses.music.gain.setTargetAtTime(profile.enabled ? profile.volumes.music : 0, t + 0.45, 0.25);
+}
+export function playGameAudio(profile: ProjectAudioProfile, event: AudioEvent): boolean {
+  if (!profile.enabled) return false;
+  const eng = ensureEngine(profile); if (!eng) return false;
+  if (event === 'hit' || event === 'win' || event === 'lose') duckMusic(eng, profile);
+  const assigned = profile.assignments[event];
+  if (assigned?.url && event !== 'music' && event !== 'ambience') {
+    try {
+      let audio = eng.external.get(assigned.url);
+      if (!audio) { audio = new Audio(assigned.url); audio.crossOrigin = 'anonymous'; audio.preload = 'auto'; eng.external.set(assigned.url, audio); }
+      audio.volume = Math.min(1, profile.volumes[eventBus(event)]);
+      audio.currentTime = 0;
+      void audio.play().catch(() => synthEvent(eng, event, profile));
+      return true;
+    } catch { /* cai para síntese */ }
+  }
+  synthEvent(eng, event, profile);
+  return true;
+}
+export function startSceneAudio(profile: ProjectAudioProfile): boolean {
+  if (!profile.enabled) return false;
+  const eng = ensureEngine(profile); if (!eng) return false;
+  stopSceneAudio();
+  // Ambiente externo ou vento/água sintetizado com LFO (loop sem ficheiro).
+  const amb = profile.assignments.ambience;
+  if (amb?.url) {
+    const audio = new Audio(amb.url); audio.crossOrigin = 'anonymous'; audio.loop = true;
+    audio.volume = Math.min(1, profile.volumes.ambience);
+    eng.external.set(`scene:${amb.url}`, audio);
+    void audio.play().catch(() => undefined);
+  } else {
+    const len = eng.ctx.sampleRate * 3;
+    const buffer = eng.ctx.createBuffer(1, len, eng.ctx.sampleRate);
+    const data = buffer.getChannelData(0); let last = 0;
+    for (let i = 0; i < len; i++) { const white = Math.random() * 2 - 1; last = (last + 0.02 * white) / 1.02; data[i] = last * 3.2; }
+    const src = eng.ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
+    const filter = eng.ctx.createBiquadFilter(); filter.type = 'lowpass';
+    filter.frequency.value = profile.learned.environment === 'island' ? 900 : 520;
+    const gain = eng.ctx.createGain(); gain.gain.value = 0.5;
+    const lfo = eng.ctx.createOscillator(); lfo.frequency.value = 0.13;
+    const lfoGain = eng.ctx.createGain(); lfoGain.gain.value = 220;
+    lfo.connect(lfoGain); lfoGain.connect(filter.frequency);
+    src.connect(filter); filter.connect(gain); gain.connect(eng.buses.ambience);
+    src.start(); lfo.start(); eng.ambientNodes = [src, lfo, gain, filter];
+  }
+  // Música externa em loop ou pad generativo na escala do ambiente.
+  const music = profile.assignments.music;
+  if (music?.url) {
+    const audio = new Audio(music.url); audio.crossOrigin = 'anonymous'; audio.loop = true;
+    audio.volume = Math.min(1, profile.volumes.music);
+    eng.external.set(`scene:${music.url}`, audio);
+    void audio.play().catch(() => undefined);
+  } else {
+    const scale = audioMoodFor(profile.learned.environment).scale;
+    let step = 0;
+    const chord = () => {
+      if (!engine) return;
+      const root = scale[step % scale.length];
+      [root / 2, root, root * 1.5].forEach((f) => tone(eng, 'music', f, 2.6, 'triangle', 0.11));
+      if (step % 2 === 0) tone(eng, 'music', scale[(step + 2) % scale.length] * 2, 0.5, 'sine', 0.06, undefined, 0.7);
+      step += 1;
+    };
+    chord();
+    eng.musicTimer = window.setInterval(chord, 2400);
+  }
+  return true;
+}
+export function stopSceneAudio(): void {
+  if (!engine) return;
+  engine.ambientNodes.forEach((n) => { try { (n as AudioBufferSourceNode).stop?.(); } catch { /* já parado */ } try { n.disconnect(); } catch { /* ok */ } });
+  engine.ambientNodes = [];
+  if (engine.musicTimer) { clearInterval(engine.musicTimer); engine.musicTimer = 0; }
+  engine.external.forEach((audio, key) => { if (key.startsWith('scene:')) { audio.pause(); engine!.external.delete(key); } });
+}
+export const GAME_AUDIO_HELP = [
+  `🔊 **Áudio do jogo — skill adaptativa por projeto** (${gameAudioVersion})`,
+  '• `/sons` ou “mostra os sons do jogo” — perfil aprendido deste projeto (ambiente/género/clima/volumes/atribuições).',
+  '• “procura som de moeda para o jogo” · “mete música de aventura no jogo” · “procura ambiente de floresta para o jogo” — Openverse CC0/CC BY dentro da app, importa e liga ao evento.',
+  '• “liga o som do jogo” / “desliga o som do jogo” · “volume da música 40” · “testa os sons do jogo”.',
+  '• No Estúdio 3D → 🔊 Áudio: buses música/ambiente/efeitos/UI, testar cada evento, importar ficheiro/URL, exportar créditos.',
+  '• Sem sons externos, a síntese própria dá vida: salto, aterragem, moeda, dano, ataque, vitória/derrota + música/ambiente do ambiente. O preview toca ao primeiro toque (regra do browser).',
+].join('\n');
+
+export interface AudioChatCommand {
+  kind: 'help' | 'summary' | 'search' | 'toggle' | 'volume' | 'test';
+  query?: string; soundKind?: 'sound' | 'music'; event?: AudioEvent;
+  bus?: AudioBus; volume?: number; enabled?: boolean; instruction: string;
+}
+export function parseAudioChatCommand(raw: string): AudioChatCommand | null {
+  const text = raw.trim(); const t = normText(text);
+  if (!t) return null;
+  if (/^\/(sons?|audio|musica)\b/.test(t)) {
+    const rest = text.replace(/^\/(sons?|audio|musica)\s*/i, '').trim();
+    if (!rest || /^(ajuda|help)$/i.test(rest)) return { kind: 'help', instruction: text };
+    const kind = /musica|music/.test(normText(rest)) || /^\/musica/.test(t) ? 'music' : 'sound';
+    const query = rest.replace(/^(musica|music|som|sons|audio|ambiente)\s+(de\s+)?/i, '').trim() || rest;
+    return { kind: 'search', query, soundKind: kind, event: guessAudioEvent(rest, kind), instruction: text };
+  }
+  if (/\b(mostra|ver|lista|resumo)\b.{0,24}\b(sons|audio|musica)\b.{0,20}\bjogo\b/.test(t) || /\bskill de audio\b/.test(t)) {
+    return { kind: 'summary', instruction: text };
+  }
+  if (/\b(liga|ligar|ativa|ativar|desliga|desligar|silencia|silenciar|mute)\b.{0,24}\b(som|sons|audio|musica)\b/.test(t) && /\bjogo\b/.test(t)) {
+    return { kind: 'toggle', enabled: !/\b(desliga|desligar|silencia|silenciar|mute)\b/.test(t), instruction: text };
+  }
+  const vol = t.match(/\bvolume\b.{0,20}\b(musica|ambiente|efeitos?|sfx|ui|botoes?)\b\D{0,12}(\d{1,3})\b/);
+  if (vol) {
+    const bus: AudioBus = vol[1] === 'musica' ? 'music' : vol[1] === 'ambiente' ? 'ambience' : /ui|bot/.test(vol[1]) ? 'ui' : 'sfx';
+    return { kind: 'volume', bus, volume: Math.min(100, Number(vol[2])) / 100, instruction: text };
+  }
+  if (/\btesta(r)?\b.{0,20}\bsons?\b.{0,20}\bjogo\b/.test(t)) return { kind: 'test', instruction: text };
+  const search = text.match(/^(?:procura|procurar|busca|buscar|pesquisa|pesquisar|encontra|arranja|mete|coloca|poe|põe|adiciona|importa)\s+(?:um\s+|uma\s+)?(som|sons|musica|música|ambiente|audio|áudio)\s+(?:de\s+|do\s+|da\s+)?(.+)$/i);
+  if (search && /\bjogo\b/.test(t)) {
+    const kind = /musica|música/.test(normText(search[1])) ? 'music' : 'sound';
+    const query = search[2].replace(/\s+(para|no|ao)\s+o?\s*jogo.*$/i, '').trim();
+    if (query) return { kind: 'search', query, soundKind: kind, event: guessAudioEvent(`${search[1]} ${query}`, kind), instruction: text };
+  }
+  return null;
+}

@@ -1,13 +1,14 @@
 // preview-fullscreen-controlos-v190: página de jogo separada, tela cheia,
 // controlos completos pré-definidos (teclado + toque + gamepad standard).
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
+import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
 import { DEFAULT_GAME3D, projectGrid, projectScene, type Studio3DProject } from '../services/studio3d';
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
+import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;camX:number;camY:number;camZ:number;
@@ -38,6 +39,11 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const [isFullscreen,setIsFullscreen]=useState(false);
   const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0});
   const [runId,setRunId]=useState(0);
+  const [audioOn,setAudioOn]=useState(()=>loadAudioProfile(project).enabled); // v204
+  const audioProfileRef=useRef(loadAudioProfile(project));
+  const audioStartedRef=useRef(false);
+  const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
+  const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
   const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;setHud({score:0,lives:game.lives,state:'playing',message:'',distance:0});setRunId(v=>v+1);},[game.lives]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
@@ -55,6 +61,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);};
   },[enterFullscreen]);
   useEffect(()=>{localStorage.setItem('sm_control_profile_v190',profileId);},[profileId]);
+  useEffect(()=>()=>stopSceneAudio(),[]); // v204 para música/ambiente ao sair
 
   useEffect(()=>{
     const press=(action:GameAction|null,down:boolean)=>{
@@ -64,7 +71,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       if(down&&action==='pause')togglePause();
       if(down&&action==='restart')restart();
     };
-    const down=(e:KeyboardEvent)=>{const a=actionForKey(profileRef.current,e.key);
+    const down=(e:KeyboardEvent)=>{startAudio();const a=actionForKey(profileRef.current,e.key);
       if(a){e.preventDefault();press(a,true);} if(e.key==='Escape'&&!document.fullscreenElement)onClose();};
     const up=(e:KeyboardEvent)=>press(actionForKey(profileRef.current,e.key),false);
     const connected=(e:GamepadEvent)=>setPadName(e.gamepad.id.slice(0,42));
@@ -73,7 +80,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
     window.addEventListener('gamepadconnected',connected);window.addEventListener('gamepaddisconnected',disconnected);
     return()=>{window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);
       window.removeEventListener('gamepadconnected',connected);window.removeEventListener('gamepaddisconnected',disconnected);};
-  },[onClose,restart,togglePause]);
+  },[onClose,restart,togglePause,startAudio]);
 
   useEffect(()=>{
     const canvas=canvasRef.current,ctx=canvas?.getContext('2d');
@@ -125,10 +132,10 @@ export function Game3DPreview({ project, gallery, onClose }: {
             rt.hitIds.add(ob.id);
             if(ob.lane!==rt.lane)continue;
             const groundNow=groundAt(rt.body.x,rt.body.z);
-            if(ob.kind==='coin'){rt.score+=10;say('🪙 +10',now);}
+            if(ob.kind==='coin'){rt.score+=10;say('🪙 +10',now);playGameAudio(audioProfileRef.current,'coin');}
             else if(ob.kind==='jump'&&feetY(rt.body)>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
             else if(ob.kind==='duck'&&active.has('crouch')){rt.score+=5;say('✨ Passaste por baixo +5',now);}
-            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
+            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
           }
         }else{
           if(active.has('left')){desiredVx-=speed;rt.dir=-1;}
@@ -145,6 +152,8 @@ export function Game3DPreview({ project, gallery, onClose }: {
           {gravity:game.gravity,jumpPower:game.jumpPower,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
         if(endless)rt.body.z=-rt.distance;
+        if(phys.landed&&phys.impact>2.2)playGameAudio(audioProfileRef.current,'land');
+        if(pressed.has('jump')&&phys.body.vy>2)playGameAudio(audioProfileRef.current,'jump');
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
         if(pressed.has('camera')){rt.cameraYaw=rt.cameraYaw<=-62?18:rt.cameraYaw-20;say(`📷 Câmara perto ${Math.round(rt.cameraYaw)}°`,now);}
@@ -152,14 +161,14 @@ export function Game3DPreview({ project, gallery, onClose }: {
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
           const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
           if(enemy&&Math.abs(rt.body.x-(enemy.x+rt.enemyOffset))<1.15&&Math.abs(rt.body.z-(enemy.z||0))<1){
-            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);
-          }else say('⚔️ Ataque',now);
+            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');
+          }else{say('⚔️ Ataque',now);playGameAudio(audioProfileRef.current,'attack');}
         }
         if(pressed.has('interact')){
           const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.body.x-o.x)<1.15&&Math.abs(rt.body.z-(o.z||0))<1.15);
           const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.body.x-o.x)<1);
-          if(npc)say(`💬 ${npc.name}: “Boa sorte!”`,now);
-          else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);}
+          if(npc){say(`💬 ${npc.name}: “Boa sorte!”`,now);playGameAudio(audioProfileRef.current,'interact');}
+          else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');}
           else say('👋 Interagir: aproxima-te de um NPC/item',now);
         }
         rt.enemyOffset+=rt.enemyDir*game.enemySpeed*dt+rt.enemyKnock*dt;
@@ -167,7 +176,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
         for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
           if(Math.abs(rt.body.x-item.x)<0.6&&Math.abs(rt.body.z-(item.z||0))<0.85&&Math.abs(feetY(rt.body)-groundAt(item.x,item.z||0))<1.25){
-            rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);
+            rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');
           }
         }
         if(world.mode!=='endless'&&rt.score>=game.scoreTarget)rt.state='won';
@@ -176,10 +185,11 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-(enemy.z||0))<0.85&&feetY(rt.body)<groundAt(ex,enemy.z||0)+0.75){
             rt.lives-=1;rt.invincibleUntil=now+1400;
             rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<(enemy.z||0)?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
-            say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);
+            say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');
             if(rt.lives<=0)rt.state='lost';
           }
         }
+        if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');}
         const message=now<rt.messageUntil?rt.message:'';
         const dist=Math.floor(rt.distance);setHud(prev=>prev.score===rt.score&&prev.lives===rt.lives&&prev.state===rt.state&&prev.message===message&&prev.distance===dist?prev:{score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist});
       }
@@ -210,9 +220,19 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const camBlend=Math.min(1,dt*5.5);
       rt.camX+=(rt.body.x-rt.camX)*camBlend;rt.camY+=(rt.body.y-rt.camY)*Math.min(1,dt*4);rt.camZ+=(rt.body.z-rt.camZ)*(endlessWorld?1:camBlend);
       const cam={yaw:endlessWorld?0:rt.cameraYaw,pitch:endlessWorld?24:Math.max(22,game.cameraPitch??27),zoom:endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)};
+      // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
+      const skyTop=world.environment==='desert'?'#2f7fd0':world.environment==='snow'?'#7fb6e8':world.environment==='city'?'#3b6ea5':'#1d6fd1';
       const grad=ctx.createLinearGradient(0,0,0,H);
-      grad.addColorStop(0,'#172554');grad.addColorStop(0.62,'#14532d');grad.addColorStop(1,'#052e16');
+      grad.addColorStop(0,skyTop);grad.addColorStop(0.55,'#9fd3f2');grad.addColorStop(0.78,'#e8f6ff');grad.addColorStop(1,'#cfe8d8');
       ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+      const sunX=W*0.82,sunY=H*0.14,sunR=Math.min(W,H)*0.045;
+      const glow=ctx.createRadialGradient(sunX,sunY,sunR*0.4,sunX,sunY,sunR*5);
+      glow.addColorStop(0,'rgba(255,236,170,.95)');glow.addColorStop(0.35,'rgba(255,214,110,.45)');glow.addColorStop(1,'rgba(255,214,110,0)');
+      ctx.fillStyle=glow;ctx.fillRect(sunX-sunR*5,sunY-sunR*5,sunR*10,sunR*10);
+      ctx.beginPath();ctx.arc(sunX,sunY,sunR,0,Math.PI*2);ctx.fillStyle='#fff3c4';ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.88)';
+      for(let ci=0;ci<7;ci++){const cx=((ci*0.173+frame*0.00006)%1.15-0.07)*W,cy=H*(0.07+(ci%3)*0.055),cw=W*0.055;
+        ctx.beginPath();ctx.ellipse(cx,cy,cw,cw*0.32,0,0,Math.PI*2);ctx.ellipse(cx+cw*0.55,cy+cw*0.08,cw*0.7,cw*0.26,0,0,Math.PI*2);ctx.fill();}
       // graficos-3d-limpos-fullscreen-bola-v196: sem grelha sobre o terreno
       if(!world.enabled){ctx.strokeStyle='rgba(255,255,255,.12)';
       for(const line of projectGrid(cam,W,H,world)){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}}
@@ -244,7 +264,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
   },[runId]);
 
   const hold=(action:GameAction)=>({
-    onPointerDown:(e:React.PointerEvent)=>{e.preventDefault();(e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    onPointerDown:(e:React.PointerEvent)=>{e.preventDefault();startAudio();(e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       if(!actionsRef.current.has(action))pressedRef.current.add(action);actionsRef.current.add(action);},
     onPointerUp:()=>actionsRef.current.delete(action),
     onPointerCancel:()=>actionsRef.current.delete(action),
@@ -286,7 +306,7 @@ if(A.has('jump')&&py<=.01)vy=D.game.jumpPower||6.2;vy=Math.max(-22,vy-(D.game.gr
 const halfW=Math.max(4,(D.world?D.world.size:48)/2-0.6);px=Math.max(-halfW,Math.min(halfW,px));if(D.world&&D.world.mode==='endless'){pz=((pz%D.world.loopLength)+D.world.loopLength)%D.world.loopLength-D.world.loopLength/2}else{pz=Math.max(-halfW,Math.min(halfW,pz))}
 D.objects.filter(o=>o.role==='item'&&!got.has(o.name)).forEach(o=>{if(Math.abs(px-o.x)<.55&&Math.abs(pz-(o.z||0))<.8&&Math.abs(py-o.y)<.9){got.add(o.name);score+=10;msg='⭐ +10'}})}
 document.getElementById('hud').textContent='▶ '+D.name+' · 🏆 '+score+'/'+(D.game.scoreTarget||30)+' · ❤️ '+lives+' · WASD/setas · Espaço saltar · J atacar · E interagir · Shift correr · C agachar · Q câmara · P pausa · gamepad '+(msg?'· '+msg:'');
-const W=cv.width,H=cv.height,g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#172554');g.addColorStop(.65,'#14532d');g.addColorStop(1,'#052e16');x.fillStyle=g;x.fillRect(0,0,W,H);
+const W=cv.width,H=cv.height,g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1d6fd1');g.addColorStop(.55,'#9fd3f2');g.addColorStop(.8,'#e8f6ff');g.addColorStop(1,'#cfe8d8');x.fillStyle=g;x.fillRect(0,0,W,H);x.beginPath();x.arc(W*.82,H*.14,Math.min(W,H)*.045,0,7);x.fillStyle='#fff3c4';x.fill();
 const sx=v=>W/2+v*W*.11,sy=(v,z)=>H*.72-v*H*.16+(z||0)*H*.045;
 D.objects.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(o=>{if(o.role==='item'&&got.has(o.name))return;const isP=o===P,cx=sx(isP?px:o.x),cy=sy(isP?py:o.y,isP?pz:o.z),s=H*.16*(1+(isP?pz:o.z||0)*.06),img=imgs[o.name];
 x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(cx,cy+5,s*.36,s*.07,0,0,7);x.fill();
@@ -299,7 +319,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
@@ -317,6 +337,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <button type="button" onClick={togglePause} aria-label="Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         <button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>
+        <button type="button" aria-label={audioOn?'Desligar som':'Ligar som'} aria-pressed={audioOn}
+          onClick={()=>{const next=saveAudioProfile({...audioProfileRef.current,enabled:!audioOn});audioProfileRef.current=next;setAudioOn(next.enabled);if(next.enabled){audioStartedRef.current=false;startAudio();playGameAudio(next,'ui');}else{stopSceneAudio();audioStartedRef.current=false;}}}
+          className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
+          {audioOn?<Volume2 className="w-5 h-5"/>:<VolumeX className="w-5 h-5"/>}</button>
         <button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>
       </header>
 

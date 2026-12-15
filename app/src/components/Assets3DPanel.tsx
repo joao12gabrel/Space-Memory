@@ -18,9 +18,10 @@ import type { Object3D, Studio3DProject } from '../services/studio3d';
 import { importGameSource, searchGameSources, type GameSourceResult } from '../services/gameSources'; // v201
 import { addGlbToProject, type ParsedGlb } from '../services/gameStudioAi'; // v201
 import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
+import { guessAudioEvent, learnAudioPreference, loadAudioProfile, playGameAudio, saveAudioProfile } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 const CHIPS = ['madeira', 'pedra', 'relva', 'tijolo', 'metal', 'tecido', 'mármore', 'areia', 'couro', 'ferrugem'];
-const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos', character: 'Personagens', animation: 'Personagens' }; // v201
+const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos', character: 'Personagens', animation: 'Personagens', sound: 'Sons', music: 'Música' }; // v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, project, onUpdateProject, onSaveGalleryItem, onApplyTexture, onAddToScene, onNotice }: {
   gallery: GalleryItem[];
@@ -59,12 +60,12 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
         if (stockKeys.pixabayKey?.trim()) sources.push('Pixabay');
         if (stockKeys.unsplashKey?.trim()) sources.push('Unsplash');
       }
-      const outcome = k === 'animation' ? { results: [], errors: [] as string[] }
+      const outcome = k === 'animation' || k === 'sound' || k === 'music' ? { results: [], errors: [] as string[] }
         : await searchLicensedImages(assetSearchQuery(clean, k), { sources, limit: 24, keys: stockKeys });
       const ranked = rankAssetResults(outcome.results, clean, k).slice(0, 8);
       setResults(ranked);
       if (!game.results.length && !ranked.length) setError(`Sem ${ASSET_KIND_LABEL[k].toLowerCase()}s de jogo para “${clean}”${game.errors.length ? ` (${game.errors[0]})` : ''}. Tenta outro termo ou importa do telemóvel.`);
-      else onNotice(`🎮 ${game.results.length} resultado(s) de fontes de jogo (Poly Haven/ambientCG/Gobkit/Sketchfab CC) + ${ranked.length} imagem(ns) licenciada(s) para “${clean}” — importa sem sair da app.`);
+      else onNotice(`🎮 ${game.results.length} resultado(s) de fontes de jogo unificadas (Poly Haven/Sketchfab/Gobkit/Openverse/ambientCG) + ${ranked.length} imagem(ns) licenciada(s) para “${clean}” — importa sem sair da app.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'A pesquisa falhou. Nada foi fingido.');
     } finally { setBusy(false); }
@@ -74,7 +75,17 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
     setImportingId(r.id); setError('');
     try {
       const imported = await importGameSource(r, { sketchfabToken });
-      if (imported.type === 'image') {
+      if (imported.type === 'audio') {
+        const event = guessAudioEvent(`${query} ${r.title}`, kind === 'music' ? 'music' : 'sound');
+        const profile = loadAudioProfile(project);
+        const next = saveAudioProfile({ ...profile, assignments: { ...profile.assignments, [event]: {
+          title: r.title, url: imported.audioUrl, source: r.source, license: r.license,
+          creator: r.creator, sourceUrl: r.sourceUrl, attribution: r.attribution, durationSec: r.durationSec,
+        } } });
+        learnAudioPreference(next, `${event}: ${r.title} (${r.license})`);
+        playGameAudio(next, event === 'music' || event === 'ambience' ? 'interact' : event);
+        onNotice(`🔊 ${r.source} (${r.license}): “${r.title}” ligado ao evento ${event} deste projeto — skill de áudio aprendeu. Ajusta no painel 🔊 Áudio.`);
+      } else if (imported.type === 'image') {
         const item: GalleryItem = {
           id: `img_game_${Date.now()}`, projectId: activeProjectId, prompt: r.title, name: r.title,
           mode: 'real', provider: `${r.source} · ${r.license}`, imageUrl: imported.imageUrl,
@@ -142,27 +153,27 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
     <section id="studio3d-assets" aria-label="Assets e texturas licenciados" className="rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-cyan-400/[.07] to-transparent p-3 space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-black flex-1 flex items-center gap-2"><Shapes className="w-4 h-4 text-cyan-300" /> Assets de jogo · procurar e importar na app</h3>
-        <span className="text-[10px] px-2 py-1 rounded-full bg-cyan-400/15 text-cyan-100 border border-cyan-300/25">Poly Haven CC0 · ambientCG CC0 · Gobkit GLB animados · Sketchfab CC</span>
+        <span className="text-[10px] px-2 py-1 rounded-full bg-cyan-400/15 text-cyan-100 border border-cyan-300/25">Unificado: Poly Haven · Sketchfab/Gobkit · Openverse sons · ambientCG</span>
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
         Fontes <b className="text-zinc-200">de jogo</b> pesquisadas e importadas aqui dentro, sem sair para sites.
         Textura aplica em <b className="text-zinc-200">{selected?.name || 'o objeto selecionado'}</b>;
         <b className="text-zinc-200"> Personagem/Animação</b> entra como jogador (GLB real).
-        Pelo chat: <b className="text-zinc-200">/assets madeira</b> · <b className="text-zinc-200">/assets personagem robô animado</b> · “cria uma animação de correr realista com IA”.
+        Pelo chat: <b className="text-zinc-200">/assets madeira</b> · <b className="text-zinc-200">/assets personagem robô animado</b> · <b className="text-zinc-200">/assets som moeda</b> · <b className="text-zinc-200">/assets musica aventura</b> — uma pesquisa para personagens, fundos, assets, texturas e sons.
         Pexels/Pixabay/Unsplash são fotos — só fundo opcional, não servem como fonte de jogo.
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo de asset">
         {(Object.keys(ASSET_KIND_LABEL) as Asset3DKind[]).map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
             className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${kind === k ? 'bg-cyan-400 text-cyan-950 border-cyan-300' : 'bg-white/7 border-white/12'}`}>
-            {k === 'texture' ? '🧱' : k === 'asset' ? '📦' : k === 'character' ? '🧍' : k === 'animation' ? '🎬' : '🌄'} {ASSET_KIND_LABEL[k]}
+            {k === 'texture' ? '🧱' : k === 'asset' ? '📦' : k === 'character' ? '🧍' : k === 'animation' ? '🎬' : k === 'sound' ? '💥' : k === 'music' ? '🎵' : '🌄'} {ASSET_KIND_LABEL[k]}
           </button>
         ))}
       </div>
       <div className="flex gap-1.5">
         <input aria-label="Procurar asset ou textura licenciada" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 60))}
           onKeyDown={(e) => { if (e.key === 'Enter') void search(); }}
-          placeholder={kind === 'character' || kind === 'animation' ? 'Ex.: robô, cavaleiro, dragão, gato…' : 'Ex.: madeira, pedra, relva, castelo…'}
+          placeholder={kind === 'character' || kind === 'animation' ? 'Ex.: robô, cavaleiro, dragão, gato…' : kind === 'sound' || kind === 'music' ? 'Ex.: moeda, salto, vento, aventura…' : 'Ex.: madeira, pedra, relva, castelo…'}
           className="min-h-[48px] flex-1 min-w-0 rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
         <button type="button" disabled={busy} onClick={() => void search()}
           className="min-h-[48px] px-4 rounded-xl bg-cyan-400 text-cyan-950 text-sm font-black flex items-center gap-1.5 disabled:opacity-50">
@@ -191,12 +202,13 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
               <article key={r.id} className="rounded-xl border border-cyan-300/25 bg-black/30 p-1.5 space-y-1.5">
                 {r.thumbUrl
                   ? <img src={r.thumbUrl} alt={r.title} loading="lazy" className="w-full h-[86px] object-cover rounded-lg" />
-                  : <div className="w-full h-[86px] rounded-lg bg-cyan-400/10 flex items-center justify-center text-3xl" aria-hidden="true">🧍</div>}
+                  : <div className="w-full h-[86px] rounded-lg bg-cyan-400/10 flex items-center justify-center text-3xl" aria-hidden="true">{r.importKind === 'audio' ? '🔊' : '🧍'}</div>}
                 <p className="text-[11px] font-bold leading-tight line-clamp-2">{r.title}</p>
                 <p className="text-[10px] leading-tight text-zinc-400">{r.source} · {r.license}<br />{r.creator}{r.animated ? ` · 🎬 animado${r.animationCount ? ` (${r.animationCount})` : ''}` : ''}{r.needsToken ? ' · token Sketchfab' : ' · direto'}</p>
+                {r.importKind === 'audio' && r.audioUrl && <audio controls preload="none" src={r.audioUrl} className="w-full h-9" aria-label={`Ouvir ${r.title}`} />}
                 <button type="button" disabled={importingId === r.id} onClick={() => void importGame(r)}
                   className="w-full min-h-[44px] rounded-lg bg-cyan-400 text-cyan-950 text-[11px] font-black disabled:opacity-50">
-                  {importingId === r.id ? 'A importar…' : r.importKind === 'image' ? 'Aplicar textura/fundo' : kind === 'character' || kind === 'animation' ? '🧍 Importar jogador' : '📦 Importar cena'}
+                  {importingId === r.id ? 'A importar…' : r.importKind === 'audio' ? '🔊 Ligar ao jogo' : r.importKind === 'image' ? 'Aplicar textura/fundo' : kind === 'character' || kind === 'animation' ? '🧍 Importar jogador' : '📦 Importar cena'}
                 </button>
               </article>
             ))}

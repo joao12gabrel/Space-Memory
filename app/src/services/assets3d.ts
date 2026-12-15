@@ -9,10 +9,10 @@ import type { LicensedImageResult } from './imageWebSearch';
 import type { Object3D, Studio3DProject } from './studio3d';
 
 export const assets3dVersion = 'assets-texturas-licenciados-v192 graficos-3d-limpos-fullscreen-bola-v196 controles-generos-fontes-jogo-animacao-ia-v201';
-export type Asset3DKind = 'texture' | 'asset' | 'background' | 'character' | 'animation';
+export type Asset3DKind = 'texture' | 'asset' | 'background' | 'character' | 'animation' | 'sound' | 'music'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 export const ASSET_KIND_LABEL: Record<Asset3DKind, string> = {
-  texture: 'Textura', asset: 'Asset/objeto', background: 'Fundo/cenário', character: 'Personagem', animation: 'Animação',
+  texture: 'Textura', asset: 'Asset/objeto', background: 'Fundo/cenário', character: 'Personagem', animation: 'Animação', sound: 'Som', music: 'Música',
 };
 
 const PT_ASSET_WORDS: Record<string, string> = {
@@ -35,6 +35,8 @@ export function assetSearchQuery(term: string, kind: Asset3DKind = 'texture'): s
   if (kind === 'character') return `${translated} character sprite game hero isolated full body`;
   if (kind === 'animation') return `${translated} animated character rigged game model`;
   if (kind === 'background') return `${translated} game background environment landscape`;
+  if (kind === 'sound') return `${translated} game sound effect`;
+  if (kind === 'music') return `${translated} game music loop`;
   return `${translated} game asset prop object isolated`;
 }
 
@@ -191,8 +193,10 @@ export function parseAssetChatCommand(raw: string): AssetChatCommand | null {
     const kind: Asset3DKind = /^(fundo|cenario|background)\b/i.test(normText(rest)) ? 'background'
       : /^(animacao|animation|animado|animada)\b/i.test(normText(rest)) ? 'animation'
       : /^(personagem|character|heroi|jogador)\b/i.test(normText(rest)) ? 'character'
+      : /^(som|sons|audio|efeito)\b/i.test(normText(rest)) ? 'sound'
+      : /^(musica|music)\b/i.test(normText(rest)) ? 'music'
       : /^(asset|objeto|prop)\b/i.test(normText(rest)) ? 'asset' : 'texture';
-    const query = rest.replace(/^(fundo|cen[aá]rio|background|personagem|character|her[oó]i|jogador|asset|objeto|prop|textura|anima[cç][aã]o|animation|animado|animada)\s+(de\s+)?/i, '').trim() || rest;
+    const query = rest.replace(/^(fundo|cen[aá]rio|background|personagem|character|her[oó]i|jogador|asset|objeto|prop|textura|anima[cç][aã]o|animation|animado|animada|som|sons|audio|efeito|musica|music)\s+(de\s+)?/i, '').trim() || rest;
     return { kind: 'search', assetKind: kind, query, targetHint: text, folder, instruction: text };
   }
   if (/\b(importa|importar|carrega|carregar|upload)\b/.test(t) && /\b(textura|asset|assets)\b/.test(t)) {

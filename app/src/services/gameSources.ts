@@ -7,11 +7,12 @@
 // ficam só como fundo opcional. Sem Google/Bing, sem scraping.
 import { normText } from './chatGalleryTasks';
 import { translatePortugueseImageQuery } from './imageWebSearch';
+import { parseOpenverseAudio, searchExternalSounds } from './gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 import { glbPreflightSummary, parseGlb, parseGltfData, preflightGlb, preflightGltfData, type GlbPreflightReport, type ParsedGlb } from './gameStudioAi'; // scene-document-commandbus-glb-preflight-credits-v203
 
-export const gameSourcesVersion = 'controles-generos-fontes-jogo-animacao-ia-v201';
-export type GameSourceKind = 'texture' | 'background' | 'asset' | 'character' | 'animation';
-export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab';
+export const gameSourcesVersion = 'controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export type GameSourceKind = 'texture' | 'background' | 'asset' | 'character' | 'animation' | 'sound' | 'music'; // v204 som/música na mesma pesquisa
+export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab' | 'Openverse';
 
 export interface GameSourceResult {
   id: string;
@@ -24,7 +25,8 @@ export interface GameSourceResult {
   sourceUrl: string;
   attribution: string;
   /** image = textura/fundo direto; glb/gltf = modelo; sketchfab = precisa token. */
-  importKind: 'image' | 'glb' | 'gltf' | 'sketchfab';
+  importKind: 'image' | 'glb' | 'gltf' | 'sketchfab' | 'audio';
+  audioUrl?: string; durationSec?: number;
   downloadUrl?: string;
   slug?: string;
   uid?: string;
@@ -206,10 +208,36 @@ async function searchSketchfab(query: string, kind: GameSourceKind, doFetch: Fet
   return out.slice(0, 8);
 }
 
+// v204: UMA pesquisa unificada, três portas de jogo (sem sair da app):
+// Poly Haven (texturas/modelos/HDRI) + Sketchfab/Gobkit (personagens/GLB
+// animados) + Openverse (sons/música CC0/CC BY). ambientCG reforça materiais.
+export const UNIFIED_GAME_SOURCES = [
+  { name: 'Poly Haven CC0', covers: 'texturas PBR · modelos 3D · fundos/HDRI', key: 'sem chave' },
+  { name: 'Sketchfab CC + Gobkit CC0', covers: 'personagens · assets · GLB animados', key: 'Gobkit sem conta; Sketchfab com o teu token' },
+  { name: 'Openverse CC0/CC BY', covers: 'sons · música · ambiente (Freesound/Jamendo/Wikimedia)', key: 'sem chave' },
+  { name: 'ambientCG CC0', covers: 'materiais/texturas PBR extra', key: 'sem chave' },
+] as const;
+
+async function searchOpenverseGameAudio(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
+  const soundKind = kind === 'music' ? 'music' : 'sound';
+  const sounds = await searchExternalSounds(query, soundKind, { fetchFn: doFetch as typeof fetch, limit: 12 });
+  return sounds.map((snd) => ({
+    id: snd.id, source: 'Openverse' as const, kind, title: snd.title, thumbUrl: '',
+    license: snd.license, creator: snd.creator || 'autor', sourceUrl: snd.sourceUrl || '',
+    attribution: snd.attribution || snd.title, importKind: 'audio' as const,
+    downloadUrl: snd.url, audioUrl: snd.url, durationSec: snd.durationSec,
+  }));
+}
+export { parseOpenverseAudio };
+
 export async function searchGameSources(
   query: string, kind: GameSourceKind, options: { fetchFn?: FetchFn; limit?: number } = {},
 ): Promise<{ results: GameSourceResult[]; errors: string[] }> {
   const doFetch = options.fetchFn ?? ((url: string, init?: RequestInit) => fetch(url, init));
+  if (kind === 'sound' || kind === 'music') {
+    try { return { results: (await searchOpenverseGameAudio(query, kind, doFetch)).slice(0, options.limit ?? 16), errors: [] }; }
+    catch (e) { return { results: [], errors: [e instanceof Error ? e.message : 'Openverse áudio indisponível'] }; }
+  }
   const jobs = [
     searchPolyHaven(query, kind, doFetch),
     searchAmbientCg(query, kind, doFetch),
@@ -265,6 +293,7 @@ async function unzipEntries(buffer: ArrayBuffer): Promise<Map<string, ArrayBuffe
 
 export type GameSourceImport =
   | { type: 'image'; imageUrl: string }
+  | { type: 'audio'; audioUrl: string }
   | { type: 'model'; parsed: ParsedGlb; preflight: GlbPreflightReport; preflightSummary: string };
 
 export async function importGameSource(
@@ -293,6 +322,9 @@ export async function importGameSource(
     }
     const preflight = preflightGltfData(json, buffers.reduce((sum, b) => sum + b.byteLength, 0), `${result.title}.gltf`);
     return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`), preflight, preflightSummary: glbPreflightSummary(preflight) };
+  }
+  if (result.importKind === 'audio' && (result.audioUrl || result.downloadUrl)) {
+    return { type: 'audio', audioUrl: result.audioUrl || result.downloadUrl! };
   }
   if (result.importKind === 'image' && result.downloadUrl) {
     return { type: 'image', imageUrl: result.downloadUrl };
@@ -342,12 +374,13 @@ export async function importGameSource(
 }
 
 export const GAME_SOURCES_HELP = [
-  '🎮 **Fontes de jogo dentro da app** (controles-generos-fontes-jogo-animacao-ia-v201)',
+  '🎮 **Fontes de jogo unificadas dentro da app** (audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204) — uma pesquisa para tudo:',
   '• **Poly Haven CC0** — texturas PBR, modelos 3D e fundos/HDRI, API pública sem chave.',
   '• **ambientCG CC0** — materiais/texturas PBR de jogo, API pública sem chave.',
   '• **Gobkit CC0** — personagens GLB rigados/animados diretos, sem conta.',
   '• **Sketchfab CC** — pesquisa de personagens/modelos animados dentro da app; download com o teu token gratuito colado no painel (só no telemóvel).',
   '• Kenney/Quaternius/OpenGameArt/Poly Pizza/itch.io continuam no catálogo `/datasets jogos` (packs para importar GLB).',
   '• Pexels/Pixabay/Unsplash são bancos de **fotos**, não de jogo: ficam só como fundo opcional.',
-  'Diz: `/assets personagem robo animado` · `/assets madeira` · `/assets fundo floresta` · “cria uma animação de correr realista com IA”.',
+  '• **Openverse CC0/CC BY** — sons/música/ambiente sem chave (Freesound/Jamendo/Wikimedia).',
+  'Diz: `/assets personagem robo animado` · `/assets madeira` · `/assets fundo floresta` · `/assets som moeda` · `/assets musica aventura` · “procura som de moeda para o jogo”.',
 ].join('\n');

@@ -1,4 +1,4 @@
-// motor-realista-webgl-godot-v202: viewport WebGL realista (sem bibliotecas
+// audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 + motor-realista-webgl-godot-v202: viewport WebGL realista (sem bibliotecas
 // pesadas): terreno suave com normais, árvores/rochas fundidas num só draw
 // call, luz direcional+ambiente, especular, fog, céu com sol e tonemapping
 // ACES. DPR limitado por qualidade para o telemóvel aguentar.
@@ -214,9 +214,18 @@ void main(){
 }`;
 const SKY_VS = `attribute vec2 aP; varying vec2 vP; void main(){ vP=aP; gl_Position=vec4(aP,0.999,1.0); }`;
 const SKY_FS = `precision mediump float; varying vec2 vP; uniform float uTime;
-void main(){ float h=vP.y*0.5+0.5; vec3 col=mix(vec3(0.86,0.92,0.98),vec3(0.20,0.45,0.85),pow(h,1.4));
- vec2 sun=vec2(-0.55,0.62); float d=length(vP-sun); col+=vec3(1.0,0.88,0.62)*pow(max(0.0,1.0-d),18.0)*0.9+vec3(1.0,0.95,0.8)*smoothstep(0.09,0.055,d);
- float cloud=sin(vP.x*7.0+uTime*0.02)*sin(vP.y*16.0-1.2); col=mix(col,vec3(1.0),smoothstep(0.72,0.98,cloud)*0.16*smoothstep(0.1,0.55,h));
+// v204: ceu a serio (azul, horizonte, sol, nuvens). smoothstep com
+// edge0>edge1 e comportamento indefinido no GLSL e dava ceu preto no Android.
+void main(){ float h=clamp(vP.y*0.5+0.5,0.0,1.0);
+ vec3 col=mix(vec3(0.90,0.96,1.0),vec3(0.36,0.64,0.92),smoothstep(0.35,0.75,h));
+ col=mix(col,vec3(0.10,0.38,0.82),smoothstep(0.72,1.0,h));
+ vec2 sun=vec2(0.58,0.66); float d=length(vec2((vP.x-sun.x)*1.25,vP.y-sun.y));
+ col+=vec3(1.0,0.86,0.55)*pow(max(0.0,1.0-d),10.0)*0.75;
+ col=mix(col,vec3(1.0,0.97,0.86),1.0-smoothstep(0.055,0.085,d));
+ float cloud=sin(vP.x*6.0+uTime*0.015+sin(vP.y*9.0)*1.4)*sin(vP.y*13.0-0.8);
+ float cloud2=sin(vP.x*11.0-uTime*0.01)*sin(vP.y*22.0+2.0);
+ col=mix(col,vec3(1.0),smoothstep(0.62,0.97,cloud)*0.28*smoothstep(0.42,0.72,h));
+ col=mix(col,vec3(1.0),smoothstep(0.78,0.99,cloud2)*0.16*smoothstep(0.5,0.85,h));
  gl_FragColor=vec4(col,1.0); }`;
 
 const TEX_VS = `attribute vec3 aPos; attribute vec2 aUv; uniform mat4 uMVP; varying vec2 vUv; void main(){ vUv=aUv; gl_Position=uMVP*vec4(aPos,1.0); }`;
@@ -260,6 +269,7 @@ export function RealisticViewport({ project, frame, camera, quality, imageById, 
     const idxB = mk(buf.idx, gl.ELEMENT_ARRAY_BUFFER), aidxB = mk(buf.aidx, gl.ELEMENT_ARRAY_BUFFER);
     const skyB = mk([-1,-1, 3,-1, -1,3]);
     gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0.55, 0.76, 0.95, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); // v204 nunca preto
     gl.disable(gl.DEPTH_TEST); gl.useProgram(sky);
     const sp = gl.getAttribLocation(sky, 'aP'); gl.bindBuffer(gl.ARRAY_BUFFER, skyB); gl.enableVertexAttribArray(sp); gl.vertexAttribPointer(sp, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1f(gl.getUniformLocation(sky, 'uTime'), frame / Math.max(1, project.fps));
