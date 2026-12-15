@@ -7,6 +7,7 @@
 // numa mecanica: regras compoem-se (moedas+timer+inimigo+GPS+variaveis) e
 // cada regra nova entra no mesmo grafo guardado no projeto.
 import { normText } from './chatGalleryTasks';
+import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
   ACTOR_BEHAVIOR_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D,
@@ -23,9 +24,10 @@ export const GAME_CHAT_KNOWLEDGE = [
   'NPC/inimigos com nome, spawn fixo ou aleatorio, comportamento (patrulha/persegue/guarda/vagueia/voa/fala), objetivo e dialogo editaveis no chat ou no mapa da aba Jogo 3D. Jogador por omissao e articulado/rigado animado; GLB estatico passa a NPC sem ser apagado.',
   'Editar posicoes falando ou na aba: "move Caixa para x=3 z=-2", "move o inimigo 2 para a esquerda", sliders/numeros/setas nas Propriedades (X/Y/Z mundo inteiro).',
   'Musica/efeitos sonoros/visuais, personagens, ambientes, assets/fontes licenciadas e datasets entram pelo mesmo chat; sandbox valida codigo, personagem em pe, limites e fisica antes de aplicar.',
+  TRADITIONAL_SYSTEMS_KNOWLEDGE,
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player';
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems'; // v224
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -33,6 +35,7 @@ export interface GameChatCommand {
   rule?: GameLogicRule; moveName?: string; dx?: number; dy?: number; dz?: number; abs?: { x?: number; y?: number; z?: number };
   actorRole?: 'npc' | 'enemy'; actorName?: string; behavior?: ActorBehavior3D; spawnMode?: SpawnMode3D;
   spawnRadius?: number; actorObjective?: string; dialogue?: string; species?: string;
+  systems?: Partial<TraditionalSystemsConfig>; // v224
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -49,10 +52,16 @@ export function makeLogicRule(trigger: LogicTrigger, action: LogicAction, value 
 
 function parseRule(raw: string, t: string): GameLogicRule | null {
   const isLogic = /\b(quando|se|ao|sempre que|a cada)\b/.test(t)
-    && /\b(moeda|item|inimigo|salt|atac|interag|segundo|ponto|gps|objetivo|comec|inicio|vida|ganh|perd|mensagem|velocidade)/.test(t);
+    && /\b(moeda|item|inimigo|salt|atac|interag|segundo|ponto|gps|objetivo|comec|inicio|vida|ganh|perd|mensagem|velocidade|morr|respawn|renasc|recarreg|power|espectador)/.test(t);
   if (!isLogic) return null;
   let trigger: LogicTrigger = 'coin';
-  if (/a cada|segundo|tempo/.test(t)) trigger = 'timer';
+  if (/morr|morte|sem vidas/.test(t)) trigger = 'death';
+  else if (/espectador|assistir aos outros|ver os outros/.test(t) && /entr|modo|ativ|lig/.test(t)) trigger = 'spectate';
+  else if (/recarreg/.test(t)) trigger = 'reload';
+  else if (/power|bonus de velocidade|bonus de salto/.test(t)) trigger = 'powerup';
+  else if (/respawn|renasc|voltar a vida|reviv/.test(t)) trigger = 'respawn';
+  else if (/morr|morte|sem vidas|perder todas as vidas/.test(t)) trigger = 'death';
+  else if (/a cada|segundo|tempo/.test(t)) trigger = 'timer';
   else if (/inimigo|bater|bateste|dano/.test(t)) trigger = 'enemy-hit';
   else if (/atac|murro|dispar|chut/.test(t)) trigger = 'attack';
   else if (/salt/.test(t)) trigger = 'jump';
@@ -69,7 +78,10 @@ function parseRule(raw: string, t: string): GameLogicRule | null {
 
   let action: LogicAction = 'message'; let value = 0;
   const signed = (re: RegExp, fallback: number) => num(t, re) ?? fallback;
-  if (/\b(ganha|vence|vitoria|completa o jogo|termina o jogo)\b/.test(t) && !/ganha\s+\d+\s*(pontos|moedas|vidas)/.test(t)) action = 'win';
+  if (/modo espectador|entra(?:r)? (?:em|no) espectador|passa(?:r)? a espectador/.test(t)) action = 'spectator';
+  else if (/respawn|renasc|reviv|volta a vida/.test(t) && trigger !== 'respawn') action = 'respawn';
+  else if (/municoes|recarrega a arma|carregador cheio/.test(t)) { action = 'ammo'; value = signed(/(\d+)\s*(?:municoes|balas)/, 12); }
+  else if (/\b(ganha|vence|vitoria|completa o jogo|termina o jogo)\b/.test(t) && !/ganha\s+\d+\s*(pontos|moedas|vidas)/.test(t)) action = 'win';
   else if (/\b(perde o jogo|derrota|game over)\b/.test(t)) action = 'lose';
   else if (/volta|regressa|teleporta/.test(t) && /inicio|spawn|comeco/.test(t)) action = 'teleport-spawn';
   else if (/velocidade|mais rapido|corre mais/.test(t)) { action = 'speed'; value = signed(/velocidade\s*(?:x|para)?\s*(\d+(?:[.,]\d+)?)/, 1.4); }
@@ -125,6 +137,33 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   const question = /\?\s*$/.test(text) && !/^(cria|faz|mete|poe|adiciona|move|muda|liga|desliga|quando|se)\b/.test(t);
   if (question) return null;
 
+
+  // v224 sistemas tradicionais: espectador/respawn/municoes/inventario/
+  // kill feed/placar/equipas/ronda/power-ups pelo chat.
+  if (/\b(espectador|respawn|renascer|checkpoint|municoes|recarregar|carregador|inventario|hotbar|kill feed|placar|scoreboard|equipas|equipes|power[- ]?ups?|ronda de \d+|temporizador de ronda)\b/.test(t)
+      && (/\b(liga|desliga|ativa|desativa|mete|poe|coloca|cria|quero|preciso|define|muda|sem|com)\b/.test(t) || /respawn em \d|ronda de \d/.test(t))) {
+    const off = /desliga|desativa|remove|tira|sem /.test(t);
+    const patch: Partial<TraditionalSystemsConfig> = {};
+    if (/espectador/.test(t)) { patch.spectatorEnabled = !off; if (/quando morrer|ao morrer|depois de morrer|morte/.test(t)) patch.spectatorOnDeath = !off; }
+    if (/respawn|renascer/.test(t)) { patch.respawnEnabled = !off; const sec = num(t, /(\d+(?:[.,]\d+)?)\s*segundos/); if (sec != null) patch.respawnSeconds = sec; }
+    if (/checkpoint/.test(t)) patch.checkpointEnabled = !off;
+    if (/municoes|recarregar|carregador/.test(t)) {
+      patch.ammoEnabled = !off;
+      const mag = num(t, /carregador\s*(?:de\s*)?(\d+)/); if (mag != null) patch.magazineSize = mag;
+      const rel = num(t, /recarregar\s*(?:em\s*)?(\d+(?:[.,]\d+)?)\s*segundos/); if (rel != null) patch.reloadSeconds = rel;
+      const res = num(t, /reserva\s*(?:de\s*)?(\d+)/); if (res != null) patch.reserveAmmo = res;
+    }
+    if (/inventario|hotbar/.test(t)) patch.inventoryEnabled = !off;
+    if (/kill feed/.test(t)) patch.killFeedEnabled = !off;
+    if (/placar|scoreboard/.test(t)) patch.scoreboardEnabled = !off;
+    if (/equipas|equipes/.test(t)) { patch.teamsEnabled = !off; patch.scoreboardEnabled = true; }
+    if (/power/.test(t)) patch.powerupsEnabled = !off;
+    const round = num(t, /ronda\s*(?:de\s*)?(\d+)\s*segundos/) ?? num(t, /temporizador\s*(?:de ronda\s*)?(?:de\s*)?(\d+)\s*segundos/);
+    if (round != null) patch.roundTimerSeconds = off ? 0 : round;
+    if (/sem ronda|sem temporizador/.test(t)) patch.roundTimerSeconds = 0;
+    return { kind: 'systems', instruction: text, systems: patch, enabled: !off };
+  }
+
   // v220 jogador animado por omissão (braços/pernas/pés mexem de verdade).
   if (/\b(jogador|personagem principal|heroi)\b/.test(t) && /\b(animad|rigad|articulad|mexe|andar|braco|perna)/.test(t)
       && /\b(usa|usar|troca|muda|mete|poe|coloca|quero|preciso|fica)\b/.test(t)) {
@@ -175,7 +214,7 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   const wantsMenu = /\bmenu\b/.test(t);
   const wantsMap = /\b(minimapa|mini mapa|mapa gps|gps)\b/.test(t);
   const wantsGame = /\bjogo\b/.test(t);
-  if (verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo/.test(t))) {
+  if (verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo|espectador|respawn|municoes|inventario|placar|power/.test(t))) {
     return { kind: 'build', instruction: text, count: num(t, /(\d+)\s*moedas/) };
   }
   if (verb && wantsCoins) {
@@ -243,6 +282,7 @@ export function logicCode(project: Studio3DProject): string {
     `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
     ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
       `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
+    `sistemas espectador=${logic.systems.spectatorEnabled} aoMorrer=${logic.systems.spectatorOnDeath} respawn=${logic.systems.respawnEnabled}/${logic.systems.respawnSeconds}s checkpoint=${logic.systems.checkpointEnabled} municoes=${logic.systems.ammoEnabled} carregador=${logic.systems.magazineSize} recarregar=${logic.systems.reloadSeconds}s reserva=${logic.systems.reserveAmmo} inventario=${logic.systems.inventoryEnabled} killFeed=${logic.systems.killFeedEnabled} placar=${logic.systems.scoreboardEnabled} equipas=${logic.systems.teamsEnabled} ronda=${logic.systems.roundTimerSeconds}s powerups=${logic.systems.powerupsEnabled}`,
     ...logic.rules.map((r) => `regra "${r.name}" quando=${r.trigger}${r.threshold != null ? ` limiar=${r.threshold}` : ''} -> ${r.action} valor=${r.value}${r.message ? ` mensagem="${r.message}"` : ''}`),
   ];
   return lines.join('\n');
@@ -350,6 +390,11 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     }
   }
 
+  if (cmd.kind === 'systems' && cmd.systems) {
+    logic.systems = { ...logic.systems, ...cmd.systems };
+    const sy = logic.systems;
+    notes.push(`sistemas tradicionais: espectador ${sy.spectatorEnabled ? 'ON' : 'OFF'}${sy.spectatorOnDeath ? ' ao morrer' : ''} · respawn ${sy.respawnEnabled ? `${sy.respawnSeconds}s` : 'OFF'} · munições ${sy.ammoEnabled ? `carregador ${sy.magazineSize}/reserva ${sy.reserveAmmo}` : 'OFF'} · inventário ${sy.inventoryEnabled ? 'ON' : 'OFF'} · kill feed ${sy.killFeedEnabled ? 'ON' : 'OFF'} · placar/equipas ${sy.scoreboardEnabled ? 'ON' : 'OFF'} · ronda ${sy.roundTimerSeconds ? `${sy.roundTimerSeconds}s` : 'sem limite'} · power-ups ${sy.powerupsEnabled ? 'ON' : 'OFF'}`);
+  }
   if (cmd.kind === 'objective' && cmd.title) {
     game.objective = cmd.title; notes.push(`objetivo: ${cmd.title}`);
   }
@@ -386,7 +431,7 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
       `🎮 **Build Game Chat aplicado** (${gameChatLogicVersion}): ${notes.join(' · ')}.`,
       ...validation.steps,
       'Lógica guardada no projeto (código de referência reutilizável):\n```\n' + code + '\n```',
-      'Testa em Jogar: menu inicial, moedas, minimapa/GPS e regras disparam nos eventos. Edita posições falando (“move Caixa 2 para a direita”) ou nas Propriedades da aba Jogo 3D.',
+      'Testa em Jogar: menu inicial, moedas, minimapa/GPS, espectador (👁️/O, ◀ ▶ outro jogador), munições/recarregar, inventário, kill feed, placar e regras disparam nos eventos. Edita posições falando (“move Caixa 2 para a direita”) ou nas Propriedades da aba Jogo 3D.',
     ].join('\n'),
   };
 }
@@ -397,6 +442,7 @@ export const GAME_CHAT_HELP = [
   'Exemplos: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “mete 20 moedas que valem 5 pontos” · “cria menu inicial chamado Aventura” · “liga o minimapa” · “GPS para a Estrela” / “GPS x=6 z=-6”',
   'Lógica: “quando apanhar 10 moedas ganha o jogo” · “quando bater no inimigo perde 1 vida” · “a cada 10 segundos ganha 5 pontos” · “quando saltar mostra mensagem: Boa!” · “quando chegar ao GPS ganha o jogo”',
   'NPC/inimigos: “adiciona 3 inimigos chamados Guarda spawn aleatório raio 8 patrulha objetivo proteger o castelo” · “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão” · “spawn do Guarda aleatório” · “comportamento do Guarda perseguir” · “usa jogador animado”.',
+  'Sistemas tradicionais: “liga modo espectador” · “espectador quando morrer” · “respawn em 5 segundos” · “liga munições carregador 12 recarregar 2 segundos” · “liga inventário e kill feed” · “placar com equipas” · “ronda de 90 segundos” · “liga power-ups” · “quando morrer entra em modo espectador”.',
   'Posições: “move Caixa para x=3 z=-2” · “move o inimigo 2 para a esquerda” · também sliders/números/setas em Propriedades.',
   'Conversa normal continua conversa; só comandos claros de construção executam. Sandbox valida antes de aplicar.',
 ].join('\n');

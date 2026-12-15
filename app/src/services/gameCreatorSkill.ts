@@ -24,6 +24,7 @@ export const GAME_STRUCTURE_KNOWLEDGE = [
   '8) Datasets/referencias: generos e mecanicas genericas (sem copiar assets), feedback boa/artificial/lenta/realista, licencas por item, export JSON/Kaggle sem chaves.',
   '9) Sandbox: codigo compila, personagem em pe, limites finitos, fisica simulada; falhou = nada muda e erro dito. Dual AI cria/critica/verifica quando ha chaves.',
   '11) Build Game Chat v218: ' + 'logica composta ilimitada, moedas, menu inicial/pausa, GPS/minimapa, objetivos e posicoes editaveis falando ou na aba.',
+  '12) Sistemas tradicionais v224 (modo-espectador-sistemas-tradicionais-v224): espectador estilo CS (morrer -> ver os outros em campo, setas anterior/seguinte, camara livre), respawn/checkpoint, municoes/carregador/recarregar, inventario/hotbar 1-6, kill feed, placar/equipas, temporizador de ronda e power-ups — configuraveis no painel e pelo chat («liga modo espectador», «respawn em 5 segundos», «ronda de 90 segundos»), guardados no projeto; regras disparam em morte/respawn/recarregar/power-up/espectador.',
   '10) Auto-evolucao: cada criacao/feedback vira licao+registo local reutilizavel (genero/ambiente/gosto); nao e retreino de pesos nem magia.',
 ].join('\n');
 

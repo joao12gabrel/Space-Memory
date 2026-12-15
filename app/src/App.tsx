@@ -1235,9 +1235,9 @@ export default function App() {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: applied.message,
           createdAt: Date.now(), providerLabel: 'Build Game Chat · sandbox',
-          suggestions: ['adiciona 3 inimigos chamados Guarda spawn aleatório patrulha', 'cria NPC chamado Aldeão fala: Boa sorte objetivo dar a missão', 'usa jogador animado', 'pré-visualizar jogo'],
+          suggestions: ['liga modo espectador quando morrer', 'respawn em 5 segundos com checkpoint', 'liga munições carregador 12 e kill feed', 'ronda de 90 segundos com placar e equipas', 'pré-visualizar jogo'],
         }]);
-        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -2590,7 +2590,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v223
+            Space Memory · v224
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

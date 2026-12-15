@@ -858,6 +858,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   <input value={logic.gpsLabel} onChange={(e) => setLogic({ gpsLabel: e.target.value.slice(0, 40) })}
                     className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
               </div>
+
+              {/* modo-espectador-sistemas-tradicionais-v224 */}
+              <div className="rounded-xl bg-cyan-400/8 border border-cyan-300/25 p-2.5 space-y-2">
+                <p className="text-xs font-black">👁️ Sistemas tradicionais · espectador, respawn, munições, inventário, placar</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {([['👁️ Espectador','spectatorEnabled'],['💀 Espectador ao morrer','spectatorOnDeath'],['♻️ Respawn','respawnEnabled'],['📍 Checkpoint','checkpointEnabled'],['🧨 Munições/recarregar','ammoEnabled'],['🎒 Inventário/hotbar','inventoryEnabled'],['📜 Kill feed','killFeedEnabled'],['🏆 Placar','scoreboardEnabled'],['🔵🔴 Equipas','teamsEnabled'],['✨ Power-ups','powerupsEnabled']] as const).map(([label,key])=>(
+                    <button key={key} type="button" aria-pressed={logic.systems[key]} onClick={() => setLogic({ systems: { ...logic.systems, [key]: !logic.systems[key] } })}
+                      className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${logic.systems[key] ? 'bg-cyan-300 text-cyan-950 border-cyan-100' : 'bg-white/7 border-white/12'}`}>{logic.systems[key] ? '✓ ' : ''}{label}</button>))}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                  {slider('Respawn (s)', logic.systems.respawnSeconds, 0, 30, 1, (v) => setLogic({ systems: { ...logic.systems, respawnSeconds: Math.round(v) } }), false)}
+                  {slider('Carregador', logic.systems.magazineSize, 1, 60, 1, (v) => setLogic({ systems: { ...logic.systems, magazineSize: Math.round(v) } }), false)}
+                  {slider('Recarregar (s)', logic.systems.reloadSeconds, 0.2, 6, 0.1, (v) => setLogic({ systems: { ...logic.systems, reloadSeconds: Math.round(v * 10) / 10 } }), false)}
+                  {slider('Reserva munições', logic.systems.reserveAmmo, 0, 300, 6, (v) => setLogic({ systems: { ...logic.systems, reserveAmmo: Math.round(v) } }), false)}
+                  {slider('Ronda (s, 0=sem limite)', logic.systems.roundTimerSeconds, 0, 600, 10, (v) => setLogic({ systems: { ...logic.systems, roundTimerSeconds: Math.round(v) } }), false)}
+                </div>
+                <p className="text-[11px] text-zinc-400">Em Jogar: morrer entra em espectador a ver NPC/inimigos em campo (◀ ▶ troca, 🎥 câmara livre, ♻️ renascer no spawn/checkpoint). Hotbar 1-6, L recarregar, B placar, O espectador. Pelo chat: “liga modo espectador” · “respawn em 5 segundos” · “ronda de 90 segundos” · “quando morrer entra em modo espectador”.</p>
+              </div>
               {!!logic.rules.length && <div className="space-y-1.5">
                 <p className="text-[11px] font-bold text-amber-100">🧩 Regras de lógica ({logic.rules.length}) — compõem-se sem limite de tipos</p>
                 {logic.rules.map((r) => (
@@ -869,7 +887,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                       className="shrink-0 min-h-[38px] px-2.5 rounded-lg bg-red-400/15 text-red-200 text-xs font-bold">Apagar</button>
                   </div>))}
               </div>}
-              <p className="text-[11px] text-zinc-400">Pelo chat: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “quando apanhar 10 moedas ganha o jogo” · “a cada 10 segundos ganha 5 pontos” · “GPS para a Estrela” · “move Caixa 2 para a direita”. DEFAULT {DEFAULT_GAME_LOGIC.coinTarget} moedas.</p>
+              <p className="text-[11px] text-zinc-400">Pelo chat: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “quando apanhar 10 moedas ganha o jogo” · “a cada 10 segundos ganha 5 pontos” · “GPS para a Estrela” · “move Caixa 2 para a direita” · “liga espectador e munições”. DEFAULT {DEFAULT_GAME_LOGIC.coinTarget} moedas.</p>
             </div>); })()}
 
           {/* jogador-animado-npc-inimigos-spawn-v220: mapa de spawns editável */}

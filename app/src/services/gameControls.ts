@@ -1,6 +1,6 @@
 // preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
-export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'; // v223 troca arma/personagem
+export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v223 troca arma/personagem · v224 espectador/recarregar/placar
 export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation';
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
@@ -9,12 +9,12 @@ export interface ControlProfile {
 }
 const pad = (jump='A / ✕',attack='X / □',interact='Y / △',camera='RB / R1'): Record<GameAction,string> => ({
   left:'D-pad ◀ / analógico',right:'D-pad ▶ / analógico',up:'D-pad ▲ / analógico',down:'D-pad ▼ / analógico',
-  jump,attack,interact,camera,crouch:'B / ○',run:'LT / L2 (segurar)',pause:'Start / Options',restart:'Back / Share',weapon:'LB / L1',switch:'R3 / clique analógico direito',
+  jump,attack,interact,camera,crouch:'B / ○',run:'LT / L2 (segurar)',pause:'Start / Options',restart:'Back / Share',weapon:'LB / L1',switch:'R3 / clique analógico direito',spectator:'L3 / clique analógico esquerdo',reload:'botão 🧨 / L',scoreboard:'botão 🏆 / B',
 });
 const keys = (over:Partial<Record<GameAction,string[]>>={}):Record<GameAction,string[]>=>({
   left:['ArrowLeft','a'],right:['ArrowRight','d'],up:['ArrowUp','w'],down:['ArrowDown','s'],
   jump:[' ','Spacebar'],crouch:['c','Control'],run:['Shift'],attack:['j','f'],interact:['e','Enter'],
-  camera:['q'],pause:['p','Escape'],restart:['r'],weapon:['Tab','v','2'],switch:['t','g'],...over,
+  camera:['q'],pause:['p','Escape'],restart:['r'],weapon:['Tab','v'],switch:['t','g'],spectator:['o'],reload:['l'],scoreboard:['b'],...over,
 });
 const touch=(a:string,b:string,x:string,y:string)=>[
  {action:'jump' as const,label:'A',hint:a},{action:'attack' as const,label:'X',hint:b},
@@ -84,8 +84,8 @@ export function readGamepadActions(padState:Gamepad|null):Set<GameAction>{
  const b=(i:number)=>!!padState.buttons[i]?.pressed;
  if(b(14))out.add('left'); if(b(15))out.add('right'); if(b(12))out.add('up'); if(b(13))out.add('down');
  if(b(0))out.add('jump'); if(b(1))out.add('crouch'); if(b(2))out.add('attack'); if(b(3))out.add('interact');
- if(b(5))out.add('camera'); if(b(6))out.add('run'); if(b(7))out.add('attack'); if(b(4))out.add('weapon'); if(b(11))out.add('switch'); // v223 LB arma, R3 personagem
+ if(b(5))out.add('camera'); if(b(6))out.add('run'); if(b(7))out.add('attack'); if(b(4))out.add('weapon'); if(b(11))out.add('switch'); if(b(10))out.add('spectator'); // v223 LB/R3 · v224 L3 espectador
  if(b(9))out.add('pause'); if(b(8))out.add('restart');
  return out;
 }
-export const controlsSummary=(id?:string)=>{const p=controlProfile(id);return `${p.icon} ${p.name}: D-pad/WASD/setas mover · A/Espaço ${p.touch[0].hint} · X/J ${p.touch[1].hint} · Y/E ${p.touch[2].hint} · Shift correr · C agachar · Q câmara · Tab/V trocar arma · T trocar personagem · P pausa · R reiniciar · gamepad standard (LB arma, R3 personagem)`;};
+export const controlsSummary=(id?:string)=>{const p=controlProfile(id);return `${p.icon} ${p.name}: D-pad/WASD/setas mover · A/Espaço ${p.touch[0].hint} · X/J ${p.touch[1].hint} · Y/E ${p.touch[2].hint} · Shift correr · C agachar · Q câmara · Tab/V trocar arma · T trocar personagem · O espectador (◀ ▶ outro jogador) · L recarregar · B placar · P pausa · R reiniciar · gamepad standard (LB arma, R3 personagem, L3 espectador)`;};

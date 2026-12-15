@@ -10,6 +10,8 @@ import { materialFromText, materialPreset, type Material3DKind } from './materia
 import { DEFAULT_WORLD3D, normalizeWorld3D, terrainPolygons, type World3DConfig } from './terrain3d'; // mundo-grande-terreno-ambientes-v194
 export type { World3DConfig, WorldEnvironment } from './terrain3d';
 export type { Material3DKind } from './materials3d';
+import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
+export type { TraditionalSystemsConfig } from './gameSystems';
 
 export const studio3dVersion = 'studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
@@ -143,8 +145,8 @@ export interface Object3D {
 // como grafo extensivel (gatilho -> condicao/limiar -> acao), sem fechar o
 // criador numa so mecanica. Moedas, menu inicial/pausa, GPS e minimapa sao
 // dados do projeto: chat, Estudio e preview leem exatamente o mesmo config.
-export type LogicTrigger = 'start'|'coin'|'item'|'enemy-hit'|'attack'|'jump'|'interact'|'timer'|'score'|'reach-gps';
-export type LogicAction = 'score'|'coins'|'lives'|'message'|'win'|'lose'|'speed'|'jump'|'teleport-spawn'|'effect';
+export type LogicTrigger = 'start'|'coin'|'item'|'enemy-hit'|'attack'|'jump'|'interact'|'timer'|'score'|'reach-gps'|'death'|'respawn'|'reload'|'powerup'|'spectate'; // v224
+export type LogicAction = 'score'|'coins'|'lives'|'message'|'win'|'lose'|'speed'|'jump'|'teleport-spawn'|'effect'|'spectator'|'respawn'|'ammo'|'health'; // v224
 export interface GameLogicRule {
   id: string; name: string; trigger: LogicTrigger; threshold?: number;
   action: LogicAction; value: number; message?: string; enabled: boolean;
@@ -154,15 +156,16 @@ export interface GameLogicConfig {
   menuEnabled: boolean; menuTitle: string; menuSubtitle: string;
   minimapEnabled: boolean; gpsEnabled: boolean; gpsLabel: string; gpsX: number; gpsZ: number;
   rules: GameLogicRule[]; variables: Record<string, number>;
+  systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
   menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar',
   minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
-  rules: [], variables: {},
+  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS },
 };
-const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps']);
-const LOGIC_ACTIONS = new Set<string>(['score','coins','lives','message','win','lose','speed','jump','teleport-spawn','effect']);
+const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps','death','respawn','reload','powerup','spectate']);
+const LOGIC_ACTIONS = new Set<string>(['score','coins','lives','message','win','lose','speed','jump','teleport-spawn','effect','spectator','respawn','ammo','health']);
 export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefined): GameLogicConfig {
   const g = { ...DEFAULT_GAME_LOGIC, ...(raw || {}) } as GameLogicConfig;
   const vars: Record<string, number> = {};
@@ -194,6 +197,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
       enabled: r?.enabled !== false,
     })) : [],
     variables: vars,
+    systems: sanitizeTraditionalSystems(g.systems),
   };
 }
 
