@@ -261,7 +261,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -668,7 +668,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </div>
           {/* preview-fullscreen-controlos-v190: perfil pré-definido por género */}
           <div className="rounded-xl bg-black/25 border border-white/10 p-2.5 space-y-2">
-            <p className="text-xs font-black">🎮 Controlos pré-definidos · tela cheia + gamepad</p>
+            <p className="text-xs font-black">🎮 Controlos pré-definidos por género ({CONTROL_PROFILES.length}) · tela cheia + gamepad</p>
             <div className="flex flex-wrap gap-1.5">
               {CONTROL_PROFILES.map((cp) => (
                 <button key={cp.id} type="button" onClick={() => { localStorage.setItem('sm_control_profile_v190', cp.id); update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), controlProfile: cp.id } }); setNotice(`🎮 Controlos: ${cp.name}. Pré-visualizar abre em tela cheia.`); }}
@@ -718,7 +718,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </div>
         </section>
 
-        <Assets3DPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} selected={selected}
+        <Assets3DPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} selected={selected} project={project} onUpdateProject={update}
           onSaveGalleryItem={onSaveGalleryItem} onApplyTexture={applyTexture}
           onAddToScene={(item, asPlayer) => { const added = addGalleryCharacter3D(project, item, asPlayer ? 'bounce' : 'idle', asPlayer ? 'player' : 'prop'); update(added.project); setSelectedId(added.object.id); setNotice(asPlayer ? `🧍 Personagem personalizada “${added.object.name}” é agora o jogador.` : `📦 Asset “${added.object.name}” entrou na cena.`); scrollToSection('studio3d-cena'); }}
           onNotice={setNotice} />

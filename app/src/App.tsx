@@ -6,7 +6,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
-import { applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198
+import { addGlbToProject, applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198
+import { importGameSource, searchGameSources } from './services/gameSources'; // controles-generos-fontes-jogo-animacao-ia-v201
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
@@ -1129,12 +1130,12 @@ export default function App() {
           }
         } else if (assetCmd.kind === 'search' && assetCmd.query) {
           setIsThinking(true);
-          const steps = ['A procurar em fontes licenciadas', 'A ordenar texturas/assets úteis', 'A importar para a galeria com licença', 'A aplicar ao jogo 3D'];
+          const steps = ['A procurar em fontes DE JOGO na app (Poly Haven/ambientCG/Gobkit/Sketchfab CC)', 'A ordenar por licença e utilidade', 'A importar GLB/textura com atribuição', 'A aplicar ao jogo 3D'];
           for (let i = 0; i < steps.length; i++) {
             setThinkingStatus(`🧱 Passo ${i + 1}/${steps.length} · ${steps[i]}…`);
             await new Promise((resolve) => setTimeout(resolve, 220));
           }
-          const folderName = assetCmd.folder || (assetCmd.assetKind === 'texture' ? 'Texturas' : assetCmd.assetKind === 'background' ? 'Fundos' : assetCmd.assetKind === 'character' ? 'Personagens' : 'Assets'); // graficos-3d-limpos-fullscreen-bola-v196
+          const folderName = assetCmd.folder || (assetCmd.assetKind === 'texture' ? 'Texturas' : assetCmd.assetKind === 'background' ? 'Fundos' : assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation' ? 'Personagens' : 'Assets'); // v201
           let dest = findProjectByName(projects, folderName);
           if (!dest) {
             const baseConv = createDefaultConversation('Conversa geral', []);
@@ -1142,10 +1143,51 @@ export default function App() {
             const folderProject = dest;
             setProjects((prev) => (findProjectByName(prev, folderName) ? prev : [...prev, folderProject]));
           }
+          // v201: fontes de jogo primeiro; importa o melhor direto sem sair da app.
+          let gameHandled = false;
+          try {
+            const game = await searchGameSources(assetCmd.query, assetCmd.assetKind);
+            const direct = game.results.find((r) => !r.needsToken) || game.results[0];
+            if (direct) {
+              const token = (() => { try { return localStorage.getItem('sm_sketchfab_token_v201') || ''; } catch { return ''; } })();
+              const importedGame = await importGameSource(direct, { sketchfabToken: token });
+              const list = game.results.slice(0, 6).map((r) => `• ${r.title} — ${r.source} · ${r.license}${r.animated ? ' · 🎬 animado' : ''}${r.needsToken ? ' · token Sketchfab' : ''}`).join('\n');
+              if (importedGame.type === 'model') {
+                const scene = loadStudio3DProject();
+                const added = addGlbToProject(scene, importedGame.parsed);
+                const asPlayer = assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation';
+                saveStudio3DProject(asPlayer ? added.project : {
+                  ...added.project,
+                  objects: added.project.objects.map((o) => o.id === added.object.id ? { ...o, role: 'prop' as const, collection: 'Assets importados' }
+                    : o.role === 'npc' && scene.objects.find((x) => x.id === o.id)?.role === 'player' ? { ...o, role: 'player' as const } : o),
+                });
+                content = `🎮 **Fontes de jogo na app** para “${assetCmd.query}”:\n${list}\n\n🧍 Importei **${importedGame.parsed.name}** (${direct.source} · ${direct.license}) ${asPlayer ? 'como jogador' : 'para a cena'} — ${importedGame.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${importedGame.parsed.animations.length ? `, animações: ${importedGame.parsed.animations.join(', ')}` : ''}. Atribuição: ${direct.attribution}\nDiz “cria uma animação de correr realista com IA” ou “pré-visualizar jogo”.`;
+              } else {
+                const item: GalleryItem = {
+                  id: `img_game_${Date.now()}`, projectId: dest!.id, prompt: direct.title, name: direct.title,
+                  mode: 'real', provider: `${direct.source} · ${direct.license}`, imageUrl: importedGame.imageUrl,
+                  createdAt: Date.now(), width: 1024, height: 1024, sourceKind: 'imported',
+                  tags: ['asset-3d', assetCmd.assetKind, folderName], description: direct.attribution,
+                  sourceUrl: direct.sourceUrl, creator: direct.creator, license: direct.license, attribution: direct.attribution,
+                };
+                setGallery((prev) => [item, ...prev]);
+                const applied = applyTextureToObject(loadStudio3DProject(),
+                  { galleryId: item.id, imageUrl: importedGame.imageUrl, name: direct.title, attribution: direct.attribution, license: direct.license, sourceUrl: direct.sourceUrl },
+                  assetCmd.assetKind === 'background' ? 'chão' : assetCmd.targetHint);
+                saveStudio3DProject(applied.project);
+                content = `🎮 **Fontes de jogo na app** para “${assetCmd.query}”:\n${list}\n\n${applied.message}\nGuardado na pasta “${folderName}” com licença/atribuição.`;
+              }
+              gameHandled = true;
+            }
+          } catch (gameError) {
+            // Sem fingir: cai para imagens licenciadas e diz porquê no fim se também falhar.
+            content = `Fontes de jogo: ${gameError instanceof Error ? gameError.message : 'indisponíveis'} — tento imagens licenciadas.`;
+          }
+          if (!gameHandled) {
           const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
-          if (settings.pexelsKey.trim()) sources.push('Pexels');
-          if (settings.pixabayKey.trim()) sources.push('Pixabay');
-          if (settings.unsplashKey.trim()) sources.push('Unsplash');
+          if (assetCmd.assetKind === 'background' && settings.pexelsKey.trim()) sources.push('Pexels');
+          if (assetCmd.assetKind === 'background' && settings.pixabayKey.trim()) sources.push('Pixabay');
+          if (assetCmd.assetKind === 'background' && settings.unsplashKey.trim()) sources.push('Unsplash');
           const outcome = await searchLicensedImages(assetSearchQuery(assetCmd.query, assetCmd.assetKind), {
             sources, limit: 24,
             keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey },
@@ -1157,8 +1199,8 @@ export default function App() {
           if (imported.length) {
             setGallery((prev) => [...imported, ...prev]);
             ranked.forEach((r) => { if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || ''); });
-            if (assetCmd.assetKind === 'asset' || assetCmd.assetKind === 'character') {
-              const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0], assetCmd.assetKind === 'character' ? 'bounce' : 'idle', assetCmd.assetKind === 'character' ? 'player' : 'prop');
+            if (assetCmd.assetKind === 'asset' || assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation') {
+              const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0], assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation' ? 'bounce' : 'idle', assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation' ? 'player' : 'prop');
               saveStudio3DProject(added.project);
               content = `${assetCmd.assetKind === 'character' ? '🧍' : '📦'} Importei ${imported.length} ${assetCmd.assetKind === 'character' ? 'personagem(ns)' : 'asset(s)'} licenciado(s) de “${assetCmd.query}” para a pasta “${folderName}”:\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\nO primeiro já entrou na cena como **${added.object.name}**; os outros estão na galeria/painel Assets.`;
             } else {
@@ -1168,7 +1210,8 @@ export default function App() {
               content = `🧱 Importei ${imported.length} ${assetCmd.assetKind === 'background' ? 'fundo(s)' : 'textura(s)'} licenciado(s) de “${assetCmd.query}” para a pasta “${folderName}”:\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\n${applied.message}`;
             }
           } else {
-            content = `Não encontrei assets/texturas licenciados novos para “${assetCmd.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo, importa do telemóvel no painel Assets, ou usa @foto da galeria como textura.`;
+            content = `Não encontrei assets de jogo nem imagens licenciadas novas para “${assetCmd.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo, importa do telemóvel no painel Assets, ou usa @foto da galeria como textura.`;
+          }
           }
           setActiveTab('studio3d');
         }
@@ -1179,7 +1222,7 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
         createdAt: Date.now(), providerLabel: 'Assets · Texturas 3D', suggestions: gameIdeaChips(loadStudio3DProject()), // ideias-jogo-sprites-assets-chat-v199
       }]);
-      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Assets/texturas pelo chat: “${text.slice(0, 120)}”`, context: 'assets-texturas-licenciados-v192: pesquisa licenciada/importar/galeria e aplicar textura real ao jogo.' });
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Assets/texturas pelo chat: “${text.slice(0, 120)}”`, context: 'controles-generos-fontes-jogo-animacao-ia-v201: fontes de jogo Poly Haven/ambientCG/Gobkit/Sketchfab CC dentro da app; stock só fundo.' });
       return;
     }
 
@@ -2167,7 +2210,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v200
+            Space Memory · v201
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

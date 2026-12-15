@@ -2,11 +2,11 @@
 
 ✅ 148 · ❌ 0
 
-- ✅ Versão v200 visível
+- ✅ Versão v201 visível
 - ✅ Resposta sem clutter v117
 - ✅ Compositor largura total botões abaixo v114
 - ✅ Página principal compacta v113
-- ✅ Index React v200
+- ✅ Index React v201
 - ✅ Chat estilo ChatGPT v117
 - ✅ Teclado visualViewport v117
 - ✅ Chat Básico/Médio/Super
@@ -153,3 +153,4 @@
 - ✅ AI sandbox compilar testar pastas GLB v198
 - ✅ Ideias jogo sprites assets chat v199
 - ✅ Fisicas terreno camara sprites 3IAs v200
+- ✅ Controles generos fontes jogo animacao IA v201

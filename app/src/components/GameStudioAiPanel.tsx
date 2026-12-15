@@ -10,6 +10,7 @@ import {
 import { ANIMATION_LABEL, downloadStudio3D, type Studio3DProject } from '../services/studio3d';
 import { buildGameIdeas } from '../services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { validateGamePhysics } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
+import { aiAnimationRecipe } from '../services/gameStudioAi'; // controles-generos-fontes-jogo-animacao-ia-v201
 
 export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
   project: Studio3DProject;
@@ -58,7 +59,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         <span className="text-[10px] px-2 py-1 rounded-full bg-fuchsia-400/15 text-fuchsia-100 border border-fuchsia-300/25">chat comanda · 3 IAs · feedback {feedbackCount}</span>
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        Importa uma personagem <b className="text-zinc-200">.glb</b> real (Kenney/Quaternius/Sketchfab CC…), vê a animação em tela cheia e diz no chat o que está bem/mal.
+        Importa uma personagem <b className="text-zinc-200">.glb</b> real ou pesquisa em <b className="text-zinc-200">Assets</b> (Poly Haven/Gobkit CC0 animados, Sketchfab CC) sem sair da app; a IA cria/refaz a animação e diz no chat o que está bem/mal.
         Jogador atual: <b className="text-zinc-200">{player ? `${player.name} · ${ANIMATION_LABEL[player.animation]}` : 'nenhum'}</b>
         {player?.glb ? ` · GLB ${player.glb.fileName} (${player.glb.triangleCount.toLocaleString('pt-PT')} triângulos${player.glb.animations.length ? `; animações: ${player.glb.animations.join(', ')}` : ''})` : ''}.
       </p>
@@ -70,6 +71,15 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         <input ref={fileRef} type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar personagem GLB"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void importGlb(f); e.target.value = ''; }} />
         <button type="button" onClick={onPreview} className="min-h-[48px] px-4 rounded-xl bg-emerald-400 text-emerald-950 text-sm font-black">▶ Ver animação / jogar</button>
+        <button type="button" disabled={!player} onClick={() => {
+            if (!player) return;
+            const recipe = aiAnimationRecipe(`cria animação ${player.animation} realista suave`, player);
+            onUpdate({ ...project, objects: project.objects.map((o) => o.id === player.id ? { ...o, animation: recipe.animation, animSpeed: recipe.speed, animAmp: recipe.amp } : o), updatedAt: Date.now() });
+            setFeedbackCount(recordGameFeedback('adjust', `Animação IA painel: ${recipe.label}`, recipe.animation).length);
+            onNotice(`✨ Animação refeita com IA: ${recipe.label}. ${recipe.clipNote}`);
+            onPreview();
+          }}
+          className="min-h-[48px] px-3 rounded-xl bg-violet-400 text-violet-950 text-xs font-black disabled:opacity-50">✨ IA refazer animação</button>
         <button type="button" onClick={() => { const v = validateGamePhysics(project); recordGameFeedback(v.ok ? 'ok' : 'nok', `Validação física painel: ${v.checks.filter((c) => c.ok).length}/${v.checks.length}`, player?.animation || 'walk'); setFeedbackCount(loadGameFeedback().length); onNotice(`🧪 Física ${v.ok ? 'aprovada' : 'com falhas'} — ${v.summary.replace(/\n/g, ' · ')}`); }}
           className="min-h-[48px] px-3 rounded-xl bg-emerald-400/15 border border-emerald-300/30 text-xs font-black">🧪 Validar física · 3 IAs</button>
         <button type="button" onClick={() => { downloadStudio3D('space-memory-game-dataset.json', gameDatasetExport(project), 'application/json'); onNotice('📚 Dataset do jogo exportado (fontes, regras, gamepad, feedback e validação física — sem chaves).'); }}

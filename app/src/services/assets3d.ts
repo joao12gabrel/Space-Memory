@@ -8,11 +8,11 @@ import { galleryItemLabel, normText } from './chatGalleryTasks';
 import type { LicensedImageResult } from './imageWebSearch';
 import type { Object3D, Studio3DProject } from './studio3d';
 
-export const assets3dVersion = 'assets-texturas-licenciados-v192 graficos-3d-limpos-fullscreen-bola-v196';
-export type Asset3DKind = 'texture' | 'asset' | 'background' | 'character';
+export const assets3dVersion = 'assets-texturas-licenciados-v192 graficos-3d-limpos-fullscreen-bola-v196 controles-generos-fontes-jogo-animacao-ia-v201';
+export type Asset3DKind = 'texture' | 'asset' | 'background' | 'character' | 'animation';
 
 export const ASSET_KIND_LABEL: Record<Asset3DKind, string> = {
-  texture: 'Textura', asset: 'Asset/objeto', background: 'Fundo/cenário', character: 'Personagem',
+  texture: 'Textura', asset: 'Asset/objeto', background: 'Fundo/cenário', character: 'Personagem', animation: 'Animação',
 };
 
 const PT_ASSET_WORDS: Record<string, string> = {
@@ -33,6 +33,7 @@ export function assetSearchQuery(term: string, kind: Asset3DKind = 'texture'): s
   const translated = clean.split(/\s+/).map((w) => PT_ASSET_WORDS[w] || w).join(' ');
   if (kind === 'texture') return `${translated} seamless tileable texture material surface pattern`;
   if (kind === 'character') return `${translated} character sprite game hero isolated full body`;
+  if (kind === 'animation') return `${translated} animated character rigged game model`;
   if (kind === 'background') return `${translated} game background environment landscape`;
   return `${translated} game asset prop object isolated`;
 }
@@ -46,6 +47,7 @@ export function rankAssetResults(results: LicensedImageResult[], term: string, k
     if (kind === 'asset' && /asset|prop|object|isolated|game/.test(hay)) s += 35;
     if (kind === 'background' && /background|landscape|environment|scene/.test(hay)) s += 35;
     if (kind === 'character' && /character|sprite|hero|mascot|cartoon|animal|person/.test(hay)) s += 40;
+    if (kind === 'animation' && /animat|rigged|character|game/.test(hay)) s += 40;
     if (/transparent|alpha|cutout/.test(hay)) s += 12;
     for (const w of words) if (hay.includes(w)) s += 6;
     if (r.width && r.height) {
@@ -149,8 +151,8 @@ export interface AssetChatCommand {
 }
 
 export const ASSETS_HELP = [
-  '🧱 **Assets/texturas licenciados do Jogo 3D** (só fontes licenciadas, sem Google/Bing)',
-  '• `/assets madeira` · `/texturas pedra` · `/assets fundo floresta` · `/assets personagem gato` (entra como jogador personalizado)',
+  '🧱 **Assets de jogo dentro da app** (controles-generos-fontes-jogo-animacao-ia-v201): Poly Haven CC0 · ambientCG CC0 · Gobkit GLB animados CC0 · Sketchfab CC — pesquisa e importação sem sair do site. Pexels/Pixabay/Unsplash são fotos, só fundo opcional.',
+  '• `/assets madeira` · `/texturas pedra` · `/assets fundo floresta` · `/assets personagem robo animado` · `/assets animacao correr` (personagem animada entra como jogador)',
   '• “procura textura de tijolo e aplica ao cubo” · “busca asset de castelo para o jogo”',
   '• `game assets castelo` · `/game-assets fundo floresta` · “procura game assets de ambiente praia” (ideias-jogo-sprites-assets-chat-v199)',
   '• “usa @foto como textura do chão” — imagem da tua galeria vira textura real',
@@ -176,9 +178,10 @@ export function parseAssetChatCommand(raw: string): AssetChatCommand | null {
     const rest = gameAssets[1].replace(/\s+para\s+o\s+jogo.*$/i, '').replace(/\s+na\s+pasta\s+.*$/i, '').trim();
     if (rest) {
       const kind: Asset3DKind = /^(fundo|cenario|background|ambiente)\b/i.test(normText(rest)) ? 'background'
+        : /^(animacao|animation|animado|animada)\b/i.test(normText(rest)) ? 'animation'
         : /^(personagem|character|heroi|jogador|inimigo|npc)\b/i.test(normText(rest)) ? 'character'
         : /^(textura|texture|material)\b/i.test(normText(rest)) ? 'texture' : 'asset';
-      const query = rest.replace(/^(fundo|cen[aá]rio|background|ambiente|personagem|character|her[oó]i|jogador|inimigo|npc|textura|texture|material|asset|objeto|prop)\s+(de\s+)?/i, '').trim() || rest;
+      const query = rest.replace(/^(fundo|cen[aá]rio|background|ambiente|personagem|character|her[oó]i|jogador|inimigo|npc|textura|texture|material|asset|objeto|prop|anima[cç][aã]o|animation|animado|animada)\s+(de\s+)?/i, '').trim() || rest;
       return { kind: 'search', assetKind: kind, query, targetHint: text, folder, instruction: text };
     }
   }
@@ -186,9 +189,10 @@ export function parseAssetChatCommand(raw: string): AssetChatCommand | null {
     const rest = text.replace(/^\/(assets?|texturas?|textures?)\s*/i, '').trim();
     if (!rest || /^(ajuda|help)$/i.test(rest)) return { kind: 'help', assetKind: 'texture', instruction: text };
     const kind: Asset3DKind = /^(fundo|cenario|background)\b/i.test(normText(rest)) ? 'background'
+      : /^(animacao|animation|animado|animada)\b/i.test(normText(rest)) ? 'animation'
       : /^(personagem|character|heroi|jogador)\b/i.test(normText(rest)) ? 'character'
       : /^(asset|objeto|prop)\b/i.test(normText(rest)) ? 'asset' : 'texture';
-    const query = rest.replace(/^(fundo|cen[aá]rio|background|personagem|character|her[oó]i|jogador|asset|objeto|prop|textura)\s+(de\s+)?/i, '').trim() || rest;
+    const query = rest.replace(/^(fundo|cen[aá]rio|background|personagem|character|her[oó]i|jogador|asset|objeto|prop|textura|anima[cç][aã]o|animation|animado|animada)\s+(de\s+)?/i, '').trim() || rest;
     return { kind: 'search', assetKind: kind, query, targetHint: text, folder, instruction: text };
   }
   if (/\b(importa|importar|carrega|carregar|upload)\b/.test(t) && /\b(textura|asset|assets)\b/.test(t)) {

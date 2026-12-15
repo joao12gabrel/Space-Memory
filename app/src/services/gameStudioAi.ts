@@ -12,13 +12,17 @@ import {
 } from './studio3d';
 import { validateGamePhysics } from './physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 
-export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200';
+export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201';
 export const GAME_FEEDBACK_KEY = 'sm_game_feedback_v197';
 
 export interface GameDatasetSource {
   name: string; url: string; kind: string; license: string; note: string;
 }
 export const GAME_DATASET_SOURCES: GameDatasetSource[] = [
+  { name: 'Poly Haven (na app)', url: 'https://polyhaven.com/', kind: 'texturas PBR · modelos 3D · HDRI/fundos', license: 'CC0', note: 'Pesquisa e importação dentro da app pela API pública, sem chave e sem sair do site.' },
+  { name: 'ambientCG (na app)', url: 'https://ambientcg.com/', kind: 'materiais/texturas PBR de jogo', license: 'CC0', note: 'Pesquisa dentro da app pela API pública; mapa de cor aplicado logo ao objeto.' },
+  { name: 'Gobkit (na app)', url: 'https://gobkit.com/freebies', kind: 'personagens GLB rigados/animados · props', license: 'CC0', note: 'Catálogo GLB direto, sem conta/chave; importa o personagem animado dentro da app.' },
+  { name: 'Sketchfab CC (na app)', url: 'https://sketchfab.com/search?features=downloadable&type=models', kind: 'personagens/modelos GLB animados', license: 'CC0/CC-BY/CC-BY-SA — ver cada modelo', note: 'Pesquisa dentro da app sem conta; download exige o teu token Sketchfab colado só no painel (fica no telemóvel).' },
   { name: 'Kenney Assets', url: 'https://kenney.nl/assets', kind: 'personagens · props · UI · texturas', license: 'CC0 (maioria)', note: 'Download direto; muitos packs já em GLB/OBJ. Ideal para começar sem começar do zero.' },
   { name: 'Quaternius', url: 'https://quaternius.com/', kind: 'personagens animados · animais · cenários', license: 'CC0', note: 'Modelos low-poly grátis, vários com animações; descarrega GLB/FBX e importa aqui.' },
   { name: 'Khronos glTF Sample Models', url: 'https://github.com/KhronosGroup/glTF-Sample-Models', kind: 'GLB de teste · animações', license: 'ver cada modelo', note: 'Modelos oficiais para testar importação/animação GLB.' },
@@ -38,6 +42,9 @@ export const GAME_STUDIO_AI_HELP = [
   '• “evolui o jogo com as 3 IAs” — Gemini/Gemma cria, OpenRouter/Nemotron critica, Groq/NVIDIA verifica regras/controlos.',
   '• “valida o jogo/física com as 3 IAs” — simulação local prova chão/paredes/salto/queda e a rota IA configurada revê; resultado vira lição/dataset (fisicas-terreno-camara-sprites-3ias-v200).',
   '• “desenha um sprite de gato ninja” — imagem real gerada entra como jogador; câmara perto do jogador e objetos sólidos não são atravessados.',
+  '• Fontes de jogo na app: `/assets personagem robo animado` · `/assets madeira` · `/assets fundo floresta` — Poly Haven/ambientCG/Gobkit CC0 + Sketchfab CC pesquisados e importados aqui dentro (controles-generos-fontes-jogo-animacao-ia-v201).',
+  '• “cria uma animação de correr realista com IA” / “refaz a animação do GLB a dançar suave” — a IA afina clip, velocidade e amplitude e abre preview para feedback.',
+  '• Géneros/controlos: endless runner, luta, desporto/bola, sobrevivência, furtivo, tower defense, estratégia, ritmo e simulação — diz “controlos de luta” ou “faz um jogo de futebol”.',
   '• Tudo o resto continua: “faz um jogo tipo Minecraft”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “pré-visualizar jogo”.',
 ].join('\n');
 
@@ -45,7 +52,7 @@ export function gameDatasetSummary(): string {
   return [
     '📚 **Fontes/datasets de jogos (grátis, com licença)** — para não começar do zero:',
     ...GAME_DATASET_SOURCES.map((s) => `• **${s.name}** (${s.kind}) — ${s.license}\n  ${s.url}\n  ${s.note}`),
-    'Fluxo: descarrega um **.glb** de uma destas fontes → Jogo 3D → 🎮 Game Studio AI → **Importar GLB** → vira jogador na cena. Assets/texturas de imagem: `/assets personagem gato`, `/assets madeira`.',
+    'Fluxo novo: pesquisa **dentro da app** — `/assets personagem robo`, `/assets madeira`, painel Assets (Poly Haven/ambientCG/Gobkit/Sketchfab CC) — e importa sem sair do site. Bancos stock de fotos (Pexels/Pixabay/Unsplash) ficam só como fundo opcional: não são fontes de jogo.',
     'Regra nossa: só entra o que a licença permite; stock/CC-BY fica com atribuição e fora de treino quando os termos exigem.',
   ].join('\n');
 }
@@ -99,6 +106,12 @@ export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): Pars
   }
   if (!json) throw new Error('GLB sem bloco JSON — ficheiro incompleto.');
   if (!bin) throw new Error('GLB sem dados binários (pode ser .gltf com ficheiros externos — usa .glb completo).');
+  return parseGltfData(json, [bin], fileName);
+}
+
+/** glTF JSON + buffers externos (Poly Haven/Sketchfab zip) — v201. */
+export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'modelo.gltf'): ParsedGlb {
+  if (!json?.meshes?.length) throw new Error('glTF sem malhas legíveis.');
 
   const readAccessor = (index: number): number[] => {
     const acc = json.accessors?.[index]; if (!acc) return [];
@@ -108,7 +121,7 @@ export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): Pars
     const comps = acc.type === 'VEC3' ? 3 : acc.type === 'VEC2' ? 2 : acc.type === 'VEC4' ? 4 : 1;
     const stride = bv.byteStride || size * comps;
     const base = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-    const dv = new DataView(bin as ArrayBuffer);
+    const dv = new DataView(buffers[bv.buffer ?? 0] || buffers[0]);
     const out: number[] = [];
     for (let i = 0; i < acc.count; i++) for (let c = 0; c < comps; c++) {
       const at = base + i * stride + c * size;
@@ -187,7 +200,7 @@ export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): Pars
   }
   const animations = (json.animations || []).map((a: any, i: number) => String(a?.name || `animação ${i + 1}`)).slice(0, 24);
   return {
-    name: fileName.replace(/\.glb$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 28) || 'Personagem GLB',
+    name: fileName.replace(/\.(glb|gltf)$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 28) || 'Personagem GLB',
     animations, meshCount, triangleCount: totalTriangles, vertexCount: positions.length / 3,
     mesh: { fileName, animations, meshCount, triangleCount: totalTriangles, positions: outPos, indices: outIdx, faceColors: outColors },
   };
@@ -228,7 +241,7 @@ export function gameDatasetExport(project: Studio3DProject): string {
 }
 
 // ---------- Chat Game Studio AI ----------
-export type GameStudioAiKind = 'help' | 'datasets' | 'import-glb' | 'preview-animation' | 'feedback' | 'gamepad' | 'evolve' | 'validate';
+export type GameStudioAiKind = 'help' | 'datasets' | 'import-glb' | 'preview-animation' | 'feedback' | 'gamepad' | 'evolve' | 'validate' | 'animate-ai';
 export interface GameStudioAiCommand { kind: GameStudioAiKind; animation: Animation3DKind; instruction: string; layout?: string }
 
 export function parseGameStudioAiCommand(text: string): GameStudioAiCommand | null {
@@ -240,6 +253,10 @@ export function parseGameStudioAiCommand(text: string): GameStudioAiCommand | nu
   if (/\b(gamepad|comando|controle|controlo)\b/.test(t) && /\b(xbox|playstation|ps[45]?|switch|pro|referencia|imagem|foto|igual|layout|profissional)\b/.test(t)) {
     const layout = /playstation|ps[45]?\b/.test(t) ? 'playstation' : /switch|pro\b/.test(t) ? 'switch-pro' : 'xbox';
     return { kind: 'gamepad', animation, instruction: raw, layout };
+  }
+  // v201: IA cria/refaz animação (antes do feedback genérico).
+  if (/\b(cria|criar|refaz|refazer|gera|gerar|faz|fazer|anima|animar)\b/.test(t) && /\banimacao\b/.test(t)) {
+    return { kind: 'animate-ai', animation: animation === 'none' ? 'walk' : animation, instruction: raw };
   }
   if (/\b(animacao|movimento|personagem)\b/.test(t) && /\b(boa|bom|gostei|ficou bem|ma|mau|nao gostei|artificial|estranha|realista|lenta|rapida|suave|exagerada|melhora|corrige)\b/.test(t)) {
     return { kind: 'feedback', animation, instruction: raw };
@@ -253,6 +270,34 @@ export function parseGameStudioAiCommand(text: string): GameStudioAiCommand | nu
 }
 
 const playerOf = (p: Studio3DProject) => p.objects.find((o) => o.role === 'player') || p.objects.find((o) => ['character', 'ball', 'sprite', 'glb'].includes(o.kind));
+
+/** Receita de animação IA a partir da descrição + clips GLB + feedback. */
+export function aiAnimationRecipe(instruction: string, player: Object3D): { animation: Animation3DKind; speed: number; amp: number; label: string; clipNote: string } {
+  const t = normText(instruction);
+  let animation = animationFromText(t);
+  if (animation === 'none') animation = player.animation === 'none' ? 'walk' : player.animation;
+  const base: Record<string, [number, number]> = { walk:[0.95,0.8], run:[1.25,0.95], jump:[1,1.05], dance:[1.1,1], attack:[1.3,0.9], crouch:[0.7,0.7], swim:[0.85,0.8], wave:[0.9,0.8], idle:[0.7,0.5], bounce:[1,0.9], spin:[1,0.8], none:[1,1] };
+  let [speed, amp] = base[animation] || [1, 1];
+  const style: string[] = [];
+  if (/realista|natural|humano/.test(t)) { amp *= 0.78; speed *= 0.92; style.push('realista/natural'); }
+  if (/suave|leve|calmo|calma/.test(t)) { amp *= 0.8; speed *= 0.85; style.push('suave'); }
+  if (/lenta|lento|devagar/.test(t)) { speed *= 0.7; style.push('lenta'); }
+  if (/rapida|rapido|depressa|veloz/.test(t)) { speed *= 1.3; style.push('rápida'); }
+  if (/exagerada|exagerado|cartoon|engracada/.test(t)) { amp *= 1.35; style.push('exagerada/cartoon'); }
+  if (/pesada|pesado|forte|poderosa/.test(t)) { amp *= 1.15; speed *= 0.85; style.push('pesada/forte'); }
+  const clips = player.glb?.animations || [];
+  const clip = clips.find((c) => normText(c).includes(normText(ANIMATION_LABEL[animation].split(' ')[0])))
+    || clips.find((c) => new RegExp(animation, 'i').test(c));
+  return {
+    animation,
+    speed: Math.max(0.35, Math.min(2.2, speed)),
+    amp: Math.max(0.3, Math.min(2, amp)),
+    label: `${ANIMATION_LABEL[animation]}${style.length ? ` · ${style.join(' + ')}` : ''} · velocidade ${Math.max(0.35, Math.min(2.2, speed)).toFixed(2)} · amplitude ${Math.max(0.3, Math.min(2, amp)).toFixed(2)}`,
+    clipNote: clips.length
+      ? `Clips dentro do GLB: ${clips.join(', ')}${clip ? ` — clip correspondente: **${clip}**` : ' — nenhum clip com esse nome; uso a animação do estúdio afinada'}.`
+      : 'Sem clips GLB detetados: movimento gerado pela animação do estúdio afinada pela IA (não é captura de movimento).',
+  };
+}
 
 export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCommand): { project: Studio3DProject; message: string; preview: boolean; openStudio: boolean; lesson?: string } {
   const t = normText(cmd.instruction);
@@ -277,6 +322,15 @@ export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCo
   }
   const player = playerOf(p);
   if (!player) return { project: p, preview: false, openStudio: true, message: 'Ainda não há jogador para animar. Importa um GLB, cria “personagem bola” ou “adiciona @foto ao 3D”.' };
+  if (cmd.kind === 'animate-ai') {
+    const recipe = aiAnimationRecipe(cmd.instruction, player);
+    const project = { ...p, objects: p.objects.map((o) => o.id === player.id
+      ? { ...o, animation: recipe.animation, animSpeed: recipe.speed, animAmp: recipe.amp } : o), updatedAt: Date.now() };
+    recordGameFeedback('adjust', `Animação IA: ${recipe.label}`, recipe.animation);
+    return { project, preview: true, openStudio: false,
+      lesson: `Animação criada/refeita com IA: ${recipe.label} (velocidade ${recipe.speed.toFixed(2)}, amplitude ${recipe.amp.toFixed(2)})`,
+      message: `✨ **Animação criada/refeita com IA** para **${player.name}**: ${recipe.label}.\n${recipe.clipNote}\nAbri a pré-visualização em tela cheia — diz “está boa”, “artificial”, “mais lenta/rápida/suave/realista” e eu refino e guardo o gosto no dataset. Limite honesto: sem skinning completo, o movimento é a animação do estúdio afinada pela IA sobre a geometria real.` };
+  }
   if (cmd.kind === 'preview-animation') {
     const project = { ...p, objects: p.objects.map((o) => o.id === player.id ? { ...o, animation: cmd.animation } : o), updatedAt: Date.now() };
     return { project, preview: true, openStudio: false,

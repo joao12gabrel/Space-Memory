@@ -1,7 +1,7 @@
-// preview-fullscreen-controlos-v190: perfis pré-definidos completos.
+// preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart';
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle';
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation';
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
@@ -30,13 +30,41 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({jump:[' '],attack:['Shift'],interact:['e'],camera:['c'],run:['Shift'],crouch:['Control']}),gamepad:pad('A / ✕','RT / R2','Y / △','RB / R1'),touch:touch('Turbo','Acelerar','Usar','Câmara')},
  {id:'puzzle',name:'Puzzle / Estratégia',icon:'🧩',description:'Cursor em 4 direções, confirmar, cancelar, câmara e pausa.',
   keyboard:keys({jump:['Enter',' '],attack:['Backspace'],interact:['e','Enter'],camera:['q']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Confirmar','Cancelar','Usar','Câmara')},
+ // controles-generos-fontes-jogo-animacao-ia-v201: mais géneros jogáveis.
+ {id:'endless',name:'Endless Runner',icon:'♾️',description:'Corre sozinho: ◀ ▶ faixas, saltar barreiras, agachar por baixo, apanhar moedas.',
+  keyboard:keys({jump:[' ','ArrowUp','w'],crouch:['ArrowDown','s','c']}),gamepad:pad(),touch:touch('Saltar','Moeda/ataque','Interagir','Câmara')},
+ {id:'fighting',name:'Luta / Fighting',icon:'🥊',description:'Aproximar/afastar, saltar, murro, especial, bloquear/agachar e rondas.',
+  keyboard:keys({attack:['j'],interact:['k'],crouch:['s','c']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Murro','Especial','Câmara')},
+ {id:'sports',name:'Desporto / Bola',icon:'⚽',description:'Mover, sprint, chutar/rematar, passe/interagir e câmara do campo.',
+  keyboard:keys({attack:['j'],interact:['e'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Chutar','Passe','Câmara')},
+ {id:'survival',name:'Sobrevivência / Horror',icon:'🌲',description:'Explorar devagar, recolher, atacar/defender, agachar/furtivo e gerir vida.',
+  keyboard:keys({attack:['j','f'],interact:['e'],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','Defender','Recolher','Olhar')},
+ {id:'stealth',name:'Furtivo / Stealth',icon:'🥷',description:'Agachar, andar devagar, distrair/interagir, ataque silencioso e câmara.',
+  keyboard:keys({attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad(),touch:touch('Saltar','Silencioso','Distrair','Câmara')},
+ {id:'tower',name:'Tower Defense',icon:'🏰',description:'Cursor no mapa, colocar defesa, iniciar onda, vender/confirmar e pausa.',
+  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar','Atacar','Onda','Mapa')},
+ {id:'strategy',name:'Estratégia / RTS',icon:'♟️',description:'Cursor, selecionar, ordenar mover/atacar, construir e câmara do mapa.',
+  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Selecionar','Atacar','Construir','Mapa')},
+ {id:'rhythm',name:'Ritmo / Música',icon:'🎵',description:'Setas no tempo, confirmar notas, especial e pausa; precisão conta pontos.',
+  keyboard:keys({jump:[' ','ArrowUp'],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Nota','Especial','Confirmar','Câmara')},
+ {id:'simulation',name:'Simulação / Construção',icon:'🏗️',description:'Mover câmara/personagem, colocar, remover, interagir e guardar.',
+  keyboard:keys({jump:[' '],attack:['Backspace'],interact:['e','Enter']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Colocar','Remover','Usar','Câmara')},
 ];
 export const controlProfile=(id?:string)=>CONTROL_PROFILES.find(p=>p.id===id)||CONTROL_PROFILES[0];
 export function controlProfileFromText(text:string):ControlProfileId|null{
  const t=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
+ if(/\b(luta|fighting|combate|murro|versus|1v1)\b/.test(t))return'fighting';
+ if(/\b(desporto|esporte|futebol|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
+ if(/\b(sobrevivencia|survival|horror|terror|zumbis|zombies)\b/.test(t))return'survival';
+ if(/\b(furtivo|stealth|ninja|escondido|silencioso)\b/.test(t))return'stealth';
+ if(/\b(tower defense|defesa da torre|defender base|ondas)\b/.test(t))return'tower';
+ if(/\b(estrategia|rts|exercito|tropas|tabuleiro)\b/.test(t))return'strategy';
+ if(/\b(ritmo|musica|musical|notas)\b/.test(t))return'rhythm';
+ if(/\b(simulacao|construcao|construir cidade|fazenda|gestao)\b/.test(t))return'simulation';
  if(/\b(fps|arena|tiro|disparar)\b/.test(t))return'fps';
  if(/\b(corrida|carro|racing|kart)\b/.test(t))return'racing';
- if(/\b(puzzle|estrategia|tower defense)\b/.test(t))return'puzzle';
+ if(/\b(puzzle|labirinto|quebra cabeca)\b/.test(t))return'puzzle';
  if(/\b(rpg|aventura|minecraft|sandbox)\b/.test(t))return'adventure';
  if(/\b(plataforma|platformer|saltar)\b/.test(t))return'platform';
  return null;

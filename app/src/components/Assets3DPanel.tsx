@@ -1,4 +1,4 @@
-// assets-texturas-licenciados-v192: painel de assets/texturas do Jogo 3D.
+// assets-texturas-licenciados-v192 + controles-generos-fontes-jogo-animacao-ia-v201: fontes de jogo na app.
 // Pesquisa só em fontes licenciadas, importar do telemóvel e usar a galeria;
 // aplicar muda a textura real do objeto selecionado (viewport + preview).
 import React, { useRef, useState } from 'react';
@@ -14,16 +14,20 @@ import {
   textureSourceFromGallery, type Asset3DKind, type TextureSource,
 } from '../services/assets3d';
 import { validateSpriteImport } from '../services/spriteStudio';
-import type { Object3D } from '../services/studio3d';
+import type { Object3D, Studio3DProject } from '../services/studio3d';
+import { importGameSource, searchGameSources, type GameSourceResult } from '../services/gameSources'; // v201
+import { addGlbToProject, type ParsedGlb } from '../services/gameStudioAi'; // v201
 
 const CHIPS = ['madeira', 'pedra', 'relva', 'tijolo', 'metal', 'tecido', 'mármore', 'areia', 'couro', 'ferrugem'];
-const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos', character: 'Personagens' }; // graficos-3d-limpos-fullscreen-bola-v196
+const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos', character: 'Personagens', animation: 'Personagens' }; // v201
 
-export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, onSaveGalleryItem, onApplyTexture, onAddToScene, onNotice }: {
+export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, project, onUpdateProject, onSaveGalleryItem, onApplyTexture, onAddToScene, onNotice }: {
   gallery: GalleryItem[];
   activeProjectId: string;
   stockKeys: StockImageKeys;
   selected: Object3D | null;
+  project: Studio3DProject;
+  onUpdateProject: (p: Studio3DProject) => void;
   onSaveGalleryItem: (item: GalleryItem) => void;
   onApplyTexture: (source: TextureSource) => void;
   onAddToScene: (item: GalleryItem, asPlayer?: boolean) => void;
@@ -33,6 +37,9 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
   const [query, setQuery] = useState('madeira');
   const [busy, setBusy] = useState(false);
   const [results, setResults] = useState<LicensedImageResult[]>([]);
+  const [gameResults, setGameResults] = useState<GameSourceResult[]>([]); // v201
+  const [sketchfabToken, setSketchfabToken] = useState(() => { try { return localStorage.getItem('sm_sketchfab_token_v201') || ''; } catch { return ''; } });
+  const [importingId, setImportingId] = useState('');
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -41,18 +48,56 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
     if (!clean || busy) return;
     setBusy(true); setError('');
     try {
+      // v201: fontes DE JOGO primeiro, dentro da app.
+      const game = await searchGameSources(clean, k);
+      setGameResults(game.results);
       const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
-      if (stockKeys.pexelsKey?.trim()) sources.push('Pexels');
-      if (stockKeys.pixabayKey?.trim()) sources.push('Pixabay');
-      if (stockKeys.unsplashKey?.trim()) sources.push('Unsplash');
-      const outcome = await searchLicensedImages(assetSearchQuery(clean, k), { sources, limit: 24, keys: stockKeys });
-      const ranked = rankAssetResults(outcome.results, clean, k).slice(0, 12);
+      // Stock de fotos só como fundo opcional — não é fonte de jogo.
+      if (k === 'background') {
+        if (stockKeys.pexelsKey?.trim()) sources.push('Pexels');
+        if (stockKeys.pixabayKey?.trim()) sources.push('Pixabay');
+        if (stockKeys.unsplashKey?.trim()) sources.push('Unsplash');
+      }
+      const outcome = k === 'animation' ? { results: [], errors: [] as string[] }
+        : await searchLicensedImages(assetSearchQuery(clean, k), { sources, limit: 24, keys: stockKeys });
+      const ranked = rankAssetResults(outcome.results, clean, k).slice(0, 8);
       setResults(ranked);
-      if (!ranked.length) setError(`Sem ${ASSET_KIND_LABEL[k].toLowerCase()}s licenciados para “${clean}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo ou importa do telemóvel.`);
-      else onNotice(`🧱 ${ranked.length} resultado(s) licenciado(s) para “${clean}” — toca Aplicar para pôr em ${selected?.name || 'objeto selecionado'}.`);
+      if (!game.results.length && !ranked.length) setError(`Sem ${ASSET_KIND_LABEL[k].toLowerCase()}s de jogo para “${clean}”${game.errors.length ? ` (${game.errors[0]})` : ''}. Tenta outro termo ou importa do telemóvel.`);
+      else onNotice(`🎮 ${game.results.length} resultado(s) de fontes de jogo (Poly Haven/ambientCG/Gobkit/Sketchfab CC) + ${ranked.length} imagem(ns) licenciada(s) para “${clean}” — importa sem sair da app.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'A pesquisa falhou. Nada foi fingido.');
     } finally { setBusy(false); }
+  };
+
+  const importGame = async (r: GameSourceResult) => {
+    setImportingId(r.id); setError('');
+    try {
+      const imported = await importGameSource(r, { sketchfabToken });
+      if (imported.type === 'image') {
+        const item: GalleryItem = {
+          id: `img_game_${Date.now()}`, projectId: activeProjectId, prompt: r.title, name: r.title,
+          mode: 'real', provider: `${r.source} · ${r.license}`, imageUrl: imported.imageUrl,
+          createdAt: Date.now(), width: 1024, height: 1024, sourceKind: 'imported',
+          tags: ['asset-3d', r.kind, FOLDER[kind]], description: r.attribution,
+          sourceUrl: r.sourceUrl, creator: r.creator, license: r.license, attribution: r.attribution,
+        };
+        onSaveGalleryItem(item);
+        onApplyTexture({ galleryId: item.id, imageUrl: imported.imageUrl, name: r.title, attribution: r.attribution, license: r.license, sourceUrl: r.sourceUrl });
+        onNotice(`🧱 ${r.source} (${r.license}): “${r.title}” aplicado a ${selected?.name || 'objeto'} e guardado na galeria.`);
+      } else {
+        const added = addGlbToProject(project, imported.parsed as ParsedGlb);
+        const asPlayer = kind === 'character' || kind === 'animation';
+        const next = asPlayer ? added.project : {
+          ...added.project,
+          objects: added.project.objects.map((o) => o.id === added.object.id ? { ...o, role: 'prop' as const, collection: 'Assets importados' }
+            : o.role === 'npc' && project.objects.find((x) => x.id === o.id)?.role === 'player' ? { ...o, role: 'player' as const } : o),
+        };
+        onUpdateProject(next);
+        onNotice(`🧍 ${r.source} (${r.license}): “${imported.parsed.name}” importado ${asPlayer ? 'como jogador' : 'para a cena'} — ${imported.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${imported.parsed.animations.length ? `, animações: ${imported.parsed.animations.join(', ')}` : ''}. Atribuição: ${r.attribution}`);
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Importação falhou. Nada foi fingido.');
+    } finally { setImportingId(''); }
   };
 
   const importLicensed = (r: LicensedImageResult): GalleryItem => {
@@ -85,7 +130,7 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
         description: 'Asset/textura importado pelo utilizador do próprio telemóvel.',
       };
       onSaveGalleryItem(item);
-      if (kind === 'character') onAddToScene(item, true); else onApplyTexture(textureSourceFromGallery(item));
+      if (kind === 'character' || kind === 'animation') onAddToScene(item, true); else onApplyTexture(textureSourceFromGallery(item));
     };
     reader.onerror = () => setError('Não consegui ler essa imagem.');
     reader.readAsDataURL(file);
@@ -94,27 +139,28 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
   return (
     <section id="studio3d-assets" aria-label="Assets e texturas licenciados" className="rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-cyan-400/[.07] to-transparent p-3 space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-black flex-1 flex items-center gap-2"><Shapes className="w-4 h-4 text-cyan-300" /> Assets &amp; texturas licenciados</h3>
-        <span className="text-[10px] px-2 py-1 rounded-full bg-cyan-400/15 text-cyan-100 border border-cyan-300/25">Openverse/Wikimedia sem chave · stock com a tua chave · sem Google/Bing</span>
+        <h3 className="text-sm font-black flex-1 flex items-center gap-2"><Shapes className="w-4 h-4 text-cyan-300" /> Assets de jogo · procurar e importar na app</h3>
+        <span className="text-[10px] px-2 py-1 rounded-full bg-cyan-400/15 text-cyan-100 border border-cyan-300/25">Poly Haven CC0 · ambientCG CC0 · Gobkit GLB animados · Sketchfab CC</span>
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        Procura texturas/assets/personagens reais, importa do telemóvel ou usa a tua galeria.
+        Fontes <b className="text-zinc-200">de jogo</b> pesquisadas e importadas aqui dentro, sem sair para sites.
         Textura aplica em <b className="text-zinc-200">{selected?.name || 'o objeto selecionado'}</b>;
-        <b className="text-zinc-200"> Personagem</b> entra como jogador personalizado.
-        Pelo chat: <b className="text-zinc-200">/assets madeira</b> · <b className="text-zinc-200">/assets personagem gato</b> · “procura personagem de robô para o jogo”.
+        <b className="text-zinc-200"> Personagem/Animação</b> entra como jogador (GLB real).
+        Pelo chat: <b className="text-zinc-200">/assets madeira</b> · <b className="text-zinc-200">/assets personagem robô animado</b> · “cria uma animação de correr realista com IA”.
+        Pexels/Pixabay/Unsplash são fotos — só fundo opcional, não servem como fonte de jogo.
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo de asset">
         {(Object.keys(ASSET_KIND_LABEL) as Asset3DKind[]).map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
             className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${kind === k ? 'bg-cyan-400 text-cyan-950 border-cyan-300' : 'bg-white/7 border-white/12'}`}>
-            {k === 'texture' ? '🧱' : k === 'asset' ? '📦' : k === 'character' ? '🧍' : '🌄'} {ASSET_KIND_LABEL[k]}
+            {k === 'texture' ? '🧱' : k === 'asset' ? '📦' : k === 'character' ? '🧍' : k === 'animation' ? '🎬' : '🌄'} {ASSET_KIND_LABEL[k]}
           </button>
         ))}
       </div>
       <div className="flex gap-1.5">
         <input aria-label="Procurar asset ou textura licenciada" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 60))}
           onKeyDown={(e) => { if (e.key === 'Enter') void search(); }}
-          placeholder={kind === 'character' ? "Ex.: gato, robô, herói, dragão…" : "Ex.: madeira, pedra, relva, castelo…"}
+          placeholder={kind === 'character' || kind === 'animation' ? 'Ex.: robô, cavaleiro, dragão, gato…' : 'Ex.: madeira, pedra, relva, castelo…'}
           className="min-h-[48px] flex-1 min-w-0 rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
         <button type="button" disabled={busy} onClick={() => void search()}
           className="min-h-[48px] px-4 rounded-xl bg-cyan-400 text-cyan-950 text-sm font-black flex items-center gap-1.5 disabled:opacity-50">
@@ -135,6 +181,32 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
         ))}
       </div>
       {error && <p role="status" className="text-[11px] text-amber-100 bg-amber-400/10 border border-amber-300/25 rounded-xl px-3 py-2">{error}</p>}
+      {!!gameResults.length && (
+        <div>
+          <p className="text-[11px] font-black text-cyan-100">🎮 Fontes de jogo — importar sem sair da app</p>
+          <div className="mt-1.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            {gameResults.map((r) => (
+              <article key={r.id} className="rounded-xl border border-cyan-300/25 bg-black/30 p-1.5 space-y-1.5">
+                {r.thumbUrl
+                  ? <img src={r.thumbUrl} alt={r.title} loading="lazy" className="w-full h-[86px] object-cover rounded-lg" />
+                  : <div className="w-full h-[86px] rounded-lg bg-cyan-400/10 flex items-center justify-center text-3xl" aria-hidden="true">🧍</div>}
+                <p className="text-[11px] font-bold leading-tight line-clamp-2">{r.title}</p>
+                <p className="text-[10px] leading-tight text-zinc-400">{r.source} · {r.license}<br />{r.creator}{r.animated ? ` · 🎬 animado${r.animationCount ? ` (${r.animationCount})` : ''}` : ''}{r.needsToken ? ' · token Sketchfab' : ' · direto'}</p>
+                <button type="button" disabled={importingId === r.id} onClick={() => void importGame(r)}
+                  className="w-full min-h-[44px] rounded-lg bg-cyan-400 text-cyan-950 text-[11px] font-black disabled:opacity-50">
+                  {importingId === r.id ? 'A importar…' : r.importKind === 'image' ? 'Aplicar textura/fundo' : kind === 'character' || kind === 'animation' ? '🧍 Importar jogador' : '📦 Importar cena'}
+                </button>
+              </article>
+            ))}
+          </div>
+          <label className="mt-2 block text-[10px] text-zinc-400">
+            Token Sketchfab (opcional, só para descarregar modelos Sketchfab CC; fica só neste telemóvel, fora de backups)
+            <input type="password" autoComplete="off" value={sketchfabToken} placeholder="Cola o token gratuito do Sketchfab…"
+              onChange={(e) => { setSketchfabToken(e.target.value); try { localStorage.setItem('sm_sketchfab_token_v201', e.target.value.trim()); } catch { /* quota */ } }}
+              className="mt-1 w-full min-h-[44px] rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
+          </label>
+        </div>
+      )}
       {!!results.length && (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
           {results.map((r) => (
@@ -172,7 +244,7 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
           </div>
         </div>
       )}
-      <p className="text-[10px] leading-relaxed text-zinc-500">Licença e atribuição ficam guardadas na galeria e no objeto. Bancos stock (Pexels/Pixabay/Unsplash) só com a tua chave grátis e fora de treino IA, pelos termos deles.</p>
+      <p className="text-[10px] leading-relaxed text-zinc-500">Licença e atribuição ficam guardadas na galeria/objeto. CC0 direto sem conta; Sketchfab CC exige o teu token para descarregar. Fotos stock só fundo opcional e fora de treino IA.</p>
     </section>
   );
 }
