@@ -13,7 +13,7 @@ import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; /
 import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
-import { buildWorldCode, normalizeWorld3D, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194
+import { applyWorldFromText, buildWorldCode, normalizeWorld3D, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
@@ -55,6 +55,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [worldCode, setWorldCode] = useState(() => buildWorldCode(loadStudio3DProject().world)); // mundo-grande-terreno-ambientes-v194
   const [codeTest, setCodeTest] = useState('');
   const [testingCode, setTestingCode] = useState(false);
+  const [mapDesc, setMapDesc] = useState(''); // mundo-infinito-loop-mapa-ia-viewport-v195
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
@@ -208,7 +209,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
         <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
@@ -305,6 +306,39 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               className="min-h-[42px] px-3 rounded-xl bg-white/8 text-xs font-black">🔭 Ver mundo inteiro</button>
             <button type="button" onClick={onPreviewGame} className="min-h-[42px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">▶ Jogar neste mundo</button>
           </div>
+          {/* mundo-infinito-loop-mapa-ia-viewport-v195 */}
+          <div className="rounded-xl bg-black/30 border border-fuchsia-300/25 p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h4 className="text-xs font-black flex-1">♾️ Mundo infinito em loop (endless runner)</h4>
+              <button type="button" aria-pressed={normalizeWorld3D(project.world).mode === 'endless'}
+                onClick={() => { const w = normalizeWorld3D(project.world); const next = { ...w, enabled: true, mode: w.mode === 'endless' ? 'finite' as const : 'endless' as const, size: Math.max(w.size, 64) }; update({ ...project, world: next }); setWorldCode(buildWorldCode(next)); setNotice(next.mode === 'endless' ? '♾️ Mundo infinito ligado: corre sem fim, o segmento recicla em loop (tipo Subway/Endless Runner). ◀ ▶ muda de faixa, A salta, agachar passa por baixo.' : '🌍 Mundo finito outra vez.'); }}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-black ${normalizeWorld3D(project.world).mode === 'endless' ? 'bg-fuchsia-400 text-fuchsia-950' : 'bg-white/8'}`}>
+                {normalizeWorld3D(project.world).mode === 'endless' ? '♾️ Infinito ligado' : 'Ligar mundo infinito'}</button>
+            </div>
+            <p className="text-[11px] text-zinc-300">Não é um mundo sem fim de verdade: é um segmento que volta ao início sem se notar — parece infinito, nunca acaba e não pesa no telemóvel. Obstáculos e moedas nascem por segmento e são reciclados. Pelo chat: “mundo infinito”, “jogo endless runner tipo Subway”, “mundo finito”.</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              {slider('Loop (blocos)', normalizeWorld3D(project.world).loopLength, 16, 96, 4, (loopLength) => update({ ...project, world: { ...normalizeWorld3D(project.world), loopLength: Math.round(loopLength) } }), false)}
+              {slider('Faixas', normalizeWorld3D(project.world).lanes, 1, 5, 1, (lanes) => update({ ...project, world: { ...normalizeWorld3D(project.world), lanes: Math.round(lanes) } }), false)}
+              {slider('Velocidade auto', normalizeWorld3D(project.world).autoRunSpeed, 2, 16, 0.5, (autoRunSpeed) => update({ ...project, world: { ...normalizeWorld3D(project.world), autoRunSpeed } }), false)}
+              {slider('Obstáculos', normalizeWorld3D(project.world).obstacleDensity, 0, 1, 0.05, (obstacleDensity) => update({ ...project, world: { ...normalizeWorld3D(project.world), obstacleDensity } }), false)}
+            </div>
+            <label className="block text-[11px] text-zinc-300">🗺️ Gerar mapa por descrição (a IA local lê as palavras e constrói o terreno)
+              <input value={mapDesc} onChange={(e) => setMapDesc(e.target.value.slice(0, 180))}
+                placeholder="Ex.: mapa de floresta com rio e montanhas ao fundo"
+                className="mt-1 w-full min-h-[44px] rounded-xl bg-zinc-950 border border-white/12 px-3 text-sm" />
+            </label>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => {
+                  const text = mapDesc.trim() || 'mapa de planície com rio e árvores';
+                  const applied = applyWorldFromText(project.world, text.startsWith('mapa') ? `cria um ${text}` : `cria um mapa de ${text}`);
+                  if (!applied) { setNotice('🗺️ Descreve o mapa, ex.: “mapa de deserto com oásis”.'); return; }
+                  update({ ...project, world: applied.world }); setWorldCode(buildWorldCode(applied.world));
+                  setNotice(`🗺️ Mapa gerado: ${worldLabel(applied.world)}. ${applied.steps.join(' · ')}`);
+                }} className="min-h-[44px] px-4 rounded-xl bg-fuchsia-400 text-fuchsia-950 text-xs font-black">🗺️ Gerar mapa</button>
+              <button type="button" onClick={onPreviewGame} className="min-h-[44px] px-4 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">▶ Jogar / correr neste mundo</button>
+            </div>
+            {!!normalizeWorld3D(project.world).mapDescription && <p className="text-[11px] text-zinc-400">Mapa atual: “{normalizeWorld3D(project.world).mapDescription}”</p>}
+          </div>
           <details className="rounded-xl bg-black/30 border border-white/10 p-2.5">
             <summary className="cursor-pointer text-xs font-black min-h-[36px] flex items-center">🧪 Programar e testar código do jogo (sandbox isolada)</summary>
             <p className="text-[11px] text-zinc-400 mt-1">JavaScript com <code>world</code>, <code>player</code> e <code>assert(condição, mensagem)</code>. Corre num iframe sandbox sem acesso à app/chaves — se falhar, diz o erro.</p>
@@ -378,7 +412,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
           {/* Viewport */}
           <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
-            <canvas ref={canvasRef} width={900} height={620} className="w-full h-auto rounded-xl touch-none cursor-grab active:cursor-grabbing"
+            <canvas ref={canvasRef} width={1100} height={880} className="w-full h-[64dvh] lg:h-[76dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => {
                 (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
                 pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -416,7 +450,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
               <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {project.shading}</p>
             </div>
-            <p className="text-[11px] text-zinc-400 text-center mt-1.5">Arrasta para orbitar · pinça para zoom · pelo chat: “cria uma personagem 3D chamada Robo azul a dançar”.</p>
+            <div className="flex items-center gap-2 mt-1.5">
+              <p className="text-[11px] text-zinc-400 flex-1">Viewport maior · arrasta para orbitar · pinça para zoom · pelo chat: “mundo infinito” ou “cria um mapa de floresta com rio”.</p>
+              <button type="button" onClick={() => { const el = rootRef.current?.querySelector('#studio3d-cena') as HTMLElement | null; void el?.requestFullscreen?.().catch(() => setNotice('Tela cheia do viewport não foi permitida pelo browser.')); }}
+                className="shrink-0 min-h-[42px] px-3 rounded-xl bg-cyan-300 text-cyan-950 text-xs font-black">⛶ Viewport tela cheia</button>
+            </div>
           </section>
 
           {/* Propriedades */}

@@ -545,7 +545,7 @@ export const STUDIO3D_HELP = [
   '• `/assets madeira` · “procura textura de pedra e aplica ao chão” · “usa @foto como textura do cubo” (assets-texturas-licenciados-v192)',
   '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
   '• “cria um jogo 3D com @personagem” · “programa o jogo: salto alto, 5 vidas” · “corrige o jogo” · “pré-visualizar jogo” (página à parte)',
-  '• Mundo grande: “mundo Minecraft 64” · “ambiente montanhas” · “terreno deserto enorme” · “novo terreno” (mundo-grande-terreno-ambientes-v194)',
+  '• Mundo grande/infinito: “mundo Minecraft 64” · “mundo infinito” · “endless runner tipo Subway” · “cria um mapa de floresta com rio” (mundo-infinito-loop-mapa-ia-viewport-v195)',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
 ].join('\n');
 

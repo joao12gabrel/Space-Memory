@@ -69,7 +69,7 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
   if (/^\/(skill3d|skill-3d|referencias|referencias-jogo)\b/.test(t) || /skill (3d|do jogo|inteligente)/.test(t)) return { kind:'skill', role, mention, name, animation, instruction: raw };
   if (/\bregra (do jogo|nova|minha regra)\b\s*[:\-]?/.test(t) || /^regra\s*:/.test(t)) return { kind:'rule', role, mention, name, animation, instruction: raw };
   if (cameraFromText(raw) && /\b(camera|camara|vista|angulo)\b/.test(t)) return { kind:'camera', role, mention, name, animation, instruction: raw };
-  if (/\b(mundo|terreno|ambiente|mapa|bioma)\b/.test(t) && /\b(cria|faz|gera|muda|troca|poe|coloca|quero|grande|maior|enorme|novo|montanhas?|deserto|floresta|ilha|cidade|neve|canion|planicie|64|96)\b/.test(t) && !/\bjogo tipo\b/.test(t)) return { kind:'world', role, mention, name, animation, instruction: raw };
+  if (/\b(mundo|terreno|ambiente|mapa|bioma|infinito|endless|runner|subway)\b/.test(t) && /\b(cria|faz|gera|muda|troca|poe|coloca|quero|grande|maior|enorme|novo|infinito|endless|runner|subway|loop|finito|montanhas?|deserto|floresta|ilha|cidade|neve|canion|planicie|64|96)\b/.test(t) && !/\bjogo tipo\b/.test(t)) return { kind:'world', role, mention, name, animation, instruction: raw };
   const ref = findGameReference(raw);
   const youtubeRef = /(youtube\.com|youtu\.be)/.test(t) && /\b(jogo|parecido|referencia|gostei|tipo)\b/.test(t);
   if ((ref && /\b(jogo|tipo|estilo|parecido|referencia|cria|faz|quero)\b/.test(t)) || youtubeRef) return { kind:'reference', role, mention, name, animation, instruction: raw };
@@ -161,7 +161,7 @@ export function applyGame3DChatCommand(
 
   if (cmd.kind === 'world') {
     const applied = applyWorldFromText(project.world, cmd.instruction);
-    if (!applied) return { project:p, steps:[], preview:false, message:'🌍 Diz por exemplo: “mundo Minecraft 64”, “ambiente montanhas”, “terreno deserto enorme” ou “novo terreno”.' };
+    if (!applied) return { project:p, steps:[], preview:false, message:'🌍 Diz por exemplo: “mundo Minecraft 64”, “mundo infinito”, “jogo endless runner tipo Subway”, “cria um mapa de floresta com rio” ou “novo terreno”.' };
     project = ensurePlayable({ ...project, world: applied.world }, steps);
     return { project, steps:applied.steps, preview:/pre[- ]?visualizar|testar|jogar/.test(t),
       message:`🌍 **Mundo maior criado: ${worldLabel(applied.world)}**\n${applied.steps.map((x)=>`✓ ${x}`).join('\n')}\nTerreno voxel com colinas, água, árvores/rochas e spawn plano no centro. No Estúdio → 🌍 Mundo ajustas tamanho/ambiente/seed e testas código JS em sandbox. Diz “pré-visualizar jogo” para andar nele em tela cheia.` };
@@ -266,7 +266,7 @@ export const GAME3D_HELP = [
   '• “corrige o jogo, o personagem não mexe” — auto-correção de jogador/controlos/gravidade/câmara',
   '• “pré-visualizar jogo” — página separada em tela cheia, D-pad completo + A/X/Y/LT/B + gamepad',
   '• “controlos de aventura/FPS/corrida/puzzle/plataformas” — perfil pré-definido teclado+toque+gamepad',
-  '• 🌍 Mundo grande: “mundo Minecraft 64” · “ambiente montanhas/deserto/ilha/cidade” · “terreno enorme” · “novo terreno”',
+  '• 🌍 Mundo grande/infinito: “mundo Minecraft 64” · “mundo infinito” · “endless runner tipo Subway” · “cria um mapa de floresta com rio” · “mundo finito”',
   '• Skill 3D: “tipo Minecraft”, “câmara 45 graus”, “regra do jogo: …”, `/skill3d`',
   '• 📚 “guarda o jogo chamado Aventura na pasta Favoritos” · `/jogos` lista guardados · “abre o jogo Aventura”',
   '• “guarda referência: gostei da câmara 45 graus do jogo X” — fica ligada ao jogo guardado',

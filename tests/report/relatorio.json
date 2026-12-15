@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-15T05:29:13.022Z",
-  "version": "v194",
-  "pass": 145,
+  "at": "2026-12-15T05:31:27.155Z",
+  "version": "v195",
+  "pass": 146,
   "fail": 0,
   "results": [
     {
@@ -25,7 +25,7 @@
       "detail": ""
     },
     {
-      "name": "Index React v194",
+      "name": "Index React v195",
       "ok": true,
       "detail": ""
     },
@@ -726,6 +726,11 @@
     },
     {
       "name": "Mundo grande terreno ambientes sandbox codigo v194",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Mundo infinito loop mapa IA viewport maior v195",
       "ok": true,
       "detail": ""
     }

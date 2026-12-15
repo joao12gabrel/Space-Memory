@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194';
+export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -17,11 +17,19 @@ export interface World3DConfig {
   treeDensity: number;// 0..1
   waterLevel: number; // -1..1 (relativo)
   seed: number;
+  // mundo-infinito-loop-mapa-ia-viewport-v195
+  mode: 'finite' | 'endless'; // endless: loop que recicla segmentos (parece infinito)
+  loopLength: number;   // comprimento do segmento que repete (16..96)
+  lanes: number;        // faixas do runner (1..5)
+  autoRunSpeed: number; // velocidade automática no endless
+  obstacleDensity: number; // 0..1
+  mapName: string;      // nome do mapa gerado por descrição
+  mapDescription: string;
 }
 
 export const DEFAULT_WORLD3D: World3DConfig = {
   enabled: true, environment: 'plains', size: 48, height: 2.2,
-  treeDensity: 0.45, waterLevel: -0.55, seed: 19415,
+  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '',
 };
 
 export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; icon: string; hint: string }> = [
@@ -49,6 +57,13 @@ export function normalizeWorld3D(world?: Partial<World3DConfig> | null): World3D
     treeDensity: clamp(finite(world?.treeDensity, DEFAULT_WORLD3D.treeDensity), 0, 1),
     waterLevel: clamp(finite(world?.waterLevel, DEFAULT_WORLD3D.waterLevel), -1, 1),
     seed: Math.round(Math.abs(finite(world?.seed, DEFAULT_WORLD3D.seed))) % 100000000,
+    mode: world?.mode === 'endless' ? 'endless' : 'finite',
+    loopLength: Math.round(clamp(finite(world?.loopLength, DEFAULT_WORLD3D.loopLength), 16, 96)),
+    lanes: Math.round(clamp(finite(world?.lanes, DEFAULT_WORLD3D.lanes), 1, 5)),
+    autoRunSpeed: clamp(finite(world?.autoRunSpeed, DEFAULT_WORLD3D.autoRunSpeed), 2, 16),
+    obstacleDensity: clamp(finite(world?.obstacleDensity, DEFAULT_WORLD3D.obstacleDensity), 0, 1),
+    mapName: typeof world?.mapName === 'string' ? world.mapName.slice(0, 60) : '',
+    mapDescription: typeof world?.mapDescription === 'string' ? world.mapDescription.slice(0, 240) : '',
   };
 }
 
@@ -56,9 +71,37 @@ export const worldHalf = (world?: Partial<World3DConfig> | null) => normalizeWor
 export const worldLabel = (world?: Partial<World3DConfig> | null) => {
   const w = normalizeWorld3D(world);
   const env = WORLD_ENVIRONMENTS.find((e) => e.id === w.environment)!;
-  return `${env.icon} ${env.label} · ${w.size}×${w.size} blocos`;
+  return w.mode === 'endless'
+    ? `♾️ Mundo infinito em loop · ${env.icon} ${env.label} · segmento ${w.loopLength} · ${w.lanes} faixas${w.mapName ? ` · mapa “${w.mapName}”` : ''}`
+    : `${env.icon} ${env.label} · ${w.size}×${w.size} blocos${w.mapName ? ` · mapa “${w.mapName}”` : ''}`;
 };
 
+/** Coordenada dentro do loop: ao passar do fim volta ao início (mundo infinito). */
+export function wrapLoop(value: number, length: number): number {
+  const len = Math.max(1, length);
+  return ((value % len) + len) % len;
+}
+export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin'; }
+/** Obstáculos/moedas determinísticos por segmento — reciclados, nunca acabam. */
+export function endlessObstacles(worldInput: Partial<World3DConfig> | null | undefined, fromDistance: number, ahead = 72): EndlessObstacle[] {
+  const w = normalizeWorld3D(worldInput);
+  const out: EndlessObstacle[] = [];
+  const rowGap = 7;
+  const firstRow = Math.max(1, Math.floor(fromDistance / rowGap));
+  for (let row = firstRow; row * rowGap < fromDistance + ahead; row++) {
+    const roll = hash2(w.seed + 4242, row, 7);
+    if (roll > 0.25 + w.obstacleDensity * 0.7) continue;
+    const lane = Math.floor(hash2(w.seed + 99, row, 3) * w.lanes) - Math.floor(w.lanes / 2);
+    const kindRoll = hash2(w.seed + 7, row, 11);
+    const kind: EndlessObstacle['kind'] = kindRoll < 0.3 ? 'coin' : kindRoll < 0.58 ? 'jump' : kindRoll < 0.82 ? 'barrier' : 'duck';
+    out.push({ id: `endless-${row}`, distance: row * rowGap, lane, kind });
+    if (w.lanes >= 3 && hash2(w.seed + 55, row, 5) < w.obstacleDensity * 0.45) {
+      const lane2 = lane >= Math.floor(w.lanes / 2) ? lane - 1 : lane + 1;
+      out.push({ id: `endless-${row}-b`, distance: row * rowGap, lane: lane2, kind: 'coin' });
+    }
+  }
+  return out;
+}
 function hash2(seed: number, x: number, z: number): number {
   let h = seed ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263);
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -81,6 +124,8 @@ export function terrainHeightAt(worldInput: Partial<World3DConfig> | null | unde
   const w = normalizeWorld3D(worldInput);
   if (!w.enabled) return -1.05;
   const half = w.size / 2;
+  // Endless: a altura repete a cada loopLength — a costura do loop é invisível.
+  if (w.mode === 'endless') z = wrapLoop(z + w.loopLength / 2, w.loopLength) - w.loopLength / 2;
   const nx = clamp(x / half, -1, 1), nz = clamp(z / half, -1, 1);
   const edge = Math.max(Math.abs(nx), Math.abs(nz));
   let n = fbm(w.seed, x * 0.09 + 20, z * 0.09 + 20) - 0.5; // -0.5..0.5
@@ -94,6 +139,11 @@ export function terrainHeightAt(worldInput: Partial<World3DConfig> | null | unde
   if (w.environment === 'island') y -= Math.pow(edge, 3.2) * (2.2 + w.height * 0.45);
   if (w.environment === 'mountains' || w.environment === 'canyon') y += Math.pow(edge, 3) * 0.8;
   // Plataforma de spawn: mistura para plano no centro (raio ~5).
+  if (w.mode === 'endless') {
+    // Pista do runner plana no centro; o resto do mundo mantém relevo/vida.
+    const track = clamp((Math.abs(x) - w.lanes * 0.85) / 3.5, 0, 1);
+    return -1.05 + (y + 1.05) * (track * track * (3 - 2 * track));
+  }
   const spawn = clamp((Math.hypot(x, z) - 3.2) / 4.5, 0, 1);
   return -1.05 + (y + 1.05) * (spawn * spawn * (3 - 2 * spawn));
 }
@@ -204,7 +254,8 @@ export function worldFromText(text: string): Partial<World3DConfig> | null {
     : /\b(canion|canyon|falesia|desfiladeiro)\b/.test(t) ? 'canyon'
     : /\b(planicie|campo|relva|prado)\b/.test(t) ? 'plains' : undefined;
   const sizeMatch = t.match(/\b(16|24|32|40|48|56|64|72|80|96)\s*(?:x\s*\1|blocos|tamanho|mundo)?\b/);
-  const wantsWorld = /\b(mundo|terreno|ambiente|mapa|sandbox|bioma)\b/.test(t)
+  const endless = /\b(infinito|infinita|endless|runner|subway|loop|sem fim|nunca acaba)\b/.test(t);
+  const wantsWorld = endless || /\b(mundo|terreno|ambiente|mapa|sandbox|bioma)\b/.test(t)
     || (env && /\b(cria|faz|gera|muda|troca|poe|coloca|quero|jogo)\b/.test(t));
   if (!wantsWorld && !env) return null;
   const out: Partial<World3DConfig> = { enabled: true };
@@ -219,6 +270,27 @@ export function worldFromText(text: string): Partial<World3DConfig> | null {
   if (/\b(muitas arvores|floresta densa)\b/.test(t)) out.treeDensity = 0.9;
   if (/\b(sem arvores)\b/.test(t)) out.treeDensity = 0;
   if (/\b(novo terreno|outra seed|regenera|regenerar)\b/.test(t)) out.seed = Math.floor(Math.random() * 90000000) + 1000;
+  if (endless) {
+    out.mode = 'endless'; out.enabled = true;
+    if (!env) out.environment = /\b(cidade|metro|comboio|trem|subway)\b/.test(t) ? 'city' : 'plains';
+    out.size = Math.max(out.size || 0, 64); out.loopLength = 48; out.lanes = 3;
+    if (/\b(rapido|veloz)\b/.test(t)) out.autoRunSpeed = 9;
+    if (/\b(lento|calmo)\b/.test(t)) out.autoRunSpeed = 4;
+    if (/\b(muitos obstaculos|dificil)\b/.test(t)) out.obstacleDensity = 0.85;
+    if (/\b(poucos obstaculos|facil)\b/.test(t)) out.obstacleDensity = 0.3;
+  }
+  if (/\b(mundo finito|sem loop|para o infinito|desliga o infinito)\b/.test(t)) out.mode = 'finite';
+  // Mapa por descrição (IA local por palavras): “cria um mapa de floresta com rio…”
+  const mapMatch = text.match(/mapa\s+(?:de|do|da|com|chamado|chamada)?\s*([^.!?]{3,80})/i);
+  if (mapMatch && /\b(cria|faz|gera|desenha|constroi|mapa)\b/.test(t)) {
+    out.mapDescription = text.slice(0, 240);
+    out.mapName = mapMatch[1].trim().replace(/\s+/g, ' ').slice(0, 48);
+    out.seed = Math.floor(Math.random() * 90000000) + 1000;
+    if (/\b(rio|lago|agua|cascata)\b/.test(t)) out.waterLevel = 0.3;
+    if (/\b(arvores|floresta|bosque)\b/.test(t)) out.treeDensity = 0.85;
+    if (/\b(montanha|pico|colina)\b/.test(t)) out.height = 4.5;
+    if (/\b(casas|cidade|ruas|predios)\b/.test(t)) out.environment = 'city';
+  }
   return out;
 }
 
@@ -226,7 +298,10 @@ export function applyWorldFromText(current: World3DConfig | undefined, text: str
   const patch = worldFromText(text);
   if (!patch) return null;
   const world = normalizeWorld3D({ ...normalizeWorld3D(current), ...patch });
-  return { world, steps: [`mundo ${worldLabel(world)}`, `terreno procedural seed ${world.seed} com spawn plano`] };
+  return { world, steps: [`mundo ${worldLabel(world)}`, world.mode === 'endless'
+    ? `loop de ${world.loopLength} blocos reciclado sem fim · ${world.lanes} faixas · obstáculos/moedas gerados por segmento`
+    : `terreno procedural seed ${world.seed} com spawn plano`,
+    ...(world.mapName ? [`mapa gerado da descrição: “${world.mapName}”`] : [])] };
 }
 
 /** Código JS do mundo para testar/programar na sandbox do Estúdio. */
@@ -241,6 +316,11 @@ export function buildWorldCode(worldInput?: Partial<World3DConfig> | null): stri
     'assert(world.size >= 16 && world.size <= 96, "tamanho do mundo válido");',
     'assert(dentroDoMundo(0, 0), "spawn dentro do mundo");',
     'assert(!dentroDoMundo(half + 10, 0), "fora do mundo é detetado");',
+    ...(w.mode === 'endless' ? [
+      'function wrapLoop(v, len) { return ((v % len) + len) % len; }',
+      'assert(wrapLoop(world.loopLength + 5, world.loopLength) === 5, "loop infinito volta ao início");',
+      'console.log("Endless:", world.lanes, "faixas · velocidade", world.autoRunSpeed);',
+    ] : []),
     'console.log("Mundo pronto:", world.environment, world.size + "x" + world.size);',
   ].join('\n');
 }
