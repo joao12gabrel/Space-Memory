@@ -136,7 +136,7 @@ export function decomposeCanvasIntoRealLayers(
     for (let i = 0; i < ww * wh; i++) if (isBgPixel[i]) bgCount++;
     const fgCoverage = 1 - bgCount / (ww * wh);
     // Sem sujeito claro não se inventa separação: devolver [] mantém a
-    // imagem original intacta (o editor sugere IA leve ou Máscara).
+    // imagem original intacta (o editor sugere Remover fundo IA leve).
     if (!isSafeSubjectCoverage(fgCoverage)) return [];
 
     const bgCanvas = document.createElement('canvas'); bgCanvas.width = ww; bgCanvas.height = wh;
