@@ -23,6 +23,7 @@ import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe'; // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
 import { animalById, trafficShouldStop } from '../services/gameLife'; // v236 animais/semaforos/som espacial
+import { CHEATS, cheatCode, matchCheat, sanitizeCheats, type CheatId } from '../services/gameCheats'; // v245
 import { enemyNearAlert, enemyNearMessage, insideHouse, missionProgress, nearDoor, staminaStep, structureGroundOffset, undergroundAt } from '../services/gameHome'; // v237 casas/escadas/folego/missoes
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
@@ -45,7 +46,7 @@ interface Runtime {
   powerCollected:Map<string,number>;brainAttackAt:Map<string,number>;speedUntil:number;jumpUntil:number;roundEnded:boolean;
   vehicleId:string;vehicles:Map<string,{x:number;z:number;ry:number}>; // v229 conduzir
   envLast:Map<string,number>;envLastAny:number;envCheckAt:number;deathReason:string; // v232
-  doors:Map<string,boolean>;stamina:number;staminaMul:number;breathAt:number;enemyAlertAt:number;talked:Set<string>;defeated:number;missionDone:Set<string>;missionLabel:string;inHouse:boolean;underground:boolean; // v237
+  doors:Map<string,boolean>;cheatsOn:Set<CheatId>;cheatCar:boolean;stamina:number;staminaMul:number;breathAt:number;enemyAlertAt:number;talked:Set<string>;defeated:number;missionDone:Set<string>;missionLabel:string;inHouse:boolean;underground:boolean; // v237
 }
 
 export function Game3DPreview({ project: projectIn, gallery, onClose }: {
@@ -94,7 +95,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:0); // v227 punho/soco por omissao
   const [perspective,setPerspective]=useState<Perspective>(logic.perspective||defaultPerspectiveFor(profileId)); const perspectiveRef=useRef(perspective); perspectiveRef.current=perspective; const coverRequestRef=useRef(false); const [inCover,setInCover]=useState(false); const inCoverRef=useRef(false); // v235
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
-  const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
+  const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const cheatRequestRef=useRef<CheatId|''>(''); const [cheatsOpen,setCheatsOpen]=useState(false); const [cheatDraft,setCheatDraft]=useState(''); const [cheatsOnUi,setCheatsOnUi]=useState<CheatId[]>(sanitizeCheats(logic.cheats).active||[]); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
   // v228 camara por deslize do dedo: deltas consumidos pelo loop do jogo
   const swipeRef=useRef({pointerId:-1,x:0,y:0,yawDelta:0,pitchOffset:0,manualUntil:0,vel:0}); // v236 inercia
@@ -199,7 +200,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false}; // v237
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -262,7 +263,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     };
     // v227 vida em pontos (estilo GTA): dano tira pontos, 0 morre.
     const syncLives=()=>{rt.lives=rt.health<=0?0:Math.max(1,Math.ceil(rt.health/logic.hud.healthMax*Math.max(1,game.lives)));};
-    const hurt=(amount:number,now:number,reason:string)=>{ if(rt.dead)return; rt.health=damageHealth(rt.health,amount); syncLives();
+    const hurt=(amount:number,now:number,reason:string)=>{ if(rt.dead||rt.cheatsOn.has('god'))return; // v245 vida infinita
+      rt.health=damageHealth(rt.health,amount); syncLives();
       if(rt.health<=0)handleDeath(now,reason); };
     const heal=(amount:number)=>{ rt.health=healHealth(rt.health,amount,logic.hud.healthMax); syncLives(); };
     // v218 logica ilimitada: regras do projeto disparam nos eventos reais
@@ -298,6 +300,16 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       padPrev=padActions;
       const active=new Set([...actionsRef.current,...padActions]);
       const pressed=new Set(pressedRef.current);pressedRef.current.clear();
+      if(cheatRequestRef.current){const cid=cheatRequestRef.current;cheatRequestRef.current='';
+        if(cid==='god'||cid==='speed'||cid==='jump'){rt.cheatsOn.has(cid)?rt.cheatsOn.delete(cid):rt.cheatsOn.add(cid);
+          if(cid==='speed')rt.speedMul=rt.cheatsOn.has(cid)?1.8:1; if(cid==='jump')rt.jumpMul=rt.cheatsOn.has(cid)?1.7:1;}
+        else rt.cheatsOn.add(cid);
+        if(cid==='health')heal(logic.hud.healthMax);
+        if(cid==='money'){rt.coins+=500;rt.score+=500;}
+        if(cid==='ammo'){rt.ammo={magazine:logic.systems.magazineSize,reserve:Math.max(rt.ammo.reserve,logic.systems.reserveAmmo),reloadingUntil:0};}
+        if(cid==='car'){rt.cheatCar=true;const existing=project.objects.find(o=>o.kind==='vehicle');if(existing){rt.vehicles.set(existing.id,{x:rt.body.x+2.2,z:rt.body.z,ry:rt.faceRy});}}
+        const def=CHEATS.find(c=>c.id===cid);say(`🎮 Cheat ${def?.icon||''} ${def?.label||cid} ${rt.cheatsOn.has(cid)?'ON':'OFF'}`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.8,rt.body.z,0.8);
+        setCheatsOnUi([...rt.cheatsOn]);setHud(prev=>({...prev,coins:rt.coins,health:rt.health,lives:rt.lives,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve}));}
       if(shopRequestRef.current){const buy=shopRequestRef.current;shopRequestRef.current='';
         const prices:Record<string,number>={life:3,ammo:2,speed:4,jump:4,weapon:6};const price=prices[buy]||0;
         if(rt.coins<price){setShopNote(`🪙 Precisas de ${price} moedas (tens ${rt.coins}). Apanha moedas no jogo.`);}
@@ -670,6 +682,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const px2=player.x+Math.cos(i*Math.PI/2+0.6)*5.2,pz2=(player.z||0)+Math.sin(i*Math.PI/2+0.6)*5.2;
         runtimeProject.objects.push({...player,id:`__power_${i}`,name:`Power-up ${def.name}`,kind:'sphere',role:'item',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
           x:px2,z:pz2,y:groundAt(px2,pz2)+0.55+Math.sin(now/380+i)*0.12,sx:0.55,sy:0.55,sz:0.55,color:def.color,material:'lava',emissive:0.9,animation:'spin',visible:true} as typeof player);}}
+      if(rt.cheatCar&&!project.objects.some(o=>o.kind==='vehicle'))runtimeProject.objects.push({...player,id:'__cheat_car__',name:'Carro (cheat)',kind:'vehicle',vehicleKind:'car',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
+        x:rt.vehicleId==='__cheat_car__'?rt.body.x:rt.body.x+2.2,z:rt.vehicleId==='__cheat_car__'?rt.body.z:rt.body.z,y:groundAt(rt.body.x+2.2,rt.body.z)+0.95,ry:rt.faceRy,animation:rt.vehicleId==='__cheat_car__'?'run':'none',visible:true} as typeof player); // v245
       if(rt.spectator&&rt.freeCam)runtimeProject.objects.push({...player,id:'__spectator_cam__',name:'Câmara livre',kind:'sphere',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
         x:rt.freeX,z:rt.freeZ,y:groundAt(rt.freeX,rt.freeZ)+0.95,sx:0.35,sy:0.35,sz:0.35,color:'#67e8f9',emissive:0.8,animation:'bounce',visible:true} as typeof player);
       if(endlessWorld){
@@ -897,6 +911,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🧨 Recarregar</button>}
           {logic.systems.scoreboardEnabled&&<button type="button" onClick={()=>setShowScoreboard(v=>!v)} aria-pressed={showScoreboard} aria-label="Placar"
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🏆 Placar</button>}
+          {sanitizeCheats(logic.cheats).enabled&&<button type="button" onClick={()=>setCheatsOpen(v=>!v)} aria-pressed={cheatsOpen} aria-label="Cheats deste jogo"
+            className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${cheatsOpen?'bg-amber-400 text-amber-950 border-amber-200':'bg-black/55 text-white border-white/25'}`}>🎮 Cheats{cheatsOnUi.length?` ${cheatsOnUi.length}`:''}</button>}
           {logic.chatEnabled&&<button type="button" onClick={()=>setChatOpen(v=>!v)} aria-pressed={chatOpen} aria-label="Chat do jogo"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${chatOpen?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>💬 Chat{chatMessages.length?` ${chatMessages.length}`:''}</button>}
           <button type="button" onClick={()=>setRainOn(v=>!v)} aria-pressed={rainOn} aria-label="Chuva"
@@ -908,6 +924,15 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         </div>
       </div>
       {/* v226 chat OPCIONAL: so existe se logic.chatEnabled (pedido da pessoa) */}
+      {sanitizeCheats(logic.cheats).enabled&&cheatsOpen&&<section className="absolute z-40 right-2 bottom-[min(58vw,236px)] w-[min(88vw,340px)] max-h-[62dvh] overflow-y-auto rounded-2xl bg-zinc-950/94 backdrop-blur border border-amber-300/40 p-2.5 space-y-2" aria-label="Cheats deste jogo">
+          <p className="text-xs font-black">🎮 Cheats deste jogo <span className="font-semibold text-zinc-400">(só porque pediste)</span></p>
+          <div className="grid grid-cols-2 gap-1.5">{CHEATS.map(c=><button key={c.id} type="button" aria-pressed={cheatsOnUi.includes(c.id)} onClick={()=>{cheatRequestRef.current=c.id;}}
+            className={`min-h-[48px] rounded-xl px-2 text-left text-xs font-black ${cheatsOnUi.includes(c.id)?'bg-amber-400 text-amber-950':'bg-white/8 text-zinc-100'}`}>{c.icon} {c.label}<span className="block text-[10px] font-semibold opacity-75">«{cheatCode(sanitizeCheats(logic.cheats),c.id)}» · {c.desc}</span></button>)}</div>
+          <div className="flex gap-1.5"><input value={cheatDraft} onChange={e=>setCheatDraft(e.target.value)} placeholder="Escreve um código cheat…" aria-label="Código cheat"
+            className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-black/50 border border-white/15 px-3 text-base"
+            onKeyDown={e=>{if(e.key==='Enter'){const id=matchCheat(sanitizeCheats(logic.cheats),cheatDraft);if(id){cheatRequestRef.current=id;setCheatDraft('');}}}} />
+          <button type="button" className="min-h-[44px] px-3 rounded-xl bg-amber-400 text-amber-950 text-xs font-black" onClick={()=>{const id=matchCheat(sanitizeCheats(logic.cheats),cheatDraft);if(id){cheatRequestRef.current=id;setCheatDraft('');}}}>Usar</button></div>
+        </section>}
       {logic.chatEnabled&&chatOpen&&<section className="absolute z-40 left-2 bottom-[min(58vw,236px)] w-[min(88vw,340px)] rounded-2xl bg-zinc-950/92 backdrop-blur border border-emerald-300/35 p-2.5 space-y-2" aria-label={logic.chatTitle}>
         <div className="flex items-center gap-2"><h3 className="font-black flex-1 text-sm">💬 {logic.chatTitle}</h3>
           <button type="button" onClick={()=>setChatOpen(false)} className="min-h-[44px] px-3 rounded-xl bg-white/10 text-xs font-black">Fechar</button></div>

@@ -155,3 +155,25 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
    horizontais mantêm pan-x próprio. */
 .no-swipe-paginas-v210 { touch-action: pan-y; overscroll-behavior-x: none; }
 .no-swipe-paginas-v210 .overflow-x-auto { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }
+
+/* horizontal-cheats-projetos-remix-v245: telemovel deitado (paisagem baixa)
+   compacto e util — sem metade do ecra vazio nem viewport fora do ecra. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .sm-app-header { height: 40px !important; }
+  .sm-app-header button { min-height: 36px !important; min-width: 36px !important; }
+  .sm-app-nav { height: 44px !important; }
+  .sm-app-nav button { min-height: 40px !important; }
+  /* chat: coluna mais larga, home compacta, compositor baixo */
+  .sm-chat-home { padding-top: 2vh !important; }
+  .sm-chat-scroll { padding-top: .5rem !important; padding-bottom: .75rem !important; }
+  .sm-composer-input { max-height: 64px !important; }
+  /* estudio: topbar fina, sem nome duplicado, viewport logo visivel */
+  .sm-studio-wrap { padding: .5rem !important; padding-bottom: 3.5rem !important; }
+  .sm-studio-wrap > * + * { margin-top: .5rem !important; }
+  .sm-studio-header { padding-top: .25rem !important; padding-bottom: .25rem !important; }
+  .sm-studio-header button { min-height: 38px !important; }
+  .sm-studio-name { display: none !important; }
+  #studio3d-root { scroll-padding-top: 92px !important; }
+  #studio3d-root section[id], #studio3d-root div[id^=studio3d-] { scroll-margin-top: 92px !important; }
+  #studio3d-cena canvas { height: min(58dvh, 420px) !important; }
+}

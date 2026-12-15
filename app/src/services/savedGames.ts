@@ -1,10 +1,12 @@
 // biblioteca-jogos-guardados-v189: guardar jogos 3D em pastas, com
 // referências (jogo/vídeo/câmara/regras que o Joao gostou) para reutilizar
 // depois pelo chat ou no Estúdio. Tudo local no telemóvel.
-import { sanitizeStudio3DProject, type Studio3DProject } from './studio3d';
+import { sanitizeGameLogic, sanitizeStudio3DProject, type Studio3DProject } from './studio3d';
 import { projectFingerprint, SAVE_WARNING } from './gameHome'; // v237 consistencia/backup
 
-export const savedGamesVersion = 'biblioteca-jogos-guardados-v189';
+export const savedGamesVersion = 'horizontal-cheats-projetos-remix-v245+biblioteca-jogos-guardados-v189';
+export const SAVED_GAMES_EVENT='sm-saved-games-changed-v245';
+export const notifySavedGamesChanged=()=>{try{window.dispatchEvent(new Event(SAVED_GAMES_EVENT));}catch{}};
 export const SAVED_GAMES_KEY = 'sm_saved_games_v189';
 export const MAX_SAVED_GAMES = 30;
 
@@ -24,6 +26,7 @@ export interface SavedGame {
   objects: number;
   reference?: string;
   references: GameReferenceNote[];
+  version?: number; parentId?: string; remixOf?: string; // v245 remix/versoes
   project: Studio3DProject;
 }
 
@@ -49,7 +52,7 @@ export function loadSavedGames(): SavedGame[] {
     if (!Array.isArray(list)) return [];
     return list.filter((g) => g && g.project && Array.isArray(g.project.objects))
       .slice(0, MAX_SAVED_GAMES)
-      .map((g) => ({ ...g, name: clean(String(g.name || 'Jogo')), folder: clean(String(g.folder || 'Os meus jogos'), 36),
+      .map((g) => ({ ...g, version: Math.max(1,Math.round(Number(g.version)||1)), parentId:g.parentId?String(g.parentId).slice(0,80):undefined, remixOf:g.remixOf?String(g.remixOf).slice(0,64):undefined, name: clean(String(g.name || 'Jogo')), folder: clean(String(g.folder || 'Os meus jogos'), 36),
         references: Array.isArray(g.references) ? g.references.slice(0, 12) : [],
         project: sanitizeStudio3DProject(g.project) }));
   } catch { return []; }
@@ -61,11 +64,11 @@ export const savedGamesSaveError = () => savedGamesError;
 export function persistSavedGames(list: SavedGame[]): boolean {
   try {
     localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(list.slice(0, MAX_SAVED_GAMES)));
-    savedGamesError = ''; return true;
+    savedGamesError = ''; notifySavedGamesChanged(); return true;
   } catch {
     // Tenta guardar menos jogos antes de desistir.
     try {
-      localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(list.slice(0, 10)));
+      localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(list.slice(0, 10))); notifySavedGamesChanged();
       savedGamesError = 'Armazenamento quase cheio: só os 10 jogos mais recentes ficaram guardados.';
       return true;
     } catch {
@@ -78,11 +81,11 @@ export function persistSavedGames(list: SavedGame[]): boolean {
 export function saveGameToLibrary(
   list: SavedGame[],
   project: Studio3DProject,
-  opts: { name?: string; folder?: string; reference?: string } = {},
+  opts: { name?: string; folder?: string; reference?: string; version?: number; parentId?: string; remixOf?: string; forceNew?: boolean } = {},
 ): { list: SavedGame[]; game: SavedGame; created: boolean } {
   const name = clean(opts.name || project.name || 'O meu jogo') || 'O meu jogo';
   const folder = clean(opts.folder || 'Os meus jogos', 36) || 'Os meus jogos';
-  const existing = list.find((g) => normGameName(g.name) === normGameName(name) && normGameName(g.folder) === normGameName(folder));
+  const existing = opts.forceNew ? undefined : list.find((g) => normGameName(g.name) === normGameName(name) && normGameName(g.folder) === normGameName(folder));
   const now = Date.now();
   const refs: GameReferenceNote[] = existing ? [...existing.references] : [];
   if (opts.reference?.trim()) {
@@ -95,7 +98,7 @@ export function saveGameToLibrary(
     updatedAt: now,
     objects: project.objects.length,
     reference: opts.reference?.trim() ? clean(opts.reference, 90) : existing?.reference,
-    references: refs.slice(0, 12),
+    references: refs.slice(0, 12), version: opts.version||existing?.version||1, parentId: opts.parentId||existing?.parentId, remixOf: opts.remixOf||existing?.remixOf,
     project: stripHeavyImages(sanitizeStudio3DProject({ ...project, name })),
   };
   const next = [game, ...list.filter((g) => g.id !== game.id)].slice(0, MAX_SAVED_GAMES);
@@ -124,10 +127,10 @@ export function savedGamesSummary(list: SavedGame[]): string {
   for (const [folder, games] of byFolder) {
     lines.push(`📁 **${folder}**`);
     for (const g of games) {
-      lines.push(`• **${g.name}** — ${g.objects} objetos${g.reference ? ` · referência: ${g.reference}` : ''} · ${new Date(g.updatedAt).toLocaleDateString('pt-PT')}`);
+      lines.push(`• **${g.name}**${(g.version||1)>1?` (v${g.version}${g.remixOf?`, remix de ${g.remixOf}`:''})`:''} — ${g.objects} objetos${g.reference ? ` · referência: ${g.reference}` : ''} · ${new Date(g.updatedAt).toLocaleDateString('pt-PT')}`);
     }
   }
-  lines.push('Diz “abre o jogo Aventura”, “pré-visualizar jogo” ou “guarda referência: gostei da câmara 45 graus”.');
+  lines.push('Diz “abre o jogo Aventura”, “remix do jogo Aventura” (cria v2 reutilizando tudo), “apaga o jogo Aventura” (apaga no Estúdio e no menu/chat), “pré-visualizar jogo” ou “guarda referência: gostei da câmara 45 graus”.');
   return lines.join('\n');
 }
 
@@ -169,4 +172,38 @@ export function backupProjectIfUnsaved(project: Studio3DProject): string | null 
       ? `${SAVE_WARNING} Backup: «${r.game.name}» em Biblioteca › Backups.`
       : `${SAVE_WARNING} (backup falhou: ${savedGamesSaveError()})`;
   } catch { return SAVE_WARNING; }
+}
+
+/** v245: apagar uma vez apaga em todo o lado (mesma fonte: Estudio, menu/chat). */
+export function deleteSavedGame(list: SavedGame[], id: string): SavedGame[] {
+  const next = list.filter((g) => g.id !== id);
+  persistSavedGames(next);
+  return next;
+}
+/** v245: remix = copia como versao seguinte, original intacto, reutiliza tudo
+ * (mapa, tiro/armas, regras, cheats, musica) e a pessoa edita a nova versao. */
+export function remixSavedGame(list: SavedGame[], id: string): { list: SavedGame[]; game: SavedGame } | null {
+  const src = list.find((g) => g.id === id);
+  if (!src) return null;
+  const base = src.name.replace(/\s+v\d+$/i, '').trim() || src.name;
+  const version = Math.max(1, src.version || 1) + 1;
+  const project = sanitizeStudio3DProject({ ...src.project, name: `${base} v${version}`, updatedAt: Date.now() });
+  const r = saveGameToLibrary(list, project, {
+    name: `${base} v${version}`, folder: src.folder, forceNew: true, version,
+    parentId: src.id, remixOf: src.name,
+    reference: `Remix de «${src.name}» v${src.version || 1} — reutiliza mapa/regras/armas/cheats; original intacto.`,
+  });
+  persistSavedGames(r.list);
+  return r;
+}
+export function reuseFromGame(current: Studio3DProject, source: SavedGame, what: string): Studio3DProject {
+  const t = what.toLowerCase();
+  const cur = sanitizeStudio3DProject(current); const src = sanitizeStudio3DProject(source.project);
+  const next = { ...cur, updatedAt: Date.now() };
+  if (/tiro|arma|munico|combate/.test(t)) next.game = { ...cur.game!, logic: sanitizeGameLogic({ ...cur.game!.logic, systems: src.game!.logic!.systems, rules: [...cur.game!.logic!.rules, ...src.game!.logic!.rules].slice(-96), cheats: src.game!.logic!.cheats }) };
+  else if (/mapa|mundo|terreno|ambiente/.test(t)) { next.world = src.world; next.objects = [...cur.objects.filter(o=>o.role==='player'), ...src.objects.filter(o=>o.role!=='player')].slice(0,120); }
+  else if (/musica|som|audio/.test(t)) next.game = { ...cur.game!, logic: sanitizeGameLogic({ ...cur.game!.logic, variables: { ...cur.game!.logic!.variables, ...src.game!.logic!.variables } }) };
+  else if (/cheat|batota/.test(t)) next.game = { ...cur.game!, logic: sanitizeGameLogic({ ...cur.game!.logic, cheats: src.game!.logic!.cheats }) };
+  else next.game = { ...cur.game!, logic: sanitizeGameLogic({ ...src.game!.logic, menuTitle: cur.game!.logic!.menuTitle }) };
+  return sanitizeStudio3DProject(next);
 }

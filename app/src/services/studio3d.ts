@@ -13,6 +13,7 @@ export type { Material3DKind } from './materials3d';
 import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 export type { TraditionalSystemsConfig } from './gameSystems';
 import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
+import { DEFAULT_CHEATS, sanitizeCheats, type CheatConfig } from './gameCheats'; // v245 cheats opcionais
 import { DEFAULT_PRESENTATION, sanitizePresentation, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { sanitizePerspective, type Perspective } from './gameView'; // v235 vista/cover/nome-vida
 export type { PresentationConfig, DeathStyle } from './gamePresentation';
@@ -174,6 +175,7 @@ export interface GameLogicConfig {
   swipeCamera?: boolean; // v230 deslize camara opcional por jogo (undefined = IA decide pelo genero)
   perspective?: Perspective; nameplates?: boolean; coverEnabled?: boolean; feedbackLog?: string[]; // v235 por jogo
   staminaEnabled?: boolean; enemyAlertEnabled?: boolean; missions?: GameMission[]; // v237 folego/alerta/missoes
+  cheats?: CheatConfig; // v245 opcional, desligado por omissao
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
   hud: HudConfig; // v227
@@ -184,7 +186,7 @@ export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: true, settingsEnabled: true,
   minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
   chatEnabled: false, chatTitle: 'Chat do jogo', // v226 desligado por omissao
-  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS }, hud: { ...DEFAULT_HUD }, presentation: { ...DEFAULT_PRESENTATION },
+  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS }, hud: { ...DEFAULT_HUD }, presentation: { ...DEFAULT_PRESENTATION }, cheats: { ...DEFAULT_CHEATS },
 };
 const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps','death','respawn','reload','powerup','spectate']);
 const LOGIC_ACTIONS = new Set<string>(['score','coins','lives','message','win','lose','speed','jump','teleport-spawn','effect','spectator','respawn','ammo','health']);
@@ -215,7 +217,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
     swipeCamera: typeof g.swipeCamera === 'boolean' ? g.swipeCamera : undefined, // v230
     perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates !== false, coverEnabled: g.coverEnabled !== false, feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [], // v235
-    staminaEnabled: g.staminaEnabled !== false, enemyAlertEnabled: g.enemyAlertEnabled !== false, missions: sanitizeMissions(g.missions), // v237
+    staminaEnabled: g.staminaEnabled !== false, enemyAlertEnabled: g.enemyAlertEnabled !== false, missions: sanitizeMissions(g.missions), cheats: sanitizeCheats(g.cheats), // v237+v245
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
       id: String(r?.id || `regra_${i}`).slice(0, 60),

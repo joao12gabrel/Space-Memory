@@ -20,7 +20,7 @@ export const GAME3D_ROLE_LABEL: Record<Game3DRole, string> = {
 };
 
 export interface Game3DChatCommand {
-  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery' | 'reference' | 'camera' | 'rule' | 'skill' | 'save-game' | 'list-games' | 'open-game' | 'save-reference' | 'world';
+  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery' | 'reference' | 'camera' | 'rule' | 'skill' | 'save-game' | 'list-games' | 'open-game' | 'save-reference' | 'world' | 'remix-game' | 'delete-game' | 'reuse-game';
   folder?: string;
   role: Game3DRole;
   mention?: string;
@@ -55,8 +55,21 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
     return { kind: 'open', role, mention, name, animation, instruction: raw };
   }
 
+  // v245 projetos de jogos: remix/versoes, apagar sincronizado, reutilizar
+  if (/\b(remix|versao (dois|2|nova)|cria(r)? (a )?v\d+)\b/.test(t) && /\bjogo\b/.test(t)) {
+    const gameName = raw.match(/jogo\s+(?:chamado\s+)?["“]?([\p{L}\p{N} _-]{1,32}?)(?:["”]|\s+(?:para|com|e)\b|$)/iu)?.[1]?.trim();
+    return { kind:'remix-game', role, mention, name: gameName || name, animation, instruction: raw };
+  }
+  if (/\b(apaga|apagar|elimina|eliminar|remove|remover)\b.{0,24}\bjogo\b/.test(t)) {
+    const gameName = raw.match(/jogo\s+(?:chamado\s+)?["“]?([\p{L}\p{N} _-]{1,32}?)(?:["”]|$)/iu)?.[1]?.trim();
+    return { kind:'delete-game', role, mention, name: gameName || name, animation, instruction: raw };
+  }
+  if (/\b(reutiliza|reutilizar|replica|replicar|aproveita)\b/.test(t) && /\b(jogo|tiro|arma|mapa|musica|cheats?)\b/.test(t)) {
+    const gameName = raw.match(/jogo\s+(?:chamado\s+)?["“]?([\p{L}\p{N} _-]{1,32}?)(?:["”]|\s+(?:para|neste|no)\b|$)/iu)?.[1]?.trim();
+    return { kind:'reuse-game', role, mention, name: gameName || name, animation, instruction: raw };
+  }
   // biblioteca-jogos-guardados-v189
-  if (/^\/(jogos|biblioteca|meus-jogos)\b/.test(t) || /\b(mostra|lista|ver)\b.{0,24}\b(jogos guardados|meus jogos|biblioteca de jogos)\b/.test(t)) return { kind:'list-games', role, mention, name, animation, instruction: raw };
+  if (/^\/(jogos|biblioteca|meus-jogos|projetos-de-jogos|projetos-jogos)\b/.test(t) || /\b(mostra|lista|ver)\b.{0,24}\b(jogos guardados|meus jogos|biblioteca de jogos)\b/.test(t)) return { kind:'list-games', role, mention, name, animation, instruction: raw };
   if (/\bguarda(r)?\b.{0,30}\breferencia\b/.test(t) || /^referencia\s*:/.test(t)) return { kind:'save-reference', role, mention, name, animation, instruction: raw };
   if (/\bguarda(r)?\b.{0,36}\bjogo\b/.test(t) || /^\/guardar-jogo\b/.test(t)) {
     const folder = raw.match(/pasta\s+["“]?([\p{L}\p{N} _-]{1,30}?)["”]?(?=\s+(?:com|e\s)|$)/iu)?.[1]?.trim();

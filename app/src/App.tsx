@@ -11,7 +11,7 @@ import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggest
 import { importGameSource, searchGameSources } from './services/gameSources'; // controles-generos-fontes-jogo-animacao-ia-v201
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
-import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
+import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // v245 projetos/remix
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { sanitizeStudio3DProject } from './services/studio3d'; // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
@@ -1565,14 +1565,29 @@ export default function App() {
         // o Joao vê cada passo da tarefa a acontecer, depois fica no 3D.
         setIsThinking(true);
         try {
-          const stepKind = game3dCmd.kind === 'save-game' ? 'save' : game3dCmd.kind === 'open-game' ? 'open'
+          const stepKind = game3dCmd.kind === 'save-game' || game3dCmd.kind === 'remix-game' || game3dCmd.kind === 'delete-game' || game3dCmd.kind === 'reuse-game' ? 'save' : game3dCmd.kind === 'open-game' ? 'open'
             : game3dCmd.kind === 'save-reference' ? 'save' : game3dCmd.kind;
           const steps = gameTaskSteps(stepKind);
           for (let i = 0; i < steps.length; i++) {
             setThinkingStatus(`🎮 Passo ${i + 1}/${steps.length} · ${steps[i]}…`);
             await new Promise((resolve) => setTimeout(resolve, 260));
           }
-          if (game3dCmd.kind === 'list-games') {
+          if (game3dCmd.kind === 'remix-game' || game3dCmd.kind === 'delete-game' || game3dCmd.kind === 'reuse-game') {
+            const src = findSavedGame(loadSavedGames(), game3dCmd.name || '');
+            if (!src) content = `Não encontrei esse jogo nos Projetos de jogos.\n${savedGamesSummary(loadSavedGames())}`;
+            else if (game3dCmd.kind === 'remix-game') {
+              const r = remixSavedGame(loadSavedGames(), src.id);
+              if (r) { saveStudio3DProject(r.game.project); setActiveTab('studio3d');
+                content = `🔁 **Remix criado: ${r.game.name} (v${r.game.version})** — reutiliza mapa, regras, armas/tiro, cheats e música de **${src.name}**; o original ficou intacto. Edita esta versão no Estúdio ou pede alterações aqui.\n${stepsChecklist(steps)}`; }
+            } else if (game3dCmd.kind === 'delete-game') {
+              deleteSavedGame(loadSavedGames(), src.id);
+              content = `🗑 **${src.name} apagado** dos Projetos de jogos, do menu e do chat (mesma lista sincronizada). A cena aberta no Estúdio não foi mexida.`;
+            } else {
+              const next = reuseFromGame(loadStudio3DProject(), src, game3dCmd.instruction);
+              saveStudio3DProject(next); setActiveTab('studio3d');
+              content = `♻️ Reutilizei de **${src.name}** o que pediste («${game3dCmd.instruction}») no jogo atual — sem apagar o original. Pré-visualiza para ver.\n${stepsChecklist(steps)}`;
+            }
+          } else if (game3dCmd.kind === 'list-games') {
             content = savedGamesSummary(loadSavedGames());
           } else if (game3dCmd.kind === 'save-game') {
             const scene = loadStudio3DProject();
@@ -2752,7 +2767,7 @@ export default function App() {
 
   return (
     <div className="no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
-      <header className="h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
+      <header className="sm-app-header h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
@@ -2765,7 +2780,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v244
+            Space Memory · v245
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2947,7 +2962,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
+        className="sm-app-nav kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
@@ -3013,6 +3028,7 @@ export default function App() {
         }}
         onSelectProjectConversation={handleSelectProjectConversation}
           onDeleteCurrentConversation={() => handleDeleteConversation(activeConversation.id)}
+          onOpenSavedGame={(game) => { saveStudio3DProject(game.project); setActiveTab('studio3d'); }} // v245 menu/chat -> Estudio
       />
 
       <ErrorBoundary label="O editor de imagem" onClose={() => setEditingImage(null)}>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Brain,
@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Project } from '../types/spaceMemory';
 import { isDefaultProject, PROJECT_ICON_CHOICES } from '../services/projectAuto'; // projetos-so-quando-existem-icone-v210
+import { deleteSavedGame, loadSavedGames, remixSavedGame, SAVED_GAMES_EVENT, type SavedGame } from '../services/savedGames'; // v245 projetos de jogos sincronizados
 
 interface MenuDrawerProps {
   open: boolean;
@@ -39,6 +40,7 @@ interface MenuDrawerProps {
   onOpenSettingsSection: (section: 'connections' | 'rules' | 'memory' | 'all') => void;
   onDeleteCurrentConversation: () => void;
   onSelectProjectConversation?: (projectId: string, convId: string) => void;
+  onOpenSavedGame?: (game: SavedGame) => void; // v245
 }
 
 export const MenuDrawer: React.FC<MenuDrawerProps> = ({
@@ -60,6 +62,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onOpenSettingsSection,
   onDeleteCurrentConversation,
   onSelectProjectConversation,
+  onOpenSavedGame,
 }) => {
   const [renamingProjId, setRenamingProjId] = useState<string | null>(null);
   const [iconProjId, setIconProjId] = useState<string | null>(null);
@@ -83,6 +86,9 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       return next;
     });
   };
+  const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
+  const [confirmGameDelete, setConfirmGameDelete] = useState('');
+  useEffect(() => { if (!open) return; const sync = () => setSavedGames(loadSavedGames()); sync(); window.addEventListener(SAVED_GAMES_EVENT, sync); return () => window.removeEventListener(SAVED_GAMES_EVENT, sync); }, [open]); // v245 mesma fonte do Estudio
   const [creatingConv, setCreatingConv] = useState(false);
   const [convName, setConvName] = useState('');
   const [renamingConvId, setRenamingConvId] = useState<string | null>(null);
@@ -231,6 +237,26 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             </button>
           </section>
 
+          {/* v245 Projetos de jogos: mesma lista do Estudio/chat; apagar aqui apaga la */}
+          <section aria-label="Projetos de jogos" className="space-y-2">
+            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">🎮 Projetos de jogos <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{savedGames.length}</span></p>
+            {savedGames.length === 0 && <p className="px-1 text-xs text-zinc-500">Ainda sem jogos guardados. No chat: “guarda o jogo chamado Aventura”.</p>}
+            {savedGames.filter(g=>!q||g.name.toLowerCase().includes(q)).map(g=>(
+              <div key={g.id} className="flex items-center gap-1.5 rounded-xl bg-[#0e1512] border border-white/8 px-2 py-1.5">
+                <button type="button" className="flex-1 min-w-0 min-h-[44px] text-left" onClick={()=>{onOpenSavedGame?.(g);onClose();}}>
+                  <span className="block text-xs font-bold text-zinc-100 truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</span>
+                  <span className="block text-[11px] text-zinc-500 truncate">📁 {g.folder}{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}</span>
+                </button>
+                <button type="button" aria-label={`Remix do jogo ${g.name}`} title="Remix: nova versão reutilizando tudo"
+                  className="min-h-[44px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
+                  onClick={()=>{const r=remixSavedGame(savedGames,g.id);if(r){setSavedGames(r.list);onOpenSavedGame?.(r.game);onClose();}}}>🔁</button>
+                <button type="button" aria-label={`Apagar jogo ${g.name}`} title={confirmGameDelete===g.id?'Toca outra vez para apagar de vez (Estúdio + menu + chat)':'Apagar jogo'}
+                  className={`min-h-[44px] min-w-[40px] rounded-lg ${confirmGameDelete===g.id?'bg-red-500 text-white':'bg-red-400/12 text-red-200'}`}
+                  onClick={()=>{if(confirmGameDelete!==g.id){setConfirmGameDelete(g.id);return;}setSavedGames(deleteSavedGame(savedGames,g.id));setConfirmGameDelete('');}}>
+                  <Trash2 className="w-4 h-4 mx-auto" /></button>
+              </div>))}
+            {confirmGameDelete && <p className="px-1 text-[11px] text-red-200">⚠️ Toca outra vez no lixo para apagar de vez — sai dos Projetos de jogos, do menu e do chat.</p>}
+          </section>
           {/* Gestão de Conversas do projeto ativo */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">

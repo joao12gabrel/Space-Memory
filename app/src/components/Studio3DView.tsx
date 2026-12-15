@@ -17,7 +17,8 @@ import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQu
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
-import { backupProjectIfUnsaved, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237 aviso/backup
+import { backupProjectIfUnsaved, deleteSavedGame, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, remixSavedGame, SAVED_GAMES_EVENT, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237+v245 projetos sincronizados/remix
+import { CHEATS, cheatCode, sanitizeCheats } from '../services/gameCheats'; // v245 cheats opcionais
 import { parseMissionChat } from '../services/gameHome'; // v237 missoes
 import { encodeSharedGameLink } from '../services/shareGame'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
@@ -70,6 +71,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [ambient, setAmbient] = useState(true);
   const [lifeTick, setLifeTick] = useState(0);
   const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
+  useEffect(() => { const sync = () => setSavedGames(loadSavedGames()); window.addEventListener(SAVED_GAMES_EVENT, sync); return () => window.removeEventListener(SAVED_GAMES_EVENT, sync); }, []); // v245 apagar no menu/chat reflete aqui
   const [saveFolder, setSaveFolder] = useState('Os meus jogos');
   const [saveReference, setSaveReference] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState(''); // v237 apagar so de proposito (2 toques)
@@ -341,9 +343,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   return (
     <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain scroll-pt-[118px] [scrollbar-gutter:stable]" data-scroll="auditoria-total-v207 scroll-fim-viewport-proporcao-auditoria-v206 bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="scroll-fim-viewport-proporcao-auditoria-v206 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root button{min-height:44px}#studio3d-root input:not([type=range]):not([type=color]):not([type=checkbox]),#studio3d-root select,#studio3d-root summary{min-height:44px}#studio3d-root input[type=range]{min-height:36px}#studio3d-root section[id],#studio3d-root div[id^=studio3d-]{scroll-margin-top:118px}#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
-      <div className="max-w-7xl mx-auto p-3 space-y-3 pb-28"> {/* v206 folga p/ fim alcançável acima da nav */}
+      <div className="sm-studio-wrap max-w-7xl mx-auto p-3 space-y-3 pb-28"> {/* v206 folga p/ fim alcançável acima da nav */}
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
-        <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
+        <header className="sm-studio-header sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
           <div className="flex items-center gap-2">
             <button type="button" aria-label="Abrir menu do Estúdio 3D" aria-expanded={menuOpen} onClick={() => setMenuOpen((v)=>!v)}
               className="min-h-[46px] min-w-[46px] rounded-xl bg-white/8 grid place-items-center">{menuOpen ? <X className="w-5 h-5"/> : <Menu className="w-5 h-5"/>}</button>
@@ -362,7 +364,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </button>
           </div>
           <nav aria-label="Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
-            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['👕 Skins','studio3d-skins'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
+            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['👕 Skins','studio3d-skins'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['🎮 Projetos de jogos','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
               <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
                 className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-black ${workspace===label?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
             ))}
@@ -372,7 +374,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               {([
                 ['✨ Criar',[['🌍 Mundo/terreno','studio3d-mundo'],['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets'],['🎮 Game Studio AI / GLB','studio3d-gamestudio']]],
                 ['🎬 Cena',[['Viewport','studio3d-cena'],['Outliner/camadas','studio3d-outliner'],['Propriedades','studio3d-propriedades'],['Timeline','studio3d-animacao']]],
-                ['🎮 Jogo',[['Regras/controlos','studio3d-jogo'],['Biblioteca','studio3d-biblioteca']]],
+                ['🎮 Jogo',[['Regras/controlos','studio3d-jogo'],['🎮 Projetos de jogos','studio3d-biblioteca']]],
                 ['⚙️ Sistema',[['SLM/exportar','studio3d-exportar'],['Ajuda no chat','studio3d-exportar']]],
               ] as const).map(([title,items])=>(
                 <div key={title} className="rounded-xl bg-black/35 border border-white/10 p-2">
@@ -386,7 +388,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           )}
         </header>
         <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
-          className="md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
+          className="sm-studio-name md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
         {/* npc-ia-local-menus-agua-controlos-v225: sem mensagem/aviso no topo do estúdio */}
         <details className="rounded-2xl border border-white/10 bg-black/30 p-3">
           <summary className="cursor-pointer text-xs font-black min-h-[36px] flex items-center">🧭 Como funciona cada parte (e o chat faz tudo)</summary>
@@ -1213,9 +1215,22 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           onNotice={setNotice} /></div>
 
 
+        {/* v245 cheats OPCIONAIS por jogo */}
+        <section aria-label="Cheats opcionais deste jogo" className="rounded-2xl border border-amber-300/25 bg-amber-400/[.06] p-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-black flex-1">🎮 Cheats deste jogo</h3>
+            <button type="button" aria-pressed={sanitizeCheats(project.game?.logic?.cheats).enabled}
+              onClick={() => { const cur=sanitizeCheats(project.game?.logic?.cheats); update({ ...project, game:{ ...project.game!, logic:sanitizeGameLogic({ ...project.game?.logic, cheats:{ ...cur, enabled:!cur.enabled, active:cur.enabled?[]:cur.active } }) } }); setNotice(cur.enabled?'🎮 Cheats desligados neste jogo.':'🎮 Cheats ligados só neste jogo — no preview toca 🎮 Cheats ou escreve o código.'); }}
+              className={`min-h-[44px] px-4 rounded-xl text-xs font-black ${sanitizeCheats(project.game?.logic?.cheats).enabled?'bg-amber-400 text-amber-950':'bg-white/8'}`}>{sanitizeCheats(project.game?.logic?.cheats).enabled?'Ligados':'Desligados'}</button></div>
+          <p className="text-[11px] text-zinc-400">Desligados por omissão — só entram se a pessoa quiser neste jogo. Personaliza os códigos:</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">{CHEATS.map(c=>{const cfg=sanitizeCheats(project.game?.logic?.cheats);return <label key={c.id} className="flex items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-2.5 py-1.5 text-xs font-bold">
+            <span className="flex-1 min-w-0 truncate">{c.icon} {c.label}</span>
+            <input aria-label={`Código cheat ${c.label}`} value={cheatCode(cfg,c.id)} disabled={!cfg.enabled}
+              onChange={e=>update({ ...project, game:{ ...project.game!, logic:sanitizeGameLogic({ ...project.game?.logic, cheats:{ ...cfg, codes:{ ...cfg.codes, [c.id]:e.target.value.slice(0,32) } } }) } })}
+              className="min-h-[40px] w-32 rounded-lg bg-black/40 border border-white/12 px-2 text-sm disabled:opacity-40" /></label>;})}</div>
+        </section>
         {/* biblioteca-jogos-guardados-v189 */}
-        <section id="studio3d-biblioteca" aria-label="Biblioteca de jogos guardados" className="rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
-          <h3 className="text-sm font-black">📚 Biblioteca de jogos guardados</h3>
+        <section id="studio3d-biblioteca" aria-label="Projetos de jogos" className="rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
+          <h3 className="text-sm font-black">🎮 Projetos de jogos</h3>
           <p className="text-[11px] text-zinc-400">Guarda este jogo numa pasta com as referências que gostaste (câmara, regras, estilo). Depois abre pelo chat: “abre o jogo {project.name}” ou toca Abrir. O projeto só é apagado quando abandonares/apagares de propósito.</p>
           {projectNeedsSaveWarning(project) && <div className="rounded-xl bg-amber-400/15 border border-amber-300/40 px-3 py-2 flex flex-wrap items-center gap-2" role="alert">
             <p className="flex-1 min-w-[200px] text-xs font-bold text-amber-100">⚠️ Este jogo tem alterações por guardar — guarda antes de começar outro, senão podes perder o projeto.</p>
@@ -1235,12 +1250,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               {savedGames.map((g) => (
                 <div key={g.id} className="flex items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-2.5 py-2">
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold truncate">🎮 {g.name}</p>
-                    <p className="text-[11px] text-zinc-400 truncate">📁 {g.folder} · {g.objects} objetos{g.reference?` · ⭐ ${g.reference}`:''}</p>
+                    <p className="text-sm font-bold truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</p>
+                    <p className="text-[11px] text-zinc-400 truncate">📁 {g.folder} · {g.objects} objetos{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}{g.reference?` · ⭐ ${g.reference}`:''}</p>
                   </div>
                   <button type="button" onClick={() => { const warn = backupProjectIfUnsaved(project); if (warn) setSavedGames(loadSavedGames()); update(g.project); setSelectedId(null); setNotice(warn ? `${warn} Jogo “${g.name}” aberto.` : `📚 Jogo “${g.name}” aberto no Estúdio.`); scrollToSection('studio3d-cena'); }}
                     className="min-h-[42px] px-3 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">Abrir</button>
-                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { if (confirmDeleteId !== g.id) { setConfirmDeleteId(g.id); setNotice(`⚠️ Apagar “${g.name}” de vez? Toca outra vez no lixo para confirmar — só apaga quando abandonares o projeto.`); return; } const next=savedGames.filter(x=>x.id!==g.id); setSavedGames(next); persistSavedGames(next); setConfirmDeleteId(''); setNotice(`🗑 Jogo guardado “${g.name}” apagado da biblioteca (cena atual intacta).`); }}
+                  <button type="button" aria-label={`Remix do jogo ${g.name} como versão seguinte`} onClick={() => { const r = remixSavedGame(savedGames, g.id); if (r) { setSavedGames(r.list); update(r.game.project); setSelectedId(null); setNotice(`🔁 Remix criado: «${r.game.name}» v${r.game.version} reutiliza mapa/regras/armas/cheats de «${g.name}» — original intacto. Edita esta versão ou pede no chat.`); scrollToSection('studio3d-cena'); } }}
+                    className="min-h-[42px] px-2.5 rounded-lg bg-violet-400 text-violet-950 text-xs font-black">🔁 Remix</button>
+                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { if (confirmDeleteId !== g.id) { setConfirmDeleteId(g.id); setNotice(`⚠️ Apagar “${g.name}” de vez? Toca outra vez no lixo para confirmar — só apaga quando abandonares o projeto.`); return; } const next=deleteSavedGame(savedGames,g.id); setSavedGames(next); setConfirmDeleteId(''); setNotice(`🗑 Jogo guardado “${g.name}” apagado dos Projetos de jogos, do menu e do chat (cena atual intacta).`); }}
                     className={`min-h-[42px] min-w-[40px] rounded-lg ${confirmDeleteId===g.id?'bg-red-500 text-white':'bg-red-400/15 text-red-200'}`}><Trash2 className="w-4 h-4 mx-auto" /></button>
                 </div>
               ))}

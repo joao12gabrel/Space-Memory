@@ -1665,9 +1665,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto"><div className="w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-6 space-y-6">
+      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto"><div className="sm-chat-scroll w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-6 space-y-6">
         {filteredMessages.length === 0 ? (
-          <div className="w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
+          <div className="sm-chat-home w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
             <div className="flex flex-col items-center gap-2.5">
               <div className="p-1.5 rounded-xl bg-[#0c1411] border border-white/10 shrink-0">
                 <Mascot size={30} />

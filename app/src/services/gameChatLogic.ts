@@ -26,6 +26,7 @@ import { MESSAGE_FLOW_KNOWLEDGE } from './messageFlow'; // fluxo-mensagem-format
 import { LEARNING_LOOP_KNOWLEDGE } from './learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { GAME_CODE_GUARD_KNOWLEDGE } from './gameCodeGuard'; // guarda-codigo-jogo-malicioso-v243
 import { UPLOAD_GUARD_KNOWLEDGE } from './uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { CHEATS, CHEATS_KNOWLEDGE, cheatCode, parseCheatChat, sanitizeCheats, type CheatId } from './gameCheats'; // v245
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
   ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeHoleObject, makeHouseObject, makeObject3D, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
@@ -33,7 +34,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -52,11 +53,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   VIEW_KNOWLEDGE,
   GAME_LIFE_KNOWLEDGE, // v236
   GAME_HOME_KNOWLEDGE, // v237
-  SEMANTIC_MEMORY_KNOWLEDGE, RECAST_KNOWLEDGE, MAP_BLUEPRINT_KNOWLEDGE, PROJECT_MEMORY_KNOWLEDGE, SHARE_GAME_KNOWLEDGE, SECURITY_KNOWLEDGE, MESSAGE_FLOW_KNOWLEDGE, LEARNING_LOOP_KNOWLEDGE, GAME_CODE_GUARD_KNOWLEDGE, UPLOAD_GUARD_KNOWLEDGE, // v238+v239+v240+v241+v243+v244
+  CHEATS_KNOWLEDGE, SEMANTIC_MEMORY_KNOWLEDGE, RECAST_KNOWLEDGE, MAP_BLUEPRINT_KNOWLEDGE, PROJECT_MEMORY_KNOWLEDGE, SHARE_GAME_KNOWLEDGE, SECURITY_KNOWLEDGE, MESSAGE_FLOW_KNOWLEDGE, LEARNING_LOOP_KNOWLEDGE, GAME_CODE_GUARD_KNOWLEDGE, UPLOAD_GUARD_KNOWLEDGE, // v238+v239+v240+v241+v243+v244
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life' | 'home'; // v237 casas/missoes // v236 animais/semaforos // v235 apresentacao deslize opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life' | 'home' | 'cheats'; // v237 casas/missoes // v236 animais/semaforos // v235 apresentacao deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -72,6 +73,7 @@ export interface GameChatCommand {
   view?: ViewCommand; // v235
   life?: LifeChatCommand; // v236
   home?: HomeChatCommand; // v237
+  cheatOnly?: CheatId[]; // v245
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -184,6 +186,7 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
+  const cheatCmd = parseCheatChat(text); if (cheatCmd) return { kind:'cheats', instruction:text, enabled:cheatCmd.enabled, cheatOnly:cheatCmd.only }; // v245 antes de vida infinita virar HUD
   const homeCmd = parseHomeChat(text); if (homeCmd) return { kind: 'home', instruction: text, home: homeCmd }; // v237 antes de vida/spawn (missao/casa)
   const lifeCmd = parseLifeChat(text); if (lifeCmd) return { kind: 'life', instruction: text, life: lifeCmd }; // v236 animais/semaforos/som espacial
   const viewCmd = parseViewChat(text); if (viewCmd) return { kind: 'view', instruction: text, view: viewCmd }; // v235
@@ -535,6 +538,14 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     notes.push(logic.swipeCamera
       ? '👆 deslize do dedo LIGADO neste jogo: arrastar direita/esquerda roda a câmara'
       : '👆 deslize do dedo DESLIGADO neste jogo: câmara só segue o jogador/botão 📷');
+  }
+  if (cmd.kind === 'cheats') {
+    const cur = sanitizeCheats(logic.cheats);
+    logic.cheats = cmd.enabled === false ? { ...cur, enabled:false, active:[] } : { ...cur, enabled:true };
+    if (logic.cheats.enabled && cmd.cheatOnly?.length) logic.cheats.active = cmd.cheatOnly;
+    notes.push(logic.cheats.enabled
+      ? `🎮 cheats LIGADOS só neste jogo: ${CHEATS.map(c=>`${c.icon} ${c.label} = «${cheatCode(logic.cheats!,c.id)}»`).join(' · ')} — no preview toca 🎮 Cheats ou escreve o código`
+      : '🎮 cheats DESLIGADOS neste jogo');
   }
   if (cmd.kind === 'home' && cmd.home) { // v237 casas/escadas/folego/alerta/missoes no MESMO projeto
     const home = cmd.home; const player = project.objects.find((o) => o.role === 'player');
