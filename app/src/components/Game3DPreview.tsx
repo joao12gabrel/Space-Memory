@@ -840,7 +840,15 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   },[runId]);
 
   const holdPointersRef=useRef(new Map<GameAction,Set<number>>());
-  const [touchUI]=useState(()=>typeof window!=='undefined'&&(window.matchMedia?.('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&!window.matchMedia?.('(pointer:fine)').matches))); // v280 telemovel analogico; PC (rato fino) sem pad
+  const [touchUI,setTouchUI]=useState(()=>typeof window!=='undefined'&&(window.matchMedia?.('(pointer:coarse)').matches||(navigator.maxTouchPoints>0&&!window.matchMedia?.('(pointer:fine)').matches))); // v281 telemovel analogico; PC (rato fino) sem pad
+  useEffect(()=>{ // v281: se o 1o toque chega depois (Android hibrido), analogico aparece; rato fino nunca
+    if(typeof window==='undefined'||window.matchMedia?.('(pointer:fine)').matches&&!window.matchMedia?.('(pointer:coarse)').matches)return;
+    const on=()=>{if(navigator.maxTouchPoints>0)setTouchUI(true);};
+    window.addEventListener('touchstart',on,{passive:true,once:true});
+    const mq=window.matchMedia?.('(pointer:coarse)'); const ch=()=>setTouchUI(!!mq?.matches);
+    mq?.addEventListener?.('change',ch);
+    return ()=>{window.removeEventListener('touchstart',on);mq?.removeEventListener?.('change',ch);};
+  },[]);
   const [stick,setStick]=useState({x:0,y:0}); const stickRef=useRef(-1);
   const stickMove=(e:React.PointerEvent)=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();let dx=(e.clientX-(r.left+r.width/2))/(r.width/2);let dy=(e.clientY-(r.top+r.height/2))/(r.height/2);const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}setStick({x:dx,y:dy});
     const set=(a:GameAction,on:boolean)=>{if(on){if(!actionsRef.current.has(a))pressedRef.current.add(a);actionsRef.current.add(a);}else actionsRef.current.delete(a);};

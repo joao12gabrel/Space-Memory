@@ -597,6 +597,17 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     seen.add(clean.id);
     return clean;
   });
+  // v281: jogador guardado como boneco JS migra para GLB animado real
+  // (KayKit Knight CC0) preservando id/nome/posicao; bola/sprite/GLB
+  // escolhido pela pessoa mantem-se. NPC/inimigo character nao muda.
+  for (let i = 0; i < objects.length; i++) {
+    const o = objects[i];
+    if (o.role === 'player' && o.kind === 'character') {
+      const glb = makeDefaultGlbPlayer();
+      objects[i] = { ...glb, id: o.id, name: o.name || glb.name, x: o.x, y: o.y, z: o.z,
+        ry: o.ry, visible: o.visible, locked: o.locked, animation: o.animation === 'none' ? 'idle' : o.animation };
+    }
+  }
   // v279: GLB COM clips walk/run pode ser jogador (esqueleto real);
   // GLB estatico continua NPC — nunca finge que anda.
   for (const o of objects) if (o.kind === 'glb' && o.role === 'player' && !glbCanBePlayer(o.glb?.animations)) {
@@ -743,7 +754,7 @@ export function validateGenrePanelSync(): boolean {
     && enemy.behavior !== 'idle' && enemy.animation === 'walk' && !!enemy.objective?.trim()
     && generic.systems.spectatorEnabled === false && generic.systems.ammoEnabled === false
     && generic.shopEnabled === false && generic.gpsEnabled === false && generic.hud.ammoEnabled === false
-    && (()=>{const d=defaultStudio3DProject();return d.objects.length===2&&d.objects.some(o=>o.role==='player')&&!d.objects.some(o=>o.role==='enemy'||o.role==='npc')&&d.game!.logic!.hud.scoreEnabled===false&&d.game!.logic!.hud.healthEnabled===false&&d.game!.logic!.menuEnabled===false&&d.game!.logic!.nameplates!==true;})() // v273 default limpo
+    && (()=>{const d=defaultStudio3DProject();return d.objects.length===2&&d.objects.some(o=>o.role==='player'&&o.kind==='glb'&&!!o.glb?.sourceUrl)&&player.kind==='glb'&&!d.objects.some(o=>o.role==='enemy'||o.role==='npc')&&d.game!.logic!.hud.scoreEnabled===false&&d.game!.logic!.hud.healthEnabled===false&&d.game!.logic!.menuEnabled===false&&d.game!.logic!.nameplates!==true;})() // v273 default limpo
     && fishStale.game!.controlProfile==='fishing'
     && fishStale.world?.environment === 'island' && fishStale.world?.mode === 'finite'
     && fishStale.game!.referenceName === 'Pesca no lago/cais' && fishStale.game!.logic!.systems.ammoEnabled === false
