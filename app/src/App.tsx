@@ -1056,7 +1056,7 @@ export default function App() {
         category: 'feedback', sentiment: bgFb.vote === 'ok' ? 'positive' : 'negative',
         summary: bgFb.vote === 'ok'
           ? `Remoção de fundo BOA (${bgFb.method}) em ${bgFb.subject || 'sujeito'}: repetir método${bgFb.tolerance ? ` e tolerância ${bgFb.tolerance}` : ''}${bgFb.color ? `, cor ${bgFb.color}` : ''} em imagens parecidas.`
-          : `Remoção de fundo MÁ (${bgFb.method}) em ${bgFb.subject || 'sujeito'}: ${bgFb.note || 'ficou mau'}. ${bgFb.note?.includes('sobrou') ? 'Da próxima subir a tolerância ou usar IA pesada.' : bgFb.note?.includes('cortou') ? 'Da próxima baixar a tolerância e proteger mais a caixa do sujeito.' : 'Da próxima cuidar das bordas (feather/menos tolerância).'}`,
+          : `Remoção de fundo MÁ (${bgFb.method}) em ${bgFb.subject || 'sujeito'}: ${bgFb.note || 'ficou mau'}. ${bgFb.note?.includes('sobrou') ? 'Da próxima subir a tolerância ou marcar à volta do sujeito.' : bgFb.note?.includes('cortou') ? 'Da próxima baixar a tolerância e proteger mais a caixa do sujeito.' : 'Da próxima cuidar das bordas (feather/menos tolerância).'}`,
         context: `feedback-fundo-v144 | Título: ${updated.visionTitle || updated.name || updated.prompt.slice(0, 120)} | Objetos: ${(updated.objects || []).join(', ')} | Cobertura removida: ${bgFb.coverage ? Math.round(bgFb.coverage * 100) + '%' : 'n/d'}`,
       });
     }
@@ -1199,7 +1199,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v145
+            Space Memory · v146
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
