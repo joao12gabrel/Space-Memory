@@ -1144,7 +1144,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setInput((prev) => prev.replace(/@([\p{L}\p{N}_-]*)$/u, `@"${galleryItemLabel(item)}" `));
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
-  const showGalleryCommands = /^[-*]/.test(input.trim()) && !mentionTail;
+  const showGalleryCommands = /^[-*/]/.test(input.trim()) && !mentionTail; // slash-aliases-camada-v176
 
   const applySuggestion = (text: string, append = false) => {
     setInput((prev) => {
@@ -1899,14 +1899,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   ))}
                 </div>
               ) : (
-                <p className="px-1 text-[11px] text-zinc-400">Sem fotos com esse nome. Usa `-buscar {mentionTail[1] || 'gato'}` para importar das bibliotecas.</p>
+                <p className="px-1 text-[11px] text-zinc-400">Sem fotos com esse nome. Usa `/search {mentionTail[1] || 'gato'}` para importar das bibliotecas.</p>
               )}
             </div>
           )}
           {showGalleryCommands && (
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-0.5" aria-label="Comandos da galeria">
-              {['-fotos', '-buscar gato', '-ajuda galeria'].map((cmd) => (
-                <button key={cmd} type="button" onClick={() => { setInput(cmd === '-buscar gato' ? '-buscar ' : cmd); requestAnimationFrame(() => textareaRef.current?.focus()); }} className="shrink-0 min-h-[36px] px-3 rounded-full bg-sky-500/12 border border-sky-400/30 text-[11px] font-semibold text-sky-200">
+              {['/myphotos', '/search gato', '-fotos', '-buscar gato', '/ajuda'].map((cmd) => (
+                <button key={cmd} type="button" onClick={() => { setInput(cmd === '-buscar gato' ? '-buscar ' : cmd === '/search gato' ? '/search ' : cmd); requestAnimationFrame(() => textareaRef.current?.focus()); }} className="shrink-0 min-h-[36px] px-3 rounded-full bg-sky-500/12 border border-sky-400/30 text-[11px] font-semibold text-sky-200">
                   {cmd}
                 </button>
               ))}
@@ -1939,7 +1939,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
-              placeholder="Escreve, cola um link/YouTube ou dita… (@foto, -fotos)"
+              placeholder="Escreve, cola um link/YouTube ou dita… (@foto, /myphotos, /search)"
               className="sm-composer-input w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">

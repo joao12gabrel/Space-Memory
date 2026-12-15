@@ -537,11 +537,11 @@ export default function App() {
             done.push(`🎯 Escolhi “${galleryItemLabel(found.item)}” para @${task.mention} (também havia: ${found.alternatives.map(galleryItemLabel).join(', ')})`);
           }
         } else {
-          problems.push(`Não encontrei nenhuma foto para @${task.mention}. Escreve \`-fotos\` para veres os nomes, ou \`-buscar ${task.mention}\` para importar das bibliotecas.`);
+          problems.push(`Não encontrei nenhuma foto para @${task.mention}. Escreve \`/myphotos\` para veres os nomes, ou \`/search ${task.mention}\` para importar das bibliotecas.`);
         }
       } else if (task.useLatest) {
         focusItem = nextGallery.find((g) => (g.projectId || 'geral') === projectId) || nextGallery[0];
-        if (!focusItem) problems.push('A galeria ainda está vazia — anexa uma foto, gera uma imagem ou usa `-buscar gato`.');
+        if (!focusItem) problems.push('A galeria ainda está vazia — anexa uma foto, gera uma imagem ou usa `/search gato`.');
       }
 
       for (const step of task.steps) {
@@ -552,7 +552,7 @@ export default function App() {
           listItems = pool.slice(0, 12);
           done.push(listItems.length
             ? `📸 ${pool.length} foto(s) na galeria — toca numa miniatura para abrir ou editar`
-            : '📸 A galeria está vazia. Usa `-buscar gato` ou anexa uma foto.');
+            : '📸 A galeria está vazia. Usa `/search gato` ou anexa uma foto.');
           continue;
         }
         if (step.kind === 'create-folder' && step.folderName) { ensureFolder(step.folderName); continue; }
@@ -621,6 +621,21 @@ export default function App() {
           focusItem = learned;
           if (learned.learningStatus === 'error') problems.push(`Aprender falhou: ${learned.learningError || 'sem visão a responder'}`);
           else done.push(`📚 Aprendida por visão: “${learned.visionTitle || galleryItemLabel(learned)}”`);
+        } else if (step.kind === 'layer-name' && step.layerName) {
+          // slash-aliases-camada-v176: nomeia a camada principal da foto
+          // (cria a camada de imagem se a foto ainda não tiver camadas).
+          const base = focusItem;
+          const existing = base.layers?.length ? [...base.layers] : [{
+            id: `layer_chat_${Date.now()}`, name: step.layerName, type: 'image' as const,
+            visible: true, opacity: 1, blendMode: 'source-over' as const, dataUrl: base.imageUrl,
+          }];
+          const idx = Math.max(0, existing.findIndex((l) => l.visible && (l.type === 'image' || l.type === 'object')));
+          existing[idx] = { ...existing[idx], name: step.layerName };
+          const named = { ...base, layers: existing };
+          nextGallery = nextGallery.map((g) => (g.id === base.id ? named : g));
+          focusItem = named;
+          if (resultItem?.id === base.id) resultItem = named;
+          done.push(`🏷️ Camada nomeada “${step.layerName}” (vê em Editar → Camadas)`);
         } else if (step.kind === 'open-editor') {
           openEditorItem = focusItem;
           done.push(`🎨 A abrir “${galleryItemLabel(focusItem)}” no editor`);
@@ -695,7 +710,7 @@ export default function App() {
           ...(done.length ? done : []),
           ...(problems.length ? problems.map((p) => `⚠️ ${p}`) : []),
           ...(isHelp ? [CHAT_GALLERY_HELP] : []),
-          ...(!done.length && !problems.length && !isHelp ? ['Não consegui executar essa tarefa na galeria. Escreve `-ajuda galeria` para veres os comandos.'] : []),
+          ...(!done.length && !problems.length && !isHelp ? ['Não consegui executar essa tarefa na galeria. Escreve `/ajuda` para veres os comandos.'] : []),
         ].join('\n'),
         createdAt: Date.now(),
         providerLabel: 'Chat · Galeria',
@@ -710,7 +725,7 @@ export default function App() {
           title: 'Camada de tarefa · chat ↔ galeria',
           steps: done,
           items: itemsForCard,
-          suggestions: shown ? buildTaskSuggestions(galleryItemLabel(shown), targetFolder?.name) : ['-fotos', '-buscar gato', '-ajuda galeria'],
+          suggestions: shown ? buildTaskSuggestions(galleryItemLabel(shown), targetFolder?.name) : ['/myphotos', '/search gato', '/ajuda'],
         },
       };
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, assistantMsg]);
@@ -1575,7 +1590,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v175
+            Space Memory · v176
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
