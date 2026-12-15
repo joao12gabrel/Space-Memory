@@ -24,7 +24,7 @@ import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdea
 import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { downloadExactImage, downloadSvgExact } from '../services/exactImage'; // antes-depois-download-exato-v182
-import { glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 scene-document-commandbus-glb-preflight-credits-v203
+import { attachGlbSource, glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 threejs-glb-texturas-skinning-v208
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 
 interface ImagesViewProps {
@@ -283,11 +283,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto">
-      <div className="px-3 pt-2 pb-1 flex items-center gap-1.5">
-        <div className="flex-1 min-w-0"><h2 className="text-[15px] font-black leading-tight bg-gradient-to-r from-emerald-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">Estúdio</h2><p className="text-[11px] text-zinc-400 truncate">{ordered.length} imagem(ns) · ✓ {gallery.filter((g) => g.feedback === 'ok').length} aprovadas · 📁 {projects.length} pastas · 📚 {gallery.filter((g) => g.learningStatus === 'learned').length} aprendidas · ★ {gallery.filter((g) => g.pinned).length}</p></div>
-        <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
-        <label className="min-h-[44px] px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
+    <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
+      <div className="px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
+        <div className="flex-1 min-w-0"><h2 className="text-[15px] font-black leading-tight bg-gradient-to-r from-emerald-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">Estúdio</h2><p className="hidden min-[430px]:block text-[11px] text-zinc-400 truncate">{ordered.length} imagem(ns) · ✓ {gallery.filter((g) => g.feedback === 'ok').length} aprovadas · 📁 {projects.length} pastas · 📚 {gallery.filter((g) => g.learningStatus === 'learned').length} aprendidas · ★ {gallery.filter((g) => g.pinned).length}</p></div>
+        <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
+        <label className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
           🧍 GLB → Jogo
           <input type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar GLB das imagens para o jogo" onChange={async (e) => {
             const file = e.target.files?.[0]; e.target.value = '';
@@ -296,14 +296,14 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               const buffer = await file.arrayBuffer();
               const report = preflightGlb(buffer, file.name);
               if (report.verdict === 'block') throw new Error(glbPreflightSummary(report));
-              const parsed = parseGlb(buffer, file.name);
+              const parsed = await attachGlbSource(parseGlb(buffer, file.name)); // v208 original HD guardado
               localStorage.setItem(PENDING_GLB_KEY, JSON.stringify({ name: parsed.name, animations: parsed.animations, triangleCount: parsed.triangleCount, mesh: parsed.mesh, preflightSummary: glbPreflightSummary(report) }));
               setFolderNotice(`🧍 GLB “${parsed.name}” pronto (${parsed.triangleCount.toLocaleString('pt-PT')} triângulos). ${glbPreflightSummary(report)} A abrir o Game Studio…`);
               onOpenGameStudio?.();
             } catch (err) { setFolderNotice(`⚠️ ${err instanceof Error ? err.message : 'Não consegui importar esse GLB.'}`); }
           }} />
         </label>
-        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
+        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
       </div>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}

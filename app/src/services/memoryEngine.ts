@@ -321,6 +321,7 @@ export function buildMemoryPromptBlock(
   if (activeProject.memorySummary) {
     lines.push(`Contexto do projeto ativo (${activeProject.name}): ${activeProject.memorySummary}`);
   }
+  if (activeProject.skillSummary) lines.push(`Skill/estilo guardado deste projeto (reutiliza, não comeces do zero): ${activeProject.skillSummary}`); // v208
 
   // Sem fuga entre projetos: resumos/mensagens de outros projetos nunca
   // entram no prompt deste projeto (só memória global + projeto ativo).

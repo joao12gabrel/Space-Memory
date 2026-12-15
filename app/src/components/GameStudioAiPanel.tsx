@@ -4,7 +4,7 @@
 import React, { useRef, useState } from 'react';
 import { Download, Gamepad2, Sparkles, ThumbsDown, ThumbsUp, Upload } from 'lucide-react';
 import {
-  GAME_DATASET_SOURCES, addGlbToProject, gameDatasetExport, glbPreflightSummary, loadGameFeedback,
+  GAME_DATASET_SOURCES, addGlbToProject, attachGlbSource, gameDatasetExport, glbPreflightSummary, loadGameFeedback,
   parseGlb, preflightGlb, recordGameFeedback, type GlbPreflightReport,
 } from '../services/gameStudioAi';
 import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
@@ -48,7 +48,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFo
         return;
       }
       setPendingGlb(null);
-      const parsed = parseGlb(buffer, file.name);
+      const parsed = await attachGlbSource(parseGlb(buffer, file.name)); // v208 original HD em IndexedDB
       const added = addGlbToProject(project, parsed);
       const command = executeSceneCommand(project, { type: 'replace-project', project: added.project, label: `Importar GLB ${parsed.name}` }, { source: 'studio', snapshotBefore: true });
       onUpdate(command.project);
@@ -177,7 +177,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFo
         </ul>
         <p className="mt-1.5 text-[10px] text-zinc-500">Ou diz <b>/ideias</b> no chat e toca numa sugestão para executar já.</p>
       </div>
-      <p className="text-[10px] leading-relaxed text-zinc-500">Limite honesto: geometria GLB real amostrada para o telemóvel; a v205 monta o esqueleto em bind-pose (personagem direita) e cores por vértice, mas animação por ossos/texturas embebidas ainda não são reproduzidas — o movimento usa as animações realistas do estúdio e o teu feedback.</p>
+      <p className="text-[10px] leading-relaxed text-zinc-500">Motor Three.js HD (v208): GLB original com texturas PBR, skinning e clips de animação reais no viewport; a malha leve fica só como reserva para preview/export. Modelos antigos sem original guardado precisam de reimportar uma vez.</p>
     </section>
   );
 }

@@ -205,19 +205,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             </section>
           )}
           <section aria-label="Ações rápidas" className="space-y-2">
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Ações rápidas</p>
-            <button
-              type="button"
-              onClick={() => {
-                onNewConversation();
-                onClose();
-              }}
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-sm font-semibold flex items-center gap-3"
-            >
-              <MessageSquarePlus className="w-4 h-4 shrink-0" />
-              Nova conversa
-            </button>
-
+            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Memória e regras</p>
             <button
               type="button"
               onClick={() => {
@@ -262,7 +250,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-sky-300 hover:bg-sky-500/10 flex items-center gap-1 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Nova
+                Nova conversa
               </button>
             </div>
 
@@ -457,7 +445,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           }}
                           className="flex-1 min-h-[44px] py-1.5 px-3 text-left text-sm font-medium text-zinc-100 flex items-center justify-between min-w-0"
                         >
-                          <div className="min-w-0">
+                          <span className="shrink-0 w-8 h-8 mr-2.5 rounded-lg grid place-items-center" style={{ background: `${proj.color || '#10b981'}26`, border: `1px solid ${proj.color || '#10b981'}55` }}>{proj.icon || '📁'}</span>
+                          <div className="min-w-0 flex-1">
                             <p className="truncate">{proj.name}</p>
                             {proj.memorySummary && (
                               <p className="text-[11px] text-zinc-400 truncate font-normal">

@@ -11,8 +11,9 @@ import {
   type Animation3DKind, type GlbMeshData, type Object3D, type Studio3DProject,
 } from './studio3d';
 import { validateGamePhysics } from './physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
+import { storeGlbSource } from './glbSourceStore'; // threejs-glb-texturas-skinning-v208
 
-export const gameStudioAiVersion = 'glb-endireitar-camara-closeup-audio-v205 glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201 scene-document-commandbus-glb-preflight-credits-v203';
+export const gameStudioAiVersion = 'threejs-glb-texturas-skinning-v208 glb-endireitar-camara-closeup-audio-v205 glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201 scene-document-commandbus-glb-preflight-credits-v203';
 export const GAME_FEEDBACK_KEY = 'sm_game_feedback_v197';
 
 export interface GameDatasetSource {
@@ -362,6 +363,20 @@ const applyMat = (m: Mat4, v: [number, number, number]): [number, number, number
 export interface ParsedGlb {
   name: string; animations: string[]; meshCount: number;
   triangleCount: number; vertexCount: number; mesh: GlbMeshData;
+  // v208: original completo para o Three.js (texturas/skinning/clips).
+  sourceBlob?: Blob; sourceUrl?: string; sourceKind?: 'glb' | 'gltf';
+}
+
+/** Guarda o GLB/glTF original em IndexedDB e liga-o à malha leve. Se o
+ * IndexedDB falhar, mantém sourceUrl quando existe; nunca finge HD. */
+export async function attachGlbSource(parsed: ParsedGlb): Promise<ParsedGlb> {
+  const mesh = { ...parsed.mesh, sourceKind: parsed.sourceKind || parsed.mesh.sourceKind,
+    sourceUrl: parsed.sourceUrl || parsed.mesh.sourceUrl };
+  if (parsed.sourceBlob) {
+    try { mesh.sourceKey = await storeGlbSource(parsed.sourceBlob, parsed.mesh.fileName); }
+    catch { /* sem IndexedDB: fica a malha de reserva/sourceUrl */ }
+  }
+  return { ...parsed, mesh };
 }
 
 /**
@@ -441,7 +456,8 @@ export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): Pars
   }
   if (!json) throw new Error('GLB sem bloco JSON — ficheiro incompleto.');
   if (!bin) throw new Error('GLB sem dados binários (pode ser .gltf com ficheiros externos — usa .glb completo).');
-  return parseGltfData(json, [bin], fileName);
+  const parsed = parseGltfData(json, [bin], fileName);
+  return { ...parsed, sourceBlob: new Blob([buffer], { type: 'model/gltf-binary' }), sourceKind: 'glb' };
 }
 
 /** glTF JSON + buffers externos (Poly Haven/Sketchfab zip) — v201. */

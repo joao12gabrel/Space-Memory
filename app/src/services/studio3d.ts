@@ -29,6 +29,7 @@ export interface GlbMeshData { // glb-datasets-gamestudio-ai-v197
   fileName: string; animations: string[]; meshCount: number; triangleCount: number;
   positions: number[]; indices: number[]; faceColors: string[];
   upright?: boolean; bounds?: [number, number, number]; repairVersion?: number; // v207: 2 = sem auto-rotação, bounds preservados
+  sourceKey?: string; sourceUrl?: string; sourceKind?: 'glb' | 'gltf'; // v208 Three.js: original com texturas/skinning/clips
 }
 // glb-endireitar-camara-closeup-audio-v205: personagem importada deitada/
 // descentrada/escala errada é endireitada, centrada nos pés e escalada pela
@@ -95,6 +96,9 @@ export function sanitizeGlbMesh(mesh: GlbMeshData | undefined | null): GlbMeshDa
     positions, indices, faceColors,
     upright: mesh.upright === true, bounds,
     repairVersion: Number.isFinite(mesh.repairVersion) ? mesh.repairVersion : undefined,
+    sourceKey: typeof mesh.sourceKey === 'string' && /^glb_[a-z0-9_]+$/i.test(mesh.sourceKey) ? mesh.sourceKey : undefined,
+    sourceUrl: typeof mesh.sourceUrl === 'string' && /^https:\/\//i.test(mesh.sourceUrl) ? mesh.sourceUrl.slice(0, 600) : undefined,
+    sourceKind: mesh.sourceKind === 'gltf' ? 'gltf' : mesh.sourceKind === 'glb' ? 'glb' : undefined,
   };
 }
 

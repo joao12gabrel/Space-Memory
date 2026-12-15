@@ -119,7 +119,7 @@ export function pickPolyHavenFile(files: any, kind: GameSourceKind): { url: stri
     const url = diffuse?.['1k']?.jpg?.url || diffuse?.['2k']?.jpg?.url;
     return url ? { url } : null;
   }
-  const gltf = files.gltf?.['1k']?.gltf || files.gltf?.['2k']?.gltf
+  const gltf = files.gltf?.['2k']?.gltf || files.gltf?.['1k']?.gltf // v208 texturas HD 2k quando existem
     || Object.values<any>(files.gltf || {})[0]?.gltf;
   return gltf?.url ? { url: gltf.url, include: gltf.include || {} } : null;
 }
@@ -370,6 +370,26 @@ async function unzipEntries(buffer: ArrayBuffer): Promise<Map<string, ArrayBuffe
   return entries;
 }
 
+/** v208: reescreve buffers/imagens relativos do glTF para URLs absolutas
+ * (include do Poly Haven), para o Three.js carregar texturas HD reais. */
+export function rewriteGltfUris(json: any, baseUrl: string, include?: Record<string, { url: string }>): any {
+  const clone = JSON.parse(JSON.stringify(json || {}));
+  const resolve = (uri: unknown): string | undefined => {
+    if (typeof uri !== 'string' || !uri || /^(data:|https?:\/\/)/i.test(uri)) return uri as string | undefined;
+    const inc = include?.[uri] || Object.entries(include || {}).find(([name]) => name.split('/').pop() === uri.split('/').pop())?.[1];
+    if (inc?.url) return inc.url;
+    try { return new URL(uri, baseUrl).toString(); } catch { return uri; }
+  };
+  for (const b of clone.buffers || []) if (b?.uri) b.uri = resolve(b.uri);
+  for (const img of clone.images || []) if (img?.uri) img.uri = resolve(img.uri);
+  return clone;
+}
+function bytesToDataUri(bytes: ArrayBuffer, mime: string): string {
+  const view = new Uint8Array(bytes); let bin = '';
+  for (let i = 0; i < view.length; i += 32768) bin += String.fromCharCode(...view.subarray(i, i + 32768));
+  return `data:${mime};base64,${btoa(bin)}`;
+}
+
 export type GameSourceImport =
   | { type: 'image'; imageUrl: string }
   | { type: 'audio'; audioUrl: string }
@@ -399,7 +419,10 @@ export async function importGameSource(
       buffers.push(await readBodyCapped(binRes, GAME_SOURCE_LIMITS.glbBytes, 'Buffer glTF'));
     }
     const preflight = preflightGltfData(json, buffers.reduce((sum, b) => sum + b.byteLength, 0), `${result.title}.gltf`);
-    return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`), preflight, preflightSummary: glbPreflightSummary(preflight) };
+    const parsed = parseGltfData(json, buffers, `${result.title}.gltf`);
+    const hdJson = rewriteGltfUris(json, picked.url, picked.include);
+    return { type: 'model', parsed: { ...parsed, sourceKind: 'gltf', sourceUrl: picked.url,
+      sourceBlob: new Blob([JSON.stringify(hdJson)], { type: 'model/gltf+json' }) }, preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
   if (result.importKind === 'audio' && (result.audioUrl || result.downloadUrl)) {
     return { type: 'audio', audioUrl: result.audioUrl || result.downloadUrl! };
@@ -412,7 +435,7 @@ export async function importGameSource(
     if (!res.ok) throw new Error(`GLB HTTP ${res.status}`);
     const buffer = await readBodyCapped(res, GAME_SOURCE_LIMITS.glbBytes, 'GLB');
     const preflight = preflightGlb(buffer, `${result.title}.glb`);
-    return { type: 'model', parsed: parseGlb(buffer, `${result.title}.glb`), preflight, preflightSummary: glbPreflightSummary(preflight) };
+    return { type: 'model', parsed: { ...parseGlb(buffer, `${result.title}.glb`), sourceUrl: result.downloadUrl }, preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
   if (result.importKind === 'sketchfab' && result.uid) {
     const token = options.sketchfabToken?.trim();
@@ -444,7 +467,22 @@ export async function importGameSource(
       buffers.push(entry);
     }
     const preflight = preflightGltfData(json, buffers.reduce((sum, b) => sum + b.byteLength, 0), `${result.title}.gltf`);
-    return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`), preflight, preflightSummary: glbPreflightSummary(preflight) };
+    const parsed = parseGltfData(json, buffers, `${result.title}.gltf`);
+    // v208 glTF autossuficiente: buffers/texturas do ZIP viram data URIs
+    // para o Three.js reproduzir o modelo completo depois de guardado.
+    const hd = JSON.parse(JSON.stringify(json));
+    let embeddedBytes = 0;
+    (hd.buffers || []).forEach((b: any, i: number) => { if (buffers[i]) { embeddedBytes += buffers[i].byteLength; b.uri = bytesToDataUri(buffers[i], 'application/octet-stream'); } });
+    for (const img of hd.images || []) {
+      if (!img?.uri || /^(data:|https?:\/\/)/i.test(img.uri)) continue;
+      const entry = entries.get(decodeURIComponent(img.uri)) || [...entries.entries()].find(([name]) => name.split('/').pop() === String(img.uri).split('/').pop())?.[1];
+      if (entry && embeddedBytes + entry.byteLength < 14 * 1024 * 1024) {
+        embeddedBytes += entry.byteLength;
+        img.uri = bytesToDataUri(entry, /\.png$/i.test(img.uri) ? 'image/png' : /\.webp$/i.test(img.uri) ? 'image/webp' : 'image/jpeg');
+      }
+    }
+    return { type: 'model', parsed: { ...parsed, sourceKind: 'gltf',
+      sourceBlob: new Blob([JSON.stringify(hd)], { type: 'model/gltf+json' }) }, preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
   throw new Error('Este resultado não tem importação direta disponível.');
 }

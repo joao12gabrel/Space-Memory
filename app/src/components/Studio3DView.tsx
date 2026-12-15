@@ -1,7 +1,7 @@
 // studio-3d-blender-v184: viewport/outliner/propriedades/timeline estilo
 // Blender, leve para o telemóvel. Arrastar orbita; timeline reproduz
 // animações e keyframes; personagens vêm da galeria ou do chat.
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Menu, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Unlock, Video, Wrench, X } from 'lucide-react'; // vida-camara-reorganizado-v193
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
@@ -11,7 +11,8 @@ import { GameStudioAiPanel } from './GameStudioAiPanel'; // glb-datasets-gamestu
 import { SceneDocumentPanel } from './SceneDocumentPanel';
 import { GameAudioPanel } from './GameAudioPanel'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 // scene-document-commandbus-glb-preflight-credits-v203
 import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
-import { RealisticViewport, type RealisticStats } from './RealisticViewport'; // motor-realista-webgl-godot-v202
+import { RealisticViewport, type RealisticStats } from './RealisticViewport'; // motor-realista-webgl-godot-v202 (reserva)
+const ThreeViewport = lazy(() => import('./ThreeViewport').then((m) => ({ default: m.ThreeViewport }))); // threejs-glb-texturas-skinning-v208
 import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQuality, saveRenderMode, type Quality3D, type RenderMode3D } from '../services/realistic3d'; // motor-realista-webgl-godot-v202
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
@@ -65,6 +66,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [mapDesc, setMapDesc] = useState(''); // mundo-infinito-loop-mapa-ia-viewport-v195
   const [canvasSize, setCanvasSize] = useState({ w: 1100, h: 880 });
   const [renderMode, setRenderMode] = useState<RenderMode3D>(() => loadRenderMode()); // motor-realista-webgl-godot-v202
+  const [threeFailed, setThreeFailed] = useState(false); // v208 reserva honesta
   const [quality, setQuality] = useState<Quality3D>(() => loadQuality());
   const [realStats, setRealStats] = useState<RealisticStats | null>(null); // graficos-3d-limpos-fullscreen-bola-v196: backing store = tamanho real x DPR
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -352,7 +354,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <p><b>🎮 Jogo</b> — regras, vidas, pontos, câmara, controlos/gamepad e pré-visualizar.</p>
             <p><b>🧱 Assets/Sprites</b> — pesquisa licenciada de texturas, objetos e personagens; importar/galeria.</p>
             <p><b>📚 Biblioteca</b> — guardar/abrir jogos em pastas com referências.</p>
-            <p><b>🧭 SceneDocument/CommandBus</b> — snapshot/restore/undo seguro, export/import validado e recibos auditáveis; GLB passa preflight e a guarda de créditos evita loops.</p><p><b>⬇ Exportar</b> — SceneDocument JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista WebGL</b> — terreno suave, sol/céu/fog e personagens suaves (motor-realista-webgl-godot-v202); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
+            <p><b>🧭 SceneDocument/CommandBus</b> — snapshot/restore/undo seguro, export/import validado e recibos auditáveis; GLB passa preflight e a guarda de créditos evita loops.</p><p><b>⬇ Exportar</b> — SceneDocument JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista HD (Three.js)</b> — GLB original com texturas PBR, skinning e clips de animação, terreno detalhado com água/pássaros/nuvens/sol e sombras (threejs-glb-texturas-skinning-v208); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
           </div>
           <p className="mt-2 text-[11px] text-zinc-400">Pelo chat: “cria uma personagem bola”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “programa o jogo…”, “pré-visualizar jogo”.</p>
         </details>
@@ -516,19 +518,25 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           {/* Viewport */}
           <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
             <div className="flex flex-wrap items-center gap-1.5 mb-1.5" aria-label="Motor gráfico">
-              <button type="button" aria-pressed={renderMode==='realistic'} onClick={() => { setRenderMode('realistic'); saveRenderMode('realistic'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='realistic' ? 'bg-emerald-400 text-emerald-950' : 'bg-white/7'}`}>🌄 Realista WebGL</button>
+              <button type="button" aria-pressed={renderMode==='realistic'} onClick={() => { setRenderMode('realistic'); saveRenderMode('realistic'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='realistic' ? 'bg-emerald-400 text-emerald-950' : 'bg-white/7'}`}>🌄 Realista HD</button>
               <button type="button" aria-pressed={renderMode==='voxel'} onClick={() => { setRenderMode('voxel'); saveRenderMode('voxel'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='voxel' ? 'bg-orange-400 text-orange-950' : 'bg-white/7'}`}>🧊 Voxel/blocos</button>
               {renderMode==='realistic' && QUALITY_PROFILES.map((q) => (
                 <button key={q.id} type="button" aria-pressed={quality===q.id} title={q.hint} onClick={() => { setQuality(q.id); saveQuality(q.id); }} className={`min-h-[40px] px-2.5 rounded-lg text-[11px] font-bold ${quality===q.id ? 'bg-cyan-300 text-cyan-950' : 'bg-white/7'}`}>{q.label}</button>
               ))}
-              {renderMode==='realistic' && realStats && <span className="text-[10px] text-zinc-400">{realStats.triangles.toLocaleString('pt-PT')} triângulos · {realStats.trees} árvores · 1 draw call</span>}
+              {renderMode==='realistic' && realStats && <span className="text-[10px] text-zinc-400">{realStats.triangles.toLocaleString('pt-PT')} triângulos · {realStats.trees} árvores </span>}
             </div>
             {renderMode==='realistic' ? (
               <div onPointerDown={(e) => { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointersRef.current.size === 1) dragRef.current = { x: e.clientX, y: e.clientY, yaw: camera.yaw, pitch: camera.pitch }; if (pointersRef.current.size === 2) { const [a,b] = Array.from(pointersRef.current.values()); pinchRef.current = { d: Math.hypot(a.x-b.x, a.y-b.y), zoom: camera.zoom }; dragRef.current = null; } }}
                 onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
                 onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
                 onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}>
-                <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
+                <Suspense fallback={<div className="rounded-xl bg-[#79b8ec] h-[min(62dvh,128vw)] grid place-items-center text-sm font-bold text-slate-800">A carregar motor Three.js HD…</div>}>
+                  {threeFailed ? (
+                    <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
+                  ) : (
+                    <ThreeViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} onError={() => setThreeFailed(true)} />
+                  )}
+                </Suspense>
               </div>
             ) : (
             <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
@@ -567,7 +575,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             />)}
             <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10">
               <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
-              <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {renderMode==='realistic' ? `realista WebGL ${quality}` : project.shading}</p>
+              <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {renderMode==='realistic' ? threeFailed ? `WebGL reserva ${quality}` : `Three.js HD ${quality}` : project.shading}</p>
             </div>
             <div className="flex items-center gap-2 mt-1.5">
               <p className="text-[11px] text-zinc-400 flex-1">Viewport grande e nítido · arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>

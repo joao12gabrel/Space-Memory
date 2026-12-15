@@ -41,6 +41,7 @@ import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { appendLiveStep, type LiveTaskStep } from '../services/taskSteps'; // passos-vivos-chat-v193
+import type { ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208
 
 interface ChatViewProps {
   userName: string;
@@ -73,6 +74,9 @@ interface ChatViewProps {
   onEditGalleryImage: (imageId: string) => void;
   onSendMessage: (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void;
   onSubmitFeedback: (messageId: string, vote: 'up' | 'down', note?: string) => void;
+  projectSuggestion?: ProjectSuggestion | null; // v208
+  onAcceptProjectSuggestion?: () => void;
+  onDismissProjectSuggestion?: () => void;
 }
 
 interface ParsedSegment {
@@ -1050,6 +1054,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onEditGalleryImage,
   onSendMessage,
   onSubmitFeedback,
+  projectSuggestion,
+  onAcceptProjectSuggestion,
+  onDismissProjectSuggestion,
 }) => {
   type ConvDraft = { input: string; quoted?: ChatMessage['quote']; attachments: ChatAttachment[] };
   const [drafts, setDrafts] = useState<Record<string, ConvDraft>>({});
@@ -1080,8 +1087,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [newProjectOpen, setNewProjectOpen] = useState(false);
-  const [newProjectName, setNewProjectName] = useState('');
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [renameConvOpen, setRenameConvOpen] = useState(false);
@@ -1547,15 +1552,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setVoiceError('');
   };
 
-  const handleCreateProjectSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = newProjectName.trim();
-    if (!name) return;
-    onCreateProject(name);
-    setNewProjectName('');
-    setNewProjectOpen(false);
-  };
-
   const handleRenameProjectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const name = renameText.trim();
@@ -1579,62 +1575,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0 w-full">
-      <div className="w-full max-w-[768px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5">
-        <div className="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-2">
-          {projects.map((proj) => {
-            const active = proj.id === activeProject.id;
-            return (
-              <button
-                key={proj.id}
-                type="button"
-                onClick={() => onSelectProject(proj.id)}
-                className={`min-h-[34px] px-3 rounded-full text-[11px] font-medium whitespace-nowrap shrink-0 transition-colors ${
-                  active
-                    ? 'bg-emerald-500 text-zinc-950 font-semibold'
-                    : 'bg-[#0f1613] text-zinc-300 border border-white/8 hover:bg-white/8'
-                }`}
-              >
-                {proj.name}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            onClick={() => {
-              setRenameOpen((v) => !v);
-              setRenameText(activeProject.name);
-              setNewProjectOpen(false);
-            }}
-            aria-label="Renomear projeto atual"
-            title="Renomear projeto atual"
-            className="min-h-[34px] min-w-[34px] rounded-full text-[11px] text-sky-300 bg-sky-500/10 border border-sky-400/20 hover:bg-sky-500/20 flex items-center justify-center shrink-0"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setNewProjectOpen((v) => !v);
-              setRenameOpen(false);
-            }}
-            className="min-h-[34px] px-2.5 rounded-full text-[11px] font-medium text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/20 whitespace-nowrap shrink-0 flex items-center gap-1"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Novo projeto
-          </button>
-        </div>
-
-        <button type="button" onClick={() => { setRenameConvOpen((v) => !v); setRenameConvText(activeConversation.title); }} aria-label="Renomear conversa atual" title={activeConversation.title} className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-400 hover:bg-white/8 hover:text-zinc-100 flex items-center justify-center shrink-0"><Pencil className="w-4 h-4" /></button>
+      {/* chat-limpo-projeto-automatico-v208: cabeçalho profissional sem
+          chips/duplicados — projeto ativo, nova conversa, pesquisa. */}
+      <div className="w-full max-w-[768px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
+        <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); }}
+          aria-label="Renomear projeto atual" title="Toca para renomear o projeto"
+          className="flex-1 min-w-0 min-h-[36px] px-2 rounded-[10px] flex items-center gap-2 text-left hover:bg-white/6">
+          <span className="shrink-0 w-7 h-7 rounded-lg grid place-items-center text-sm" style={{ background: `${activeProject.color || '#10b981'}26`, border: `1px solid ${activeProject.color || '#10b981'}55` }}>{activeProject.icon || '💬'}</span>
+          <span className="min-w-0">
+            <span className="block truncate text-[13px] font-semibold text-zinc-100">{activeProject.name}</span>
+            <span className="block truncate text-[10px] text-zinc-500">{activeConversation.title}</span>
+          </span>
+        </button>
         <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
-        <button
-          type="button"
-          onClick={() => {
-            setSearchOpen((v) => !v);
-            setSearchQuery('');
-          }}
-          aria-label="Pesquisar na conversa"
-          className="min-h-[36px] min-w-[36px] rounded-[10px] bg-[#0f1613] border border-white/8 text-zinc-300 hover:text-white flex items-center justify-center shrink-0"
-        >
+        <button type="button" onClick={() => { setSearchOpen((v) => !v); setSearchQuery(''); }} aria-label="Pesquisar na conversa"
+          className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 hover:text-white flex items-center justify-center shrink-0">
           {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
         </button>
       </div>
@@ -1677,24 +1632,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </form>
       )}
 
-      {newProjectOpen && (
-        <form onSubmit={handleCreateProjectSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">
-          <input
-            type="text"
-            value={newProjectName}
-            onChange={(e) => setNewProjectName(e.target.value)}
-            placeholder="Nome do projeto…"
-            autoFocus
-            className="flex-1 min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
-          />
-          <button
-            type="submit"
-            className="min-h-[40px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold whitespace-nowrap"
-          >
-            Criar
-          </button>
-        </form>
-      )}
 
       {searchOpen && (
         <div className="w-full max-w-[768px] mx-auto px-3 py-2">
@@ -2020,6 +1957,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   {cmd}
                 </button>
               ))}
+            </div>
+          )}
+
+          {projectSuggestion && (
+            <div className="p-3 rounded-2xl bg-[#0e1a14]/97 border border-emerald-400/35 shadow-xl" role="status">
+              <p className="text-[13px] leading-snug text-zinc-100">
+                <span className="mr-1.5">{projectSuggestion.icon}</span>
+                Estamos a falar do projeto <b>{projectSuggestion.name}</b>. Queres que eu o adicione ao painel e guarde a memória/skill para continuarmos sem começar do zero?
+              </p>
+              <div className="mt-2.5 flex gap-2">
+                <button type="button" onClick={onAcceptProjectSuggestion} className="min-h-[44px] flex-1 rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black">Sim, adicionar</button>
+                <button type="button" onClick={onDismissProjectSuggestion} className="min-h-[44px] flex-1 rounded-xl bg-white/8 border border-white/12 text-sm font-bold text-zinc-200">Não</button>
+              </div>
             </div>
           )}
 

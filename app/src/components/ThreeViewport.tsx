@@ -1,0 +1,457 @@
+// threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
+// (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
+// sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
+import React, { useEffect, useRef } from 'react';
+import { normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d';
+import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
+import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
+import { loadGlbSource } from '../services/glbSourceStore';
+import type { RealisticStats } from './RealisticViewport';
+
+type AnyObj = any;
+const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+const PAL: Record<string, [string, string, string, string]> = {
+  plains: ['#4d7c0f', '#3f9e2c', '#7cb342', '#1e6b2e'], forest: ['#1b5e20', '#2e7d32', '#558b2f', '#14532d'],
+  mountains: ['#5b7a3a', '#8d8577', '#f5f7fa', '#1e6b2e'], desert: ['#d9a441', '#e8bc62', '#f2d492', '#3e8e4f'],
+  snow: ['#cfe3f5', '#eef6fd', '#ffffff', '#1e5b34'], island: ['#ecd28a', '#43a047', '#2e7d32', '#00897b'],
+  city: ['#4b5563', '#6b7280', '#9ca3af', '#2e7d32'], canyon: ['#a85b24', '#c47a35', '#e0a458', '#6b8e3a'],
+};
+
+export function ThreeViewport({ project, frame, camera, quality, imageById, onStats, focusId, onError }: {
+  project: Studio3DProject; frame: number; camera: Camera3D; quality: Quality3D; focusId?: string | null;
+  imageById: Map<string, string>; onStats?: (s: RealisticStats) => void; onError?: () => void;
+}) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const propsRef = useRef({ project, frame, camera, quality, imageById, focusId });
+  propsRef.current = { project, frame, camera, quality, imageById, focusId };
+  const statsRef = useRef(onStats); statsRef.current = onStats;
+  const errorRef = useRef(onError); errorRef.current = onError;
+
+  useEffect(() => {
+    const canvas = ref.current; if (!canvas) return;
+    let disposed = false; let raf = 0; let cleanup: (() => void) | null = null;
+    (async () => {
+      try {
+        const THREE: AnyObj = await import('three');
+        const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+        const { DRACOLoader } = await import('three/addons/loaders/DRACOLoader.js');
+        const { KTX2Loader } = await import('three/addons/loaders/KTX2Loader.js');
+        const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+        const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
+        const SkeletonUtils: AnyObj = await import('three/addons/utils/SkeletonUtils.js');
+        if (disposed) return;
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color('#79b8ec');
+        scene.fog = new THREE.Fog('#a9cdf2', 26, 78);
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+        const cam = new THREE.PerspectiveCamera(58, 1, 0.1, 220);
+        scene.add(new THREE.HemisphereLight('#cfe8ff', '#4a6b3a', 1.15));
+        const sun = new THREE.DirectionalLight('#fff1cf', 2.6);
+        sun.position.set(-14, 22, 9); sun.castShadow = true;
+        sun.shadow.mapSize.set(2048, 2048);
+        Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 });
+        sun.shadow.bias = -0.0004;
+        scene.add(sun);
+
+        const detailTexture = (base: string, fleck: string, blades: boolean) => {
+          const c = document.createElement('canvas'); c.width = c.height = 256;
+          const g = c.getContext('2d')!; g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+          for (let i = 0; i < 5200; i++) {
+            g.fillStyle = i % 3 ? fleck : 'rgba(255,255,255,.20)';
+            g.globalAlpha = 0.08 + hash(17, i, 3) * 0.22;
+            g.fillRect(hash(19, i, 1) * 256, hash(23, i, 2) * 256, 1 + hash(29, i, 4) * 3, 1 + hash(31, i, 5) * 3);
+          }
+          if (blades) {
+            g.globalAlpha = 0.5; g.strokeStyle = fleck; g.lineWidth = 1;
+            for (let i = 0; i < 900; i++) {
+              const x = hash(37, i, 1) * 256, y = hash(41, i, 2) * 256;
+              g.beginPath(); g.moveTo(x, y); g.lineTo(x + (hash(43, i, 3) - 0.5) * 5, y - 3 - hash(47, i, 4) * 6); g.stroke();
+            }
+          }
+          g.globalAlpha = 1;
+          const tex = new THREE.CanvasTexture(c);
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(30, 30);
+          tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+          return tex;
+        };
+        const spriteTexture = (draw: (g: CanvasRenderingContext2D) => void) => {
+          const c = document.createElement('canvas'); c.width = c.height = 256;
+          draw(c.getContext('2d')!);
+          const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+        };
+        // Sol + nuvens com vida.
+        const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: spriteTexture((g) => { const gr = g.createRadialGradient(128, 128, 8, 128, 128, 126); gr.addColorStop(0, 'rgba(255,252,225,1)'); gr.addColorStop(0.28, 'rgba(255,224,130,.95)'); gr.addColorStop(1, 'rgba(255,205,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); }),
+          transparent: true, depthWrite: false,
+        }));
+        sunSprite.position.set(-26, 24, -42); sunSprite.scale.setScalar(17); scene.add(sunSprite);
+        const cloudTex = spriteTexture((g) => {
+          g.fillStyle = 'rgba(255,255,255,.88)';
+          [[80, 145, 52], [128, 122, 66], [178, 146, 50], [112, 158, 58], [154, 160, 54]].forEach(([x, y, r]) => { g.beginPath(); g.ellipse(x, y, r, r * 0.52, 0, 0, Math.PI * 2); g.fill(); });
+        });
+        const clouds: AnyObj[] = [];
+        for (let i = 0; i < 11; i++) {
+          const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: cloudTex, transparent: true, opacity: 0.72, depthWrite: false }));
+          sp.position.set(-42 + hash(53, i, 1) * 84, 13 + hash(59, i, 2) * 10, -48 + hash(61, i, 3) * 58);
+          sp.scale.set(10 + hash(67, i, 4) * 11, 3.4 + hash(71, i, 5) * 2.6, 1);
+          clouds.push(sp); scene.add(sp);
+        }
+        // Pássaros: dois arcos que batem as asas e atravessam o céu.
+        const birds: AnyObj[] = [];
+        const birdMat = new THREE.LineBasicMaterial({ color: '#22384f', transparent: true, opacity: 0.82 });
+        for (let i = 0; i < 9; i++) {
+          const geo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-0.55, 0.16, 0), new THREE.Vector3(-0.18, 0, 0), new THREE.Vector3(0, 0.08, 0),
+            new THREE.Vector3(0.18, 0, 0), new THREE.Vector3(0.55, 0.16, 0),
+          ]);
+          const bird = new THREE.Line(geo, birdMat);
+          bird.userData = { off: hash(73, i, 1) * 90, y: 8.5 + hash(79, i, 2) * 5, z: -24 + hash(83, i, 3) * 34, sp: 0.65 + hash(89, i, 4) * 0.5 };
+          birds.push(bird); scene.add(bird);
+        }
+
+        const worldGroup = new THREE.Group(); scene.add(worldGroup);
+        const objectGroup = new THREE.Group(); scene.add(objectGroup);
+        let water: AnyObj = null; let worldKey = ''; let treeCount = 0;
+        const disposeGroup = (group: AnyObj) => {
+          group.traverse((node: AnyObj) => {
+            node.geometry?.dispose?.();
+            const mats = Array.isArray(node.material) ? node.material : node.material ? [node.material] : [];
+            mats.forEach((m: AnyObj) => { Object.values(m).forEach((v: AnyObj) => { if (v?.isTexture) v.dispose(); }); m.dispose?.(); });
+          });
+          group.clear();
+        };
+        const buildWorld = () => {
+          const { project: p, quality: q } = propsRef.current;
+          const w = normalizeWorld3D(p.world);
+          const key = q + JSON.stringify(w);
+          if (key === worldKey) return;
+          worldKey = key; disposeGroup(worldGroup); water = null; treeCount = 0;
+          if (!w.enabled) {
+            const ground = new THREE.Mesh(new THREE.CircleGeometry(16, 48),
+              new THREE.MeshStandardMaterial({ map: detailTexture('#3f7d32', '#79b657', true), roughness: 0.95 }));
+            ground.rotation.x = -Math.PI / 2; ground.position.y = -1.06; ground.receiveShadow = true; worldGroup.add(ground);
+            return;
+          }
+          const prof = qualityProfile(q);
+          const view = Math.min(w.size, 52), seg = prof.grid;
+          const geo = new THREE.PlaneGeometry(view, view, seg, seg);
+          geo.rotateX(-Math.PI / 2);
+          const pos = geo.attributes.position;
+          const colors = new Float32Array(pos.count * 3);
+          const pal = (PAL[w.environment] || PAL.plains).map((c) => new THREE.Color(c));
+          const rock = new THREE.Color(w.environment === 'desert' || w.environment === 'canyon' ? '#9a5a28' : '#7d7668');
+          const sand = new THREE.Color('#ecd28a');
+          for (let i = 0; i < pos.count; i++) {
+            const x = pos.getX(i), z = pos.getZ(i), y = terrainHeightAt(w, x, z);
+            pos.setY(i, y);
+            const e = view / seg;
+            const slope = Math.min(1, Math.abs(terrainHeightAt(w, x + e, z) - y) + Math.abs(terrainHeightAt(w, x, z + e) - y));
+            let col = y < -0.45 ? pal[0].clone().lerp(pal[1], Math.max(0, (y + 1.7) / 1.25))
+              : pal[1].clone().lerp(pal[2], Math.min(1, (y + 0.45) / 2.3));
+            if (y < waterY(w) + 0.22 && w.environment !== 'city') col.lerp(sand, 0.72);
+            col.lerp(rock, Math.min(0.82, slope * 1.15));
+            const vary = 0.93 + hash(w.seed + 7, Math.round(x * 3), Math.round(z * 3)) * 0.14;
+            colors.set([col.r * vary, col.g * vary, col.b * vary], i * 3);
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+          geo.computeVertexNormals();
+          const detail = detailTexture('#ffffff', w.environment === 'desert' || w.environment === 'canyon' ? '#8a5a24' : '#2e6b2e',
+            !['desert', 'snow', 'city', 'canyon'].includes(w.environment));
+          const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+            vertexColors: true, map: detail, bumpMap: detail, bumpScale: 0.55, roughness: 0.96, metalness: 0,
+          }));
+          terrain.receiveShadow = true; worldGroup.add(terrain);
+          // Água animada com brilho do sol.
+          const waterTex = detailTexture('#2b8fc4', '#bfe9ff', false); waterTex.repeat.set(9, 9);
+          water = new THREE.Mesh(new THREE.PlaneGeometry(view, view, 1, 1),
+            new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.74, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
+          water.rotation.x = -Math.PI / 2; water.position.y = waterY(w); water.receiveShadow = true; worldGroup.add(water);
+          // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
+          const spots: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
+          for (let i = 0; i < prof.trees * 3 && spots.length < prof.trees; i++) {
+            const x = (hash(w.seed + 31, i, 3) - 0.5) * (view - 3), z = (hash(w.seed + 37, i, 5) - 0.5) * (view - 3);
+            if (Math.hypot(x, z) < 4.6) continue;
+            const y = terrainHeightAt(w, x, z);
+            if (y < waterY(w) + 0.06 || hash(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
+            spots.push({ x, y, z, s: 0.8 + hash(w.seed, i, 6) * 0.85, r: hash(w.seed, i, 8) * Math.PI * 2 });
+          }
+          treeCount = spots.length;
+          const dummy = new THREE.Object3D();
+          const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void) => {
+            if (!spots.length) return;
+            const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
+            spots.forEach((spot, i) => { place(spot, i); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+            mesh.castShadow = true; mesh.receiveShadow = true; worldGroup.add(mesh);
+          };
+          if (w.environment === 'city') {
+            addInstanced(new THREE.BoxGeometry(1.25, 1, 1.25),
+              new THREE.MeshStandardMaterial({ map: detailTexture('#8fa3b8', '#334155', false), roughness: 0.55, metalness: 0.18 }),
+              (spot) => { const h = 1.8 + hash(w.seed, Math.round(spot.x * 10), Math.round(spot.z * 10)) * 4.6; dummy.position.set(spot.x, spot.y + h / 2, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(1, h, 1); });
+          } else if (w.environment === 'desert' || w.environment === 'canyon') {
+            addInstanced(new THREE.CapsuleGeometry(0.17, 0.95, 5, 10),
+              new THREE.MeshStandardMaterial({ color: pal[3], roughness: 0.85 }),
+              (spot) => { dummy.position.set(spot.x, spot.y + 0.62 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); });
+          } else {
+            addInstanced(new THREE.CylinderGeometry(0.09, 0.15, 0.95, 8),
+              new THREE.MeshStandardMaterial({ map: detailTexture('#6b4423', '#3f2812', false), roughness: 0.95 }),
+              (spot) => { dummy.position.set(spot.x, spot.y + 0.45 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); });
+            const crownMat = new THREE.MeshStandardMaterial({ color: pal[3], map: detailTexture('#ffffff', '#1d5c2a', true), roughness: 0.92 });
+            if (w.environment === 'island') {
+              addInstanced(new THREE.SphereGeometry(0.72, 14, 10), crownMat,
+                (spot) => { dummy.position.set(spot.x, spot.y + 1.45 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(spot.s, spot.s * 0.55, spot.s); });
+            } else {
+              for (let k = 0; k < 3; k++) {
+                addInstanced(new THREE.ConeGeometry(0.68 - k * 0.17, 1.05, 12), crownMat,
+                  (spot) => { dummy.position.set(spot.x, spot.y + (1.05 + k * 0.55) * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); });
+              }
+            }
+          }
+          const rocks = spots.slice(0, 46);
+          if (rocks.length) {
+            const mesh = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.34, 0),
+              new THREE.MeshStandardMaterial({ map: detailTexture('#8a8378', '#575046', false), roughness: 0.98 }), rocks.length);
+            rocks.forEach((spot, i) => {
+              const x = spot.x + 1.3, z = spot.z - 1.1;
+              dummy.position.set(x, terrainHeightAt(w, x, z) + 0.1, z);
+              dummy.rotation.set(i, i * 1.7, 0); dummy.scale.set(1, 0.68, 1); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix);
+            });
+            mesh.castShadow = true; mesh.receiveShadow = true; worldGroup.add(mesh);
+          }
+        };
+
+        const loader = new GLTFLoader();
+        const draco = new DRACOLoader();
+        draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/draco/gltf/');
+        loader.setDRACOLoader(draco);
+        const ktx2 = new KTX2Loader();
+        ktx2.setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/');
+        ktx2.detectSupport(renderer);
+        loader.setKTX2Loader(ktx2);
+        loader.setMeshoptDecoder(MeshoptDecoder);
+        const glbCache = new Map<string, Promise<AnyObj>>();
+        const loadGlb = (o: Object3D): Promise<AnyObj> => {
+          const key = o.glb?.sourceKey || o.glb?.sourceUrl || o.id;
+          const hit = glbCache.get(key); if (hit) return hit;
+          const promise = (async () => {
+            const blob = await loadGlbSource(o.glb?.sourceKey);
+            const url = blob ? URL.createObjectURL(blob) : o.glb?.sourceUrl;
+            if (!url) throw new Error('GLB original não guardado');
+            try { return await loader.loadAsync(url); }
+            finally { if (blob) URL.revokeObjectURL(url); }
+          })();
+          glbCache.set(key, promise);
+          promise.catch(() => glbCache.delete(key));
+          return promise;
+        };
+        const clipFor = (clips: AnyObj[], animation: string) => {
+          const patterns: Record<string, RegExp> = {
+            idle: /idle|stand|respir/i, walk: /walk|andar/i, run: /run|sprint|corr/i,
+            attack: /attack|hit|punch|kick|atac/i, jump: /jump|salt/i, dance: /dance|danc/i,
+            wave: /wave|acenar/i, swim: /swim|nadar/i, crouch: /crouch|agach/i, bounce: /bounce|jump/i,
+          };
+          return clips.find((c) => patterns[animation]?.test(c.name)) || clips.find((c) => /idle|walk/i.test(c.name)) || clips[0];
+        };
+
+        interface Entry { group: AnyObj; object: Object3D; mixer?: AnyObj; action?: AnyObj; clipName?: string }
+        const entries = new Map<string, Entry>();
+        let objectsKey = '';
+        const materialFor = (o: Object3D) => new THREE.MeshStandardMaterial({
+          color: o.color, roughness: o.roughness ?? 0.55, metalness: o.metallic ?? 0.08,
+          transparent: (o.opacity ?? 1) < 0.99, opacity: o.opacity ?? 1,
+          emissive: new THREE.Color(o.color), emissiveIntensity: (o.emissive ?? 0) * 0.7,
+        });
+        const primitive = (o: Object3D): AnyObj => {
+          const group = new THREE.Group();
+          const mat = materialFor(o);
+          const add = (geo: AnyObj, x = 0, y = 0, z = 0, material = mat, rx = 0, rz = 0) => {
+            const mesh = new THREE.Mesh(geo, material); mesh.position.set(x, y, z); mesh.rotation.set(rx, 0, rz);
+            mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); return mesh;
+          };
+          if (o.kind === 'character') {
+            const skin = new THREE.MeshStandardMaterial({ color: '#e8b58c', roughness: 0.65 });
+            const pants = new THREE.MeshStandardMaterial({ color: '#26324a', roughness: 0.8 });
+            add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0);
+            add(new THREE.SphereGeometry(0.24, 24, 18), 0, 0.74, 0, skin);
+            add(new THREE.SphereGeometry(0.25, 24, 14), 0, 0.82, -0.04, new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: 0.9 })).scale.y = 0.72;
+            add(new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), -0.33, 0.12, 0, mat, 0, 0.24);
+            add(new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), 0.33, 0.12, 0, mat, 0, -0.24);
+            add(new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), -0.15, -0.52, 0, pants);
+            add(new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), 0.15, -0.52, 0, pants);
+          } else if (o.kind === 'ball' || o.kind === 'sphere') add(new THREE.SphereGeometry(0.52, 36, 24));
+          else if (o.kind === 'cylinder') add(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 28));
+          else if (o.kind === 'cone') add(new THREE.ConeGeometry(0.55, 1.15, 28));
+          else if (o.kind === 'torus') add(new THREE.TorusGeometry(0.42, 0.17, 18, 36));
+          else if (o.kind === 'capsule') add(new THREE.CapsuleGeometry(0.34, 0.72, 8, 18));
+          else if (o.kind === 'plane') add(new THREE.BoxGeometry(1, 0.06, 1));
+          else if (o.kind === 'sprite') {
+            const url = (o.galleryId ? propsRef.current.imageById.get(o.galleryId) : '') || o.imageUrl || '';
+            if (url) {
+              const tex = new THREE.TextureLoader().load(url);
+              tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+              add(new THREE.PlaneGeometry(1, 1.35), 0, 0, 0,
+                new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide, roughness: 0.8 }));
+            } else add(new THREE.CapsuleGeometry(0.34, 0.72, 8, 18));
+          } else if (o.kind === 'glb' && o.glb?.positions?.length) {
+            // Reserva (modelo antigo sem original): malha leve com cor por face.
+            const positions = new Float32Array(o.glb.positions);
+            const colors = new Float32Array(positions.length);
+            const tmp = new THREE.Color();
+            o.glb.indices.forEach((vi, i) => {
+              if (i % 3 === 0) tmp.set(o.glb!.faceColors[i / 3] || o.color);
+              colors.set([tmp.r, tmp.g, tmp.b], vi * 3);
+            });
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+            geo.setIndex(o.glb.indices); geo.computeVertexNormals();
+            add(geo, 0, 0, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }));
+          } else add(new THREE.BoxGeometry(0.95, 0.95, 0.95));
+          if (o.textureImageUrl && o.kind !== 'sprite' && o.kind !== 'glb') {
+            const tex = new THREE.TextureLoader().load(o.textureImageUrl);
+            tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+            tex.repeat.set(Math.max(1, o.textureScale || 2), Math.max(1, o.textureScale || 2)); tex.anisotropy = 8;
+            group.traverse((node: AnyObj) => { if (node.isMesh) { node.material = node.material.clone(); node.material.map = tex; node.material.needsUpdate = true; } });
+          }
+          return group;
+        };
+        const syncObjects = () => {
+          const p = propsRef.current.project;
+          const w = normalizeWorld3D(p.world);
+          const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
+          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
+          if (key === objectsKey) {
+            visible.forEach((o) => { const e = entries.get(o.id); if (e) e.object = o; });
+            return;
+          }
+          objectsKey = key;
+          const keep = new Set(visible.map((o) => o.id));
+          for (const [id, entry] of entries) if (!keep.has(id)) { disposeGroup(entry.group); objectGroup.remove(entry.group); entries.delete(id); }
+          for (const o of visible) {
+            const signature = JSON.stringify([o.kind, o.color, o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
+            const existing = entries.get(o.id);
+            if (existing && existing.group.userData.signature === signature) { existing.object = o; continue; }
+            if (existing) { disposeGroup(existing.group); objectGroup.remove(existing.group); entries.delete(o.id); }
+            const group = primitive(o);
+            group.userData.signature = signature;
+            const entry: Entry = { group, object: o };
+            entries.set(o.id, entry); objectGroup.add(group);
+            if (o.kind === 'glb' && (o.glb?.sourceKey || o.glb?.sourceUrl)) {
+              loadGlb(o).then((gltf) => {
+                if (disposed || entries.get(o.id) !== entry) return;
+                const model = SkeletonUtils.clone(gltf.scene);
+                model.traverse((node: AnyObj) => {
+                  if (node.isMesh || node.isSkinnedMesh) {
+                    node.castShadow = true; node.receiveShadow = true; node.frustumCulled = false;
+                    const mats = Array.isArray(node.material) ? node.material : [node.material];
+                    mats.forEach((m: AnyObj) => { if (m) { m.envMapIntensity = 0.85; if (m.map) m.map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); } });
+                  }
+                });
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3());
+                const center = box.getCenter(new THREE.Vector3());
+                const targetH = o.glb?.bounds?.[1] || 1.9;
+                const scale = Math.min(targetH / Math.max(0.001, size.y), 2.9 / Math.max(0.001, size.x, size.z));
+                const inner = new THREE.Group();
+                inner.scale.setScalar(scale);
+                inner.position.set(-center.x * scale, -(box.min.y * scale) - targetH / 2, -center.z * scale);
+                inner.add(model);
+                disposeGroup(entry.group); entry.group.clear(); entry.group.add(inner);
+                if (gltf.animations?.length) {
+                  entry.mixer = new THREE.AnimationMixer(model);
+                  const clip = clipFor(gltf.animations, o.animation);
+                  entry.clipName = clip?.name;
+                  if (clip) { entry.action = entry.mixer.clipAction(clip); entry.action.play(); }
+                }
+              }).catch(() => { /* fica a malha de reserva, sem fingir HD */ });
+            }
+          }
+        };
+
+        let lastSize = '';
+        const resize = () => {
+          const rect = canvas.getBoundingClientRect();
+          if (!rect.width || !rect.height) return;
+          const prof = qualityProfile(propsRef.current.quality);
+          const sizeKey = `${Math.round(rect.width)}x${Math.round(rect.height)}@${prof.dpr}`;
+          if (sizeKey === lastSize) return;
+          lastSize = sizeKey;
+          renderer.setPixelRatio(Math.min(prof.dpr, window.devicePixelRatio || 1));
+          renderer.setSize(rect.width, rect.height, false);
+          cam.aspect = rect.width / rect.height; cam.updateProjectionMatrix();
+        };
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+        ro?.observe(canvas); resize();
+        const clock = new THREE.Clock();
+        let lastStats = '';
+        const tick = () => {
+          if (disposed) return;
+          raf = requestAnimationFrame(tick);
+          const { project: p, frame: fr, camera: c, quality: q, focusId: fid } = propsRef.current;
+          buildWorld(); syncObjects(); resize();
+          const dt = Math.min(0.05, clock.getDelta());
+          const t = clock.elapsedTime;
+          if (water) { water.material.map.offset.set(t * 0.012, t * 0.007); water.position.y = waterY(normalizeWorld3D(p.world)) + Math.sin(t * 1.4) * 0.018; }
+          clouds.forEach((cloud, i) => { cloud.position.x += dt * (0.22 + i * 0.012); if (cloud.position.x > 52) cloud.position.x = -52; });
+          birds.forEach((bird, i) => {
+            const u = bird.userData;
+            bird.position.set(((u.off + t * u.sp * 2.2) % 96) - 48, u.y + Math.sin(t * 1.7 + i) * 0.35, u.z);
+            bird.scale.y = 0.55 + Math.abs(Math.sin(t * 7 + i * 1.3)) * 0.9;
+            bird.rotation.y = Math.PI / 2;
+          });
+          for (const entry of entries.values()) {
+            const o = entry.object;
+            const tr = transformAtFrame(o, fr, p.fps);
+            entry.group.position.set(tr.x, tr.y, tr.z);
+            entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, tr.rz * Math.PI / 180);
+            entry.group.scale.set(tr.sx, tr.sy, tr.sz);
+            if (entry.mixer) {
+              entry.mixer.timeScale = Math.max(0.1, o.animSpeed || 1);
+              entry.mixer.update(dt);
+            }
+          }
+          const player = p.objects.find((o) => o.id === fid) || p.objects.find((o) => o.role === 'player');
+          const target = new THREE.Vector3(player?.x || 0, (player?.y || 0) + 0.25, player?.z || 0);
+          const aspect = cam.aspect || 1;
+          const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, player?.glb?.bounds?.[1] || 1.9, player?.glb?.bounds?.[0] || 1.4);
+          cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
+          const yaw = c.yaw * Math.PI / 180, pitch = Math.max(-0.2, c.pitch * Math.PI / 180);
+          cam.position.set(
+            target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+            target.y + Math.sin(pitch) * dist,
+            target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
+          );
+          cam.lookAt(target);
+          scene.fog.near = qualityProfile(q).fog * 0.55;
+          scene.fog.far = qualityProfile(q).fog * 1.75;
+          renderer.render(scene, cam);
+          const tris = renderer.info.render.triangles;
+          const key = `${tris}-${treeCount}-${q}`;
+          if (key !== lastStats) { lastStats = key; statsRef.current?.({ triangles: tris, vertices: 0, trees: treeCount }); }
+        };
+        tick();
+        cleanup = () => {
+          ro?.disconnect();
+          disposeGroup(worldGroup); disposeGroup(objectGroup);
+          draco.dispose(); ktx2.dispose(); pmrem.dispose();
+          scene.environment?.dispose?.();
+          renderer.dispose();
+        };
+      } catch {
+        if (!disposed) errorRef.current?.();
+      }
+    })();
+    return () => { disposed = true; cancelAnimationFrame(raf); cleanup?.(); };
+  }, []);
+
+  return <canvas ref={ref} aria-label="Viewport Three.js HD: GLB com texturas e animação por ossos, arrasta para orbitar, pinça para zoom"
+    className="block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing" />;
+}

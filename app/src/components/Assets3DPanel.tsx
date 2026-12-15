@@ -16,7 +16,7 @@ import {
 import { validateSpriteImport } from '../services/spriteStudio';
 import type { Object3D, Studio3DProject } from '../services/studio3d';
 import { importGameSource, searchGameSources, type GameSourceResult } from '../services/gameSources'; // v201
-import { addGlbToProject, type ParsedGlb } from '../services/gameStudioAi'; // v201
+import { addGlbToProject, attachGlbSource, type ParsedGlb } from '../services/gameStudioAi'; // v201 threejs-glb-texturas-skinning-v208
 import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { guessAudioEvent, learnAudioPreference, loadAudioProfile, playGameAudio, saveAudioProfile } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
@@ -99,7 +99,7 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
         onApplyTexture({ galleryId: item.id, imageUrl: imported.imageUrl, name: r.title, attribution: r.attribution, license: r.license, sourceUrl: r.sourceUrl });
         onNotice(`🧱 ${r.source} (${r.license}): “${r.title}” aplicado a ${selected?.name || 'objeto'} e guardado na galeria.`);
       } else {
-        const added = addGlbToProject(project, imported.parsed as ParsedGlb);
+        const added = addGlbToProject(project, await attachGlbSource(imported.parsed as ParsedGlb)); // v208 original HD guardado
         const asPlayer = kind === 'character' || kind === 'animation';
         const next = asPlayer ? added.project : {
           ...added.project,

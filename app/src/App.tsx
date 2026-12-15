@@ -6,7 +6,8 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
-import { addGlbToProject, applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198
+import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
+import { detectProjectSuggestion, dismissSuggestion, isSuggestionDismissed } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208
 import { importGameSource, searchGameSources } from './services/gameSources'; // controles-generos-fontes-jogo-animacao-ia-v201
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
@@ -352,6 +353,18 @@ export default function App() {
     [activeProject]
   );
 
+  // v208: propõe projeto pelo tema (Sim/Não), só em projeto genérico.
+  const [suggestionTick, setSuggestionTick] = useState(0);
+  const projectSuggestion = useMemo(() => {
+    void suggestionTick;
+    if (activeProject.topic || !/^(geral|conversa geral|projeto|novo projeto)$/i.test(activeProject.name.trim())) return null;
+    const found = detectProjectSuggestion(
+      activeConversation.messages.filter((m) => m.role === 'user').map((m) => m.content),
+      projects.map((p) => p.name),
+    );
+    return found && !isSuggestionDismissed(found.topic, activeConversation.id) ? found : null;
+  }, [activeProject, activeConversation, projects, suggestionTick]);
+
   const applicableRules = useMemo(
     () =>
       rules.filter((r) => {
@@ -433,6 +446,29 @@ export default function App() {
     };
     setProjects((prev) => [...prev, nextProject]);
     setActiveProjectId(id);
+  };
+
+  // v208 aceitar/recusar projeto automático proposto pelo tema.
+  const handleAcceptProjectSuggestion = () => {
+    if (!projectSuggestion) return;
+    const id = `proj_${Date.now()}`;
+    const conv = { ...activeConversation, id: `conv_${Date.now()}`, updatedAt: Date.now() };
+    const nextProject: Project = {
+      id, name: projectSuggestion.name, icon: projectSuggestion.icon, color: projectSuggestion.color,
+      topic: projectSuggestion.topic, skillSummary: projectSuggestion.skillSummary,
+      memorySummary: projectSuggestion.skillSummary, topicKeywords: projectSuggestion.keywords,
+      createdAt: Date.now(), updatedAt: Date.now(), messages: conv.messages,
+      conversations: [conv], activeConversationId: conv.id,
+    };
+    setProjects((prev) => [...prev, nextProject]);
+    setActiveProjectId(id);
+    addLessonSilently({ category: 'fact', sentiment: 'positive',
+      summary: `Projeto automático aceite: ${projectSuggestion.icon} ${projectSuggestion.name} — ${projectSuggestion.skillSummary}` });
+  };
+  const handleDismissProjectSuggestion = () => {
+    if (!projectSuggestion) return;
+    dismissSuggestion(projectSuggestion.topic, activeConversation.id);
+    setSuggestionTick((v) => v + 1);
   };
 
   const handleRenameProject = (id: string, newName: string) => {
@@ -1324,7 +1360,7 @@ export default function App() {
                 content = `🔊 **Fontes unificadas** para “${assetCmd.query}”:\n${list}\n\nLiguei **${direct.title}** (${direct.source} · ${direct.license}) ao áudio deste projeto. Atribuição: ${direct.attribution}\nAjusta evento/buses em Jogo 3D → 🔊 Áudio.`;
               } else if (importedGame.type === 'model') {
                 const scene = loadStudio3DProject();
-                const added = addGlbToProject(scene, importedGame.parsed);
+                const added = addGlbToProject(scene, await attachGlbSource(importedGame.parsed)); // v208 original HD guardado
                 const asPlayer = assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation';
                 const nextScene = asPlayer ? added.project : {
                   ...added.project,
@@ -2410,7 +2446,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v207
+            Space Memory · v208
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2492,6 +2528,9 @@ export default function App() {
             }}
             onSendMessage={handleSendMessage}
             onSubmitFeedback={handleSubmitFeedback}
+            projectSuggestion={projectSuggestion}
+            onAcceptProjectSuggestion={handleAcceptProjectSuggestion}
+            onDismissProjectSuggestion={handleDismissProjectSuggestion}
           />
         ) : (
           <ImagesView

@@ -213,6 +213,8 @@ export function validateProjects(input: unknown): Project[] {
       updatedAt: asNum(raw.updatedAt, Date.now()), messages: active.messages, conversations,
       activeConversationId: active.id, memorySummary: asStr(raw.memorySummary, 1000) || undefined,
       topicKeywords: asStrArray(raw.topicKeywords, 20, 80),
+      icon: asStr(raw.icon, 8) || undefined, color: /^#[0-9a-f]{6}$/i.test(asStr(raw.color, 20)) ? asStr(raw.color, 20) : undefined,
+      topic: asStr(raw.topic, 80) || undefined, skillSummary: asStr(raw.skillSummary, 1000) || undefined, // v208
     });
   });
   return projects;

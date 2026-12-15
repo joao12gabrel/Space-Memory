@@ -166,6 +166,7 @@ export interface Project {
   activeConversationId?: string;
   memorySummary?: string;
   topicKeywords?: string[];
+  icon?: string; color?: string; topic?: string; skillSummary?: string; // chat-limpo-projeto-automatico-v208
 }
 
 export type ImageGenerationMode = 'real' | 'code';
