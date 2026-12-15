@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   pexelsKey: '',
   pixabayKey: '',
   unsplashKey: '',
+  poofKey: '',
   webSearchEnabled: true,
   reasoningMode: 'medium',
   saveGemmaDualAi: true,
@@ -577,6 +578,7 @@ export function exportFullBackup(
     pexelsKey: _px,
     pixabayKey: _pb,
     unsplashKey: _un,
+    poofKey: _poof,
     ...safeSettings
   } = settings;
   return {

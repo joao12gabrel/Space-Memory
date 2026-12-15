@@ -746,6 +746,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <input type="password" value={draft[field]} onChange={(e) => updateDraft({ [field]: e.target.value } as Partial<AppSettings>)} placeholder={`${label} (cola só aqui)`} autoComplete="off" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-sky-400/25 text-xs font-mono text-zinc-100" />
                     </div>
                   ))}
+                  <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Remover fundo profissional (opcional)</b> — Poof dá 100 créditos grátis/mês, sem cartão. Sem chave, o editor usa U²-Netp local grátis (4,6 MB, sem upload). A chave fica só neste telemóvel e fora dos backups.</p>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-zinc-400">Poof — chave grátis · <a href="https://dash.poof.bg/auth/sign-up" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">criar em dash.poof.bg ↗</a>{draft.poofKey?.trim() ? ' · ✓ guardada' : ''}</label>
+                    <input type="password" value={draft.poofKey || ''} onChange={(e) => updateDraft({ poofKey: e.target.value })} placeholder="Chave Poof (cola só aqui)" autoComplete="off" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/25 text-xs font-mono text-zinc-100" />
+                  </div>
                 </div>
 
                 <div className="space-y-1.5 pt-2 border-t border-white/8">

@@ -218,7 +218,7 @@ export interface GalleryItem {
   feedbackNote?: string;
   // v144: feedback específico da remoção de fundo (método/sujeito/tolerância)
   // guardado como lição para melhorar a próxima remoção.
-  bgRemovalFeedback?: { vote: 'ok' | 'nok'; method: 'leve-cor' | 'ia-pesada'; subject?: string; color?: string; tolerance?: number; coverage?: number; note?: string; at: number };
+  bgRemovalFeedback?: { vote: 'ok' | 'nok'; method: 'leve-cor' | 'ia-pesada' | 'u2netp' | 'poof'; subject?: string; color?: string; tolerance?: number; coverage?: number; note?: string; at: number };
   pinned?: boolean;
   // v95: aprendizagem por imagem externa (ex.: gerada no Meta AI e importada).
   sourceKind?: 'generated' | 'external' | 'meta-ai' | 'imported';
@@ -295,6 +295,8 @@ export interface AppSettings {
   pexelsKey: string;
   pixabayKey: string;
   unsplashKey: string;
+  // v148: Poof opcional (100 créditos grátis/mês), só neste aparelho.
+  poofKey: string;
   webSearchEnabled: boolean;
   reasoningMode: ReasoningMode;
   saveGemmaDualAi: boolean;

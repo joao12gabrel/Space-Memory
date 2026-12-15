@@ -40,6 +40,8 @@ import {
 import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from '../types/spaceMemory';
 import { parseNaturalEdit } from '../services/naturalEdit';
 import { colorNamePt, detectBorderColor, hexToRgb, removeConnectedColorBackground, rgbToHex } from '../services/colorBackground'; // fundo-por-cor-v142
+import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NETP_SIZE } from '../services/backgroundRemoval'; // fundo-u2netp-v148
+import { loadSettings } from '../services/storage';
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -117,7 +119,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [bgColorBusy, setBgColorBusy] = useState(false); // fundo-por-cor-v142
   const [objectBusy, setObjectBusy] = useState(false); // objetos-visao-camadas-v143
   // feedback-fundo-v144: depois de remover, perguntar bom/mau e guardar lição.
-  const [pendingBgFeedback, setPendingBgFeedback] = useState<{ method: 'leve-cor' | 'ia-pesada'; color?: string; tolerance?: number; coverage?: number } | null>(null);
+  const [pendingBgFeedback, setPendingBgFeedback] = useState<{ method: 'leve-cor' | 'ia-pesada' | 'u2netp' | 'poof'; color?: string; tolerance?: number; coverage?: number } | null>(null);
   const [bgFeedbackSaved, setBgFeedbackSaved] = useState(item?.bgRemovalFeedback);
   const [bgPickMode, setBgPickMode] = useState(false);
   const [pickedBgColor, setPickedBgColor] = useState('#ffffff');
@@ -1472,6 +1474,115 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     await removeBackgroundFromLayer(undefined, color);
   };
 
+  // fundo-u2netp-v148: IA leve real (U²-Netp 4,6 MB, Apache-2.0) em Worker.
+  // Identifica o sujeito/objeto principal mesmo com fundo fotográfico
+  // (carro, gato na neve, etc.), sem chave/upload e sem bloquear a página.
+  const applyCutoutDataUrl = (nextDataUrl: string, method: 'u2netp' | 'poof', coverage: number) => {
+    const target = getTargetImageLayerIn(layers);
+    if (!target) return false;
+    const nextLayers = layers.map((l) => l.id === target.id
+      ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height }
+      : l);
+    setLayers(nextLayers);
+    setShowObjectOutline(false);
+    pushHistory(nextLayers, adjustments, method === 'poof' ? `Remover fundo Poof (${subjectLabel})` : `Remover fundo IA leve U²-Netp (${subjectLabel})`);
+    setPendingBgFeedback({ method, coverage });
+    return true;
+  };
+
+  const handleRemoveBackgroundU2Netp = async () => {
+    if (bgColorBusy || objectBusy) return;
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl) { setObjectStatus('Sem imagem base para remover o fundo.'); return; }
+    setBgColorBusy(true);
+    setObjectStatus(`A identificar ${subjectLabel} com IA leve U²-Netp (4,6 MB, no telemóvel, sem upload)…`);
+    await yieldToPaint();
+    try {
+      const img = await loadImage(target.dataUrl);
+      const small = document.createElement('canvas');
+      small.width = U2NETP_SIZE; small.height = U2NETP_SIZE;
+      const sctx = small.getContext('2d')!;
+      sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(img, 0, 0, U2NETP_SIZE, U2NETP_SIZE);
+      const rgba = sctx.getImageData(0, 0, U2NETP_SIZE, U2NETP_SIZE).data;
+      const mask = await runU2NetpMask(rgba, (stage) => {
+        if (stage === 'modelo') setObjectStatus('A descarregar o modelo leve U²-Netp (4,6 MB, só na 1ª vez)…');
+        else if (stage === 'inferencia') setObjectStatus(`A recortar ${subjectLabel} no telemóvel…`);
+      });
+      const coverage = maskCoverage(mask);
+      if (coverage < 0.02 || coverage > 0.95) throw new Error('a IA leve não encontrou um sujeito claro');
+      const workScale = Math.min(1, 1536 / Math.max(canvasSize.width, canvasSize.height));
+      const off = document.createElement('canvas');
+      off.width = Math.max(8, Math.round(canvasSize.width * workScale));
+      off.height = Math.max(8, Math.round(canvasSize.height * workScale));
+      const octx = off.getContext('2d')!;
+      octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+      octx.drawImage(img, 0, 0, off.width, off.height);
+      const maskCanvas = document.createElement('canvas');
+      maskCanvas.width = U2NETP_SIZE; maskCanvas.height = U2NETP_SIZE;
+      const mctx = maskCanvas.getContext('2d')!;
+      const maskData = mctx.createImageData(U2NETP_SIZE, U2NETP_SIZE);
+      for (let i = 0; i < mask.length; i++) {
+        const a = Math.round(maskAlpha(mask[i]) * 255);
+        maskData.data[i * 4] = 255; maskData.data[i * 4 + 1] = 255; maskData.data[i * 4 + 2] = 255; maskData.data[i * 4 + 3] = a;
+      }
+      mctx.putImageData(maskData, 0, 0);
+      const scaledMask = document.createElement('canvas');
+      scaledMask.width = off.width; scaledMask.height = off.height;
+      const smctx = scaledMask.getContext('2d')!;
+      smctx.imageSmoothingEnabled = true; smctx.imageSmoothingQuality = 'high';
+      smctx.drawImage(maskCanvas, 0, 0, off.width, off.height);
+      const imageData = octx.getImageData(0, 0, off.width, off.height);
+      const alpha = smctx.getImageData(0, 0, off.width, off.height).data;
+      for (let i = 0; i < imageData.data.length; i += 4) {
+        imageData.data[i + 3] = Math.round(imageData.data[i + 3] * (alpha[i + 3] / 255));
+      }
+      octx.putImageData(imageData, 0, 0);
+      if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'u2netp', 1 - coverage)) throw new Error('sem camada alvo');
+      setObjectStatus(`Fundo removido com IA leve U²-Netp: ${subjectLabel} mantido (${Math.round(coverage * 100)}% da imagem). Sem chave, sem upload. Se sobrar/cortar, diz 👍/👎 para aprender.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setObjectStatus(`IA leve não conseguiu (${message}). A tentar a rota por cor das bordas…`);
+      setBgColorBusy(false);
+      await removeBackgroundFromLayer(undefined, detectedBg?.hex || pickedBgColor);
+      return;
+    } finally { setBgColorBusy(false); }
+  };
+
+  // fundo-poof-v148: qualidade profissional opcional (100 grátis/mês).
+  const handleRemoveBackgroundPoof = async () => {
+    if (bgColorBusy || objectBusy) return;
+    const key = loadSettings().poofKey?.trim();
+    if (!key) {
+      setObjectStatus('Poof é opcional: cria a chave grátis (100/mês, sem cartão) e cola em Definições ⚙️ → Remover fundo profissional. Sem chave usa a IA leve U²-Netp.');
+      return;
+    }
+    const composed = await composeRasterLayersToCanvas(layers);
+    if (!composed) { setObjectStatus('Sem imagem para enviar ao Poof.'); return; }
+    setBgColorBusy(true);
+    setObjectStatus('A remover o fundo no Poof (qualidade profissional, 1 crédito grátis)…');
+    await yieldToPaint();
+    try {
+      const blob = await new Promise<Blob>((resolve, reject) => composed.toBlob((b) => b ? resolve(b) : reject(new Error('não consegui preparar a imagem')), 'image/png'));
+      const out = await removeBackgroundWithPoof(blob, key);
+      const url = URL.createObjectURL(out);
+      try {
+        const img = await loadImage(url);
+        const off = document.createElement('canvas');
+        off.width = canvasSize.width; off.height = canvasSize.height;
+        const octx = off.getContext('2d')!;
+        octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+        const scale = Math.min(off.width / img.naturalWidth, off.height / img.naturalHeight);
+        const w = img.naturalWidth * scale; const h = img.naturalHeight * scale;
+        octx.drawImage(img, (off.width - w) / 2, (off.height - h) / 2, w, h);
+        if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'poof', 0)) throw new Error('sem camada alvo');
+        setObjectStatus(`Fundo removido no Poof: ${subjectLabel} mantido com qualidade profissional.`);
+      } finally { URL.revokeObjectURL(url); }
+    } catch (error) {
+      setObjectStatus(`Poof falhou (${error instanceof Error ? error.message : String(error)}). Usa a IA leve U²-Netp ou a rota por cor.`);
+    } finally { setBgColorBusy(false); }
+  };
+
   const saveBgRemovalFeedback = (vote: 'ok' | 'nok', note?: string) => {
     if (!pendingBgFeedback) return;
     const record = { vote, method: pendingBgFeedback.method, subject: subjectLabel, color: pendingBgFeedback.color, tolerance: pendingBgFeedback.tolerance, coverage: pendingBgFeedback.coverage, note, at: Date.now() };
@@ -1866,7 +1977,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <div className="max-w-lg mx-auto space-y-2" aria-label="Sugestões de edição">
             <p className="text-[11px] text-zinc-400">Ideias para esta imagem — toca para aplicar ou abrir a ferramenta. Nada muda sem tocares.</p>
             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5">
-              <button type="button" disabled={bgColorBusy} onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleRemoveBackgroundLight(); }} className="min-h-[48px] px-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">✂️ Remover fundo</button>
+              <button type="button" disabled={bgColorBusy} onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleRemoveBackgroundU2Netp(); }} className="min-h-[48px] px-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">✂️ Remover fundo</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('melhorar automaticamente com mais luz e contraste'); applyNaturalAdjustment('melhorar automaticamente com mais luz e contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✨ Melhorar luz/cor</button>
               {safeObjectBoxes.slice(0, 2).map((ob) => { const label = ob.labelPt || ob.label; return (
                 <button key={label} type="button" onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleSemanticObjectLayer(ob); }} className="min-h-[48px] px-2 rounded-xl bg-violet-500/20 border border-violet-400/35 text-violet-100 text-xs font-bold truncate">🎯 Destacar {label}</button>
@@ -1905,8 +2016,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 <p className="text-[10px] text-zinc-400">O feedback fica guardado como lição (método, sujeito, cor, tolerância) para a próxima remoção sair melhor.</p>
               </div>
             )}
-            <button type="button" disabled={bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundLight()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgColorBusy ? 'A remover o fundo…' : `Remover fundo leve${identifiedSubject ? ` · manter ${subjectLabel}` : ''}`}</button>
-            <p className="text-[11px] text-zinc-400">Rota leve: usa o título/caixa da visão e a cor das bordas — sem descarregar modelo, não encrava.</p>
+            <button type="button" disabled={bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundU2Netp()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgColorBusy ? 'A remover o fundo…' : `Remover fundo IA leve${identifiedSubject ? ` · manter ${subjectLabel}` : ''}`}</button>
+            <p className="text-[11px] text-zinc-400">U²-Netp grátis no telemóvel (4,6 MB, Apache-2.0, em segundo plano, sem chave/upload): identifica o objeto principal mesmo com fundo fotográfico. Cor das bordas fica como reserva.</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" disabled={bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundPoof()} className="min-h-[44px] px-2 rounded-xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-[11px] font-black disabled:opacity-50">✨ Poof profissional · 100 grátis/mês</button>
+              <button type="button" disabled={bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundLight()} className="min-h-[44px] px-2 rounded-xl bg-white/7 border border-white/12 text-zinc-100 text-[11px] font-bold disabled:opacity-50">Reserva: cor das bordas</button>
+            </div>
             {safeObjectBoxes.length > 0 && <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleSeparateVisionObjects()} className="w-full min-h-[48px] px-3 rounded-2xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-xs font-black disabled:opacity-50">{objectBusy ? 'A separar objetos…' : `🧩 Separar objetos da visão em camadas (${safeObjectBoxes.length})`}</button>}
 
             <div className="rounded-2xl border border-sky-400/25 bg-sky-500/8 p-2.5 space-y-2" aria-label="Remover fundo por cor">
@@ -2265,11 +2380,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 {cleanMode === 'bg-auto' ? (
                   <button
                     type="button"
-                    onClick={() => void removeBackgroundFromLayer()}
+                    onClick={() => void handleRemoveBackgroundU2Netp()}
                     className="w-full min-h-[40px] rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5"
                   >
                     <Scissors className="w-4 h-4" />
-                    Remover fundo automaticamente
+                    Remover fundo IA leve automaticamente
                   </button>
                 ) : (
                   <p className="text-[11px] text-sky-300">
