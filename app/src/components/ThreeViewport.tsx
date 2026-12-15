@@ -1,9 +1,9 @@
-// andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
 import React, { useEffect, useRef } from 'react';
-import { normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d';
+import { biomeAt, normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d'; // biomas-zonas-sem-chip-v221
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
 import { boneRole, bodyLife, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // animacoes-genero-rig-arma-chute-vida-v214
@@ -160,18 +160,21 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           geo.rotateX(-Math.PI / 2);
           const pos = geo.attributes.position;
           const colors = new Float32Array(pos.count * 3);
-          const pal = (PAL[w.environment] || PAL.plains).map((c) => new THREE.Color(c));
-          const rock = new THREE.Color(w.environment === 'desert' || w.environment === 'canyon' ? '#9a5a28' : '#7d7668');
+          const palCache = new Map<string, AnyObj[]>();
+          const palFor = (env: string) => { if (!palCache.has(env)) palCache.set(env, (PAL[env] || PAL.plains).map((c) => new THREE.Color(c))); return palCache.get(env)!; };
+          const pal = palFor(w.environment);
           const sand = new THREE.Color('#ecd28a');
           for (let i = 0; i < pos.count; i++) {
             const x = pos.getX(i), z = pos.getZ(i), y = terrainHeightAt(w, x, z);
+            const envHere = biomeAt(w, x, z); const pal = palFor(envHere); // v221 cor da zona
+            const rock = new THREE.Color(envHere === 'desert' || envHere === 'canyon' ? '#9a5a28' : '#7d7668');
             pos.setY(i, y);
             const e = view / seg;
             const slope = Math.min(1, Math.abs(terrainHeightAt(w, x + e, z) - y) + Math.abs(terrainHeightAt(w, x, z + e) - y));
             let col = y < -0.45 ? pal[0].clone().lerp(pal[1], Math.max(0, (y + 1.7) / 1.25))
               : pal[1].clone().lerp(pal[2], Math.min(1, (y + 0.45) / 2.3));
-            if (y < waterY(w) + 0.22 && w.environment !== 'city') col.lerp(sand, 0.72);
-            if (w.environment === 'city') { // v212 ruas/passeios legíveis, sem placas escuras gigantes
+            if (y < waterY(w) + 0.22 && envHere !== 'city') col.lerp(sand, 0.72);
+            if (envHere === 'city') { // v212 ruas/passeios legíveis, sem placas escuras gigantes
               const rx = Math.abs(((x % 6) + 6) % 6), rz = Math.abs(((z % 6) + 6) % 6);
               const road = Math.min(rx, 6 - rx) < 0.62 || Math.min(rz, 6 - rz) < 0.62;
               const walk = Math.min(rx, 6 - rx) < 0.95 || Math.min(rz, 6 - rz) < 0.95;
@@ -193,48 +196,55 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const waterTex = detailTexture('#2b8fc4', '#bfe9ff', false); waterTex.repeat.set(9, 9);
           water = new THREE.Mesh(new THREE.PlaneGeometry(view, view, 1, 1),
             new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.56, depthWrite: false, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
-          water.rotation.x = -Math.PI / 2; water.visible = w.environment !== 'city'; water.position.y = waterY(w);
+          water.rotation.x = -Math.PI / 2; water.visible = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
           water.receiveShadow = true; worldGroup.add(water); // v219 água entra mesmo na cena (antes ficava no comentário)
           const foamTex=detailTexture('#dff6ff','#ffffff',false); foamTex.repeat.set(16,16);
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.16,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
-          const spots: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
+          const spots: Array<{ x: number; y: number; z: number; s: number; r: number; env: string }> = []; // v221 decoração por bioma
           for (let i = 0; i < prof.trees * 3 && spots.length < prof.trees; i++) {
             const x = (hash(w.seed + 31, i, 3) - 0.5) * (view - 3), z = (hash(w.seed + 37, i, 5) - 0.5) * (view - 3);
             if (Math.hypot(x, z) < (w.environment === 'city' ? 6.4 : 4.6)) continue; // v212 prédio nunca entre câmara e jogador no spawn
             const y = terrainHeightAt(w, x, z);
             if (y < waterY(w) + 0.06 || hash(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
-            spots.push({ x, y, z, s: 0.8 + hash(w.seed, i, 6) * 0.85, r: hash(w.seed, i, 8) * Math.PI * 2 });
+            spots.push({ x, y, z, s: 0.8 + hash(w.seed, i, 6) * 0.85, r: hash(w.seed, i, 8) * Math.PI * 2, env: biomeAt(w, x, z) });
           }
           treeCount = spots.length;
           const dummy = new THREE.Object3D();
-          const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void) => {
-            if (!spots.length) return;
-            const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
-            spots.forEach((spot, i) => { place(spot, i); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
+          const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void, subset: typeof spots = spots) => {
+            if (!subset.length) return;
+            const mesh = new THREE.InstancedMesh(geometry, material, subset.length);
+            subset.forEach((spot, i) => { place(spot, i); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
             mesh.castShadow = true; mesh.receiveShadow = true; worldGroup.add(mesh);
           };
-          if (w.environment === 'city') {
-            addInstanced(new THREE.BoxGeometry(1.25, 1, 1.25),
-              new THREE.MeshStandardMaterial({ map: spriteTexture((g) => { g.fillStyle = '#93a7bd'; g.fillRect(0,0,256,256); for (let wy=14; wy<240; wy+=30) for (let wx=14; wx<240; wx+=30) { g.fillStyle = hash(w.seed, wx, wy) > 0.35 ? '#cfe9ff' : '#42566e'; g.fillRect(wx, wy, 18, 20); } }), roughness: 0.5, metalness: 0.15 }),
-              (spot) => { const h = 1.8 + hash(w.seed, Math.round(spot.x * 10), Math.round(spot.z * 10)) * 4.6; dummy.position.set(spot.x, spot.y + h / 2, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(1, h, 1); });
-          } else if (w.environment === 'desert' || w.environment === 'canyon') {
-            addInstanced(new THREE.CapsuleGeometry(0.17, 0.95, 5, 10),
-              new THREE.MeshStandardMaterial({ color: pal[3], roughness: 0.85 }),
-              (spot) => { dummy.position.set(spot.x, spot.y + 0.62 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); });
-          } else {
-            addInstanced(new THREE.CylinderGeometry(0.09, 0.15, 0.95, 8),
-              new THREE.MeshStandardMaterial({ map: detailTexture('#6b4423', '#3f2812', false), roughness: 0.95 }),
-              (spot) => { dummy.position.set(spot.x, spot.y + 0.45 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); });
-            const crownMat = new THREE.MeshStandardMaterial({ color: pal[3], map: detailTexture('#ffffff', '#1d5c2a', true), roughness: 0.92 });
-            if (w.environment === 'island') {
-              addInstanced(new THREE.SphereGeometry(0.72, 14, 10), crownMat,
-                (spot) => { dummy.position.set(spot.x, spot.y + 1.45 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(spot.s, spot.s * 0.55, spot.s); });
+          // v221: cada zona com a sua decoração — prédios na cidade, cactos
+          // no deserto/cânion, palmeiras na ilha, pinheiros no resto.
+          const groupOf = (env: string) => env === 'city' ? 'city' : (env === 'desert' || env === 'canyon') ? 'cactus' : env === 'island' ? 'palm' : 'tree';
+          for (const kind of ['city', 'cactus', 'palm', 'tree'] as const) {
+            const subset = spots.filter((sp) => groupOf(sp.env) === kind);
+            if (!subset.length) continue;
+            if (kind === 'city') {
+              addInstanced(new THREE.BoxGeometry(1.25, 1, 1.25),
+                new THREE.MeshStandardMaterial({ map: spriteTexture((g) => { g.fillStyle = '#93a7bd'; g.fillRect(0,0,256,256); for (let wy=14; wy<240; wy+=30) for (let wx=14; wx<240; wx+=30) { g.fillStyle = hash(w.seed, wx, wy) > 0.35 ? '#cfe9ff' : '#42566e'; g.fillRect(wx, wy, 18, 20); } }), roughness: 0.5, metalness: 0.15 }),
+                (spot) => { const h = 1.8 + hash(w.seed, Math.round(spot.x * 10), Math.round(spot.z * 10)) * 4.6; dummy.position.set(spot.x, spot.y + h / 2, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(1, h, 1); }, subset);
+            } else if (kind === 'cactus') {
+              addInstanced(new THREE.CapsuleGeometry(0.17, 0.95, 5, 10),
+                new THREE.MeshStandardMaterial({ color: '#3e8e4f', roughness: 0.85 }),
+                (spot) => { dummy.position.set(spot.x, spot.y + 0.62 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); }, subset);
             } else {
-              for (let k = 0; k < 3; k++) {
-                addInstanced(new THREE.ConeGeometry(0.68 - k * 0.17, 1.05, 12), crownMat,
-                  (spot) => { dummy.position.set(spot.x, spot.y + (1.05 + k * 0.55) * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); });
+              addInstanced(new THREE.CylinderGeometry(0.09, 0.15, 0.95, 8),
+                new THREE.MeshStandardMaterial({ map: detailTexture('#6b4423', '#3f2812', false), roughness: 0.95 }),
+                (spot) => { dummy.position.set(spot.x, spot.y + 0.45 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); }, subset);
+              const crownMat = new THREE.MeshStandardMaterial({ color: '#2e7d32', map: detailTexture('#ffffff', '#1d5c2a', true), roughness: 0.92 });
+              if (kind === 'palm') {
+                addInstanced(new THREE.SphereGeometry(0.72, 14, 10), crownMat,
+                  (spot) => { dummy.position.set(spot.x, spot.y + 1.45 * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(spot.s, spot.s * 0.55, spot.s); }, subset);
+              } else {
+                for (let k = 0; k < 3; k++) {
+                  addInstanced(new THREE.ConeGeometry(0.68 - k * 0.17, 1.05, 12), crownMat,
+                    (spot) => { dummy.position.set(spot.x, spot.y + (1.05 + k * 0.55) * spot.s, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.setScalar(spot.s); }, subset);
+                }
               }
             }
           }

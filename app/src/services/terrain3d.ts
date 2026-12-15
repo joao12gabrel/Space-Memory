@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
+export const terrain3dVersion = 'biomas-zonas-sem-chip-v221 botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -25,11 +25,12 @@ export interface World3DConfig {
   obstacleDensity: number; // 0..1
   mapName: string;      // nome do mapa gerado por descrição
   mapDescription: string;
+  biomes: WorldEnvironment[]; // v221 zonas de biomas no mesmo jogo (vazio = só environment)
 }
 
 export const DEFAULT_WORLD3D: World3DConfig = {
   enabled: true, environment: 'plains', size: 48, height: 2.2,
-  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '',
+  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [],
 };
 
 export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; icon: string; hint: string }> = [
@@ -64,6 +65,9 @@ export function normalizeWorld3D(world?: Partial<World3DConfig> | null): World3D
     obstacleDensity: clamp(finite(world?.obstacleDensity, DEFAULT_WORLD3D.obstacleDensity), 0, 1),
     mapName: typeof world?.mapName === 'string' ? world.mapName.slice(0, 60) : '',
     mapDescription: typeof world?.mapDescription === 'string' ? world.mapDescription.slice(0, 240) : '',
+    biomes: Array.isArray(world?.biomes)
+      ? [...new Set(world!.biomes.filter((b) => WORLD_ENVIRONMENTS.some((e) => e.id === b)))].slice(0, 4) as WorldEnvironment[]
+      : [],
   };
 }
 
@@ -71,9 +75,36 @@ export const worldHalf = (world?: Partial<World3DConfig> | null) => normalizeWor
 export const worldLabel = (world?: Partial<World3DConfig> | null) => {
   const w = normalizeWorld3D(world);
   const env = WORLD_ENVIRONMENTS.find((e) => e.id === w.environment)!;
+  if (w.biomes.length > 1) {
+    const names = w.biomes.map((b) => { const e = WORLD_ENVIRONMENTS.find((x) => x.id === b)!; return `${e.icon} ${e.label}`; }).join(' + ');
+    return `🗺️ Biomas: ${names} · ${w.size}×${w.size} blocos${w.mapName ? ` · mapa “${w.mapName}”` : ''}`;
+  }
   return w.mode === 'endless'
     ? `♾️ Mundo infinito em loop · ${env.icon} ${env.label} · segmento ${w.loopLength} · ${w.lanes} faixas${w.mapName ? ` · mapa “${w.mapName}”` : ''}`
     : `${env.icon} ${env.label} · ${w.size}×${w.size} blocos${w.mapName ? ` · mapa “${w.mapName}”` : ''}`;
+};
+
+/** v221 biomas-zonas: qual bioma manda neste ponto do mapa. Zonas lado a
+ * lado (2 = metades, 3-4 = quadrantes/faixas) com fronteira ondulada por
+ * ruído da seed — floresta/deserto/neve/cidade no MESMO jogo, como pediu o
+ * Joao (nunca sempre o mesmo ambiente verde). Spawn fica no 1.º bioma. */
+export function biomeAt(worldInput: Partial<World3DConfig> | null | undefined, x: number, z: number): WorldEnvironment {
+  const w = normalizeWorld3D(worldInput);
+  if (w.biomes.length < 2) return w.environment;
+  const half = w.size / 2;
+  const wobble = (fbm(w.seed + 777, x * 0.045 + 9, z * 0.045 + 9) - 0.5) * half * 0.55;
+  if (w.biomes.length === 2) return (x + wobble) < 0 ? w.biomes[0] : w.biomes[1];
+  if (w.biomes.length === 3) {
+    const t = (x + wobble) / half; // -1..1 em três faixas
+    return t < -0.33 ? w.biomes[0] : t < 0.33 ? w.biomes[1] : w.biomes[2];
+  }
+  const east = (x + wobble) >= 0, south = (z - wobble * 0.6) >= 0;
+  return w.biomes[(south ? 2 : 0) + (east ? 1 : 0)];
+}
+export const biomeLabelAt = (world: Partial<World3DConfig> | null | undefined, x: number, z: number) => {
+  const id = biomeAt(world, x, z);
+  const e = WORLD_ENVIRONMENTS.find((v) => v.id === id)!;
+  return `${e.icon} ${e.label}`;
 };
 
 /** Coordenada dentro do loop: ao passar do fim volta ao início (mundo infinito). */
@@ -126,7 +157,7 @@ export function terrainHeightAt(worldInput: Partial<World3DConfig> | null | unde
   const w = normalizeWorld3D(worldInput);
   if (!Number.isFinite(x) || !Number.isFinite(z)) return -1.05;
   // v207 cache: terreno/preview pedem a mesma célula muitas vezes por frame.
-  const cacheKey = `${w.seed}|${w.environment}|${w.size}|${w.height}|${w.mode}|${w.loopLength}|${w.lanes}|${w.enabled}|${Math.round(x * 20)},${Math.round(z * 20)}`;
+  const cacheKey = `${w.seed}|${w.environment}|${w.biomes.join(',')}|${w.size}|${w.height}|${w.mode}|${w.loopLength}|${w.lanes}|${w.enabled}|${Math.round(x * 20)},${Math.round(z * 20)}`;
   const hit = heightCache.get(cacheKey);
   if (hit !== undefined) return hit;
   const result = terrainHeightRaw(w, x, z);
@@ -143,14 +174,15 @@ function terrainHeightRaw(w: World3DConfig, x: number, z: number): number {
   const edge = Math.max(Math.abs(nx), Math.abs(nz));
   let n = fbm(w.seed, x * 0.09 + 20, z * 0.09 + 20) - 0.5; // -0.5..0.5
   let amp = w.height;
-  if (w.environment === 'mountains') { n = Math.pow(Math.max(0, n + 0.28), 1.7) * 2.4 - 0.25; amp *= 1.65; }
-  if (w.environment === 'desert') n = Math.sin(x * 0.22 + fbm(w.seed, x * 0.05, z * 0.05) * 5) * 0.28 + n * 0.55;
-  if (w.environment === 'city') n *= 0.12;
-  if (w.environment === 'snow') n *= 0.65;
-  if (w.environment === 'canyon') n = Math.abs(n) * 2.2 - Math.max(0, 0.55 - Math.abs(nx)) * 1.1;
+  const envHere = biomeAt(w, x, z); // v221 altura segue o bioma da zona
+  if (envHere === 'mountains') { n = Math.pow(Math.max(0, n + 0.28), 1.7) * 2.4 - 0.25; amp *= 1.65; }
+  if (envHere === 'desert') n = Math.sin(x * 0.22 + fbm(w.seed, x * 0.05, z * 0.05) * 5) * 0.28 + n * 0.55;
+  if (envHere === 'city') n *= 0.12;
+  if (envHere === 'snow') n *= 0.65;
+  if (envHere === 'canyon') n = Math.abs(n) * 2.2 - Math.max(0, 0.55 - Math.abs(nx)) * 1.1;
   let y = -1.05 + n * amp;
   if (w.environment === 'island') y -= Math.pow(edge, 3.2) * (2.2 + w.height * 0.45);
-  if (w.environment === 'mountains' || w.environment === 'canyon') y += Math.pow(edge, 3) * 0.8;
+  if (envHere === 'mountains' || envHere === 'canyon') y += Math.pow(edge, 3) * 0.8;
   // v211: spawn SEMPRE acima da água. Com waterLevel alto a plataforma
   // antiga (-1.05) ficava debaixo da folha de água e o jogador/GLB
   // desaparecia no ambiente (prints v209: só água azul).
@@ -223,18 +255,20 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       const x0 = originX + ix * step, z0 = originZ + iz * step, x1 = x0 + step, z1 = z0 + step;
       const cx = x0 + step / 2, cz = z0 + step / 2;
       // Altura voxel: quantizada em degraus de bloco (aspeto Minecraft).
+      const cellEnv = biomeAt(w, cx, cz); // v221 cor/decoração da zona
+      const palette = PALETTES[cellEnv];
       const raw = terrainHeightAt(w, cx, cz);
       const y = Math.round(raw / 0.42) * 0.42;
       const hNorm = clamp((y + 1.6) / 3.4, 0, 1);
       let fill = hNorm < 0.38 ? palette.low : hNorm < 0.72 ? palette.mid : palette.high;
-      if (w.environment === 'city' && (ix % 6 === 0 || iz % 6 === 0)) fill = '#1f2937'; // ruas
+      if (cellEnv === 'city' && (ix % 6 === 0 || iz % 6 === 0)) fill = '#1f2937'; // ruas
       if (hash2(w.seed + 77, ix, iz) > 0.93) fill = palette.high;
       // graficos-3d-limpos-fullscreen-bola-v196: topo ligeiramente maior
       // (fecha costuras entre células) + os 4 lados onde há desnível, para
       // nunca se ver buracos/falhas no terreno seja qual for o ângulo.
       const ov = step * 0.035, cellSeed = w.seed + ix * 131 + iz * 197;
       push([[x0 - ov, y, z0 - ov], [x1 + ov, y, z0 - ov], [x1 + ov, y, z1 + ov], [x0 - ov, y, z1 + ov]], fill, 1,
-        w.environment === 'desert' || w.environment === 'island' || w.environment === 'snow' ? 'smooth' : 'grass', 0, cellSeed);
+        cellEnv === 'desert' || cellEnv === 'island' || cellEnv === 'snow' ? 'smooth' : 'grass', 0, cellSeed);
       const qy = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.42) * 0.42;
       const yFront = qy(cx, z1 + step / 2), yBack = qy(cx, z0 - step / 2);
       const yRight = qy(x1 + step / 2, cz), yLeft = qy(x0 - step / 2, cz);
@@ -254,18 +288,18 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       if (!farFromSpawn) continue;
       // v200 vida no terreno: flores, tufos e arbustos determinísticos.
       const life = hash2(w.seed + 31337, ix * 7, iz * 11);
-      if ((w.environment === 'plains' || w.environment === 'forest' || w.environment === 'island') && life > 0.72) {
+      if ((cellEnv === 'plains' || cellEnv === 'forest' || cellEnv === 'island') && life > 0.72) {
         const fx = cx + (hash2(w.seed + 41, ix, iz) - 0.5) * step * 0.7;
         const fz = cz + (hash2(w.seed + 43, ix, iz) - 0.5) * step * 0.7;
         const flower = ['#f472b6', '#facc15', '#ffffff', '#a78bfa'][Math.floor(life * 40) % 4];
         push([[fx - 0.05, y, fz], [fx + 0.05, y, fz], [fx, y + 0.34, fz]], '#15803d', 1, 'grass');
         push([[fx - 0.13, y + 0.34, fz], [fx + 0.13, y + 0.34, fz], [fx, y + 0.52, fz]], flower, 1, 'smooth');
-      } else if (life > 0.58 && w.environment !== 'city') {
+      } else if (life > 0.58 && cellEnv !== 'city') {
         const gx = cx + (hash2(w.seed + 47, ix, iz) - 0.5) * step * 0.6;
         push([[gx - 0.16, y, cz], [gx - 0.02, y, cz], [gx - 0.1, y + 0.42, cz]], palette.tree, 1, 'grass');
         push([[gx + 0.02, y, cz], [gx + 0.18, y, cz], [gx + 0.12, y + 0.36, cz]], palette.tree, 1, 'grass');
       }
-      if (w.environment === 'city') {
+      if (cellEnv === 'city') {
         if (roll < 0.34 && ix % 6 !== 0 && iz % 6 !== 0) {
           const bh = 1.2 + hash2(w.seed, ix, iz) * 3.4, bw = step * 0.72;
           const colors = ['#38bdf8', '#f59e0b', '#a78bfa', '#34d399', '#f472b6'];
@@ -275,10 +309,10 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
           push([[cx - bw / 2, y + bh, cz - bw / 2], [cx + bw / 2, y + bh, cz - bw / 2], [cx + bw / 2, y + bh, cz + bw / 2], [cx - bw / 2, y + bh, cz + bw / 2]], '#e2e8f0', 1, 'smooth');
         }
       } else if (roll < w.treeDensity * 0.34) {
-        const th = (w.environment === 'desert' ? 0.9 : 1.35) + hash2(w.seed + 31, ix, iz) * 0.9;
+        const th = (cellEnv === 'desert' ? 0.9 : 1.35) + hash2(w.seed + 31, ix, iz) * 0.9;
         const tw = step * 0.34;
         push([[cx - 0.09, y, cz], [cx + 0.09, y, cz], [cx + 0.09, y + th * 0.55, cz], [cx - 0.09, y + th * 0.55, cz]], palette.trunk, 1, 'wood');
-        if (w.environment === 'desert') {
+        if (cellEnv === 'desert') {
           push([[cx - tw / 2, y + th * 0.35, cz], [cx + tw / 2, y + th * 0.35, cz], [cx + tw / 2, y + th, cz], [cx - tw / 2, y + th, cz]], palette.tree, 1, 'fabric');
         } else {
           push([[cx - tw, y + th * 0.42, cz], [cx + tw, y + th * 0.42, cz], [cx, y + th, cz]], palette.tree, 1, 'grass');
@@ -314,11 +348,33 @@ export function worldFromText(text: string): Partial<World3DConfig> | null {
     : /\b(planicie|campo|relva|prado)\b/.test(t) ? 'plains' : undefined;
   const sizeMatch = t.match(/\b(16|24|32|40|48|56|64|72|80|96)\s*(?:x\s*\1|blocos|tamanho|mundo)?\b/);
   const endless = /\b(infinito|infinita|endless|runner|subway|loop|sem fim|nunca acaba)\b/.test(t);
-  const wantsWorld = endless || /\b(mundo|terreno|ambiente|mapa|sandbox|bioma)\b/.test(t)
+  const wantsWorld = endless || /\b(mundo|terreno|ambiente|ambientes|mapa|sandbox|bioma|biomas|zonas)\b/.test(t)
     || (env && /\b(cria|faz|gera|muda|troca|poe|coloca|quero|jogo)\b/.test(t));
   if (!wantsWorld && !env) return null;
   const out: Partial<World3DConfig> = { enabled: true };
   if (env) out.environment = env;
+  // v221 biomas-zonas: vários ambientes no mesmo jogo pelo chat.
+  const ENV_WORDS: Array<[RegExp, WorldEnvironment]> = [
+    [/\b(planicie|campo|relva|prado|minecraft|voxel)\b/, 'plains'],
+    [/\b(floresta|bosque|selva)\b/, 'forest'],
+    [/\b(montanha|montanhas|picos|alpes)\b/, 'mountains'],
+    [/\b(deserto|dunas|oasis)\b/, 'desert'],
+    [/\b(neve|gelo|inverno|gelado)\b/, 'snow'],
+    [/\b(ilha|praia|oceano)\b/, 'island'],
+    [/\b(cidade|urbano|predios|ruas|tunel|tuneis)\b/, 'city'],
+    [/\b(canion|canyon|falesia|desfiladeiro)\b/, 'canyon'],
+  ];
+  const foundBiomes = ENV_WORDS.filter(([re]) => re.test(t)).map(([, id]) => id);
+  if (/\b(sem biomas|um so ambiente|ambiente unico|tira os biomas)\b/.test(t)) out.biomes = [];
+  else if (foundBiomes.length >= 2 && /\b(bioma|biomas|ambiente|ambientes|zona|zonas|mapa|mundo|jogo|mistura|junto|juntos|lado)\b/.test(t)) {
+    out.biomes = [...new Set(foundBiomes)].slice(0, 4);
+    out.environment = out.biomes[0];
+    out.size = Math.max(out.size || 0, 64); // espaço para as zonas respirarem
+  } else if (/\b(biomas|varios ambientes|ambientes diferentes|zonas diferentes)\b/.test(t)) {
+    out.biomes = ['forest', 'desert', 'snow'];
+    out.environment = 'forest';
+    out.size = Math.max(out.size || 0, 64);
+  }
   if (/\b(minecraft|voxel)\b/.test(t)) { out.size = 64; out.height = 2.6; out.treeDensity = 0.5; }
   if (/\b(enorme|gigante|maximo|maior possivel)\b/.test(t)) out.size = 96;
   else if (/\b(grande|maior|amplo)\b/.test(t)) out.size = 64;
@@ -360,6 +416,7 @@ export function applyWorldFromText(current: World3DConfig | undefined, text: str
   return { world, steps: [`mundo ${worldLabel(world)}`, world.mode === 'endless'
     ? `loop de ${world.loopLength} blocos reciclado sem fim · ${world.lanes} faixas · obstáculos/moedas gerados por segmento`
     : `terreno procedural seed ${world.seed} com spawn plano`,
+    ...(world.biomes.length > 1 ? [`zonas de biomas no mesmo mapa: ${world.biomes.join(' + ')} — anda pelo mapa e o ambiente muda (cores, árvores/cactos/prédios e altura por zona)`] : []),
     ...(world.mapName ? [`mapa gerado da descrição: “${world.mapName}”`] : [])] };
 }
 
@@ -404,5 +461,5 @@ export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () =
   return normalizeWorld3D({ ...w, enabled: true, mode: 'finite', seed,
     environment: envs[Math.floor(rand() * envs.length)] || 'plains',
     height: 1.6 + rand() * 2.2, treeDensity: 0.35 + rand() * 0.5,
-    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '' });
+    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [] });
 }

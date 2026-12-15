@@ -57,7 +57,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   useEffect(() => { // v215 aviso desaparece sozinho (ecrã limpo)
     if (!notice) return; const id = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(id);
   }, [notice]);
-  const [chipVisible, setChipVisible] = useState(true); // v215 chip do personagem temporário
+  // v221 biomas-zonas-sem-chip: mensagem do personagem no topo REMOVIDA (ecrã limpo)
   const selectedIdRef = useRef<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false); // vida-camara-reorganizado-v193
   const [workspace, setWorkspace] = useState('Cena');
@@ -106,7 +106,6 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     || project.objects.find((o) => o.role === 'player') // v205 GLB importado e o foco, nao o NPC antigo
     || project.objects.find((o) => o.kind === 'glb' || o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite')
     || project.objects[0] || null;
-  useEffect(() => { setChipVisible(true); const id = setTimeout(() => setChipVisible(false), 3000); return () => clearTimeout(id); }, [selected?.id, lifeMode, renderMode, quality]); // v215 aparece ao ativar, depois sai
   const glbFocusRef = useRef('');
   useEffect(() => { // v205 importar GLB (Assets/chat/Imagens) enquadra logo a personagem
     const pl = project.objects.find((o) => o.role === 'player' && o.kind === 'glb');
@@ -435,6 +434,28 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${normalizeWorld3D(project.world).environment === env.id ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-black/30 border-white/12'}`}>{env.icon} {env.label}</button>
             ))}
           </div>
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Biomas por zonas">
+            <span className="text-[11px] font-black text-zinc-300">🗺️ Biomas no mesmo mapa (toca 2–4):</span>
+            {WORLD_ENVIRONMENTS.map((env) => {
+              const w = normalizeWorld3D(project.world);
+              const active = w.biomes.includes(env.id);
+              return (
+                <button key={env.id} type="button" aria-pressed={active}
+                  onClick={() => {
+                    const cur = normalizeWorld3D(project.world);
+                    const next = active ? cur.biomes.filter((b) => b !== env.id) : [...cur.biomes, env.id].slice(-4);
+                    const nw = { ...cur, enabled: true, biomes: next, environment: next[0] || cur.environment, size: next.length > 1 ? Math.max(cur.size, 64) : cur.size };
+                    update({ ...project, world: nw }); setWorldCode(buildWorldCode(nw));
+                    setNotice(next.length > 1 ? `🗺️ Biomas: ${next.join(' + ')} — anda pelo mapa e o ambiente muda por zona.` : '🗺️ Um só ambiente outra vez.');
+                  }}
+                  className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-black border ${active ? 'bg-cyan-300 text-cyan-950 border-cyan-200' : 'bg-black/30 border-white/12'}`}>{env.icon} {env.label}</button>
+              );
+            })}
+            {normalizeWorld3D(project.world).biomes.length > 1 && (
+              <button type="button" onClick={() => { const w = { ...normalizeWorld3D(project.world), biomes: [] }; update({ ...project, world: w }); setNotice('🗺️ Biomas desligados — um só ambiente.'); }}
+                className="min-h-[40px] px-2.5 rounded-full text-[11px] font-black bg-white/8">✕ Sem biomas</button>
+            )}
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {slider('Tamanho do mundo', normalizeWorld3D(project.world).size, 16, 96, 8, (size) => update({ ...project, world: { ...normalizeWorld3D(project.world), enabled: true, size: Math.round(size) } }), false)}
             {slider('Altura terreno', normalizeWorld3D(project.world).height, 0, 8, 0.2, (height) => update({ ...project, world: { ...normalizeWorld3D(project.world), height } }), false)}
@@ -613,10 +634,6 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
               onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.16, Math.min(2.2, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
             />)}
-            {chipVisible && <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10 transition-opacity">
-              <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
-              <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {renderMode==='realistic' ? threeFailed ? `WebGL reserva ${quality}` : `Three.js HD ${quality}` : project.shading}</p>
-            </div>}
             <div className="flex flex-wrap items-center gap-2 mt-1.5">
               <p className="text-[11px] text-zinc-400 basis-full sm:basis-auto sm:flex-1">Arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
               <button type="button" onClick={newMap} className="shrink-0 min-h-[44px] px-3 rounded-xl bg-amber-400 text-amber-950 text-xs font-black">🎲 Novo mapa</button>
