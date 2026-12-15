@@ -10,7 +10,7 @@ import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } 
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
 import { boneRole, bodyLife, heroArmOutwardZ, HERO_ARM_RADIUS, HERO_SHOULDER_X, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // glb-npc-inimigo-heroi-bracos-swipe-camara-v228 // animacoes-genero-rig-arma-chute-vida-v214
 import { loadGlbSource } from '../services/glbSourceStore';
-import { gripForWeapon, skinById, vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { CHARACTER_SOLE_Y, gripForWeapon, sanitizeAppearance, skinById, vehicleById } from '../services/gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234 // skins-acessorios-armas-veiculos-fontes-glb-v229
 import type { RealisticStats } from './RealisticViewport';
 
 type AnyObj = any;
@@ -419,13 +419,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); return mesh;
           };
           if (o.kind === 'character') {
-            const skinDef = skinById(o.skinId); // v229 skin veste o heroi
-            const skin = new THREE.MeshStandardMaterial({ color: skinDef.skin, roughness: 0.65 });
-            const pants = new THREE.MeshStandardMaterial({ color: skinDef.pants, roughness: 0.8 });
+            const skinDef = skinById(o.skinId); const app = sanitizeAppearance(o.appearance, o.id); // v234 forma/idade/cara proprias
+            const skin = new THREE.MeshStandardMaterial({ color: app.skinTone, roughness: app.form==='robot'?0.35:0.65, metalness: app.form==='robot'?0.55:0 });
+            const pants = new THREE.MeshStandardMaterial({ color: app.pants, roughness: 0.8 }); const shirtMat = new THREE.MeshStandardMaterial({ color: app.shirt, roughness: 0.72 });
             // v231 roupa com forma: casaco curto/tapered, peito, fecho e gola —
             // nao um tubo comprido. Bracos/pernas com proporcao humana.
-            const torso = add(new THREE.CylinderGeometry(0.24, 0.19, 0.62, 20), 0, 0.12, 0); torso.scale.set(1, 1, 0.82);
-            const chest = add(new THREE.SphereGeometry(0.25, 24, 16), 0, 0.34, 0.01); chest.scale.set(1.02, 0.72, 0.82);
+            const torso = add(new THREE.CylinderGeometry(0.24, 0.19, 0.62, 20), 0, 0.12, 0, shirtMat); torso.scale.set(1, 1, 0.82);
+            const chest = add(new THREE.SphereGeometry(0.25, 24, 16), 0, 0.34, 0.01, shirtMat); chest.scale.set(1.02, 0.72, 0.82);
             const trim = new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.65 });
             add(new THREE.BoxGeometry(0.045, 0.52, 0.025), 0, 0.12, 0.205, trim); // fecho
             add(new THREE.TorusGeometry(0.13, 0.035, 10, 24), 0, 0.47, 0, trim).rotation.x = Math.PI / 2; // gola
@@ -435,16 +435,27 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             // nunca a tapar os olhos.
             add(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 14), 0, 0.52, 0, skin); // pescoco
             const head = add(new THREE.SphereGeometry(0.24, 28, 22), 0, 0.76, 0, skin);
-            head.scale.set(0.92, 1.05, 0.98);
-            const hair = add(new THREE.SphereGeometry(0.255, 28, 18), 0, 0.86, -0.055, new THREE.MeshStandardMaterial({ color: skinDef.hair, roughness: 0.92 }));
-            hair.scale.set(0.98, 0.78, 1.0);
+            head.scale.set(app.form==='alien'?1.12:app.form==='child'?1.08:0.92, app.form==='alien'?1.18:1.05, 0.98);
+            const hairMat = new THREE.MeshStandardMaterial({ color: app.hairColor, roughness: 0.92 });
+            if (app.hairStyle !== 'bald') { const hair = add(new THREE.SphereGeometry(0.255, 28, 18), 0, 0.86, -0.055, hairMat); hair.scale.set(0.98, 0.78, 1.0); }
+            if (app.hairStyle === 'long') { const back = add(new THREE.BoxGeometry(0.42, 0.72, 0.14), 0, 0.48, -0.22, hairMat); back.rotation.x = 0.08; for (const side of [-1,1]) add(new THREE.BoxGeometry(0.11,0.58,0.12), side*0.24,0.55,-0.08,hairMat); }
+            else if (app.hairStyle === 'ponytail') { const tail = add(new THREE.CapsuleGeometry(0.075,0.42,5,10), 0,0.62,-0.3,hairMat); tail.rotation.x=0.35; }
+            else if (app.hairStyle === 'bun') add(new THREE.SphereGeometry(0.13,18,12),0,1.02,-0.14,hairMat);
+            else if (app.hairStyle === 'spiky') for(let i=-2;i<=2;i++){const spike=add(new THREE.ConeGeometry(0.075,0.34,8),i*0.09,1.05,-0.02,hairMat);spike.rotation.z=-i*0.18;}
+            else if (app.hairStyle === 'mohawk') add(new THREE.BoxGeometry(0.07,0.34,0.42),0,1.04,-0.02,hairMat);
+            if (app.form === 'woman') { const skirt=add(new THREE.ConeGeometry(0.34,0.42,24),0,-0.28,0,shirtMat); skirt.scale.set(1,1,0.82); }
+            if (app.form === 'alien') for(const side of [-1,1]){const ant=add(new THREE.CylinderGeometry(0.018,0.018,0.34,8),side*0.13,1.08,0,skin);ant.rotation.z=side*-0.35;add(new THREE.SphereGeometry(0.055,12,10),side*0.19,1.25,0,new THREE.MeshStandardMaterial({color:'#a3e635',emissive:new THREE.Color('#65a30d'),emissiveIntensity:0.8}));}
+            if (app.form === 'fish') { const tail=add(new THREE.ConeGeometry(0.3,0.62,4),0,-0.05,-0.48,new THREE.MeshStandardMaterial({color:'#f97316',roughness:0.6,side:THREE.DoubleSide}));tail.rotation.x=-Math.PI/2;tail.scale.set(1.5,1,0.35);const fin=add(new THREE.ConeGeometry(0.2,0.42,4),0,0.52,-0.18,new THREE.MeshStandardMaterial({color:'#f97316',side:THREE.DoubleSide}));fin.scale.set(0.25,1,1); }
+            if (app.form === 'cat') { for(const side of [-1,1]){const ear=add(new THREE.ConeGeometry(0.1,0.24,4),side*0.16,1.02,0,skin);ear.rotation.z=side*-0.15;} const tail=add(new THREE.CapsuleGeometry(0.045,0.55,5,10),0.28,-0.25,-0.3,skin);tail.rotation.z=-0.7; }
+            if (app.form === 'robot') { add(new THREE.CylinderGeometry(0.02,0.02,0.3,8),0,1.08,0,skin);add(new THREE.SphereGeometry(0.06,12,10),0,1.26,0,new THREE.MeshStandardMaterial({color:'#38bdf8',emissive:new THREE.Color('#0284c7'),emissiveIntensity:1}));add(new THREE.BoxGeometry(0.24,0.18,0.03),0,0.18,0.22,new THREE.MeshStandardMaterial({color:'#0ea5e9',emissive:new THREE.Color('#0369a1'),emissiveIntensity:0.7})); }
+            if (app.age >= 60 && app.form === 'man') { const beard=add(new THREE.ConeGeometry(0.16,0.42,16),0,0.48,0.16,hairMat); beard.rotation.x=0.15; }
             const eyeWhite = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 });
-            const iris = new THREE.MeshStandardMaterial({ color: '#2b1c12', roughness: 0.25 });
+            const iris = new THREE.MeshStandardMaterial({ color: app.eyeColor, roughness: 0.25 });
             const browMat = new THREE.MeshStandardMaterial({ color: '#2e2018', roughness: 0.9 });
             for (const side of [-1, 1]) {
-              const eye = add(new THREE.SphereGeometry(0.045, 16, 12), side * 0.085, 0.79, 0.205, eyeWhite);
+              const eye = add(new THREE.SphereGeometry(app.form==='anime'||app.form==='alien'?0.062:0.045, 16, 12), side * 0.085, 0.79, 0.205, eyeWhite);
               eye.scale.set(1, 1.15, 0.55);
-              add(new THREE.SphereGeometry(0.024, 14, 10), side * 0.085, 0.79, 0.238, iris);
+              add(new THREE.SphereGeometry(app.form==='anime'||app.form==='alien'?0.038:0.024, 14, 10), side * 0.085, 0.79, 0.238, iris);
               add(new THREE.SphereGeometry(0.008, 8, 6), side * 0.077, 0.805, 0.256, eyeWhite);
               const brow = add(new THREE.BoxGeometry(0.095, 0.018, 0.02), side * 0.088, 0.875, 0.215, browMat);
               brow.rotation.z = side * -0.12;
@@ -473,12 +484,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               const en=new THREE.Group(); en.position.y=-lowerDrop*2; low.add(en); (group.userData.pivots ||= {})[end]=en;
               const em=new THREE.Mesh(endGeo,endMat); em.position.set(0,-0.03,endForward); em.castShadow=true; en.add(em);
             };
-            const shoe=new THREE.MeshStandardMaterial({color:skinDef.shoes,roughness:0.55});
-            for (const side of [-1, 1]) { const sh = add(new THREE.SphereGeometry(0.105, 16, 12), side * 0.36, 0.4, 0); sh.scale.set(1, 0.9, 0.95); } // v231 ombros fora, manga curta
-            limb('armL','foreL','handL',-HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.062,0.28,5,10),mat,skin,0.20,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
-            limb('armR','foreR','handR',HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.062,0.28,5,10),mat,skin,0.20,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
-            limb('legL','shinL','footL',-0.155,-0.18,new THREE.CapsuleGeometry(0.125,0.32,5,12),new THREE.CapsuleGeometry(0.102,0.3,5,12),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.18,0.1,0.36),shoe,0.09); // v231 calcas/sapatos com volume
-            limb('legR','shinR','footR',0.155,-0.18,new THREE.CapsuleGeometry(0.125,0.32,5,12),new THREE.CapsuleGeometry(0.102,0.3,5,12),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.18,0.1,0.36),shoe,0.09);
+            const shoe=new THREE.MeshStandardMaterial({color:app.shoes,roughness:0.55});
+            for (const side of [-1, 1]) { const sh = add(new THREE.SphereGeometry(0.105, 16, 12), side * 0.36, 0.4, 0, shirtMat); sh.scale.set(1, 0.9, 0.95); } // v231 ombros fora, manga curta
+            limb('armL','foreL','handL',-HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.062,0.28,5,10),shirtMat,skin,0.20,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
+            limb('armR','foreR','handR',HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.062,0.28,5,10),shirtMat,skin,0.20,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
+            limb('legL','shinL','footL',-0.155,-0.18,new THREE.CapsuleGeometry(0.125,0.25,5,12),new THREE.CapsuleGeometry(0.102,0.22,5,12),pants,pants,0.18,0.1525,new THREE.BoxGeometry(0.18,0.09,0.36),shoe,0.09); // v234 sola em CHARACTER_SOLE_Y=-0.92
+            limb('legR','shinR','footR',0.155,-0.18,new THREE.CapsuleGeometry(0.125,0.25,5,12),new THREE.CapsuleGeometry(0.102,0.22,5,12),pants,pants,0.18,0.1525,new THREE.BoxGeometry(0.18,0.09,0.36),shoe,0.09);
             // v229 acessorio da skin/escolhido (nunca tapa os olhos)
             const acc = o.accessory || skinDef.accessory;
             const accMat = new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.6 });
@@ -598,7 +609,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const p = liveProject();
           const w = normalizeWorld3D(p.world);
           const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
-          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
+          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
           if (key === objectsKey) {
             visible.forEach((o) => { const e = entries.get(o.id); if (e) e.object = o; });
             return;
@@ -607,7 +618,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const keep = new Set(visible.map((o) => o.id));
           for (const [id, entry] of entries) if (!keep.has(id)) { disposeGroup(entry.group); objectGroup.remove(entry.group); entries.delete(id); }
           for (const o of visible) {
-            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
+            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
             const existing = entries.get(o.id);
             if (existing && existing.group.userData.signature === signature) { existing.object = o; continue; }
             if (existing) { disposeGroup(existing.group); objectGroup.remove(existing.group); entries.delete(o.id); }
@@ -765,11 +776,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const tr = transformAtFrame(o, fr, p.fps);
             // v211: jogador/GLB nunca enterrado debaixo do terreno/água.
             const groundY = w.enabled ? terrainHeightAt(w, tr.x, tr.z) : -1.05;
-            const halfH = ((o.glb?.bounds?.[1] || 1.9) / 2) * Math.abs(tr.sy || 1);
-            const safeY = o.role === 'player' || o.kind === 'glb' ? Math.max(tr.y, groundY + halfH - 0.06) : tr.y;
+            const app = o.kind === 'character' ? sanitizeAppearance(o.appearance, o.id) : null;
+            const halfH = o.kind === 'character' ? -CHARACTER_SOLE_Y * Math.abs(tr.sy || 1) : ((o.glb?.bounds?.[1] || 1.9) / 2) * Math.abs(tr.sy || 1);
+            const nominalY = o.kind === 'character' || o.role === 'player' || o.kind === 'glb' ? Math.max(tr.y, groundY + halfH) : tr.y; // v234 pes nunca abaixo do terreno
+            const safeY = app ? nominalY - halfH * (1 - app.heightScale) : nominalY;
             entry.group.position.set(tr.x, safeY, tr.z);
             entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, tr.rz * Math.PI / 180);
-            entry.group.scale.set(tr.sx, tr.sy, tr.sz);
+            entry.group.scale.set(tr.sx * (app?.bodyScale || 1), tr.sy * (app?.heightScale || 1), tr.sz * (app?.bodyScale || 1));
             if (entry.mixer && entry.group.userData.clips?.length) {
               const want = clipFor(entry.group.userData.clips, o.animation);
               if (want && want.name !== entry.clipName) { const next = entry.mixer.clipAction(want); next.reset().fadeIn(0.18).play(); entry.action?.fadeOut(0.18); entry.action = next; entry.clipName = want.name; }

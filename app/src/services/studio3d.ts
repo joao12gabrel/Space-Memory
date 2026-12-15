@@ -15,11 +15,11 @@ export type { TraditionalSystemsConfig } from './gameSystems';
 import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { DEFAULT_PRESENTATION, sanitizePresentation, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 export type { PresentationConfig, DeathStyle } from './gamePresentation';
-import { sanitizeAccessory, sanitizeSkinId, sanitizeVehicleKind, skinById, vehicleById, type AccessoryKind, type VehicleKind } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -142,7 +142,7 @@ export interface Object3D {
   animPhase?: number; // v219 fase da passada (runtime, ligada à distância)
   behavior?: ActorBehavior3D; objective?: string; dialogue?: string; // v220 NPC/inimigo
   spawnMode?: SpawnMode3D; spawnRadius?: number; actorSpeed?: number; actorHealth?: number;
-  skinId?: string; accessory?: AccessoryKind; vehicleKind?: VehicleKind; // v229 skins/acessorios/veiculos
+  skinId?: string; accessory?: AccessoryKind; vehicleKind?: VehicleKind; appearance?: CharacterAppearance; // v234 cara/idade/forma proprias
   animSpeed: number;
   animAmp: number;
   keyframes: Keyframe3D[];
@@ -289,7 +289,7 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
   if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
   if (kind === 'sprite') { base.sx = 1.5; base.sy = 1.9; }
   if (kind === 'ball') { base.sx = base.sy = base.sz = 1.05; base.y = -0.25; }
-  if (kind === 'character') { base.skinId = 'heroi'; base.accessory = 'backpack'; } // v229
+  if (kind === 'character') { base.skinId = 'heroi'; base.accessory = 'backpack'; base.appearance = variedAppearance(base.id + (name || '')); } // v234 nunca clone
   if (kind === 'vehicle') { base.vehicleKind = 'car'; base.collection = 'Jogo · Veículos'; base.sx = 1; base.sy = 1; base.sz = 1; } // v229
   return base;
 }
@@ -297,7 +297,12 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
 /** v229: veste uma skin no personagem (cores + acessorio da skin). */
 export function applySkinToObject(o: Object3D, skinId: string): Object3D {
   const skin = skinById(sanitizeSkinId(skinId));
-  return { ...o, skinId: skin.id, accessory: skin.accessory, color: skin.shirt };
+  return { ...o, skinId: skin.id, accessory: skin.accessory, color: skin.shirt, appearance: o.appearance ? { ...o.appearance, shirt: skin.shirt, pants: skin.pants, shoes: skin.shoes } : o.appearance };
+}
+/** v234: personaliza forma/idade/cara/cabelo/roupa do personagem. */
+export function applyAppearanceToObject(o: Object3D, appearance: CharacterAppearance): Object3D {
+  const a = sanitizeAppearance(appearance, o.id);
+  return { ...o, appearance: a, color: a.shirt };
 }
 /** v229: veiculo conduzivel pronto a entrar na cena. */
 export function makeVehicleObject(vehicleKind: VehicleKind, x = 2.6, z = 2.2): Object3D {
@@ -311,13 +316,13 @@ export function makeVehicleObject(vehicleKind: VehicleKind, x = 2.6, z = 2.2): O
 export function defaultStudio3DProject(): Studio3DProject {
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
   hero.animation = 'idle'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
-  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
+  hero.objective = 'Explorar, falar com NPC e completar o objetivo'; hero.appearance = defaultAppearance('man', 27);
   const npc = makeObject3D('character', 'Aldeão', '#06b6d4');
   npc.role = 'npc'; npc.collection = 'Jogo · NPCs'; npc.x = -3.2; npc.z = -2.4; npc.animation = 'wave';
-  npc.behavior = 'talk'; npc.objective = 'Dar a missão ao jogador'; npc.dialogue = 'Apanha as moedas e cuidado com o Guarda!';
+  npc.appearance = defaultAppearance('woman', 31); npc.skinId='explorador'; npc.accessory='hat'; npc.behavior = 'talk'; npc.objective = 'Dar a missão ao jogador'; npc.dialogue = 'Apanha as moedas e cuidado com o Guarda!';
   const enemy = makeObject3D('character', 'Guarda', '#ef4444');
   enemy.role = 'enemy'; enemy.collection = 'Jogo · Inimigos'; enemy.x = 4.2; enemy.z = -3.4; enemy.animation = 'walk';
-  enemy.behavior = 'patrol'; enemy.objective = 'Proteger a zona e empurrar o jogador'; enemy.spawnMode = 'random'; enemy.spawnRadius = 4;
+  enemy.appearance = { ...defaultAppearance('man', 42), skinTone:'#8a5a3b', hairStyle:'bald', shirt:'#991b1b', pants:'#1c1917' }; enemy.skinId='policia'; enemy.accessory='cap'; enemy.behavior = 'patrol'; enemy.objective = 'Proteger a zona e empurrar o jogador'; enemy.spawnMode = 'random'; enemy.spawnRadius = 4;
   const ball = makeObject3D('sphere', 'Bola', '#f59e0b');
   ball.material = 'lava'; ball.emissive = 0.45; ball.role = 'item'; ball.collection = 'Jogo · Itens'; ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
   const box = makeObject3D('cube', 'Caixa', '#38bdf8');
@@ -424,7 +429,7 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     textureGalleryId: typeof o.textureGalleryId === 'string' ? o.textureGalleryId.slice(0, 120) : undefined,
     collection: String(o.collection || base.collection).slice(0, 60),
     role: (ROLES.has(String(o.role)) ? o.role : base.role) as Game3DRole,
-    skinId: kind === 'character' ? sanitizeSkinId(o.skinId) : undefined, accessory: kind === 'character' ? sanitizeAccessory(o.accessory) : undefined, vehicleKind: kind === 'vehicle' ? sanitizeVehicleKind(o.vehicleKind) : undefined, // v229
+    skinId: kind === 'character' ? sanitizeSkinId(o.skinId) : undefined, accessory: kind === 'character' ? sanitizeAccessory(o.accessory) : undefined, vehicleKind: kind === 'vehicle' ? sanitizeVehicleKind(o.vehicleKind) : undefined, appearance: kind === 'character' ? sanitizeAppearance(o.appearance, `${o.id||index}-${base.name}-${o.role||''}`) : undefined, // v234 variados
     color: base.color,
     roughness: clamp(finiteOr(o.roughness, base.roughness), 0, 1),
     metallic: clamp(finiteOr(o.metallic, base.metallic), 0, 1),
@@ -511,7 +516,7 @@ export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProjec
   }
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
   hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
-  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
+  hero.objective = 'Explorar, falar com NPC e completar o objetivo'; hero.appearance = defaultAppearance('man', 27);
   return { ...project, objects: [...project.objects, hero].slice(0, 120), updatedAt: Date.now() };
 }
 /** v228: trocaveis/controlaveis — sem GLB. Atores com cerebro incluem GLB NPC/inimigo. */
@@ -706,8 +711,8 @@ export function characterMeshes(color: string, phase: number, animation: Animati
     { ...sphereMesh(0.11, 0.45, torsoY - 0.42, Math.sin(armR*Math.PI/180)*0.55), color: skin },
     ...limb(-0.2, -0.18 - crouch * 0.35, legL, legL - (moving ? kneeL : animation === 'crouch' ? -72 : animation === 'jump' ? 64 : 4), dark),
     ...limb(0.2, -0.18 - crouch * 0.35, legR, legR - (moving ? kneeR : animation === 'crouch' ? -72 : animation === 'jump' ? 38 : 4), dark),
-    { ...boxMesh(-0.2, -0.98 + liftL, Math.sin(legL*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.4, footL, 0, 0), color: '#f8fafc' }, // pé calcanhar-ponta
-    { ...boxMesh(0.2, -0.98 + liftR, Math.sin(legR*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.4, footR, 0, 0), color: '#f8fafc' },
+    { ...boxMesh(-0.2, -0.855 + liftL, Math.sin(legL*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.4, footL, 0, 0), color: '#f8fafc' }, // pé calcanhar-ponta
+    { ...boxMesh(0.2, -0.855 + liftR, Math.sin(legR*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.4, footR, 0, 0), color: '#f8fafc' },
   ];
 }
 
@@ -1155,7 +1160,7 @@ for(let i=0;i<7;i++)for(let j=0;j<S;j++){const a=i*S+j,b=i*S+(j+1)%S;f.push([a,b
 function meshes(o,ph){const sw=o.animation==='walk'||o.animation==='dance'?Math.sin(ph*2)*.18:0;
  if(o.kind==='character')return[{...sph(.34,0,.78,0),c:'#f2c49b'},{...box(0,.18,0,.62,.78,.38),c:o.color},
  {...box(-.46,.28,0,.18,.68,.18),c:o.color},{...box(.46,.42,0,.18,.68,.18),c:o.color},
- {...box(-.2+sw,-.62,0,.22,.78,.22),c:'#1f2937'},{...box(.2-sw,-.62,0,.22,.78,.22),c:'#1f2937'}];
+ {...box(-.2+sw,-.53,0,.22,.78,.22),c:'#1f2937'},{...box(.2-sw,-.53,0,.22,.78,.22),c:'#1f2937'}];
  if(o.kind==='ball')return[{...sph(.68,0,0,0),c:o.color},{...sph(.1,-.24,.16,.6),c:'#ffffff'},{...sph(.1,.24,.16,.6),c:'#ffffff'},{...box(-.28,-.72,.1,.3,.14,.42),c:'#f8fafc'},{...box(.28,-.72,.1,.3,.14,.42),c:'#f8fafc'}];
  if(o.kind==='glb'&&o.glb){const v=[];for(let i=0;i+2<o.glb.positions.length;i+=3)v.push([o.glb.positions[i],o.glb.positions[i+1],o.glb.positions[i+2]]);const f=[];for(let i=0;i+2<o.glb.indices.length;i+=3)f.push([o.glb.indices[i],o.glb.indices[i+1],o.glb.indices[i+2]]);return[{v,f,c:o.color}]}
  if(o.kind==='sphere')return[sph(.68,0,0,0)];if(o.kind==='plane')return[{v:[[-.5,0,-.5],[.5,0,-.5],[.5,0,.5],[-.5,0,.5]],f:[[0,1,2,3]]}];

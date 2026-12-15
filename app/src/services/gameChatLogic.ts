@@ -11,11 +11,11 @@ import { GAME_BRAINS_KNOWLEDGE } from './gameBrains'; // npc-ia-local-menus-agua
 import { IN_GAME_CHAT_KNOWLEDGE } from './gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { HUD_KNOWLEDGE, inferHudForIdea, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
-import { parseSkinVehicleChat, skinById, vehicleById, SKINS_KNOWLEDGE, type SkinVehicleCommand } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { appearanceLabel, parseSkinVehicleChat, skinById, variedAppearance, vehicleById, SKINS_KNOWLEDGE, type SkinVehicleCommand } from './gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234 // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { parsePresentationChat, PRESENTATION_KNOWLEDGE, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
-  ACTOR_BEHAVIOR_LABEL, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D, makeVehicleObject,
+  ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D, makeVehicleObject,
   sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
@@ -414,7 +414,10 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
 
   if (cmd.kind === 'skin-vehicle' && cmd.skinVehicle) {
     const sv = cmd.skinVehicle;
-    if (sv.kind === 'skin') {
+    if (sv.kind === 'appearance') {
+      project = { ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applyAppearanceToObject(o, sv.appearance) : o) };
+      notes.push(`personagem personalizado: ${appearanceLabel(sv.appearance)} — cara/cabelo/roupa próprios, pés no chão`);
+    } else if (sv.kind === 'skin') {
       const skin = skinById(sv.skinId);
       project = { ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applySkinToObject(o, skin.id) : o) };
       notes.push(`${skin.icon} skin ${skin.name} vestida no herói (${skin.desc})`);
@@ -442,7 +445,7 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
         const a = makeObject3D('character', cmd.count > 1 ? `${baseName} ${i + 1}` : baseName,
           cmd.actorRole === 'npc' ? '#06b6d4' : cmd.species === 'Pássaro' ? '#38bdf8' : '#ef4444');
         const ang = (i / Math.max(1, cmd.count)) * Math.PI * 2 + 0.7;
-        a.role = cmd.actorRole; a.collection = cmd.actorRole === 'npc' ? 'Jogo · NPCs' : 'Jogo · Inimigos';
+        a.appearance = variedAppearance(`${baseName}-${i}-${cmd.actorRole}-${Date.now()}`); a.role = cmd.actorRole; // v234 NPC/inimigos diferentes a.collection = cmd.actorRole === 'npc' ? 'Jogo · NPCs' : 'Jogo · Inimigos';
         a.x = cmd.x ?? Math.round(((player?.x ?? 0) + Math.cos(ang) * 4.5) * 10) / 10;
         a.z = cmd.z ?? Math.round(((player?.z ?? 0) + Math.sin(ang) * 4.5) * 10) / 10;
         a.behavior = cmd.behavior || (cmd.actorRole === 'npc' ? 'talk' : 'patrol');

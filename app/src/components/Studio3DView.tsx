@@ -22,13 +22,14 @@ import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; //
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
 import { recoverPolyHavenModel } from '../services/gameSources';
-import { ACCESSORIES, SKINS, VEHICLES } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { ACCESSORIES, CHARACTER_FORMS, defaultAppearance, sanitizeAppearance, SKINS, VEHICLES } from '../services/gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234
+import { buildCapacitorExportFiles, buildPlayableGameHtml, buildPwaExportFiles, buildZipBlob, downloadBlob, exportSlug } from '../services/gameExport'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { attachGlbSource } from '../services/gameStudioAi'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
 import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
-  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applySkinToObject, buildObj, buildStudio3DHtml, makeVehicleObject,
+  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeVehicleObject,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
   ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
@@ -395,7 +396,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <p><b>🎮 Jogo</b> — regras, vidas, pontos, câmara, controlos/gamepad e pré-visualizar.</p>
             <p><b>🧱 Assets/Sprites</b> — pesquisa licenciada de texturas, objetos e personagens; importar/galeria.</p>
             <p><b>📚 Biblioteca</b> — guardar/abrir jogos em pastas com referências.</p>
-            <p><b>🧭 SceneDocument/CommandBus</b> — snapshot/restore/undo seguro, export/import validado e recibos auditáveis; GLB passa preflight e a guarda de créditos evita loops.</p><p><b>⬇ Exportar</b> — SceneDocument JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista HD (Three.js)</b> — GLB original com texturas PBR, skinning e clips de animação, terreno detalhado com água/pássaros/nuvens/sol e sombras (threejs-glb-texturas-skinning-v208); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
+            <p><b>🧭 SceneDocument/CommandBus</b> — snapshot/restore/undo seguro, export/import validado e recibos auditáveis; GLB passa preflight e a guarda de créditos evita loops.</p><p><b>⬇ Exportar</b> — HTML jogável offline, ZIP PWA instalável, ZIP Capacitor para compilar APK, SceneDocument JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista HD (Three.js)</b> — GLB original com texturas PBR, skinning e clips de animação, terreno detalhado com água/pássaros/nuvens/sol e sombras (threejs-glb-texturas-skinning-v208); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
           </div>
           <p className="mt-2 text-[11px] text-zinc-400">Pelo chat: “cria uma personagem bola”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “programa o jogo…”, “pré-visualizar jogo”.</p>
         </details>
@@ -1070,6 +1071,20 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <h3 className="text-sm font-black">👕 Menu de skins · acessórios · veículos</h3>
             <p className="text-[11px] text-zinc-400">As skins vestem o herói articulado que anda (braços/pernas/pés). GLB fica só NPC/inimigo. Armas têm pega real na mão. Veículos conduzem-se no jogo com Y. Também pelo chat: “veste o herói de ninja”, “mete um helicóptero”.</p>
           </div>
+          <div>
+            <p className="text-xs font-black mb-1.5">🧍 Personagem personalizado · cara/idade/forma</p>
+            <div className="flex flex-wrap gap-1.5">
+              {CHARACTER_FORMS.map((f) => { const player = project.objects.find((o) => o.role === 'player' && o.kind === 'character'); const active = sanitizeAppearance(player?.appearance, player?.id).form === f.id; return (
+                <button key={f.id} type="button" aria-pressed={active} onClick={() => { const age = sanitizeAppearance(player?.appearance, player?.id).age; update({ ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applyAppearanceToObject(o, defaultAppearance(f.id, f.id === 'child' ? 9 : f.id === 'elder' ? 72 : age)) : o) }); setNotice(`${f.icon} Personagem: ${f.name}. Pés no chão, cara própria.`); scrollToSection('studio3d-cena'); }}
+                  className={`min-h-[44px] px-3 rounded-full border text-xs font-black ${active ? 'bg-emerald-300 text-emerald-950 border-emerald-100' : 'bg-black/40 border-white/15'}`}>{f.icon} {f.name}</button> ); })}
+            </div>
+            {(() => { const player = project.objects.find((o) => o.role === 'player' && o.kind === 'character'); const app = sanitizeAppearance(player?.appearance, player?.id); return (
+              <label className="mt-2 flex items-center gap-2 text-xs font-bold">Idade {app.age} anos
+                <input aria-label="Idade do personagem" type="range" min={3} max={90} value={Math.min(90, app.age)} className="flex-1"
+                  onChange={(e) => { const age = Number(e.target.value); update({ ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applyAppearanceToObject(o, { ...defaultAppearance(app.form, age), hairStyle: app.hairStyle, hairColor: app.hairColor, shirt: app.shirt, pants: app.pants, shoes: app.shoes, skinTone: app.skinTone }) : o) }); }} />
+              </label> ); })()}
+            <p className="text-[11px] text-zinc-400 mt-1">Pelo chat: “mulher de 30 anos cabelo loiro comprido roupa vermelha”, “quero um alien”, “personagem peixe”, “anime de cabelo azul espetado”. NPC/inimigos nascem diferentes.</p>
+          </div>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5" role="list" aria-label="Skins do herói">
             {SKINS.map((skin) => {
               const player = project.objects.find((o) => o.role === 'player' && o.kind === 'character');
@@ -1203,6 +1218,12 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 className="min-h-[42px] px-3 rounded-lg bg-orange-400/20 text-orange-100 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> HTML animado</button>
               <button type="button" onClick={() => { downloadStudio3D('space-memory-godot.txt', buildGodotExport(project).combined); setNotice('✓ Export Godot descarregado: project.godot + main.tscn + player.gd (renderer Mobile/Compatibility).'); }}
                 className="min-h-[42px] px-3 rounded-lg bg-emerald-400/20 text-emerald-100 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> Exportar Godot</button>
+              <button type="button" onClick={() => { downloadStudio3D(`${exportSlug(project.name)}.html`, buildPlayableGameHtml(project, imageById), 'text/html'); setNotice('🎮 HTML jogável descarregado — abre e joga offline no telemóvel (D-pad/teclado/gamepad).'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 🎮 HTML jogável offline</button>
+              <button type="button" onClick={() => { downloadBlob(`${exportSlug(project.name)}-pwa.zip`, buildZipBlob(buildPwaExportFiles(project, imageById))); setNotice('📱 ZIP PWA descarregado — publica a pasta em HTTPS e instala no Android; depois funciona offline.'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-sky-400/25 text-sky-100 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 📱 ZIP PWA offline</button>
+              <button type="button" onClick={() => { downloadBlob(`${exportSlug(project.name)}-capacitor-apk.zip`, buildZipBlob(buildCapacitorExportFiles(project, imageById))); setNotice('🤖 ZIP Capacitor descarregado — npm install, npx cap add android, sync e compilar APK no Android Studio/CI (README dentro).'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-amber-400/25 text-amber-100 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 🤖 ZIP Capacitor p/ APK</button>
             </div>
             <details className="rounded-lg bg-black/25 border border-white/8 p-2"><summary className="text-[11px] font-bold cursor-pointer">Ajuda e comandos do chat</summary><pre className="mt-2 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">{STUDIO3D_HELP}</pre></details>
           </section>
