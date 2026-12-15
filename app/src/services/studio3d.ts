@@ -21,6 +21,7 @@ export type { Perspective } from './gameView';
 import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins';
 import { animalById, sanitizeAnimalKind, type AnimalKind } from './gameLife'; // v236 animais/semaforos
 import { sanitizeMissions, type GameMission } from './gameHome'; // v237 casas/escadas/folego/missoes
+import { glbCanBePlayer } from './glbPlayer'; // v279 GLB animado pode ser jogador
 export type { GameMission, MissionKind } from './gameHome';
  export type { AnimalKind } from './gameLife'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
@@ -574,13 +575,13 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     seen.add(clean.id);
     return clean;
   });
-  // v228: GLB nunca e jogador (nao anda de forma fiavel no telemovel);
-  // fica NPC/inimigo com cerebro local. Jogador = heroi articulado.
-  for (const o of objects) if (o.kind === 'glb' && o.role === 'player') {
+  // v279: GLB COM clips walk/run pode ser jogador (esqueleto real);
+  // GLB estatico continua NPC — nunca finge que anda.
+  for (const o of objects) if (o.kind === 'glb' && o.role === 'player' && !glbCanBePlayer(o.glb?.animations)) {
     o.role = 'npc'; o.collection = 'Jogo · NPCs';
     if (!o.behavior || o.behavior === 'idle') o.behavior = 'wander';
     if (!o.objective) o.objective = 'Vaguear pela zona, falar e ajudar o jogador';
-    if (!o.dialogue) o.dialogue = 'Olá! Sou um NPC. O herói animado é quem controlas.';
+    if (!o.dialogue) o.dialogue = 'Olá! Sou um NPC. Um GLB com clips de andar/correr pode ser o jogador.';
     if (o.animation === 'none') o.animation = 'walk';
   }
   let playerSeen = false;
@@ -671,11 +672,11 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
  * inimigo (cerebro local, spawn, objetivo) — nunca jogador nem trocavel.
  * O jogador e o heroi articulado (braços/pernas/pes mexem sempre). */
 export function isAnimatedPlayer(o: Object3D | undefined): boolean {
-  return !!o && o.kind === 'character';
+  return !!o && (o.kind === 'character' || (o.kind === 'glb' && glbCanBePlayer(o.glb?.animations))); // v279
 }
 export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProject {
   const project = sanitizeStudio3DProject(projectIn); // GLB jogador -> NPC aqui
-  const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb');
+  const player = project.objects.find((o) => o.role === 'player' && o.visible && isAnimatedPlayer(o)); // v279 GLB animado conta
   if (player) return project;
   const heroNpc = project.objects.find((o) => o.visible && o.kind === 'character');
   if (heroNpc) {

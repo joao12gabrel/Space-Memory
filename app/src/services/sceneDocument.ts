@@ -11,6 +11,7 @@ import {
   type Object3DKind, type Studio3DProject,
 } from './studio3d';
 import { normalizeWorld3D, type World3DConfig } from './terrain3d';
+import { glbCanBePlayer } from './glbPlayer'; // v279
 
 export const sceneDocumentVersion = 'scene-document-commandbus-glb-preflight-credits-v203';
 export const SCENE_SNAPSHOTS_KEY = 'sm_scene_snapshots_v203';
@@ -200,7 +201,7 @@ export function validateSceneDocument(input: unknown): SceneValidation {
     const kind = OBJECT_KINDS.has(o.kind as Object3DKind) ? o.kind as Object3DKind : 'cube';
     if (kind !== o.kind) warnings.push(`Tipo desconhecido convertido para cubo: ${String(o.kind || 'sem tipo')}.`);
     let role = ROLES.has(o.role as Game3DRole) ? o.role as Game3DRole : kind === 'plane' ? 'background' : 'prop';
-    if (kind === 'glb' && role === 'player') { role = 'npc'; warnings.push(`GLB “${cleanName(o.name, id)}” entrou como NPC — GLB nunca é jogador (v228).`); }
+    if (kind === 'glb' && role === 'player' && !glbCanBePlayer((o as Object3D).glb?.animations)) { role = 'npc'; warnings.push(`GLB “${cleanName(o.name, id)}” sem clips de andar/correr entrou como NPC; GLB animado pode ser jogador (v279).`); }
     if (role === 'player') {
       players += 1;
       if (players > 1) { role = 'npc'; warnings.push(`Só um jogador principal: “${cleanName(o.name, id)}” passou a NPC.`); }
