@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Hand,
+  Image as ImageIcon,
   FlipHorizontal,
   Lasso,
   Layers,
@@ -45,6 +46,8 @@ import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
 import { inpaintPixels, type CleanMode } from '../services/cleanInpaint'; // limpar-textura-real-v169
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
+import { BACKGROUND_PRESETS, FRAME_PRESETS, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
+import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
 import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, type DetectedMark } from '../services/textLogoDetect'; // detetar-texto-logo-v170
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
@@ -61,6 +64,7 @@ type EditorTool =
   | 'adjust'
   | 'effects'
   | 'layers'
+  | 'backgrounds' // fundos-biblioteca-v171
   | 'text'
   | 'transform';
 
@@ -153,6 +157,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [newTextValue, setNewTextValue] = useState('Space Memory');
   const [newTextColor, setNewTextColor] = useState('#ffffff');
   const [newTextStyle, setNewTextStyle] = useState<TextStyleId>('normal'); // estilos-texto-v169
+  // fundos-biblioteca-v171
+  const [bgFrameMode, setBgFrameMode] = useState(true);
+  const [bgCustomA, setBgCustomA] = useState('#022c22');
+  const [bgCustomB, setBgCustomB] = useState('#10b981');
+  const [frameColor, setFrameColor] = useState('#ffffff');
+  const [frameThickness, setFrameThickness] = useState(3);
+  const [bgLibrary, setBgLibrary] = useState<BackgroundLibraryItem[]>(() => loadBackgroundLibrary());
+  const [bgWebQuery, setBgWebQuery] = useState('praia por do sol');
+  const [bgWebResults, setBgWebResults] = useState<LicensedImageResult[]>([]);
+  const [bgBusy, setBgBusy] = useState(false);
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
 
   // Linha do tempo / histórico
@@ -1889,6 +1903,102 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     } catch (err) { failStatus('Recortar seleção manual falhou', err); }
   };
 
+
+  // fundos-biblioteca-v171: fundo atrás (cor/gradiente/web/dispositivo),
+  // moldura de cor por cima e biblioteca pessoal importável/exportável.
+  const downloadBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob); const a = document.createElement('a');
+    a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+  const applyBackgroundDataUrl = (dataUrl: string, name: string, attribution?: string) => {
+    const hadBg = layers.some((l) => isLibraryBackgroundName(l.name));
+    const scale = framedScale(hadBg, bgFrameMode);
+    const cx = canvasSize.width / 2; const cy = canvasSize.height / 2;
+    const rest = layers.filter((l) => !isLibraryBackgroundName(l.name)).map((l) => {
+      if (scale === 1 || isFrameLayerName(l.name)) return l;
+      return { ...l, x: Math.round(cx + ((l.x ?? cx) - cx) * scale), y: Math.round(cy + ((l.y ?? cy) - cy) * scale),
+        width: Math.max(1, Math.round((l.width ?? canvasSize.width) * scale)), height: Math.max(1, Math.round((l.height ?? canvasSize.height) * scale)),
+        fontSize: l.fontSize ? Math.max(8, Math.round(l.fontSize * scale)) : l.fontSize };
+    });
+    const bg: EditorLayer = { id: `layer_fundo_biblioteca_${Date.now()}`, name: `Fundo biblioteca: ${name}`.slice(0, 70), type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl, x: Math.round(cx), y: Math.round(cy), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0, locked: true };
+    const next = [bg, ...rest];
+    setLayers(next); setActiveLayerId(bg.id);
+    setObjectStatus(scale < 1 ? `✓ Fundo “${name}” atrás, como moldura à volta da foto.${attribution ? ` ${attribution}` : ''} Troca por outro fundo quando quiseres; Desfazer volta atrás.` : `✓ Fundo “${name}” atrás da foto.${attribution ? ` ${attribution}` : ''} Se a foto estiver opaca, usa Remover fundo/Ocultar fundo para o ver no meio.`);
+    pushHistory(next, adjustments, `Fundo: ${name}`);
+  };
+  const applyFrameDataUrl = (dataUrl: string, name: string) => {
+    const frame: EditorLayer = { id: `layer_moldura_${Date.now()}`, name: `Moldura: ${name}`.slice(0, 60), type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0, locked: true };
+    const next = [...layers.filter((l) => !isFrameLayerName(l.name)), frame];
+    setLayers(next); setActiveLayerId(frame.id);
+    setObjectStatus(`✓ Moldura “${name}” aplicada por cima. Ajusta espessura/cor e toca outra vez, ou remove a moldura.`);
+    pushHistory(next, adjustments, `Moldura: ${name}`);
+  };
+  const removeBackgroundOrFrame = (kind: 'bg' | 'frame') => {
+    const next = layers.filter((l) => kind === 'bg' ? !isLibraryBackgroundName(l.name) : !isFrameLayerName(l.name));
+    if (next.length === layers.length) { setObjectStatus(kind === 'bg' ? 'Não há fundo da biblioteca aplicado.' : 'Não há moldura aplicada.'); return; }
+    setLayers(next); setActiveLayerId(next[next.length - 1]?.id || '');
+    setObjectStatus(kind === 'bg' ? 'Fundo da biblioteca removido (a foto não foi encolhida outra vez).' : 'Moldura removida.');
+    pushHistory(next, adjustments, kind === 'bg' ? 'Remover fundo biblioteca' : 'Remover moldura');
+  };
+  const persistBgLibrary = (items: BackgroundLibraryItem[], okMsg: string) => {
+    const capped = items.slice(0, 12); setBgLibrary(capped);
+    setObjectStatus(saveBackgroundLibrary(capped) ? okMsg : 'Biblioteca cheia no telemóvel: exporta a biblioteca e apaga fundos antigos.');
+  };
+  const addToBgLibrary = (name: string, dataUrl: string, attribution?: string) => {
+    if (bgLibrary.some((x) => x.dataUrl === dataUrl)) return;
+    persistBgLibrary([{ id: `bg_${Date.now()}`, name: name.slice(0, 60), dataUrl, attribution, createdAt: Date.now() }, ...bgLibrary], `✓ “${name}” guardado na tua biblioteca de fundos.`);
+  };
+  const handleImportBackgroundFile = async (files: FileList | null) => {
+    if (!files?.length) return; setBgBusy(true);
+    try { const [img] = await filesToImageLayers(files); if (!img) { setObjectStatus('Não consegui ler essa imagem do dispositivo.'); return; }
+      applyBackgroundDataUrl(img.dataUrl, img.name); addToBgLibrary(img.name, img.dataUrl);
+    } catch (err) { failStatus('Importar fundo falhou', err); } finally { setBgBusy(false); }
+  };
+  const handleSearchWebBackgrounds = async () => {
+    const q = bgWebQuery.trim(); if (!q) return; setBgBusy(true); setBgWebResults([]);
+    try {
+      const st = loadSettings();
+      const sources = ['Openverse', 'Wikimedia Commons', ...(st.pexelsKey?.trim() ? ['Pexels' as const] : []), ...(st.pixabayKey?.trim() ? ['Pixabay' as const] : []), ...(st.unsplashKey?.trim() ? ['Unsplash' as const] : [])];
+      const { results, errors } = await searchLicensedImages(`${q} fundo`, { sources: sources as never, limit: 18, keys: { pexelsKey: st.pexelsKey, pixabayKey: st.pixabayKey, unsplashKey: st.unsplashKey } });
+      setBgWebResults(results);
+      setObjectStatus(results.length ? `${results.length} fundos licenciados encontrados. Toca num para pôr atrás (atribuição guardada).` : `Sem fundos licenciados para “${q}”. ${errors.join(' ')} Tenta praia, cidade, floresta ou céu.`);
+    } catch (err) { failStatus('Pesquisar fundos web falhou', err); } finally { setBgBusy(false); }
+  };
+  const handleUseWebBackground = async (r: LicensedImageResult) => {
+    setBgBusy(true);
+    try {
+      const dataUrl = await imageUrlToBackgroundDataUrl(r.imageUrl) || await imageUrlToBackgroundDataUrl(r.thumbUrl);
+      if (!dataUrl) { setObjectStatus(`Não consegui importar “${r.title}” (rede/CORS da fonte). Escolhe outro fundo; nada foi alterado.`); return; }
+      if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, loadSettings().unsplashKey || '');
+      applyBackgroundDataUrl(dataUrl, r.title, r.attribution); addToBgLibrary(r.title, dataUrl, r.attribution);
+    } catch (err) { failStatus('Usar fundo web falhou', err); } finally { setBgBusy(false); }
+  };
+  const handleExportBgLibrary = () => {
+    if (!bgLibrary.length) { setObjectStatus('A tua biblioteca de fundos está vazia: importa um fundo ou guarda o atual primeiro.'); return; }
+    downloadBlob(new Blob([serializeBackgroundLibrary(bgLibrary)], { type: 'application/json' }), 'space-memory-fundos.json');
+    setObjectStatus(`✓ Biblioteca exportada (${bgLibrary.length} fundos) em space-memory-fundos.json.`);
+  };
+  const handleImportBgLibrary = async (files: FileList | null) => {
+    const file = files?.[0]; if (!file) return;
+    try { const items = parseBackgroundLibrary(JSON.parse(await file.text()));
+      if (!items.length) { setObjectStatus('Esse ficheiro não tem fundos válidos da biblioteca.'); return; }
+      const merged = [...items, ...bgLibrary.filter((x) => !items.some((y) => y.dataUrl === x.dataUrl))];
+      persistBgLibrary(merged, `✓ ${items.length} fundo(s) importados para a tua biblioteca.`);
+    } catch { setObjectStatus('Não consegui importar: escolhe o ficheiro space-memory-fundos.json exportado daqui.'); }
+  };
+  const handleSaveCurrentBackground = () => {
+    const bg = layers.find((l) => isLibraryBackgroundName(l.name) && l.dataUrl);
+    if (!bg?.dataUrl) { setObjectStatus('Aplica primeiro um fundo (cor, web ou dispositivo) e depois guarda-o na biblioteca.'); return; }
+    addToBgLibrary(bg.name.replace(/^Fundo biblioteca:\s*/i, ''), bg.dataUrl);
+  };
+  const handleExportCurrentBackground = () => {
+    const bg = layers.find((l) => isLibraryBackgroundName(l.name) && l.dataUrl);
+    if (!bg?.dataUrl) { setObjectStatus('Não há fundo da biblioteca aplicado para exportar.'); return; }
+    const ext = bg.dataUrl.includes('image/webp') ? 'webp' : bg.dataUrl.includes('image/jpeg') ? 'jpg' : 'png';
+    const a = document.createElement('a'); a.href = bg.dataUrl; a.download = `space-memory-fundo.${ext}`; a.click();
+    setObjectStatus('✓ Fundo atual exportado como imagem.');
+  };
+
   const handleApplyCrop = async () => {
     const canvas = document.createElement('canvas');
     canvas.width = canvasSize.width; canvas.height = canvasSize.height;
@@ -2791,6 +2901,78 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </div>
         )}
 
+
+        {activeTool === 'backgrounds' && (
+          <div className="max-w-lg mx-auto space-y-3">
+            <div>
+              <p className="text-xs font-black text-zinc-100">🖼️ Fundos e molduras</p>
+              <p className="text-[11px] text-zinc-400">Fundo atrás da foto: cores da app, a tua biblioteca, dispositivo ou web licenciada. Com “moldura atrás”, a foto encolhe uma vez e o fundo aparece à volta.</p>
+              <label className="mt-2 flex items-center gap-2 text-[11px] font-bold text-zinc-200"><input type="checkbox" checked={bgFrameMode} onChange={(e) => setBgFrameMode(e.target.checked)} className="w-5 h-5 accent-emerald-500" /> Moldura atrás (encolher foto 12% na 1ª vez)</label>
+            </div>
+            <div>
+              <p className="text-[11px] font-black text-zinc-300 mb-1.5">Fundos de cor / gradiente da app</p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {BACKGROUND_PRESETS.map((preset) => (
+                  <button key={preset.id} type="button" aria-label={`Fundo ${preset.name}`} onClick={() => applyBackgroundDataUrl(makeBackgroundDataUrl(preset, canvasSize.width, canvasSize.height), preset.name)} className="min-h-[52px] rounded-xl border border-white/15 text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)] px-1" style={{ background: preset.colors.length > 1 ? `linear-gradient(${preset.angle ?? 135}deg, ${preset.colors.join(',')})` : preset.colors[0] }}>{preset.name}</button>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input type="color" aria-label="Cor inicial do fundo" value={bgCustomA} onChange={(e) => setBgCustomA(e.target.value)} className="w-11 h-11 rounded-xl bg-black/40 border border-white/20 p-1" />
+                <input type="color" aria-label="Cor final do fundo" value={bgCustomB} onChange={(e) => setBgCustomB(e.target.value)} className="w-11 h-11 rounded-xl bg-black/40 border border-white/20 p-1" />
+                <button type="button" onClick={() => applyBackgroundDataUrl(makeBackgroundDataUrl({ id: 'custom', name: 'A minha cor', colors: [bgCustomA, bgCustomB], angle: 135 }, canvasSize.width, canvasSize.height), 'A minha cor')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">Aplicar a minha cor</button>
+                <button type="button" onClick={() => removeBackgroundOrFrame('bg')} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">Remover fundo</button>
+              </div>
+            </div>
+            <div>
+              <p className="text-[11px] font-black text-zinc-300 mb-1.5">Molduras de cor (por cima)</p>
+              <div className="flex flex-wrap gap-1.5">
+                {FRAME_PRESETS.map((preset) => (
+                  <button key={preset.id} type="button" onClick={() => { setFrameColor(preset.color); applyFrameDataUrl(makeFrameDataUrl(preset, frameThickness, canvasSize.width, canvasSize.height), preset.name); }} className="min-h-[44px] px-3 rounded-xl bg-white/6 border-2 text-[11px] font-black text-zinc-100" style={{ borderColor: preset.color }}>{preset.name}</button>
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <input type="color" aria-label="Cor da moldura" value={frameColor} onChange={(e) => setFrameColor(e.target.value)} className="w-11 h-11 rounded-xl bg-black/40 border border-white/20 p-1" />
+                <label className="flex items-center gap-2 flex-1 min-w-[150px] text-[11px] text-zinc-300">Espessura<input type="range" min={1} max={10} step={0.5} value={frameThickness} onChange={(e) => setFrameThickness(Number(e.target.value))} aria-label="Espessura da moldura" className="flex-1 accent-emerald-500" />{frameThickness}%</label>
+                <button type="button" onClick={() => applyFrameDataUrl(makeFrameDataUrl({ id: 'custom', name: 'A minha moldura', color: frameColor, style: 'classic' }, frameThickness, canvasSize.width, canvasSize.height), 'A minha moldura')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">Aplicar moldura</button>
+                <button type="button" onClick={() => removeBackgroundOrFrame('frame')} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">Remover moldura</button>
+              </div>
+            </div>
+            <div>
+              <p className="text-[11px] font-black text-zinc-300 mb-1.5">🌐 Fundos da web licenciada</p>
+              <p className="text-[11px] text-zinc-400 mb-1.5">Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash se tiveres chave em Definições. Atribuição guardada; sem Google/Bing.</p>
+              <div className="flex gap-1.5">
+                <input type="text" value={bgWebQuery} onChange={(e) => setBgWebQuery(e.target.value)} aria-label="Pesquisar fundos web" placeholder="praia, cidade, floresta, céu…" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/12 text-xs text-zinc-100" />
+                <button type="button" disabled={bgBusy} onClick={() => void handleSearchWebBackgrounds()} className="min-h-[44px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-xs font-black disabled:opacity-50">{bgBusy ? '⏳ A procurar…' : 'Pesquisar fundos'}</button>
+              </div>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">{['praia por do sol','cidade noite','floresta','ceu estrelado','montanha','parede textura'].map((q) => <button key={q} type="button" onClick={() => setBgWebQuery(q)} className="min-h-[36px] px-2.5 rounded-full bg-white/6 border border-white/12 text-[11px] font-bold text-zinc-200">{q}</button>)}</div>
+              {bgWebResults.length > 0 && <div className="mt-2 grid grid-cols-3 gap-1.5">{bgWebResults.map((r) => (
+                <button key={r.id} type="button" disabled={bgBusy} onClick={() => void handleUseWebBackground(r)} aria-label={`Usar fundo ${r.title} de ${r.source}`} className="rounded-xl overflow-hidden border border-white/15 text-left disabled:opacity-50">
+                  <img src={r.thumbUrl} alt="" loading="lazy" className="w-full h-20 object-cover bg-black/40" />
+                  <span className="block px-1.5 py-1 text-[9px] leading-tight text-zinc-300 truncate">{r.source} · {r.license}</span>
+                </button>))}</div>}
+            </div>
+            <div>
+              <p className="text-[11px] font-black text-zinc-300 mb-1.5">📚 A minha biblioteca de fundos ({bgLibrary.length})</p>
+              <div className="flex flex-wrap gap-1.5">
+                <label className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black flex items-center cursor-pointer">⬆ Importar do dispositivo<input type="file" accept="image/*" className="hidden" aria-label="Importar fundo do dispositivo" onChange={(e) => { void handleImportBackgroundFile(e.target.files); e.target.value = ''; }} /></label>
+                <button type="button" onClick={handleSaveCurrentBackground} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">Guardar fundo atual</button>
+                <button type="button" onClick={handleExportCurrentBackground} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">⬇ Exportar fundo atual</button>
+                <button type="button" onClick={handleExportBgLibrary} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">⬇ Exportar biblioteca</button>
+                <label className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center cursor-pointer">⬆ Importar biblioteca<input type="file" accept="application/json,.json" className="hidden" aria-label="Importar biblioteca de fundos" onChange={(e) => { void handleImportBgLibrary(e.target.files); e.target.value = ''; }} /></label>
+              </div>
+              {bgLibrary.length === 0 ? <p className="mt-2 text-[11px] text-zinc-500">Ainda vazia: importa do dispositivo/web ou guarda o fundo atual. Fica neste telemóvel; exporta para levar para outro.</p> :
+              <div className="mt-2 grid grid-cols-3 gap-1.5">{bgLibrary.map((bg) => (
+                <div key={bg.id} className="rounded-xl overflow-hidden border border-white/15">
+                  <button type="button" onClick={() => applyBackgroundDataUrl(bg.dataUrl, bg.name, bg.attribution)} aria-label={`Usar fundo guardado ${bg.name}`} className="block w-full text-left">
+                    <img src={bg.dataUrl} alt="" className="w-full h-20 object-cover bg-black/40" />
+                    <span className="block px-1.5 py-1 text-[9px] leading-tight text-zinc-300 truncate">{bg.name}</span>
+                  </button>
+                  <button type="button" aria-label={`Apagar fundo guardado ${bg.name}`} onClick={() => persistBgLibrary(bgLibrary.filter((x) => x.id !== bg.id), `Fundo “${bg.name}” apagado da biblioteca.`)} className="w-full min-h-[36px] bg-white/6 text-[11px] font-bold text-zinc-300">Apagar</button>
+                </div>))}</div>}
+            </div>
+          </div>
+        )}
+
         {activeTool === 'layers' && (
           <div className="max-w-lg mx-auto space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -3313,6 +3495,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             { id: 'objects', label: 'Objetos', icon: Shapes },
             { id: 'clean', label: 'Limpar', icon: WandSparkles },
             { id: 'layers', label: 'Camadas', icon: Layers },
+            { id: 'backgrounds', label: 'Fundos', icon: ImageIcon },
             { id: 'text', label: 'Texto', icon: Type },
             { id: 'adjust', label: 'Luz', icon: SlidersHorizontal },
             { id: 'effects', label: 'Efeitos', icon: Sparkles },
