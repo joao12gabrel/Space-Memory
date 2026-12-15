@@ -43,7 +43,7 @@ export const slashAliasesVersion = 'slash-aliases-camada-v176'; // /search /myph
 export const environmentChatVersion = 'fundo-ambiente-v177'; // -fundo/-ambiente//background + explicação no chat
 export const favoriteStylesChatVersion = 'estilos-favoritos-v181'; // ⭐ favoritos/receitas pelo chat
 export const imageRoutePrecedenceVersion = 'imagem-chat-intencao-pasta-v260';
-export const negationRouteVersion = 'mapa-subway-fechado-combinado-negacoes-v266';
+export const negationRouteVersion = 'hud-limpo-controlos-genero-negacoes-v273 mapa-subway-fechado-combinado-negacoes-v266';
 
 export const normText = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -51,9 +51,9 @@ export const normText = (s: string) =>
 /** v266: remove termos NEGADOS («sem pistola», «não quero tiros», «sem mapa
  * aberto», «nem comboios») antes de detetar género/sistemas — antes a palavra
  * negada ativava exatamente o que a pessoa tinha recusado. */
-const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais';
+const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais|hud|placar|kill feed|equipas?|loja|chat|cheats|feedback|alvos?|futebol|bola|corrida|carros?|armas de fogo';
 export function stripNegatedTerms(text: string): string {
-  return normText(String(text || '')).replace(new RegExp(`\\b(?:sem|nao|nunca|nem|tira(?:r)?|remove(?:r)?|desliga(?:r)?|evita(?:r)?)\\s+(?:(?:quero|metas?|coloques?|ponhas?|mostres?|cries?|geres?|seja|ser|ter|haja|quero ver)\\s+)?(?:(?:um|uma|o|a|os|as|de|do|da|dos|das)\\s+)?(?:${NEGATED_TERMS})\\b`, 'g'), ' ');
+  return normText(String(text || '')).replace(new RegExp(`\\b(?:sem|nao|nunca|nem|tira(?:r)?|remove(?:r)?|desliga(?:r)?|evita(?:r)?)\\s+(?:(?:quero|metas?|coloques?|ponhas?|mostres?|cries?|geres?|seja|ser|ter|haja|quero ver)\\s+)?(?:(?:um|uma|o|a|os|as|de|do|da|dos|das)\\s+)?(?:jogo\\s+de\\s+)?(?:${NEGATED_TERMS})\\b`, 'g'), ' ');
 }
 export function hasPositiveTerm(text: string, re: RegExp): boolean { return re.test(stripNegatedTerms(text)); }
 

@@ -24,6 +24,7 @@ import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSe
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
+import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
@@ -71,6 +72,7 @@ export interface RealImageResult {
   width: number;
   height: number;
   warning?: string;
+  attribution?: string; sourceUrl?: string; licensedFallback?: boolean; // v273
 }
 
 export class RealImageError extends Error {
@@ -1965,6 +1967,23 @@ async function generateRealImageFreeOnly(
     }
   }
 
+  // v273 fallback LICENCIADO (não é geração): se os motores grátis falham/
+  // fila longa, procura imagem CC0/CC BY Openverse/Wikimedia e entrega
+  // etiquetada com autor/licença/fonte — nunca fingida como gerada.
+  if (!signal?.aborted) {
+    try {
+      onProgress?.('Motores grátis ocupados — a procurar imagem licenciada CC (Openverse/Wikimedia) como alternativa etiquetada…');
+      const found = await searchLicensedImages(prompt, { sources: ['Openverse', 'Wikimedia Commons'], limit: 8 });
+      const hit = found.results.find((r) => /^https:\/\//.test(r.imageUrl));
+      if (hit) {
+        return imageDone({ imageUrl: hit.imageUrl, width: hit.width || 768, height: hit.height || 768,
+          provider: `Imagem licenciada ${hit.source} (NÃO gerada) — ${hit.creator || 'autor na fonte'}, ${hit.license}`,
+          warning: `⚠️ Os motores grátis de geração falharam (${errors.join(' · ') || 'sem resposta'}). Em vez de desenho programado, trouxe uma imagem LICENCIADA parecida: “${hit.title}” — ${hit.attribution} Fonte: ${hit.sourceUrl}. Pede outra vez para tentar gerar de novo.`,
+          attribution: hit.attribution, sourceUrl: hit.sourceUrl, licensedFallback: true });
+      }
+      errors.push(...found.errors.map((e) => `Licenciada: ${e}`));
+    } catch (e) { errors.push(`Licenciada: ${e instanceof Error ? e.message : 'indisponível'}`); }
+  }
   if (!imageCreditSettled) { imageCreditSettled = true; releaseCredits(imageCreditId); }
   throw new RealImageError(
     'Os motores gratuitos de imagem real estão ocupados ou indisponíveis neste momento.',

@@ -4,7 +4,8 @@
 // FPS mostra vida+municoes, exploracao calma nao mostra taca nem dinheiro).
 // Vida estilo GTA: pontos 0..max (100 por omissao), barra/coracoes/numero,
 // cor e icone personalizaveis (chat, painel ou asset/galeria como icone).
-export const gameHudVersion = 'sistemas-genero-painel-sincronizado-v267 soco-fisica-sem-atravessar-vida-hud-opcional-v227';
+import { stripNegatedTerms } from './chatGalleryTasks'; // v273
+export const gameHudVersion = 'hud-limpo-default-so-personagem-mapa-v273 sistemas-genero-painel-sincronizado-v267';
 
 export type HealthStyle = 'bar' | 'hearts' | 'number';
 export interface HudConfig {
@@ -19,7 +20,7 @@ export interface HudConfig {
   ammoEnabled: boolean;    // mostrar municoes (sistema pode estar ligado sem HUD)
 }
 export const DEFAULT_HUD: HudConfig = {
-  scoreEnabled: true, coinsEnabled: false, healthEnabled: true, // v267 moedas só género/pedido
+  scoreEnabled: false, coinsEnabled: false, healthEnabled: false, // v273 default só personagem+mapa; HUD só género/pedido
   healthStyle: 'bar', healthMax: 100, healthColor: '#ef4444',
   healthIcon: '❤️', healthIconUrl: '', ammoEnabled: false, // v267 munições só tiro
 };
@@ -29,9 +30,9 @@ export function sanitizeHud(raw: Partial<HudConfig> | null | undefined): HudConf
   const g = { ...DEFAULT_HUD, ...(raw || {}) };
   const url = String(g.healthIconUrl || '');
   return {
-    scoreEnabled: g.scoreEnabled !== false,
+    scoreEnabled: g.scoreEnabled === true, // v273
     coinsEnabled: g.coinsEnabled === true, // v267
-    healthEnabled: g.healthEnabled !== false,
+    healthEnabled: g.healthEnabled === true, // v273
     healthStyle: (['bar', 'hearts', 'number'].includes(String(g.healthStyle)) ? g.healthStyle : 'bar') as HealthStyle,
     healthMax: Math.round(clampN(g.healthMax, 100, 10, 1000)),
     healthColor: /^#[0-9a-f]{6}$/i.test(String(g.healthColor)) ? String(g.healthColor) : '#ef4444',
@@ -43,7 +44,7 @@ export function sanitizeHud(raw: Partial<HudConfig> | null | undefined): HudConf
 
 /** HUD inferido da ideia/genero: so o que aquele jogo pede. */
 export function inferHudForIdea(text: string): HudConfig {
-  const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const t = stripNegatedTerms(String(text || '')); // v273 «sem moedas/tiros» não liga HUD disso
   const coins = /moeda|dinheiro|loja|comprar|ouro|tesouro/.test(t);
   const score = /ponto|taca|placar|recorde|estrela|objetivo|missao|ganhar|vitoria|corrida|futebol|bola|endless|infinito/.test(t);
   const combat = /tiro|fps|arma|guerra|inimigo|luta|boxe|zumbi|terror|sobreviv|policia|gta|aventura|plataforma|saltar/.test(t);

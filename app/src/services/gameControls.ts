@@ -1,11 +1,11 @@
 // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v223 troca arma/personagem · v224 espectador/recarregar/placar
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation';
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'; // v273 pesca tem controlos próprios
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
-  touch: Array<{action:GameAction;label:string;hint:string}>;
+  touch: Array<{action:GameAction;label:string;hint:string}>; runHint:string; crouchHint:string; // v273 nomes por género (chutar/defender, lançar/recolher…)
 }
 const pad = (jump='A / ✕',attack='X / □',interact='Y / △',camera='RB / R1'): Record<GameAction,string> => ({
   left:'D-pad ◀ / analógico',right:'D-pad ▶ / analógico',up:'D-pad ▲ / analógico',down:'D-pad ▼ / analógico',
@@ -19,40 +19,44 @@ const keys = (over:Partial<Record<GameAction,string[]>>={}):Record<GameAction,st
 const touch=(a:string,b:string,x:string,y:string)=>[
  {action:'jump' as const,label:'A',hint:a},{action:'attack' as const,label:'X',hint:b},
  {action:'interact' as const,label:'Y',hint:x},{action:'camera' as const,label:'📷',hint:y}];
+import { stripNegatedTerms } from './chatGalleryTasks'; // v273 «sem tiros» não escolhe FPS
 export const CONTROL_PROFILES: ControlProfile[]=[
  {id:'platform',name:'Plataformas',icon:'🕹️',description:'Andar, profundidade, saltar, agachar, correr e atacar.',
-  keyboard:keys(),gamepad:pad(),touch:touch('Saltar','Atacar','Interagir','Câmara')},
+  keyboard:keys(),gamepad:pad(),touch:touch('Saltar','Atacar','Interagir','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
  {id:'adventure',name:'Aventura / RPG',icon:'⚔️',description:'Explorar em 4 direções, falar/interagir, atacar e câmara.',
-  keyboard:keys({jump:[' '],attack:['j'],interact:['e'],camera:['q']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Espada','Falar','Câmara')},
+  keyboard:keys({jump:[' '],attack:['j'],interact:['e'],camera:['q']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Espada','Falar','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
  {id:'fps',name:'FPS / Arena',icon:'🎯',description:'Mover WASD/setas, disparar, interagir, correr e câmara rápida.',
-  keyboard:keys({jump:[' '],attack:['f','j'],interact:['e'],camera:['q'],crouch:['c']}),gamepad:pad('A / ✕','RT / R2','Y / △','RB / R1'),touch:touch('Saltar','Disparar','Usar','Mirar')},
+  keyboard:keys({jump:[' '],attack:['f','j'],interact:['e'],camera:['q'],crouch:['c']}),gamepad:pad('A / ✕','RT / R2','Y / △','RB / R1'),touch:touch('Saltar','Disparar','Usar','Mirar'),runHint:'Sprint',crouchHint:'Agachar'},
  {id:'racing',name:'Corrida',icon:'🏎️',description:'Direção, acelerar/travão, turbo, câmara e reiniciar.',
-  keyboard:keys({jump:[' '],attack:['Shift'],interact:['e'],camera:['c'],run:['Shift'],crouch:['Control']}),gamepad:pad('A / ✕','RT / R2','Y / △','RB / R1'),touch:touch('Turbo','Acelerar','Usar','Câmara')},
+  keyboard:keys({jump:[' '],attack:['Shift'],interact:['e'],camera:['c'],run:['Shift'],crouch:['Control']}),gamepad:pad('A / ✕','RT / R2','Y / △','RB / R1'),touch:touch('Turbo','Acelerar','','Câmara'),runHint:'Turbo',crouchHint:'Travar'},
  {id:'puzzle',name:'Puzzle / Estratégia',icon:'🧩',description:'Cursor em 4 direções, confirmar, cancelar, câmara e pausa.',
-  keyboard:keys({jump:['Enter',' '],attack:['Backspace'],interact:['e','Enter'],camera:['q']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Confirmar','Cancelar','Usar','Câmara')},
+  keyboard:keys({jump:['Enter',' '],attack:['Backspace'],interact:['e','Enter'],camera:['q']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Confirmar','Cancelar','Usar','Câmara'),runHint:'—',crouchHint:'—'},
  // controles-generos-fontes-jogo-animacao-ia-v201: mais géneros jogáveis.
  {id:'endless',name:'Endless Runner',icon:'♾️',description:'Corre sozinho: ◀ ▶ faixas, saltar barreiras, agachar por baixo, apanhar moedas.',
-  keyboard:keys({jump:[' '],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','Moeda/ataque','Interagir','Câmara')},
+  keyboard:keys({jump:[' '],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','','','Câmara'),runHint:'—',crouchHint:'Deslizar'},
  {id:'fighting',name:'Luta / Fighting',icon:'🥊',description:'Aproximar/afastar, saltar, murro, especial, bloquear/agachar e rondas.',
-  keyboard:keys({attack:['j'],interact:['k'],crouch:['c','Control']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Murro','Especial','Câmara')},
+  keyboard:keys({attack:['j'],interact:['k'],crouch:['c','Control']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Murro','Especial','Câmara'),runHint:'Avançar',crouchHint:'Bloquear'},
  {id:'sports',name:'Desporto / Bola',icon:'⚽',description:'Mover, sprint, chutar/rematar, passe/interagir e câmara do campo.',
-  keyboard:keys({attack:['j'],interact:['e'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Chutar','Passe','Câmara')},
+  keyboard:keys({attack:['j'],interact:['e'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Chutar','Passar','Câmara'),runHint:'Sprint',crouchHint:'Defender'},
  {id:'survival',name:'Sobrevivência / Horror',icon:'🌲',description:'Explorar devagar, recolher, atacar/defender, agachar/furtivo e gerir vida.',
-  keyboard:keys({attack:['j','f'],interact:['e'],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','Defender','Recolher','Olhar')},
+  keyboard:keys({attack:['j','f'],interact:['e'],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','Defender','Recolher','Olhar'),runHint:'Correr',crouchHint:'Furtivo'},
  {id:'stealth',name:'Furtivo / Stealth',icon:'🥷',description:'Agachar, andar devagar, distrair/interagir, ataque silencioso e câmara.',
-  keyboard:keys({attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad(),touch:touch('Saltar','Silencioso','Distrair','Câmara')},
+  keyboard:keys({attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad(),touch:touch('Saltar','Silencioso','Distrair','Câmara'),runHint:'—',crouchHint:'Esconder'},
  {id:'tower',name:'Tower Defense',icon:'🏰',description:'Cursor no mapa, colocar defesa, iniciar onda, vender/confirmar e pausa.',
-  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar','Atacar','Onda','Mapa')},
+  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar','Vender','Onda','Mapa'),runHint:'—',crouchHint:'—'},
  {id:'strategy',name:'Estratégia / RTS',icon:'♟️',description:'Cursor, selecionar, ordenar mover/atacar, construir e câmara do mapa.',
-  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Selecionar','Atacar','Construir','Mapa')},
+  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Selecionar','Ordenar','Construir','Mapa'),runHint:'—',crouchHint:'—'},
  {id:'rhythm',name:'Ritmo / Música',icon:'🎵',description:'Setas no tempo, confirmar notas, especial e pausa; precisão conta pontos.',
-  keyboard:keys({jump:[' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Nota','Especial','Confirmar','Câmara')},
+  keyboard:keys({jump:[' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Nota','Especial','Confirmar','Câmara'),runHint:'—',crouchHint:'—'},
  {id:'simulation',name:'Simulação / Construção',icon:'🏗️',description:'Mover câmara/personagem, colocar, remover, interagir e guardar.',
-  keyboard:keys({jump:[' '],attack:['Backspace'],interact:['e','Enter']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Colocar','Remover','Usar','Câmara')},
+  keyboard:keys({jump:[' '],attack:['Backspace'],interact:['e','Enter']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Colocar','Remover','Usar','Câmara'),runHint:'—',crouchHint:'—'},
+ {id:'fishing',name:'Pesca',icon:'🎣',description:'Mover no cais, lançar a cana, recolher quando o peixe morde.',
+  keyboard:keys({attack:['j'],interact:['e']}),gamepad:pad(),touch:touch('Saltar','Lançar cana','Recolher','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
 ];
 export const controlProfile=(id?:string)=>CONTROL_PROFILES.find(p=>p.id===id)||CONTROL_PROFILES[0];
 export function controlProfileFromText(text:string):ControlProfileId|null{
- const t=text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ const t=stripNegatedTerms(text); // v273 termos negados fora
+ if(/\b(pesca|peixe|fishing|cana de pesca)\b/.test(t))return'fishing';
  if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
  if(/\b(luta|fighting|combate|murro|versus|1v1)\b/.test(t))return'fighting';
  if(/\b(desporto|esporte|futebol|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
@@ -88,4 +92,18 @@ export function readGamepadActions(padState:Gamepad|null):Set<GameAction>{
  if(b(9))out.add('pause'); if(b(8))out.add('restart');
  return out;
 }
-export const controlsSummary=(id?:string)=>{const p=controlProfile(id);return `${p.icon} ${p.name}: D-pad/WASD/setas mover · A/Espaço ${p.touch[0].hint} · X/J ${p.touch[1].hint} · Y/E ${p.touch[2].hint} · Shift correr · C agachar · Q câmara · Tab/V trocar arma · T trocar personagem · O espectador (◀ ▶ outro jogador) · L recarregar · B placar · P pausa · R reiniciar · gamepad standard (LB arma, R3 personagem, L3 espectador)`;};
+export const controlsSummary=(id?:string)=>{const p=controlProfile(id);const parts=[`${p.icon} ${p.name}: D-pad/WASD/setas mover`,`A/Espaço ${p.touch[0].hint}`];
+ if(p.touch[1].hint)parts.push(`X/J ${p.touch[1].hint}`); if(p.touch[2].hint)parts.push(`Y/E ${p.touch[2].hint}`);
+ if(p.runHint!=='—')parts.push(`Shift/LT ${p.runHint.toLowerCase()}`); if(p.crouchHint!=='—')parts.push(`C/B ${p.crouchHint.toLowerCase()}`);
+ parts.push('Q câmara','P pausa','R reiniciar');
+ if(p.id==='fps')parts.push('Tab/V trocar arma','L recarregar','O espectador','B placar');
+ return parts.join(' · ')+ ' · gamepad standard';}; // v273 só controlos deste género
+export function validateGameControls():boolean{
+ const sports=controlProfile('sports'),fish=controlProfile('fishing'),endless=controlProfile('endless');
+ return sports.touch[1].hint==='Chutar'&&sports.touch[2].hint==='Passar'&&sports.crouchHint==='Defender'
+  &&fish.touch[1].hint==='Lançar cana'&&fish.touch[2].hint==='Recolher'
+  &&endless.touch[1].hint===''&&endless.crouchHint==='Deslizar'
+  &&controlProfileFromText('jogo de pesca sem comboios')==='fishing'
+  &&controlProfileFromText('não quero um jogo de tiros, quero futebol')==='sports'
+  &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar');
+}

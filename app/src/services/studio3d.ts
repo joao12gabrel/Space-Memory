@@ -26,7 +26,7 @@ export type { GameMission, MissionKind } from './gameHome';
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'sistemas-genero-painel-sincronizado-v267 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'hud-limpo-controlos-genero-default-limpo-v273 sistemas-genero-painel-sincronizado-v267 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'animal' | 'traffic-light' | 'house' | 'stairs' | 'hole' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -197,7 +197,7 @@ export interface StoredGameBlueprint { // v252 + v253 apresentação manda na ce
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: false, coinValue: 10, coinTarget: 10, // v267 só género/pedido
-  menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: false, settingsEnabled: true, // v267 loja só género/pedido
+  menuEnabled: false, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: false, settingsEnabled: true, // v267 loja só género/pedido
   minimapEnabled: false, gpsEnabled: false, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6, // v267 GPS/minimapa só género/pedido
   chatEnabled: false, chatTitle: 'Chat do jogo', // v226 desligado por omissao
   rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS }, hud: { ...DEFAULT_HUD }, presentation: { ...DEFAULT_PRESENTATION }, cheats: { ...DEFAULT_CHEATS },
@@ -217,7 +217,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     coinsEnabled: g.coinsEnabled === true, // v267
     coinValue: Math.round(clamp(finiteOr(g.coinValue, 10), 1, 10000)),
     coinTarget: Math.round(clamp(finiteOr(g.coinTarget, 10), 1, 10000)),
-    menuEnabled: g.menuEnabled !== false,
+    menuEnabled: g.menuEnabled === true, // v273
     menuTitle: String(g.menuTitle || '').slice(0, 60),
     menuSubtitle: String(g.menuSubtitle || DEFAULT_GAME_LOGIC.menuSubtitle).slice(0, 120),
     menuStyle: (['classic','neon','fantasy','minimal','racing'].includes(String(g.menuStyle)) ? g.menuStyle : 'classic') as GameLogicConfig['menuStyle'],
@@ -230,7 +230,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     gpsX: clamp(finiteOr(g.gpsX, 6), -96, 96), gpsZ: clamp(finiteOr(g.gpsZ, -6), -96, 96),
     chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
     swipeCamera: typeof g.swipeCamera === 'boolean' ? g.swipeCamera : undefined, // v230
-    perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates !== false, coverEnabled: g.coverEnabled === true, // v267 cobertura só FPS/pedido feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [], // v235
+    perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates === true, // v273 nomes/vida só género/pedido coverEnabled: g.coverEnabled === true, // v267 cobertura só FPS/pedido feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [], // v235
     staminaEnabled: g.staminaEnabled === true, enemyAlertEnabled: g.enemyAlertEnabled === true, // v267 só género/pedido missions: sanitizeMissions(g.missions), cheats: sanitizeCheats(g.cheats), // v237+v245
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
@@ -299,7 +299,7 @@ export interface Game3DConfig {
 
 export const DEFAULT_GAME3D: Game3DConfig = {
   enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
-  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'segue atrás do jogador', cameraFollowMode: 'behind', controlProfile: 'platform', customRules: [], logic: { ...DEFAULT_GAME_LOGIC }, objective: 'Apanha as estrelas e evita o inimigo',
+  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'segue atrás do jogador', cameraFollowMode: 'behind', controlProfile: 'adventure', customRules: [], logic: { ...DEFAULT_GAME_LOGIC }, objective: 'Mapa genérico — pede um jogo no chat ou troca o mapa', // v273
 };
 
 export interface Studio3DProject {
@@ -415,22 +415,14 @@ export function makeHoleObject(x = 4.5, z = -5.5, ry = 0): Object3D {
   return o;
 }
 export function defaultStudio3DProject(): Studio3DProject {
-  const hero = makeObject3D('character', 'Herói animado', '#10b981');
+  // v273: default = só personagem + mapa genérico (trocável por género/pedido).
+  // NPC/inimigo/itens/sistemas/HUD nascem DESLIGADOS; só o jogo pedido os liga.
+  const hero = makeObject3D('character', 'Personagem', '#10b981');
   hero.animation = 'idle'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
-  hero.objective = 'Explorar, falar com NPC e completar o objetivo'; hero.appearance = defaultAppearance('man', 27);
-  const npc = makeObject3D('character', 'Aldeão', '#06b6d4');
-  npc.role = 'npc'; npc.collection = 'Jogo · NPCs'; npc.x = -3.2; npc.z = -2.4; npc.animation = 'wave';
-  npc.appearance = defaultAppearance('woman', 31); npc.skinId='explorador'; npc.accessory='hat'; npc.behavior = 'talk'; npc.objective = 'Dar a missão ao jogador'; npc.dialogue = 'Apanha as moedas e cuidado com o Guarda!';
-  const enemy = makeObject3D('character', 'Guarda', '#ef4444');
-  enemy.role = 'enemy'; enemy.collection = 'Jogo · Inimigos'; enemy.x = 4.2; enemy.z = -3.4; enemy.animation = 'walk';
-  enemy.appearance = { ...defaultAppearance('man', 42), skinTone:'#8a5a3b', hairStyle:'bald', shirt:'#991b1b', pants:'#1c1917' }; enemy.skinId='policia'; enemy.accessory='cap'; enemy.behavior = 'patrol'; enemy.objective = 'Proteger a zona e empurrar o jogador'; enemy.spawnMode = 'random'; enemy.spawnRadius = 4;
-  const ball = makeObject3D('sphere', 'Bola', '#f59e0b');
-  ball.material = 'lava'; ball.emissive = 0.45; ball.role = 'item'; ball.collection = 'Jogo · Itens'; ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
-  const box = makeObject3D('cube', 'Caixa', '#38bdf8');
-  box.material = 'wood'; box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
-  const floor = makeObject3D('plane', 'Chão', '#14532d');
+  hero.objective = 'Explorar o mapa genérico'; hero.appearance = defaultAppearance('man', 27);
+  const floor = makeObject3D('plane', 'Mapa genérico', '#14532d');
   floor.locked = true; floor.collection = 'Cena';
-  return { name: 'O meu jogo 3D', objects: [floor, hero, npc, enemy, ball, box], game: { ...DEFAULT_GAME3D }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
+  return { name: 'Mapa genérico', objects: [floor, hero], game: { ...DEFAULT_GAME3D, logic: { ...DEFAULT_GAME_LOGIC } }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
 }
 
 
@@ -607,7 +599,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     const genre = String(bp.genre || '');
     const scene = String(bp.sceneKind || '');
     const controlProfile = scene.startsWith('endless-metro') ? 'endless'
-      : scene === 'fishing' ? 'adventure'
+      : scene === 'fishing' ? 'fishing' // v273 controlos de pesca
       : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth'].includes(genre) ? genre : 'adventure';
     const refMap: Record<string, [string, string]> = {
       fps: ['fps-arena', 'Arena FPS / tiro'], endless: ['endless-runner', 'Endless Runner'],
@@ -622,7 +614,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     const logic = sanitizeGameLogic({ ...game0.logic,
       coinsEnabled: !!rel.coins, shopEnabled: !!rel.shop, minimapEnabled: !!rel.minimap,
       gpsEnabled: !!rel.gps, chatEnabled: !!rel.chat, coverEnabled: !!rel.cover,
-      staminaEnabled: !!rel.stamina, nameplates: rel.nameplates !== false,
+      staminaEnabled: !!rel.stamina, nameplates: rel.nameplates === true, // v273
       enemyAlertEnabled: genre === 'fps' || genre === 'survival' || scene === 'endless-metro-shooter',
       perspective: genre === 'fps' ? 'first' : 'third',
       blueprintSyncedFor: bpKey,
@@ -728,6 +720,8 @@ export function validateGenrePanelSync(): boolean {
     && enemy.behavior !== 'idle' && enemy.animation === 'walk' && !!enemy.objective?.trim()
     && generic.systems.spectatorEnabled === false && generic.systems.ammoEnabled === false
     && generic.shopEnabled === false && generic.gpsEnabled === false && generic.hud.ammoEnabled === false
+    && (()=>{const d=defaultStudio3DProject();return d.objects.length===2&&d.objects.some(o=>o.role==='player')&&!d.objects.some(o=>o.role==='enemy'||o.role==='npc')&&d.game!.logic!.hud.scoreEnabled===false&&d.game!.logic!.hud.healthEnabled===false&&d.game!.logic!.menuEnabled===false&&d.game!.logic!.nameplates!==true;})() // v273 default limpo
+    && fishStale.game!.controlProfile==='fishing'
     && fishStale.world?.environment === 'island' && fishStale.world?.mode === 'finite'
     && fishStale.game!.referenceName === 'Pesca no lago/cais' && fishStale.game!.logic!.systems.ammoEnabled === false
     && fishStale.game!.logic!.gpsEnabled === false && fishStale.game!.logic!.coinsEnabled === false; // v270 pesca sincronizada

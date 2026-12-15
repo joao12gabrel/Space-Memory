@@ -59,8 +59,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const bpRel = logic.blueprint?.relevant || {}; // v253 so sistemas deste jogo
   const weaponsOn = bpRel.weapons===true || logic.systems.ammoEnabled || logic.systems.inventoryEnabled;
   const hybridShooter = logic.blueprint?.sceneKind==='endless-metro-shooter'; const gameLabel = hybridShooter ? 'Metro Infinito: Tiros · híbrido Subway + shooter' : (logic.blueprint?.title || project.name); // v262 etiqueta híbrida visível
-  const perspectiveOn = !logic.blueprint || ['fps','survival','adventure','platform'].includes(logic.blueprint.genre); const coverOn = logic.coverEnabled!==false && (!logic.blueprint || bpRel.cover===true); // v261 sem Encostar em Subway/pesca
-  const rainOnRelevant = !logic.blueprint || (logic.blueprint.systems||[]).some((x:any)=>x.id==='clima');
+  const perspectiveOn = !!logic.blueprint && ['fps','survival'].includes(logic.blueprint.genre); const coverOn = logic.coverEnabled===true && (!logic.blueprint || bpRel.cover===true); // v273 só género/pedido
+  const rainOnRelevant = !!logic.blueprint && (logic.blueprint.systems||[]).some((x:any)=>x.id==='clima'); // v273 chuva só se o jogo a tem
   const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb')
     || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // v228 GLB nunca jogador
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
@@ -75,7 +75,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v236 ligado em TODOS os jogos, so desliga a pedido
   const profileRef=useRef(profile); profileRef.current=profile;
   const [paused,setPaused]=useState(false);
-  const [showControls,setShowControls]=useState(false);
+  const [showControls,setShowControls]=useState(false); const [showMore,setShowMore]=useState(false); // v273 HUD limpo: secundários atrás de ⋯
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
   const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables} as Record<string,number>});
@@ -955,13 +955,15 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <p className="text-[11px] font-black drop-shadow">😮‍💨 Fôlego {hud.stamina}%{hud.stamina<=1?' · cansado':''}</p>
         <div className="h-2.5 rounded-full bg-black/70 border border-white/40 overflow-hidden"><div className="h-full transition-[width] duration-150" style={{width:`${hud.stamina}%`,background:hud.stamina<25?'#f97316':'#38bdf8'}}/></div>
       </div>}
-      {!menuOpen&&<div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw] pointer-events-none [&_button]:pointer-events-auto">
-        {candidates.length>1&&<div className="flex gap-1.5 overflow-x-auto max-w-[72vw] pb-1" aria-label="Trocar personagem">
+      {!menuOpen&&<div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[72vw] pointer-events-none [&_button]:pointer-events-auto">
+        <button type="button" onClick={()=>setShowMore(v=>!v)} aria-expanded={showMore} aria-label="Mais opções do jogo"
+          className="self-start min-h-[44px] min-w-[44px] px-2 rounded-full bg-black/55 backdrop-blur border border-white/25 text-sm font-black">⋯</button>
+        {showMore&&candidates.length>1&&<div className="flex gap-1.5 overflow-x-auto max-w-[72vw] pb-1" aria-label="Trocar personagem">
           {candidates.map(c=><button key={c.id} type="button" aria-pressed={c.id===activeId}
             onClick={()=>{startAudio();switchRequestRef.current=c.id;}}
             className={`min-h-[44px] px-2.5 rounded-full backdrop-blur border text-xs font-black ${c.id===activeId?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>🧍 {c.name.slice(0,14)}</button>)}
         </div>}
-        <div className="flex gap-1.5">
+        {showMore&&<div className="flex flex-wrap gap-1.5 max-w-[72vw]">
           {weaponsOn&&!logic.systems.inventoryEnabled&&<button type="button" onClick={()=>{startAudio();weaponRequestRef.current=true;}} aria-label="Trocar arma"
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🔄 {weaponAt(weaponIndex).icon} {weaponAt(weaponIndex).name}</button>}
           {logic.systems.spectatorEnabled&&<button type="button" onClick={()=>{startAudio();spectatorRequestRef.current=9;}} aria-pressed={hud.spectator} aria-label="Modo espectador"
@@ -980,7 +982,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">{perspectiveLabel(perspective)}</button>}
           {coverOn&&<button type="button" onClick={()=>{startAudio();coverRequestRef.current=true;}} aria-pressed={inCover} aria-label="Encostar à parede"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${inCover?'bg-amber-300 text-amber-950 border-amber-100':'bg-black/55 text-white border-white/25'}`}>🧱 Encostar</button>}
-        </div>
+        </div>}
       </div>}
       {/* v226 chat OPCIONAL: so existe se logic.chatEnabled (pedido da pessoa) */}
       {sanitizeCheats(logic.cheats).enabled&&cheatsOpen&&<section className="absolute z-40 right-2 bottom-[min(58vw,236px)] w-[min(88vw,340px)] max-h-[62dvh] overflow-y-auto rounded-2xl bg-zinc-950/94 backdrop-blur border border-amber-300/40 p-2.5 space-y-2" aria-label="Cheats deste jogo">
@@ -1039,8 +1041,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
 
       {/* v224 kill feed + espectador + inventario/hotbar + placar/equipas */}
-      {logic.systems.killFeedEnabled&&hud.feed.length>0&&<div className="absolute z-20 right-2 top-[206px] w-[190px] space-y-1 pointer-events-none" aria-label="Kill feed">
-        {hud.feed.slice(-4).map(f=><p key={f.id} className="text-[11px] font-bold bg-black/55 backdrop-blur rounded-lg px-2 py-1 text-right">{f.text}</p>)}
+      {logic.systems.killFeedEnabled&&hud.feed.length>0&&<div className={`absolute z-20 right-2 ${logic.minimapEnabled?'top-[206px]':'top-[68px]'} w-[190px] space-y-1 pointer-events-none`} aria-label="Kill feed">
+        {hud.feed.slice(-2).map(f=><p key={f.id} className="text-[11px] font-bold bg-black/55 backdrop-blur rounded-lg px-2 py-1 text-right">{f.text}</p>)}
       </div>}
       {hud.spectator&&<div className="absolute z-30 left-1/2 -translate-x-1/2 bottom-[min(58vw,224px)] w-[min(94vw,520px)] rounded-2xl bg-zinc-950/88 backdrop-blur border border-cyan-300/40 p-2 flex items-center gap-1.5" aria-label="Modo espectador">
         <button type="button" onClick={()=>{spectatorRequestRef.current=-1;}} aria-label="Jogador anterior" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/12 text-2xl font-black">◀</button>
@@ -1054,7 +1056,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           ? <button type="button" disabled={hud.respawnLeft>0} onClick={()=>{respawnRequestRef.current=true;}} className="min-h-[48px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black disabled:opacity-45">♻️ Renascer</button>
           : <button type="button" onClick={()=>{spectatorRequestRef.current=9;}} className="min-h-[48px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">🧍 Voltar</button>}
       </div>}
-      {logic.systems.inventoryEnabled&&<div className="absolute z-20 left-1/2 -translate-x-1/2 bottom-[max(10px,env(safe-area-inset-bottom))] flex items-end gap-1 rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Inventário e armas">
+      {weaponsOn&&logic.systems.inventoryEnabled&&<div className="absolute z-20 left-1/2 -translate-x-1/2 bottom-[max(10px,env(safe-area-inset-bottom))] flex items-end gap-1 rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Inventário e armas">
         {WEAPONS.map((w,i)=><button key={w.id} type="button" aria-pressed={i===weaponIndex} aria-label={`Arma ${i+1}: ${w.name}`}
           onClick={()=>{startAudio();weaponIndexRequestRef.current=i;}}
           className={`min-h-[44px] min-w-[40px] rounded-xl text-lg relative ${i===weaponIndex?'bg-emerald-400 text-emerald-950':'bg-white/10'}`}>{w.icon}<span className="absolute top-0 right-1 text-[9px] font-black">{i+1}</span></button>)}
@@ -1138,18 +1140,18 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
       {/* D-pad completo: esquerda/direita + profundidade cima/baixo */}
       <div className="absolute z-20 left-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-3 grid-rows-3 gap-1 w-[min(42vw,168px)] aspect-square" aria-label="Direções">
-        <span/><button type="button" {...hold('up')} className={`${btn} text-2xl`} aria-label="Para longe">▲</button><span/>
+        <span/>{profileId==='endless'?<span/>:<button type="button" {...hold('up')} className={`${btn} text-2xl`} aria-label="Para longe">▲</button>}<span/>
         <button type="button" {...hold('left')} className={`${btn} text-2xl`} aria-label="Esquerda">◀</button>
-        <button type="button" {...hold('down')} className={`${btn} text-2xl`} aria-label="Para perto">▼</button>
+        {profileId==='endless'?<span/>:<button type="button" {...hold('down')} className={`${btn} text-2xl`} aria-label="Para perto">▼</button>}
         <button type="button" {...hold('right')} className={`${btn} text-2xl`} aria-label="Direita">▶</button>
-        <span/><button type="button" {...hold('crouch')} className={`${btn} text-[11px]`}>AGACHAR</button><span/>
+        <span/>{profile.crouchHint!=='—'?<button type="button" {...hold('crouch')} className={`${btn} text-[11px]`}>{profile.crouchHint.toUpperCase()}</button>:<span/>}<span/>
       </div>
 
       {/* Botões de ação estilo gamepad */}
       <div className="absolute z-20 right-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 w-[min(38vw,142px)]" aria-label="Ações">
-        <button type="button" {...hold('attack')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">X</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>
-        <button type="button" {...hold('interact')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">Y</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>
-        <button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
+        {profile.touch[1].hint?<button type="button" {...hold('attack')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">X</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>:<span/>}
+        {profile.touch[2].hint?<button type="button" {...hold('interact')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">Y</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>:<span/>}
+        {profile.runHint!=='—'?<button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">{profile.runHint}</span></button>:<span/>}
         <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
       </div>
       {weaponsOn&&!menuOpen&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label={perspective==='first'?'Mira e arma em primeira pessoa':'Mira central e arma'} data-crosshair="mira-hibrido-v262">
@@ -1168,7 +1170,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         </div>}
       </div>}
       {!menuOpen&&<button type="button" onClick={()=>toggleFeedback()} aria-expanded={feedbackOpen} aria-label="Feedback deste teste (pausa o jogo)"
-        className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[52px] px-3 rounded-full bg-black/60 backdrop-blur border border-white/25 text-xs font-black">⭐ Feedback{feedbackOpen?' · ⏸ pausa':''}</button>}
+        className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[44px] min-w-[44px] px-2 rounded-full bg-black/60 backdrop-blur border border-white/25 text-sm font-black">⭐{feedbackOpen?' ⏸':''}</button>}
       {feedbackOpen&&<section className="absolute z-40 left-2 bottom-[min(64vw,252px)] w-[min(88vw,320px)] rounded-2xl bg-zinc-950/95 backdrop-blur border border-emerald-300/40 p-3 space-y-2" aria-label="Feedback deste teste de jogo">
         <p className="text-sm font-black">Como correu este teste? <span className="text-emerald-300">⏸ jogo em pausa</span></p>
         <input value={feedbackNote} onChange={e=>setFeedbackNote(e.target.value.slice(0,300))} placeholder="Ex.: câmara dentro da parede, arma invisível…" aria-label="Nota do feedback"

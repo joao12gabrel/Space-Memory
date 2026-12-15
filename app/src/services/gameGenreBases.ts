@@ -1,7 +1,8 @@
 // v268: pesquisar -> validar -> confirmar -> gerar. Bases de género
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
-export const gameGenreBasesVersion = 'futebol-completo-subway-puro-imagem-fila-feedback-local-v272';
+import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
+export const gameGenreBasesVersion = 'hud-limpo-controlos-genero-default-limpo-negacoes-imagem-licenciada-v273';
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['armas/tiros/mira','inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Subway puro: sem disparar alvos nem armas — tiros só se a pessoa pedir explicitamente (aí vira híbrido)','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Túnel fechado ou estação aberta?'] },
@@ -17,10 +18,10 @@ const norm = (s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036
 export function genreBaseFor(prompt:string): GenreBase {
   // v272 Subway puro: «sem disparar alvos/tiros/armas» nunca vira híbrido;
   // tiros só entram com pedido positivo explícito da pessoa.
-  const t=norm(prompt).replace(/\b(sem|nao|nunca|nem)\s+(quero\s+)?(dispar\w*|tiros?|armas?|pistola|alvos?|shooter|fps)(\s+alvos?)?/g,' ');
+  const t=stripNegatedTerms(prompt); // v273 «pesca sem comboios» não vira Subway; «não quero um jogo de tiros» não vira FPS
   const endless=/subway|endless|metro|comboio/.test(t), shooter=/shooter|fps|tiros|pistola|dispar/.test(t);
   if(endless&&shooter) return {...GENRE_BASES[0],id:'endless-metro-shooter',label:'Híbrido Subway + tiros',systemsOn:[...GENRE_BASES[0].systemsOn,'pistola/munições','inimigos nas faixas','mira central'],systemsOff:['inventário','GPS','espectador','kill feed','equipas'],rules:[...GENRE_BASES[0].rules,'Disparar enquanto corre gasta munições']};
-  return GENRE_BASES.find(b=>b.match.test(prompt)) || GENRE_BASES[5];
+  return GENRE_BASES.find(b=>b.match.test(t)) || GENRE_BASES[5];
 }
 export interface PlanSource { title:string; url:string; origin:string; snippet?:string }
 export interface GamePlan { prompt:string; baseId:string; label:string; sources:PlanSource[]; confidence:number; validation:string[]; createdAt:number; template?:number }
@@ -141,5 +142,5 @@ export function validateGameGenreBases():boolean{
     {title:'Farm Valley simulation',url:'https://example.com/farm',origin:'FreeToGame',snippet:'farm crops simulation'}]);
   return p.baseId==='endless-metro-shooter'&&p.confidence>60&&genreBaseFor('jogo de pesca no lago').id==='fishing'
     &&fish.baseId==='fishing'&&fish.sources.length===1&&fish.sources[0].title.includes('Fishing')
-    &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&gamePlanMessage(p).includes('Verbo central')&&gamePlanMessage(p).includes('Ajustes deste jogo')&&openQuestions(validateGamePlan('Subway shooter no túnel fechado com tiros',[])).length===0&&isGamePlanCommand('/templates')&&isGamePlanCommand('game plan')&&looksLikeGameUpdate('atualiza o jogo para Subway shooter no túnel fechado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2&&genreBaseFor('cria Subway Surfers sem disparar alvos').id==='endless-metro'&&genreBaseFor('Subway, não quero tiros').id==='endless-metro'&&genreBaseFor('jogo de futebol com equipas e balizas').id==='sports'&&gamePlanMessage(validateGamePlan('jogo de futebol completo',[])).includes('guarda-redes')&&!gamePlanMessage(validateGamePlan('cria Subway no túnel fechado',[])).includes('Com tiros ou sem tiros');
+    &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&gamePlanMessage(p).includes('Verbo central')&&gamePlanMessage(p).includes('Ajustes deste jogo')&&openQuestions(validateGamePlan('Subway shooter no túnel fechado com tiros',[])).length===0&&isGamePlanCommand('/templates')&&isGamePlanCommand('game plan')&&looksLikeGameUpdate('atualiza o jogo para Subway shooter no túnel fechado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2&&genreBaseFor('cria Subway Surfers sem disparar alvos').id==='endless-metro'&&genreBaseFor('Subway, não quero tiros').id==='endless-metro'&&genreBaseFor('jogo de futebol com equipas e balizas').id==='sports'&&gamePlanMessage(validateGamePlan('jogo de futebol completo',[])).includes('guarda-redes')&&!gamePlanMessage(validateGamePlan('cria Subway no túnel fechado',[])).includes('Com tiros ou sem tiros')&&genreBaseFor('jogo de pesca sem comboios nem metro').id==='fishing'&&genreBaseFor('não quero um jogo de tiros, quero futebol').id==='sports'&&genreBaseFor('futebol sem tiros nem armas').id==='sports'&&genreBaseFor('jogo de tiros sem metro nem comboios').id==='fps';
 }
