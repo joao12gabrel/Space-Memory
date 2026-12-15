@@ -3,7 +3,7 @@
 // Pexels/Pixabay/Unsplash (bancos grandes, chave grátis opcional do utilizador).
 // Sem raspar Google Imagens/Bing. Atribuição guardada em cada importação.
 // Bancos stock: termos restringem treino IA/ML — importadas ficam fora do dataset.
-// image-web-search-v130
+// image-web-search-v135
 
 export type LicensedImageSource = 'Openverse' | 'Wikimedia Commons' | 'Pexels' | 'Pixabay' | 'Unsplash';
 
@@ -40,6 +40,80 @@ export interface LicensedImageResult {
 export interface LicensedImageSearchOutcome {
   results: LicensedImageResult[];
   errors: string[];
+  originalQuery: string;
+  translatedQuery: string;
+}
+
+// v135: as APIs licenciadas indexam sobretudo em inglês. Traduzir os termos
+// portugueses mais comuns evita que "carro" devolva carrinhos de supermercado
+// e faz "gato/cão/casa..." encontrar resultados úteis sem o João ter de
+// pensar em inglês. Frases primeiro; depois palavra a palavra (sem acentos,
+// singular/plural simples). Termos desconhecidos ficam como escritos.
+const PT_IMAGE_PHRASES: Record<string, string> = {
+  'carro desportivo': 'sports car', 'carro esportivo': 'sports car',
+  'carro antigo': 'classic car', 'carro eletrico': 'electric car',
+  'por do sol': 'sunset', 'nascer do sol': 'sunrise',
+  'ceu estrelado': 'starry sky', 'via lactea': 'milky way',
+  'cidade de lisboa': 'Lisbon city', 'ponte 25 de abril': '25 de Abril Bridge Lisbon',
+  'torre de belem': 'Belem Tower Lisbon', 'praia paradisiaca': 'tropical beach',
+  'floresta tropical': 'rainforest', 'casa de campo': 'country house',
+  'retrato de mulher': 'woman portrait', 'retrato de homem': 'man portrait',
+  'cao bebe': 'puppy', 'gato bebe': 'kitten', 'cavalo branco': 'white horse',
+};
+const PT_IMAGE_WORDS: Record<string, string> = {
+  carro: 'automobile', carros: 'automobiles', automovel: 'automobile', veiculo: 'vehicle',
+  mota: 'motorcycle', moto: 'motorcycle', bicicleta: 'bicycle', aviao: 'airplane',
+  barco: 'boat', navio: 'ship', comboio: 'train', trem: 'train', autocarro: 'bus', onibus: 'bus',
+  gato: 'cat', gatos: 'cats', cao: 'dog', caes: 'dogs', cachorro: 'dog', cavalo: 'horse',
+  passaro: 'bird', peixe: 'fish', leao: 'lion', tigre: 'tiger', elefante: 'elephant',
+  urso: 'bear', lobo: 'wolf', raposa: 'fox', coelho: 'rabbit', borboleta: 'butterfly',
+  casa: 'house', casas: 'houses', cidade: 'city', rua: 'street', ponte: 'bridge',
+  castelo: 'castle', igreja: 'church', escola: 'school', predio: 'building', edificio: 'building',
+  praia: 'beach', mar: 'sea', oceano: 'ocean', rio: 'river', lago: 'lake', montanha: 'mountain',
+  floresta: 'forest', arvore: 'tree', flor: 'flower', flores: 'flowers', jardim: 'garden',
+  ceu: 'sky', nuvem: 'cloud', nuvens: 'clouds', sol: 'sun', lua: 'moon', estrela: 'star',
+  chuva: 'rain', neve: 'snow', fogo: 'fire', terra: 'earth', natureza: 'nature',
+  mulher: 'woman', homem: 'man', menina: 'girl', menino: 'boy', crianca: 'child',
+  bebe: 'baby', familia: 'family', pessoa: 'person', pessoas: 'people', rosto: 'face',
+  olho: 'eye', olhos: 'eyes', cabelo: 'hair', mao: 'hand', maos: 'hands',
+  comida: 'food', fruta: 'fruit', maca: 'apple', banana: 'banana', cafe: 'coffee',
+  bolo: 'cake', pizza: 'pizza', pao: 'bread', vinho: 'wine',
+  livro: 'book', musica: 'music', guitarra: 'guitar', piano: 'piano', arte: 'art',
+  desenho: 'drawing', pintura: 'painting', foto: 'photo', fotografia: 'photography',
+  computador: 'computer', telemovel: 'smartphone', celular: 'smartphone', relogio: 'clock',
+  vermelho: 'red', vermelha: 'red', azul: 'blue', verde: 'green', amarelo: 'yellow',
+  amarela: 'yellow', preto: 'black', preta: 'black', branco: 'white', branca: 'white',
+  rosa: 'pink', roxo: 'purple', roxa: 'purple', laranja: 'orange', dourado: 'golden',
+  bonito: 'beautiful', bonita: 'beautiful', grande: 'big', pequeno: 'small', pequena: 'small',
+  antigo: 'old', antiga: 'old', novo: 'new', nova: 'new', feliz: 'happy', triste: 'sad',
+  noite: 'night', dia: 'day', manha: 'morning', tarde: 'afternoon', verao: 'summer',
+  inverno: 'winter', outono: 'autumn', primavera: 'spring', natal: 'christmas',
+  lisboa: 'Lisbon', porto: 'Porto Portugal', portugal: 'Portugal', brasil: 'Brazil',
+  astronauta: 'astronaut', robo: 'robot', dragao: 'dragon', castelo2: 'castle',
+  espaco: 'space', planeta: 'planet', galaxia: 'galaxy', universo: 'universe',
+  futebol: 'football soccer', estadio: 'stadium', jogo: 'game', praia2: 'beach',
+};
+const normalizePt = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+export function translatePortugueseImageQuery(query: string): string {
+  const original = query.trim();
+  if (!original) return '';
+  let text = ` ${normalizePt(original)} `;
+  for (const [pt, en] of Object.entries(PT_IMAGE_PHRASES)) {
+    text = text.replace(new RegExp(`\\b${pt}\\b`, 'g'), ` ${en} `);
+  }
+  const words = text.trim().split(/\s+/).map((w) => {
+    const clean = w.replace(/[^a-z0-9-]/g, '');
+    return PT_IMAGE_WORDS[clean] || w;
+  });
+  // Adjetivo depois do nome em PT ("carro vermelho") -> antes em inglês.
+  const colors = new Set(['red','blue','green','yellow','black','white','pink','purple','orange','golden']);
+  for (let i = 1; i < words.length; i += 1) {
+    if (colors.has(words[i]) && !colors.has(words[i - 1])) {
+      [words[i - 1], words[i]] = [words[i], words[i - 1]];
+    }
+  }
+  return words.join(' ').replace(/\s+/g, ' ').trim() || original;
 }
 
 export function stripHtml(value: unknown): string {
@@ -212,8 +286,9 @@ export async function searchLicensedImages(
   query: string,
   options: { sources?: LicensedImageSource[]; limit?: number; fetchFn?: FetchFn; keys?: StockImageKeys } = {},
 ): Promise<LicensedImageSearchOutcome> {
-  const q = query.trim();
-  if (!q) return { results: [], errors: [] };
+  const originalQuery = query.trim();
+  const q = translatePortugueseImageQuery(originalQuery);
+  if (!q) return { results: [], errors: [], originalQuery, translatedQuery: q };
   const sources = options.sources?.length ? options.sources : (['Openverse', 'Wikimedia Commons'] as LicensedImageSource[]);
   const limit = Math.min(24, Math.max(4, options.limit ?? 18));
   const doFetch = options.fetchFn ?? ((url: string, init?: RequestInit) => fetch(url, init));
@@ -295,5 +370,5 @@ export async function searchLicensedImages(
       if (next) { interleaved.push(next); added = true; }
     }
   }
-  return { results: interleaved.slice(0, limit * Math.max(2, sources.length)), errors };
+  return { results: interleaved.slice(0, limit * Math.max(2, sources.length)), errors, originalQuery, translatedQuery: q };
 }

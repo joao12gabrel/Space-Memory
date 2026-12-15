@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowUp,
@@ -149,6 +149,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [editWhy, setEditWhy] = useState<Record<string, string>>({});
   const [projectIdeasOpen, setProjectIdeasOpen] = useState(false);
   const projectIdeas = buildProjectIdeas(gallery, projects);
+  const webPanelRef = useRef<HTMLElement>(null);
+  const webResultsRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -241,14 +243,20 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const runWebSearch = async () => {
     const q = webQuery.trim();
     if (!q || webBusy) return;
-    if (!webSources.length) { setWebNotice('Escolhe pelo menos uma fonte licenciada.'); return; }
-    setWebBusy(true); setWebNotice('A pesquisar imagens licenciadas…'); setWebSelected([]);
+    // v135: limpar já os resultados antigos (nada de gatos atrás do "carro")
+    // e não tentar bancos stock sem chave (erros longos escondiam resultados).
+    setWebResults([]); setWebSelected([]);
+    const keyOf = (src: LicensedImageSource) => ({ Pexels: settings.pexelsKey, Pixabay: settings.pixabayKey, Unsplash: settings.unsplashKey } as Record<string, string>)[src]?.trim();
+    const effective = webSources.filter((src) => !STOCK_IMAGE_SOURCES.includes(src) || keyOf(src));
+    if (!effective.length) { setWebNotice('Escolhe Openverse/Wikimedia (sem chave) ou cola uma chave grátis em Definições ⚙️.'); return; }
+    setWebBusy(true); setWebNotice(`A pesquisar “${q}”…`);
     try {
-      const { results, errors } = await searchLicensedImages(q, { sources: webSources, limit: 18, keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey } });
+      const { results, errors, translatedQuery } = await searchLicensedImages(q, { sources: effective, limit: 18, keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey } });
       setWebResults(results);
+      const translated = translatedQuery && translatedQuery.toLowerCase() !== q.toLowerCase() ? ` (${q} → ${translatedQuery})` : '';
       setWebNotice(results.length
-        ? `${results.length} resultado(s) licenciados. Seleciona e importa, edita ou desenha por cima.${errors.length ? ` (${errors.join('; ')})` : ''}`
-        : `Sem resultados licenciados para “${q}”. Tenta em inglês ou outro termo.${errors.length ? ` (${errors.join('; ')})` : ''}`);
+        ? `${results.length} imagem(ns) para “${q}”${translated}. Toca para selecionar e importar.${errors.length ? ` Fonte com falha: ${errors[0]}` : ''}`
+        : `Sem resultados para “${q}”${translated}. Tenta outra palavra.${errors.length ? ` (${errors[0]})` : ''}`);
     } catch (e) {
       setWebResults([]);
       setWebNotice(e instanceof Error ? e.message : 'Pesquisa web falhou.');
@@ -261,6 +269,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     setWebOpen(n);
     if (n) { setSearchOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }
   };
+
+  // v135: resultados novos ficam visíveis — o painel rola até eles.
+  useEffect(() => {
+    if (webOpen && webResults.length) {
+      webResultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [webOpen, webResults]);
 
   const handleSubmit = () => {
     const trimmed = prompt.trim();
@@ -298,7 +313,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </div>
       )}
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
-      <div className="px-3 pt-1.5 pb-1.5 border-b border-white/6">
+      <div className={`px-3 pt-1.5 pb-1.5 border-b border-white/6 ${webOpen ? 'hidden' : ''}`}>
         <div className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar" aria-label="Pastas de projeto: arrasta uma imagem para uma pasta">
           {projects.map((proj) => {
             const active = !showAllProjects && proj.id === activeProject.id;
@@ -472,11 +487,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {webOpen && (
-        <section aria-label="Pesquisar imagens licenciadas na web" className="mx-3 mt-2 shrink-0 max-h-[62dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+        <section ref={webPanelRef} aria-label="Pesquisar imagens licenciadas na web" className="mx-3 mt-2 mb-2 flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-pt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
-          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Só fontes licenciadas com API pública, sem raspar Google Imagens/Bing: <b className="text-zinc-200">Openverse/Wikimedia</b> CC sem chave (entram no dataset) + <b className="text-zinc-200">Pexels/Pixabay/Unsplash</b>, bancos enormes com a tua chave grátis em Definições ⚙️ (usar/editar/desenhar; fora de treino IA pelos termos). Autor/licença/atribuição sempre guardados.</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Fontes licenciadas (Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash com chave grátis). Escreve em português: <b className="text-zinc-200">carro, casa, cão, praia…</b> Seleciona e importa para a galeria.</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
-            <input value={webQuery} onChange={(e) => setWebQuery(e.target.value)} placeholder="Escreve ex.: gato, Lisbon tram, astronauta" autoFocus aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
+            <input value={webQuery} onChange={(e) => { setWebQuery(e.target.value); setWebResults([]); setWebSelected([]); setWebNotice(''); }} placeholder="Escreve em português: carro, casa, cão, praia…" autoFocus aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
             <button type="submit" disabled={webBusy || !webQuery.trim()} className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold disabled:opacity-40 shrink-0">{webBusy ? 'A pesquisar…' : '🔍 Pesquisar'}</button>
           </form>
           <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Fontes licenciadas">
@@ -485,12 +500,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               const needsKey = STOCK_IMAGE_SOURCES.includes(src) && !({ Pexels: settings.pexelsKey, Pixabay: settings.pixabayKey, Unsplash: settings.unsplashKey } as Record<string, string>)[src]?.trim();
               return <button key={src} type="button" aria-pressed={on} onClick={() => { if (!on && needsKey) setWebNotice(`${src}: cola a tua chave grátis em Definições ⚙️ → Bancos de imagens. ${STOCK_SOURCE_INFO[src]?.note || ''}`); setWebSources((prev) => on ? prev.filter((x) => x !== src) : [...prev, src]); }} className={`min-h-[36px] px-3 rounded-full text-[11px] font-bold ${on ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{on ? '✓ ' : ''}{src}{needsKey ? ' 🔑' : ''}</button>;
             })}
-            <span className="text-[11px] text-zinc-500">🔑 = falta chave grátis (Definições ⚙️). Termos em inglês dão mais resultados.</span>
+            <span className="text-[11px] text-zinc-500">🔑 = falta chave grátis (Definições ⚙️). Português é traduzido automaticamente.</span>
           </div>
           {webNotice && <p role="status" className="mt-2 text-xs text-sky-200">{webNotice}</p>}
           {!!webResults.length && (
             <>
-              <div className="mt-2 flex flex-wrap gap-1.5">
+              <div ref={webResultsRef} className="mt-2 flex flex-wrap gap-1.5 scroll-mt-2">
                 <button type="button" disabled={!webSelected.length} onClick={() => importWebResults(webResults.filter((r) => webSelected.includes(r.id)))} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">⬇ Importar selecionadas ({webSelected.length})</button>
                 <button type="button" onClick={() => setWebSelected(webResults.map((r) => r.id))} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">Selecionar todas</button>
                 <button type="button" onClick={() => setWebSelected([])} className="min-h-[44px] px-3 rounded-xl bg-white/5 text-zinc-300 text-xs font-bold">Limpar seleção</button>
@@ -570,7 +585,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           {b.warning ? <span> {b.warning}</span> : <span> Teto duro 200/€2; grátis primeiro{settings.metaImageMode==='meta-first' ? ' (modo Meta primeiro ativo)' : ''}.</span>}
         </div>); })()}
 
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 pt-2 pb-3">
+      <div className={`flex-1 min-h-0 overflow-y-auto px-3 pt-2 pb-3 ${webOpen ? 'hidden' : ''}`}>
         {ordered.length === 0 ? (
           <div className="min-h-[150px] flex flex-col items-center justify-center text-center px-5 py-6 rounded-2xl border border-dashed border-white/10 bg-white/[0.02]">
             <p className="text-2xl" aria-hidden>🎨</p><p className="font-display text-[15px] font-semibold text-zinc-100">
@@ -792,7 +807,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         )}
       </div>
 
-      <div className="shrink-0 px-3 pt-1.5 pb-2 bg-[#050706]">
+      <div className={`shrink-0 px-3 pt-1.5 pb-2 bg-[#050706] ${webOpen ? 'hidden' : ''}`}>
         <div className="max-w-4xl mx-auto space-y-2">
           {isGenerating && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
