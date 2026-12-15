@@ -58,6 +58,7 @@ import { validateCustomEffects } from '../services/customEffects'; // v254
 import { parseChatGalleryTask, validateImageRoutePrecedence } from '../services/chatGalleryTasks'; // v255
 import { validateGalleryStorageCompaction } from '../services/storage'; // v255
 import { validateGameCamera } from '../services/gameCamera'; // v256
+import { validateGameReferenceSources } from '../services/gameReferenceSources'; // v257
 import { parseGame3DChatCommand } from '../services/game3d';
 import { parseCreatorCommand } from '../services/chatCreator';
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
@@ -441,6 +442,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('video-referencia-captura-v247','Video referencia fotogramas + captura erro v247',()=>({ok:validateVideoReference(),detail:'YouTube metadados/legendas/3 fotogramas URL sem guardar video; video local fotogramas no aparelho; captura de erro ligada ao contexto.'}));
     runCheck('mediabunny-webcodecs-v248','Video local Mediabunny+WebCodecs leve v248',()=>({ok:validateMediabunnyFrames(),detail:'Mediabunny lazy + WebCodecs do aparelho extrai ate 4 fotogramas JPEG pequenos sem enviar/guardar video; sem WebCodecs/codec cai para fallback video+seek+canvas.'}));
     runCheck('subway-endless-v250','Subway/endless: loop, comboios, 3 faixas, moedas, controlos v250',()=>({ok:validateSubwayEndless(),detail:'Prompt Subway ativa endless cidade, loop 48, faixas/moedas/controlos e passos.'}));
+        runCheck('fontes-jogos-camara-arma-v257','Fontes jogos além Wikipédia + câmara sem cache + arma 3D v257',()=>({ok:validateGameReferenceSources()&&validateGameCamera(),detail:'FreeToGame sem chave + Openverse CC + RAWG opcional com chave própria; screenshots só referência com atribuição. Câmara do blueprint sem cache antiga; shooter acima do chão com arma 3D (sem emoji gigante).'}));
         runCheck('camara-shooter-feedback-v256','Câmara sem túnel/inclinação + shooter arma/inimigos + feedback teste v256',()=>({ok:validateGameCamera()&&validateBlueprintEcs(),detail:'Câmara pára antes de parede/túnel/comboio, horizonte direito; shooter 1ª pessoa com pistola visível+mira e 3 inimigos à frente; botão Feedback no preview guarda 👍/👎+nota como lição.'}));
     runCheck('imagem-efeito-antes-3d-v255','Imagem/efeito antes 3D + galeria sem aviso falso v255',()=>({ok:validateImageRoutePrecedence()&&validateGalleryStorageCompaction(),detail:'Efeito/foto/@foto/Help vao galeria, jogo continua jogo; IndexedDB guarda completo sem aviso falso de armazenamento.'}));
     runCheck('chat-cria-efeitos-novos-help-v254','Help + efeito novo + shooter/intent v254',()=>({ok:validateCustomEffects()&&parseChatGalleryTask('/help')?.steps[0].kind==='help'&&parseChatGalleryTask('cria um efeito novo chamado Neon Quente nesta foto')?.steps[0].kind==='custom-effect'&&parseCreatorCommand('cria um jogo de tiros')?.genre==='fps'&&parseGame3DChatCommand('apaga o jogo Arena e pré-visualiza')?.kind==='delete-game',detail:'Help, receita nova guardável, tiros=fps, destrutivo vence preview.'}));
@@ -911,6 +913,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="space-y-1">
                     <label className="text-[11px] font-medium text-zinc-400">Poof — chave grátis · <a href="https://dash.poof.bg/auth/sign-up" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">criar em dash.poof.bg ↗</a>{draft.poofKey?.trim() ? ' · ✓ guardada' : ''}</label>
                     <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.poofKey || ''} onChange={(e) => updateDraft({ poofKey: e.target.value })} placeholder="Chave Poof (cola só aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/25 text-xs font-mono text-zinc-100" />
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Fontes de jogos além da Wikipédia</b> — FreeToGame (sem chave) e Openverse CC já pesquisam género/screenshots de referência com atribuição. RAWG é opcional: chave grátis tua para 500 mil+ jogos, géneros/tags/screenshots de referência (não copiar assets). Fica só neste telemóvel/cofre e fora dos backups.</p>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-zinc-400">RAWG — chave grátis opcional · <a href="https://rawg.io/apidocs" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">criar em rawg.io/apidocs ↗</a>{draft.rawgKey?.trim() ? ' · ✓ guardada' : ''}</label>
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.rawgKey || ''} onChange={(e) => updateDraft({ rawgKey: e.target.value })} placeholder="Chave RAWG (opcional — cola só aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-400/25 text-xs font-mono text-zinc-100" />
                   </div>
                 </div>
 

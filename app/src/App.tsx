@@ -1458,9 +1458,9 @@ export default function App() {
         const refGame = parseReferenceGame(text);
         let refNote = ''; let blueprintSources: Array<{title:string;url:string;origin:string;snippet?:string}> = []; // v252 fontes para blueprint
         if (true) {
-          setThinkingStatus(`🔎 Passo 1/5 · A pesquisar referências/fontes do jogo (Wikipedia/GitHub/fontes, sem copiar assets)…`); // v252
+          setThinkingStatus(`🔎 Passo 1/5 · A pesquisar referências/fontes do jogo (FreeToGame/Openverse/RAWG/GitHub/Wikipedia, sem copiar assets)…`); // v252
           try {
-            const found = await searchWebWithSources(`${refGame || text} jogo regras género gameplay referências`, settings); blueprintSources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet })); // v252
+            const found = await searchWebWithSources(`${refGame || text} jogo regras género gameplay referências`, settings); blueprintSources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); // v252
             const src = found.sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · ');
             refNote = `\n🔎 Referência pesquisada: ${src || found.note || 'sem fontes novas — uso género/regras genéricas e assinalo a incerteza.'}${refGame ? `\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.` : ''}`; // v252
           } catch { refNote = `\n🔎 Não consegui pesquisar fontes agora; construí com regras genéricas sem copiar assets.${refGame ? ` ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}` : ''}`; } // v252
@@ -1515,7 +1515,7 @@ export default function App() {
           let sources: Array<{title:string;url:string;origin:string;snippet?:string}> = [];
           if (creatorCmd.kind === 'game') { // v252 pesquisar antes de construir
             setThinkingStatus('🔎 Passo 1/4 · A pesquisar referências/fontes do jogo…');
-            try { sources = (await searchWebWithSources(`${text} jogo regras género gameplay referências`, settings)).sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet })); } catch { sources = []; }
+            try { sources = (await searchWebWithSources(`${text} jogo regras género gameplay referências`, settings)).sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); } catch { sources = []; }
           }
           setThinkingStatus('🧪 Passo 2/4 · Sandbox a compilar/validar (em pé, limites, física)…');
           const applied = applyCreatorCommand(loadStudio3DProject(), creatorCmd);

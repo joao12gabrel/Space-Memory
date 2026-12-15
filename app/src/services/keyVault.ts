@@ -9,7 +9,7 @@ export const SECRET_SETTING_FIELDS = [
   'groqKey','openRouterKey','geminiKey','sambaNovaKey','cohereKey','zroKey',
   'nvidiaKey','metaImageKey','renderToken','renderAdminToken','customEndpointKey',
   'slmApiKey','githubToken','kaggleKey','hfToken','aiHordeKey','pexelsKey',
-  'pixabayKey','unsplashKey','poofKey',
+  'pixabayKey','unsplashKey','poofKey','rawgKey',
 ] as const;
 export type SecretSettingField = typeof SECRET_SETTING_FIELDS[number];
 export type SecretSettings = Partial<Record<SecretSettingField, string>>;

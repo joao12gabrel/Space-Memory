@@ -1,7 +1,7 @@
 // camara-sem-tunel-shooter-direito-arma-visivel-feedback-teste-v256
 // Câmara nunca dentro de parede/túnel nem inclinada (roll=0); shooter em
 // 1ª pessoa vê arma+mira; feedback de cada teste fica guardado como lição.
-export const gameCameraVersion = 'camara-sem-tunel-shooter-direito-arma-visivel-feedback-teste-v256';
+export const gameCameraVersion = 'fontes-jogos-camara-sem-cache-shooter-chao-arma3d-v257+camara-sem-tunel-v256';
 export interface Vec3 { x: number; y: number; z: number }
 export interface CameraObstacle { min: Vec3; max: Vec3; label?: string }
 export interface CameraPose { position: Vec3; lookAt: Vec3; roll: 0; distance: number; blockedBy?: string; firstPerson: boolean }
@@ -39,6 +39,8 @@ export function resolveCameraPose(opts: {
   if (opts.firstPerson) {
     const pitch = clamp(opts.pitchDeg, -55, 55) * Math.PI / 180;
     const eye: Vec3 = { x: target.x - Math.sin(yaw) * 0.12, y: target.y + (opts.eyeHeight ?? 0.62), z: target.z - Math.cos(yaw) * 0.12 };
+    // v257 shooter nunca debaixo do chao, mesmo com target/cache antigos.
+    if (opts.groundYAt) eye.y = Math.max(eye.y, opts.groundYAt(eye.x, eye.z) + 1.45);
     const lookAt: Vec3 = { x: eye.x - Math.sin(yaw) * Math.cos(pitch) * 6, y: eye.y - Math.sin(pitch) * 6, z: eye.z - Math.cos(yaw) * Math.cos(pitch) * 6 };
     return { position: eye, lookAt, roll: 0, distance: 0, firstPerson: true };
   }
@@ -96,10 +98,10 @@ export function readTestFeedback(): TestFeedback[] {
 export function validateGameCamera(): boolean {
   const wall: CameraObstacle = { label: 'Parede do túnel', min: { x: -4, y: -1, z: 3 }, max: { x: 4, y: 4, z: 3.6 } };
   const pose = resolveCameraPose({ target: { x: 0, y: 0, z: 0 }, yawDeg: 0, pitchDeg: 24, distance: 8, obstacles: [wall] });
-  const fp = resolveCameraPose({ target: { x: 0, y: 0, z: 0 }, yawDeg: 0, pitchDeg: 0, distance: 8, firstPerson: true });
+  const fp = resolveCameraPose({ target: { x: 0, y: -3, z: 0 }, yawDeg: 0, pitchDeg: 0, distance: 8, firstPerson: true, groundYAt: () => -1.05 }); // v257 target antigo debaixo do chao
   const free = resolveCameraPose({ target: { x: 0, y: 0, z: 0 }, yawDeg: 0, pitchDeg: 24, distance: 8, obstacles: [] });
   return !pointInBox(pose.position, wall) && pose.position.z < 3 && pose.roll === 0 && pose.blockedBy === 'Parede do túnel'
-    && fp.firstPerson && fp.position.y > 0.5 && fp.lookAt.z < fp.position.z && fp.roll === 0
+    && fp.firstPerson && fp.position.y > 0.39 && fp.lookAt.z < fp.position.z && fp.roll === 0
     && free.distance === 8 && !free.blockedBy;
 }
 export const GAME_CAMERA_KNOWLEDGE = `CÂMARA/SHOOTER/FEEDBACK v256 (${gameCameraVersion}): câmara com colisão — pára antes de parede/túnel/comboio, nunca dentro da geometria, horizonte sempre direito (roll 0), nunca debaixo do terreno. Shooter 1ª pessoa: olhos na cabeça, arma visível em baixo à direita (viewmodel) + mira central, inimigos visíveis à frente com nome/vida. Cada teste de jogo pede feedback 👍/👎+nota no preview; fica guardado como lição (negativo = corrigir, nunca exemplo positivo) para a ferramenta melhorar.`;

@@ -187,7 +187,7 @@ export interface StoredGameBlueprint { // v252 + v253 apresentação manda na ce
   entities: Array<{ id: string; name: string; components: string[] }>;
   systems: Array<{ id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }>;
   variables: Record<string, number>; missingSystems: string[];
-  sources: Array<{ title: string; url: string; origin: string; snippet?: string }>;
+  sources: Array<{ title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string }>; // v257
   attempt: number; learnedFromPrevious: string[];
   sceneKind?: string; layout?: string;
   camera?: { mode: string; yaw: number; pitch: number; zoom: number };
@@ -253,14 +253,14 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
       entities: Array.isArray(g.blueprint.entities) ? g.blueprint.entities.slice(0, 24).map((e) => ({ id: String(e?.id || '').slice(0, 50), name: String(e?.name || '').slice(0, 70), components: Array.isArray(e?.components) ? e.components.map(String).slice(0, 10) : [] })) : [],
       systems: Array.isArray(g.blueprint.systems) ? g.blueprint.systems.slice(0, 16).map((x) => ({ id: String(x?.id || '').slice(0, 50), name: String(x?.name || '').slice(0, 80), trigger: String(x?.trigger || 'interact').slice(0, 30), variable: String(x?.variable || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32), delta: clamp(finiteOr(x?.delta, 0), -1000, 1000), created: x?.created === true, description: String(x?.description || '').slice(0, 180) })) : [],
       variables: vars, missingSystems: Array.isArray(g.blueprint.missingSystems) ? g.blueprint.missingSystems.map(String).slice(0, 12) : [],
-      sources: Array.isArray(g.blueprint.sources) ? g.blueprint.sources.filter((x) => /^https?:\/\//.test(String(x?.url || ''))).slice(0, 6).map((x) => ({ title: String(x.title || '').slice(0, 120), url: String(x.url).slice(0, 300), origin: String(x.origin || '').slice(0, 60), snippet: x.snippet ? String(x.snippet).slice(0, 240) : undefined })) : [],
+      sources: Array.isArray(g.blueprint.sources) ? g.blueprint.sources.filter((x) => /^https?:\/\//.test(String(x?.url || ''))).slice(0, 6).map((x) => ({ title: String(x.title || '').slice(0, 120), url: String(x.url).slice(0, 300), origin: String(x.origin || '').slice(0, 60), snippet: x.snippet ? String(x.snippet).slice(0, 240) : undefined, imageUrl: /^https:\/\//.test(String(x.imageUrl || '')) ? String(x.imageUrl).slice(0, 500) : undefined, license: x.license ? String(x.license).slice(0, 80) : undefined, attribution: x.attribution ? String(x.attribution).slice(0, 240) : undefined })) : [],
       attempt: Math.max(1, Math.round(clamp(finiteOr(g.blueprint.attempt, 1), 1, 999))),
       learnedFromPrevious: Array.isArray(g.blueprint.learnedFromPrevious) ? g.blueprint.learnedFromPrevious.map(String).slice(0, 12) : [],
       sceneKind: String(g.blueprint.sceneKind || '').slice(0, 40), layout: String(g.blueprint.layout || '').slice(0, 180),
       camera: g.blueprint.camera && typeof g.blueprint.camera === 'object' ? {
         mode: ['behind','front','side','top'].includes(String(g.blueprint.camera.mode)) ? String(g.blueprint.camera.mode) : 'behind',
         yaw: clamp(finiteOr(g.blueprint.camera.yaw, 0), -180, 180),
-        pitch: clamp(finiteOr(g.blueprint.camera.pitch, 24), 12, 72),
+        pitch: clamp(finiteOr(g.blueprint.camera.pitch, 24), 0, 72), // v257 fps pitch baixo sem cache forcada
         zoom: clamp(finiteOr(g.blueprint.camera.zoom, 1.35), 0.16, 2.6),
       } : undefined,
       palette: g.blueprint.palette && typeof g.blueprint.palette === 'object' ? {

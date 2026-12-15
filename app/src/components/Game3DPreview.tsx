@@ -77,7 +77,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables} as Record<string,number>});
+  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables} as Record<string,number>});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
@@ -140,7 +140,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     },450);
   },[chatDraft,logic.chatEnabled,player?.name,pushChat,project.objects,hud.actors,hud.px,hud.pz,game.objective]);
   const runtimeProjectRef=useRef<Studio3DProject|null>(project);
-  const runtimeCameraRef=useRef<{yaw:number;pitch:number;zoom:number}|null>(null);
+  const runtimeCameraRef=useRef<{yaw:number;pitch:number;zoom:number;firstPerson?:boolean}|null>({yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:logic.perspective==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),firstPerson:logic.perspective==='first'}); // v257 sem cache camara antiga
   const runtimeFrameRef=useRef(0);
   const threeActive=!threeFailed; const threeActiveRef=useRef(true); threeActiveRef.current=threeActive;
   const audioProfileRef=useRef(loadAudioProfile(project));
@@ -148,7 +148,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables}});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables}});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -535,6 +535,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch')&&!rt.deepWater,now},dt,
           {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul*(powerupActive(rt.jumpUntil,now)?1.35:1),bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
+        {const floorY=groundAt(rt.body.x,rt.body.z); if(rt.body.y-rt.body.halfHeight<floorY){rt.body.y=floorY+rt.body.halfHeight;rt.body.vy=Math.max(0,rt.body.vy);rt.body.grounded=true;}} // v257 shooter/jogador nunca debaixo do chao
         if(rapier){rapier.step(dt); // v233 corpos reais: cair/tombar/rolar/empurrar
           if(Math.hypot(rt.body.vx,rt.body.vz)>1.1)rapier.impulseAt(rt.body.x,rt.body.y,rt.body.z,1.25,dt*3.2,rt.body.vx,rt.body.vz);
           rapierPoses=rapier.poses();}
@@ -671,7 +672,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??Math.max(22,game.cameraPitch??27)),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??Math.max(1.3,game.cameraZoom??1.38)),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
+            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
@@ -735,7 +736,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
         rt.cameraYaw+=yawDiff*Math.min(1,dt*4.5);}
       const swapPh=rt.pendingSwapId?charSwapPhase(now-rt.swapStart):null;
-      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(0,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(firstPerson?0.22:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)))*(swapPh?.zoomMul||1),firstPerson}; // v235 1a pessoa nos olhos, sem corpo a tapar
+      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(0,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:(logic.blueprint?.camera?.pitch??game.cameraPitch??24))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(firstPerson?0.22:(endlessWorld?1.28:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35)))*(swapPh?.zoomMul||1),firstPerson}; // v235 1a pessoa nos olhos, sem corpo a tapar
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
       if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
@@ -864,7 +865,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
     <div ref={rootRef} data-game-preview="memoria-semantica-recast-mapa-projeto-partilha-v238 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
-      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:Number(game.cameraYaw)||-18,pitch:Math.max(22,Number(game.cameraPitch)||27),zoom:Math.max(1.3,Number(game.cameraZoom)||1.38)}}
+      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:logic.perspective==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),firstPerson:logic.perspective==='first'} as any}
         quality={loadQuality()} imageById={imageById} focusId={hud.spectator?(hud.freeCam?'__spectator_cam__':hud.spectatorId||activeId||player.id):activeId||player.id} onError={()=>setThreeFailed(true)}
         projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponsOn?weaponAt(weaponIndex).id:'punho'}
         className="absolute inset-0 block w-full h-full touch-none" />}
@@ -1120,7 +1121,14 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {perspective==='first'&&weaponsOn&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label="Mira e arma em primeira pessoa">
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-2xl font-black drop-shadow-[0_1px_4px_rgba(0,0,0,.95)]">+</div>
         <div className="absolute right-[8%] bottom-[16%] rotate-[-8deg] text-right drop-shadow-[0_6px_10px_rgba(0,0,0,.8)]">
-          <div style={{fontSize:'min(22vw,120px)',lineHeight:1}}>{weaponAt(weaponIndex).icon}</div>
+          <svg viewBox="0 0 220 150" className="w-[min(42vw,210px)] h-auto" role="img" aria-label={`Arma 3D ${weaponAt(weaponIndex).name}`} data-weapon-viewmodel="arma-3d-sem-emoji-v257">
+            <defs><linearGradient id="sm-gun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e2e8f0"/><stop offset=".45" stopColor="#475569"/><stop offset="1" stopColor="#111827"/></linearGradient></defs>
+            {weaponAt(weaponIndex).id==='faca'||weaponAt(weaponIndex).id==='espada' ? <><path d="M55 118 L178 28 L196 18 L188 42 L82 132 Z" fill="url(#sm-gun)" stroke="#0f172a" strokeWidth="4"/><rect x="28" y="112" width="58" height="18" rx="8" transform="rotate(-38 57 121)" fill="#3f2a18"/></>
+            : weaponAt(weaponIndex).id==='arco' ? <><path d="M150 8 Q205 75 150 142" fill="none" stroke="#7c4a21" strokeWidth="10" strokeLinecap="round"/><path d="M150 8 L92 75 L150 142" fill="none" stroke="#e2e8f0" strokeWidth="3"/><path d="M70 75 H188" stroke="#cbd5e1" strokeWidth="5"/><path d="M188 75 l-18-8 v16 Z" fill="#e2e8f0"/></>
+            : weaponAt(weaponIndex).id==='varinha' ? <><path d="M42 132 L164 34" stroke="#5b3a1e" strokeWidth="13" strokeLinecap="round"/><circle cx="176" cy="28" r="17" fill="#a855f7" stroke="#e9d5ff" strokeWidth="4"/></>
+            : weaponAt(weaponIndex).id==='punho' ? <><ellipse cx="132" cy="88" rx="52" ry="42" fill="#f0c297" stroke="#92400e" strokeWidth="4"/><path d="M96 66 q38-28 72 0" fill="none" stroke="#92400e" strokeWidth="5"/></>
+            : <><path d="M38 92 L150 58 L206 48 L210 66 L158 82 L142 128 L104 138 L92 96 L48 112 Z" fill="url(#sm-gun)" stroke="#020617" strokeWidth="4" strokeLinejoin="round"/><rect x="150" y="38" width="34" height="12" rx="4" transform="rotate(-8 167 44)" fill="#111827"/><circle cx="202" cy="57" r="6" fill="#020617"/><path d="M104 96 L142 86 L132 132 L104 138 Z" fill="#1f2937"/></>}
+          </svg>
           <p className="text-[11px] font-black text-white bg-black/55 rounded-full px-2 py-0.5 inline-block">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>
         </div>
       </div>}

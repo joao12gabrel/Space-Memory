@@ -66,6 +66,7 @@ export interface WebSource {
   fullContent?: string;
   date: string;
   origin?: string;
+  imageUrl?: string; license?: string; attribution?: string; // v257 fontes de jogo
 }
 
 export interface WebPreviewItem {
@@ -342,6 +343,7 @@ export interface AppSettings {
   unsplashKey: string;
   // v148: Poof opcional (100 créditos grátis/mês), só neste aparelho.
   poofKey: string;
+  rawgKey: string; // v257 RAWG opcional, so neste aparelho/cofre
   webSearchEnabled: boolean;
   reasoningMode: ReasoningMode;
   saveGemmaDualAi: boolean;

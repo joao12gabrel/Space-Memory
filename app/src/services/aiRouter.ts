@@ -23,6 +23,7 @@ import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget';
 import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
+import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -218,7 +219,7 @@ export async function searchWebWithSources(
   }
   const urlsForCache = extractUrlsFromText(query);
   const minimized = urlsForCache.length ? query : minimizeWebSearchQuery(query);
-  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}`;
+  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}`; // v257
   const cached = webSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { sources: cached.sources, previews: cached.previews, note: cached.note };
@@ -292,7 +293,12 @@ export async function searchWebWithSources(
       );
     }
 
-    // 3. Wikipedia PT + fallback EN
+    // 2b. v257 fontes DE JOGO primeiro (FreeToGame sem chave, Openverse CC,
+    // RAWG com chave própria): género/tags/screenshots de referência.
+    tasks.push(searchGameReferenceSources(cleanQuery, { rawgKey: settings.rawgKey, signal })
+      .then((rows) => rows.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, date: today, origin: r.origin, imageUrl: r.imageUrl, license: r.license, attribution: r.attribution })))
+      .catch(() => []));
+    // 3. Wikipedia PT + fallback EN (complemento, nunca fonte única de jogo)
     tasks.push(
       (async () => {
         for (const lang of ['pt', 'en']) {
@@ -409,9 +415,13 @@ export async function searchWebWithSources(
     }
   }
 
+  // v257: em pedidos de jogo, fontes de jogo/imagem vêm antes da Wikipédia.
+  const gameFirst = /(jogo|game|gameplay|subway|shooter|endless)/i.test(cleanQuery)
+    ? [...combined].sort((a, b) => Number(/wikipedia/i.test(a.origin || '')) - Number(/wikipedia/i.test(b.origin || '')))
+    : combined;
   const finalResult =
     combined.length > 0 || previews.length > 0
-      ? { sources: combined.slice(0, 6), previews }
+      ? { sources: gameFirst.slice(0, 6), previews }
       : {
           sources: [],
           previews: [],

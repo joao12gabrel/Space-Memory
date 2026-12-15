@@ -8,8 +8,8 @@ import { normText } from './chatGalleryTasks';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'camara-sem-tunel-shooter-v256+blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
-export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string }
+export const gameBlueprintEcsVersion = 'fontes-jogos-alem-wikipedia-v257+camara-sem-tunel-shooter-v256+blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
+export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
 export interface GameBlueprint {
@@ -159,7 +159,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
-    sources: sources.filter((s) => /^https?:\/\//.test(s.url)).slice(0, 6),
+    sources: sources.filter((s) => /^https?:\/\//.test(s.url)).slice(0, 6).map((s) => ({ ...s, imageUrl: /^https:\/\//.test(s.imageUrl || '') ? s.imageUrl : undefined })),
     attempt: previous.length + 1, learnedFromPrevious: learned,
     ...pres,
   };
@@ -323,7 +323,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
     `• Sistemas: ${bp.systems.map((s) => `${s.name}${s.created ? ' (criado do zero)' : ''}`).join(' · ')}`,
     bp.missingSystems.length ? `• Não existia na aba e foi criado: ${bp.missingSystems.join(' · ')} (variáveis ${Object.keys(bp.variables).join(', ')}).` : '• Todos os sistemas já existiam na aba Jogo 3D.',
     bp.learnedFromPrevious.length ? `• Aprendido da tentativa anterior: ${bp.learnedFromPrevious.join(' · ')}.` : '',
-    bp.sources.length ? `• Fontes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}`).join(' · ')}` : '• Fontes: nenhuma fonte pública voltou desta vez; blueprint pelo prompt/género, sem inventar referências.',
+    bp.sources.length ? `• Fontes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte pública voltou desta vez; blueprint pelo prompt/género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
 export const BLUEPRINT_ECS_KNOWLEDGE = 'BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';

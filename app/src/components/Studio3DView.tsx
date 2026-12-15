@@ -60,7 +60,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const bpCamKeyRef = useRef('');
-  useEffect(() => { const bp:any=(project.game?.logic as any)?.blueprint; const key=bp?.camera?`${bp.sceneKind}:${bp.title}:${bp.camera?.yaw}:${bp.camera?.pitch}`:''; if(key&&key!==bpCamKeyRef.current){bpCamKeyRef.current=key;setCameraState(normalizeCamera({yaw:bp.camera?.yaw,pitch:bp.camera?.pitch,zoom:bp.camera?.zoom}));} }, [project.game?.logic]); // v254 yaw crash guard
+  useEffect(() => { const bp:any=(project.game?.logic as any)?.blueprint; const key=bp?.camera?`${project.name}:${project.updatedAt}:${bp.sceneKind}:${bp.title}:${bp.attempt}:${bp.camera?.mode}:${bp.camera?.yaw}:${bp.camera?.pitch}:${bp.camera?.zoom}`:''; // v257 sem cache de camara antiga
+    if(key&&key!==bpCamKeyRef.current){bpCamKeyRef.current=key;setCameraState(normalizeCamera({yaw:bp.camera?.yaw,pitch:bp.camera?.pitch,zoom:bp.camera?.zoom}));} }, [project.game?.logic]); // v254 yaw crash guard
   const [notice, setNotice] = useState('');
   useEffect(() => { // v215 aviso desaparece sozinho (ecrã limpo)
     if (!notice) return; const id = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(id);
@@ -973,7 +974,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 <p className="text-[11px] text-zinc-400">Entidades: {logic.blueprint.entities.map((e) => e.name).join(' · ')}</p>
                 <p className="text-[11px] text-zinc-400">Sistemas: {logic.blueprint.systems.map((x) => `${x.name}${x.created ? ' (criado do zero)' : ''}`).join(' · ')}</p>
                 <p className="text-[11px] text-emerald-200">Variáveis: {Object.entries(logic.variables).map(([k, v]) => `${k}=${v}`).join(' · ') || '—'}</p>
-                {!!logic.blueprint.sources.length && <p className="text-[11px] text-sky-200">Fontes: {logic.blueprint.sources.map((x) => `${x.title} (${x.origin})`).join(' · ')}</p>}
+                {!!logic.blueprint.sources.length && <div className="space-y-1.5" aria-label="Fontes de referência do jogo"> {/* v257 fontes alem Wikipedia */}
+                  <p className="text-[11px] font-black text-sky-200">🔎 Fontes de referência (screenshots só para perceber género/estética — não copiar assets)</p>
+                  <div className="grid grid-cols-2 gap-1.5">{logic.blueprint.sources.slice(0,6).map((x) => (
+                    <a key={x.url} href={x.url} target="_blank" rel="noopener noreferrer" className="min-h-[44px] rounded-lg bg-black/30 border border-sky-300/25 overflow-hidden text-left">
+                      {!!x.imageUrl && <img src={x.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="w-full h-16 object-cover" />}
+                      <span className="block px-2 py-1.5 text-[10px] leading-tight text-sky-100"><b>{x.title}</b> · {x.origin}{x.attribution ? <><br /><span className="text-zinc-400">{x.attribution}</span></> : null}</span>
+                    </a>))}</div>
+                </div>}
               </div>}
               {!!logic.rules.length && <div className="space-y-1.5">
                 <p className="text-[11px] font-bold text-amber-100">🧩 Regras de lógica ({logic.rules.length}) — compõem-se sem limite de tipos</p>
