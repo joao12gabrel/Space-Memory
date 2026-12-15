@@ -307,6 +307,25 @@ export function isExplicitImageGalleryPrompt(text: string, task: ChatGalleryTask
   if (gameTarget && !/\b(nesta|esta|essa|ultima)\s+(foto|imagem)\b/.test(t)) return false;
   return imageTarget || effectTarget;
 }
+/** v263: pedido COMBINADO jogo+imagem («cria um jogo … e uma imagem/capa …»,
+ * «mostra imagem») — antes a rota do jogo vencia e a imagem perdia-se. */
+export function parseCombinedGameImage(text: string): ImageGenerationIntent | null {
+  const raw = String(text || '').trim(); const t = normText(raw);
+  if (!/\b(jogo|game)\b/.test(t)) return null;
+  const m = raw.match(/(?:e\s+(?:tambem\s+)?(?:cria|gera|faz|desenha|mostra(?:-me)?|mete|poe|coloca)\s+(?:uma\s+|a\s+)?(?:imagem|foto|capa|poster|cartaz|ilustra[çc][ãa]o)|(?:com|e)\s+(?:uma\s+)?(?:imagem|capa)\s+(?:de|do|da|para)|mostra\s+(?:uma\s+)?imagem)\b[\s:,]*(?:de\s+|com\s+|sobre\s+)?(.*)$/i);
+  if (!m) return null;
+  let prompt = (m[1] || '').trim().replace(/[.!?]+$/, '').trim();
+  prompt = prompt.replace(/[,;]?\s*(feedback|fontes|e fontes)\b.*$/i, '').trim();
+  if (!prompt || prompt.length < 3 || /^(feedback|fontes)\b/i.test(prompt)) prompt = `Capa do jogo: ${raw}`;
+  else if (/^(do|da|deste|desse)\s+jogo\b/i.test(prompt)) prompt = `Capa do jogo: ${raw}`;
+  return { prompt, folderName: folderNameFrom(raw) || 'Capas de jogos' };
+}
+export function validateCombinedGameImage(): boolean {
+  return parseCombinedGameImage('Cria um jogo tipo Subway com tiros e cria uma imagem de capa do metro à noite')?.folderName === 'Capas de jogos'
+    && /metro/.test(parseCombinedGameImage('Cria um jogo tipo Subway com tiros e cria uma imagem de capa do metro à noite')?.prompt || '')
+    && parseCombinedGameImage('cria um jogo de tiros') === null
+    && parseCombinedGameImage('cria uma imagem de um gato') === null;
+}
 export function validateImageRoutePrecedence(): boolean {
   const cases: Array<[string, boolean]> = [
     ['cria um efeito novo chamado Noite Neon nesta foto', true],

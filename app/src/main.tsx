@@ -7,6 +7,11 @@ createRoot(document.getElementById('root')!).render(<ErrorBoundary label="A app"
 
 // v110: atualizar service worker sem apagar dados/chaves do telemóvel.
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading || sessionStorage.getItem('sm-sw-reloaded')) return;
+    reloading = true; sessionStorage.setItem('sm-sw-reloaded', '1'); window.location.reload(); // v263 sai da cache antiga uma vez
+  });
   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
     .then((reg) => reg.update())
     .catch(() => undefined);

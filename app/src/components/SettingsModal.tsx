@@ -55,7 +55,8 @@ import { validateGameRoutePrecedence, validateSubwayEndless } from '../services/
 import { validateBlueprintEcs } from '../services/gameBlueprintEcs'; // v252
 import { validateGalleryTitle } from '../services/galleryTitle'; // v253
 import { validateCustomEffects } from '../services/customEffects'; // v254
-import { parseChatGalleryTask, validateImageRoutePrecedence } from '../services/chatGalleryTasks'; // v255
+import { parseChatGalleryTask, validateCombinedGameImage, validateImageRoutePrecedence } from '../services/chatGalleryTasks'; // v255/v263
+import { validateAppVersion } from '../services/appVersion'; // v263
 import { validateGalleryMergeStorage, validateGalleryStorageCompaction } from '../services/storage'; // v260
 import { validateLicensedImageRanking } from '../services/imageWebSearch'; // v260
 import { validateGameCamera } from '../services/gameCamera'; // v256
@@ -444,6 +445,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('video-referencia-captura-v247','Video referencia fotogramas + captura erro v247',()=>({ok:validateVideoReference(),detail:'YouTube metadados/legendas/3 fotogramas URL sem guardar video; video local fotogramas no aparelho; captura de erro ligada ao contexto.'}));
     runCheck('mediabunny-webcodecs-v248','Video local Mediabunny+WebCodecs leve v248',()=>({ok:validateMediabunnyFrames(),detail:'Mediabunny lazy + WebCodecs do aparelho extrai ate 4 fotogramas JPEG pequenos sem enviar/guardar video; sem WebCodecs/codec cai para fallback video+seek+canvas.'}));
     runCheck('subway-endless-v250','Subway/endless: loop, comboios, 3 faixas, moedas, controlos v250',()=>({ok:validateSubwayEndless(),detail:'Prompt Subway ativa endless cidade, loop 48, faixas/moedas/controlos e passos.'}));
+        runCheck('combinado-jogo-imagem-galeria-versao-v263','Combinado jogo+imagem + galeria resiliente + versão central v263',()=>({ok:validateCombinedGameImage()&&validateAppVersion()&&validateImageRoutePrecedence(),detail:'«cria jogo … e uma imagem/capa …» faz os dois: jogo no Estúdio e imagem real na pasta Capas de jogos com preview no chat; pasta vazia já não esconde a galeria e imagem partida mostra placeholder; versão central com banner de atualização.'}));
         runCheck('mira-etiqueta-hibrido-fontes-imagem-pasta-chat-v262','Mira/etiqueta híbrido + fontes relevantes + imagem pasta/chat v262',()=>({ok:validateBlueprintEcs()&&validateGameReferenceSources()&&validateImageRoutePrecedence(),detail:'Híbrido mostra mira central também em 3ª pessoa, etiqueta Metro Infinito: Tiros e arma/munições; fontes populares sem termos do pedido caem; preview de imagem no chat mostra pasta, abre na galeria e não estica.'}));
         runCheck('hibrido-subway-tiros-feedback-pausa-fontes-v261','Híbrido Subway+tiros/feedback pausa/fontes v261',()=>({ok:validateBlueprintEcs()&&validateGameReferenceSources(),detail:'Subway+tiros mantém loop/faixas/comboios/moedas E pistola/munições/inimigos sem inventário/GPS; feedback pausa e retoma; botões sem duplicar no menu/hotbar; fontes híbridas relevantes sem duplicados.'}));
         runCheck('imagem-chat-pasta-storage-fontes-v260','Imagem chat/intenção/pasta/storage/fontes v260',()=>({ok:validateImageRoutePrecedence()&&validateGalleryMergeStorage()&&validateLicensedImageRanking()&&validateOptimizationFlow(),detail:'Gerar imagem em linguagem natural sem roubar jogo/edição; pasta exata sem substring ambígua; cópia editada nasce na pasta sem mover original; merge IndexedDB preserva camadas/original; fontes/imagens por relevância real.'}));

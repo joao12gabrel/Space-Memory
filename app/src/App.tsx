@@ -38,6 +38,7 @@ import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingC
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
+import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion } from './services/appVersion'; // v263 versao central
 import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
@@ -98,7 +99,7 @@ import {
 import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
   buildTaskSuggestions, CHAT_GALLERY_HELP, findGalleryItem, findProjectByName,
-  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, parseImageGenerationIntent, scoreGalleryMatch,
+  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, parseCombinedGameImage, parseImageGenerationIntent, scoreGalleryMatch,
   type ChatGalleryTask,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
@@ -309,6 +310,8 @@ export default function App() {
   const imageRunRef = useRef(0);
   const imageBusyRef = useRef(false);
   const [storageWarning, setStorageWarning] = useState('');
+  const [updateVersion, setUpdateVersion] = useState<number | null>(null); // v263
+  useEffect(() => { let alive = true; void fetchLatestVersion().then((v) => { if (alive && v && v > APP_VERSION) setUpdateVersion(v); }); return () => { alive = false; }; }, []);
   useEffect(() => {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
     window.addEventListener(STORAGE_WARNING_EVENT, onWarning);
@@ -1532,9 +1535,30 @@ export default function App() {
           }
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
         }
+        // v263 combinado jogo+imagem: a imagem pedida já não se perde.
+        let combinedImage: ChatMessage['generatedImage'];
+        const combined = creatorCmd.kind === 'game' ? parseCombinedGameImage(text) : null;
+        if (combined) {
+          setThinkingStatus('🖼️ Passo 4/4 · Jogo pronto — a gerar a imagem/capa pedida…');
+          try {
+            const realResult = await generateRealImageFree(combined.prompt, settings, (status) => setThinkingStatus(status), undefined, confirmPaidMetaImage);
+            let dest = combined.folderName ? findProjectByName(projects, combined.folderName) : undefined;
+            if (combined.folderName && !dest) {
+              const baseConv = createDefaultConversation('Conversa geral', []);
+              dest = { id: `proj_${Date.now()}`, name: combined.folderName, createdAt: Date.now(), updatedAt: Date.now(), messages: [], conversations: [baseConv], activeConversationId: baseConv.id };
+              const folder = dest; setProjects((prev) => (findProjectByName(prev, folder.name) ? prev : [...prev, folder]));
+            }
+            const item: GalleryItem = { id: `img_${Date.now()}`, projectId: dest?.id || projectId, prompt: combined.prompt, mode: 'real', provider: realResult.provider, imageUrl: realResult.imageUrl, createdAt: Date.now(), width: realResult.width, height: realResult.height };
+            setGallery((prev) => capGalleryItems([item, ...prev])); setHighlightedImageId(item.id);
+            combinedImage = { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real', projectId: dest?.id || projectId, folderName: dest?.name || currentProject.name };
+            content += `\n🖼️ Imagem/capa gerada via **${realResult.provider}** e guardada na galeria 📁 **${dest?.name || currentProject.name}**.`;
+          } catch (e) {
+            content += `\n⚠️ O jogo ficou pronto, mas a imagem/capa falhou agora (${e instanceof RealImageError ? e.details.join(' · ') : e instanceof Error ? e.message : 'motores ocupados'}). Pede outra vez só a imagem — o jogo não se perde.`;
+          }
+        }
         setThinkingStatus(creatorCmd.genre==='endless' ? '🚇 Passo 3/3 · Pronto: Pré-visualizar e correr ◀ ▶ / saltar / agachar…' : '✨ Passo 3/3 · Pronto no Estúdio 3D…'); // v250
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
-          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content, generatedImage: combinedImage,
           createdAt: Date.now(), providerLabel: 'Chat criador · sandbox',
           suggestions: ['cria uma personagem robô azul com chapéu', 'cria um jogo de futebol na praia', 'cria música de batalha para o jogo', 'pré-visualizar jogo'],
         }]);
@@ -2834,7 +2858,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v262
+            Space Memory · {APP_VERSION_LABEL}
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2857,6 +2881,12 @@ export default function App() {
         </button>
       </header>
 
+      {updateVersion && (
+        <button type="button" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('v', String(updateVersion)); window.location.replace(u.toString()); }}
+          className="shrink-0 mx-3 mt-2 min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 px-3 py-2 text-xs font-black text-left">
+          🔄 Nova versão v{updateVersion} pronta — toca para atualizar (estás na {APP_VERSION_LABEL}; dados/chaves ficam)
+        </button>
+      )}
       {storageWarning && (
         <div role="alert" className="shrink-0 mx-3 mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-start gap-2">
           <p className="flex-1 text-xs text-amber-100">{storageWarning}</p>
