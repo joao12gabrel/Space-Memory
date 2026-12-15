@@ -8,14 +8,15 @@
 import { normText } from './chatGalleryTasks';
 import type { Studio3DProject } from './studio3d';
 
-export const gameAudioVersion = 'andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameAudioVersion = 'morte-mensagens-ambiente-contagem-publico-v232 andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
-export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash';
+export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash' | 'cheer' | 'clap' | 'boo' | 'count' | 'go' | 'death'; // v232 publico/contagem/morte
 export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
   jump: '🦘 Salto', land: '🦶 Aterragem', coin: '🪙 Moeda/ponto', hit: '💥 Dano/impacto',
   attack: '⚔️ Ataque', interact: '💬 Interagir', win: '🏆 Vitória', lose: '💀 Derrota',
   ui: '🔘 Botões/UI', music: '🎵 Música da cena', ambience: '🌿 Ambiente da cena',
   step:'👣 Passo a andar', run:'🏃 Passo a correr', splash:'💦 Passo na água',
+  cheer:'🎉 Público a gritar/euforia', clap:'👏 Palmas do público', boo:'😖 Vaia/irritação do público', count:'3️⃣ Contagem 3-2-1', go:'🚀 LUTA/START', death:'💀 Morte (WASTED)',
 };
 export const AUDIO_BUS_LABEL: Record<AudioBus, string> = { music: '🎵 Música', ambience: '🌿 Ambiente', sfx: '💥 Efeitos', ui: '🔘 UI' };
 export const eventBus = (e: AudioEvent): AudioBus => e === 'music' ? 'music' : e === 'ambience' ? 'ambience' : e === 'ui' ? 'ui' : 'sfx';
@@ -310,6 +311,14 @@ function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile
     case 'win': scale.concat([scale[3] * 2]).forEach((f, i) => tone(eng, 'sfx', f, 0.34, 'triangle', 0.42, undefined, i * 0.13)); break;
     case 'lose': [392, 330, 262, 196].forEach((f, i) => tone(eng, 'sfx', f, 0.36, 'triangle', 0.4, undefined, i * 0.17)); break;
     case 'ui': tone(eng, 'ui', 660, 0.07, 'sine', 0.35, 880); break;
+    // v232 publico sintetizado: gritos (vozes desafinadas a subir), palmas
+    // (ruido curto repetido), vaia (tom a descer), contagem e morte grave.
+    case 'cheer': for(let i=0;i<7;i++)tone(eng,'sfx',520+Math.random()*520,0.5,'sawtooth',0.10,900+Math.random()*500,i*0.07); noise(eng,'sfx',0.8,0.16,1800); break;
+    case 'clap': for(let i=0;i<9;i++)noise(eng,'sfx',0.05,0.30,3200,i*0.11+Math.random()*0.03); break;
+    case 'boo': for(let i=0;i<5;i++)tone(eng,'sfx',300+Math.random()*80,0.55,'sawtooth',0.09,170,i*0.09); break;
+    case 'count': tone(eng,'ui',440,0.16,'square',0.32); break;
+    case 'go': tone(eng,'ui',880,0.42,'square',0.36,1320); noise(eng,'sfx',0.5,0.14,2200); break;
+    case 'death': tone(eng,'sfx',196,1.1,'sine',0.5,49); noise(eng,'sfx',0.7,0.22,500); break;
     default: break;
   }
 }

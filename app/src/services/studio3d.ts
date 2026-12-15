@@ -13,11 +13,13 @@ export type { Material3DKind } from './materials3d';
 import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 export type { TraditionalSystemsConfig } from './gameSystems';
 import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
+import { DEFAULT_PRESENTATION, sanitizePresentation, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
+export type { PresentationConfig, DeathStyle } from './gamePresentation';
 import { sanitizeAccessory, sanitizeSkinId, sanitizeVehicleKind, skinById, vehicleById, type AccessoryKind, type VehicleKind } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -165,14 +167,15 @@ export interface GameLogicConfig {
   swipeCamera?: boolean; // v230 deslize camara opcional por jogo (undefined = IA decide pelo genero)
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
-  hud: HudConfig; // v227 HUD opcional por jogo + vida 0..100 personalizavel
+  hud: HudConfig; // v227
+  presentation: PresentationConfig; // v232 morte/mensagens/contagem/publico HUD opcional por jogo + vida 0..100 personalizavel
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
   menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: true, settingsEnabled: true,
   minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
   chatEnabled: false, chatTitle: 'Chat do jogo', // v226 desligado por omissao
-  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS }, hud: { ...DEFAULT_HUD },
+  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS }, hud: { ...DEFAULT_HUD }, presentation: { ...DEFAULT_PRESENTATION },
 };
 const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps','death','respawn','reload','powerup','spectate']);
 const LOGIC_ACTIONS = new Set<string>(['score','coins','lives','message','win','lose','speed','jump','teleport-spawn','effect','spectator','respawn','ammo','health']);
@@ -216,6 +219,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     variables: vars,
     systems: sanitizeTraditionalSystems(g.systems),
     hud: sanitizeHud(g.hud), // v227
+    presentation: sanitizePresentation(g.presentation), // v232
   };
 }
 

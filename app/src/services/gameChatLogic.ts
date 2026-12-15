@@ -12,6 +12,7 @@ import { IN_GAME_CHAT_KNOWLEDGE } from './gameChat'; // agua-real-todos-glb-cara
 import { HUD_KNOWLEDGE, inferHudForIdea, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { parseSkinVehicleChat, skinById, vehicleById, SKINS_KNOWLEDGE, type SkinVehicleCommand } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { parsePresentationChat, PRESENTATION_KNOWLEDGE, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
   ACTOR_BEHAVIOR_LABEL, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D, makeVehicleObject,
@@ -19,7 +20,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -34,10 +35,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   IN_GAME_CHAT_KNOWLEDGE,
   HUD_KNOWLEDGE,
   SKINS_KNOWLEDGE,
+  PRESENTATION_KNOWLEDGE,
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera'; // v230 deslize opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation'; // v232 apresentacao deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -49,6 +51,7 @@ export interface GameChatCommand {
   menuStyle?: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor?: string; startLabel?: string; shopEnabled?: boolean; settingsEnabled?: boolean;
   hud?: Partial<HudConfig>; // v227
   skinVehicle?: SkinVehicleCommand; // v229
+  presentation?: Partial<PresentationConfig>; presentationNote?: string; // v232
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -161,6 +164,9 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
+  // v232 morte/mensagens do ambiente/contagem/publico pelo chat.
+  const pres = parsePresentationChat(text);
+  if (pres) return { kind: 'presentation', instruction: text, presentation: pres.patch, presentationNote: pres.note };
   // v229 skins/acessorios/veiculos/barra GTA pelo chat.
   const skinVeh = parseSkinVehicleChat(text);
   if (skinVeh && skinVeh.kind !== 'health-bar') return { kind: 'skin-vehicle', instruction: text, skinVehicle: skinVeh };
@@ -333,6 +339,7 @@ export function logicCode(project: Studio3DProject): string {
     `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}" estilo=${logic.menuStyle} cor=${logic.menuColor} start="${logic.startLabel}" loja=${logic.shopEnabled} configuracoes=${logic.settingsEnabled}`,
     `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
     `hud taca=${logic.hud.scoreEnabled} moedas=${logic.hud.coinsEnabled} vida=${logic.hud.healthEnabled}/${logic.hud.healthStyle}/max${logic.hud.healthMax}/${logic.hud.healthColor} municoes=${logic.hud.ammoEnabled}`,
+    `apresentacao morte=${logic.presentation.deathStyle}${logic.presentation.deathText?` texto="${logic.presentation.deathText}"`:''} mensagensAmbiente=${logic.presentation.envMessages} cooldown=${logic.presentation.envCooldownSec}s proprias=${JSON.stringify(logic.presentation.customMessages)} contagem321=${logic.presentation.countdown ?? 'auto(luta/corrida/desporto)'} palavra="${logic.presentation.countdownWord}" publico=${logic.presentation.crowdSounds}`,
     `chatNoJogo enabled=${logic.chatEnabled} (opcional, so quando pedido) titulo="${logic.chatTitle}"`,
     ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
       `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
@@ -472,6 +479,11 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
       ? '💬 chat dentro do jogo LIGADO (pediste): botão 💬 no preview, NPC responde, polícia/inimigos avisam os outros'
       : '💬 chat dentro do jogo DESLIGADO: sem botão nem painel no jogo');
   }
+  if (cmd.kind === 'presentation' && cmd.presentation) {
+    logic.presentation = { ...logic.presentation, ...cmd.presentation,
+      customMessages: { ...logic.presentation.customMessages, ...(cmd.presentation.customMessages || {}) } };
+    notes.push(cmd.presentationNote || 'apresentação do jogo atualizada');
+  }
   if (cmd.kind === 'swipe-camera') {
     logic.swipeCamera = cmd.enabled !== false;
     notes.push(logic.swipeCamera
@@ -541,6 +553,7 @@ export const GAME_CHAT_HELP = [
   'Exemplos: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “mete 20 moedas que valem 5 pontos” · “cria menu inicial chamado Aventura” · “liga o minimapa” · “GPS para a Estrela” / “GPS x=6 z=-6”',
   'Lógica: “quando apanhar 10 moedas ganha o jogo” · “quando bater no inimigo perde 1 vida” · “a cada 10 segundos ganha 5 pontos” · “quando saltar mostra mensagem: Boa!” · “quando chegar ao GPS ganha o jogo”',
   'NPC/inimigos: “adiciona 3 inimigos chamados Guarda spawn aleatório raio 8 patrulha objetivo proteger o castelo” · “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão” · “spawn do Guarda aleatório” · “comportamento do Guarda perseguir” · “usa jogador animado”.',
+  'Apresentação: “morte estilo wasted/neon/fantasia” · “texto de morte: CAÍSTE” · “mensagem de frio: que gelo!” · “sem mensagens do ambiente” · “liga a contagem 3 2 1” · “sem sons de público”.',
   'Chat no jogo (OPCIONAL, só se pedires): “mete chat neste jogo” · “chat com a polícia a avisar” · “tira o chat do jogo”. Sem pedido, nenhum jogo tem chat.',
   'HUD/vida (opcional por jogo): “tira a taça e as moedas do HUD” · “mete barra de vida vermelha de 100” · “vida em corações” · “mostra só a vida” · “sem HUD”.',
   'Sistemas tradicionais: “liga modo espectador” · “espectador quando morrer” · “respawn em 5 segundos” · “liga munições carregador 12 recarregar 2 segundos” · “liga inventário e kill feed” · “placar com equipas” · “ronda de 90 segundos” · “liga power-ups” · “quando morrer entra em modo espectador”.',

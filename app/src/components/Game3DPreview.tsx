@@ -21,6 +21,7 @@ import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipePitch } from '../services/gameCameraSwipe'; // v230 opcional por jogo // glb-npc-inimigo-heroi-bracos-swipe-camara-v228
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -38,6 +39,7 @@ interface Runtime {
   ammo:AmmoState;ammoByWeapon:Map<number,AmmoState>;feed:KillFeedEntry[];checkpoint:{x:number;z:number;label:string}|null;
   powerCollected:Map<string,number>;brainAttackAt:Map<string,number>;speedUntil:number;jumpUntil:number;roundEnded:boolean;
   vehicleId:string;vehicles:Map<string,{x:number;z:number;ry:number}>; // v229 conduzir
+  envLast:Map<string,number>;envLastAny:number;envCheckAt:number;deathReason:string; // v232
 }
 
 export function Game3DPreview({ project: projectIn, gallery, onClose }: {
@@ -63,10 +65,22 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});
+  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
+  // v232 contagem 3-2-1 (luta/corrida/desporto ou pedido) + banner de morte
+  const pres=logic.presentation; const countdownOn=countdownEnabledFor(pres,profileId);
+  const [countLabel,setCountLabel]=useState(''); const countingRef=useRef(false);
+  const beginCountdown=useCallback(()=>{ if(!countdownEnabledFor(logic.presentation,profileId)){countingRef.current=false;setCountLabel('');return;}
+    countingRef.current=true; const word=countdownWordFor(logic.presentation,profileId); const t0=performance.now(); let last='';
+    const tick=()=>{const label=countdownAt(performance.now()-t0,word);
+      if(label!==last){last=label||'';setCountLabel(label||'');
+        if(label&&/^\d$/.test(label))playGameAudio(audioProfileRef.current,'count');
+        if(label===word){playGameAudio(audioProfileRef.current,'go');if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}}}
+      if(label!==null)window.setTimeout(tick,60); else countingRef.current=false;};
+    tick(); },[logic.presentation,profileId]);
+  const [deathShown,setDeathShown]=useState(false);
   const [audioOn,setAudioOn]=useState(()=>loadAudioProfile(project).enabled); // v204
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
   const candidates=project.objects.filter(isPlayableCharacter); // v228 trocaveis sem GLB (GLB so NPC/inimigo)
@@ -119,7 +133,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});setRunId(v=>v+1);},[game.lives]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -136,6 +150,11 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   },[enterFullscreen]);
   useEffect(()=>{try{localStorage.setItem('sm_control_profile_v190',profileId);}catch{/* privado */}},[profileId]);
   useEffect(()=>()=>stopSceneAudio(),[]); // v204 para música/ambiente ao sair
+  // v232 banner de morte aparece e sai sozinho (~2,8s), nunca tapa o ecra
+  useEffect(()=>{ if(hud.dead||hud.state==='lost'){setDeathShown(true);const id=window.setTimeout(()=>setDeathShown(false),2800);return()=>window.clearTimeout(id);} setDeathShown(false); },[hud.dead,hud.state]);
+  // v232 sem menu inicial: contagem comeca ao abrir (so generos com contagem)
+  useEffect(()=>{ if(!logic.menuEnabled)beginCountdown(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[]);
 
   useEffect(()=>{
     const press=(action:GameAction|null,down:boolean)=>{
@@ -173,7 +192,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}]))};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:''};
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -216,7 +235,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     };
     const handleDeath=(now:number,reason='Jogador morreu')=>{
       if(rt.dead)return; rt.dead=true; rt.diedAt=now; rt.respawnAt=respawnReadyAt(now,logic.systems);
-      feed(`💀 ${reason}`,now); fireLogic('death',now); fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6); shake(1);
+      rt.deathReason=reason; feed(`💀 ${reason}`,now); fireLogic('death',now); playGameAudio(audioProfileRef.current,'death'); if(logic.presentation.crowdSounds)playGameAudio(audioProfileRef.current,'boo'); fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6); shake(1);
       if(shouldEnterSpectator(rt.lives,logic.systems)) enterSpectator(now,reason);
       else rt.state='lost';
     };
@@ -268,7 +287,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           setShopNote(`✅ Comprado! Moedas restantes: ${rt.coins}`);playGameAudio(audioProfileRef.current,'coin');}
         setHud(prev=>({...prev,coins:rt.coins,lives:rt.lives,health:rt.health,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve}));}
 
-      if(rt.state==='playing'&&!pausedRef.current&&!menuOpenRef.current){ // v218 menu bloqueia o jogo ate Jogar
+      if(rt.state==='playing'&&!pausedRef.current&&!menuOpenRef.current&&!countingRef.current){ // v218 menu + v232 contagem bloqueiam ate comecar
         rt.elapsed+=dt;
         if(!logicStarted){logicStarted=true;fireLogic('start',now);}
         for(const r of logic.rules){if(r.enabled&&r.trigger==='timer'&&r.threshold&&rt.elapsed-(rt.timerLast.get(r.id)||0)>=r.threshold){rt.timerLast.set(r.id,rt.elapsed);fireLogic('timer',now);}}
@@ -407,6 +426,11 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             if(danger.touching){fx('explosion',rt.body.x,rt.body.y+0.5,rt.body.z,1.6);playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.(80);say('🌋 Tocaste na lava — morreste!',now);hurt(logic.hud.healthMax+1,now,'Tocaste na lava do vulcão');}
             else if(danger.near&&now-rt.lavaWarnAt>5000){rt.lavaWarnAt=now;say('🔥 Perto da lava — afasta-te, tocar mata!',now);}
           }
+          // v232 mensagens raras do ambiente: uma vez, sai sozinha, cooldown
+          if(now-rt.envCheckAt>2000&&!rt.dead&&!rt.spectator){rt.envCheckAt=now;
+            const trig:EnvTrigger|null=rt.deepWater?'drown':world.environment==='snow'?'cold':(world.environment==='desert'||world.environment==='canyon')?'heat':rainOnRef.current?'rain':activeWater?'water':groundAt(rt.body.x,rt.body.z)>3.2?'high':null;
+            if(trig){const msg=envMessageDue(logic.presentation,trig,now,rt.envLast,rt.envLastAny);
+              if(msg){rt.envLast.set(trig,now);rt.envLastAny=now;say(msg,now);}}}
           if(activeWater){
             desiredVx*=wi.speedFactor; desiredVz*=wi.speedFactor;
             const dragF=Math.max(0,1-wi.drag*dt); rt.body.vx*=dragF; rt.body.vz*=dragF;
@@ -470,7 +494,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             fx('sparks',blockHit.x,blockHit.y,blockHit.z,1);navigator.vibrate?.(20);fireLogic('attack',now);}
           else if(enemy&&est&&enemyDist<weapon.range){
             est.health-=weapon.damage;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
-            if(est.health<=0){est.dead=true;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);}else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
+            if(est.health<=0){est.dead=true;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}}else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
             navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
           }else{say(`${weapon.icon} ${weapon.name}`,now);playGameAudio(audioProfileRef.current,'attack');fx('sparks',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*0.9,rt.body.y+0.45,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*0.9,0.85);}}
         }
@@ -516,12 +540,12 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             fireLogic('enemy-hit',now);feed(`💥 ${enemy.name} atingiu o jogador`,now);say(`💥 ${enemy.name} empurrou-te!`,now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
           }
         }
-        if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
+        if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won'&&logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
         const message=now<rt.messageUntil?rt.message:'';
         const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||''})); // v218 minimapa/GPS/moedas
+            feed:[...rt.feed],deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||''})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
@@ -704,7 +728,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -859,7 +883,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
               {logic.settingsEnabled&&<button type="button" role="tab" aria-selected={menuTab==='settings'} onClick={()=>setMenuTab('settings')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='settings'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='settings'?{background:logic.menuColor}:{}}>⚙️ Config.</button>}
             </div>
             {menuTab==='main'&&<>
-              <button type="button" onClick={()=>{setMenu(false);if(paused)togglePause();startAudio();sfx('ui');}}
+              <button type="button" onClick={()=>{setMenu(false);if(paused)togglePause();startAudio();sfx('ui');if(!(hud.score||hud.coins))beginCountdown();}}
                 className="w-full min-h-[56px] rounded-2xl text-zinc-950 text-lg font-black" style={{background:logic.menuColor}}>▶ {hud.score||hud.coins?'Continuar':logic.startLabel||'Jogar'}</button>
               <button type="button" onClick={restart} className="w-full min-h-[48px] rounded-2xl bg-orange-400 text-orange-950 font-black">↻ Recomeçar</button>
               <div className="grid grid-cols-2 gap-2">
@@ -888,6 +912,12 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         </section>)}
 
 
+      {/* v232 contagem 3-2-1-LUTA/START + morte estilo do jogo (sai sozinho) */}
+      {!!countLabel&&<div className="absolute z-40 inset-0 grid place-items-center pointer-events-none" aria-live="assertive" data-countdown="morte-mensagens-ambiente-contagem-publico-v232">
+        <p className="font-black drop-shadow-[0_6px_24px_rgba(0,0,0,.9)]" style={{fontSize:/^\d$/.test(countLabel)?'34vmin':'16vmin',color:/^\d$/.test(countLabel)?'#fff':'#34d399'}}>{countLabel}</p></div>}
+      {(hud.dead||hud.state==='lost')&&deathShown&&(()=>{const b=deathBanner(pres,hud.deathReason);return <div className="absolute z-40 inset-0 grid place-items-center pointer-events-none" style={{background:b.bg}} aria-live="assertive" data-death-style={pres.deathStyle}>
+        <div className="text-center px-6"><p className="font-black tracking-[.18em] drop-shadow-[0_6px_24px_rgba(0,0,0,.95)]" style={{fontSize:'13vmin',color:b.color}}>{b.text}</p>
+        {!!b.sub&&<p className="mt-2 text-base font-bold text-zinc-100 drop-shadow">{b.sub}</p>}</div></div>;})()}
       {showControls&&(
         <section className="absolute z-30 inset-x-3 top-[70px] max-w-2xl mx-auto rounded-2xl bg-zinc-950/92 backdrop-blur border border-white/15 p-3 space-y-2 max-h-[72dvh] overflow-y-auto">
           <h3 className="font-black">🎮 Controlos pré-definidos</h3>
