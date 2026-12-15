@@ -9,6 +9,7 @@ import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, t
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainHeightAt, waterY, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
+import { createRapierPropWorld, isRapierDynamicProp, type RapierPose, type RapierPropWorld } from '../services/rapierPhysics'; // rapier-kaykit-kenney-v233
 import { collidersFromDecor, collidersFromObjects, feetY, firstSegmentHit, hasLineOfSight, makePhysicsBody, stepPhysics, type Collider3D, type PhysicsBody } from '../services/physics3d'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../services/rigAnimation'; // andar-realista-bracos-pes-poeira-sons-v219
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
@@ -202,6 +203,12 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         if(Math.hypot(ax-player.x,az-(player.z||0))<2.6){ax=player.x+3.2;az=(player.z||0)-2.4;}}
       rt.actors.set(o.id,{x:ax,z:az,vx:0,vz:0,phase:Math.random()*6,health:o.actorHealth??3,seed:Math.random()*100,dead:false});
     }
+    // rapier-kaykit-kenney-v233: props dinamicos Rapier (lazy WASM); se
+    // falhar, jogo continua com controlador proprio sem props dinamicos.
+    let rapier:RapierPropWorld|null=null;let rapierPoses=new Map<string,RapierPose>();let rapierDisposed=false;
+    if(world.mode!=='endless')createRapierPropWorld(project.objects,
+      [...collidersFromObjects(project.objects.filter(o=>o.id!==player.id&&o.role!=='item'&&!isRapierDynamicProp(o)),groundAt,{}),...decorColliders],
+      groundAt,half,game.gravity).then(sim=>{if(rapierDisposed)sim.free();else rapier=sim;}).catch(()=>{rapier=null;});
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -402,8 +409,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         }
         const actorOffsets:Record<string,{x:number;z:number}>={};
         for(const o of project.objects){const st=rt.actors.get(o.id);if(st)actorOffsets[o.id]={x:st.x-o.x,z:st.z-(o.z||0)};}
-        const colliderObjects=project.objects.filter(o=>o.id!==rt.activeId&&o.id!==rt.vehicleId).map(o=>{const st=rt.actors.get(o.id);return st?{...o,x:st.x,z:st.z,y:groundAt(st.x,st.z)+0.95}
-          :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};});
+        const colliderObjects=project.objects.filter(o=>o.id!==rt.activeId&&o.id!==rt.vehicleId&&!isRapierDynamicProp(o)).map(o=>{const st=rt.actors.get(o.id);return st?{...o,x:st.x,z:st.z,y:groundAt(st.x,st.z)+0.95}
+          :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};}); // v233 props Rapier movem-se
         const colliders=endless?[]:[...collidersFromObjects(colliderObjects.filter(o=>!rt.actors.get(o.id)?.dead),groundAt,{}),...decorColliders]; collidersRef.current=colliders; // v227
         // v222 física da água: entrar abranda/arrasta/flutua; fundo = nadar
         {
@@ -443,6 +450,9 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch')&&!rt.deepWater,now},dt,
           {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul*(powerupActive(rt.jumpUntil,now)?1.35:1),bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
+        if(rapier){rapier.step(dt); // v233 corpos reais: cair/tombar/rolar/empurrar
+          if(Math.hypot(rt.body.vx,rt.body.vz)>1.1)rapier.impulseAt(rt.body.x,rt.body.y,rt.body.z,1.25,dt*3.2,rt.body.vx,rt.body.vz);
+          rapierPoses=rapier.poses();}
         if(endless)rt.body.z=-rt.distance;
         if(phys.landed&&phys.impact>1.2&&rt.inWater){fx('splash',rt.body.x,waterY(world)+0.06,rt.body.z,Math.min(2.4,0.7+phys.impact/4));playGameAudio(audioProfileRef.current,'splash');}
         else if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
@@ -480,6 +490,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             if(shot.needsReload)rt.ammo=startReload(rt.ammo,logic.systems,now);playGameAudio(audioProfileRef.current,'ui');}
           else{
           rt.attackUntil=now+(weapon.id==='punho'?560:380);rt.attackReadyAt=now+weapon.cooldownMs; // v227 soco ve-se sair e voltar
+          rapier?.impulseAt(rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*1.1,rt.body.y,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*1.1,ranged?2.2:1.7,ranged?5.5:3.4,Math.sin(rt.faceRy*Math.PI/180),Math.cos(rt.faceRy*Math.PI/180)); // v233 ataque empurra props Rapier
           const enemy=project.objects.filter(o=>o.role==='enemy'&&o.visible&&o.id!==rt.activeId&&!rt.actors.get(o.id)?.dead)
             .sort((a,b)=>Math.hypot(rt.body.x-(rt.actors.get(a.id)?.x??a.x),rt.body.z-(rt.actors.get(a.id)?.z??(a.z||0)))-Math.hypot(rt.body.x-(rt.actors.get(b.id)?.x??b.x),rt.body.z-(rt.actors.get(b.id)?.z??(b.z||0))))[0];
           const est=enemy?rt.actors.get(enemy.id):undefined;
@@ -562,6 +573,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           return{...o,x:vx,z:vz,ry:vs?.ry??o.ry,rx:0,rz:0,animPhase:driving?rt.gaitPhase:0,animation:driving?'run' as const:'none' as const,
             y:groundAt(vx,vz)+(def.flies?1.15:def.floats?Math.max(0.35,waterY(world)-groundAt(vx,vz)+0.55):0.95)};} // v229
         if(endlessWorld)return{...o,visible:false};
+        {const pose=rapierPoses.get(o.id);if(pose)return{...o,x:pose.x,y:pose.y,z:pose.z,rx:pose.rx,ry:pose.ry,rz:pose.rz,animation:'none' as const};} // v233 pose Rapier
         {const st=rt.actors.get(o.id);if(st){const moving=Math.hypot(st.vx,st.vz)>0.18;return{...o,visible:o.visible&&!st.dead,x:st.x,z:st.z,
           y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:0.95),rx:0,rz:0,
           ry:moving?Math.atan2(st.vx,st.vz)*180/Math.PI:o.ry,animPhase:st.phase,
@@ -658,7 +670,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       raf=requestAnimationFrame(loop);
     };
     raf=requestAnimationFrame(loop);
-    return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);ro?.disconnect();};
+    return()=>{rapierDisposed=true;rapier?.free();cancelAnimationFrame(raf);window.removeEventListener('resize',resize);ro?.disconnect();};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[runId]);
 
@@ -728,7 +740,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}

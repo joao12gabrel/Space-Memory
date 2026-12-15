@@ -10,9 +10,9 @@ import { translatePortugueseImageQuery } from './imageWebSearch';
 import { parseOpenverseAudio, searchExternalSounds } from './gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 import { glbPreflightSummary, parseGlb, parseGltfData, preflightGlb, preflightGltfData, type GlbPreflightReport, type ParsedGlb } from './gameStudioAi'; // scene-document-commandbus-glb-preflight-credits-v203
 
-export const gameSourcesVersion = 'skins-acessorios-armas-veiculos-fontes-glb-v229 controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameSourcesVersion = 'rapier-kaykit-kenney-v233 skins-acessorios-armas-veiculos-fontes-glb-v229 controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type GameSourceKind = 'texture' | 'background' | 'asset' | 'character' | 'animation' | 'sound' | 'music'; // v204 som/música na mesma pesquisa
-export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab' | 'Openverse' | 'Khronos' | 'three.js'; // v229 mais fontes GLB
+export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab' | 'Openverse' | 'Khronos' | 'three.js' | 'KayKit' | 'Kenney'; // v233 KayKit/Kenney CC0 diretos
 
 export interface GameSourceResult {
   id: string;
@@ -257,6 +257,79 @@ async function searchSketchfab(query: string, kind: GameSourceKind, doFetch: Fet
 }
 
 
+
+// ---------- v233: KayKit + Kenney CC0 diretos (sem chave, GLB na app) ----------
+// KayKit Adventurers: personagens rigados/animados CC0, GLB autocontidos
+// (textura+esqueleto+clips) do repo oficial, commit fixado. GLB importado
+// continua NPC/inimigo/prop (nunca jogador, v228).
+export const KAYKIT_BASE = 'https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf';
+export const KAYKIT_CATALOG = [
+  { title: 'KayKit Knight', file: 'Knight.glb', tags: 'knight cavaleiro warrior guerreiro character personagem animated walk run attack' },
+  { title: 'KayKit Barbarian', file: 'Barbarian.glb', tags: 'barbarian barbaro warrior guerreiro character personagem animated walk run attack' },
+  { title: 'KayKit Mage', file: 'Mage.glb', tags: 'mage mago wizard feiticeiro character personagem animated spellcast' },
+  { title: 'KayKit Rogue', file: 'Rogue.glb', tags: 'rogue ladrao thief character personagem animated walk run dagger' },
+  { title: 'KayKit Rogue Hooded', file: 'Rogue_Hooded.glb', tags: 'rogue hooded capuz thief character personagem animated walk run' },
+] as const;
+export function searchKayKitCatalog(query: string, kind: GameSourceKind, limit = 8): GameSourceResult[] {
+  if (kind === 'texture' || kind === 'background' || kind === 'sound' || kind === 'music') return [];
+  const words = normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2);
+  const scored = KAYKIT_CATALOG.map((item) => {
+    const hay = normText(`${item.title} ${item.tags}`);
+    let score = words.reduce((sum, w) => sum + (hay.includes(w) ? 10 : 0), 0);
+    if (kind === 'character' || kind === 'animation') score += 6;
+    if (/kaykit/.test(normText(query))) score += 20;
+    return { item, score };
+  }).sort((a, b) => b.score - a.score);
+  const relevant = scored.filter((x) => x.score > 5);
+  return (relevant.length ? relevant : scored).slice(0, limit).map(({ item }) => ({
+    id: `kaykit_${item.file}`, source: 'KayKit' as const, kind, title: item.title, thumbUrl: '',
+    license: 'CC0', creator: 'Kay Lousberg (KayKit)',
+    sourceUrl: 'https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0',
+    attribution: `${item.title} — KayKit, CC0: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0`,
+    importKind: 'glb' as const, downloadUrl: `${KAYKIT_BASE}/${item.file}`, animated: true,
+  }));
+}
+// Kenney: catalogo CC0 pesquisavel (1883 modelos, GLB autocontidos +
+// thumbnails) servido em GitHub Pages; modelos originais Kenney CC0.
+export const KENNEY_CATALOG_URL = 'https://hidencod.github.io/tge-assets/catalog.json';
+export const KENNEY_ASSET_BASE = 'https://hidencod.github.io/tge-assets/';
+export function parseKenneyCatalog(data: unknown, query: string, kind: GameSourceKind, limit = 8): GameSourceResult[] {
+  if (kind === 'texture' || kind === 'background' || kind === 'sound' || kind === 'music') return [];
+  const packs = (data as { packs?: Array<any> })?.packs || [];
+  const words = normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2 && w !== 'kenney');
+  const out: Array<{ r: GameSourceResult; score: number }> = [];
+  for (const pack of packs) {
+    for (const model of pack.models || []) {
+      if (!model?.file || !/\.glb$/i.test(String(model.file))) continue;
+      const hay = normText(`${model.name || ''} ${pack.name || ''} ${model.id || ''}`);
+      const tokens = new Set(hay.split(/[^a-z0-9]+/).filter(Boolean));
+      let score = words.reduce((sum, w) => sum + (tokens.has(w) ? 20 : hay.includes(w) ? 4 : 0), 0); // v233 car != carrot
+      if (!words.length) score = 1;
+      if (score <= 0) continue;
+      out.push({ score, r: {
+        id: `kenney_${model.id || model.file}`, source: 'Kenney', kind,
+        title: `Kenney ${model.name || prettify(String(model.file).split('/').pop() || 'modelo')}`,
+        thumbUrl: model.thumb ? KENNEY_ASSET_BASE + String(model.thumb).replace(/^\//, '') : '',
+        license: 'CC0', creator: 'Kenney',
+        sourceUrl: String(pack.url || 'https://kenney.nl/assets'),
+        attribution: `${model.name || model.file} — Kenney (${pack.name || 'pack'}), CC0: ${pack.url || 'https://kenney.nl/assets'}`,
+        importKind: 'glb', downloadUrl: KENNEY_ASSET_BASE + String(model.file).replace(/^\//, ''),
+      } });
+    }
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.r);
+}
+let kenneyCatalogCache: { at: number; data: unknown } | null = null;
+async function searchKenney(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
+  if (kind === 'texture' || kind === 'background' || kind === 'sound' || kind === 'music') return [];
+  if (!kenneyCatalogCache || Date.now() - kenneyCatalogCache.at > 30 * 60_000) {
+    const data = await fetchJsonCapped(doFetch, KENNEY_CATALOG_URL, { headers: UA })
+      .catch((e) => { throw new Error(`Kenney: ${e instanceof Error ? e.message : 'indisponível'}`); });
+    kenneyCatalogCache = { at: Date.now(), data };
+  }
+  return parseKenneyCatalog(kenneyCatalogCache.data, query, kind);
+}
+
 // ---------- v229: mais fontes GLB licenciadas (catalogo direto, sem chave) ----------
 // Khronos glTF Sample Assets + three.js examples: GLB diretos do GitHub.
 // Licenca POR MODELO (CC BY/CC0/MIT conforme o modelo) — a app mostra
@@ -304,7 +377,9 @@ export function searchExtraGlbCatalog(query: string, kind: GameSourceKind, limit
 export const EXTRA_GLB_SOURCE_CATALOG = [
   { name: 'Khronos glTF Sample Assets', covers: 'personagens/animais/objetos/carros GLB de referência', key: 'sem chave · licença por modelo' },
   { name: 'three.js examples models', covers: 'personagens animados (Robot/Xbot/Michelle/Soldier), animais, cidade', key: 'sem chave · créditos por modelo' },
-  { name: 'Kenney + Quaternius CC0', covers: 'assets/personagens/veículos low-poly CC0 (catálogo /datasets jogos)', key: 'sem chave' },
+  { name: 'KayKit CC0', covers: 'personagens rigados/animados GLB diretos (Knight/Mage/Rogue/Barbarian)', key: 'sem chave' },
+  { name: 'Kenney CC0', covers: '1883 modelos GLB pesquisáveis: carros/cidade/natureza/props', key: 'sem chave' },
+  { name: 'Quaternius CC0', covers: 'assets/personagens/veículos low-poly CC0 (catálogo /datasets jogos)', key: 'sem chave' },
   { name: 'OpenGameArt + Poly Pizza CC', covers: 'sprites/GLB/sons (licença por item, catálogo)', key: 'sem chave' },
 ] as const;
 
@@ -317,7 +392,8 @@ export const UNIFIED_GAME_SOURCES = [
   { name: 'Openverse CC0/CC BY', covers: 'sons · música · ambiente (Freesound/Jamendo/Wikimedia)', key: 'sem chave' },
   { name: 'ambientCG CC0', covers: 'materiais/texturas PBR extra', key: 'sem chave' },
   { name: 'Khronos + three.js GLB', covers: 'personagens/animais/carros/objetos GLB diretos', key: 'sem chave · licença por modelo' },
-  { name: 'Kenney/Quaternius/OpenGameArt/Poly Pizza', covers: 'catálogo CC0/CC de assets e veículos', key: 'sem chave · licença por item' },
+  { name: 'KayKit + Kenney CC0', covers: 'personagens animados + 1883 GLB carros/cidade/natureza/props', key: 'sem chave' },
+  { name: 'Quaternius/OpenGameArt/Poly Pizza', covers: 'catálogo CC0/CC de assets e veículos', key: 'sem chave · licença por item' },
 ] as const;
 
 async function searchOpenverseGameAudio(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
@@ -357,6 +433,8 @@ export async function searchGameSources(
     searchAmbientCg(query, kind, doFetch),
     searchGobkit(query, kind, doFetch),
     searchSketchfab(query, kind, doFetch),
+    Promise.resolve(searchKayKitCatalog(query, kind)), // v233 KayKit CC0 animado
+    searchKenney(query, kind, doFetch), // v233 Kenney CC0 catalogo
     Promise.resolve(searchExtraGlbCatalog(query, kind)), // v229 Khronos/three.js
   ];
   const settled = await Promise.allSettled(jobs);
@@ -548,7 +626,9 @@ export const GAME_SOURCES_HELP = [
   '• **ambientCG CC0** — materiais/texturas PBR de jogo, API pública sem chave.',
   '• **Gobkit CC0** — personagens GLB rigados/animados diretos, sem conta.',
   '• **Sketchfab CC** — pesquisa de personagens/modelos animados dentro da app; download com o teu token gratuito colado no painel (só no telemóvel).',
-  '• Kenney/Quaternius/OpenGameArt/Poly Pizza/itch.io continuam no catálogo `/datasets jogos` (packs para importar GLB).',
+  '• **KayKit CC0** — personagens rigados/animados GLB diretos (Knight/Barbarian/Mage/Rogue), sem chave.',
+  '• **Kenney CC0** — catálogo pesquisável de 1883 GLB (carros/cidade/natureza/props) importáveis na app, sem chave.',
+  '• Quaternius/OpenGameArt/Poly Pizza/itch.io continuam no catálogo `/datasets jogos` (packs para importar GLB).',
   '• Pexels/Pixabay/Unsplash são bancos de **fotos**, não de jogo: ficam só como fundo opcional.',
   '• **Openverse CC0/CC BY** — sons/música/ambiente sem chave (Freesound/Jamendo/Wikimedia).',
   'Diz: `/assets personagem robo animado` · `/assets madeira` · `/assets fundo floresta` · `/assets som moeda` · `/assets musica aventura` · “procura som de moeda para o jogo”.',

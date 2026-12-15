@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
+export const gameCreatorSkillVersion = 'rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -28,6 +28,7 @@ export const GAME_STRUCTURE_KNOWLEDGE = [
   '14) Soco/fisica/HUD v227 (soco-fisica-sem-atravessar-vida-hud-opcional-v227): soco com mao a frente e volta a guarda; NADA atravessa chao/paredes/arvores/predios/rochas/personagens — jogador, NPC, balas e espada param na primeira superficie (AABB+raycast, decoracao solida nos mesmos pontos do render). Vida estilo GTA 0..100 barra/coracoes/numero personalizavel (cor/icone/imagem galeria). HUD opcional por jogo: taca/moedas/vida/municoes so quando a pessoa pede ou a ideia/genero pede (inferido na criacao); chat «tira a taca e as moedas do HUD», «barra de vida vermelha 100», «mostra so a vida», «sem HUD».',
   '13) Chat dentro do jogo v226: OPCIONAL e desligado por omissao — so entra se a pessoa pedir para aquele jogo (multiplayer/amigos/NPC-policia a falar). Sem pedido, nunca meter chat. GLB so NPC/inimigo (nunca jogador/trocavel); heroi articulado e o jogador, bracos fora do corpo; deslizar o dedo roda a camara SO nos jogos/generos que precisam (opcional, pessoa pode ligar/desligar); tocar na lava do vulcao mata na hora, perto so avisa; agua funda avisa/tira vida so la dentro, margem seca nunca avisa; heroi com cara. (glb-npc-inimigo-heroi-bracos-swipe-camara-v228)',
   '15) Skins/acessorios/armas/veiculos/fontes v229 (skins-acessorios-armas-veiculos-fontes-glb-v229): menu de skins (workspace Skins) veste o heroi que anda — ninja/policia/futebolista/pirata/astronauta/cavaleiro/motoqueiro/praia/robo/rei/explorador + acessorios (bone/chapeu/capacete/coroa/oculos/mochila/capa/escudo/auscultadores); armas com pega real na mao (duas maos espingarda/arco), nunca atravessam o corpo. Veiculos conduziveis carro/policia/helicoptero/barco/mota/bicicleta/camiao (Y entra/sai, rodas/rotor giram, heli voa, barco flutua). Barra de vida estilo GTA segmentada 0..100% com fantasma de dano. Mais fontes GLB licenciadas na pesquisa: Khronos Sample Assets + three.js examples (licenca por modelo) alem de Poly Haven/ambientCG/Gobkit/Sketchfab/Openverse/Kenney/Quaternius/OpenGameArt/Poly Pizza. Chat executa: «veste o heroi de ninja», «mete um chapeu», «mete um helicoptero», «barra de vida estilo GTA».',
+  '16) Rapier/KayKit/Kenney v233 (rapier-kaykit-kenney-v233): fisica profissional Rapier Rust/WASM (Apache-2.0, chunk lazy so no preview) — props dinamicos reais (caixas/bolas/cilindros/cones/capsulas/torus nao bloqueados) caem, tombam, rolam, empurram-se e colidem com terreno/arvores/paredes/objetos e entre si; andar contra eles e atacar empurra com impulso. Jogador/NPC mantem controlador proprio testado (andar/saltar/rampas/agua/afogar); se WASM falhar, jogo continua sem props dinamicos (dizer, nao fingir). Fontes CC0 diretas na pesquisa: KayKit Adventurers personagens rigados/animados GLB (Knight/Barbarian/Mage/Rogue/Rogue Hooded, NPC/inimigo/prop, nunca jogador) e Kenney catalogo pesquisavel 1883 GLB (carros/cidade/natureza/props, thumbnails) — «/assets personagem knight», «/assets carro» importa dentro da app sem chave.',
   '10) Auto-evolucao: cada criacao/feedback vira licao+registo local reutilizavel (genero/ambiente/gosto); nao e retreino de pesos nem magia.',
 ].join('\n');
 
@@ -64,7 +65,7 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
     camera: 'Segue atras do jogador (📷 alterna frente/lado/topo), nunca debaixo do terreno',
     audio: 'Musica/ambiente do tema + sons salto/moeda/dano (Openverse CC0/CC BY ou sintese propria)',
     effects: 'Particulas explosao/queda/aterragem/confete conforme eventos',
-    sources: ['Poly Haven CC0', 'ambientCG CC0', 'Gobkit CC0 GLB', 'Sketchfab CC', 'Openverse CC0/CC BY', 'Kenney/Quaternius/OpenGameArt'],
+    sources: ['Poly Haven CC0', 'ambientCG CC0', 'Gobkit CC0 GLB', 'Sketchfab CC', 'Openverse CC0/CC BY', 'KayKit CC0', 'Kenney CC0', 'Quaternius/OpenGameArt'],
     questions: ['Queres mais facil ou mais dificil?', 'Mudo ambiente/personagem ou junto inimigos/NPC?', 'Câmara atrás, à frente ou de lado?'],
   };
 }
