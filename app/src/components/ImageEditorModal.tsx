@@ -42,6 +42,7 @@ import { parseNaturalEdit } from '../services/naturalEdit';
 import { colorNamePt, detectBorderColor, hexToRgb, removeConnectedColorBackground, rgbToHex } from '../services/colorBackground'; // fundo-por-cor-v142
 import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NETP_SIZE } from '../services/backgroundRemoval'; // fundo-u2netp-v148
 import { loadSettings } from '../services/storage';
+import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -392,13 +393,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             const cx = layer.type === 'paint' ? w / 2 : layer.x ?? w / 2;
             const cy = layer.type === 'paint' ? h / 2 : layer.y ?? h / 2;
             const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
-            if (rot !== 0) {
-              ctx.translate(cx, cy);
-              ctx.rotate(rot);
-              ctx.drawImage(img, -lw / 2, -lh / 2, lw, lh);
-            } else {
-              ctx.drawImage(img, cx - lw / 2, cy - lh / 2, lw, lh);
-            }
+            ctx.translate(cx, cy); ctx.rotate(rot); if (layer.flipH) ctx.scale(-1, 1);
+            ctx.drawImage(img, -lw / 2, -lh / 2, lw, lh);
           } catch {
             // Ignora falha individual de camada
           }
@@ -411,13 +407,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             const cx = layer.x ?? w / 2;
             const cy = layer.y ?? h / 2;
             const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
-            if (rot !== 0) {
-              ctx.translate(cx, cy);
-              ctx.rotate(rot);
-              ctx.drawImage(img, -ow / 2, -oh / 2, ow, oh);
-            } else {
-              ctx.drawImage(img, cx - ow / 2, cy - oh / 2, ow, oh);
-            }
+            ctx.translate(cx, cy); ctx.rotate(rot); if (layer.flipH) ctx.scale(-1, 1);
+            ctx.drawImage(img, -ow / 2, -oh / 2, ow, oh);
           } catch {
             // Ignora falha
           }
@@ -1007,14 +998,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       if (hit) {
         e.currentTarget.setPointerCapture(e.pointerId);
         setActiveLayerId(hit.id);
-        dragModeRef.current = 'move';
+        dragModeRef.current = hit.locked ? 'none' : 'move'; // camadas-imagem-multiplas-v154 bloqueada nao arrasta
         dragLayerIdRef.current = hit.id;
         dragOffsetRef.current = {
           dx: pt.x - (hit.x ?? canvasSize.width / 2),
           dy: pt.y - (hit.y ?? canvasSize.height / 2),
         };
         dragMovedRef.current = false;
-        setObjectStatus(`Selecionado: ${hit.name} — arrasta para mover em tempo real.`);
+        setObjectStatus(hit.locked ? `Selecionado: ${hit.name} (bloqueada 🔒)` : `Selecionado: ${hit.name} — arrasta para mover em tempo real.`);
       }
       return;
     }
@@ -1214,6 +1205,53 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const next = [...layers.filter((l) => l.id !== target.id), target];
     setLayers(next);
     pushHistory(next, adjustments, `Frente: ${target.name}`);
+  };
+
+  // camadas-imagem-multiplas-v154: varias imagens, reordenar, juntar, avancado
+  const handleAddImageLayers = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const imported = await filesToImageLayers(files);
+    if (!imported.length) { setObjectStatus('Nenhuma imagem válida nesses ficheiros.'); return; }
+    const stamp = Date.now();
+    const added: EditorLayer[] = imported.map((im, i) => {
+      const fit = Math.min((canvasSize.width * 0.78) / im.width, (canvasSize.height * 0.78) / im.height, 1);
+      return {
+        id: `layer_img_${stamp}_${i}`, name: `🖼️ ${im.name}`, type: 'image' as const,
+        visible: true, opacity: 1, blendMode: 'source-over' as BlendMode, dataUrl: im.dataUrl,
+        x: Math.round(canvasSize.width / 2 + i * 24), y: Math.round(canvasSize.height / 2 + i * 20),
+        width: Math.round(im.width * fit), height: Math.round(im.height * fit), scale: 1, rotation: 0,
+      };
+    });
+    const next = [...layers, ...added];
+    setLayers(next); setActiveLayerId(added[added.length - 1].id);
+    pushHistory(next, adjustments, `Adicionar ${added.length} imagem(ns)`);
+    setObjectStatus(`${added.length} camada(s) de imagem adicionada(s). Arrasta na tela ou usa os controlos da camada.`);
+  };
+  const moveSelectedLayer = (dir: 1 | -1) => {
+    const idx = layers.findIndex((l) => l.id === activeLayerId);
+    const swap = idx + dir;
+    if (idx < 0 || swap < 0 || swap >= layers.length) return;
+    const next = [...layers]; [next[idx], next[swap]] = [next[swap], next[idx]];
+    setLayers(next); pushHistory(next, adjustments, dir > 0 ? 'Camada para a frente' : 'Camada para trás');
+  };
+  const patchSelectedLayer = (patch: Partial<EditorLayer>, label: string) => {
+    const next = layers.map((l) => (l.id === activeLayerId ? { ...l, ...patch } : l));
+    setLayers(next); pushHistory(next, adjustments, label);
+  };
+  const handleMergeVisibleLayers = async () => {
+    const visible = layers.filter((l) => l.visible);
+    if (visible.length < 2) { setObjectStatus('Precisas de pelo menos 2 camadas visíveis para juntar.'); return; }
+    const url = await renderCleanSnapshotDataUrl('png');
+    const merged: EditorLayer = {
+      id: `layer_merged_${Date.now()}`, name: '🧩 Camadas juntas', type: 'image', visible: true,
+      opacity: 1, blendMode: 'source-over', dataUrl: url,
+      x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2),
+      width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0,
+    };
+    const next = [merged, ...layers.filter((l) => !l.visible)];
+    setLayers(next); setActiveLayerId(merged.id);
+    pushHistory(next, adjustments, 'Juntar camadas visíveis');
+    setObjectStatus('Camadas visíveis juntas numa só. Desfazer volta atrás.');
   };
 
   const composeRasterLayersToCanvas = async (sourceLayers: EditorLayer[]): Promise<HTMLCanvasElement | null> => {
@@ -2544,6 +2582,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 >
                   <Shapes className="w-3.5 h-3.5" /> +Objeto
                 </button>
+                <label className="min-h-[34px] px-2 rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-black flex items-center gap-1 cursor-pointer">
+                  <Plus className="w-3.5 h-3.5" /> +Imagens
+                  <input type="file" accept="image/*" multiple className="hidden" aria-label="Adicionar várias imagens como camadas" onChange={(e) => { void handleAddImageLayers(e.target.files); e.target.value = ''; }} />
+                </label>
+                <button type="button" onClick={() => void handleMergeVisibleLayers()} className="min-h-[34px] px-2 rounded-lg bg-violet-500/20 border border-violet-400/35 text-violet-100 text-[11px] font-bold">🧩 Juntar visíveis</button>
                 <button
                   type="button"
                   onClick={() => {
@@ -2593,7 +2636,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   >
                     {layer.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-zinc-500" />}
                   </button>
-                  <span className="flex-1 text-xs text-zinc-100 truncate">{layer.name}</span>
+                  {layer.dataUrl && (layer.type === 'image' || layer.type === 'object') && <img src={layer.dataUrl} alt="" className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0 bg-black/40" />}
+                  <span className="flex-1 text-xs text-zinc-100 truncate">{layer.locked ? '🔒 ' : ''}{layer.name}</span>
+                  <button type="button" aria-label={`Mover ${layer.name} para a frente`} onClick={(e) => { e.stopPropagation(); setActiveLayerId(layer.id); const idx = layers.findIndex((l) => l.id === layer.id); if (idx >= 0 && idx < layers.length - 1) { const next = [...layers]; [next[idx], next[idx + 1]] = [next[idx + 1], next[idx]]; setLayers(next); pushHistory(next, adjustments, 'Camada para a frente'); } }} className="min-h-[36px] min-w-[32px] rounded-lg bg-white/6 text-zinc-200 text-xs font-black">↑</button>
+                  <button type="button" aria-label={`Mover ${layer.name} para trás`} onClick={(e) => { e.stopPropagation(); setActiveLayerId(layer.id); const idx = layers.findIndex((l) => l.id === layer.id); if (idx > 0) { const next = [...layers]; [next[idx], next[idx - 1]] = [next[idx - 1], next[idx]]; setLayers(next); pushHistory(next, adjustments, 'Camada para trás'); } }} className="min-h-[36px] min-w-[32px] rounded-lg bg-white/6 text-zinc-200 text-xs font-black">↓</button>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -2633,6 +2679,20 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 <p className="text-[11px] text-emerald-300 font-medium truncate">
                   A editar só a camada: {selectedLayer.name}
                 </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <input type="text" value={selectedLayer.name} aria-label="Nome da camada" onChange={(e) => setLayers((prev) => prev.map((l) => l.id === selectedLayer.id ? { ...l, name: e.target.value } : l))} className="flex-1 min-w-[130px] min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-xs text-zinc-100" />
+                  <button type="button" onClick={handleDuplicateSelectedLayer} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⧉ Duplicar</button>
+                  <button type="button" onClick={() => moveSelectedLayer(1)} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">↑ Frente</button>
+                  <button type="button" onClick={() => moveSelectedLayer(-1)} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">↓ Trás</button>
+                  <button type="button" aria-pressed={!!selectedLayer.locked} onClick={() => patchSelectedLayer({ locked: !selectedLayer.locked }, selectedLayer.locked ? 'Desbloquear camada' : 'Bloquear camada')} className={`min-h-[40px] px-2.5 rounded-lg text-[11px] font-bold ${selectedLayer.locked ? 'bg-amber-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{selectedLayer.locked ? '🔒 Bloqueada' : '🔓 Bloquear'}</button>
+                  <button type="button" aria-pressed={!!selectedLayer.flipH} onClick={() => patchSelectedLayer({ flipH: !selectedLayer.flipH }, 'Espelhar camada')} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⇋ Espelhar</button>
+                  <button type="button" onClick={() => patchSelectedLayer({ x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2) }, 'Centrar camada')} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⊙ Centrar</button>
+                  <button type="button" onClick={() => patchSelectedLayer({ x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 }, 'Camada a tela inteira')} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⛶ Tela inteira</button>
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-zinc-300"><span className="w-14">Rodar</span>
+                  <input type="range" min={-180} max={180} value={selectedLayer.rotation ?? 0} aria-label="Rodar camada" onChange={(e) => setLayers((prev) => prev.map((l) => l.id === selectedLayer.id ? { ...l, rotation: Number(e.target.value) } : l))} className="flex-1 accent-sky-400" />
+                  <span className="w-10 text-right">{Math.round(selectedLayer.rotation ?? 0)}°</span>
+                </label>
 
                 <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-2">
                   <label className="text-[11px] text-zinc-300 flex items-center gap-2 min-w-0">

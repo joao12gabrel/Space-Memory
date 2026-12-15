@@ -182,6 +182,8 @@ export interface EditorLayer {
   hueRotate?: number;
   blur?: number;
   sourcePrompt?: string;
+  locked?: boolean; // camadas-imagem-multiplas-v154
+  flipH?: boolean;
 }
 
 export interface ImageAdjustments {

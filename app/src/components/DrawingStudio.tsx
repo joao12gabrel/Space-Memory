@@ -3,10 +3,14 @@ import { Brush, Download, Eraser, Eye, EyeOff, Hand, Layers, Maximize2, Minimize
 import { autoCorrectStroke, buildDrawingGuide, extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist'; // desenho-zoom-autocorrigir-v150
 import { DRAWING_SKILL_ID, loadSkills } from '../services/skills';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
+import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'eraser' | 'picker' | 'hand';
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean }
 interface DrawLayer { id: string; name: string; visible: boolean; opacity: number; strokes: Stroke[] }
+// camadas-imagem-multiplas-v154: imagens extra por cima da foto base, por baixo dos traços
+type ImgBlend = 'source-over' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten';
+interface ImageLayer { id: string; name: string; url: string; visible: boolean; opacity: number; blend: ImgBlend; x: number; y: number; width: number; height: number; scale: number; rotation: number; flipH: boolean; locked: boolean }
 
 const FORMATS = { square: { label: '⬜ Quadrado', w: 1024, h: 1024 }, landscape: { label: '▭ Paisagem 16:9', w: 1280, h: 720 }, portrait: { label: '▯ Vertical 9:16', w: 720, h: 1280 } } as const;
 type FormatKey = keyof typeof FORMATS;
@@ -38,6 +42,9 @@ export const DrawingStudio: React.FC<{
   const [bg, setBg] = useState<'paper' | 'white' | 'dark'>('paper');
   const [layers, setLayers] = useState<DrawLayer[]>([{ id: uid(), name: 'Camada 1', visible: true, opacity: 1, strokes: [] }]);
   const [activeLayer, setActiveLayer] = useState(0);
+  const [imageLayers, setImageLayers] = useState<ImageLayer[]>([]); // camadas-imagem-multiplas-v154
+  const [activeImageLayer, setActiveImageLayer] = useState('');
+  const imageLayerCacheRef = useRef(new Map<string, HTMLImageElement>());
   const [redoStack, setRedoStack] = useState<Stroke[]>([]);
   const [traceUrl, setTraceUrl] = useState(initialTraceUrl || '');
   const [traceOpacity, setTraceOpacity] = useState(0.35);
@@ -90,6 +97,15 @@ export const DrawingStudio: React.FC<{
       ctx.save(); ctx.globalAlpha = alpha; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); ctx.restore();
     };
     if (traceUrl && (forExport ? includeTrace : !showCompare && !(exportingRef.current && !includeTrace))) drawCover(traceImgRef.current, traceOpacity);
+    for (const il of imageLayers) {
+      if (!il.visible) continue;
+      const img = imageLayerCacheRef.current.get(il.id);
+      if (!img || !img.complete || !img.naturalWidth) continue;
+      ctx.save(); ctx.globalAlpha = il.opacity; ctx.globalCompositeOperation = il.blend;
+      ctx.translate(il.x, il.y); ctx.rotate((il.rotation * Math.PI) / 180); if (il.flipH) ctx.scale(-1, 1);
+      ctx.drawImage(img, (-il.width * il.scale) / 2, (-il.height * il.scale) / 2, il.width * il.scale, il.height * il.scale);
+      ctx.restore();
+    }
     if (showTraceLines && traceLinesUrl && !forExport && !exportingRef.current) drawCover(linesImgRef.current, linesOpacity);
     if (template && showGuide && !forExport && !exportingRef.current) {
       ctx.save(); ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.lineWidth = 3; ctx.setLineDash([14, 10]);
@@ -137,7 +153,7 @@ export const DrawingStudio: React.FC<{
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
       ctx.fillText('ANTES', 28, 52); ctx.fillText('DEPOIS', W - 190, 52);
     }
-  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, W, H]);
+  }, [layers, bg, traceUrl, traceOpacity, traceLinesUrl, showTraceLines, linesOpacity, includeTrace, showCompare, compare, template, showGuide, ghost, imageLayers, W, H]);
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
@@ -153,6 +169,16 @@ export const DrawingStudio: React.FC<{
     const img = new Image(); img.onload = () => { linesImgRef.current = img; render(); }; img.src = traceLinesUrl;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [traceLinesUrl]);
+
+  useEffect(() => {
+    for (const il of imageLayers) {
+      if (imageLayerCacheRef.current.has(il.id)) continue;
+      const img = new Image();
+      img.onload = () => { imageLayerCacheRef.current.set(il.id, img); render(); };
+      img.src = il.url;
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [imageLayers]);
 
   const pos = (e: React.PointerEvent): SketchPoint => {
     const r = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
@@ -353,6 +379,27 @@ export const DrawingStudio: React.FC<{
   };
 
 
+  const addImageLayers = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const imported = await filesToImageLayers(files);
+    if (!imported.length) { setNotice('Nenhuma imagem válida nesses ficheiros.'); return; }
+    const stamp = Date.now();
+    const added: ImageLayer[] = imported.map((im, i) => {
+      const fit = Math.min((W * 0.8) / im.width, (H * 0.8) / im.height, 1);
+      return { id: `imglayer_${stamp}_${i}`, name: `🖼️ ${im.name}`, url: im.dataUrl, visible: true, opacity: 1, blend: 'source-over' as ImgBlend, x: W / 2 + i * 28, y: H / 2 + i * 22, width: Math.round(im.width * fit), height: Math.round(im.height * fit), scale: 1, rotation: 0, flipH: false, locked: false };
+    });
+    setImageLayers((prev) => [...prev, ...added]);
+    setActiveImageLayer(added[added.length - 1].id);
+    setNotice(`${added.length} camada(s) de imagem adicionada(s) por cima da foto base e por baixo dos traços. Ajusta posição/tamanho/mistura em Camadas de imagem.`);
+  };
+  const patchImageLayer = (id: string, patch: Partial<ImageLayer>) => setImageLayers((prev) => prev.map((il) => (il.id === id ? { ...il, ...patch } : il)));
+  const moveImageLayer = (id: string, dir: 1 | -1) => setImageLayers((prev) => {
+    const idx = prev.findIndex((il) => il.id === id); const swap = idx + dir;
+    if (idx < 0 || swap < 0 || swap >= prev.length) return prev;
+    const next = [...prev]; [next[idx], next[swap]] = [next[swap], next[idx]]; return next;
+  });
+  const selectedImageLayer = imageLayers.find((il) => il.id === activeImageLayer);
+
   const guide = buildDrawingGuide({ guess, strokeCount: allStrokes.length, hasTrace: !!traceUrl, hasTraceLines: showTraceLines && !!traceLinesUrl, traceOpacity, compareOn: showCompare, templateName: template?.name, prompt: initialPrompt });
   const activeGuide = guide[Math.min(guideStep, guide.length - 1)];
 
@@ -360,6 +407,7 @@ export const DrawingStudio: React.FC<{
     if (f === format) return;
     const nw = FORMATS[f].w, nh = FORMATS[f].h;
     setLayers((prev) => prev.map((l) => ({ ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => ({ ...st, points: st.points.map((pt) => ({ x: (pt.x / W) * nw, y: (pt.y / H) * nh })) })) })));
+    setImageLayers((prev) => prev.map((il) => ({ ...il, x: (il.x / W) * nw, y: (il.y / H) * nh, width: (il.width / W) * nw, height: (il.height / H) * nh })));
     setFormat(f);
     setNotice(`Formato ${FORMATS[f].label}: o desenho foi adaptado sem se perder.`);
   };
@@ -456,7 +504,7 @@ export const DrawingStudio: React.FC<{
     try {
       const loaded = await loadTraceClean();
       if (traceUrl && includeTrace && !loaded) { setNotice('Não consegui usar esta foto na exportação (o site da foto bloqueia, CORS). Importa a foto para a galeria e abre o Trace a partir dela. Não guardei imagem branca nem a original.'); return; }
-      const hasContent = (!!traceUrl && includeTrace && traceOpacity > 0) || allStrokes.length > 0;
+      const hasContent = (!!traceUrl && includeTrace && traceOpacity > 0) || allStrokes.length > 0 || imageLayers.some((il) => il.visible && il.opacity > 0);
       if (!hasContent) { setNotice('A folha está vazia (sem foto visível nem traços) — desenha alguma coisa ou sobe a opacidade da foto antes de guardar.'); return; }
       const off = document.createElement('canvas'); off.width = W; off.height = H;
       render(true, off);
@@ -483,7 +531,7 @@ export const DrawingStudio: React.FC<{
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
+        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const imgLayersSvg = imageLayers.filter((il) => il.visible).map((il) => `<image href="${il.url.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" x="${-il.width * il.scale / 2}" y="${-il.height * il.scale / 2}" width="${il.width * il.scale}" height="${il.height * il.scale}" opacity="${il.opacity}" transform="translate(${il.x} ${il.y}) rotate(${il.rotation})${il.flipH ? ' scale(-1 1)' : ''}"/>`).join(''); const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${imgLayersSvg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
         <button type="button" onClick={() => void exportImage(false, 'png')} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />PNG</button>
         <button type="button" onClick={() => void exportImage(false, 'jpg')} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />JPG</button>
         <button type="button" onClick={() => void exportImage(true, 'png')} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0"><Save className="w-4 h-4" />Guardar</button>
@@ -645,10 +693,63 @@ export const DrawingStudio: React.FC<{
                 <button type="button" onClick={() => setActiveLayer(i)} className="flex-1 min-w-0 text-left text-xs text-zinc-100 truncate">{l.name} · {(l.strokes || []).filter(validStroke).length} traço(s)</button>
                 <input type="range" min={10} max={100} value={Math.round(l.opacity * 100)} aria-label={`Opacidade ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, opacity: Number(e.target.value) / 100 } : x)))} className="w-20 accent-emerald-400" />
                 <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => setLayers((p) => p.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
+                <button type="button" aria-label={`Duplicar ${l.name}`} onClick={() => { const copy = { ...l, id: uid(), name: `${l.name} cópia`, strokes: [...(l.strokes || [])] }; setLayers((p) => [...p.slice(0, i + 1), copy, ...p.slice(i + 1)]); setActiveLayer(i + 1); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black">⧉</button>
+                <button type="button" aria-label={`Mover ${l.name} para a frente`} disabled={i === layers.length - 1} onClick={() => { setLayers((p) => { const n = [...p]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; return n; }); setActiveLayer(i + 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↑</button>
+                <button type="button" aria-label={`Mover ${l.name} para trás`} disabled={i === 0} onClick={() => { setLayers((p) => { const n = [...p]; [n[i], n[i - 1]] = [n[i - 1], n[i]]; return n; }); setActiveLayer(i - 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↓</button>
                 <button type="button" aria-label={`Apagar ${l.name}`} disabled={layers.length === 1} onClick={() => { setLayers((p) => p.filter((_, j) => j !== i)); setActiveLayer(0); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center disabled:opacity-30"><Trash2 className="w-4 h-4" /></button>
               </div>
             ))}
           </div>
+        </section>
+
+        <section aria-label="Camadas de imagem" className="rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.05] p-3 space-y-2 landscape:col-start-2">
+          <div className="flex items-center gap-2">
+            <Layers className="w-4 h-4 text-emerald-300" />
+            <p className="flex-1 text-xs font-bold text-zinc-100">Camadas de imagem ({imageLayers.length})</p>
+            <label className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-black flex items-center gap-1 cursor-pointer"><Plus className="w-4 h-4" />+Imagens
+              <input type="file" accept="image/*" multiple className="hidden" aria-label="Adicionar várias imagens como camadas no trace" onChange={(e) => { void addImageLayers(e.target.files); e.target.value = ''; }} />
+            </label>
+          </div>
+          <p className="text-[11px] text-zinc-400">Várias imagens por cima da foto base e por baixo dos traços. Guardar/PNG/JPG inclui as visíveis exatamente como se vê.</p>
+          <div className="space-y-1.5">
+            {[...imageLayers].reverse().map((il) => (
+              <div key={il.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 ${il.id === activeImageLayer ? 'bg-emerald-500/15 border border-emerald-400/30' : 'bg-black/30 border border-white/8'}`}>
+                <img src={il.url} alt="" className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0 bg-black/40" />
+                <button type="button" onClick={() => setActiveImageLayer(il.id)} className="flex-1 min-w-0 text-left text-xs text-zinc-100 truncate">{il.locked ? '🔒 ' : ''}{il.name}</button>
+                <button type="button" aria-label={`Mover ${il.name} para a frente`} onClick={() => moveImageLayer(il.id, 1)} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 text-xs font-black">↑</button>
+                <button type="button" aria-label={`Mover ${il.name} para trás`} onClick={() => moveImageLayer(il.id, -1)} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 text-xs font-black">↓</button>
+                <button type="button" aria-label={il.visible ? `Esconder ${il.name}` : `Mostrar ${il.name}`} onClick={() => patchImageLayer(il.id, { visible: !il.visible })} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{il.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
+                <button type="button" aria-label={`Apagar ${il.name}`} onClick={() => { setImageLayers((prev) => prev.filter((x) => x.id !== il.id)); if (activeImageLayer === il.id) setActiveImageLayer(''); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center"><Trash2 className="w-4 h-4" /></button>
+              </div>
+            ))}
+          </div>
+          {selectedImageLayer && (
+            <div className="space-y-2 border-t border-white/10 pt-2">
+              <div className="flex flex-wrap gap-1.5">
+                <input type="text" value={selectedImageLayer.name} aria-label="Nome da camada de imagem" onChange={(e) => patchImageLayer(selectedImageLayer.id, { name: e.target.value })} className="flex-1 min-w-[130px] min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-xs text-zinc-100" />
+                <button type="button" onClick={() => { const copy = { ...selectedImageLayer, id: uid(), name: `${selectedImageLayer.name} cópia`, x: selectedImageLayer.x + 28, y: selectedImageLayer.y + 22 }; setImageLayers((prev) => [...prev, copy]); setActiveImageLayer(copy.id); }} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⧉ Duplicar</button>
+                <button type="button" aria-pressed={selectedImageLayer.locked} onClick={() => patchImageLayer(selectedImageLayer.id, { locked: !selectedImageLayer.locked })} className={`min-h-[40px] px-2.5 rounded-lg text-[11px] font-bold ${selectedImageLayer.locked ? 'bg-amber-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{selectedImageLayer.locked ? '🔒 Bloqueada' : '🔓 Bloquear'}</button>
+                <button type="button" aria-pressed={selectedImageLayer.flipH} onClick={() => patchImageLayer(selectedImageLayer.id, { flipH: !selectedImageLayer.flipH })} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⇋ Espelhar</button>
+                <button type="button" onClick={() => patchImageLayer(selectedImageLayer.id, { x: W / 2, y: H / 2 })} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⊙ Centrar</button>
+                <button type="button" onClick={() => patchImageLayer(selectedImageLayer.id, { x: W / 2, y: H / 2, width: W, height: H, scale: 1, rotation: 0 })} className="min-h-[40px] px-2.5 rounded-lg bg-white/8 text-zinc-100 text-[11px] font-bold">⛶ Tela inteira</button>
+                <select value={selectedImageLayer.blend} aria-label="Mistura da camada de imagem" onChange={(e) => patchImageLayer(selectedImageLayer.id, { blend: e.target.value as ImgBlend })} className="min-h-[40px] px-2 rounded-lg bg-black/60 border border-white/10 text-xs text-zinc-100">
+                  <option value="source-over">Mistura: Normal</option><option value="multiply">Mistura: Multiplicar</option><option value="screen">Mistura: Ecrã</option><option value="overlay">Mistura: Sobrepor</option><option value="darken">Mistura: Escurecer</option><option value="lighten">Mistura: Clarear</option>
+                </select>
+              </div>
+              {([
+                ['Opacidade', Math.round(selectedImageLayer.opacity * 100), 0, 100, (v: number) => patchImageLayer(selectedImageLayer.id, { opacity: v / 100 })],
+                ['Tamanho', Math.round(selectedImageLayer.scale * 100), 10, 250, (v: number) => patchImageLayer(selectedImageLayer.id, { scale: v / 100 })],
+                ['Rodar', Math.round(selectedImageLayer.rotation), -180, 180, (v: number) => patchImageLayer(selectedImageLayer.id, { rotation: v })],
+                ['Mover X', Math.round(selectedImageLayer.x), 0, W, (v: number) => { if (!selectedImageLayer.locked) patchImageLayer(selectedImageLayer.id, { x: v }); }],
+                ['Mover Y', Math.round(selectedImageLayer.y), 0, H, (v: number) => { if (!selectedImageLayer.locked) patchImageLayer(selectedImageLayer.id, { y: v }); }],
+              ] as Array<[string, number, number, number, (v: number) => void]>).map(([label, value, min, max, apply]) => (
+                <label key={label} className="flex items-center gap-2 text-[11px] text-zinc-300"><span className="w-16">{label}</span>
+                  <input type="range" min={min} max={max} value={value} aria-label={`${label} da camada de imagem`} onChange={(e) => apply(Number(e.target.value))} className="flex-1 accent-emerald-400" />
+                  <span className="w-10 text-right">{value}{label === 'Rodar' ? '°' : label === 'Opacidade' || label === 'Tamanho' ? '%' : ''}</span>
+                </label>
+              ))}
+            </div>
+          )}
         </section>
 
         <section aria-label="Trace de foto e antes depois" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-2 landscape:col-start-2">
@@ -677,4 +778,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 camadas-imagem-multiplas-v154';
