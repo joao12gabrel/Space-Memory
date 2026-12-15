@@ -221,7 +221,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const airborne=!rt.body.grounded;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
         if(o.id===player.id)return{...o,x:rt.body.x,y:rt.body.y-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,ry:rt.dir<0?-18:18,
-          sy:o.sy*(crouch?0.62:squash),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:airborne?'jump' as const:active.has('run')?'run' as const:active.size?'walk' as const:o.animation};
+          sy:o.sy*(crouch?0.62:squash),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up'))?'run' as const:(active.has('left')||active.has('right')||active.has('up'))?'walk' as const:'idle' as const}; // camara-retorno-animacoes-pes-v213
         if(endlessWorld)return{...o,visible:false};
         if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset,z:o.z||0,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)};
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};

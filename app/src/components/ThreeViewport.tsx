@@ -270,7 +270,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         };
         const clipFor = (clips: AnyObj[], animation: string) => {
           const patterns: Record<string, RegExp> = {
-            idle: /idle|stand|respir/i, walk: /walk|andar/i, run: /run|sprint|corr/i,
+            idle: /idle|stand|respir/i, walk: /walk|andar/i, walkback: /walk|andar/i, run: /run|sprint|corr/i,
             attack: /attack|hit|punch|kick|atac/i, jump: /jump|salt/i, dance: /dance|danc/i,
             wave: /wave|acenar/i, swim: /swim|nadar/i, crouch: /crouch|agach/i, bounce: /bounce|jump/i,
           };
@@ -389,7 +389,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                 inner.add(model);
                 disposeGroup(entry.group); entry.group.clear(); entry.group.add(inner);
                 if (gltf.animations?.length) {
-                  entry.mixer = new THREE.AnimationMixer(model);
+                  entry.mixer = new THREE.AnimationMixer(model); entry.group.userData.clips = gltf.animations;
                   const clip = clipFor(gltf.animations, o.animation);
                   entry.clipName = clip?.name;
                   if (clip) { entry.action = entry.mixer.clipAction(clip); entry.action.play(); }
@@ -440,8 +440,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             entry.group.position.set(tr.x, safeY, tr.z);
             entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, tr.rz * Math.PI / 180);
             entry.group.scale.set(tr.sx, tr.sy, tr.sz);
+            if (entry.mixer && entry.group.userData.clips?.length) {
+              const want = clipFor(entry.group.userData.clips, o.animation);
+              if (want && want.name !== entry.clipName) { const next = entry.mixer.clipAction(want); next.reset().fadeIn(0.18).play(); entry.action?.fadeOut(0.18); entry.action = next; entry.clipName = want.name; }
+            }
             if (entry.mixer) {
-              entry.mixer.timeScale = Math.max(0.1, o.animSpeed || 1);
+              entry.mixer.timeScale = Math.max(0.1, o.animSpeed || 1) * (o.animation === 'walkback' ? -0.82 : o.animation === 'run' ? 1.35 : 1); // v213 clip real ao contrário p/ trás
               entry.mixer.update(dt);
             }
           }
@@ -450,12 +454,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const aspect = cam.aspect || 1;
           const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, player?.glb?.bounds?.[1] || 1.9, player?.glb?.bounds?.[0] || 1.4);
           cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
-          const yaw = c.yaw * Math.PI / 180, pitch = Math.max(-0.2, c.pitch * Math.PI / 180);
+          const yaw = c.yaw * Math.PI / 180, pitch = Math.max(0.07, Math.min(1.22, c.pitch * Math.PI / 180)) // camara-retorno-animacoes-pes-v213;
           cam.position.set(
             target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
             target.y + Math.sin(pitch) * dist,
             target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
           );
+          if (w.enabled) cam.position.y = Math.max(cam.position.y, terrainHeightAt(w, cam.position.x, cam.position.z) + 0.5); // v213 colisao camara-terreno
           cam.lookAt(target);
           // v212: mundo acompanha o jogador no endless (por múltiplos do
           // loop, altura idêntica) e anel luminoso marca o personagem.

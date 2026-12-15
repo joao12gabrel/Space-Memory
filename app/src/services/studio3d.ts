@@ -16,7 +16,7 @@ export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
-export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim';
+export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim';
 
 export interface Keyframe3D {
   frame: number;
@@ -174,7 +174,7 @@ export const KIND_ICON: Record<Object3DKind, string> = {
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
-  wave: 'Acenar', walk: 'Andar no lugar', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar', crouch: 'Agachar', swim: 'Nadar',
+  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar', crouch: 'Agachar', swim: 'Nadar',
 };
 
 let seq = 0;
@@ -215,7 +215,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
   const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
   return {
     yaw: finite(camera?.yaw, -18),
-    pitch: clamp(finite(camera?.pitch, 27), -75, 75),
+    pitch: clamp(finite(camera?.pitch, 27), 4, 72), // camara-retorno-animacoes-pes-v213 nunca debaixo do terreno
     zoom: clamp(finite(camera?.zoom, 1.38), 0.16, 2.6), // v200: perto do jogador; afastar continua possível
   };
 }
@@ -223,7 +223,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
 const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
 const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','cube','sphere','cylinder','cone','torus','capsule','plane']);
 const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
-const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','run','jump','dance','attack','crouch','swim']);
+const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim']);
 
 /** Sanea config do jogo vinda de storage/import/chat: nunca NaN/strings. */
 export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefined): Game3DConfig {
@@ -458,18 +458,28 @@ export function characterMeshes(color: string, phase: number, animation: Animati
   // texturas-materiais-animacao-realista-v191: personagem articulada com
   // cabeça/cabelo/olhos, tronco inclinado, braços e pernas em 2 segmentos,
   // mãos, sapatos e mochila — poses diferentes por animação.
-  const moving = animation === 'walk' || animation === 'run' || animation === 'swim';
-  const speed = animation === 'run' ? 3.2 : animation === 'swim' ? 1.6 : 2;
-  const swing = moving || animation === 'dance' ? Math.sin(phase * speed) : 0;
-  const swing2 = Math.sin(phase * speed + Math.PI);
+  // camara-retorno-animacoes-pes-v213: ciclo de passos com apoio/balanço,
+  // joelho dobra no balanço, calcanhar-ponta no pé; trás inverte a fase.
+  const moving = animation === 'walk' || animation === 'walkback' || animation === 'run' || animation === 'swim';
+  const speed = animation === 'run' ? 3.4 : animation === 'swim' ? 1.6 : animation === 'walkback' ? 1.7 : 2.1;
+  const dir = animation === 'walkback' ? -1 : 1;
+  const gait = phase * speed * dir;
+  const swing = moving || animation === 'dance' ? Math.sin(gait) : 0;
+  const swing2 = Math.sin(gait + Math.PI);
+  const kneeL = moving ? Math.max(0, Math.sin(gait - 0.7)) * (animation === 'run' ? 78 : 52) : 0;
+  const kneeR = moving ? Math.max(0, Math.sin(gait + Math.PI - 0.7)) * (animation === 'run' ? 78 : 52) : 0;
+  const footL = moving ? Math.sin(gait + 0.55) * 26 * dir : 0;
+  const footR = moving ? Math.sin(gait + Math.PI + 0.55) * 26 * dir : 0;
+  const liftL = moving ? Math.max(0, Math.sin(gait - 0.4)) * (animation === 'run' ? 0.2 : 0.1) : 0;
+  const liftR = moving ? Math.max(0, Math.sin(gait + Math.PI - 0.4)) * (animation === 'run' ? 0.2 : 0.1) : 0;
   const crouch = animation === 'crouch' ? 0.34 : 0;
-  const lean = animation === 'run' ? 18 : animation === 'walk' ? 7 : animation === 'swim' ? 62 : animation === 'attack' ? Math.sin(phase * 2) * 16 : 0;
-  const bob = moving ? Math.abs(Math.cos(phase * speed)) * (animation === 'run' ? 0.16 : 0.07) : animation === 'idle' ? Math.sin(phase) * 0.025 : 0;
+  const lean = animation === 'run' ? 18 : animation === 'walk' ? 7 : animation === 'walkback' ? -6 : animation === 'jump' ? -8 : animation === 'swim' ? 62 : animation === 'attack' ? Math.sin(phase * 2) * 16 : 0;
+  const bob = moving ? Math.abs(Math.cos(gait)) * (animation === 'run' ? 0.16 : 0.07) : animation === 'idle' ? Math.sin(phase) * 0.025 : 0;
   const headY = 0.82 - crouch + bob, torsoY = 0.2 - crouch * 0.7 + bob;
   const armL = animation === 'wave' || animation === 'dance' ? 18 : animation === 'attack' ? -95 + Math.sin(phase * 2) * 55 : swing * (animation === 'run' ? 62 : 42);
   const armR = animation === 'wave' || animation === 'dance' ? -142 + Math.sin(phase * 3) * 30 : animation === 'attack' ? 35 : swing2 * (animation === 'run' ? 62 : 42);
-  const legL = animation === 'crouch' ? 58 : swing2 * (animation === 'run' ? 58 : 38);
-  const legR = animation === 'crouch' ? 58 : swing * (animation === 'run' ? 58 : 38);
+  const legL = animation === 'crouch' ? 58 : animation === 'jump' ? 34 : swing2 * (animation === 'run' ? 58 : 38);
+  const legR = animation === 'crouch' ? 58 : animation === 'jump' ? -22 : swing * (animation === 'run' ? 58 : 38);
   const skin = '#f2c49b', dark = '#1f2937', hair = '#3f2d20';
   const limb = (x:number,y:number,upper:number,lower:number,upperColor:string): Mesh[] => {
     const a=upper*Math.PI/180, kneeX=x, kneeY=y-0.34*Math.cos(a), kneeZ=0.34*Math.sin(a);
@@ -490,10 +500,10 @@ export function characterMeshes(color: string, phase: number, animation: Animati
     ...limb(0.45, torsoY + 0.3, armR, armR * 0.55 - 18, color),
     { ...sphereMesh(0.11, -0.45, torsoY - 0.42, Math.sin(armL*Math.PI/180)*0.55), color: skin },
     { ...sphereMesh(0.11, 0.45, torsoY - 0.42, Math.sin(armR*Math.PI/180)*0.55), color: skin },
-    ...limb(-0.2, -0.18 - crouch * 0.35, legL, legL - (moving ? Math.max(0, swing2) * 42 : animation === 'crouch' ? -72 : 4), dark),
-    ...limb(0.2, -0.18 - crouch * 0.35, legR, legR - (moving ? Math.max(0, swing) * 42 : animation === 'crouch' ? -72 : 4), dark),
-    { ...boxMesh(-0.2, -0.98 + bob * 0.4, Math.sin(legL*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.38), color: '#f8fafc' },
-    { ...boxMesh(0.2, -0.98 + bob * 0.4, Math.sin(legR*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.38), color: '#f8fafc' },
+    ...limb(-0.2, -0.18 - crouch * 0.35, legL, legL - (moving ? kneeL : animation === 'crouch' ? -72 : animation === 'jump' ? 64 : 4), dark),
+    ...limb(0.2, -0.18 - crouch * 0.35, legR, legR - (moving ? kneeR : animation === 'crouch' ? -72 : animation === 'jump' ? 38 : 4), dark),
+    { ...boxMesh(-0.2, -0.98 + liftL, Math.sin(legL*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.4, footL, 0, 0), color: '#f8fafc' }, // pé calcanhar-ponta
+    { ...boxMesh(0.2, -0.98 + liftR, Math.sin(legR*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.4, footR, 0, 0), color: '#f8fafc' },
   ];
 }
 
@@ -590,12 +600,12 @@ export function transformAtFrame(o: Object3D, frame: number, fps: number): Trans
   if (o.animation === 'bounce') t.y += Math.abs(Math.sin(phase)) * 0.55 * amp;
   if (o.animation === 'jump') t.y += Math.pow(Math.abs(Math.sin(phase / 2)), 1.4) * 1.15 * amp;
   if (o.animation === 'spin') t.ry += frame / Math.max(1, fps) * 120 * o.animSpeed;
-  if (o.animation === 'walk') { t.y += Math.abs(Math.sin(phase * 2)) * 0.1 * amp; t.rz += Math.sin(phase * 2) * 3 * amp; }
+  if (o.animation === 'walk' || o.animation === 'walkback') { const g=phase*(o.animation==='walkback'?-1.7:2.1); t.y += Math.abs(Math.sin(g)) * 0.09 * amp; t.rz += Math.sin(g) * 3 * amp; t.ry += Math.sin(g) * 4 * amp; } // v213 anca/ombros opostos
   if (o.animation === 'dance') { t.y += Math.abs(Math.sin(phase * 2)) * 0.28 * amp; t.ry += Math.sin(phase) * 28 * amp; t.rz += Math.sin(phase * 2) * 8 * amp; }
   if (o.animation === 'wave') t.rz += Math.sin(phase * 3) * 2 * amp;
   if (o.animation === 'run') { t.y += Math.abs(Math.cos(phase * 3.2)) * 0.16 * amp; t.rx += 4 * amp; }
   if (o.animation === 'attack') { t.z += Math.max(0, Math.sin(phase * 2)) * 0.22 * amp; t.ry += Math.sin(phase * 2) * 10 * amp; }
-  if (o.animation === 'crouch') t.sy *= 0.78;
+  if (o.animation === 'crouch') { t.sy *= 0.74; t.rx += 14 * amp; t.y -= 0.12 * amp; }
   if (o.animation === 'swim') { t.y += Math.sin(phase * 1.6) * 0.12 * amp; t.rx += 10 * amp; }
   return t;
 }
@@ -764,6 +774,7 @@ export function animationFromText(t: string): Animation3DKind {
   if (/\b(corre|correr|correndo)\b/.test(t)) return 'run';
   if (/\b(danca|dancar|dancando)\b/.test(t)) return 'dance';
   if (/\b(acena|acenar|acenando|ola)\b/.test(t)) return 'wave';
+  if (/\b(anda|andar|caminha)\w*\s+(para\s+)?(tras|atras)\b|\bwalkback\b/.test(t)) return 'walkback';
   if (/\b(anda|andar|andando|caminha)\b/.test(t)) return 'walk';
   if (/\b(salta|saltar|saltando|pula|pular)\b/.test(t)) return 'jump';
   if (/\b(saltita|saltitar|quica|quicar)\b/.test(t)) return 'bounce';

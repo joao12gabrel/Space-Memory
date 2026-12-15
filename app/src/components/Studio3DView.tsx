@@ -73,6 +73,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [realStats, setRealStats] = useState<RealisticStats | null>(null); // graficos-3d-limpos-fullscreen-bola-v196: backing store = tamanho real x DPR
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
+  const camReturnRef = useRef<number | null>(null); // camara-retorno-animacoes-pes-v213
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
@@ -106,6 +107,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     const key = pl ? `${pl.id}:${pl.glb?.fileName || ''}` : '';
     if (key && key !== glbFocusRef.current) { const first = !glbFocusRef.current; glbFocusRef.current = key; setSelectedId(pl!.id); if (!first) { setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); } }
   }, [project.objects]);
+  const returnCameraToPlayer = () => { // v213 soltar em baixo volta suave ao personagem
+    if (camReturnRef.current) cancelAnimationFrame(camReturnRef.current);
+    const step = () => setCameraState((prev) => { const c = normalizeCamera(prev);
+      const pitch = c.pitch + (18 - c.pitch) * 0.16; const zoom = c.zoom + (Math.max(c.zoom, 1.35) - c.zoom) * 0.16;
+      if (Math.abs(18 - pitch) > 0.4) camReturnRef.current = requestAnimationFrame(step);
+      return normalizeCamera({ ...c, pitch, zoom }); });
+    camReturnRef.current = requestAnimationFrame(step);
+  };
   const closeUpPlayer = () => { const pl = project.objects.find((o) => o.role === 'player') || selected; if (pl) setSelectedId(pl.id); setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); setNotice(`🎯 Close-up em ${pl?.name || 'jogador'} — arrasta para orbitar, pinça para afastar.`); scrollToSection('studio3d-cena'); }; // v205
   // botoes-novo-mapa-glb-visivel-v211: novo mapa visivelmente diferente,
   // jogador recolocado no spawn acima da água e câmara em close-up.
@@ -554,8 +563,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </div>
             {renderMode==='realistic' ? (
               <div onPointerDown={(e) => { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointersRef.current.size === 1) dragRef.current = { x: e.clientX, y: e.clientY, yaw: camera.yaw, pitch: camera.pitch }; if (pointersRef.current.size === 2) { const [a,b] = Array.from(pointersRef.current.values()); pinchRef.current = { d: Math.hypot(a.x-b.x, a.y-b.y), zoom: camera.zoom }; dragRef.current = null; } }}
-                onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
-                onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
+                onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(4, Math.min(68, drag.pitch - (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
+                onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; if (camera.pitch < 14) returnCameraToPlayer(); } }}
                 onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}>
                 {threeFailed ? (
                     <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
@@ -590,11 +599,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   setCamera((c) => ({ ...c, zoom }));
                 } else if (drag) {
                   const yaw = drag.yaw + (e.clientX - drag.x) * 0.35;
-                  const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3));
+                  const pitch = Math.max(4, Math.min(68, drag.pitch - (e.clientY - drag.y) * 0.3)); // v213 arrastar p/ baixo sobe a vista, nunca sob o terreno
                   setCamera((c) => ({ ...c, yaw, pitch }));
                 }
               }}
-              onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
+              onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; if (camera.pitch < 14) returnCameraToPlayer(); } }}
               onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
               onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.16, Math.min(2.2, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
             />)}
