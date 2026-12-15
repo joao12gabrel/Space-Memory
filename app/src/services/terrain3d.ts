@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
+export const terrain3dVersion = 'comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -28,11 +28,12 @@ export interface World3DConfig {
   biomes: WorldEnvironment[]; // v221 zonas de biomas no mesmo jogo (vazio = só environment)
   volcano: boolean; // v222 vulcão com lava/fogo (ilha/montanhas por omissão)
   ambientFx: 'auto' | 'heat' | 'cold' | 'embers' | 'pollen' | 'off'; // v222 poeiras
+  weather: 'auto' | 'rain' | 'clear'; // v223 chuva
 }
 
 export const DEFAULT_WORLD3D: World3DConfig = {
   enabled: true, environment: 'plains', size: 48, height: 2.2,
-  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto',
+  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto', weather: 'auto',
 };
 
 export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; icon: string; hint: string }> = [
@@ -73,6 +74,8 @@ export function normalizeWorld3D(world?: Partial<World3DConfig> | null): World3D
     volcano: typeof world?.volcano === 'boolean' ? world.volcano : (env === 'island' || env === 'mountains'),
     ambientFx: ['auto', 'heat', 'cold', 'embers', 'pollen', 'off'].includes(world?.ambientFx as string)
       ? world!.ambientFx as World3DConfig['ambientFx'] : 'auto',
+    weather: ['auto', 'rain', 'clear'].includes(world?.weather as string)
+      ? world!.weather as World3DConfig['weather'] : 'auto', // v223
   };
 }
 
@@ -391,6 +394,8 @@ export function worldFromText(text: string): Partial<World3DConfig> | null {
   if (/\b(poeira de calor|calor|brasas)\b/.test(t)) out.ambientFx = /\bbrasas\b/.test(t) ? 'embers' : 'heat';
   if (/\b(poeira de frio|neve a cair|gelo)\b/.test(t)) { out.ambientFx = 'cold'; if (!env && /\bgelo\b/.test(t)) out.environment = 'snow'; }
   if (/\b(sem poeiras|sem particulas)\b/.test(t)) out.ambientFx = 'off';
+  if (/\b(chuva|a chover|temporal|chuva forte)\b/.test(t)) out.weather = 'rain'; // v223
+  if (/\b(sem chuva|para a chuva|ceu limpo|sol)\b/.test(t)) out.weather = 'clear';
   if (/\b(agua realista|ondas|fisica da agua|salpicos|ripples)\b/.test(t)) out.waterLevel = Math.max(out.waterLevel ?? 0, 0.3);
   if (/\b(sem agua|seco)\b/.test(t)) out.waterLevel = -1;
   if (/\b(muita agua|lago|rio|mar)\b/.test(t)) out.waterLevel = 0.25;
@@ -474,5 +479,5 @@ export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () =
   return normalizeWorld3D({ ...w, enabled: true, mode: 'finite', seed,
     environment: envs[Math.floor(rand() * envs.length)] || 'plains',
     height: 1.6 + rand() * 2.2, treeDensity: 0.35 + rand() * 0.5,
-    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [], volcano: rand() > 0.55, ambientFx: 'auto' });
+    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [], volcano: rand() > 0.55, ambientFx: 'auto', weather: rand() > 0.62 ? 'rain' : 'auto' });
 }

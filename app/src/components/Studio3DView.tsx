@@ -464,6 +464,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-black border ${normalizeWorld3D(project.world).volcano ? 'bg-orange-400 text-orange-950 border-orange-200' : 'bg-black/30 border-white/12'}`}>🌋 Vulcão + lava</button>
             <button type="button" onClick={() => { const w = normalizeWorld3D(project.world); update({ ...project, world: { ...w, enabled: true, waterLevel: Math.min(1, w.waterLevel + 0.35) } }); setNotice('💧 Mais água: ondas, ripples e salpicos quando o personagem entra — e flutua/nada.'); }}
               className="min-h-[40px] px-2.5 rounded-full text-[11px] font-black bg-sky-400/90 text-sky-950">💧 Mais água</button>
+            <button type="button" aria-pressed={normalizeWorld3D(project.world).weather === 'rain'}
+              onClick={() => { const w = normalizeWorld3D(project.world); const nw = { ...w, enabled: true, weather: w.weather === 'rain' ? 'clear' as const : 'rain' as const }; update({ ...project, world: nw }); setNotice(nw.weather === 'rain' ? '🌧️ Chuva ligada: gotas a cair e impactos na água/chão. Pelo chat: “mete chuva”.' : '☀️ Chuva desligada.'); }}
+              className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-black border ${normalizeWorld3D(project.world).weather === 'rain' ? 'bg-sky-400 text-sky-950 border-sky-200' : 'bg-black/30 border-white/12'}`}>🌧️ Chuva</button>
             {([['heat', '🔥 Poeira de calor'], ['cold', '🥶 Poeira de frio/neve'], ['embers', '✨ Brasas'], ['auto', '🌦️ Poeiras auto'], ['off', '✕ Sem poeiras']] as const).map(([id, label]) => (
               <button key={id} type="button" aria-pressed={normalizeWorld3D(project.world).ambientFx === id}
                 onClick={() => { const w = normalizeWorld3D(project.world); update({ ...project, world: { ...w, ambientFx: id } }); setNotice(`${label} — poeiras ambientais do mundo.`); }}

@@ -1,10 +1,11 @@
-// agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
 import React, { useEffect, useRef } from 'react';
 import { biomeAt, normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d'; // biomas-zonas-sem-chip-v221
 import { ambientFxFor, rippleHeightAt, volcanoSpot, waveHeightAt } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
+import { rainEnabledFor, stepRainDrop } from '../services/gameSwap'; // v223 chuva
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
 import { boneRole, bodyLife, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // animacoes-genero-rig-arma-chute-vida-v214
@@ -144,6 +145,23 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const splashGeo = new THREE.BufferGeometry(); splashGeo.setAttribute('position', new THREE.BufferAttribute(splashPos, 3));
         const splashPoints = new THREE.Points(splashGeo, new THREE.PointsMaterial({ color: '#dff6ff', size: 0.14, transparent: true, opacity: 0.95, depthWrite: false }));
         splashPoints.frustumCulled = false; scene.add(splashPoints);
+        // v223 🌧️ chuva: riscos a cair + anéis de impacto no chão/água
+        const rainN = 650; const rainPos = new Float32Array(rainN * 6);
+        const rainDrops = Array.from({ length: rainN }, () => ({ x: (Math.random() - 0.5) * 38, y: Math.random() * 17, z: (Math.random() - 0.5) * 38, speed: 13 + Math.random() * 9 }));
+        const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+        const rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: '#bfe3ff', transparent: true, opacity: 0.55 }));
+        rainLines.frustumCulled = false; rainLines.visible = false; scene.add(rainLines);
+        const impactGeo = new THREE.RingGeometry(0.09, 0.13, 18);
+        const impacts: AnyObj[] = [];
+        for (let i = 0; i < 90; i++) {
+          const m = new THREE.Mesh(impactGeo, new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+          m.rotation.x = -Math.PI / 2; m.visible = false; m.userData.life = 0; scene.add(m); impacts.push(m);
+        }
+        let impactIdx = 0;
+        const spawnImpact = (x: number, y: number, z: number, waterHit: boolean) => {
+          const m = impacts[impactIdx]; impactIdx = (impactIdx + 1) % impacts.length;
+          m.position.set(x, y + 0.04, z); m.scale.setScalar(waterHit ? 1.5 : 1); m.userData.life = 1; m.visible = true;
+        };
         const spawnSplash = (x: number, y: number, z: number, power: number) => {
           const n = Math.round(16 * power);
           for (let i = 0; i < n; i++) { const k = splashIdx; splashIdx = (splashIdx + 1) % splashN;
@@ -593,6 +611,35 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               else { pos[i * 3] += Math.sin(t * 0.8 + sd * 10) * dt * 0.45; pos[i * 3 + 1] += Math.cos(t * 1.1 + sd * 8) * dt * 0.25; }
             }
             ambientFxSys.points.geometry.attributes.position.needsUpdate = true;
+          }
+          { // v223 chuva a cair, impactos e ripples na água
+            const raining = w.enabled && rainEnabledFor(w.weather, w.environment);
+            rainLines.visible = raining;
+            if (raining) {
+              const cx = cam.position.x, cz = cam.position.z;
+              for (let i = 0; i < rainN; i++) {
+                let d = rainDrops[i];
+                if (Math.abs(d.x - cx) > 20) d.x = cx + (Math.random() - 0.5) * 38;
+                if (Math.abs(d.z - cz) > 20) d.z = cz + (Math.random() - 0.5) * 38;
+                const gy = terrainHeightAt(w, d.x, d.z); const wy = water?.visible ? waterY(w) : -99;
+                const stepped = stepRainDrop(d, dt, gy, wy);
+                if (stepped.impact) {
+                  if (Math.random() < 0.5) spawnImpact(d.x, stepped.drop.y, d.z, stepped.impact === 'water');
+                  if (stepped.impact === 'water' && Math.random() < 0.06 && ripples.length < 14)
+                    ripples.push({ x: d.x, z: d.z - worldGroup.position.z, born: t, power: 0.55 });
+                  if (stepped.impact === 'water' && Math.random() < 0.1) spawnSplash(d.x, wy + 0.05, d.z, 0.35);
+                  d = { x: cx + (Math.random() - 0.5) * 38, y: 13 + Math.random() * 6, z: cz + (Math.random() - 0.5) * 38, speed: 13 + Math.random() * 9 };
+                } else d = stepped.drop;
+                rainDrops[i] = d;
+                rainPos.set([d.x, d.y, d.z, d.x - 0.07, d.y + 0.55, d.z], i * 6);
+              }
+              rainGeo.attributes.position.needsUpdate = true;
+            }
+            for (const m of impacts) {
+              if (m.userData.life > 0) { m.userData.life -= dt * 2.4; const k = 1 - Math.max(0, m.userData.life);
+                m.scale.setScalar((1 + k * 3.2)); m.material.opacity = Math.max(0, m.userData.life) * 0.75;
+                if (m.userData.life <= 0) m.visible = false; }
+            }
           }
           clouds.forEach((cloud, i) => { cloud.position.x += dt * (0.22 + i * 0.012); if (cloud.position.x > 52) cloud.position.x = -52; });
           birds.forEach((bird, i) => {
