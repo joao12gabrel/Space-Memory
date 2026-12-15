@@ -32,7 +32,7 @@
     />
   <script>
       // v133: nunca ficar preso numa versão antiga em cache (ex.: v79).
-      (function(){var CURRENT=137;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
+      (function(){var CURRENT=138;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
       if(q&&q<CURRENT){u.searchParams.set('v',String(CURRENT));location.replace(u.toString());return;}
       fetch('./version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
         if(d&&d.version>CURRENT&&sessionStorage.getItem('sm-update-'+d.version)!=='1'){
@@ -44,8 +44,8 @@
         }}).catch(function(){});
       }catch(e){}})();
     </script>
-    <script type="module" crossorigin src="./assets/index-CFLQPRsT.js?v=137"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-C8OnJU3z.css?v=137">
+    <script type="module" crossorigin src="./assets/index-dF-Qj2uO.js?v=138"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BTMrIpgb.css?v=138">
   </head>
   <body class="bg-[#050706] text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
     <div id="root"></div>

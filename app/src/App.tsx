@@ -1187,7 +1187,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v137
+            Space Memory · v138
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1320,7 +1320,12 @@ export default function App() {
               if (item && folder) addLessonSilently({ category: 'style', sentiment: 'neutral', summary: `Imagem organizada na pasta “${folder.name}”: ${(item.description || item.prompt).slice(0, 140)}`, context: 'Pastas de projeto v121: organização da galeria ajuda a IA a perceber temas/projetos do João.' });
             }}
             onNaturalEdit={(item, editedUrl, prompt, actions) => {
-              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, imageUrl: editedUrl, originalUrl: g.originalUrl || g.imageUrl, feedbackNote: `Ajuste por prompt: “${prompt}” → ${actions.join(', ')}` } : g)));
+              // v138: dimensões reais do resultado (rodar troca largura/altura) e
+              // camadas antigas fora, para o editor não reaplicar a imagem antiga.
+              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, imageUrl: editedUrl, originalUrl: g.originalUrl || g.imageUrl, layers: undefined, adjustments: undefined, feedbackNote: `Ajuste por prompt: “${prompt}” → ${actions.join(', ')}` } : g)));
+              const probe = new Image();
+              probe.onload = () => setGallery((prev) => prev.map((g) => (g.id === item.id && g.imageUrl === editedUrl ? { ...g, width: probe.naturalWidth, height: probe.naturalHeight, editorWidth: probe.naturalWidth, editorHeight: probe.naturalHeight } : g)));
+              probe.src = editedUrl;
               setHighlightedImageId(item.id);
               addLessonSilently({ category: 'feedback', sentiment: 'neutral', summary: `Edição por linguagem natural pedida: “${prompt}” (aplicado: ${actions.join(', ')}) em ${(item.description || item.prompt).slice(0, 140)}`, context: 'Ajuste com ferramentas da app v121; antes/depois guardado para o João validar e a IA aprender o gosto dele.' });
             }}

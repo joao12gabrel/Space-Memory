@@ -608,7 +608,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 >
                   <div className="relative aspect-square bg-black/50 overflow-hidden">
                     <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const r=(e.currentTarget as HTMLButtonElement).getBoundingClientRect();const x=Math.round(((e.clientX-r.left)/r.width)*100);const y=Math.round(((e.clientY-r.top)/r.height)*100);const box=(item.objectBoxes||[]).find(b=>x>=b.box.x&&x<=b.box.x+b.box.w&&y>=b.box.y&&y<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
-                      <img src={item.imageUrl} alt={item.prompt} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                      <img src={item.imageUrl} alt={item.prompt} referrerPolicy="no-referrer" className="w-full h-full object-contain" />
                       {(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={{left:`${a.x}%`,top:`${a.y}%`}}>✓</span>)}
                       {captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={{left:`${captcha[item.id].x}%`,top:`${captcha[item.id].y}%`}} />}
                       <span className="absolute bottom-1.5 left-1.5 flex gap-1 pointer-events-none">
@@ -658,8 +658,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       {item.originalUrl && item.originalUrl !== item.imageUrl && (() => { const pct = comparePct[item.id] ?? 50; return (
                         <div className="mt-2">
                           <div className="relative aspect-square rounded-xl overflow-hidden bg-black/50">
-                            <img src={item.imageUrl} alt={`Depois: ${item.prompt}`} className="absolute inset-0 w-full h-full object-cover" />
-                            <div className="absolute inset-0 overflow-hidden" style={{ width: `${pct}%` }}><img src={item.originalUrl} alt={`Antes: ${item.prompt}`} className="absolute inset-0 h-full object-cover" style={{ width: `${10000 / Math.max(1, pct)}%`, maxWidth: 'none' }} /></div>
+                            <img src={item.imageUrl} alt={`Depois: ${item.prompt}`} className="absolute inset-0 w-full h-full object-contain" />
+                            <img src={item.originalUrl} alt={`Antes: ${item.prompt}`} className="absolute inset-0 w-full h-full object-contain" style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />
                             <span className="absolute top-1 left-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">ANTES</span>
                             <span className="absolute top-1 right-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">DEPOIS</span>
                           </div>

@@ -210,6 +210,9 @@ export interface GalleryItem {
   width: number;
   height: number;
   layers?: EditorLayer[];
+  // v138: dimensões reais da tela do editor (proporção original preservada).
+  editorWidth?: number;
+  editorHeight?: number;
   adjustments?: ImageAdjustments;
   feedback?: 'ok' | 'nok';
   feedbackNote?: string;

@@ -36,6 +36,7 @@ import {
   detectObjectsFromCanvas,
 } from '../services/svgStudio';
 import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from '../types/spaceMemory';
+import { removeBackgroundWithAi } from '../services/removeBackgroundAi';
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -76,6 +77,16 @@ interface HistorySnapshot {
   timestamp: number;
   layers: EditorLayer[];
   adjustments: ImageAdjustments;
+  canvasSize: { width: number; height: number };
+}
+
+// v138 editor-proporcao-original: a tela segue a proporção real da imagem
+// (lado maior até 1536px para qualidade sem rebentar o telemóvel).
+export function fitEditorCanvasSize(naturalWidth: number, naturalHeight: number): { width: number; height: number } {
+  const w = Math.max(1, naturalWidth || 512);
+  const h = Math.max(1, naturalHeight || 512);
+  const scale = Math.min(1, 1536 / Math.max(w, h));
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
 export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
@@ -87,13 +98,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [activeLayerId, setActiveLayerId] = useState<string>('');
   const [adjustments, setAdjustments] = useState<ImageAdjustments>(DEFAULT_ADJUSTMENTS);
   const [activeTool, setActiveTool] = useState<EditorTool>('objects');
+  const [canvasSize, setCanvasSize] = useState({ width: 512, height: 512 });
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
-  // editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
+  // editor-proporcao-original-v138 · editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
   const [objectStatus, setObjectStatus] = useState('');
   const [showObjectOutline, setShowObjectOutline] = useState(true);
   const [lassoMode, setLassoMode] = useState(false);
   const [lassoPoints, setLassoPoints] = useState<Array<{ x: number; y: number }>>([]);
+  const [bgAiBusy, setBgAiBusy] = useState(false);
 
   // Zoom/pan da prévia (não altera os píxeis guardados)
   const [zoom, setZoom] = useState(1);
@@ -134,19 +147,20 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const panDragRef = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
 
   const pushHistory = useCallback(
-    (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string) => {
+    (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size = canvasSize) => {
       const updated = [
         ...history.slice(0, historyIndex + 1),
-        { label, timestamp: Date.now(), layers: nextLayers.map((l) => ({ ...l })), adjustments: { ...nextAdj } },
+        { label, timestamp: Date.now(), layers: nextLayers.map((l) => ({ ...l })), adjustments: { ...nextAdj }, canvasSize: { ...size } },
       ].slice(-24);
       setHistory(updated);
       setHistoryIndex(updated.length - 1);
     },
-    [history, historyIndex]
+    [canvasSize, history, historyIndex]
   );
 
   useEffect(() => {
     if (!item) return;
+    let cancelled = false;
     const baseLayers: EditorLayer[] =
       item.layers && item.layers.length > 0
         ? item.layers.map((l) => ({ ...l }))
@@ -174,20 +188,48 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     }
 
     const initAdj = item.adjustments ? { ...item.adjustments } : { ...DEFAULT_ADJUSTMENTS };
+    // Dimensões reais: editorWidth/Height guardadas, senão item, senão imagem natural.
+    const knownSize = item.editorWidth && item.editorHeight
+      ? fitEditorCanvasSize(item.editorWidth, item.editorHeight)
+      : item.width && item.height && !(item.width === 512 && item.height === 512)
+        ? fitEditorCanvasSize(item.width, item.height)
+        : null;
+    const applySize = (size: { width: number; height: number }) => {
+      if (cancelled) return;
+      // Camadas antigas viviam numa tela 512x512: escala coordenadas/tamanhos
+      // proporcionalmente para a tela real (sem esticar a imagem base).
+      const fromW = item.editorWidth || 512;
+      const fromH = item.editorHeight || 512;
+      const sx = size.width / fromW;
+      const sy = size.height / fromH;
+      const scaled = baseLayers.map((l) => {
+        if (sx === 1 && sy === 1) return l;
+        const next = { ...l };
+        if (next.x !== undefined) next.x = Math.round(next.x * sx);
+        if (next.y !== undefined) next.y = Math.round(next.y * sy);
+        if (next.width !== undefined) next.width = Math.max(1, Math.round(next.width * sx));
+        if (next.height !== undefined) next.height = Math.max(1, Math.round(next.height * sy));
+        if (next.fontSize !== undefined) next.fontSize = Math.max(8, Math.round(next.fontSize * Math.sqrt(sx * sy)));
+        return next;
+      });
+      setCanvasSize(size);
+      setLayers(scaled);
+      latestLayersRef.current = scaled;
+      setHistory([{ label: 'Base', timestamp: Date.now(), layers: scaled.map((l) => ({ ...l })), adjustments: { ...initAdj }, canvasSize: { ...size } }]);
+      setHistoryIndex(0);
+    };
     const firstObj = [...baseLayers].reverse().find((l) => l.type === 'object' || l.type === 'text');
-    setLayers(baseLayers);
-    latestLayersRef.current = baseLayers;
     setActiveLayerId(firstObj ? firstObj.id : baseLayers[0].id);
     setAdjustments(initAdj);
-    setHistory([
-      {
-        label: 'Base',
-        timestamp: Date.now(),
-        layers: baseLayers.map((l) => ({ ...l })),
-        adjustments: { ...initAdj },
-      },
-    ]);
-    setHistoryIndex(0);
+    if (knownSize) applySize(knownSize);
+    else {
+      // Mede a imagem real antes de desenhar: nunca assumir quadrado.
+      const probe = new Image();
+      probe.crossOrigin = 'anonymous';
+      probe.onload = () => applySize(fitEditorCanvasSize(probe.naturalWidth, probe.naturalHeight));
+      probe.onerror = () => { const retry = new Image(); retry.onload = () => applySize(fitEditorCanvasSize(retry.naturalWidth, retry.naturalHeight)); retry.onerror = () => applySize({ width: 512, height: 512 }); retry.src = item.imageUrl; };
+      probe.src = item.imageUrl;
+    }
     setActiveTool('objects');
     setSheetCollapsed(false);
     setObjectStatus('');
@@ -197,6 +239,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setLassoMode(false);
     setLassoPoints([]);
     setShowObjectOutline(true);
+    return () => { cancelled = true; };
   }, [item]);
 
   useEffect(() => {
@@ -256,7 +299,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       // Padrão discreto só na prévia (nunca no PNG guardado/exportado)
-      const tile = showSelectionOverlay ? 16 : 512;
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      const tile = showSelectionOverlay ? 16 : Math.max(w, h);
       for (let y = 0; y < h; y += tile) {
         for (let x = 0; x < w; x += tile) {
           ctx.fillStyle = !showSelectionOverlay ? 'rgba(0,0,0,0)' : (x / tile + y / tile) % 2 === 0 ? '#0b100e' : '#111815';
@@ -306,10 +351,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           try {
             const img = await loadImage(layer.dataUrl);
             const lScale = layer.scale ?? 1;
-            const lw = (layer.width ?? w) * lScale;
-            const lh = (layer.height ?? h) * lScale;
-            const cx = layer.x ?? w / 2;
-            const cy = layer.y ?? h / 2;
+            // Pincel é tela inteira; imagem sem tamanho = tela inteira (mesma proporção).
+            const lw = layer.type === 'paint' ? w : (layer.width ?? w) * lScale;
+            const lh = layer.type === 'paint' ? h : (layer.height ?? h) * lScale;
+            const cx = layer.type === 'paint' ? w / 2 : layer.x ?? w / 2;
+            const cy = layer.type === 'paint' ? h / 2 : layer.y ?? h / 2;
             const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
             if (rot !== 0) {
               ctx.translate(cx, cy);
@@ -519,6 +565,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (!snap) return;
     setLayers(snap.layers.map((l) => ({ ...l })));
     setAdjustments({ ...snap.adjustments });
+    if (snap.canvasSize) setCanvasSize({ ...snap.canvasSize });
     setHistoryIndex(index);
   };
 
@@ -599,29 +646,30 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false };
     const img = await loadImage(target.dataUrl);
     const off = document.createElement('canvas');
-    off.width = 512;
-    off.height = 512;
+    off.width = canvasSize.width;
+    off.height = canvasSize.height;
     const octx = off.getContext('2d')!;
-    octx.drawImage(img, 0, 0, 512, 512);
-    const imgData = octx.getImageData(0, 0, 512, 512);
+    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+    octx.drawImage(img, 0, 0, off.width, off.height);
+    const imgData = octx.getImageData(0, 0, off.width, off.height);
     const px = imgData.data;
 
     const seeds: Array<[number, number, number]> = [];
     if (samplePoint) {
-      const ix = (Math.floor(samplePoint.y) * 512 + Math.floor(samplePoint.x)) * 4;
+      const ix = (Math.min(off.height - 1, Math.floor(samplePoint.y)) * off.width + Math.min(off.width - 1, Math.floor(samplePoint.x))) * 4;
       seeds.push([px[ix], px[ix + 1], px[ix + 2]]);
     } else {
       const coords = [
         [4, 4],
-        [507, 4],
-        [4, 507],
-        [507, 507],
-        [256, 4],
-        [4, 256],
-        [507, 256],
+        [off.width - 5, 4],
+        [4, off.height - 5],
+        [off.width - 5, off.height - 5],
+        [Math.floor(off.width / 2), 4],
+        [4, Math.floor(off.height / 2)],
+        [off.width - 5, Math.floor(off.height / 2)],
       ];
       for (const [cx, cy] of coords) {
-        const ix = (cy * 512 + cx) * 4;
+        const ix = (Math.max(0, cy) * off.width + Math.max(0, cx)) * 4;
         if (px[ix + 3] > 20) seeds.push([px[ix], px[ix + 1], px[ix + 2]]);
       }
     }
@@ -652,7 +700,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     octx.putImageData(imgData, 0, 0);
     const nextDataUrl = off.toDataURL('image/png');
     const nextLayers = sourceLayers.map((l) =>
-      l.id === target.id ? { ...l, dataUrl: nextDataUrl } : l
+      l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height } : l
     );
     return { nextLayers, changed: true };
   };
@@ -675,17 +723,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false };
 
     const img = await loadImage(target.dataUrl);
-    const w = 512;
-    const h = 512;
+    const w = canvasSize.width;
+    const h = canvasSize.height;
     const work = document.createElement('canvas');
     work.width = w;
     work.height = h;
     const wctx = work.getContext('2d')!;
+    wctx.imageSmoothingEnabled = true; wctx.imageSmoothingQuality = 'high';
     wctx.drawImage(img, 0, 0, w, h);
 
     const imgData = wctx.getImageData(0, 0, w, h);
+    const maskScaled = document.createElement('canvas');
+    maskScaled.width = w; maskScaled.height = h;
+    maskScaled.getContext('2d')!.drawImage(maskCanvas, 0, 0, w, h);
     const mctx = maskCanvas.getContext('2d')!;
-    const maskData = mctx.getImageData(0, 0, w, h).data;
+    const maskData = maskScaled.getContext('2d')!.getImageData(0, 0, w, h).data;
 
     const px = imgData.data;
     const masked = new Uint8Array(w * h);
@@ -764,7 +816,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     mctx.clearRect(0, 0, w, h);
     const nextDataUrl = work.toDataURL('image/png');
     const nextLayers = sourceLayers.map((l) =>
-      l.id === target.id ? { ...l, dataUrl: nextDataUrl } : l
+      l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(w / 2), y: Math.round(h / 2), width: w, height: h } : l
     );
     return { nextLayers, changed: true };
   };
@@ -786,20 +838,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     region: 'top' | 'bottom' | 'center' | 'corners'
   ): Promise<{ nextLayers: EditorLayer[]; changed: boolean }> => {
     const mask = document.createElement('canvas');
-    mask.width = 512;
-    mask.height = 512;
+    mask.width = canvasSize.width;
+    mask.height = canvasSize.height;
     const mctx = mask.getContext('2d')!;
     mctx.fillStyle = '#38bdf8';
-    if (region === 'top') {
-      mctx.fillRect(16, 12, 480, 110);
-    } else if (region === 'bottom') {
-      mctx.fillRect(16, 392, 480, 108);
-    } else if (region === 'center') {
-      mctx.fillRect(72, 194, 368, 124);
-    } else {
-      mctx.fillRect(8, 396, 150, 108);
-      mctx.fillRect(354, 396, 150, 108);
-    }
+    const W = mask.width; const H = mask.height;
+    if (region === 'top') mctx.fillRect(W * 0.03, H * 0.02, W * 0.94, H * 0.22);
+    else if (region === 'bottom') mctx.fillRect(W * 0.03, H * 0.76, W * 0.94, H * 0.21);
+    else if (region === 'center') mctx.fillRect(W * 0.14, H * 0.38, W * 0.72, H * 0.24);
+    else { mctx.fillRect(W * 0.02, H * 0.77, W * 0.29, H * 0.21); mctx.fillRect(W * 0.69, H * 0.77, W * 0.29, H * 0.21); }
     return computeInpaintedLayers(sourceLayers, mask);
   };
 
@@ -811,13 +858,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         const isBaseFull =
           i === 0 &&
           (layer.scale ?? 1) >= 0.96 &&
-          Math.abs((layer.x ?? 256) - 256) < 8 &&
-          Math.abs((layer.y ?? 256) - 256) < 8;
+          Math.abs((layer.x ?? canvasSize.width / 2) - canvasSize.width / 2) < 8 &&
+          Math.abs((layer.y ?? canvasSize.height / 2) - canvasSize.height / 2) < 8;
         if (isBaseFull) continue;
       }
 
-      const cx = layer.x ?? 256;
-      const cy = layer.y ?? 256;
+      const cx = layer.x ?? canvasSize.width / 2;
+      const cy = layer.y ?? canvasSize.height / 2;
       let bw = 180;
       let bh = 180;
       if (layer.type === 'object') {
@@ -828,8 +875,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         bw = Math.max(96, layer.text.length * fs * 0.65);
         bh = fs * 1.5;
       } else if (layer.type === 'image') {
-        bw = (layer.width ?? 512) * (layer.scale ?? 1);
-        bh = (layer.height ?? 512) * (layer.scale ?? 1);
+        bw = (layer.width ?? canvasSize.width) * (layer.scale ?? 1);
+        bh = (layer.height ?? canvasSize.height) * (layer.scale ?? 1);
       }
 
       const rad = -((layer.rotation ?? 0) * Math.PI) / 180;
@@ -885,10 +932,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
     if (activeTool === 'clean' && cleanMode === 'inpaint') {
       e.currentTarget.setPointerCapture(e.pointerId);
-      if (!inpaintMaskRef.current) {
+      if (!inpaintMaskRef.current || inpaintMaskRef.current.width !== canvasSize.width || inpaintMaskRef.current.height !== canvasSize.height) {
         inpaintMaskRef.current = document.createElement('canvas');
-        inpaintMaskRef.current.width = 512;
-        inpaintMaskRef.current.height = 512;
+        inpaintMaskRef.current.width = canvasSize.width;
+        inpaintMaskRef.current.height = canvasSize.height;
       }
       const mctx = inpaintMaskRef.current.getContext('2d')!;
       isDrawingRef.current = true;
@@ -910,8 +957,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         dragModeRef.current = 'move';
         dragLayerIdRef.current = hit.id;
         dragOffsetRef.current = {
-          dx: pt.x - (hit.x ?? 256),
-          dy: pt.y - (hit.y ?? 256),
+          dx: pt.x - (hit.x ?? canvasSize.width / 2),
+          dy: pt.y - (hit.y ?? canvasSize.height / 2),
         };
         dragMovedRef.current = false;
         setObjectStatus(`Selecionado: ${hit.name} — arrasta para mover em tempo real.`);
@@ -992,8 +1039,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     }
 
     if (dragModeRef.current === 'move' && dragLayerIdRef.current) {
-      const nextX = Math.round(Math.max(12, Math.min(500, pt.x - dragOffsetRef.current.dx)));
-      const nextY = Math.round(Math.max(12, Math.min(500, pt.y - dragOffsetRef.current.dy)));
+      const nextX = Math.round(Math.max(12, Math.min(canvasSize.width - 12, pt.x - dragOffsetRef.current.dx)));
+      const nextY = Math.round(Math.max(12, Math.min(canvasSize.height - 12, pt.y - dragOffsetRef.current.dy)));
       dragMovedRef.current = true;
       const targetId = dragLayerIdRef.current;
       setLayers((prev) =>
@@ -1099,8 +1146,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       ...target,
       id: `layer_dup_${Date.now()}`,
       name: `${target.name} (cópia)`,
-      x: Math.min(476, (target.x ?? 256) + 28),
-      y: Math.min(476, (target.y ?? 256) + 24),
+      x: Math.min(canvasSize.width - 24, (target.x ?? canvasSize.width / 2) + 28),
+      y: Math.min(canvasSize.height - 24, (target.y ?? canvasSize.height / 2) + 24),
     };
     const next = [...layers, copy];
     setLayers(next);
@@ -1121,9 +1168,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (rasterTargets.length === 0) return null;
 
     const off = document.createElement('canvas');
-    off.width = 512;
-    off.height = 512;
+    off.width = canvasSize.width;
+    off.height = canvasSize.height;
     const octx = off.getContext('2d')!;
+    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
 
     for (const layer of rasterTargets) {
       if (!layer.dataUrl) continue;
@@ -1133,9 +1181,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         octx.globalAlpha = layer.opacity;
         octx.globalCompositeOperation = layer.blendMode;
         const sc = layer.scale ?? 1;
-        const lw = (layer.width ?? 512) * sc;
-        const lh = (layer.height ?? 512) * sc;
-        octx.drawImage(img, (layer.x ?? 256) - lw / 2, (layer.y ?? 256) - lh / 2, lw, lh);
+        const lw = (layer.width ?? canvasSize.width) * sc;
+        const lh = (layer.height ?? canvasSize.height) * sc;
+        octx.drawImage(img, (layer.x ?? canvasSize.width / 2) - lw / 2, (layer.y ?? canvasSize.height / 2) - lh / 2, lw, lh);
         octx.restore();
       } catch {
         // Ignora
@@ -1174,7 +1222,20 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     };
   };
 
-  const handleSemanticObjectLayer = async (ob: ObjectBox) => {
+  const handleSemanticObjectLayer = async (ob: ObjectBox, keepOnly = false) => {
+    const existing = layers.find((l) => l.type === 'object' && l.name === `Objeto: ${ob.labelPt || ob.label}`);
+    if (existing && !keepOnly) {
+      setActiveLayerId(existing.id);
+      setObjectStatus(`Selecionado: ${ob.labelPt || ob.label} — arrasta, recolore ou usa “Só este objeto”.`);
+      return;
+    }
+    if (existing && keepOnly) {
+      const next = [{ ...existing, visible: true }, ...layers.filter((l) => l.type === 'paint')];
+      setLayers(next); setActiveLayerId(existing.id);
+      setObjectStatus(`Só ficou ${ob.labelPt || ob.label}; o resto/fundo foi apagado.`);
+      pushHistory(next, adjustments, `Só ${ob.labelPt || ob.label}`);
+      return;
+    }
     const off = await composeRasterLayersToCanvas(layers);
     if (!off) { setObjectStatus('Sem imagem base para separar este objeto.'); return; }
     const crop = document.createElement('canvas');
@@ -1184,10 +1245,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     // Máscara aproximada elíptica dentro da caixa da visão; SAM 2/Kaggle dá máscara exata depois.
     cctx.save(); cctx.beginPath(); cctx.ellipse(crop.width/2,crop.height/2,crop.width/2,crop.height/2,0,0,Math.PI*2); cctx.clip();
     cctx.drawImage(off, off.width*ob.box.x, off.height*ob.box.y, off.width*ob.box.w, off.height*ob.box.h, 0, 0, crop.width, crop.height); cctx.restore();
-    const layer: EditorLayer = { id:`object_${Date.now()}`, name:`Objeto: ${ob.labelPt || ob.label}`, type:'object', visible:true, opacity:1, blendMode:'source-over', dataUrl:crop.toDataURL('image/png'), x:512*(ob.box.x+ob.box.w/2), y:512*(ob.box.y+ob.box.h/2), width:crop.width, height:crop.height, scale:1, rotation:0, hueRotate:0, brightness:0, contrast:0, saturation:0, blur:0, sourcePrompt:`${ob.label} partes:${(ob.parts||[]).join(',')} cores:${(ob.colors||[]).join(',')}` };
-    const next=[...layers,layer]; setLayers(next); setActiveLayerId(layer.id); setActiveTool('objects');
-    setObjectStatus(`Objeto ${ob.labelPt || ob.label} separado por caixa da visão. Usa Cor/Matiz para recolore só ele.`);
-    pushHistory(next, adjustments, `Separar ${ob.labelPt || ob.label}`);
+    const layer: EditorLayer = { id:`object_${Date.now()}`, name:`Objeto: ${ob.labelPt || ob.label}`, type:'object', visible:true, opacity:1, blendMode:'source-over', dataUrl:crop.toDataURL('image/png'), x:Math.round(canvasSize.width*(ob.box.x+ob.box.w/2)), y:Math.round(canvasSize.height*(ob.box.y+ob.box.h/2)), width:crop.width, height:crop.height, scale:1, rotation:0, hueRotate:0, brightness:0, contrast:0, saturation:0, blur:0, sourcePrompt:`${ob.label} partes:${(ob.parts||[]).join(',')} cores:${(ob.colors||[]).join(',')}` };
+    const next = keepOnly ? [layer, ...layers.filter((l) => l.type === 'paint')] : [...layers, layer];
+    setLayers(next); setActiveLayerId(layer.id); setActiveTool('objects');
+    setObjectStatus(keepOnly ? `Só ficou ${ob.labelPt || ob.label}; o resto foi apagado.` : `Selecionado: ${ob.labelPt || ob.label} separado em camada. Arrasta ou usa Cor/Matiz só nele.`);
+    pushHistory(next, adjustments, keepOnly ? `Só ${ob.labelPt || ob.label}` : `Separar ${ob.labelPt || ob.label}`);
   };
 
   const handleDetectObjects = async () => {
@@ -1253,6 +1315,29 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     pushHistory(next, adjustments, 'Separar e ocultar fundo');
   };
 
+  const handleRemoveBackgroundAi = async () => {
+    if (bgAiBusy) return;
+    const off = await composeRasterLayersToCanvas(layers);
+    if (!off) { setObjectStatus('Sem imagem base para remover o fundo.'); return; }
+    setBgAiBusy(true);
+    try {
+      const cutout = await removeBackgroundWithAi(off, setObjectStatus);
+      const layer: EditorLayer = {
+        id: `layer_cutout_${Date.now()}`, name: 'Sujeito sem fundo (IA)', type: 'image',
+        visible: true, opacity: 1, blendMode: 'source-over', dataUrl: cutout,
+        x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2),
+        width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0,
+      };
+      const next = [layer, ...layers.filter((l) => l.type !== 'image')];
+      setLayers(next); setActiveLayerId(layer.id);
+      setObjectStatus('Fundo removido com IA grátis no telemóvel (RMBG-1.4, uso pessoal). Guarda ou exporta PNG transparente.');
+      pushHistory(next, adjustments, 'Remover fundo IA');
+    } catch {
+      setObjectStatus('IA de fundo não carregou (rede/memória). A usar método local por cor, menos preciso…');
+      await removeBackgroundFromLayer();
+    } finally { setBgAiBusy(false); }
+  };
+
   const handleKeepOnlySelectedObject = () => {
     const selected = layers.find((l) => l.id === activeLayerId && (l.type === 'object' || /sujeito|frente/i.test(l.name)));
     if (!selected) {
@@ -1278,9 +1363,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       return;
     }
     const minX = Math.max(0, Math.floor(Math.min(...lassoPoints.map((pt) => pt.x))));
-    const maxX = Math.min(511, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.x))));
+    const maxX = Math.min(canvasSize.width - 1, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.x))));
     const minY = Math.max(0, Math.floor(Math.min(...lassoPoints.map((pt) => pt.y))));
-    const maxY = Math.min(511, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.y))));
+    const maxY = Math.min(canvasSize.height - 1, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.y))));
     const width = Math.max(8, maxX - minX + 1);
     const height = Math.max(8, maxY - minY + 1);
     const crop = document.createElement('canvas');
@@ -1296,8 +1381,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     cctx.drawImage(off, minX, minY, width, height, 0, 0, width, height);
     cctx.restore();
     const known = (item.objectBoxes || []).find((ob) => {
-      const cx = (ob.box.x + ob.box.w / 2) * 512;
-      const cy = (ob.box.y + ob.box.h / 2) * 512;
+      const cx = (ob.box.x + ob.box.w / 2) * canvasSize.width;
+      const cy = (ob.box.y + ob.box.h / 2) * canvasSize.height;
       return cx >= minX && cx <= maxX && cy >= minY && cy <= maxY;
     });
     const label = known?.labelPt || known?.label || 'objeto marcado';
@@ -1335,20 +1420,23 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   const handleApplyCrop = async () => {
     const canvas = document.createElement('canvas');
-    canvas.width = 512; canvas.height = 512;
+    canvas.width = canvasSize.width; canvas.height = canvasSize.height;
     await renderSceneToCanvas(canvas, false);
     const w = canvas.width;
     const h = canvas.height;
+    const target = cropAspect === '1:1' ? 1 : cropAspect === '4:3' ? 4 / 3 : 16 / 9;
     let cw = w;
-    let ch = h;
-    if (cropAspect === '4:3') ch = Math.round((w * 3) / 4);
-    else if (cropAspect === '16:9') ch = Math.round((w * 9) / 16);
+    let ch = Math.round(cw / target);
+    if (ch > h) { ch = h; cw = Math.round(ch * target); }
+    const sx = Math.round((w - cw) / 2);
     const sy = Math.round((h - ch) / 2);
 
     const out = document.createElement('canvas');
     out.width = cw;
     out.height = ch;
-    out.getContext('2d')!.drawImage(canvas, 0, sy, cw, ch, 0, 0, cw, ch);
+    const octx = out.getContext('2d')!;
+    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+    octx.drawImage(canvas, sx, sy, cw, ch, 0, 0, cw, ch);
 
     const croppedLayer: EditorLayer = {
       id: `layer_crop_${Date.now()}`,
@@ -1358,7 +1446,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       opacity: 1,
       blendMode: 'source-over',
       dataUrl: out.toDataURL('image/png'),
-      x: 256, y: 256, width: cw, height: ch, scale: 1, rotation: 0,
+      x: Math.round(cw / 2), y: Math.round(ch / 2), width: cw, height: ch, scale: 1, rotation: 0,
     };
     const nextLayers = [
       croppedLayer,
@@ -1371,9 +1459,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         blendMode: 'source-over' as BlendMode,
       },
     ];
+    const nextSize = { width: cw, height: ch };
+    setCanvasSize(nextSize);
     setLayers(nextLayers);
     setAdjustments({ ...DEFAULT_ADJUSTMENTS });
-    pushHistory(nextLayers, DEFAULT_ADJUSTMENTS, `Recorte ${cropAspect}`);
+    pushHistory(nextLayers, DEFAULT_ADJUSTMENTS, `Recorte ${cropAspect}`, nextSize);
   };
 
   const handleAddTextLayer = () => {
@@ -1387,8 +1477,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       opacity: 1,
       blendMode: 'source-over',
       text: clean,
-      x: 256,
-      y: 92,
+      x: Math.round(canvasSize.width / 2),
+      y: Math.round(canvasSize.height * 0.18),
       fontSize: 32,
       color: newTextColor,
     };
@@ -1400,8 +1490,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   const renderCleanSnapshotDataUrl = async (): Promise<string> => {
     const cleanCanvas = document.createElement('canvas');
-    cleanCanvas.width = 512;
-    cleanCanvas.height = 512;
+    cleanCanvas.width = canvasSize.width;
+    cleanCanvas.height = canvasSize.height;
     await renderSceneToCanvas(cleanCanvas, false);
     return cleanCanvas.toDataURL('image/png');
   };
@@ -1419,6 +1509,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     onSave({
       ...item,
       imageUrl: finalUrl,
+      width: canvasSize.width,
+      height: canvasSize.height,
+      editorWidth: canvasSize.width,
+      editorHeight: canvasSize.height,
       layers,
       adjustments,
     });
@@ -1573,16 +1667,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         {panMode && <p className="absolute left-2 top-2 z-10 max-w-[150px] rounded-xl border border-emerald-400/30 bg-black/75 px-2.5 py-2 text-[11px] font-semibold text-emerald-200">Arrasta para mover · pinça para zoom</p>}
         <canvas
           ref={canvasRef}
-          width={512}
-          height={512}
+          width={canvasSize.width}
+          height={canvasSize.height}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
           onWheel={(e) => { e.preventDefault(); applyZoom(zoom + (e.deltaY < 0 ? 0.2 : -0.2)); }}
           onDoubleClick={() => (zoom > 1 ? resetZoom() : applyZoom(2.5))}
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center' }}
-          className={`max-h-full max-w-full aspect-square rounded-2xl border border-white/12 shadow-2xl touch-none ${
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center', aspectRatio: `${canvasSize.width} / ${canvasSize.height}` }}
+          className={`max-h-full max-w-full w-auto h-auto rounded-2xl border border-white/12 shadow-2xl touch-none ${
             panMode ? 'cursor-grab active:cursor-grabbing' : activeTool === 'draw' || lassoMode || (activeTool === 'clean' && cleanMode !== 'bg-auto')
               ? 'cursor-crosshair'
               : 'cursor-grab active:cursor-grabbing'
@@ -1628,7 +1722,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <button type="button" onClick={() => void handleDetectObjects()} className="min-h-[44px] px-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"><ScanSearch className="w-4 h-4" /> Detetar contornos</button>
               <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do gato/objeto na imagem.'); }} aria-pressed={lassoMode} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta</button>
               <button type="button" onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><Layers className="w-4 h-4" /> Fundo / frente</button>
-              <button type="button" onClick={() => void removeBackgroundFromLayer()} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><Scissors className="w-4 h-4" /> Remover fundo</button>
+              <button type="button" disabled={bgAiBusy} onClick={() => void handleRemoveBackgroundAi()} className="min-h-[44px] px-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-100 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><Scissors className="w-4 h-4" /> {bgAiBusy ? 'IA a recortar…' : 'Remover fundo IA grátis'}</button>
               <button type="button" onClick={() => void handleToggleBackgroundLayer()} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><EyeOff className="w-4 h-4" /> Ocultar / mostrar fundo</button>
               <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado' : 'desligado'}</button>
             </div>
@@ -1643,10 +1737,26 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <button type="button" onClick={handleKeepOnlySelectedObject} className="w-full min-h-[44px] rounded-xl bg-sky-400 text-zinc-950 text-xs font-black">Só este objeto · apagar fundo/resto</button>
             )}
 
-            {(item.objectBoxes || []).length > 0 && (
-              <div className="space-y-1"><span className="text-[11px] text-zinc-400 block">Memória fotográfica: objetos com caixa/partes/cores — toca para separar e recolore só esse objeto:</span>
-              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">{item.objectBoxes!.map((ob,i)=>(<button key={i} type="button" onClick={()=>void handleSemanticObjectLayer(ob)} className="min-h-[36px] px-2.5 rounded-xl bg-violet-500/15 border border-violet-400/35 text-violet-100 text-[11px] shrink-0">{ob.labelPt||ob.label} · {(ob.parts||[]).slice(0,3).join('/')} · {(ob.colors||[])[0]||''}</button>))}</div></div>
-            )}
+            <div className="space-y-1.5" aria-label="Objetos identificados">
+              <span className="text-[11px] font-bold text-zinc-300 block">Objetos identificados nesta imagem</span>
+              {(item.objectBoxes || []).length === 0 && (
+                <p className="text-[11px] text-zinc-400">Ainda sem identificação por visão. Na galeria toca 📚 Aprender nesta imagem, ou aqui usa “Detetar contornos” / “Marcar à volta”.</p>
+              )}
+              {(item.objectBoxes || []).map((ob, i) => {
+                const label = ob.labelPt || ob.label;
+                const isSelected = selectedLayer?.type === 'object' && selectedLayer.name === `Objeto: ${label}`;
+                return (
+                  <div key={i} className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 ${isSelected ? 'border-emerald-400/60 bg-emerald-500/12' : 'border-white/10 bg-white/4'}`}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-zinc-100 truncate">{label}{ob.confidence ? ` · ${Math.round(ob.confidence * 100)}%` : ''}</p>
+                      <p className="text-[10px] text-zinc-400 truncate">{[...(ob.parts || []).slice(0, 3), ...(ob.colors || []).slice(0, 2)].join(' · ') || 'toca Selecionar para separar em camada'}</p>
+                    </div>
+                    <button type="button" onClick={() => void handleSemanticObjectLayer(ob)} className={`min-h-[44px] px-2.5 rounded-lg text-[11px] font-black shrink-0 ${isSelected ? 'bg-emerald-500 text-zinc-950' : 'bg-violet-500/25 text-violet-100 border border-violet-400/40'}`}>{isSelected ? '✓ Selecionado' : 'Selecionar'}</button>
+                    <button type="button" onClick={() => void handleSemanticObjectLayer(ob, true)} className="min-h-[44px] px-2.5 rounded-lg bg-sky-400 text-zinc-950 text-[11px] font-black shrink-0">Só este</button>
+                  </div>
+                );
+              })}
+            </div>
 
             {objectLayers.length > 0 && (
               <div className="space-y-1">
@@ -1815,8 +1925,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     <input
                       type="range"
                       min={24}
-                      max={488}
-                      value={selectedLayer.x ?? 256}
+                      max={canvasSize.width - 24}
+                      value={selectedLayer.x ?? Math.round(canvasSize.width / 2)}
                       onChange={(e) => {
                         const x = Number(e.target.value);
                         setLayers((prev) =>
@@ -1831,8 +1941,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     <input
                       type="range"
                       min={24}
-                      max={488}
-                      value={selectedLayer.y ?? 280}
+                      max={canvasSize.height - 24}
+                      value={selectedLayer.y ?? Math.round(canvasSize.height / 2)}
                       onChange={(e) => {
                         const y = Number(e.target.value);
                         setLayers((prev) =>
@@ -2281,8 +2391,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                       <input
                         type="range"
                         min={60}
-                        max={452}
-                        value={selectedLayer.x ?? 256}
+                        max={canvasSize.width - 48}
+                        value={selectedLayer.x ?? Math.round(canvasSize.width / 2)}
                         onChange={(e) => {
                           const x = Number(e.target.value);
                           setLayers((prev) =>
@@ -2297,8 +2407,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                       <input
                         type="range"
                         min={60}
-                        max={452}
-                        value={selectedLayer.y ?? 256}
+                        max={canvasSize.height - 48}
+                        value={selectedLayer.y ?? Math.round(canvasSize.height / 2)}
                         onChange={(e) => {
                           const y = Number(e.target.value);
                           setLayers((prev) =>
@@ -2394,8 +2504,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   <input
                     type="range"
                     min={36}
-                    max={480}
-                    value={selectedLayer.y ?? 92}
+                    max={canvasSize.height - 24}
+                    value={selectedLayer.y ?? Math.round(canvasSize.height * 0.18)}
                     onChange={(e) => {
                       const y = Number(e.target.value);
                       setLayers((prev) =>

@@ -1358,8 +1358,10 @@ export function decomposeCanvasIntoRealLayers(
         opacity: 1,
         blendMode: 'source-over',
         dataUrl: bgCanvas.toDataURL('image/png'),
-        x: 256,
-        y: 256,
+        x: Math.round(w / 2),
+        y: Math.round(h / 2),
+        width: w,
+        height: h,
         scale: 1,
         brightness: 0,
         contrast: 0,
@@ -1375,8 +1377,10 @@ export function decomposeCanvasIntoRealLayers(
         opacity: 1,
         blendMode: 'source-over',
         dataUrl: fgCanvas.toDataURL('image/png'),
-        x: 256,
-        y: 256,
+        x: Math.round(w / 2),
+        y: Math.round(h / 2),
+        width: w,
+        height: h,
         scale: 1,
         brightness: 0,
         contrast: 0,
@@ -1449,8 +1453,10 @@ export function decomposeCanvasIntoRealLayers(
         opacity: 1,
         blendMode: 'source-over' as const,
         dataUrl: entry.reg.canvas.toDataURL('image/png'),
-        x: 256,
-        y: 256,
+        x: Math.round(w / 2),
+        y: Math.round(h / 2),
+        width: w,
+        height: h,
         scale: 1,
         brightness: 0,
         contrast: 0,
@@ -1554,10 +1560,11 @@ export function detectObjectsFromCanvas(
 ): DetectedObjectsResult {
   const w = sourceCanvas.width;
   const h = sourceCanvas.height;
-  const gw = 256;
-  const gh = 256;
+  const gridScale = Math.min(1, 256 / Math.max(w, h));
+  const gw = Math.max(32, Math.round(w * gridScale));
+  const gh = Math.max(32, Math.round(h * gridScale));
 
-  // 1. Trabalha numa grelha 256x256 para deteção rápida em telemóvel
+  // 1. Grelha de deteção com a mesma proporção da imagem (nunca quadrada forçada)
   const gridCanvas = document.createElement('canvas');
   gridCanvas.width = gw;
   gridCanvas.height = gh;
