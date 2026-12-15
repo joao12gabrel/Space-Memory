@@ -714,6 +714,34 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(rt.spectator&&rt.freeCam)runtimeProject.objects.push({...player,id:'__spectator_cam__',name:'Câmara livre',kind:'sphere',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
         x:rt.freeX,z:rt.freeZ,y:groundAt(rt.freeX,rt.freeZ)+0.95,sx:0.35,sy:0.35,sz:0.35,color:'#67e8f9',emissive:0.8,animation:'bounce',visible:true} as typeof player);
       if(endlessWorld){
+        // v265 MAPA FECHADO Subway: o preview escondia os objetos estáticos
+        // da cena no endless, por isso o corredor parecia cidade aberta.
+        // Recicla paredes/arcos/luzes/carris com a distância: só 3 faixas
+        // dentro, paredes junto à 1.ª/3.ª faixa, comboios no caminho.
+        const closedMetro=String(logic.blueprint?.sceneKind||'').startsWith('endless-metro')||world.environment==='city';
+        if(closedMetro){
+          const seg=8, first=Math.floor((rt.distance-8)/seg)*seg;
+          const addClosed=(id:string,name:string,x:number,yOff:number,z:number,sx:number,sy:number,sz:number,color:string,emissive=0,material='stone')=>{
+            runtimeProject.objects.push({...player,id,name,kind:'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
+              x,z,y:groundAt(0,z)+yOff,sx,sy,sz,color,material,metallic:material==='metal'?0.5:0.05,emissive,animation:'none',visible:true} as typeof player);
+          };
+          for(let i=0;i<10;i++){
+            const d=first+i*seg, z=-d-seg/2;
+            for(const side of [-1,1] as const){
+              addClosed(`__tunel-parede-${d}-${side}`,side<0?'Parede esquerda do túnel':'Parede direita do túnel',side*3.25,1.55,z,0.38,3.5,seg+0.08,'#475569');
+              addClosed(`__tunel-plataforma-${d}-${side}`,side<0?'Plataforma esquerda':'Plataforma direita',side*2.82,0.22,z,0.55,0.28,seg+0.08,'#94a3b8');
+              addClosed(`__tunel-luz-${d}-${side}`,'Luz do túnel',side*3.02,2.95,z,0.1,0.16,1.6,'#fef9c3',1.1,'smooth');
+              addClosed(`__tunel-painel-${d}-${side}`,'Painel da estação',side*3.03,1.75,z+1.6,0.08,1.15,2.6,i%2?'#0ea5e9':'#f97316',0.22,'smooth');
+            }
+            addClosed(`__tunel-arco-${d}`,'Arco do túnel',0,3.32,z-seg/2+0.4,6.9,0.38,0.42,'#334155',0,'metal');
+            addClosed(`__tunel-sinal-${d}`,'Sinal do metro',0,2.92,z-seg/2+0.12,1.7,0.42,0.1,'#16a34a',0.55,'smooth');
+          }
+          const railZ=-(rt.distance+28);
+          for(const lane of [-1,0,1]){
+            addClosed(`__via-balastro-${lane}`,'Via · balastro',lane*1.7,0.02,railZ,1.5,0.1,84,'#2f3742');
+            for(const side of [-0.45,0.45]) addClosed(`__carril-${lane}-${side}`,'Carril',lane*1.7+side,0.12,railZ,0.09,0.09,84,'#cbd5e1',0,'metal');
+          }
+        }
         for(const ob of endlessObstacles(world,rt.distance,64)){
           const ahead=ob.distance-rt.distance; if(ahead<-1||ahead>64)continue;
           const train=ob.kind==='train'; // v250 comboio comprido na faixa, com frente/janelas

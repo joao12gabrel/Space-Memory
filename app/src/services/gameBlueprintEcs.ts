@@ -8,7 +8,7 @@ import { normText } from './chatGalleryTasks';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'hibrido-subway-tiros-feedback-pausa-sem-duplicados-fontes-v261+fontes-assets-feedback-storage-camara-voxel-v258+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -67,12 +67,12 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { coins:false, health:true, ammo:false, weapons:false, inventory:false, shop:false, settings:true, minimap:false, gps:false, chat:false, spectator:false, teams:false, killFeed:false, powerups:false, missions:false, stamina:false, cover:false, nameplates:true, score:true } as Record<string, boolean>,
   };
   if (sceneKind === 'endless-metro-shooter') return { ...base,
-    layout: 'Híbrido Subway + tiros: corredor fechado de metro com 3 vias/carris/comboios/moedas E inimigos nas faixas para disparar enquanto corres; sem inventário/GPS/espectador.',
+    layout: 'MAPA FECHADO híbrido Subway + tiros: só 3 lugares (esquerda/meio/direita), paredes laterais e arcos de túnel dos dois lados, carris/comboios/moedas E inimigos nas faixas; sem mapa aberto/cidade à volta, sem inventário/GPS/espectador.',
     camera: { mode:'behind', yaw:0, pitch:20, zoom:1.32 },
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#dc2626' },
     relevant: { ...base.relevant, coins:true, health:true, ammo:true, weapons:true, score:true, nameplates:true } };
   if (sceneKind === 'endless-metro') return { ...base,
-    layout: 'Corredor fechado de metro: 3 vias com carris e travessas, comboios compridos numa faixa, barreiras, barras baixas, linhas de moedas pequenas; prédios só fora das vias.',
+    layout: 'MAPA FECHADO de metro: só 3 lugares (esquerda/meio/direita), paredes laterais junto à 1.ª e 3.ª faixa, arcos/teto de túnel, plataformas e luzes; carris/travessas, comboios compridos no meio do caminho, barreiras, barras baixas e moedas. Nunca mapa aberto nem prédios à volta.',
     camera: { mode:'behind', yaw:0, pitch:22, zoom:1.28 },
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#2563eb' },
     relevant: { ...base.relevant, coins:true, health:true, score:true, nameplates:false } };
@@ -156,7 +156,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   }
   for (const name of learned) if (!missing.includes(name)) missing.push(name);
   const entities: BlueprintEntity[] = endless
-    ? [{id:'jogador',name:hybrid?'Corredor armado':'Corredor',components:['position','velocity','health','input']},{id:'comboios',name:'Comboios',components:['position','obstacle']},{id:'carris',name:'Carris e travessas',components:['position']},{id:'moedas',name:'Moedas',components:['position','collectible']},{id:'barreiras',name:'Barreiras/barras',components:['position','obstacle']},
+    ? [{id:'jogador',name:hybrid?'Corredor armado':'Corredor',components:['position','velocity','health','input']},{id:'comboios',name:'Comboios',components:['position','obstacle']},{id:'carris',name:'Carris e travessas',components:['position']},{id:'moedas',name:'Moedas',components:['position','collectible']},{id:'barreiras',name:'Barreiras/barras',components:['position','obstacle']},{id:'paredes-tunel',name:'Paredes laterais e arcos do túnel (mapa fechado)',components:['position','obstacle']},
        ...(hybrid?[{id:'inimigos',name:'Inimigos nas faixas',components:['position','health','obstacle']},{id:'arma',name:'Pistola e munições',components:['custom']}]:[])]
     : fishing
       ? [{id:'jogador',name:'Pescador',components:['position','velocity','input']},{id:'cais',name:'Cais',components:['position','obstacle']},{id:'barco',name:'Barco',components:['position']},{id:'peixes',name:'Peixes',components:['position','collectible']},{id:'cana',name:'Cana e bóia',components:['position','custom']}]
@@ -212,6 +212,25 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube', `Via ${lane + 2} · balastro`, '#2f3742', { x, y:-1.0, z:-20, sx:1.5, sy:0.1, sz:52, material:'stone' }));
       for (const side of [-0.45, 0.45]) out.push(obj('cube', `Carril ${lane + 2}${side < 0 ? 'E' : 'D'}`, '#cbd5e1', { x:x + side, y:-0.9, z:-20, sx:0.09, sy:0.09, sz:52, material:'metal', metallic:0.85 }));
       for (let i = 0; i < 11; i++) out.push(obj('cube', `Travessa ${lane + 2}.${i + 1}`, '#6b4423', { x, y:-0.95, z:3 - i * 4.6, sx:1.35, sy:0.07, sz:0.3, material:'wood' }));
+    }
+    // v265 MAPA FECHADO: paredes junto à 1.ª/3.ª faixa + arcos de túnel,
+    // plataformas e luzes. Não é cidade aberta: o corredor é o mapa.
+    for (const side of [-1, 1] as const) {
+      const wx = side * 3.25;
+      for (const cz of [-38, -20, -2]) { // segmentos: sanitize limita sz<=24
+        out.push(obj('cube', side < 0 ? 'Parede esquerda do túnel' : 'Parede direita do túnel', '#475569', { x:wx, y:0.55, z:cz, sx:0.38, sy:3.5, sz:18.2, material:'stone', objective:'Parede do mapa fechado — só 3 faixas dentro' }));
+        out.push(obj('cube', side < 0 ? 'Plataforma esquerda' : 'Plataforma direita', '#94a3b8', { x:side * 2.82, y:-0.78, z:cz, sx:0.55, sy:0.28, sz:18.2, material:'stone' }));
+        out.push(obj('cube', side < 0 ? 'Faixa amarela esquerda' : 'Faixa amarela direita', '#facc15', { x:side * 2.58, y:-0.62, z:cz, sx:0.12, sy:0.06, sz:18.2, emissive:0.35 }));
+      }
+      for (let i = 0; i < 7; i++) {
+        out.push(obj('cube', `Painel da parede ${side < 0 ? 'E' : 'D'}${i + 1}`, i % 2 ? '#0ea5e9' : '#f97316', { x:side * 3.03, y:0.75, z:2 - i * 7.2, sx:0.08, sy:1.15, sz:2.6, emissive:0.22, objective:'Cartaz/painel da estação no túnel fechado' }));
+        out.push(obj('cube', `Luz do túnel ${side < 0 ? 'E' : 'D'}${i + 1}`, '#fef9c3', { x:side * 3.02, y:1.95, z:-1 - i * 7.2, sx:0.1, sy:0.16, sz:1.5, emissive:1.1 }));
+      }
+    }
+    for (let i = 0; i < 7; i++) {
+      const z = 2 - i * 7.2;
+      out.push(obj('cube', `Arco do túnel ${i + 1}`, '#334155', { x:0, y:2.32, z, sx:6.9, sy:0.38, sz:0.42, material:'metal', metallic:0.45, objective:'Arco/teto do túnel — mapa fechado' }));
+      out.push(obj('cube', `Sinal do metro ${i + 1}`, '#16a34a', { x:0, y:1.92, z:z - 0.28, sx:1.7, sy:0.42, sz:0.1, emissive:0.55, objective:'Sinal da estação' }));
     }
     const train = (lane: number, z: number, color: string, name: string) => {
       out.push(obj('cube', name, color, { x:lane * 1.7, y:-0.08, z, sx:1.45, sy:1.95, sz:7.6, material:'metal', metallic:0.55, objective:'Comboio comprido numa faixa — muda de faixa' }));
@@ -328,7 +347,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
       cameraMode:`blueprint ${bp.sceneKind}: ${bp.camera.mode}`,
       moveSpeed:bp.sceneKind.startsWith('endless-metro') ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
-      customRules:[`Blueprint v261 manda: ${bp.layout}`], logic:nextLogic }),
+      customRules:[`Blueprint v265 manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }
 export function blueprintMessage(bp: GameBlueprint): string {
@@ -336,7 +355,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
   const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => k).join(', ');
   const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => k).join(', ');
   return [
-    `🧩 **Blueprint manda na cena (v261)** · tentativa ${bp.attempt}: ${sim.detail}`,
+    `🧩 **Blueprint manda na cena (v265)** · tentativa ${bp.attempt}: ${sim.detail}`,
     `• Mapa/layout: ${bp.layout}`,
     `• Câmara ${bp.camera.mode} (yaw ${bp.camera.yaw}°, pitch ${bp.camera.pitch}°) · paleta ${bp.palette.accent}/${bp.palette.menu}`,
     `• Só sistemas deste jogo ligados: ${on}. Desligados: ${off}.`,
@@ -347,7 +366,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
     bp.sources.length ? `• Fontes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte pública voltou desta vez; blueprint pelo prompt/género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
-export const BLUEPRINT_ECS_KNOWLEDGE = 'BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
+export const BLUEPRINT_ECS_KNOWLEDGE = 'MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
 export function validateBlueprintEcs(): boolean {
   const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];
   const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', src);
@@ -360,7 +379,7 @@ export function validateBlueprintEcs(): boolean {
   const fishNames = fish.objects.map((o) => o.name).join(' ');
   return sim.ok && bp.systems.some((s) => s.id === 'comboios-faixas')
     && bp.missingSystems.some((x) => /porta(l|is)/i.test(x)) && bp.variables.portais_usados === 0
-    && /Comboio/.test(names) && /Carril/.test(names) && subway.objects.filter((o) => /^Moeda/.test(o.name)).every((o) => o.sx <= 0.4)
+    && /Comboio/.test(names) && /Carril/.test(names) && /Parede esquerda do túnel/.test(names) && /Parede direita do túnel/.test(names) && /Arco do túnel/.test(names) && subway.objects.filter((o) => /Parede .* do túnel/.test(o.name)).length >= 6 && subway.objects.filter((o) => /Parede .* do túnel/.test(o.name)).every((o) => Math.abs(o.x) >= 3.1 && o.sz >= 18) && subway.objects.filter((o) => /^Moeda/.test(o.name)).every((o) => o.sx <= 0.4)
     && subway.game?.logic?.systems.ammoEnabled === false && subway.game?.logic?.systems.inventoryEnabled === false
     && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
     && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)

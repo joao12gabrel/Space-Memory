@@ -185,7 +185,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const buildWorld = () => {
           const p = liveProject(); const { quality: q } = propsRef.current;
           const w = normalizeWorld3D(p.world);
-          const key = q + JSON.stringify(w);
+          const key = q + JSON.stringify(w) + String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); // v265 troca p/ mapa fechado reconstrói sem decor
           if (key === worldKey) return;
           worldKey = key; disposeGroup(worldGroup); water = null; volcanoFx = null; ambientFxSys = null; treeCount = 0;
           if (!w.enabled) {
@@ -244,7 +244,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
-          const spots = decorSpots(w, prof.trees); // v227 mesma fonte da fisica: arvore vista = arvore solida
+          const closedMetro = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || '').startsWith('endless-metro'); const spots = closedMetro ? [] : decorSpots(w, prof.trees); // v265 mapa fechado Subway: sem prédios/cidade aberta à volta do túnel
           treeCount = spots.length;
           const dummy = new THREE.Object3D();
           const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void, subset: typeof spots = spots) => {
