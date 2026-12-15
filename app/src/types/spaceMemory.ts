@@ -76,6 +76,7 @@ export interface WebPreviewItem {
   authorOrDomain: string;
   embedUrl?: string;
   thumbnailUrl?: string;
+  frameUrls?: string[]; // v247 fotogramas publicos leves (URLs, sem guardar video)
   extractedText: string;
   transcript?: string;
   contextSummary?: string;

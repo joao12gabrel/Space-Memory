@@ -22,6 +22,7 @@ import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaI
 import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
+import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -1015,7 +1016,7 @@ export async function sendChatMessage(params: {
       a.videoFrames.slice(0, 4).forEach((f) => { if (/^data:image\//i.test(f.dataUrl)) visionUrlsAll.push(f.dataUrl); });
     }
   }
-  const hasVisionAttachments = visionUrlsAll.length > 0;
+  let hasVisionAttachments = visionUrlsAll.length > 0; // v247 pode ganhar fotogramas YouTube apos leitura
   const knownSecrets = [settings.groqKey, settings.openRouterKey, settings.geminiKey, settings.sambaNovaKey, settings.cohereKey, settings.zroKey, settings.nvidiaKey, settings.metaImageKey, settings.customEndpointKey, settings.slmApiKey, settings.githubToken, settings.kaggleKey, settings.hfToken].filter(Boolean);
 
   const cleanedHistory = history
@@ -1056,6 +1057,9 @@ export async function sendChatMessage(params: {
       signal?.removeEventListener('abort', onSearchAbort);
     }
   }
+
+  for (const p of previews) if (p.kind === 'youtube' && p.frameUrls?.length) visionUrlsAll.push(...p.frameUrls.slice(0, 3)); // v247 fotogramas publicos leves
+  hasVisionAttachments = visionUrlsAll.length > 0;
 
   const memoryBlock = [
     memoryProfile && activeProject
@@ -1119,7 +1123,9 @@ export async function sendChatMessage(params: {
   const quotedBlock = quotedContext?.content
     ? `[Mensagem citada (${quotedContext.role === 'user' ? 'do utilizador' : 'da Space Memory'}) — é a isto que o pedido se refere:\n«${cleanHistoryContent(quotedContext.content).slice(0, 3000)}»]\n\n`
     : '';
-  const finalUserText = `${quotedBlock}${prompt}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
+  const videoRefContext = [...previews.filter((p) => p.kind === 'youtube').map((p) => videoReferenceContext({ title: p.title, transcript: p.transcript, frameCount: p.frameUrls?.length || 0 })), ...attachments.filter((a) => a.kind === 'video').map((a) => videoReferenceContext({ title: a.name, transcript: a.transcriptText, frameCount: a.videoFrames?.length || 0, local: true }))].join('\n\n');
+  const shotContext = isScreenshotErrorRequest(prompt, attachments.some((a) => a.kind === 'image' && !!a.dataUrl)) ? screenshotErrorContext(prompt) : '';
+  const finalUserText = `${quotedBlock}${prompt}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
   const failureReasons: string[] = [];
   const startedAt = sendStartedAt;
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
@@ -1305,11 +1311,7 @@ export async function sendChatMessage(params: {
     if (candidate === 'gemma' && !isProviderCoolingDown('gemma')) {
       const firstRoute = gemmaRoute(settings);
       if (firstRoute) {
-        const visionUrls: string[] = [];
-        for (const a of attachments) {
-          if (a.kind === 'image' && a.dataUrl) visionUrls.push(a.dataUrl);
-          if (a.kind === 'video' && a.videoFrames?.length) a.videoFrames.slice(0, 4).forEach((f) => visionUrls.push(f.dataUrl));
-        }
+        const visionUrls = [...visionUrlsAll]; // v247
         const userPayload = visionUrls.length > 0 ? [{type:'text',text:finalUserText || 'Analisa estas imagens/fotogramas em português de Portugal.'}, ...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
         let lastKind: ProviderErrorKind | undefined; let lastStatus = 0; let lastDetail = '';
         // v97: 503 é capacidade temporária Google, não chave/quota. Tenta modelo
@@ -1408,13 +1410,7 @@ export async function sendChatMessage(params: {
         const model = orModels[mIdx];
         if (mIdx > 0 && isOutOfBudget()) break;
 
-        const visionUrls: string[] = [];
-        for (const a of attachments) {
-          if (a.kind === 'image' && a.dataUrl) visionUrls.push(a.dataUrl);
-          if (a.kind === 'video' && a.videoFrames?.length) {
-            a.videoFrames.slice(0, 4).forEach((f) => visionUrls.push(f.dataUrl));
-          }
-        }
+        const visionUrls = [...visionUrlsAll]; // v247
         // Com imagem só modelos de visão conhecidos; openrouter/free e
         // modelos arbitrários podem ser só-texto — nunca fingir que viu.
         if (visionUrls.length > 0 && !(GEMMA_OPENROUTER_FREE_MODELS as readonly string[]).includes(model) && !/vision|\bvl\b|gemma|llava|qwen.*vl/i.test(model)) continue;
@@ -1473,12 +1469,7 @@ export async function sendChatMessage(params: {
     if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate) && !(hasVisionAttachments && candidate !== 'gemini' && candidate !== 'nvidia')) {
       // v99 NVIDIA: mesma chave, vários modelos trial. Com imagem só modelos
       // de visão; se um falhar/quota, troca para o próximo automaticamente.
-      const visionUrls: string[] = [];
-      // v155: Gemini também recebe a imagem (antes só NVIDIA; a rota principal via só texto e o Aprender falhava).
-      if (candidate==='nvidia' || candidate==='gemini') for (const a of attachments) {
-        if (a.kind==='image' && a.dataUrl) visionUrls.push(a.dataUrl);
-        if (a.kind==='video' && a.videoFrames?.length) a.videoFrames.slice(0,4).forEach((f)=>visionUrls.push(f.dataUrl));
-      }
+      const visionUrls = (candidate==='nvidia' || candidate==='gemini') ? [...visionUrlsAll] : []; // v247+v155 visao incl. fotogramas
       const routes = candidate==='nvidia'
         ? nvidiaModelOrder(settings, visionUrls.length>0).map((m)=>reserveRoute(settings,'nvidia',m.id)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[]
         : [reserveRoute(settings,candidate)].filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[];

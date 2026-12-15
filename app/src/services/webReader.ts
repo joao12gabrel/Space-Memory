@@ -1,4 +1,5 @@
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
+import { youtubeFrameUrls } from './videoReference'; // v247
 import { AppSettings, ChatAttachment, VideoKeyframe, WebPreviewItem } from '../types/spaceMemory';
 
 const sessionVideoUrls = new Map<string, string>();
@@ -356,6 +357,7 @@ export async function readYouTubePreview(
     authorOrDomain: author,
     embedUrl: `https://www.youtube.com/embed/${videoId}?rel=0`,
     thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+    frameUrls: youtubeFrameUrls(videoId), // v247 inicio/meio/fim, so URLs
     extractedText,
     transcript: ytMeta.transcript || renderData?.transcript || undefined,
     contextSummary: extractedText.replace(/\s+/g,' ').slice(0,420),
