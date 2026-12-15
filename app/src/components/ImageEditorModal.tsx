@@ -43,6 +43,8 @@ import { loadSettings } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
+import { inpaintPixels, type CleanMode } from '../services/cleanInpaint'; // limpar-textura-real-v169
+import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
@@ -138,12 +140,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   // Limpeza: remover textos/logos (inpainting) & remover fundo
   const [cleanMode, setCleanMode] = useState<'inpaint' | 'bg-auto' | 'bg-pick'>('inpaint');
-  const [cleanBrushSize, setCleanBrushSize] = useState(18);
+  const [cleanBrushSize, setCleanBrushSize] = useState(14);
+  const [cleanQuality, setCleanQuality] = useState<CleanMode>('texture'); // limpar-textura-real-v169: textura real sem blur (predefinido) vs fundo liso
   const [bgTolerance, setBgTolerance] = useState(() => { const prev = item?.bgRemovalFeedback; if (prev?.vote === 'nok' && prev.note?.includes('sobrou')) return Math.min(110, (prev.tolerance || 46) + 18); if (prev?.vote === 'nok' && prev.note?.includes('cortou')) return Math.max(12, (prev.tolerance || 46) - 16); return prev?.tolerance || 46; }); // feedback-fundo-v144
 
   // Texto
   const [newTextValue, setNewTextValue] = useState('Space Memory');
   const [newTextColor, setNewTextColor] = useState('#ffffff');
+  const [newTextStyle, setNewTextStyle] = useState<TextStyleId>('normal'); // estilos-texto-v169
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
 
   // Linha do tempo / histórico
@@ -435,28 +439,49 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             // Ignora falha
           }
         } else if (layer.type === 'text' && layer.text) {
+          // estilos-texto-v169: clássico/neon/ouro/3D/caixa/cinema/retro…
           const size = layer.fontSize ?? 32;
-          ctx.font = `700 ${size}px ${layer.fontFamily || '"Plus Jakarta Sans", sans-serif'}`; // auditoria-abas-v168
-          ctx.textAlign = 'center';
+          const preset = textStylePreset(layer.textStyle);
+          const shown = preset.uppercase ? layer.text.toUpperCase() : layer.text;
+          ctx.font = `${layer.fontStyle === 'italic' ? 'italic ' : ''}${layer.fontWeight ?? 700} ${size}px ${layer.fontFamily || '"Plus Jakarta Sans", sans-serif'}`;
+          try { (ctx as unknown as { letterSpacing: string }).letterSpacing = `${layer.letterSpacing ?? 0}px`; } catch { /* navegador sem letterSpacing */ }
+          ctx.textAlign = layer.textAlign || 'center';
           ctx.textBaseline = 'middle';
-          ctx.lineWidth = Math.max(3, size * 0.14);
-          ctx.strokeStyle = 'rgba(0,0,0,0.78)';
-          const drawOutline = layer.textOutline !== false;
           const tx = layer.x ?? w / 2;
           const ty = layer.y ?? h / 2;
           const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
           ctx.save();
-          if (rot !== 0) {
-            ctx.translate(tx, ty);
-            ctx.rotate(rot);
-            if (drawOutline) ctx.strokeText(layer.text, 0, 0);
-            ctx.fillStyle = layer.color || '#ffffff';
-            ctx.fillText(layer.text, 0, 0);
-          } else {
-            if (drawOutline) ctx.strokeText(layer.text, tx, ty);
-            ctx.fillStyle = layer.color || '#ffffff';
-            ctx.fillText(layer.text, tx, ty);
+          ctx.translate(tx, ty); if (rot !== 0) ctx.rotate(rot);
+          const textW = ctx.measureText(shown).width;
+          const anchorX = ctx.textAlign === 'left' ? 0 : ctx.textAlign === 'right' ? -textW : -textW / 2;
+          if (layer.textStyle === 'caixa') {
+            const padX = size * 0.45, padY = size * 0.32;
+            ctx.fillStyle = 'rgba(0,0,0,0.72)';
+            ctx.beginPath();
+            ctx.roundRect(anchorX - padX, -size / 2 - padY, textW + padX * 2, size + padY * 2, size * 0.28);
+            ctx.fill();
           }
+          if (layer.textStyle === 'sombra3d') {
+            ctx.fillStyle = 'rgba(0,0,0,0.85)';
+            for (let d = Math.max(2, size * 0.14); d >= 1; d -= 1) ctx.fillText(shown, d, d);
+          }
+          if (layer.textStyle === 'retro') { ctx.fillStyle = '#b45309'; ctx.fillText(shown, size * 0.07, size * 0.07); }
+          if (layer.textStyle === 'neon') { ctx.shadowColor = layer.color || '#22d3ee'; ctx.shadowBlur = size * 0.55; }
+          else if (layer.textStyle === 'ouro') { ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = size * 0.12; ctx.shadowOffsetY = 2; }
+          const drawOutline = layer.textOutline !== false;
+          if (drawOutline) {
+            ctx.lineWidth = layer.textStyle === 'contorno' ? Math.max(5, size * 0.24) : Math.max(3, size * 0.14);
+            ctx.strokeStyle = layer.textStyle === 'contorno' ? '#111827' : 'rgba(0,0,0,0.78)';
+            ctx.lineJoin = 'round';
+            ctx.strokeText(shown, 0, 0);
+          }
+          if (layer.textStyle === 'ouro') {
+            const grad = ctx.createLinearGradient(0, -size / 2, 0, size / 2);
+            grad.addColorStop(0, '#fef3c7'); grad.addColorStop(0.45, '#f59e0b'); grad.addColorStop(1, '#92400e');
+            ctx.fillStyle = grad;
+          } else ctx.fillStyle = layer.color || '#ffffff';
+          ctx.fillText(shown, 0, 0);
+          if (layer.textStyle === 'neon') ctx.fillText(shown, 0, 0); // reforça o brilho
           ctx.restore();
         }
 
@@ -799,75 +824,28 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const computeInpaintedLayers = async (
     sourceLayers: EditorLayer[],
     maskCanvas: HTMLCanvasElement
-  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean }> => {
-    // mascara-sem-travar-v165: BFS a partir das bordas da máscara, a
-    // <=1024px. Antes eram 30 passagens sobre a imagem inteira (até
-    // 1536px) na thread principal — a aba Limpar travava a app toda.
+  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage?: number }> => {
+    // limpar-textura-real-v169: resolução total do editor (antes ≤1024px) e
+    // cópia de textura real de remendos vizinhos — sem a mancha de blur da
+    // difusão antiga. Fundo liso continua disponível para céu/parede.
     const target = getTargetImageLayerIn(sourceLayers);
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false };
     const img = await loadImage(target.dataUrl);
-    const scale = Math.min(1, 1024 / Math.max(canvasSize.width, canvasSize.height));
-    const w = Math.max(8, Math.round(canvasSize.width * scale));
-    const h = Math.max(8, Math.round(canvasSize.height * scale));
+    const w = canvasSize.width, h = canvasSize.height;
     const work = document.createElement('canvas');
     work.width = w; work.height = h;
     const wctx = work.getContext('2d')!;
-    wctx.imageSmoothingEnabled = true; wctx.imageSmoothingQuality = 'high';
     wctx.drawImage(img, 0, 0, w, h);
     const imgData = wctx.getImageData(0, 0, w, h);
     const maskScaled = document.createElement('canvas');
     maskScaled.width = w; maskScaled.height = h;
     maskScaled.getContext('2d')!.drawImage(maskCanvas, 0, 0, w, h);
     const maskData = maskScaled.getContext('2d')!.getImageData(0, 0, w, h).data;
-    const px = imgData.data;
-    const masked = new Uint8Array(w * h);
+    const mask = new Uint8Array(w * h);
     let maskedCount = 0;
-    for (let i = 0; i < w * h; i++) {
-      if (maskData[i * 4 + 3] > 20) { masked[i] = 1; maskedCount++; }
-    }
+    for (let i = 0; i < w * h; i++) if (maskData[i * 4 + 3] > 20) { mask[i] = 1; maskedCount++; }
     if (maskedCount === 0) return { nextLayers: sourceLayers, changed: false };
-    // Fila BFS: píxeis mascarados junto a píxeis conhecidos entram primeiro;
-    // cada um é preenchido pela média dos vizinhos já conhecidos.
-    const queue = new Int32Array(w * h);
-    const inQueue = new Uint8Array(w * h);
-    let qHead = 0, qTail = 0;
-    const enqueueIfEdge = (idx: number) => {
-      if (!masked[idx] || inQueue[idx]) return;
-      const x = idx % w, y = (idx / w) | 0;
-      if ((x > 0 && !masked[idx - 1]) || (x < w - 1 && !masked[idx + 1]) ||
-          (y > 0 && !masked[idx - w]) || (y < h - 1 && !masked[idx + w])) {
-        inQueue[idx] = 1; queue[qTail++] = idx;
-      }
-    };
-    for (let i = 0; i < w * h; i++) if (masked[i]) enqueueIfEdge(i);
-    while (qHead < qTail) {
-      const idx = queue[qHead++];
-      if (!masked[idx]) continue;
-      const x = idx % w, y = (idx / w) | 0;
-      let sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
-      const visit = (nb: number) => {
-        if (masked[nb]) return;
-        const pp = nb * 4;
-        sr += px[pp]; sg += px[pp + 1]; sb += px[pp + 2]; sa += px[pp + 3]; n++;
-      };
-      if (x > 0) visit(idx - 1);
-      if (x < w - 1) visit(idx + 1);
-      if (y > 0) visit(idx - w);
-      if (y < h - 1) visit(idx + w);
-      if (x > 0 && y > 0) visit(idx - w - 1);
-      if (x < w - 1 && y > 0) visit(idx - w + 1);
-      if (x > 0 && y < h - 1) visit(idx + w - 1);
-      if (x < w - 1 && y < h - 1) visit(idx + w + 1);
-      if (!n) continue;
-      const pp = idx * 4;
-      px[pp] = Math.round(sr / n); px[pp + 1] = Math.round(sg / n);
-      px[pp + 2] = Math.round(sb / n); px[pp + 3] = Math.round(sa / n);
-      masked[idx] = 0;
-      if (x > 0) enqueueIfEdge(idx - 1);
-      if (x < w - 1) enqueueIfEdge(idx + 1);
-      if (y > 0) enqueueIfEdge(idx - w);
-      if (y < h - 1) enqueueIfEdge(idx + w);
-    }
+    const stats = await inpaintPixels(imgData.data, w, h, mask, cleanQuality);
     wctx.putImageData(imgData, 0, 0);
     const mctx = maskCanvas.getContext('2d');
     if (mctx) mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
@@ -875,7 +853,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const nextLayers = sourceLayers.map((l) =>
       l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height } : l
     );
-    return { nextLayers, changed: true };
+    return { nextLayers, changed: stats.filled > 0, coverage: stats.coverage };
   };
 
   /**
@@ -884,14 +862,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const applyInpaintRemoval = async () => {
     const maskCanvas = inpaintMaskRef.current;
     if (!maskCanvas) return;
-    setObjectStatus('A limpar a zona marcada…');
+    setObjectStatus(cleanQuality === 'texture' ? 'A limpar com textura real (sem blur)…' : 'A limpar fundo liso…');
     await yieldToPaint();
     try {
-      const { nextLayers, changed } = await computeInpaintedLayers(layers, maskCanvas);
-      if (!changed) { setObjectStatus('Nada limpo — passa o dedo por cima do texto/logo.'); return; }
+      const { nextLayers, changed, coverage } = await computeInpaintedLayers(layers, maskCanvas);
+      if (!changed) { setObjectStatus('Nada limpo — passa o dedo só por cima das letras/logo.'); return; }
       setLayers(nextLayers);
       pushHistory(nextLayers, adjustments, 'Limpar texto/logo');
-      setObjectStatus('Zona limpa com o fundo vizinho. Desfazer volta atrás.');
+      setObjectStatus((coverage ?? 0) > 0.18 ? 'Limpo, mas a zona era grande: se vires textura repetida, desfaz e marca só as letras com pincel menor. Desfazer volta atrás.' : '✓ Limpo com textura real do fundo vizinho, sem blur. Desfazer volta atrás.');
     } catch (err) { failStatus('Limpar texto/logo falhou', err); }
   };
 
@@ -1852,12 +1830,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       text: clean,
       x: Math.round(canvasSize.width / 2),
       y: Math.round(canvasSize.height * 0.18),
-      fontSize: 32,
+      fontSize: 36,
       color: newTextColor,
+      textAlign: 'center',
     };
-    const nextLayers = [...layers, newLayer];
+    const styledLayer = applyTextStyle(newLayer, newTextStyle); // estilos-texto-v169
+    const nextLayers = [...layers, styledLayer];
     setLayers(nextLayers);
-    setActiveLayerId(newLayer.id);
+    setActiveLayerId(styledLayer.id);
     pushHistory(nextLayers, adjustments, 'Adicionar texto');
   };
 
@@ -2510,8 +2490,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
             {cleanMode === 'inpaint' ? (
               <div className="space-y-1.5">
+                <div className="grid grid-cols-2 gap-1.5" aria-label="Qualidade da limpeza">
+                  <button type="button" aria-pressed={cleanQuality === 'texture'} onClick={() => setCleanQuality('texture')} className={`min-h-[48px] px-2 rounded-xl text-xs font-black ${cleanQuality === 'texture' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>✨ Textura real · sem blur</button>
+                  <button type="button" aria-pressed={cleanQuality === 'smooth'} onClick={() => setCleanQuality('smooth')} className={`min-h-[48px] px-2 rounded-xl text-xs font-black ${cleanQuality === 'smooth' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>Fundo liso · céu/parede</button>
+                </div>
                 <p className="text-[11px] text-zinc-400">
-                  Passa o dedo por cima do texto, marca d&apos;água ou logo na imagem para o apagar mantendo o fundo.
+                  Marca <strong className="text-zinc-200">só as letras/logo</strong> (não um retângulo grande): a textura real copia estrada/erva/pele vizinha e não desfoca. Pincel menor = melhor.
                 </p>
                 <label className="flex items-center gap-3 text-xs text-zinc-300">
                   <span>Tamanho</span>
@@ -3030,6 +3014,32 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               </button>
             </div>
 
+            {/* estilos-texto-v169: um toque aplica o estilo ao texto selecionado (ou ao próximo) */}
+            <div className="grid grid-cols-3 min-[430px]:grid-cols-4 gap-1.5" aria-label="Estilos de texto">
+              {TEXT_STYLES.map((st) => {
+                const active = (selectedLayer?.type === 'text' ? (selectedLayer.textStyle || 'normal') : newTextStyle) === st.id;
+                return (
+                  <button key={st.id} type="button" aria-pressed={active}
+                    onClick={() => {
+                      setNewTextStyle(st.id);
+                      if (selectedLayer?.type === 'text') {
+                        const next = layers.map((l) => (l.id === selectedLayer.id ? applyTextStyle(l, st.id) : l));
+                        setLayers(next); pushHistory(next, adjustments, `Estilo texto ${st.label}`);
+                      }
+                    }}
+                    style={{ fontFamily: st.fontFamily, fontWeight: st.fontWeight, fontStyle: st.italic ? 'italic' : 'normal', letterSpacing: Math.min(3, st.letterSpacing), color: st.id === 'neon' ? '#67e8f9' : st.id === 'ouro' ? '#fbbf24' : st.id === 'retro' ? '#fde68a' : undefined, textShadow: st.id === 'neon' ? '0 0 8px #22d3ee' : st.id === 'sombra3d' ? '2px 2px 0 #000' : undefined, background: st.id === 'caixa' ? 'rgba(0,0,0,0.85)' : undefined }}
+                    className={`min-h-[48px] px-1.5 rounded-xl text-[13px] ${active ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>{st.label}</button>
+                );
+              })}
+            </div>
+            {layers.some((l) => l.type === 'text') && (
+              <div className="flex flex-wrap gap-1.5" aria-label="Textos na imagem">
+                {layers.filter((l) => l.type === 'text').map((l) => (
+                  <button key={l.id} type="button" onClick={() => setActiveLayerId(l.id)} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${selectedLayer?.id === l.id ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>T · {(l.text || '').slice(0, 18)}</button>
+                ))}
+              </div>
+            )}
+
             {selectedLayer?.type === 'text' && (
               <div className="space-y-2">
               {/* auditoria-abas-v168: editar texto existente, fonte e contorno */}
@@ -3050,6 +3060,17 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 <button type="button" aria-pressed={selectedLayer.textOutline !== false}
                   onClick={() => { const next = layers.map((l) => (l.id === selectedLayer.id ? { ...l, textOutline: l.textOutline === false } : l)); setLayers(next); pushHistory(next, adjustments, 'Contorno do texto'); }}
                   className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">Contorno {selectedLayer.textOutline !== false ? 'ligado' : 'desligado'}</button>
+                              {(['left', 'center', 'right'] as const).map((a) => (
+                  <button key={a} type="button" aria-pressed={(selectedLayer.textAlign || 'center') === a} aria-label={`Alinhar ${a === 'left' ? 'esquerda' : a === 'right' ? 'direita' : 'centro'}`}
+                    onClick={() => { const next = layers.map((l) => (l.id === selectedLayer.id ? { ...l, textAlign: a } : l)); setLayers(next); pushHistory(next, adjustments, 'Alinhamento do texto'); }}
+                    className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${(selectedLayer.textAlign || 'center') === a ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>{a === 'left' ? '⬅' : a === 'right' ? '➡' : '↔'}</button>
+                ))}
+                <button type="button" aria-pressed={(selectedLayer.fontWeight ?? 700) >= 800}
+                  onClick={() => { const next = layers.map((l) => (l.id === selectedLayer.id ? { ...l, fontWeight: (l.fontWeight ?? 700) >= 800 ? 500 : 900 } : l)); setLayers(next); pushHistory(next, adjustments, 'Negrito do texto'); }}
+                  className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-black">B Negrito</button>
+                <button type="button" aria-pressed={selectedLayer.fontStyle === 'italic'}
+                  onClick={() => { const next = layers.map((l) => (l.id === selectedLayer.id ? { ...l, fontStyle: l.fontStyle === 'italic' ? 'normal' as const : 'italic' as const } : l)); setLayers(next); pushHistory(next, adjustments, 'Itálico do texto'); }}
+                  className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold italic">I Itálico</button>
               </div>
               <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-2 text-xs text-zinc-300">
                 <label className="flex items-center gap-2">
@@ -3072,9 +3093,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   <span>Tamanho</span>
                   <input
                     type="range"
-                    min={16}
-                    max={64}
-                    value={selectedLayer.fontSize ?? 32}
+                    min={14}
+                    max={110}
+                    value={selectedLayer.fontSize ?? 36}
                     onChange={(e) => {
                       const fontSize = Number(e.target.value);
                       setLayers((prev) =>

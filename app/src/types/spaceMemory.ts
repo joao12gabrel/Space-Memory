@@ -189,6 +189,11 @@ export interface EditorLayer {
   flipH?: boolean;
   fontFamily?: string; // auditoria-abas-v168: fonte do texto
   textOutline?: boolean; // auditoria-abas-v168: contorno do texto liga/desliga
+  textStyle?: string; // estilos-texto-v169: normal/classico/neon/ouro/3d/caixa/cinema…
+  fontWeight?: number; // estilos-texto-v169
+  fontStyle?: 'normal' | 'italic'; // estilos-texto-v169
+  letterSpacing?: number; // estilos-texto-v169 (px)
+  textAlign?: 'left' | 'center' | 'right'; // estilos-texto-v169
 }
 
 export interface ImageAdjustments {
