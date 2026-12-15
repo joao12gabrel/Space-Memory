@@ -675,7 +675,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           } else rt.missionLabel='';
         }
         const message=now<rt.messageUntil?rt.message:'';
-        const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
+        const dist=Math.floor(rt.distance);if(frame%8===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
             feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
@@ -765,10 +765,17 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       // v228 deslize do dedo roda a camara (direita/esquerda/cima/baixo)
       {const sw=swipeRef.current;if(sw.yawDelta){rt.cameraYaw+=sw.yawDelta;sw.yawDelta=0;}
       else if(sw.pointerId<0&&sw.vel){const inertia=swipeInertiaStep(sw.vel,dt);rt.cameraYaw+=inertia.yawDelta;sw.vel=inertia.velocity;sw.manualUntil=Math.max(sw.manualUntil,performance.now()+350);}} // v236 inercia ao soltar
-      const swipeManual=performance.now()<swipeRef.current.manualUntil;
-      if(endlessWorld||(!anyDir&&!swipeManual)){const targetYaw=followCameraYaw(endlessWorld?0:rt.faceVx,endlessWorld?-1:rt.faceVz,rt.cameraMode,rt.cameraYaw);
+      const swipeManual=performance.now()<swipeRef.current.manualUntil||swipeRef.current.pointerId>=0;
+      // v275 camara com logica: parado NUNCA roda sozinha; so realinha devagar
+      // enquanto a pessoa anda e depois do deslize manual expirar. No endless
+      // o deslize manual manda (offset limitado) e volta ao centro devagar.
+      if(endlessWorld){const baseYaw=followCameraYaw(0,-1,rt.cameraMode,rt.cameraYaw);
+        let off=((rt.cameraYaw-baseYaw+540)%360)-180;
+        if(!swipeManual)off*=Math.exp(-1.1*dt);
+        off=Math.max(-38,Math.min(38,off));rt.cameraYaw=baseYaw+off;}
+      else if(anyDir&&!swipeManual){const targetYaw=followCameraYaw(rt.faceVx,rt.faceVz,rt.cameraMode,rt.cameraYaw);
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
-        rt.cameraYaw+=yawDiff*Math.min(1,dt*4.5);}
+        if(Math.abs(yawDiff)>2)rt.cameraYaw+=yawDiff*Math.min(1,dt*1.6);}
       const swapPh=rt.pendingSwapId?charSwapPhase(now-rt.swapStart):null;
       const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(0,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:(logic.blueprint?.camera?.pitch??game.cameraPitch??24))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(firstPerson?0.22:(endlessWorld?1.28:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35)))*(swapPh?.zoomMul||1),firstPerson}; // v235 1a pessoa nos olhos, sem corpo a tapar
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico

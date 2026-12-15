@@ -353,16 +353,19 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       checkpointEnabled:!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
       killFeedEnabled:!!rel.killFeed, scoreboardEnabled:!!rel.teams, teamsEnabled:!!rel.teams,
       roundTimerSeconds:bp.genre === 'sports' ? 120 : bp.genre === 'racing' ? logic.systems.roundTimerSeconds : 0, // v272 tempo de jogo futebol
-      powerupsEnabled:!!rel.powerups },
+      powerupsEnabled:!!rel.powerups,
+      magazineSize:rel.ammo?12:0, reserveAmmo:rel.ammo?48:0 }, // v275 municoes nao herdam
     hud:{ ...logic.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
-      healthEnabled:!!rel.health, ammoEnabled:!!rel.ammo },
+      healthEnabled:!!rel.health, ammoEnabled:!!rel.ammo,
+      healthMax:100, healthIcon:'❤️', healthIconUrl:'' }, // v275 HUD nasce do genero, sem herdar vida/icone
     presentation:{ ...logic.presentation,
       deathStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' || bp.sceneKind === 'endless-metro-shooter' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
       countdown:bp.genre === 'racing' || bp.genre === 'fighting' || bp.genre === 'sports',
       crowdSounds:bp.genre === 'sports' || bp.genre === 'fighting' },
   });
   return sanitizeStudio3DProject({ ...project, name:bp.title, world,
-    objects:sceneObjects(bp, { ...player, role:'player' }),
+    objects:sceneObjects(bp, { ...player, role:'player',
+      accessory:(bp.genre==='fps'||bp.sceneKind==='endless-metro-shooter')?player.accessory:(player.accessory==='shield'||player.accessory==='helmet'?'backpack':player.accessory) }), // v275 skin sem arma herdada fora de tiros
     game:sanitizeGame3DConfig({ ...project.game, enabled:true, objective:bp.objective,
       controlProfile:bp.genre, cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
@@ -412,5 +415,6 @@ export function validateBlueprintEcs(): boolean {
     && (()=>{const f=applyBlueprintToProject(base,buildGameBlueprint('cria jogo de futebol completo com equipas balizas e guarda-redes','sports','plains',[]));const fn=f.objects.map(o=>o.name).join(' ');return /Bola de futebol/.test(fn)&&/Rede ataque/.test(fn)&&/Rede defesa/.test(fn)&&/Guarda-redes/.test(fn)&&f.objects.filter(o=>/Companheiro/.test(o.name)).length>=3&&f.objects.filter(o=>/Adversário/.test(o.name)).length>=3&&f.game?.logic?.systems.teamsEnabled===true&&f.game?.logic?.systems.scoreboardEnabled===true&&f.game?.logic?.systems.roundTimerSeconds===120&&f.game?.logic?.systems.ammoEnabled===false&&f.game?.logic?.variables.golos===0&&normalizeWorld3D(f.world).timeOfDay==='day'&&f.game?.controlProfile==='sports';})()
     && buildGameBlueprint('cria jogo Subway, não quero tiros','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria jogo de tiros sem metro nem comboios','fps','city',[]).sceneKind==='fps'
+    && (()=>{const f2=applyBlueprintToProject(applyBlueprintToProject(base,buildGameBlueprint('shooter fps arena tiros','fps','city',[])),buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));return f2.game?.logic?.hud.ammoEnabled===false&&f2.game?.logic?.systems.ammoEnabled===false&&f2.game?.logic?.systems.magazineSize===0;})() // v275 sem heranca HUD/municoes
     && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
 }

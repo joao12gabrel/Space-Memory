@@ -27,7 +27,7 @@ export interface SwipeDelta { yawDelta: number; pitchDelta: number }
 export function swipeCameraDelta(dx: number, dy: number): SwipeDelta {
   const clampPx = (v: number) => Math.max(-90, Math.min(90, Number.isFinite(v) ? v : 0));
   return {
-    yawDelta: clampPx(dx) * 0.30, // v236 mais sensivel no telemovel   // deslizar direita -> vista roda direita
+    yawDelta: Math.abs(dx)<0.6?0:clampPx(dx) * 0.26, // v275 zona morta anti-tremor // v236 mais sensivel no telemovel   // deslizar direita -> vista roda direita
     pitchDelta: clampPx(dy) * -0.14, // deslizar cima (dy<0) -> câmara sobe
   };
 }

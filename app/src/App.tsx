@@ -13,7 +13,7 @@ import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './serv
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist, backupProjectIfUnsaved } from './services/savedGames'; // v245 projetos/remix
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
-import { sanitizeStudio3DProject } from './services/studio3d'; // v239 validar jogo partilhado
+import { sanitizeStudio3DProject, defaultStudio3DProject } from './services/studio3d'; // v275 repor limpo // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
 import {
@@ -1483,6 +1483,34 @@ export default function App() {
         }]);
         recordTabMemory('studio3d', projectId, text.slice(0, 240)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // v275 comandos locais: feedback e repor mapa limpo, sem modelo/chave.
+    const fbCmd = localCmdsEnabled ? /^\/?feedback\s+(fixe|mais ou menos|n[aã]o fixe|falhou)\b\s*[:\-]?\s*(.*)$/i.exec(text.trim()) : null;
+    if (fbCmd) {
+      const kind = /mais ou menos/i.test(fbCmd[1]) ? 'Mais ou menos' : /fixe/i.test(fbCmd[1]) && !/n[aã]o/i.test(fbCmd[1]) ? 'Fixe' : 'Não fixe';
+      const note = (fbCmd[2] || '').slice(0, 240);
+      addLessonSilently({ category: 'style', sentiment: kind === 'Fixe' ? 'positive' : kind === 'Mais ou menos' ? 'neutral' as never : 'negative',
+        summary: `Feedback ${kind} (chat): ${note || loadStudio3DProject().name}`,
+        context: `camara-logica-default-limpo-feedback-v275: feedback por comando local; meio nunca exemplo positivo. Jogo: ${loadStudio3DProject().name}.` });
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: `⭐ Feedback **${kind}** guardado já no telemóvel${note ? ` — “${note}”` : ''}. ${kind === 'Fixe' ? 'Vira preferência.' : kind === 'Mais ou menos' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}`,
+        createdAt: Date.now(), providerLabel: 'Feedback · local',
+        suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
+      }]);
+      return;
+    }
+    if (localCmdsEnabled && /^(repor|repõe|repoe|reset|fechar jogo|fecha o jogo|mapa limpo|começar do zero|comecar do zero)\b/i.test(text.trim()) && /mapa|jogo|limpo|zero|repor|reset/i.test(text)) {
+      const warn = backupProjectIfUnsaved(loadStudio3DProject());
+      const fresh = defaultStudio3DProject(); saveStudio3DProject(fresh); savePendingGamePlan(null); setActiveTab('studio3d');
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: `🧹 **Mapa genérico limpo reposto** — só personagem + mapa, tudo o resto desligado.${warn ? ` ${warn}` : ''} Pede um jogo e só ligo o que esse género precisa.`,
+        createdAt: Date.now(), providerLabel: 'Estúdio · local',
+        suggestions: ['faz um Subway no túnel fechado', 'faz um jogo de futebol', 'faz um jogo de pesca no lago'],
+      }]);
       return;
     }
 

@@ -45,7 +45,7 @@ export function sanitizeTraditionalSystems(raw: Partial<TraditionalSystemsConfig
     respawnSeconds: Math.round(clampN(g.respawnSeconds, 5, 0, 60)),
     checkpointEnabled: g.checkpointEnabled === true, // v267 só explícito/género
     ammoEnabled: g.ammoEnabled === true, // v267 só explícito/género
-    magazineSize: Math.round(clampN(g.magazineSize, 12, 1, 200)),
+    magazineSize: Math.round(clampN(g.magazineSize, 12, 0, 200)),
     reloadSeconds: Math.round(clampN(g.reloadSeconds, 1.6, 0.2, 10) * 10) / 10,
     reserveAmmo: Math.round(clampN(g.reserveAmmo, 60, 0, 9999)),
     inventoryEnabled: g.inventoryEnabled === true, // v267 só explícito/género
