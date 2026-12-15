@@ -6,7 +6,8 @@ import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Pause, Play
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
-import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d'; // jogo-3d-chat-preview-v187
+import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
+import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188 // jogo-3d-chat-preview-v187
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
@@ -151,7 +152,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio Jogo 3D</h2>
@@ -369,6 +370,19 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             {slider('Velocidade inimigo', project.game?.enemySpeed ?? DEFAULT_GAME3D.enemySpeed, 0, 3, 0.1, (enemySpeed) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), enemySpeed } }), false)}
             {slider('Vidas', project.game?.lives ?? DEFAULT_GAME3D.lives, 1, 9, 1, (lives) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), lives: Math.round(lives) } }), false)}
             {slider('Pontos para ganhar', project.game?.scoreTarget ?? DEFAULT_GAME3D.scoreTarget, 10, 200, 10, (scoreTarget) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), scoreTarget: Math.round(scoreTarget) } }), false)}
+          </div>
+          {/* skill-3d-inteligente-v188: referências, regras próprias e câmara */}
+          <div className="rounded-xl bg-black/25 border border-white/10 p-2.5 space-y-2">
+            <p className="text-xs font-black">🧠 Skill 3D inteligente {project.game?.referenceName ? `· ${project.game.referenceName}` : ''}</p>
+            <div className="flex flex-wrap gap-1.5">
+              {GAME_REFERENCES.map((ref) => (
+                <button key={ref.id} type="button" onClick={() => { const a = applyGameReference(project, ref); update(a.project); setNotice(`🧠 Referência aplicada: ${ref.name}. ${a.steps.join('; ')}`); }}
+                  className={`min-h-[40px] px-3 rounded-full text-xs font-bold border ${project.game?.referenceId === ref.id ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-white/7 border-white/12'}`}>{ref.name}</button>
+              ))}
+            </div>
+            <p className="text-[11px] text-zinc-300">🎥 Câmara: <b>{project.game?.cameraMode || 'segue suave/natural'}</b> · {project.game?.cameraYaw ?? -24}° / {project.game?.cameraPitch ?? 18}° — pelo chat: “câmara 45 graus”, “câmara de topo”, “câmara perto”.</p>
+            {!!project.game?.customRules?.length && <p className="text-[11px] text-amber-100">📌 As tuas regras: {project.game.customRules.join(' · ')}</p>}
+            <p className="text-[11px] text-zinc-400">Pelo chat: “faz um jogo tipo Minecraft” · cola YouTube + “jogo parecido” · “regra do jogo: …” · “pré-visualizar jogo”.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="min-h-[42px] px-3 rounded-lg bg-black/30 border border-white/10 text-xs font-semibold flex items-center gap-2">

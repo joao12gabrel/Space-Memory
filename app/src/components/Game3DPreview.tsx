@@ -101,10 +101,10 @@ export function Game3DPreview({ project, gallery, onClose }: {
       grad.addColorStop(0, '#172554'); grad.addColorStop(0.62, '#14532d'); grad.addColorStop(1, '#052e16');
       ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
       ctx.strokeStyle = 'rgba(255,255,255,.18)';
-      for (const line of projectGrid({ yaw: -24, pitch: 18, zoom: 1.05 }, W, H)) {
+      for (const line of projectGrid({ yaw: game.cameraYaw ?? -24, pitch: game.cameraPitch ?? 18, zoom: game.cameraZoom ?? 1.05 }, W, H)) { // skill-3d-inteligente-v188
         ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
       }
-      for (const poly of projectScene(runtimeProject, frame, { yaw: -24, pitch: 18, zoom: 1.05 }, W, H)) {
+      for (const poly of projectScene(runtimeProject, frame, { yaw: game.cameraYaw ?? -24, pitch: game.cameraPitch ?? 18, zoom: game.cameraZoom ?? 1.05 }, W, H)) {
         if (poly.spriteGalleryId || poly.spriteImageUrl) {
           const url = (poly.spriteGalleryId ? imageById.get(poly.spriteGalleryId) : '') || poly.spriteImageUrl || '';
           const img = url ? imageFor(url) : null;
@@ -170,6 +170,30 @@ export function Game3DPreview({ project, gallery, onClose }: {
     onPointerCancel: () => keysRef.current.delete(key),
   });
 
+  const openNewTab = () => { // skill-3d-inteligente-v188: jogo jogável em nova aba (blob autónomo)
+    const data = JSON.stringify({ name: project.name, game, objects: project.objects.filter((o)=>o.visible).map((o)=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,img:o.galleryId?imageById.get(o.galleryId)||o.imageUrl||'':o.imageUrl||''})) }).replace(/</g,'\\u003c');
+    const html = `<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${project.name.replace(/</g,'')}</title>
+<body style="margin:0;background:#050706;color:#fff;font-family:system-ui;text-align:center"><h2>▶ ${project.name.replace(/</g,'')}</h2><p id="hud"></p>
+<canvas id="c" width="960" height="560" style="width:100%;max-width:960px;height:auto;background:linear-gradient(#172554,#14532d);border-radius:16px;touch-action:none"></canvas>
+<div><button id="l" style="font-size:28px;padding:16px 34px">◀</button> <button id="j" style="font-size:20px;padding:16px 34px">⬆ Saltar</button> <button id="r" style="font-size:28px;padding:16px 34px">▶</button></div>
+<script>const D=${data},cv=document.getElementById('c'),x=cv.getContext('2d'),keys=new Set();let px=0,py=0,vy=0,score=0,lives=D.game.lives||3,got=new Set(),last=performance.now();
+const P=D.objects.find(o=>o.role==='player')||D.objects[0];px=P?P.x:0;const imgs={};D.objects.forEach(o=>{if(o.img){const i=new Image();i.src=o.img;imgs[o.name]=i}});
+addEventListener('keydown',e=>keys.add(e.key));addEventListener('keyup',e=>keys.delete(e.key));
+[['l','ArrowLeft'],['r','ArrowRight'],['j','ArrowUp']].forEach(([id,k])=>{const b=document.getElementById(id);b.onpointerdown=e=>{e.preventDefault();keys.add(k)};b.onpointerup=b.onpointerleave=()=>keys.delete(k)});
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(keys.has('ArrowLeft')||keys.has('a'))px-=(D.game.moveSpeed||3.2)*dt;if(keys.has('ArrowRight')||keys.has('d'))px+=(D.game.moveSpeed||3.2)*dt;
+if((keys.has('ArrowUp')||keys.has(' '))&&py<=0.01)vy=D.game.jumpPower||6.2;vy-=(D.game.gravity||14)*dt;py+=vy*dt;if(py<0){py=0;vy=0}px=Math.max(-4.4,Math.min(4.4,px));
+D.objects.filter(o=>o.role==='item'&&!got.has(o.name)).forEach(o=>{if(Math.abs(px-o.x)<.55&&Math.abs(py-o.y)<.9){got.add(o.name);score+=10}});
+document.getElementById('hud').textContent='Pontos '+score+'/'+(D.game.scoreTarget||30)+' · Vidas '+lives+' · '+(D.game.objective||'');
+x.clearRect(0,0,960,560);x.fillStyle='#14532d';x.fillRect(0,430,960,130);const sx=v=>480+v*95,sy=v=>430-v*95;
+D.objects.forEach(o=>{if(o.role==='item'&&got.has(o.name))return;const isP=o===P,cx=sx(isP?px:o.x),cy=sy(isP?py:o.y);const img=imgs[o.name];
+if(img&&img.complete&&img.naturalWidth){x.drawImage(img,cx-35,cy-95,70,95)}else{x.fillStyle=o.color||'#10b981';x.fillRect(cx-28,cy-70,56,70)}x.fillStyle='#fff';x.font='bold 13px system-ui';x.textAlign='center';x.fillText(o.name,cx,cy+18)});
+if(score>=(D.game.scoreTarget||30)){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,960,560);x.fillStyle='#fff';x.font='bold 44px system-ui';x.fillText('🏆 Ganhaste!',480,280)}
+requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type:'text/html' }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-[#050706] text-zinc-100 flex flex-col" role="dialog" aria-label="Pré-visualização do jogo 3D">
       <header className="min-h-[56px] px-3 pt-safe flex items-center gap-2 border-b border-white/10 bg-black/60">
@@ -202,6 +226,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
               className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 font-bold text-sm flex items-center gap-1.5">
               <RotateCcw className="w-4 h-4" /> Jogar outra vez
             </button>
+            <button type="button" onClick={openNewTab} className="min-h-[44px] px-4 rounded-xl bg-sky-400 text-sky-950 font-bold text-sm">↗ Abrir jogo em nova aba</button>
             <p className="w-full text-center text-[11px] text-zinc-400">Teclado: ◀ ▶ ou A/D para andar · ⬆/espaço para saltar · Esc volta ao estúdio. Página separada só para testar — o projeto fica guardado no Estúdio 3D.</p>
           </div>
         </div>

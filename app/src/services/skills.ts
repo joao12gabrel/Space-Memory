@@ -24,6 +24,7 @@ const KEY = 'sm_skills_v127';
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 export const DRAWING_SKILL_ID = 'skill_drawing_artist';
+export const GAME3D_SKILL_ID = 'skill_3d_game_intelligent'; // skill-3d-inteligente-v188
 
 export function defaultSkills(): SpaceSkill[] {
   const now = Date.now();
@@ -41,6 +42,10 @@ export function defaultSkills(): SpaceSkill[] {
       description: 'Prompts de imagem consistentes com o gosto aprendido.',
       triggers: ['imagem', 'foto', 'desenho', 'prompt', 'personagem', 'cartaz', 'logo'],
       instructions: 'Imagem: prompt claro com sujeito, estilo, luz, composição e o que evitar; mantém consistência de personagem/estilo dos projetos aprovados e evita os erros marcados como MAU.' },
+    { ...base, id: GAME3D_SKILL_ID, name: 'Jogo 3D inteligente', source: 'auto', confidence: 70, evidence: 0,
+      description: 'Dataset de referências de jogos (regras/géneros/câmara), constrói pelo chat e pré-visualiza.',
+      triggers: ['jogo 3d','minecraft','voxel','plataforma','corrida','fps','rpg','puzzle','tower defense','sprite','camera do jogo','estudio 3d'],
+      instructions: 'Jogo 3D: reconhece género/referência (dataset local + fontes wiki quando pesquisares), aplica regras genéricas sem copiar assets, pergunta só o essencial MAS entrega já primeira versão jogável no Estúdio 3D, aceita regras próprias do utilizador, controla câmara por linguagem natural (45°, topo, perto/longe, segue suave), cria sprites/personagens da galeria e oferece pré-visualização em página/nova aba. Se algo falhar, corrige jogador/controlos/gravidade/câmara e volta a testar.' },
     { ...base, id: DRAWING_SKILL_ID, name: 'Desenho: assistente do artista', source: 'drawing', confidence: 55, evidence: 0,
       description: 'Aprende a lógica do artista (ferramentas, trace, formas, cores, projetos) e sugere — não desenha tudo.',
       triggers: ['desenhar', 'desenho', 'esboco', 'trace', 'pincel', 'caneta', 'lapis', 'ilustracao', 'arte'],
@@ -160,4 +165,4 @@ export function recordSkillUse(skills: SpaceSkill[], prompt: string, success: bo
     : s));
 }
 
-export const skillsVersion = 'skills-v127';
+export const skillsVersion = 'skills-v127+skill-3d-inteligente-v188';

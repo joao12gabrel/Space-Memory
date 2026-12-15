@@ -4,8 +4,8 @@ import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
-import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v187
-import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v187
+import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
+import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -218,7 +218,7 @@ export default function App() {
   const [skills, setSkills] = useState<SpaceSkill[]>(() => loadSkills());
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
-  const [gamePreviewOpen, setGamePreviewOpen] = useState(false); // jogo-3d-chat-preview-v187: página à parte
+  const [gamePreviewOpen, setGamePreviewOpen] = useState(false); // jogo-3d-chat-preview-v188: página à parte
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
@@ -951,7 +951,7 @@ export default function App() {
     }
 
 
-    // 1a000. jogo-3d-chat-preview-v187: o chat principal programa o jogo 3D
+    // 1a000. jogo-3d-chat-preview-v188: o chat principal programa o jogo 3D
     // (sem aba 2D) — criar/programar/animar/corrigir/pré-visualizar.
     const game3dCmd = parseGame3DChatCommand(text);
     if (game3dCmd) {
@@ -982,7 +982,7 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
         createdAt: Date.now(), providerLabel: 'Jogo 3D · chat',
       }]);
-      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo 3D pelo chat: “${text.slice(0, 120)}”`, context: 'jogo-3d-chat-preview-v187: sem aba 2D; chat programa/anima/corrige o jogo 3D e abre pré-visualização separada.' });
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo 3D pelo chat: “${text.slice(0, 120)}”`, context: 'jogo-3d-chat-preview-v188: sem aba 2D; chat programa/anima/corrige o jogo 3D e abre pré-visualização separada.' });
       return;
     }
 
@@ -1940,7 +1940,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v187
+            Space Memory · v188
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

@@ -8,6 +8,7 @@ import {
   addGalleryCharacter3D, animationFromText, DEFAULT_GAME3D, makeObject3D,
   type Animation3DKind, type Game3DRole, type Object3D, type Studio3DProject,
 } from './studio3d';
+import { applyGameReference, cameraFromText, findGameReference, GAME_SKILL_HELP, referenceMessage } from './gameSkill3d'; // skill-3d-inteligente-v188
 
 export const game3dVersion = 'jogo-3d-chat-preview-v187';
 
@@ -17,7 +18,7 @@ export const GAME3D_ROLE_LABEL: Record<Game3DRole, string> = {
 };
 
 export interface Game3DChatCommand {
-  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery';
+  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery' | 'reference' | 'camera' | 'rule' | 'skill';
   role: Game3DRole;
   mention?: string;
   name?: string;
@@ -50,6 +51,12 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
   if (/^\/(jogo|jogo3d|game|game3d)\b/.test(t) || /^(abre|mostra) (o )?(estudio )?(do )?jogo( 3d)?\b/.test(t)) {
     return { kind: 'open', role, mention, name, animation, instruction: raw };
   }
+  if (/^\/(skill3d|skill-3d|referencias|referencias-jogo)\b/.test(t) || /skill (3d|do jogo|inteligente)/.test(t)) return { kind:'skill', role, mention, name, animation, instruction: raw };
+  if (/\bregra (do jogo|nova|minha regra)\b\s*[:\-]?/.test(t) || /^regra\s*:/.test(t)) return { kind:'rule', role, mention, name, animation, instruction: raw };
+  if (cameraFromText(raw) && /\b(camera|camara|vista|angulo)\b/.test(t)) return { kind:'camera', role, mention, name, animation, instruction: raw };
+  const ref = findGameReference(raw);
+  const youtubeRef = /(youtube\.com|youtu\.be)/.test(t) && /\b(jogo|parecido|referencia|gostei|tipo)\b/.test(t);
+  if ((ref && /\b(jogo|tipo|estilo|parecido|referencia|cria|faz|quero)\b/.test(t)) || youtubeRef) return { kind:'reference', role, mention, name, animation, instruction: raw };
   const wantsFix = /\b(corrige|corrigir|conserta|repara|arranja|nao (anda|mexe|salta|funciona)|esta (parado|travado|bugado))\b/.test(t);
   if (wantsFix && /\b(jogo|personagem|boneco|jogador|3d)\b/.test(t)) {
     return { kind: 'repair', role, mention, name, animation, instruction: raw };
@@ -136,6 +143,27 @@ export function applyGame3DChatCommand(
   const steps: string[] = [];
   let project: Studio3DProject = { ...p, game: { ...DEFAULT_GAME3D, ...(p.game || {}), enabled: true } };
 
+  if (cmd.kind === 'skill') return { project:p, steps:[], preview:false, message:GAME_SKILL_HELP };
+  if (cmd.kind === 'rule') {
+    const rule = cmd.instruction.replace(/^.*?regra(?: do jogo| nova)?\s*[:\-]\s*/i,'').trim().slice(0,140) || cmd.instruction;
+    const customRules = Array.from(new Set([...(project.game?.customRules || []), rule])).slice(-12);
+    project = { ...project, game:{ ...DEFAULT_GAME3D, ...(project.game||{}), enabled:true, customRules } };
+    project = ensurePlayable(project, steps);
+    return { project, steps:[`regra guardada: ${rule}`], preview:false, message:`🧠 **Regra tua guardada na skill do jogo:** “${rule}”\n✓ Fica neste projeto e entra nas próximas correções. Diz “pré-visualizar jogo” para testar.` };
+  }
+  if (cmd.kind === 'camera') {
+    const cam = cameraFromText(cmd.instruction) || { yaw:-24, pitch:18, zoom:1.05, mode:'segue o jogador' };
+    project = { ...project, game:{ ...DEFAULT_GAME3D, ...(project.game||{}), enabled:true, cameraFollow:true, cameraYaw:cam.yaw, cameraPitch:cam.pitch, cameraZoom:cam.zoom, cameraMode:cam.mode } };
+    project = ensurePlayable(project, steps);
+    return { project, steps:[`câmara ${cam.mode}`], preview:/pre[- ]?visualizar|testar|jogar/.test(t), message:`🎥 **Câmara do jogo: ${cam.mode}** (yaw ${cam.yaw}°, pitch ${cam.pitch}°, zoom ${cam.zoom}).\n✓ Guardada no projeto e usada na pré-visualização. Diz “pré-visualizar jogo” para veres a mexer.` };
+  }
+  if (cmd.kind === 'reference') {
+    const ref = findGameReference(cmd.instruction);
+    if (!ref) return { project:p, steps:[], preview:false, message:'🎬 Guardei o vídeo como referência de contexto. Diz-me o género para eu construir já: “tipo Minecraft”, “plataformas”, “corrida”, “FPS”, “RPG”, “puzzle” ou “tower defense” — sem copiar assets do vídeo.' };
+    const appliedRef = applyGameReference(project, ref);
+    project = ensurePlayable(appliedRef.project, steps);
+    return { project, steps:appliedRef.steps, preview:/pre[- ]?visualizar|testar|jogar agora/.test(t), message:referenceMessage(ref, appliedRef.steps, project.game?.customRules || []) };
+  }
   if (cmd.kind === 'add-gallery') {
     if (!galleryItem) {
       return { project: p, steps, preview: false, message: `Não encontrei ${cmd.mention ? `@${cmd.mention}` : 'a imagem'} na galeria. Escreve \`/myphotos\`, escolhe com @nome e diz “cria um jogo 3D com @nome”.` };
@@ -208,6 +236,7 @@ export const GAME3D_HELP = [
   '• “faz um sprite de robô” / `/sprites robô` — criar/procurar sprite e meter no jogo',
   '• “corrige o jogo, o personagem não mexe” — auto-correção de jogador/controlos/gravidade/câmara',
   '• “pré-visualizar jogo” — abre o jogo jogável numa página à parte',
+  '• Skill 3D: “tipo Minecraft”, “câmara 45 graus”, “regra do jogo: …”, `/skill3d`',
 ].join('\n');
 
 export function game3dChecklist(p: Studio3DProject): Array<{ label: string; ok: boolean }> {
