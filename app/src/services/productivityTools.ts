@@ -21,15 +21,31 @@ export function buildTutorialSuggestions(prompt: string, content: string): Tutor
   ];
 }
 
+export function isValidLocalDateTime(value: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec((value || '').trim());
+  if (!m) return false;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number);
+  if (h > 23 || mi > 59) return false;
+  const dt = new Date(y, mo - 1, d, h, mi);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d && dt.getHours() === h && dt.getMinutes() === mi;
+}
+export function toLocalDateTimeValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 function parseDue(text: string): string | undefined {
   const date = text.match(/\b(20\d{2})-(\d{2})-(\d{2})(?:[ T](\d{1,2}):(\d{2}))?/);
-  if (date) return `${date[1]}-${date[2]}-${date[3]}T${(date[4] || '09').padStart(2, '0')}:${date[5] || '00'}`;
+  if (date) {
+    const value = `${date[1]}-${date[2]}-${date[3]}T${(date[4] || '09').padStart(2, '0')}:${date[5] || '00'}`;
+    return isValidLocalDateTime(value) ? value : undefined;
+  }
   const time = text.match(/(?:às|as)\s*(\d{1,2})(?::(\d{2}))?/i);
+  if (time && (Number(time[1]) > 23 || Number(time[2] || 0) > 59)) return undefined;
   const base = new Date();
   if (/amanh[ãa]/i.test(text)) base.setDate(base.getDate() + 1);
   else if (!/hoje/i.test(text)) return undefined;
   base.setHours(Number(time?.[1] || 9), Number(time?.[2] || 0), 0, 0);
-  const pad=(n:number)=>String(n).padStart(2,'0'); return `${base.getFullYear()}-${pad(base.getMonth()+1)}-${pad(base.getDate())}T${pad(base.getHours())}:${pad(base.getMinutes())}`;
+  return toLocalDateTimeValue(base);
 }
 
 export function extractAnswerTasks(prompt: string, content: string): AnswerTask[] {
@@ -45,8 +61,8 @@ export function extractAnswerTasks(prompt: string, content: string): AnswerTask[
     if (text.length >= 4 && !items.includes(text)) items.push(text);
     if (items.length >= 10) break;
   }
-  const due = parseDue(`${prompt} ${content}`);
-  return items.map((text) => ({ text, due }));
+  const fallbackDue = parseDue(prompt);
+  return items.map((text) => ({ text, due: parseDue(text) || fallbackDue }));
 }
 
 // v118: gráfico SÓ com dados reais. CSS/HTML/JS (ex.: margin: 0; height: 100%)
@@ -176,13 +192,31 @@ export function createAnswerPdfBlob(params: {
   return new Blob([bytes], { type: 'application/pdf' });
 }
 
+function icsEscape(text: string): string {
+  return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+}
+function icsFold(line: string): string {
+  // RFC 5545: linhas <= 75 octetos, continuação com espaço inicial.
+  const out: string[] = [];
+  let rest = line;
+  while (new TextEncoder().encode(rest).length > 75) {
+    let cut = 70;
+    while (cut > 0 && new TextEncoder().encode(rest.slice(0, cut)).length > 74) cut--;
+    out.push(rest.slice(0, cut));
+    rest = ` ${rest.slice(cut)}`;
+  }
+  out.push(rest);
+  return out.join('\r\n');
+}
 export function createTasksIcs(title: string, tasks: AnswerTask[], whenLocal: string): Blob {
-  const start = new Date(whenLocal);
+  if (!isValidLocalDateTime(whenLocal)) throw new RangeError('Data/hora inválida para agendar. Escolhe uma data real.');
+  const start = new Date(whenLocal); // datetime-local = hora local do telemóvel
   const fmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   const end = new Date(start.getTime() + 60 * 60 * 1000);
-  const desc = tasks.map((t) => `- ${t.text}`).join('\\n');
-  const ics = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Space Memory//PT','BEGIN:VEVENT',
-    `UID:${Date.now()}@space-memory`,`DTSTAMP:${fmt(new Date())}`,`DTSTART:${fmt(start)}`,`DTEND:${fmt(end)}`,
-    `SUMMARY:${title.replace(/\n/g, ' ')}`,`DESCRIPTION:${desc}`,'END:VEVENT','END:VCALENDAR'].join('\r\n');
-  return new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const desc = tasks.map((t) => `- ${t.text}`).join('\n');
+  const uid = `sm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}@space-memory`;
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Space Memory//PT', 'BEGIN:VEVENT',
+    `UID:${uid}`, `DTSTAMP:${fmt(new Date())}`, `DTSTART:${fmt(start)}`, `DTEND:${fmt(end)}`,
+    `SUMMARY:${icsEscape(title)}`, `DESCRIPTION:${icsEscape(desc)}`, 'END:VEVENT', 'END:VCALENDAR'];
+  return new Blob([lines.map(icsFold).join('\r\n') + '\r\n'], { type: 'text/calendar;charset=utf-8' });
 }

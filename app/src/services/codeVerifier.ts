@@ -54,6 +54,30 @@ function staticBalanceCheck(code: string): string | null {
   return null;
 }
 
+// v207: JS puro corre em Worker terminável (while(true) não congela a app);
+// JS com DOM/canvas continua em iframe sandbox (precisa de documento).
+function runJsInWorker(code: string, timeoutMs = 3000): Promise<{ ok: boolean; detail: string }> {
+  return new Promise((resolve) => {
+    if (typeof Worker === 'undefined') { resolve({ ok: false, detail: 'Worker indisponível — JS não executado' }); return; }
+    const src = `onmessage=function(ev){try{new Function(ev.data)();postMessage({ok:true});}catch(e){postMessage({ok:false,detail:String(e&&e.message||e).slice(0,300)});}};`;
+    let url = ''; let worker: Worker | null = null; let settled = false;
+    const finish = (ok: boolean, detail: string) => {
+      if (settled) return; settled = true;
+      try { worker?.terminate(); } catch { /* morto */ }
+      if (url) URL.revokeObjectURL(url);
+      resolve({ ok, detail });
+    };
+    try {
+      url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      worker = new Worker(url);
+    } catch (e) { finish(false, `sandbox Worker falhou: ${String((e as Error)?.message || e)}`); return; }
+    worker.onmessage = (ev: MessageEvent) => finish(!!ev.data?.ok, ev.data?.ok ? 'executou sem erros (Worker)' : String(ev.data?.detail || 'erro de execução'));
+    worker.onerror = (ev) => finish(false, `Erro na sandbox: ${String((ev as ErrorEvent).message || 'desconhecido').slice(0, 240)}`);
+    setTimeout(() => finish(false, 'sandbox excedeu o tempo e foi terminada (loop infinito? timeout não é sucesso)'), timeoutMs);
+    worker.postMessage(code);
+  });
+}
+
 function runInSandbox(html: string, timeoutMs = 4500): Promise<{ ok: boolean; detail: string }> {
   return new Promise((resolve) => {
     if (typeof document === 'undefined') {
@@ -104,7 +128,7 @@ function runInSandbox(html: string, timeoutMs = 4500): Promise<{ ok: boolean; de
     doc += done;
     iframe.srcdoc = doc;
     document.body.appendChild(iframe);
-    setTimeout(() => finish(false, 'sandbox não confirmou execução no tempo de teste'), timeoutMs); // v90: timeout não é sucesso
+    setTimeout(() => finish(false, 'sandbox não confirmou execução no tempo de teste (iframe removido; timeout não é sucesso)'), timeoutMs);
   });
 }
 
@@ -135,6 +159,12 @@ export async function verifyCodeBlock(block: CodeBlock, options: VerifyOptions =
     }
     if (options.requireTouchControls && (lang === 'html' || lang === 'htm') && !(/sm-touch-controls|touchstart|touchend|pointerdown|ontouch/i.test(block.code) || (/<button\b/i.test(block.code) && /(ArrowUp|ArrowDown|ArrowLeft|ArrowRight|↑|↓|←|→)/i.test(block.code)))) {
       return { language: lang, status: 'error', detail: 'Sem controlos táteis para telemóvel: só teclado/setas não chega; adiciona botões no ecrã e/ou swipe.' };
+    }
+    const needsDom = lang === 'html' || lang === 'htm'
+      || /\b(document|window|canvas|localStorage|navigator|requestAnimationFrame|addEventListener)\b/.test(block.code);
+    if (!needsDom) {
+      const run = await runJsInWorker(block.code);
+      return { language: lang, status: run.ok ? 'ok' : 'error', detail: run.detail };
     }
     const html = lang === 'html' || lang === 'htm'
       ? block.code

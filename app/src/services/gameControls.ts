@@ -78,7 +78,7 @@ export function actionForKey(profile:ControlProfile,key:string):GameAction|null{
 /** Gamepad standard mapping (Xbox/PlayStation): axes + botões. */
 export function readGamepadActions(padState:Gamepad|null):Set<GameAction>{
  const out=new Set<GameAction>(); if(!padState)return out;
- const ax=padState.axes[0]||0, ay=padState.axes[1]||0, dead=0.28;
+ const ax=Number.isFinite(padState.axes[0])?padState.axes[0]:0, ay=Number.isFinite(padState.axes[1])?padState.axes[1]:0, dead=0.28;
  if(ax<-dead)out.add('left'); if(ax>dead)out.add('right');
  if(ay<-dead)out.add('up'); if(ay>dead)out.add('down');
  const b=(i:number)=>!!padState.buttons[i]?.pressed;

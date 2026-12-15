@@ -40,6 +40,58 @@ const UA = { Accept: 'application/json' };
 const prettify = (slug: string) => slug.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()).trim();
 const english = (q: string) => translatePortugueseImageQuery(q) || q;
 
+export const GAME_SOURCE_LIMITS = {
+  searchTimeoutMs: 12000, downloadTimeoutMs: 60000,
+  jsonBytes: 4 * 1024 * 1024, glbBytes: 30 * 1024 * 1024, archiveBytes: 40 * 1024 * 1024,
+  zipEntries: 256, zipEntryBytes: 40 * 1024 * 1024, zipTotalBytes: 64 * 1024 * 1024, zipRatio: 120,
+} as const;
+
+/** Fetch com timeout real (AbortController) — fonte pendurada não bloqueia. */
+export async function fetchWithTimeout(doFetch: FetchFn, url: string, init: RequestInit = {}, timeoutMs: number = GAME_SOURCE_LIMITS.searchTimeoutMs): Promise<Response> {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    return await doFetch(url, { ...init, signal: ctrl?.signal });
+  } catch (e) {
+    if (ctrl?.signal.aborted) throw new Error(`Fonte demorou mais de ${Math.round(timeoutMs / 1000)}s (timeout) — tenta outra vez.`);
+    throw e;
+  } finally { if (timer) clearTimeout(timer); }
+}
+
+/** Lê body em streaming com teto: aborta ao passar, sem descarregar tudo. */
+export async function readBodyCapped(res: Response, maxBytes: number, label: string): Promise<ArrayBuffer> {
+  const declared = Number(res.headers?.get?.('content-length') || 0);
+  if (declared > maxBytes) throw new Error(`${label} demasiado grande (${(declared / 1048576).toFixed(1)} MB; máx. ${(maxBytes / 1048576).toFixed(0)} MB).`);
+  const reader = (res.body as ReadableStream<Uint8Array> | null)?.getReader?.();
+  if (!reader) {
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > maxBytes) throw new Error(`${label} demasiado grande para o telemóvel (máx. ${(maxBytes / 1048576).toFixed(0)} MB).`);
+    return buf;
+  }
+  const chunks: Uint8Array[] = []; let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    total += value.byteLength;
+    if (total > maxBytes) { try { await reader.cancel(); } catch { /* já fechado */ }
+      throw new Error(`${label} demasiado grande para o telemóvel (máx. ${(maxBytes / 1048576).toFixed(0)} MB) — download interrompido.`); }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total); let off = 0;
+  for (const c of chunks) { out.set(c, off); off += c.byteLength; }
+  return out.buffer;
+}
+async function fetchJsonCapped(doFetch: FetchFn, url: string, init: RequestInit = {}, timeoutMs?: number): Promise<any> {
+  const res = await fetchWithTimeout(doFetch, url, init, timeoutMs);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const buf = await readBodyCapped(res, GAME_SOURCE_LIMITS.jsonBytes, 'Resposta da fonte');
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+// Cache de pesquisa/catálogo (5 min): repetir termo não volta à rede.
+const searchCache = new Map<string, { at: number; value: { results: GameSourceResult[]; errors: string[] } }>();
+export const clearGameSourceCache = () => searchCache.clear();
+
 // ---------- Poly Haven (CC0, sem chave) ----------
 export function parsePolyHavenSearch(data: unknown, kind: GameSourceKind, limit = 8): GameSourceResult[] {
   const results = (data as { results?: Array<{ slug?: string }> })?.results || [];
@@ -74,9 +126,9 @@ export function pickPolyHavenFile(files: any, kind: GameSourceKind): { url: stri
 
 async function searchPolyHaven(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
   const type = kind === 'texture' ? 'textures' : kind === 'background' ? 'hdris' : 'models';
-  const res = await doFetch(`https://api.polyhaven.com/search?q=${encodeURIComponent(query)}&t=${type}`, { headers: UA });
-  if (!res.ok) throw new Error(`Poly Haven HTTP ${res.status}`);
-  return parsePolyHavenSearch(await res.json(), kind);
+  const data = await fetchJsonCapped(doFetch, `https://api.polyhaven.com/search?q=${encodeURIComponent(query)}&t=${type}`, { headers: UA })
+    .catch((e) => { throw new Error(`Poly Haven: ${e instanceof Error ? e.message : 'indisponível'}`); });
+  return parsePolyHavenSearch(data, kind);
 }
 
 // ---------- ambientCG (CC0, sem chave) ----------
@@ -104,12 +156,10 @@ export function parseAmbientCgResults(data: unknown, kind: GameSourceKind, limit
 async function searchAmbientCg(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
   if (kind !== 'texture' && kind !== 'background') return [];
   const type = kind === 'background' ? 'hdri' : 'material';
-  const res = await doFetch(
+  const data = await fetchJsonCapped(doFetch,
     `https://ambientcg.com/api/v3/assets?type=${type}&q=${encodeURIComponent(english(query))}&limit=8&sort=popular&include=title,tags,previews`,
-    { headers: UA },
-  );
-  if (!res.ok) throw new Error(`ambientCG HTTP ${res.status}`);
-  return parseAmbientCgResults(await res.json(), kind);
+    { headers: UA }).catch((e) => { throw new Error(`ambientCG: ${e instanceof Error ? e.message : 'indisponível'}`); });
+  return parseAmbientCgResults(data, kind);
 }
 
 // ---------- Gobkit (CC0 GLB animados diretos, sem conta) ----------
@@ -159,9 +209,9 @@ export function parseGobkitCatalog(data: unknown, query: string, kind: GameSourc
 }
 async function searchGobkit(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
   if (kind === 'texture' || kind === 'background') return [];
-  const res = await doFetch('https://gobkit.com/api/free', { headers: UA });
-  if (!res.ok) throw new Error(`Gobkit HTTP ${res.status}`);
-  return parseGobkitCatalog(await res.json(), query, kind);
+  const data = await fetchJsonCapped(doFetch, 'https://gobkit.com/api/free', { headers: UA })
+    .catch((e) => { throw new Error(`Gobkit: ${e instanceof Error ? e.message : 'indisponível'}`); });
+  return parseGobkitCatalog(data, query, kind);
 }
 
 // ---------- Sketchfab CC descarregável (pesquisa pública) ----------
@@ -188,12 +238,10 @@ async function searchSketchfab(query: string, kind: GameSourceKind, doFetch: Fet
   if (kind === 'texture' || kind === 'background') return [];
   const animated = kind === 'character' || kind === 'animation' ? '&animated=true' : '';
   const jobs = ['cc0', 'by', 'by-sa'].map(async (license) => {
-    const res = await doFetch(
+    const data = await fetchJsonCapped(doFetch,
       `https://api.sketchfab.com/v3/search?type=models&downloadable=true&license=${license}&q=${encodeURIComponent(english(query))}&count=6${animated}`,
-      { headers: UA },
-    );
-    if (!res.ok) throw new Error(`Sketchfab HTTP ${res.status}`);
-    return parseSketchfabResults(await res.json(), kind, 6);
+      { headers: UA }).catch((e) => { throw new Error(`Sketchfab: ${e instanceof Error ? e.message : 'indisponível'}`); });
+    return parseSketchfabResults(data, kind, 6);
   });
   const settled = await Promise.allSettled(jobs);
   const out: GameSourceResult[] = [];
@@ -234,8 +282,20 @@ export async function searchGameSources(
   query: string, kind: GameSourceKind, options: { fetchFn?: FetchFn; limit?: number } = {},
 ): Promise<{ results: GameSourceResult[]; errors: string[] }> {
   const doFetch = options.fetchFn ?? ((url: string, init?: RequestInit) => fetch(url, init));
+  const cacheKey = options.fetchFn ? '' : `${kind}:${normText(query)}:${options.limit ?? 16}`;
+  if (cacheKey) {
+    const hit = searchCache.get(cacheKey);
+    if (hit && Date.now() - hit.at < 5 * 60_000) return hit.value;
+  }
+  const finish = (value: { results: GameSourceResult[]; errors: string[] }) => {
+    if (cacheKey && value.results.length) {
+      if (searchCache.size > 40) searchCache.clear();
+      searchCache.set(cacheKey, { at: Date.now(), value });
+    }
+    return value;
+  };
   if (kind === 'sound' || kind === 'music') {
-    try { return { results: (await searchOpenverseGameAudio(query, kind, doFetch)).slice(0, options.limit ?? 16), errors: [] }; }
+    try { return finish({ results: (await searchOpenverseGameAudio(query, kind, doFetch)).slice(0, options.limit ?? 16), errors: [] }); }
     catch (e) { return { results: [], errors: [e instanceof Error ? e.message : 'Openverse áudio indisponível'] }; }
   }
   const jobs = [
@@ -263,27 +323,46 @@ export async function searchGameSources(
     }
   }
   interleaved.sort((a, b) => direct(a) - direct(b));
-  return { results: interleaved.slice(0, options.limit ?? 16), errors };
+  return finish({ results: interleaved.slice(0, options.limit ?? 16), errors });
 }
 
 // ---------- Importar dentro da app ----------
 async function unzipEntries(buffer: ArrayBuffer): Promise<Map<string, ArrayBuffer>> {
+  // v207 limites anti zip-bomb: nº entradas, tamanho por entrada/total e
+  // rácio de compressão; só extrai .glb/.gltf/.bin (texturas não entram no
+  // render e só gastavam memória); descompressão em streaming com teto.
   const view = new DataView(buffer);
   const entries = new Map<string, ArrayBuffer>();
-  let offset = 0;
+  let offset = 0; let count = 0; let totalOut = 0;
   while (offset + 30 <= buffer.byteLength && view.getUint32(offset, true) === 0x04034b50) {
+    if (++count > GAME_SOURCE_LIMITS.zipEntries) throw new Error('Arquivo com demasiadas entradas — recusado por segurança.');
+    const flags = view.getUint16(offset + 6, true);
     const method = view.getUint16(offset + 8, true);
     const compressedSize = view.getUint32(offset + 18, true);
+    const uncompressedSize = view.getUint32(offset + 22, true);
     const nameLength = view.getUint16(offset + 26, true);
     const extraLength = view.getUint16(offset + 28, true);
+    if (flags & 0x08) throw new Error('Arquivo ZIP com data-descriptor não suportado; descarrega o GLB direto.');
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff) throw new Error('Arquivo ZIP64 demasiado grande para o telemóvel.');
     const name = new TextDecoder().decode(new Uint8Array(buffer, offset + 30, nameLength));
     const start = offset + 30 + nameLength + extraLength;
-    const compressed = buffer.slice(start, start + compressedSize);
-    if (name && !name.endsWith('/')) {
+    if (start + compressedSize > buffer.byteLength) throw new Error('Arquivo ZIP truncado/corrompido.');
+    const wanted = /\.(glb|gltf|bin)$/i.test(name) && !name.endsWith('/');
+    if (wanted) {
+      if (uncompressedSize > GAME_SOURCE_LIMITS.zipEntryBytes) throw new Error(`Entrada ${name} demasiado grande no arquivo.`);
+      if (compressedSize > 0 && uncompressedSize / compressedSize > GAME_SOURCE_LIMITS.zipRatio) {
+        throw new Error('Arquivo com compressão suspeita (possível zip-bomb) — recusado.');
+      }
+      totalOut += uncompressedSize;
+      if (totalOut > GAME_SOURCE_LIMITS.zipTotalBytes) throw new Error('Arquivo descomprimido demasiado grande para o telemóvel.');
+      const compressed = buffer.slice(start, start + compressedSize);
       if (method === 0) entries.set(name, compressed);
       else if (method === 8 && typeof DecompressionStream !== 'undefined') {
         const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        entries.set(name, await new Response(stream).arrayBuffer());
+        const capped = await readBodyCapped(new Response(stream), GAME_SOURCE_LIMITS.zipEntryBytes, `Entrada ${name}`);
+        entries.set(name, capped);
+      } else {
+        throw new Error(`Arquivo ZIP com método de compressão ${method} não suportado.`);
       }
     }
     offset = start + compressedSize;
@@ -302,23 +381,22 @@ export async function importGameSource(
 ): Promise<GameSourceImport> {
   const doFetch = options.fetchFn ?? ((url: string, init?: RequestInit) => fetch(url, init));
   if (result.source === 'Poly Haven' && result.slug) {
-    const filesRes = await doFetch(`https://api.polyhaven.com/files/${encodeURIComponent(result.slug)}`, { headers: UA });
-    if (!filesRes.ok) throw new Error(`Poly Haven files HTTP ${filesRes.status}`);
-    const picked = pickPolyHavenFile(await filesRes.json(), result.kind);
+    const files = await fetchJsonCapped(doFetch, `https://api.polyhaven.com/files/${encodeURIComponent(result.slug)}`, { headers: UA })
+      .catch((e) => { throw new Error(`Poly Haven files: ${e instanceof Error ? e.message : 'indisponível'}`); });
+    const picked = pickPolyHavenFile(files, result.kind);
     if (!picked) throw new Error('Poly Haven não tem ficheiro leve para este asset.');
     if (result.importKind === 'image') return { type: 'image', imageUrl: picked.url };
-    const gltfRes = await doFetch(picked.url, { headers: UA });
-    if (!gltfRes.ok) throw new Error(`Poly Haven glTF HTTP ${gltfRes.status}`);
-    const json = await gltfRes.json();
+    const json = await fetchJsonCapped(doFetch, picked.url, { headers: UA }, GAME_SOURCE_LIMITS.downloadTimeoutMs)
+      .catch((e) => { throw new Error(`Poly Haven glTF: ${e instanceof Error ? e.message : 'indisponível'}`); });
     const buffers: ArrayBuffer[] = [];
     for (const bufferDef of json.buffers || []) {
       const uri = String(bufferDef.uri || '');
       const include = picked.include?.[uri] || Object.entries(picked.include || {})
         .find(([name]) => name.split('/').pop() === uri.split('/').pop())?.[1];
       const url = include?.url || new URL(uri, picked.url).toString();
-      const binRes = await doFetch(url);
+      const binRes = await fetchWithTimeout(doFetch, url, {}, GAME_SOURCE_LIMITS.downloadTimeoutMs);
       if (!binRes.ok) throw new Error(`Buffer glTF HTTP ${binRes.status}`);
-      buffers.push(await binRes.arrayBuffer());
+      buffers.push(await readBodyCapped(binRes, GAME_SOURCE_LIMITS.glbBytes, 'Buffer glTF'));
     }
     const preflight = preflightGltfData(json, buffers.reduce((sum, b) => sum + b.byteLength, 0), `${result.title}.gltf`);
     return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`), preflight, preflightSummary: glbPreflightSummary(preflight) };
@@ -330,10 +408,9 @@ export async function importGameSource(
     return { type: 'image', imageUrl: result.downloadUrl };
   }
   if (result.importKind === 'glb' && result.downloadUrl) {
-    const res = await doFetch(result.downloadUrl);
+    const res = await fetchWithTimeout(doFetch, result.downloadUrl, {}, GAME_SOURCE_LIMITS.downloadTimeoutMs);
     if (!res.ok) throw new Error(`GLB HTTP ${res.status}`);
-    const buffer = await res.arrayBuffer();
-    if (buffer.byteLength > 30 * 1024 * 1024) throw new Error('GLB demasiado grande para o telemóvel (máx. 30 MB).');
+    const buffer = await readBodyCapped(res, GAME_SOURCE_LIMITS.glbBytes, 'GLB');
     const preflight = preflightGlb(buffer, `${result.title}.glb`);
     return { type: 'model', parsed: parseGlb(buffer, `${result.title}.glb`), preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
@@ -342,17 +419,16 @@ export async function importGameSource(
     if (!token) {
       throw new Error('Sketchfab exige login/token para descarregar: cola o teu token gratuito no painel Assets (fica só neste telemóvel) ou escolhe um resultado CC0 direto (Poly Haven/Gobkit).');
     }
-    const res = await doFetch(`https://api.sketchfab.com/v3/models/${result.uid}/download`, {
+    const res = await fetchWithTimeout(doFetch, `https://api.sketchfab.com/v3/models/${result.uid}/download`, {
       headers: { ...UA, Authorization: `Token ${token}` },
     });
     if (!res.ok) throw new Error(`Sketchfab download HTTP ${res.status}${res.status === 401 ? ' (token inválido?)' : ''}`);
-    const data = await res.json();
+    const data = JSON.parse(new TextDecoder().decode(await readBodyCapped(res, GAME_SOURCE_LIMITS.jsonBytes, 'Resposta Sketchfab')));
     const archiveUrl = data?.gltf?.url || data?.glb?.url;
     if (!archiveUrl) throw new Error('Sketchfab não devolveu arquivo glTF para este modelo.');
-    const archiveRes = await doFetch(archiveUrl);
+    const archiveRes = await fetchWithTimeout(doFetch, archiveUrl, {}, GAME_SOURCE_LIMITS.downloadTimeoutMs);
     if (!archiveRes.ok) throw new Error(`Arquivo Sketchfab HTTP ${archiveRes.status}`);
-    const archive = await archiveRes.arrayBuffer();
-    if (archive.byteLength > 40 * 1024 * 1024) throw new Error('Arquivo demasiado grande para o telemóvel (máx. 40 MB).');
+    const archive = await readBodyCapped(archiveRes, GAME_SOURCE_LIMITS.archiveBytes, 'Arquivo Sketchfab');
     const entries = await unzipEntries(archive);
     const glbEntry = [...entries.entries()].find(([name]) => /\.glb$/i.test(name));
     if (glbEntry) { const preflight = preflightGlb(glbEntry[1], `${result.title}.glb`); return { type: 'model', parsed: parseGlb(glbEntry[1], `${result.title}.glb`), preflight, preflightSummary: glbPreflightSummary(preflight) }; }

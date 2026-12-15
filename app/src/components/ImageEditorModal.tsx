@@ -46,12 +46,14 @@ import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
 import { inpaintPixels, type CleanMode } from '../services/cleanInpaint'; // limpar-textura-real-v169
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
-import { BACKGROUND_PRESETS, FRAME_PRESETS, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
+import { BACKGROUND_PRESETS, FRAME_PRESETS, coverSize, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
 import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, type DetectedMark } from '../services/textLogoDetect'; // detetar-texto-logo-v170
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 import { improveSvgWithAi } from '../services/svgAi'; // efeitos-ia-v173
 import { ADVANCED_DEFAULTS, applyToneAndSharpness, buildToneLut, freeCropRect, isAdvancedActive, scaleCssFilter } from '../services/advancedAdjust'; // editor-avancado-v180
+import { downloadBlobExact } from '../services/exactImage';
+import { ConfirmDialog } from './ConfirmDialog';
 import { favoriteStyleLesson, loadFavoriteStyles, recordFavoriteUse, removeFavoriteStyle, saveFavoriteStyles, upsertFavoriteStyle, type FavoriteStyle } from '../services/favoriteStyles'; // estilos-favoritos-v181
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
@@ -60,6 +62,10 @@ interface ImageEditorModalProps {
   item: GalleryItem | null;
   onClose: () => void;
   onSave: (updated: GalleryItem) => void;
+  // Patch só de metadados (pin/feedback/fundo): sem isto, pin/feedback
+  // NÃO chamam onSave com o item antigo (apagaria edições por guardar);
+  // ficam locais e entram no Guardar. App deve ligar onPatchItem.
+  onPatchItem?: (id: string, patch: Partial<GalleryItem>) => void;
 }
 
 type EditorTool =
@@ -108,10 +114,38 @@ export function fitEditorCanvasSize(naturalWidth: number, naturalHeight: number)
   return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
 }
 
+// Rodar 90° a sério: a tela troca largura/altura e a geometria das camadas
+// roda com ela (sem cortar imagem não-quadrada). adjustments.rotation fica
+// só com o endireitar fino (-45..45).
+export function splitRotation(rotation: number): { quarter: number; fine: number } {
+  const quarter = Math.round((rotation || 0) / 90);
+  return { quarter: ((quarter % 4) + 4) % 4, fine: (rotation || 0) - Math.round((rotation || 0) / 90) * 90 };
+}
+export function rotateSceneLayers(
+  layers: EditorLayer[],
+  size: { width: number; height: number },
+  quarterTurns: number,
+): { layers: EditorLayer[]; size: { width: number; height: number } } {
+  let curLayers = layers.map((l) => ({ ...l }));
+  let curSize = { ...size };
+  const turns = ((quarterTurns % 4) + 4) % 4;
+  for (let t = 0; t < turns; t++) {
+    const { width: W, height: H } = curSize;
+    curLayers = curLayers.map((l) => {
+      const cx = l.x ?? W / 2; const cy = l.y ?? H / 2;
+      // +90° (sentido do relógio): (x,y) -> (H-y, x); caixa local fica, roda a camada.
+      return { ...l, x: Math.round(H - cy), y: Math.round(cx), rotation: ((l.rotation ?? 0) + 90) % 360 };
+    });
+    curSize = { width: H, height: W };
+  }
+  return { layers: curLayers, size: curSize };
+}
+
 export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   item,
   onClose,
   onSave,
+  onPatchItem,
 }) => {
   const [layers, setLayers] = useState<EditorLayer[]>([]);
   const [activeLayerId, setActiveLayerId] = useState<string>('');
@@ -191,8 +225,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
   const [timelineOpen, setTimelineOpen] = useState(false); // editor-espacoso-v140: fechada por defeito
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const [markFrame, setMarkFrame] = useState<{ layerId: string; cx: number; cy: number; w: number; h: number; rot: number; flip: boolean } | null>(null);
+  const historyRef = useRef<HistorySnapshot[]>([]);
+  const historyIndexRef = useRef(-1);
+  const initialSignatureRef = useRef('');
+  const dragStartPosRef = useRef<{ id: string; x?: number; y?: number } | null>(null);
+  const applyingBgRef = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasSizeRef = useRef(canvasSize); canvasSizeRef.current = canvasSize;
   const inpaintMaskRef = useRef<HTMLCanvasElement | null>(null);
   const isDrawingRef = useRef(false);
   const dragModeRef = useRef<'none' | 'inpaint' | 'move' | 'lasso' | 'pan'>('none');
@@ -213,21 +255,29 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const lassoRafRef = useRef(0); // mascara-sem-travar-v165: pontos do lasso por frame
   const lassoPointsRef = useRef<Array<{ x: number; y: number }>>([]); // mascara-sem-travar-v165
 
+  // Histórico via refs: pushes seguidos no mesmo tick não se apagam uns aos
+  // outros com closures antigas de history/historyIndex.
   const pushHistory = useCallback(
-    (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size = canvasSize) => {
+    (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size?: { width: number; height: number }) => {
       const updated = [
-        ...history.slice(0, historyIndex + 1),
-        { label, timestamp: Date.now(), layers: nextLayers.map((l) => ({ ...l })), adjustments: { ...nextAdj }, canvasSize: { ...size } },
+        ...historyRef.current.slice(0, historyIndexRef.current + 1),
+        { label, timestamp: Date.now(), layers: nextLayers.map((l) => ({ ...l })), adjustments: { ...nextAdj }, canvasSize: { ...(size || canvasSizeRef.current) } },
       ].slice(-12); // historico-leve-v143
+      historyRef.current = updated;
+      historyIndexRef.current = updated.length - 1;
       setHistory(updated);
       setHistoryIndex(updated.length - 1);
     },
-    [canvasSize, history, historyIndex]
+    []
   );
 
   useEffect(() => {
     if (!item) return;
     setPinned(!!item.pinned); setFeedback(item.feedback); setMetaStatus('');
+    setBgFeedbackSaved(item.bgRemovalFeedback); setPendingBgFeedback(null);
+    setDetectedMarks([]); setSelectedMarkIds([]); setMarkFrame(null);
+    setCloseConfirmOpen(false); setDetectedBg(null); setPickedBgPoint(undefined);
+    initialSignatureRef.current = '';
     let cancelled = false;
     // v139: camadas antigas de stickers/objetos programados (SVG gerado por
     // código, ex.: cão dourado) não voltam a aparecer no editor.
@@ -251,7 +301,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           ];
 
 
-    const initAdj = item.adjustments ? { ...item.adjustments } : { ...DEFAULT_ADJUSTMENTS };
+    const rawAdj = item.adjustments ? { ...item.adjustments } : { ...DEFAULT_ADJUSTMENTS };
+    // Rotação guardada em quartos de volta entra na geometria/tela ao abrir
+    // (antes rodava dentro da mesma tela e cortava imagens não-quadradas).
+    const { quarter: initQuarter, fine: initFine } = splitRotation(rawAdj.rotation || 0);
+    const initAdj = { ...rawAdj, rotation: initFine };
     // Dimensões reais: editorWidth/Height guardadas, senão item, senão imagem natural.
     const knownSize = item.editorWidth && item.editorHeight
       ? fitEditorCanvasSize(item.editorWidth, item.editorHeight)
@@ -287,11 +341,18 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         const firstRaster = scaled.find((l) => l.dataUrl && l.type !== 'paint');
         if (firstRaster) firstRaster.visible = true;
       }
-      setCanvasSize(size);
-      setLayers(scaled);
-      latestLayersRef.current = scaled;
-      setHistory([{ label: 'Base', timestamp: Date.now(), layers: scaled.map((l) => ({ ...l })), adjustments: { ...initAdj }, canvasSize: { ...size } }]);
+      const rotated = rotateSceneLayers(scaled, size, initQuarter);
+      setCanvasSize(rotated.size);
+      setLayers(rotated.layers);
+      latestLayersRef.current = rotated.layers;
+      const baseSnap = [{ label: 'Base', timestamp: Date.now(), layers: rotated.layers.map((l) => ({ ...l })), adjustments: { ...initAdj }, canvasSize: { ...rotated.size } }];
+      historyRef.current = baseSnap; historyIndexRef.current = 0;
+      setHistory(baseSnap);
       setHistoryIndex(0);
+      initialSignatureRef.current = JSON.stringify({
+        scene: { layers: rotated.layers, adjustments: initAdj, size: rotated.size },
+        meta: { pinned: !!item.pinned, feedback: item.feedback, bg: item.bgRemovalFeedback?.at || 0 },
+      });
     };
     const firstObj = [...baseLayers].reverse().find((l) => l.type === 'object' || l.type === 'text');
     setActiveLayerId(firstObj ? firstObj.id : baseLayers[0].id);
@@ -323,16 +384,27 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     latestLayersRef.current = layers;
   }, [layers]);
 
+  const cacheImage = (src: string, img: HTMLImageElement) => {
+    const cache = imageCacheRef.current;
+    cache.delete(src); cache.set(src, img);
+    // LRU com teto: 24 imagens e ~24M de caracteres de chave (dataUrls).
+    let keyChars = 0; for (const k of cache.keys()) keyChars += k.length;
+    while (cache.size > 24 || keyChars > 24_000_000) {
+      const oldest = cache.keys().next().value as string | undefined;
+      if (!oldest || oldest === src) break;
+      keyChars -= oldest.length; cache.delete(oldest);
+    }
+  };
   const loadImage = async (src: string): Promise<HTMLImageElement> => {
     const cached = imageCacheRef.current.get(src);
-    if (cached && cached.complete) return cached;
+    if (cached && cached.complete) { cacheImage(src, cached); return cached; }
 
     try {
       return await new Promise<HTMLImageElement>((resolve, reject) => {
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => {
-          imageCacheRef.current.set(src, img);
+          cacheImage(src, img);
           resolve(img);
         };
         img.onerror = reject;
@@ -346,7 +418,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         return await new Promise<HTMLImageElement>((resolve, reject) => {
           const img = new Image();
           img.onload = () => {
-            imageCacheRef.current.set(src, img);
+            cacheImage(src, img);
             resolve(img);
           };
           img.onerror = reject;
@@ -356,7 +428,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         return await new Promise<HTMLImageElement>((resolve, reject) => {
           const img = new Image();
           img.onload = () => {
-            imageCacheRef.current.set(src, img);
+            cacheImage(src, img);
             resolve(img);
           };
           img.onerror = reject;
@@ -376,7 +448,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const renderSceneToCanvas = useCallback(
-    async (targetCanvas: HTMLCanvasElement, showSelectionOverlay: boolean) => {
+    async (targetCanvas: HTMLCanvasElement, showSelectionOverlay: boolean, adjOverride?: ImageAdjustments) => {
+      const adj = adjOverride ?? adjustments;
       const ctx = targetCanvas.getContext('2d');
       if (!ctx) return;
 
@@ -389,29 +462,29 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       // editor-avancado-v180: o xadrez da prévia entra DEPOIS, por trás
       // (destination-over), para curvas/nitidez só mexerem na imagem.
 
-      const b = 100 + adjustments.brightness;
-      const c = 100 + adjustments.contrast;
-      const s = 100 + adjustments.saturation;
+      const b = 100 + adj.brightness;
+      const c = 100 + adj.contrast;
+      const s = 100 + adj.saturation;
       let effectFilter = '';
-      if (adjustments.effect === 'grayscale') effectFilter = 'grayscale(100%)';
-      else if (adjustments.effect === 'sepia') effectFilter = 'sepia(85%)';
-      else if (adjustments.effect === 'invert') effectFilter = 'invert(100%)';
-      else if (adjustments.effect === 'blur') effectFilter = 'blur(2.5px)';
-      else if (adjustments.effect === 'vivid') effectFilter = 'saturate(165%) contrast(112%)';
-      else if (adjustments.effect === 'warm') effectFilter = 'sepia(38%) saturate(128%) hue-rotate(-8deg) brightness(104%)';
-      else if (adjustments.effect === 'cool') effectFilter = 'hue-rotate(14deg) saturate(108%) brightness(102%) contrast(106%)';
-      else if (adjustments.effect === 'noir') effectFilter = 'grayscale(100%) contrast(138%) brightness(96%)';
-      else if (adjustments.effect === 'pastel') effectFilter = 'saturate(68%) contrast(90%) brightness(108%)';
-      else if (adjustments.effect === 'dramatic') effectFilter = 'contrast(132%) saturate(118%) brightness(94%)';
-      else if (adjustments.effect === 'fade') effectFilter = 'contrast(82%) saturate(76%) brightness(110%) sepia(16%)';
-      else if (adjustments.effect === 'neon') effectFilter = 'saturate(190%) contrast(122%) hue-rotate(-12deg)';
+      if (adj.effect === 'grayscale') effectFilter = 'grayscale(100%)';
+      else if (adj.effect === 'sepia') effectFilter = 'sepia(85%)';
+      else if (adj.effect === 'invert') effectFilter = 'invert(100%)';
+      else if (adj.effect === 'blur') effectFilter = 'blur(2.5px)';
+      else if (adj.effect === 'vivid') effectFilter = 'saturate(165%) contrast(112%)';
+      else if (adj.effect === 'warm') effectFilter = 'sepia(38%) saturate(128%) hue-rotate(-8deg) brightness(104%)';
+      else if (adj.effect === 'cool') effectFilter = 'hue-rotate(14deg) saturate(108%) brightness(102%) contrast(106%)';
+      else if (adj.effect === 'noir') effectFilter = 'grayscale(100%) contrast(138%) brightness(96%)';
+      else if (adj.effect === 'pastel') effectFilter = 'saturate(68%) contrast(90%) brightness(108%)';
+      else if (adj.effect === 'dramatic') effectFilter = 'contrast(132%) saturate(118%) brightness(94%)';
+      else if (adj.effect === 'fade') effectFilter = 'contrast(82%) saturate(76%) brightness(110%) sepia(16%)';
+      else if (adj.effect === 'neon') effectFilter = 'saturate(190%) contrast(122%) hue-rotate(-12deg)';
       // editor-avancado-v180: intensidade do filtro rápido (0..100%)
-      effectFilter = scaleCssFilter(effectFilter, adjustments.effectIntensity ?? 100);
+      effectFilter = scaleCssFilter(effectFilter, adj.effectIntensity ?? 100);
 
       ctx.save();
       ctx.translate(w / 2, h / 2);
-      ctx.rotate((adjustments.rotation * Math.PI) / 180);
-      ctx.scale(adjustments.flipH ? -1 : 1, 1);
+      ctx.rotate((adj.rotation * Math.PI) / 180);
+      ctx.scale(adj.flipH ? -1 : 1, 1);
       ctx.translate(-w / 2, -h / 2);
 
       ctx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%) ${effectFilter}`.trim();
@@ -422,9 +495,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.globalAlpha = layer.opacity;
         ctx.globalCompositeOperation = layer.blendMode;
 
-        const lb = 100 + adjustments.brightness + (layer.brightness ?? 0);
-        const lc = 100 + adjustments.contrast + (layer.contrast ?? 0);
-        const ls = 100 + adjustments.saturation + (layer.saturation ?? 0);
+        const lb = 100 + adj.brightness + (layer.brightness ?? 0);
+        const lc = 100 + adj.contrast + (layer.contrast ?? 0);
+        const ls = 100 + adj.saturation + (layer.saturation ?? 0);
         const lHue = layer.hueRotate ?? 0;
         const lBlur = layer.blur ?? 0;
         const layerFilterParts = [
@@ -433,7 +506,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           `saturate(${Math.max(0, ls)}%)`,
         ];
         if (lHue !== 0) layerFilterParts.push(`hue-rotate(${lHue}deg)`);
-        const temp = adjustments.temperature ?? 0; // auditoria-abas-v168
+        const temp = adj.temperature ?? 0; // auditoria-abas-v168
         if (temp > 0) layerFilterParts.push(`sepia(${Math.min(45, temp)}%)`);
         else if (temp < 0) layerFilterParts.push(`hue-rotate(${Math.max(-18, temp * 0.36)}deg) saturate(104%)`);
         if (lBlur > 0) layerFilterParts.push(`blur(${lBlur}px)`);
@@ -546,10 +619,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
 
-      if (adjustments.effect === 'vignette') {
+      if (adj.effect === 'vignette') {
         const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.72);
         grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, `rgba(0,0,0,${(0.68 * (adjustments.effectIntensity ?? 100)) / 100})`);
+        grad.addColorStop(1, `rgba(0,0,0,${(0.68 * (adj.effectIntensity ?? 100)) / 100})`);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
       }
@@ -581,8 +654,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
           ctx.save();
           ctx.translate(w / 2, h / 2);
-          ctx.rotate((adjustments.rotation * Math.PI) / 180);
-          ctx.scale(adjustments.flipH ? -1 : 1, 1);
+          ctx.rotate((adj.rotation * Math.PI) / 180);
+          ctx.scale(adj.flipH ? -1 : 1, 1);
           ctx.translate(-w / 2, -h / 2);
 
           ctx.translate(cx, cy);
@@ -619,8 +692,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             const oh = (activeLayer.height ?? 180) * (activeLayer.scale ?? 1);
             ctx.save();
             ctx.translate(w / 2, h / 2);
-            ctx.rotate((adjustments.rotation * Math.PI) / 180);
-            ctx.scale(adjustments.flipH ? -1 : 1, 1);
+            ctx.rotate((adj.rotation * Math.PI) / 180);
+            ctx.scale(adj.flipH ? -1 : 1, 1);
             ctx.translate(-w / 2, -h / 2);
             ctx.translate(activeLayer.x ?? w / 2, activeLayer.y ?? h / 2);
             ctx.rotate(((activeLayer.rotation ?? 0) * Math.PI) / 180);
@@ -683,7 +756,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.font = `bold ${Math.max(13, Math.round(w / 42))}px sans-serif`;
         for (const mark of detectedMarks) {
           const selected = selectedMarkIds.includes(mark.id);
-          const bx = mark.box.x * w, by = mark.box.y * h, bw = mark.box.w * w, bh = mark.box.h * h;
+          // Caixas vivem no espaço local da camada alvo (markFrame).
+          const mf = markFrame;
+          let bx = mark.box.x * w, by = mark.box.y * h, bw = mark.box.w * w, bh = mark.box.h * h;
+          if (mf) {
+            const rad = (mf.rot * Math.PI) / 180;
+            let lx = (mark.box.x + mark.box.w / 2 - 0.5) * mf.w;
+            const ly = (mark.box.y + mark.box.h / 2 - 0.5) * mf.h;
+            if (mf.flip) lx = -lx;
+            const ccx = mf.cx + lx * Math.cos(rad) - ly * Math.sin(rad);
+            const ccy = mf.cy + lx * Math.sin(rad) + ly * Math.cos(rad);
+            const swap = Math.abs(Math.sin(rad)) > Math.abs(Math.cos(rad));
+            bw = (swap ? mark.box.h * mf.h : mark.box.w * mf.w);
+            bh = (swap ? mark.box.w * mf.w : mark.box.h * mf.h);
+            bx = ccx - bw / 2; by = ccy - bh / 2;
+          }
           ctx.strokeStyle = selected ? '#10b981' : '#f59e0b';
           ctx.fillStyle = selected ? 'rgba(16,185,129,0.14)' : 'rgba(245,158,11,0.12)';
           ctx.fillRect(bx, by, bw, bh);
@@ -715,7 +802,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds, cropMode, freeCrop]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds, cropMode, freeCrop, markFrame]
   );
 
   // editor-render-sem-travar-v164: sliders (contraste/intensidade) disparam
@@ -785,14 +872,22 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setLayers(snap.layers.map((l) => ({ ...l })));
     setAdjustments({ ...snap.adjustments });
     if (snap.canvasSize) setCanvasSize({ ...snap.canvasSize });
+    historyIndexRef.current = index;
     setHistoryIndex(index);
   };
 
-  const getTargetImageLayer = (): EditorLayer | undefined => {
-    const sel = layers.find((l) => l.id === activeLayerId && l.type === 'image' && l.dataUrl);
-    if (sel) return sel;
-    return layers.find((l) => l.type === 'image' && l.dataUrl);
+  const rotateSceneBy = (degrees: number, nextAdj: ImageAdjustments, label: string) => {
+    const quarter = Math.round(degrees / 90);
+    const rotated = rotateSceneLayers(latestLayersRef.current, canvasSize, quarter);
+    const adj = { ...nextAdj, rotation: splitRotation(nextAdj.rotation || 0).fine };
+    setCanvasSize(rotated.size);
+    setLayers(rotated.layers);
+    setAdjustments(adj);
+    pushHistory(rotated.layers, adj, label, rotated.size);
+    setObjectStatus(`Rodado ${degrees}° — tela agora ${rotated.size.width}×${rotated.size.height}, sem cortar.`);
   };
+
+  const getTargetImageLayer = (): EditorLayer | undefined => getTargetImageLayerIn(layers);
 
   const getCanvasPoint = (e: React.PointerEvent<HTMLCanvasElement>): { x: number; y: number } => {
     const canvas = canvasRef.current!;
@@ -828,14 +923,86 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
 
+  // Alvo = camada SELECIONADA (imagem/objeto), nunca "a que se chama fundo":
+  // renomear camadas não pode mudar o que as ferramentas apagam. Sem seleção
+  // raster, a primeira imagem visível (a de trás na pilha).
   const getTargetImageLayerIn = (sourceLayers: EditorLayer[]): EditorLayer | undefined => {
-    const background = sourceLayers.find((l) => l.type === 'image' && l.dataUrl && /fundo|base/i.test(l.name));
-    if (background) return background;
-    const sel = sourceLayers.find((l) => l.id === activeLayerId && l.type === 'image' && l.dataUrl && !/sujeito|frente/i.test(l.name));
+    const sel = sourceLayers.find((l) => l.id === activeLayerId && (l.type === 'image' || l.type === 'object') && l.dataUrl);
     if (sel) return sel;
-    return sourceLayers.find((l) => l.type === 'image' && l.dataUrl && !/sujeito|frente/i.test(l.name));
+    return sourceLayers.find((l) => l.visible && l.type === 'image' && l.dataUrl)
+      || sourceLayers.find((l) => (l.type === 'image' || l.type === 'object') && l.dataUrl);
   };
 
+  // Geometria local da camada: as ferramentas de píxeis trabalham no espaço
+  // da camada e só trocam o dataUrl — posição/tamanho/rotação/flip/opacidade
+  // ficam exatamente como estavam (antes tudo era esticado p/ tela inteira).
+  const layerBoxOf = (layer: EditorLayer, natural?: { width: number; height: number }) => {
+    const sc = layer.scale ?? 1;
+    const fit = natural ? Math.min(canvasSize.width / Math.max(1, natural.width), canvasSize.height / Math.max(1, natural.height)) : 1;
+    return {
+      cx: layer.x ?? canvasSize.width / 2,
+      cy: layer.y ?? canvasSize.height / 2,
+      w: Math.max(1, (layer.width ?? (natural ? natural.width * fit : canvasSize.width)) * sc),
+      h: Math.max(1, (layer.height ?? (natural ? natural.height * fit : canvasSize.height)) * sc),
+      rot: layer.rotation ?? 0,
+      flip: !!layer.flipH,
+    };
+  };
+  const renderTargetLocal = async (target: EditorLayer, maxSide = 1536) => {
+    const img = await loadImage(target.dataUrl || '');
+    const box = layerBoxOf(target, { width: img.naturalWidth, height: img.naturalHeight });
+    const k = Math.min(1, maxSide / Math.max(box.w, box.h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(8, Math.round(box.w * k));
+    canvas.height = Math.max(8, Math.round(box.h * k));
+    const ctx = canvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return { canvas, ctx, box, img };
+  };
+  const canvasPointToLocal = (pt: { x: number; y: number }, box: ReturnType<typeof layerBoxOf>, localW: number, localH: number) => {
+    const rad = -(box.rot * Math.PI) / 180;
+    const dx = pt.x - box.cx; const dy = pt.y - box.cy;
+    let lx = dx * Math.cos(rad) - dy * Math.sin(rad);
+    const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
+    if (box.flip) lx = -lx;
+    return { x: (lx / box.w + 0.5) * localW, y: (ly / box.h + 0.5) * localH };
+  };
+  const canvasBoxToLocal = (b: { x: number; y: number; w: number; h: number }, box: ReturnType<typeof layerBoxOf>) => {
+    const corners = [
+      { x: b.x * canvasSize.width, y: b.y * canvasSize.height },
+      { x: (b.x + b.w) * canvasSize.width, y: b.y * canvasSize.height },
+      { x: b.x * canvasSize.width, y: (b.y + b.h) * canvasSize.height },
+      { x: (b.x + b.w) * canvasSize.width, y: (b.y + b.h) * canvasSize.height },
+    ].map((pt) => canvasPointToLocal(pt, box, 1, 1));
+    const xs = corners.map((c) => c.x); const ys = corners.map((c) => c.y);
+    const x = Math.max(0, Math.min(...xs)); const y = Math.max(0, Math.min(...ys));
+    return { x, y, w: Math.max(0, Math.min(1, Math.max(...xs)) - x), h: Math.max(0, Math.min(1, Math.max(...ys)) - y) };
+  };
+  const maskCanvasToLocal = (mask: HTMLCanvasElement, box: ReturnType<typeof layerBoxOf>, localW: number, localH: number) => {
+    const out = document.createElement('canvas'); out.width = localW; out.height = localH;
+    const ctx = out.getContext('2d')!;
+    ctx.translate(localW / 2, localH / 2);
+    ctx.scale((localW / box.w) * (box.flip ? -1 : 1), localH / box.h);
+    ctx.rotate(-(box.rot * Math.PI) / 180);
+    ctx.translate(-box.cx, -box.cy);
+    ctx.drawImage(mask, 0, 0);
+    return out;
+  };
+
+
+  // Substituir só as camadas consumidas pela separação, no lugar da primeira,
+  // preservando ocultas e as outras (texto/pintura/objetos não recriados).
+  const replaceConsumedLayers = (source: EditorLayer[], replacement: EditorLayer[], consumed: (l: EditorLayer) => boolean): EditorLayer[] => {
+    const next: EditorLayer[] = [];
+    let inserted = false;
+    for (const l of source) {
+      if (consumed(l)) { if (!inserted) { next.push(...replacement); inserted = true; } continue; }
+      next.push(l);
+    }
+    if (!inserted) next.unshift(...replacement);
+    return next;
+  };
 
   // fundo-por-cor-v142: sujeito conhecido pelo título/visão protege-se ao remover a cor.
   const safeObjectBoxes = (Array.isArray(item.objectBoxes) ? item.objectBoxes : []).filter((ob) => ob && ob.box && Number.isFinite(ob.box.x) && Number.isFinite(ob.box.y) && Number.isFinite(ob.box.w) && Number.isFinite(ob.box.h)); // editor-ecra-preto-v145
@@ -863,34 +1030,27 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage: number; residualRemoved?: number }> => {
     const target = getTargetImageLayerIn(sourceLayers);
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false, coverage: 0 };
-    const img = await loadImage(target.dataUrl);
-    // fundo-leve-v143: trabalhar no máximo a 1024px evita encravar o telemóvel;
-    // a camada volta a ocupar a tela toda (proporção igual).
-    const workScale = Math.min(1, 1024 / Math.max(canvasSize.width, canvasSize.height));
-    const off = document.createElement('canvas');
-    off.width = Math.max(8, Math.round(canvasSize.width * workScale));
-    off.height = Math.max(8, Math.round(canvasSize.height * workScale));
-    const octx = off.getContext('2d')!;
-    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
-    octx.drawImage(img, 0, 0, off.width, off.height);
+    // Espaço local da camada selecionada (≤1024px): geometria preservada.
+    const { canvas: off, ctx: octx, box } = await renderTargetLocal(target, 1024);
     const imgData = octx.getImageData(0, 0, off.width, off.height);
+    const localSample = samplePoint ? canvasPointToLocal(samplePoint, box, off.width, off.height) : undefined;
     let color = hexToRgb(colorHex || pickedBgColor);
-    if (samplePoint && !colorHex) {
-      const ix = (Math.min(off.height - 1, Math.max(0, Math.floor(samplePoint.y * workScale))) * off.width + Math.min(off.width - 1, Math.max(0, Math.floor(samplePoint.x * workScale)))) * 4;
+    if (localSample && !colorHex) {
+      const sx = Math.min(off.width - 1, Math.max(0, Math.floor(localSample.x)));
+      const sy = Math.min(off.height - 1, Math.max(0, Math.floor(localSample.y)));
+      const ix = (sy * off.width + sx) * 4;
       color = { r: imgData.data[ix], g: imgData.data[ix + 1], b: imgData.data[ix + 2] };
     }
     const { coverage, residualRemoved } = removeConnectedColorBackground(imgData.data, off.width, off.height, {
       color,
       tolerance: bgTolerance,
-      seedPoint: samplePoint ? { x: samplePoint.x * workScale, y: samplePoint.y * workScale } : undefined,
-      protectBox: identifiedSubject && (identifiedSubject.confidence || 0) >= 0.5 ? identifiedSubject.box : undefined,
+      seedPoint: localSample,
+      protectBox: identifiedSubject && (identifiedSubject.confidence || 0) >= 0.5 ? canvasBoxToLocal(identifiedSubject.box, box) : undefined,
     });
     if (coverage < 0.003 || coverage > 0.93) return { nextLayers: sourceLayers, changed: false, coverage };
     octx.putImageData(imgData, 0, 0);
     const nextDataUrl = off.toDataURL('image/png');
-    const nextLayers = sourceLayers.map((l) =>
-      l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height } : l
-    );
+    const nextLayers = sourceLayers.map((l) => (l.id === target.id ? { ...l, dataUrl: nextDataUrl } : l));
     return { nextLayers, changed: true, coverage, residualRemoved };
   };
 
@@ -923,22 +1083,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     sourceLayers: EditorLayer[],
     maskCanvas: HTMLCanvasElement
   ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage?: number }> => {
-    // limpar-textura-real-v169: resolução total do editor (antes ≤1024px) e
-    // cópia de textura real de remendos vizinhos — sem a mancha de blur da
-    // difusão antiga. Fundo liso continua disponível para céu/parede.
+    // limpar-textura-real-v169 + geometria: inpaint no espaço local da
+    // camada selecionada; a máscara (espaço da tela) é transformada para lá.
     const target = getTargetImageLayerIn(sourceLayers);
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false };
-    const img = await loadImage(target.dataUrl);
-    const w = canvasSize.width, h = canvasSize.height;
-    const work = document.createElement('canvas');
-    work.width = w; work.height = h;
-    const wctx = work.getContext('2d')!;
-    wctx.drawImage(img, 0, 0, w, h);
+    const { canvas: work, ctx: wctx, box } = await renderTargetLocal(target, 1536);
+    const w = work.width, h = work.height;
     const imgData = wctx.getImageData(0, 0, w, h);
-    const maskScaled = document.createElement('canvas');
-    maskScaled.width = w; maskScaled.height = h;
-    maskScaled.getContext('2d')!.drawImage(maskCanvas, 0, 0, w, h);
-    const maskData = maskScaled.getContext('2d')!.getImageData(0, 0, w, h).data;
+    const maskLocal = maskCanvasToLocal(maskCanvas, box, w, h);
+    const maskData = maskLocal.getContext('2d')!.getImageData(0, 0, w, h).data;
     const mask = new Uint8Array(w * h);
     let maskedCount = 0;
     for (let i = 0; i < w * h; i++) if (maskData[i * 4 + 3] > 20) { mask[i] = 1; maskedCount++; }
@@ -947,10 +1100,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     wctx.putImageData(imgData, 0, 0);
     const mctx = maskCanvas.getContext('2d');
     if (mctx) mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
-    const nextDataUrl = work.toDataURL('image/png');
-    const nextLayers = sourceLayers.map((l) =>
-      l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height } : l
-    );
+    const nextLayers = sourceLayers.map((l) => (l.id === target.id ? { ...l, dataUrl: work.toDataURL('image/png') } : l));
     return { nextLayers, changed: stats.filled > 0, coverage: stats.coverage };
   };
 
@@ -983,12 +1133,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectStatus('A procurar texto/logo pequeno nos cantos e bordas…');
     await yieldToPaint();
     try {
-      const img = await loadImage(target.dataUrl);
-      const w = canvasSize.width, h = canvasSize.height;
-      const work = document.createElement('canvas');
-      work.width = w; work.height = h;
-      const wctx = work.getContext('2d')!;
-      wctx.drawImage(img, 0, 0, w, h);
+      const { canvas: work, ctx: wctx, box } = await renderTargetLocal(target, 1536);
+      const w = work.width, h = work.height;
       const px = wctx.getImageData(0, 0, w, h).data;
       const local = detectMarksLocal(px, w, h);
       let marks = local;
@@ -1009,6 +1155,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         visionNote = ' Sem chave de visão guardada: deteção local apenas (confirma nas caixas).';
       }
       setDetectedMarks(marks);
+      setMarkFrame(marks.length ? { layerId: target.id, cx: box.cx, cy: box.cy, w: box.w, h: box.h, rot: box.rot, flip: box.flip } : null);
       setSelectedMarkIds(marks.filter((m) => m.confidence >= 0.65).map((m) => m.id));
       setObjectStatus(marks.length
         ? `🔎 ${marks.length} marca(s) pequena(s) detetada(s): ${marks.map((m) => `“${m.label}”`).join(', ')}.${visionNote} Verde = selecionada; toca nas caixas da lista para escolher e depois “Apagar selecionadas”.`
@@ -1020,27 +1167,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (markBusy) return;
     const chosen = detectedMarks.filter((m) => selectedMarkIds.includes(m.id));
     if (!chosen.length) { setObjectStatus('Seleciona pelo menos uma marca detetada para apagar.'); return; }
-    const target = getTargetImageLayerIn(layers);
+    const target = (markFrame ? layers.find((l) => l.id === markFrame.layerId && l.dataUrl) : undefined) || getTargetImageLayerIn(layers);
     if (!target?.dataUrl) return;
     setMarkBusy(true);
     setObjectStatus('A apagar só os traços e a preencher com a textura envolvente (sem blur)…');
     await yieldToPaint();
     try {
-      const img = await loadImage(target.dataUrl);
-      const w = canvasSize.width, h = canvasSize.height;
-      const work = document.createElement('canvas');
-      work.width = w; work.height = h;
-      const wctx = work.getContext('2d')!;
-      wctx.drawImage(img, 0, 0, w, h);
+      const { canvas: work, ctx: wctx } = await renderTargetLocal(target, 1536);
+      const w = work.width, h = work.height;
       const imgData = wctx.getImageData(0, 0, w, h);
       const { mask, coverage } = buildMarkMask(imgData.data, w, h, chosen);
       if (!coverage) { setObjectStatus('Não consegui isolar os traços dessa marca; passa o dedo só por cima dela.'); return; }
       if (coverage > 0.2) { setObjectStatus('Isso apanharia mais de 20% da imagem — não é texto pequeno. Desmarca e marca só as letras com o dedo.'); return; }
       const stats = await inpaintPixels(imgData.data, w, h, mask, 'texture');
       wctx.putImageData(imgData, 0, 0);
-      const nextLayers = layers.map((l) => l.id === target.id
-        ? { ...l, dataUrl: work.toDataURL('image/png'), x: Math.round(w / 2), y: Math.round(h / 2), width: w, height: h }
-        : l);
+      const nextLayers = layers.map((l) => (l.id === target.id ? { ...l, dataUrl: work.toDataURL('image/png') } : l));
       setLayers(nextLayers);
       pushHistory(nextLayers, adjustments, `Apagar texto/logo detetado (${chosen.map((m) => m.label).join(', ')})`);
       setDetectedMarks((prev) => prev.filter((m) => !selectedMarkIds.includes(m.id)));
@@ -1110,6 +1251,18 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const handlePointerDown = async (e: React.PointerEvent<HTMLCanvasElement>) => {
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointersRef.current.size === 2) {
+      // Pinça interrompe o gesto: máscara/lasso provisórios fora e camada
+      // arrastada volta ao sítio (sem histórico fantasma nem máscara presa).
+      if (dragModeRef.current === 'move' && dragStartPosRef.current) {
+        const start = dragStartPosRef.current;
+        setLayers((prev) => prev.map((l) => (l.id === start.id ? { ...l, x: start.x, y: start.y } : l)));
+      }
+      if (dragModeRef.current === 'inpaint' && inpaintMaskRef.current) {
+        const mctx = inpaintMaskRef.current.getContext('2d');
+        mctx?.clearRect(0, 0, inpaintMaskRef.current.width, inpaintMaskRef.current.height);
+      }
+      if (dragModeRef.current === 'lasso') { lassoPointsRef.current = []; setLassoPoints([]); }
+      dragStartPosRef.current = null; dragMovedRef.current = false;
       const pts = [...pointersRef.current.values()];
       pinchRef.current = {
         distance: Math.max(1, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)),
@@ -1186,6 +1339,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         setActiveLayerId(hit.id);
         dragModeRef.current = hit.locked ? 'none' : 'move'; // camadas-imagem-multiplas-v154 bloqueada nao arrasta
         dragLayerIdRef.current = hit.id;
+        dragStartPosRef.current = { id: hit.id, x: hit.x, y: hit.y };
         dragOffsetRef.current = {
           dx: pt.x - (hit.x ?? canvasSize.width / 2),
           dy: pt.y - (hit.y ?? canvasSize.height / 2),
@@ -1299,6 +1453,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       dragModeRef.current = 'none';
       dragLayerIdRef.current = '';
       dragMovedRef.current = false;
+      dragStartPosRef.current = null;
       if (moved && movedLayer) {
         pushHistory(latestLayersRef.current, adjustments, `Mover ${movedLayer.name}`);
       }
@@ -1377,7 +1532,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const visible = layers.filter((l) => l.visible);
     if (visible.length < 2) { setObjectStatus('Precisas de pelo menos 2 camadas visíveis para juntar.'); return; }
     let url: string;
-    try { url = await renderCleanSnapshotDataUrl('png'); }
+    // Snapshot SEM ajustes globais: eles continuam vivos e aplicam uma só
+    // vez sobre a camada junta (antes iam cozinhados + reaplicados).
+    try { url = await renderCleanSnapshotDataUrl('png', { ...DEFAULT_ADJUSTMENTS }); }
     catch (err) { failStatus('Juntar camadas falhou', err); return; }
     const merged: EditorLayer = {
       id: `layer_merged_${Date.now()}`, name: '🧩 Camadas juntas', type: 'image', visible: true,
@@ -1385,7 +1542,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2),
       width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0,
     };
-    const next = [merged, ...layers.filter((l) => !l.visible)];
+    // Ordem: a junta ocupa o lugar da visível mais à frente; ocultas ficam
+    // onde estavam (antes iam todas para cima da junta ao reaparecer).
+    const current = latestLayersRef.current;
+    const lastVisibleIdx = current.map((l, i) => (l.visible ? i : -1)).filter((i) => i >= 0).pop() ?? -1;
+    const next: EditorLayer[] = [];
+    current.forEach((l, i) => { if (i === lastVisibleIdx) next.push(merged); if (!l.visible) next.push(l); });
+    if (!next.includes(merged)) next.unshift(merged);
     setLayers(next); setActiveLayerId(merged.id);
     pushHistory(next, adjustments, 'Juntar camadas visíveis');
     setObjectStatus('Camadas visíveis juntas numa só. Desfazer volta atrás.');
@@ -1464,8 +1627,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       height: Math.round((l.height ?? off.height) * sy),
     }));
 
-    const nonImageLayers = sourceLayers.filter((l) => l.type !== 'image');
-    const nextLayers = [...scaled, ...nonImageLayers];
+    const nextLayers = replaceConsumedLayers(sourceLayers, scaled, (l) => l.visible && l.type === 'image');
     return {
       nextLayers,
       objectCount: res.objectCount,
@@ -1481,7 +1643,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       return;
     }
     if (existing && keepOnly) {
-      const next = [{ ...existing, visible: true }, ...layers.filter((l) => l.type === 'paint')];
+      const next = [{ ...existing, visible: true }, ...layers.filter((l) => l.id !== existing.id && (!l.visible || l.type === 'paint'))];
       setLayers(next); setActiveLayerId(existing.id);
       setObjectStatus(`Só ficou ${ob.labelPt || ob.label}; o resto/fundo foi apagado.`);
       pushHistory(next, adjustments, `Só ${ob.labelPt || ob.label}`);
@@ -1500,7 +1662,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     // sem-modelo-pesado-v146: para isolar usa fundo leve (visão+cor), objetos em camadas ou Marcar à volta.
     cctx.drawImage(off, off.width*ob.box.x, off.height*ob.box.y, off.width*ob.box.w, off.height*ob.box.h, 0, 0, crop.width, crop.height);
     const layer: EditorLayer = { id:`object_${Date.now()}`, name:`Objeto: ${ob.labelPt || ob.label}`, type:'object', visible:true, opacity:1, blendMode:'source-over', dataUrl:crop.toDataURL('image/png'), x:Math.round(canvasSize.width*(ob.box.x+ob.box.w/2)), y:Math.round(canvasSize.height*(ob.box.y+ob.box.h/2)), width:crop.width, height:crop.height, scale:1, rotation:0, hueRotate:0, brightness:0, contrast:0, saturation:0, blur:0, sourcePrompt:`${ob.label} partes:${(ob.parts||[]).join(',')} cores:${(ob.colors||[]).join(',')}` };
-    const next = keepOnly ? [layer, ...layers.filter((l) => l.type === 'paint')] : [...layers, layer];
+    const next = keepOnly ? [layer, ...layers.filter((l) => !l.visible || l.type === 'paint')] : [...layers, layer];
     setLayers(next); setActiveLayerId(layer.id); setActiveTool('objects');
     setObjectStatus(keepOnly ? `Só ficou ${ob.labelPt || ob.label}; o resto foi apagado.` : `Selecionado: ${ob.labelPt || ob.label} separado em camada. Arrasta ou usa Cor/Matiz só nele.`);
     pushHistory(next, adjustments, keepOnly ? `Só ${ob.labelPt || ob.label}` : `Separar ${ob.labelPt || ob.label}`);
@@ -1539,8 +1701,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         await yieldToPaint();
       }
       const bgLayer: EditorLayer = { id: `layer_fundo_visao_${Date.now()}`, name: 'Fundo (sem objetos)', type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: base.toDataURL('image/png'), x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 };
-      const keep = layers.filter((l) => l.type === 'paint' || l.type === 'text');
-      const next = [bgLayer, ...objectLayersNext, ...keep];
+      const recreated = new Set(objectLayersNext.map((l) => l.name));
+      const next = replaceConsumedLayers(layers, [bgLayer, ...objectLayersNext],
+        (l) => (l.visible && l.type === 'image') || (l.type === 'object' && recreated.has(l.name)));
       setLayers(next); setActiveLayerId(objectLayersNext[0].id); setActiveTool('objects');
       setObjectStatus(`Separados em camadas: fundo + ${objectLayersNext.map((l) => l.name.replace('Objeto: ', '')).join(', ')}. Oculta um objeto para o remover, ou “Só este” para ficar só com ele.`);
       pushHistory(next, adjustments, `Separar ${boxes.length} objetos da visão`);
@@ -1605,8 +1768,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const decomposed = decomposeCanvasIntoRealLayers(off, mode, bgTolerance);
     if (decomposed.length === 0) return { nextLayers: sourceLayers, count: 0 };
 
-    const nonImageLayers = sourceLayers.filter((l) => l.type !== 'image');
-    const nextLayers = [...decomposed, ...nonImageLayers];
+    const nextLayers = replaceConsumedLayers(sourceLayers, decomposed, (l) => l.visible && l.type === 'image');
     return { nextLayers, count: decomposed.length };
   };
 
@@ -1707,11 +1869,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       contrast: clamp(adjustments.contrast + (plan.contrast - 1) * 100, -70, 70),
       saturation: clamp(adjustments.saturation + (plan.saturation - 1) * 100, -100, 100),
       effect: plan.grayscale ? 'grayscale' : plan.sepia >= 0.5 ? 'sepia' : plan.vignette ? 'vignette' : plan.blur ? 'blur' : adjustments.effect,
-      rotation: adjustments.rotation + plan.rotate,
+      rotation: adjustments.rotation,
       flipH: plan.flipH ? !adjustments.flipH : adjustments.flipH,
     };
-    setAdjustments(next);
-    pushHistory(layers, next, `Ajuste natural: ${plan.actions.join(', ')}`);
+    if (plan.rotate) rotateSceneBy(plan.rotate, next, `Ajuste natural: ${plan.actions.join(', ')}`);
+    else { setAdjustments(next); pushHistory(layers, next, `Ajuste natural: ${plan.actions.join(', ')}`); }
     setNaturalStatus(`Feito: ${plan.actions.join(', ')}.${plan.unsupported.length ? ' ' + plan.unsupported.join('; ') : ''} Proporção preservada.`);
   };
 
@@ -1721,8 +1883,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setBgColorBusy(true);
     await yieldToPaint();
     try {
-      const off = await composeRasterLayersToCanvas(layers);
-      if (!off) { setObjectStatus('Sem imagem para detetar a cor do fundo.'); return; }
+      const target = getTargetImageLayerIn(layers);
+      if (!target?.dataUrl) { setObjectStatus('Sem imagem para detetar a cor do fundo.'); return; }
+      const { canvas: off } = await renderTargetLocal(target, 1024);
       const sample = document.createElement('canvas');
       const scale = Math.min(1, 320 / Math.max(off.width, off.height));
       sample.width = Math.max(8, Math.round(off.width * scale));
@@ -1749,12 +1912,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // fundo-u2netp-v148: IA leve real (U²-Netp 4,6 MB, Apache-2.0) em Worker.
   // Identifica o sujeito/objeto principal mesmo com fundo fotográfico
   // (carro, gato na neve, etc.), sem chave/upload e sem bloquear a página.
-  const applyCutoutDataUrl = (nextDataUrl: string, method: 'u2netp' | 'poof', coverage: number) => {
-    const target = getTargetImageLayerIn(layers);
+  const applyCutoutDataUrl = (nextDataUrl: string, method: 'u2netp' | 'poof', coverage: number, targetId?: string) => {
+    // Sobre as camadas mais recentes e só o dataUrl: geometria preservada.
+    const current = latestLayersRef.current;
+    const target = targetId ? current.find((l) => l.id === targetId) : getTargetImageLayerIn(current);
     if (!target) return false;
-    const nextLayers = layers.map((l) => l.id === target.id
-      ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height }
-      : l);
+    const nextLayers = current.map((l) => (l.id === target.id ? { ...l, dataUrl: nextDataUrl } : l));
     setLayers(nextLayers);
     setShowObjectOutline(false);
     pushHistory(nextLayers, adjustments, method === 'poof' ? `Remover fundo Poof (${subjectLabel})` : `Remover fundo IA leve U²-Netp (${subjectLabel})`);
@@ -1770,6 +1933,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectStatus(`A identificar ${subjectLabel} com IA leve U²-Netp (4,6 MB, no telemóvel, sem upload)…`);
     await yieldToPaint();
     try {
+      const { canvas: local, ctx: lctx } = await renderTargetLocal(target, 1536);
       const img = await loadImage(target.dataUrl);
       const small = document.createElement('canvas');
       small.width = U2NETP_SIZE; small.height = U2NETP_SIZE;
@@ -1783,13 +1947,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       });
       const coverage = maskCoverage(mask);
       if (coverage < 0.02 || coverage > 0.95) throw new Error('a IA leve não encontrou um sujeito claro');
-      const workScale = Math.min(1, 1536 / Math.max(canvasSize.width, canvasSize.height));
-      const off = document.createElement('canvas');
-      off.width = Math.max(8, Math.round(canvasSize.width * workScale));
-      off.height = Math.max(8, Math.round(canvasSize.height * workScale));
-      const octx = off.getContext('2d')!;
-      octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
-      octx.drawImage(img, 0, 0, off.width, off.height);
+      const off = local; const octx = lctx;
       const maskCanvas = document.createElement('canvas');
       maskCanvas.width = U2NETP_SIZE; maskCanvas.height = U2NETP_SIZE;
       const mctx = maskCanvas.getContext('2d')!;
@@ -1810,7 +1968,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         imageData.data[i + 3] = Math.round(imageData.data[i + 3] * (alpha[i + 3] / 255));
       }
       octx.putImageData(imageData, 0, 0);
-      if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'u2netp', 1 - coverage)) throw new Error('sem camada alvo');
+      if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'u2netp', 1 - coverage, target.id)) throw new Error('sem camada alvo');
       setObjectStatus(`Fundo removido com IA leve U²-Netp: ${subjectLabel} mantido (${Math.round(coverage * 100)}% da imagem). Sem chave, sem upload. Se sobrar/cortar, diz 👍/👎 para aprender.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -1829,8 +1987,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setObjectStatus('Poof é opcional: cria a chave grátis (100/mês, sem cartão) e cola em Definições ⚙️ → Remover fundo profissional. Sem chave usa a IA leve U²-Netp.');
       return;
     }
-    const composed = await composeRasterLayersToCanvas(layers);
-    if (!composed) { setObjectStatus('Sem imagem para enviar ao Poof.'); return; }
+    // Poof recebe SÓ a camada alvo (como U²-Netp/cor): enviar a composição
+    // toda e pôr o recorte numa camada duplicava sujeito/camadas por cima.
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl) { setObjectStatus('Sem imagem para enviar ao Poof.'); return; }
+    const { canvas: composed } = await renderTargetLocal(target, 2048);
     setBgColorBusy(true);
     setObjectStatus('A remover o fundo no Poof (qualidade profissional, 1 crédito grátis)…');
     await yieldToPaint();
@@ -1841,13 +2002,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       try {
         const img = await loadImage(url);
         const off = document.createElement('canvas');
-        off.width = canvasSize.width; off.height = canvasSize.height;
+        off.width = composed.width; off.height = composed.height;
         const octx = off.getContext('2d')!;
         octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
         const scale = Math.min(off.width / img.naturalWidth, off.height / img.naturalHeight);
         const w = img.naturalWidth * scale; const h = img.naturalHeight * scale;
         octx.drawImage(img, (off.width - w) / 2, (off.height - h) / 2, w, h);
-        if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'poof', 0)) throw new Error('sem camada alvo');
+        if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'poof', 0, target.id)) throw new Error('sem camada alvo');
         setObjectStatus(`Fundo removido no Poof: ${subjectLabel} mantido com qualidade profissional.`);
       } finally { URL.revokeObjectURL(url); }
     } catch (error) {
@@ -1855,11 +2016,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     } finally { setBgColorBusy(false); }
   };
 
+  // Metadados sem tocar na imagem/camadas: patch dedicado ou local até Guardar.
+  const patchMeta = (patch: Partial<GalleryItem>) => { onPatchItem?.(item.id, patch); };
   const saveBgRemovalFeedback = (vote: 'ok' | 'nok', note?: string) => {
     if (!pendingBgFeedback) return;
     const record = { vote, method: pendingBgFeedback.method, subject: subjectLabel, color: pendingBgFeedback.color, tolerance: pendingBgFeedback.tolerance, coverage: pendingBgFeedback.coverage, note, at: Date.now() };
     setBgFeedbackSaved(record); setFeedback(vote); setPendingBgFeedback(null);
-    onSave({ ...item, pinned, feedback: vote, feedbackNote: `Remoção de fundo ${vote === 'ok' ? 'boa' : 'má'} (${record.method})${note ? `: ${note}` : ''}`, bgRemovalFeedback: record });
+    patchMeta({ pinned, feedback: vote, feedbackNote: `Remoção de fundo ${vote === 'ok' ? 'boa' : 'má'} (${record.method})${note ? `: ${note}` : ''}`, bgRemovalFeedback: record });
     setObjectStatus(vote === 'ok'
       ? '👍 Guardado como lição: repetir este método/tolerância em imagens parecidas.'
       : `👎 Guardado como lição: ${note?.includes('sobrou') ? 'da próxima subo a tolerância' : note?.includes('cortou') ? 'da próxima baixo a tolerância e protejo mais o sujeito' : 'melhorar bordas da próxima'}.`);
@@ -1871,8 +2034,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setObjectStatus('Seleciona primeiro um objeto detetado/separado, ou marca à volta dele.');
       return;
     }
-    const keepPaint = layers.filter((l) => l.type === 'paint');
-    const next = [{ ...selected, visible: true }, ...keepPaint];
+    const next = [{ ...selected, visible: true }, ...layers.filter((l) => l.id !== selected.id && (!l.visible || l.type === 'paint'))];
     setLayers(next);
     setActiveLayerId(selected.id);
     setObjectStatus(`Só ficou ${selected.name}; o resto/fundo foi apagado das camadas.`);
@@ -1941,7 +2103,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       blur: 0,
     };
     const next = keepOnly
-      ? [layer, ...layers.filter((l) => l.type === 'paint')]
+      ? [layer, ...layers.filter((l) => !l.visible || l.type === 'paint')]
       : [...layers, layer];
     setLayers(next);
     setActiveLayerId(layer.id);
@@ -1958,25 +2120,47 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   // fundos-biblioteca-v171: fundo atrás (cor/gradiente/web/dispositivo),
   // moldura de cor por cima e biblioteca pessoal importável/exportável.
-  const downloadBlob = (blob: Blob, name: string) => {
-    const url = URL.createObjectURL(blob); const a = document.createElement('a');
-    a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  const downloadBlob = (blob: Blob, name: string) => { downloadBlobExact(blob, name); };
+  // Geometria pré-moldura guardada na camada de fundo (sourcePrompt): remover
+  // o fundo repõe o tamanho original e reaplicar não encolhe outra vez.
+  type FrameGeom = { x?: number; y?: number; width?: number; height?: number; fontSize?: number };
+  const parseFrameOriginals = (bgLayer?: EditorLayer): Record<string, { orig: FrameGeom; shrunk: FrameGeom }> => {
+    try {
+      const raw = bgLayer?.sourcePrompt || '';
+      if (!raw.startsWith('frame-originals:')) return {};
+      const parsed = JSON.parse(raw.slice('frame-originals:'.length)) as Record<string, { orig: FrameGeom; shrunk: FrameGeom }>;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch { return {}; }
   };
-  const applyBackgroundDataUrl = (dataUrl: string, name: string, attribution?: string) => {
-    const hadBg = layers.some((l) => isLibraryBackgroundName(l.name));
+  const applyBackgroundDataUrl = async (dataUrl: string, name: string, attribution?: string) => {
+    if (applyingBgRef.current) return;
+    applyingBgRef.current = true;
+    try {
+    const current = latestLayersRef.current;
+    const oldBg = current.find((l) => isLibraryBackgroundName(l.name));
+    const hadBg = !!oldBg;
     const scale = framedScale(hadBg, bgFrameMode);
     const cx = canvasSize.width / 2; const cy = canvasSize.height / 2;
-    const rest = layers.filter((l) => !isLibraryBackgroundName(l.name)).map((l) => {
+    // Cover sem esticar: caixa com a proporção da imagem a preencher a tela
+    // (excesso cortado pela tela), nunca width/height da tela à força.
+    let cover = { width: canvasSize.width, height: canvasSize.height };
+    try { const img = await loadImage(dataUrl); cover = coverSize(img.naturalWidth, img.naturalHeight, canvasSize.width, canvasSize.height); } catch { /* mantém tela */ }
+    const originals = parseFrameOriginals(oldBg);
+    const rest = current.filter((l) => !isLibraryBackgroundName(l.name)).map((l) => {
       if (scale === 1 || isFrameLayerName(l.name)) return l;
-      return { ...l, x: Math.round(cx + ((l.x ?? cx) - cx) * scale), y: Math.round(cy + ((l.y ?? cy) - cy) * scale),
+      const shrunk = { x: Math.round(cx + ((l.x ?? cx) - cx) * scale), y: Math.round(cy + ((l.y ?? cy) - cy) * scale),
         width: Math.max(1, Math.round((l.width ?? canvasSize.width) * scale)), height: Math.max(1, Math.round((l.height ?? canvasSize.height) * scale)),
         fontSize: l.fontSize ? Math.max(8, Math.round(l.fontSize * scale)) : l.fontSize };
+      if (!originals[l.id]) originals[l.id] = { orig: { x: l.x, y: l.y, width: l.width, height: l.height, fontSize: l.fontSize }, shrunk };
+      return { ...l, ...shrunk };
     });
-    const bg: EditorLayer = { id: `layer_fundo_biblioteca_${Date.now()}`, name: `Fundo biblioteca: ${name}`.slice(0, 70), type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl, x: Math.round(cx), y: Math.round(cy), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0, locked: true };
+    const bg: EditorLayer = { id: `layer_fundo_biblioteca_${Date.now()}`, name: `Fundo biblioteca: ${name}`.slice(0, 70), type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl, x: Math.round(cx), y: Math.round(cy), width: cover.width, height: cover.height, scale: 1, rotation: 0, locked: true,
+      sourcePrompt: Object.keys(originals).length ? `frame-originals:${JSON.stringify(originals)}` : undefined };
     const next = [bg, ...rest];
     setLayers(next); setActiveLayerId(bg.id);
     setObjectStatus(scale < 1 ? `✓ Fundo “${name}” atrás, como moldura à volta da foto.${attribution ? ` ${attribution}` : ''} Troca por outro fundo quando quiseres; Desfazer volta atrás.` : `✓ Fundo “${name}” atrás da foto.${attribution ? ` ${attribution}` : ''} Se a foto estiver opaca, usa Remover fundo/Ocultar fundo para o ver no meio.`);
     pushHistory(next, adjustments, `Fundo: ${name}`);
+    } finally { applyingBgRef.current = false; }
   };
   const applyFrameDataUrl = (dataUrl: string, name: string) => {
     const frame: EditorLayer = { id: `layer_moldura_${Date.now()}`, name: `Moldura: ${name}`.slice(0, 60), type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0, locked: true };
@@ -1986,10 +2170,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     pushHistory(next, adjustments, `Moldura: ${name}`);
   };
   const removeBackgroundOrFrame = (kind: 'bg' | 'frame') => {
-    const next = layers.filter((l) => kind === 'bg' ? !isLibraryBackgroundName(l.name) : !isFrameLayerName(l.name));
+    const originals = kind === 'bg' ? parseFrameOriginals(layers.find((l) => isLibraryBackgroundName(l.name))) : {};
+    const sameGeom = (l: EditorLayer, g: FrameGeom) =>
+      (l.x ?? undefined) === (g.x ?? undefined) && (l.y ?? undefined) === (g.y ?? undefined)
+      && (l.width ?? undefined) === (g.width ?? undefined) && (l.height ?? undefined) === (g.height ?? undefined);
+    const next = layers
+      .filter((l) => kind === 'bg' ? !isLibraryBackgroundName(l.name) : !isFrameLayerName(l.name))
+      .map((l) => {
+        const rec = originals[l.id];
+        // Só repõe se a camada continua exatamente como a moldura a deixou;
+        // se o João a moveu/redimensionou entretanto, manda a escolha dele.
+        return rec && sameGeom(l, rec.shrunk) ? { ...l, ...rec.orig } : l;
+      });
     if (next.length === layers.length) { setObjectStatus(kind === 'bg' ? 'Não há fundo da biblioteca aplicado.' : 'Não há moldura aplicada.'); return; }
     setLayers(next); setActiveLayerId(next[next.length - 1]?.id || '');
-    setObjectStatus(kind === 'bg' ? 'Fundo da biblioteca removido (a foto não foi encolhida outra vez).' : 'Moldura removida.');
+    setObjectStatus(kind === 'bg' ? 'Fundo da biblioteca removido e foto reposta no tamanho original.' : 'Moldura removida.');
     pushHistory(next, adjustments, kind === 'bg' ? 'Remover fundo biblioteca' : 'Remover moldura');
   };
   const persistBgLibrary = (items: BackgroundLibraryItem[], okMsg: string) => {
@@ -2003,7 +2198,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const handleImportBackgroundFile = async (files: FileList | null) => {
     if (!files?.length) return; setBgBusy(true);
     try { const [img] = await filesToImageLayers(files); if (!img) { setObjectStatus('Não consegui ler essa imagem do dispositivo.'); return; }
-      applyBackgroundDataUrl(img.dataUrl, img.name); addToBgLibrary(img.name, img.dataUrl);
+      await applyBackgroundDataUrl(img.dataUrl, img.name); addToBgLibrary(img.name, img.dataUrl);
     } catch (err) { failStatus('Importar fundo falhou', err); } finally { setBgBusy(false); }
   };
   const handleSearchWebBackgrounds = async () => {
@@ -2022,7 +2217,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const dataUrl = await imageUrlToBackgroundDataUrl(r.imageUrl) || await imageUrlToBackgroundDataUrl(r.thumbUrl);
       if (!dataUrl) { setObjectStatus(`Não consegui importar “${r.title}” (rede/CORS da fonte). Escolhe outro fundo; nada foi alterado.`); return; }
       if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, loadSettings().unsplashKey || '');
-      applyBackgroundDataUrl(dataUrl, r.title, r.attribution); addToBgLibrary(r.title, dataUrl, r.attribution);
+      await applyBackgroundDataUrl(dataUrl, r.title, r.attribution); addToBgLibrary(r.title, dataUrl, r.attribution);
     } catch (err) { failStatus('Usar fundo web falhou', err); } finally { setBgBusy(false); }
   };
   const handleExportBgLibrary = () => {
@@ -2047,7 +2242,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const bg = layers.find((l) => isLibraryBackgroundName(l.name) && l.dataUrl);
     if (!bg?.dataUrl) { setObjectStatus('Não há fundo da biblioteca aplicado para exportar.'); return; }
     const ext = bg.dataUrl.includes('image/webp') ? 'webp' : bg.dataUrl.includes('image/jpeg') ? 'jpg' : 'png';
-    const a = document.createElement('a'); a.href = bg.dataUrl; a.download = `space-memory-fundo.${ext}`; a.click();
+    void fetch(bg.dataUrl).then((r) => r.blob()).then((blob) => downloadBlobExact(blob, `space-memory-fundo.${ext}`)).catch(() => setObjectStatus('Não consegui exportar o fundo.'));
     setObjectStatus('✓ Fundo atual exportado como imagem.');
   };
 
@@ -2087,7 +2282,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       dataUrl: out.toDataURL('image/png'),
       x: Math.round(cw / 2), y: Math.round(ch / 2), width: cw, height: ch, scale: 1, rotation: 0,
     };
-    const nextLayers = [croppedLayer];
+    // Visíveis achatam no recorte; ocultas sobrevivem deslocadas p/ a nova tela.
+    const hiddenShifted = layers.filter((l) => !l.visible).map((l) => ({
+      ...l,
+      x: l.x !== undefined ? Math.round(l.x - sx) : undefined,
+      y: l.y !== undefined ? Math.round(l.y - sy) : undefined,
+    }));
+    const nextLayers = replaceConsumedLayers(layers, [croppedLayer], (l) => l.visible)
+      .map((l) => hiddenShifted.find((h) => h.id === l.id) || l);
     const nextSize = { width: cw, height: ch };
     setCanvasSize(nextSize);
     setLayers(nextLayers);
@@ -2120,11 +2322,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     pushHistory(nextLayers, adjustments, 'Adicionar texto');
   };
 
-  const renderCleanSnapshotDataUrl = async (format: 'png' | 'jpg' = 'png'): Promise<string> => {
+  const renderCleanSnapshotCanvas = async (adjOverride?: ImageAdjustments): Promise<HTMLCanvasElement> => {
     const cleanCanvas = document.createElement('canvas');
     cleanCanvas.width = canvasSize.width;
     cleanCanvas.height = canvasSize.height;
-    await renderSceneToCanvas(cleanCanvas, false);
+    await renderSceneToCanvas(cleanCanvas, false, adjOverride);
+    return cleanCanvas;
+  };
+  const renderCleanSnapshotDataUrl = async (format: 'png' | 'jpg' = 'png', adjOverride?: ImageAdjustments): Promise<string> => {
+    const cleanCanvas = await renderCleanSnapshotCanvas(adjOverride);
     // editor-jpg-final-v152: JPG final exatamente da cena editada (fundo branco só onde há transparência, limitação do JPG).
     if (format === 'jpg') {
       const flat = document.createElement('canvas'); flat.width = cleanCanvas.width; flat.height = cleanCanvas.height;
@@ -2143,7 +2349,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (ef.id === 'original') { const next = { ...adjustments, effect: 'none' as const }; setAdjustments(next); pushHistory(layers, next, 'Efeito: Original'); setObjectStatus('Original: filtro rápido removido. Camadas de efeito apagam-se em Camadas.'); return; }
     setEffectBusy(ef.id);
     try {
-      const snapshot = await renderCleanSnapshotDataUrl('png');
+      const snapshot = await renderCleanSnapshotDataUrl('png', ef.kind === 'ai' ? undefined : { ...DEFAULT_ADJUSTMENTS });
       if (ef.kind === 'ai') {
         const settings = loadSettings();
         const img = await loadImage(snapshot);
@@ -2165,7 +2371,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const usedIntensity = override?.intensity ?? effectIntensity; const usedOpts = override?.opts ?? effectOpts; // estilos-favoritos-v181
       const effected = await applyEffectToDataUrl(snapshot, ef.id, { intensity: usedIntensity / 100, ...usedOpts }, Math.max(canvasSize.width, canvasSize.height)); // efeitos-avancados-v174
       const layer: EditorLayer = { id: `efeito_${ef.id}_${Date.now()}`, name: `Efeito: ${ef.label}`, type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: effected, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 };
-      const next = [...layers, layer];
+      // Snapshot sem ajustes globais -> ajustes aplicam uma vez, ao vivo.
+      const next = [...latestLayersRef.current, layer];
       setLayers(next); setActiveLayerId(layer.id);
       pushHistory(next, adjustments, `Efeito: ${ef.label}`);
       setLastAppliedEffect({ effect: ef, intensity: usedIntensity, opts: { ...usedOpts } }); // estilos-favoritos-v181
@@ -2210,13 +2417,18 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handleExportImage = async (format: 'png' | 'jpg') => {
-    let url: string;
-    try { url = await renderCleanSnapshotDataUrl(format); }
-    catch (err) { failStatus('Descarregar imagem falhou', err); return; }
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `space-memory-final-${item.id}.${format}`;
-    a.click();
+    try {
+      const canvas = await renderCleanSnapshotCanvas();
+      let out = canvas;
+      if (format === 'jpg') {
+        out = document.createElement('canvas'); out.width = canvas.width; out.height = canvas.height;
+        const fctx = out.getContext('2d'); if (!fctx) throw new Error('Canvas indisponível.');
+        fctx.fillStyle = '#ffffff'; fctx.fillRect(0, 0, out.width, out.height); fctx.drawImage(canvas, 0, 0);
+      }
+      const blob = await new Promise<Blob | null>((resolve) => out.toBlob(resolve, format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92));
+      if (!blob) throw new Error('Não consegui gerar o ficheiro final.');
+      downloadBlobExact(blob, `space-memory-final-${item.id}.${format}`);
+    } catch (err) { failStatus('Descarregar imagem falhou', err); }
   };
 
   const handleSaveAndClose = async () => {
@@ -2241,6 +2453,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
 
   detectBorderRef.current = handleDetectBorderColor; // editor-ecra-preto-v145
+  const isDirty = () => {
+    if (!initialSignatureRef.current) return historyIndex > 0;
+    try {
+      const initial = JSON.parse(initialSignatureRef.current) as { scene: unknown; meta: unknown };
+      if (JSON.stringify({ layers, adjustments, size: canvasSize }) !== JSON.stringify(initial.scene)) return true;
+      // Com onPatchItem os metadados já estão guardados; sem ele contam.
+      return !onPatchItem && JSON.stringify({ pinned, feedback, bg: bgFeedbackSaved?.at || 0 }) !== JSON.stringify(initial.meta);
+    } catch { return historyIndex > 0; }
+  };
+  const requestClose = () => { if (isDirty()) setCloseConfirmOpen(true); else onClose(); };
   const selectedLayer = layers.find((l) => l.id === activeLayerId);
   const objectLayers = layers.filter((l) => l.type === 'object');
 
@@ -2251,7 +2473,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         <div className="flex flex-wrap items-center gap-1 min-w-0">
           <button
             type="button"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Fechar editor" className="min-h-[44px] px-2.5 rounded-xl bg-white/8 hover:bg-white/14 text-zinc-100 text-xs font-semibold flex items-center gap-1"
           >
             <X className="w-3.5 h-3.5" />
@@ -2294,7 +2516,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <button
             type="button"
             aria-pressed={pinned}
-            onClick={() => { const next = !pinned; setPinned(next); setMetaStatus(next ? '★ Fixado: fica guardado ao tocar Guardar.' : 'Fixar desligado.'); onSave({ ...item, pinned: next, feedback }); }}
+            onClick={() => { const next = !pinned; setPinned(next); setMetaStatus(next ? '★ Fixado.' : 'Fixar desligado.'); patchMeta({ pinned: next }); }}
             title={pinned ? 'Estética fixada' : 'Fixar estética'}
             className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 ${
               pinned
@@ -2307,7 +2529,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <button
             type="button"
             aria-pressed={feedback === 'ok'}
-            onClick={() => { const next = feedback === 'ok' ? undefined : 'ok'; setFeedback(next); setMetaStatus(next ? '✓ Marcado OK.' : 'Avaliação OK removida.'); onSave({ ...item, pinned, feedback: next }); }}
+            onClick={() => { const next = feedback === 'ok' ? undefined : 'ok'; setFeedback(next); setMetaStatus(next ? '✓ Marcado OK.' : 'Avaliação OK removida.'); patchMeta({ feedback: next }); }}
             title="Avaliar edição como OK"
             className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-semibold ${
               feedback === 'ok' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300'
@@ -2319,7 +2541,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             type="button"
             aria-pressed={feedback === 'nok'}
             aria-label="Avaliar edição como não OK"
-            onClick={() => { const next = feedback === 'nok' ? undefined : 'nok'; setFeedback(next); setMetaStatus(next ? '✗ Marcado não OK: a IA aprende com isto.' : 'Avaliação removida.'); onSave({ ...item, pinned, feedback: next }); }}
+            onClick={() => { const next = feedback === 'nok' ? undefined : 'nok'; setFeedback(next); setMetaStatus(next ? '✗ Marcado não OK: a IA aprende com isto.' : 'Avaliação removida.'); patchMeta({ feedback: next }); }}
             title="Avaliar edição como Não OK"
             className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-semibold ${
               feedback === 'nok' ? 'bg-red-500 text-white' : 'bg-white/6 text-zinc-300'
@@ -3168,13 +3390,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <p className="text-[11px] font-black text-zinc-300 mb-1.5">Fundos de cor / gradiente da app</p>
               <div className="grid grid-cols-4 gap-1.5">
                 {BACKGROUND_PRESETS.map((preset) => (
-                  <button key={preset.id} type="button" aria-label={`Fundo ${preset.name}`} onClick={() => applyBackgroundDataUrl(makeBackgroundDataUrl(preset, canvasSize.width, canvasSize.height), preset.name)} className="min-h-[52px] rounded-xl border border-white/15 text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)] px-1" style={{ background: preset.colors.length > 1 ? `linear-gradient(${preset.angle ?? 135}deg, ${preset.colors.join(',')})` : preset.colors[0] }}>{preset.name}</button>
+                  <button key={preset.id} type="button" aria-label={`Fundo ${preset.name}`} onClick={() => void applyBackgroundDataUrl(makeBackgroundDataUrl(preset, canvasSize.width, canvasSize.height), preset.name)} className="min-h-[52px] rounded-xl border border-white/15 text-[10px] font-black text-white [text-shadow:0_1px_3px_rgba(0,0,0,.8)] px-1" style={{ background: preset.colors.length > 1 ? `linear-gradient(${preset.angle ?? 135}deg, ${preset.colors.join(',')})` : preset.colors[0] }}>{preset.name}</button>
                 ))}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input type="color" aria-label="Cor inicial do fundo" value={bgCustomA} onChange={(e) => setBgCustomA(e.target.value)} className="w-11 h-11 rounded-xl bg-black/40 border border-white/20 p-1" />
                 <input type="color" aria-label="Cor final do fundo" value={bgCustomB} onChange={(e) => setBgCustomB(e.target.value)} className="w-11 h-11 rounded-xl bg-black/40 border border-white/20 p-1" />
-                <button type="button" onClick={() => applyBackgroundDataUrl(makeBackgroundDataUrl({ id: 'custom', name: 'A minha cor', colors: [bgCustomA, bgCustomB], angle: 135 }, canvasSize.width, canvasSize.height), 'A minha cor')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">Aplicar a minha cor</button>
+                <button type="button" onClick={() => void applyBackgroundDataUrl(makeBackgroundDataUrl({ id: 'custom', name: 'A minha cor', colors: [bgCustomA, bgCustomB], angle: 135 }, canvasSize.width, canvasSize.height), 'A minha cor')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">Aplicar a minha cor</button>
                 <button type="button" onClick={() => removeBackgroundOrFrame('bg')} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">Remover fundo</button>
               </div>
             </div>
@@ -3218,7 +3440,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               {bgLibrary.length === 0 ? <p className="mt-2 text-[11px] text-zinc-500">Ainda vazia: importa do dispositivo/web ou guarda o fundo atual. Fica neste telemóvel; exporta para levar para outro.</p> :
               <div className="mt-2 grid grid-cols-3 gap-1.5">{bgLibrary.map((bg) => (
                 <div key={bg.id} className="rounded-xl overflow-hidden border border-white/15">
-                  <button type="button" onClick={() => applyBackgroundDataUrl(bg.dataUrl, bg.name, bg.attribution)} aria-label={`Usar fundo guardado ${bg.name}`} className="block w-full text-left">
+                  <button type="button" onClick={() => void applyBackgroundDataUrl(bg.dataUrl, bg.name, bg.attribution)} aria-label={`Usar fundo guardado ${bg.name}`} className="block w-full text-left">
                     <img src={bg.dataUrl} alt="" className="w-full h-20 object-cover bg-black/40" />
                     <span className="block px-1.5 py-1 text-[9px] leading-tight text-zinc-300 truncate">{bg.name}</span>
                   </button>
@@ -3684,11 +3906,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const next = { ...adjustments, rotation: (adjustments.rotation + 90) % 360 };
-                  setAdjustments(next);
-                  pushHistory(layers, next, 'Rodar 90°');
-                }}
+                onClick={() => rotateSceneBy(90, adjustments, 'Rodar 90°')}
                 className="min-h-[40px] px-3 rounded-xl bg-white/6 text-zinc-100 text-xs font-medium flex items-center gap-1.5"
               >
                 <RotateCw className="w-3.5 h-3.5" /> Rodar 90°
@@ -3807,6 +4025,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           );
         })}
       </nav>
+      <ConfirmDialog
+        open={closeConfirmOpen}
+        title="Fechar sem guardar?"
+        message="Tens edições por guardar neste editor. Se fechares agora, perdes essas alterações."
+        detail="Toca Continuar a editar e depois Guardar para ficar na galeria."
+        confirmLabel="Fechar sem guardar"
+        cancelLabel="Continuar a editar"
+        onConfirm={() => { setCloseConfirmOpen(false); onClose(); }}
+        onCancel={() => setCloseConfirmOpen(false)}
+      />
     </div>
   );
 };

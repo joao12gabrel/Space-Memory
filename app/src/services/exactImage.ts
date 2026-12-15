@@ -39,6 +39,16 @@ async function urlToBlob(url: string): Promise<Blob> {
   return blob;
 }
 
+// SVG sem width/height pode ter naturalWidth=0: usar o viewBox (ou 1024)
+// para a conversão PNG/JPG não sair 1x1 nem esticada.
+export function svgViewBoxSize(svgText: string): { width: number; height: number } | null {
+  const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(svgText || '');
+  if (vb) return naturalSize(Number(vb[1]), Number(vb[2]));
+  const w = /<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(svgText || '');
+  const h = /<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(svgText || '');
+  return w && h ? naturalSize(Number(w[1]), Number(h[1])) : null;
+}
+
 async function convertExact(url: string, format: ExactFormat): Promise<Blob> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
@@ -47,7 +57,18 @@ async function convertExact(url: string, format: ExactFormat): Promise<Blob> {
     el.onerror = () => reject(new Error('Não consegui abrir a imagem para converter (CORS?). Abre na galeria e tenta outra vez.'));
     el.src = url;
   });
-  const { width, height } = naturalSize(img.naturalWidth, img.naturalHeight);
+  let { width, height } = naturalSize(img.naturalWidth, img.naturalHeight);
+  if (mimeOfUrl(url) === 'image/svg+xml' && (img.naturalWidth <= 1 || img.naturalHeight <= 1)) {
+    try {
+      let text: string;
+      if (url.startsWith('data:')) {
+        const payload = url.slice(url.indexOf(',') + 1);
+        text = /;base64,/i.test(url) ? atob(payload) : decodeURIComponent(payload);
+      } else text = await (await fetch(url)).text();
+      const fromSvg = svgViewBoxSize(text);
+      if (fromSvg) ({ width, height } = fromSvg);
+    } catch { width = 1024; height = 1024; }
+  }
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height; // tamanho natural: sem esticar
   const ctx = canvas.getContext('2d');
@@ -60,14 +81,36 @@ async function convertExact(url: string, format: ExactFormat): Promise<Blob> {
   return blob;
 }
 
+// Download por Blob com âncora no DOM e revogação só aos 60s: no Android,
+// data URLs grandes e revogar aos 4s faziam o download falhar em silêncio.
+export function downloadBlobExact(blob: Blob, fileName: string): string {
+  if (!blob.size) throw new Error('Ficheiro vazio — não descarreguei nada.');
+  const objectUrl = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = objectUrl; a.download = fileName; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+  return fileName;
+}
+
+export function downloadSvgExact(svgText: string, name: string): string {
+  const text = (svgText || '').trim();
+  if (!text.includes('<svg')) throw new Error('SVG vazio/inválido — não descarreguei nada.');
+  return downloadBlobExact(
+    new Blob([text], { type: 'image/svg+xml;charset=utf-8' }),
+    `space-memory-${sanitizeFileName(name)}.svg`,
+  );
+}
+
 export async function downloadExactImage(url: string, name: string, format: ExactFormat): Promise<string> {
   if (!url) throw new Error('Sem imagem para descarregar.');
   const mime = mimeOfUrl(url);
-  const blob = formatMatchesMime(format, mime) ? await urlToBlob(url) : await convertExact(url, format);
-  const fileName = `space-memory-${sanitizeFileName(name)}.${format}`;
-  const objectUrl = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = objectUrl; a.download = fileName; a.click();
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
-  return fileName;
+  let blob: Blob;
+  if (formatMatchesMime(format, mime)) {
+    try { blob = await urlToBlob(url); }
+    catch { blob = await convertExact(url, format); } // CORS no fetch: tenta via <img>
+  } else {
+    blob = await convertExact(url, format);
+  }
+  return downloadBlobExact(blob, `space-memory-${sanitizeFileName(name)}.${format}`);
 }

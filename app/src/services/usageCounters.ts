@@ -1,7 +1,7 @@
 // v86: contadores locais de uso (só neste telemóvel/browser).
 // Contam pedidos reais feitos pela app hoje. Não são a quota oficial:
 // os limites reais vivem nos painéis de cada fornecedor e podem mudar.
-export type UsageKind = 'gemma' | 'openrouter' | 'groq';
+export type UsageKind = 'gemini' | 'gemma' | 'openrouter' | 'groq';
 
 export interface UsageEntry {
   requests: number;
@@ -16,12 +16,18 @@ export type UsageToday = Record<UsageKind, UsageEntry>;
 
 const STORAGE_KEY = 'sm_usage_v1';
 
-export const USAGE_KINDS: UsageKind[] = ['gemma', 'openrouter', 'groq'];
+export const USAGE_KINDS: UsageKind[] = ['gemini', 'gemma', 'openrouter', 'groq'];
 
 export const USAGE_META: Record<UsageKind, { title: string; role: string; limitNote: string }> = {
+  gemini: {
+    title: 'Gemini Flash-Lite (AI Studio)',
+    role: '1 · Principal',
+    limitNote:
+      'Mesma chave/projeto Google do Gemma: a quota é por projeto no painel Rate Limits do AI Studio, mas contamos Gemini e Gemma em separado para veres quem gasta.',
+  },
   gemma: {
     title: 'Gemma 4 (AI Studio)',
-    role: '1 · Principal',
+    role: 'Fallback Google',
     limitNote:
       'Limite estimado: sem número universal garantido. A quota real é por projeto no painel Rate Limits do AI Studio; relatos de 30/min e 14.400/dia não são promessa.',
   },
@@ -75,15 +81,15 @@ function readStored(): StoredUsage | null {
 
 export function getUsageToday(): UsageToday {
   const stored = readStored();
-  const fresh: UsageToday = { gemma: emptyEntry(), openrouter: emptyEntry(), groq: emptyEntry() };
+  const fresh: UsageToday = { gemini: emptyEntry(), gemma: emptyEntry(), openrouter: emptyEntry(), groq: emptyEntry() };
   if (!stored || stored.date !== usageTodayKey()) return fresh;
   for (const kind of USAGE_KINDS) {
     const e = stored.entries?.[kind];
     if (e) {
       fresh[kind] = {
-        requests: Number(e.requests) || 0,
-        successes: Number(e.successes) || 0,
-        errors: Number(e.errors) || 0,
+        requests: Math.max(0, Math.floor(Number(e.requests) || 0)),
+        successes: Math.max(0, Math.floor(Number(e.successes) || 0)),
+        errors: Math.max(0, Math.floor(Number(e.errors) || 0)),
         lastUseAt: String(e.lastUseAt || ''),
         lastStatus: String(e.lastStatus || ''),
         lastModel: String(e.lastModel || ''),
@@ -100,7 +106,7 @@ export function recordUsage(kind: UsageKind, ok: boolean, detail = '', model = '
   if (ok) entry.successes += 1;
   else entry.errors += 1;
   entry.lastUseAt = new Date().toISOString();
-  entry.lastStatus = ok ? 'Sucesso' : detail ? `Erro: ${detail}`.slice(0, 120) : 'Erro';
+  entry.lastStatus = ok ? 'Sucesso' : detail ? `Erro: ${detail.replace(/(AIza|sk-|nvapi-|gsk_|hf_)[0-9A-Za-z_-]{8,}/g, '[chave omitida]')}`.slice(0, 120) : 'Erro';
   if (model) entry.lastModel = model.slice(0, 80);
   try {
     if (typeof localStorage !== 'undefined') {
@@ -122,8 +128,12 @@ export function resetUsageCounters(): UsageToday {
 }
 
 export const GEMMA_TARGET_SHARE = 45; // passos-vivos-chat-v193: Gemini/Gemma 40-50%, outras complementam
-export function gemmaShareToday(usage: UsageToday = getUsageToday()): { gemma: number; total: number; share: number; target: number } {
-  const total = USAGE_KINDS.reduce((n, k) => n + usage[k].requests, 0);
-  const gemma = usage.gemma.requests;
-  return { gemma, total, share: total ? Math.round((gemma / total) * 100) : 0, target: GEMMA_TARGET_SHARE };
+export function gemmaShareToday(usage: UsageToday = getUsageToday()): { gemma: number; gemini: number; google: number; total: number; share: number; target: number } {
+  const total = USAGE_KINDS.reduce((n, k) => n + (usage[k]?.requests || 0), 0);
+  const gemini = usage.gemini?.requests || 0;
+  const gemmaOnly = usage.gemma?.requests || 0;
+  const google = gemini + gemmaOnly;
+  // share = Gemini+Gemma (mesmo projeto Google); gemma mantém o total
+  // Google por compatibilidade, gemini/gemmaOnly ficam distinguíveis.
+  return { gemma: google, gemini, google, total, share: total ? Math.round((google / total) * 100) : 0, target: GEMMA_TARGET_SHARE };
 }

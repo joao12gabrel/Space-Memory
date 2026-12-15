@@ -84,6 +84,51 @@ function formatPtDate(date = new Date()): string {
   });
 }
 
+export function redactSecrets(text: string, knownSecrets: string[] = []): string {
+  let out = String(text || '');
+  for (const secret of knownSecrets) {
+    const value = (secret || '').trim();
+    if (value.length >= 8) out = out.split(value).join('[chave omitida]');
+  }
+  return out
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/sk-(?:or-)?[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/nvapi-[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/gsk_[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/hf_[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
+    .replace(/gh[pousr]_[0-9A-Za-z]{10,}/g, '[chave omitida]')
+    .replace(/xox[baprs]-[0-9A-Za-z-]{10,}/g, '[chave omitida]')
+    .replace(/\bBearer\s+[0-9A-Za-z._~+/-]{8,}=*/gi, 'Bearer [chave omitida]')
+    .replace(/\b(api[_-]?key|apikey|access[_-]?token|token|secret|password|authorization)\b(\s*[:=]\s*)[^\s&,;"']+/gi, '$1$2[chave omitida]')
+    .replace(/([?&](?:key|api_key|apikey|token|access_token)=)[^&\s"']+/gi, '$1[chave omitida]')
+    .replace(/\beyJ[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{10,}\.[0-9A-Za-z_-]{5,}\b/g, '[chave omitida]');
+}
+/** Query de pesquisa minimizada: sem segredos, emails, código, citações
+ * longas nem histórico — só os termos necessários (máx. ~160 chars). */
+export function minimizeWebSearchQuery(raw: string, contextHint = ''): string {
+  const stop = new Set('para com que uma uns umas dos das por pelo pela isto isso esse essa este esta mais detalhes continua explica sobre como qual quais quando onde quem porque the and for with from this that'.split(' '));
+  const clean = (t: string) => redactSecrets(t)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, ' ')
+    .replace(/\b(?:\+?\d[\s-]?){9,}\b/g, ' ')
+    .replace(/^(pesquisa|procura na internet|procura|busca|diz-me sobre|pesquisar e verificar[^:]*:)\s+/i, '')
+    .replace(/\s+/g, ' ').trim();
+  let query = clean(raw);
+  const vague = query.length < 24 || /^(isto|isso|aquilo|mais detalhes|continua|e depois|verifica( isto)?|pesquisa( isto)?)\b/i.test(query);
+  if (vague && contextHint) {
+    const terms = clean(contextHint).toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}-]{3,}/gu) || [];
+    const picked: string[] = [];
+    for (const term of terms) {
+      if (stop.has(term) || picked.includes(term)) continue;
+      picked.push(term);
+      if (picked.length >= 8) break;
+    }
+    query = `${picked.join(' ')} ${query}`.trim();
+  }
+  return query.slice(0, 160).trim();
+}
+
 async function fetchWithTimeout(
   url: string,
   init: RequestInit = {},
@@ -93,26 +138,39 @@ async function fetchWithTimeout(
   if (externalSignal?.aborted) {
     throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
   }
-
+  const budget = Math.max(1, timeoutMs);
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
-
   let timedOut = false;
-  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, budget);
+  const cleanup = () => { clearTimeout(timer); externalSignal?.removeEventListener('abort', onExternalAbort); };
+  const timeoutError = () => new Error(`tempo limite excedido (${Math.max(1, Math.round(budget / 1000))}s) sem resposta`);
+  let res: Response;
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    res = await fetch(url, { ...init, signal: controller.signal });
   } catch (err) {
-    // v89: timeout não é cancelamento do utilizador; dizer a causa real
-    // (ex.: OVH lento) em vez de "aborted" vago.
-    if (timedOut && !externalSignal?.aborted) {
-      throw new Error(`tempo limite excedido (${Math.round(timeoutMs / 1000)}s) sem resposta`);
-    }
+    cleanup();
+    if (timedOut && !externalSignal?.aborted) throw timeoutError();
     throw err;
-  } finally {
-    clearTimeout(timer);
-    externalSignal?.removeEventListener('abort', onExternalAbort);
   }
+  // O prazo cobre também a leitura do corpo (json/text/blob), não só os
+  // headers: um corpo que nunca chega não pode pendurar a app.
+  const wrapBody = <T,>(read: () => Promise<T>): Promise<T> =>
+    read().then(
+      (value) => { cleanup(); return value; },
+      (err) => { cleanup(); throw timedOut && !externalSignal?.aborted ? timeoutError() : err; }
+    );
+  return new Proxy(res, {
+    get(target, prop) {
+      if (prop === 'json') return () => wrapBody(() => target.json());
+      if (prop === 'text') return () => wrapBody(() => target.text());
+      if (prop === 'blob') return () => wrapBody(() => target.blob());
+      if (prop === 'arrayBuffer') return () => wrapBody(() => target.arrayBuffer());
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -150,18 +208,22 @@ export async function searchWebWithSources(
   settings: AppSettings,
   signal?: AbortSignal
 ): Promise<{ sources: WebSource[]; previews: WebPreviewItem[]; note?: string }> {
-  const cacheKey = `${query.trim().toLowerCase()}::${settings.renderApiUrl.trim()}`;
+  // Interruptor desligado = desligado a sério: nem pedidos explícitos,
+  // links colados nem JSON de ferramenta disparam pesquisa/leitura web.
+  if (!settings.webSearchEnabled) {
+    return { sources: [], previews: [], note: 'Pesquisa web desligada nas Definições: não pesquisei nem li links desta vez.' };
+  }
+  const urlsForCache = extractUrlsFromText(query);
+  const minimized = urlsForCache.length ? query : minimizeWebSearchQuery(query);
+  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}`;
   const cached = webSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { sources: cached.sources, previews: cached.previews, note: cached.note };
   }
 
   const today = formatPtDate();
-  const urls = extractUrlsFromText(query);
-  const cleanQuery = query
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/^(pesquisa|procura na internet|procura|busca|diz-me sobre|l[êe] este link|v[êe] este v[íi]deo|resume este (?:link|site|v[íi]deo))\s+/i, '')
-    .trim();
+  const urls = urlsForCache;
+  const cleanQuery = minimizeWebSearchQuery(query.replace(/https?:\/\/\S+/g, ''));
 
   const previews: WebPreviewItem[] = [];
   const tasks: Promise<WebSource[]>[] = [];
@@ -353,11 +415,13 @@ export async function searchWebWithSources(
           note: `A pesquisa foi executada em ${today}, mas nenhuma fonte pública voltou desta vez; não invento fontes.`,
         };
 
-  if (webSearchCache.size >= 24) {
-    const oldest = webSearchCache.keys().next().value;
-    if (oldest) webSearchCache.delete(oldest);
+  if (finalResult.sources.length || finalResult.previews.length) {
+    if (webSearchCache.size >= 24) {
+      const oldest = webSearchCache.keys().next().value;
+      if (oldest) webSearchCache.delete(oldest);
+    }
+    webSearchCache.set(cacheKey, { ...finalResult, expiresAt: Date.now() + 5 * 60 * 1000 });
   }
-  webSearchCache.set(cacheKey, { ...finalResult, expiresAt: Date.now() + 5 * 60 * 1000 });
   return finalResult;
 }
 
@@ -467,13 +531,7 @@ function isRemoteHttpsOrigin(): boolean {
 
 export type ProviderErrorKind = 'auth' | 'timeout' | 'http' | 'quota' | 'capacity' | 'model';
 export function sanitizeProviderError(text: string): string {
-  return text
-    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
-    .replace(/sk-(?:or-)?[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
-    .replace(/nvapi-[0-9A-Za-z_-]{10,}/g, '[chave omitida]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 360);
+  return redactSecrets(text).replace(/\s+/g, ' ').trim().slice(0, 360);
 }
 export function parseProviderError(status: number, raw: string, retryAfterHeader?: string | null): { kind: ProviderErrorKind; detail: string; retryAfterMs?: number } {
   let detail = '';
@@ -549,11 +607,12 @@ async function streamOpenAICompatibleChat(params: {
   body: Record<string, unknown>;
   providerLabel: string;
   connectTimeoutMs: number;
+  deadlineMs?: number;
   signal?: AbortSignal;
   onPartialText?: (partial: string, providerLabel: string) => void;
   usageKind?: UsageKind;
 }): Promise<{ ok: boolean; status: number; content?: string; errorKind?: ProviderErrorKind; errorDetail?: string; retryAfterMs?: number }> {
-  const { url, headers, body, providerLabel, connectTimeoutMs, signal, onPartialText, usageKind } = params;
+  const { url, headers, body, providerLabel, connectTimeoutMs, deadlineMs, signal, onPartialText, usageKind } = params;
   const usageModel = typeof body.model === 'string' ? body.model : '';
   const record = (ok:boolean, detail='') => { if (usageKind) recordUsage(usageKind, ok, detail, usageModel); };
   if (signal?.aborted) {
@@ -566,10 +625,15 @@ async function streamOpenAICompatibleChat(params: {
 
   let firstByteReceived = false;
   let accumulatedText = '';
+  let streamError = '';
+  const streamStartedAt = Date.now();
+  const totalDeadlineMs = Math.max(1000, deadlineMs ?? Math.max(connectTimeoutMs * 3, 20000));
+  const totalLeft = () => totalDeadlineMs - (Date.now() - streamStartedAt);
   let idleTimer: ReturnType<typeof setTimeout> | null = null;
   const resetWatchdog = (ms: number) => {
     if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => ctrl.abort(), ms);
+    // Prazo total duro: chunks a pingar não esticam o pedido para sempre.
+    idleTimer = setTimeout(() => ctrl.abort(), Math.max(1, Math.min(ms, totalLeft())));
   };
 
   resetWatchdog(connectTimeoutMs);
@@ -588,7 +652,10 @@ async function streamOpenAICompatibleChat(params: {
     signal?.removeEventListener('abort', onExternalAbort);
     return { ok: false, status: 429, errorKind: 'quota', errorDetail: credit.message };
   }
-  commitCredits(credit.id);
+  // Crédito só confirma com resposta aproveitável; falha/abort liberta.
+  type StreamResult = { ok: boolean; status: number; content?: string; errorKind?: ProviderErrorKind; errorDetail?: string; retryAfterMs?: number };
+  const succeed = (result: StreamResult): StreamResult => { commitCredits(credit.id); return result; };
+  const fail = (result: StreamResult): StreamResult => { releaseCredits(credit.id); return result; };
 
   try {
     const res = await fetch(url, {
@@ -600,27 +667,27 @@ async function streamOpenAICompatibleChat(params: {
 
     if (!res.ok) {
       if (idleTimer) clearTimeout(idleTimer);
-      const rawError = await res.text().catch(() => '');
+      const rawError = await Promise.race([res.text().catch(() => ''), new Promise<string>((resolve) => setTimeout(() => resolve(''), Math.max(1, totalLeft())))]);
       const parsed = parseProviderError(res.status, rawError, res.headers.get('retry-after'));
       record(false, `HTTP ${res.status}${parsed.detail ? ` ${parsed.detail}` : ''}`);
-      return { ok: false, status: res.status, errorKind: parsed.kind, errorDetail: parsed.detail, retryAfterMs: parsed.retryAfterMs };
+      return fail({ ok: false, status: res.status, errorKind: parsed.kind, errorDetail: parsed.detail, retryAfterMs: parsed.retryAfterMs });
     }
 
     const ctype = res.headers.get('content-type') || '';
     if (!res.body || !ctype.includes('text/event-stream')) {
       if (idleTimer) clearTimeout(idleTimer);
-      const data = (await res.json().catch(() => null)) as any;
+      const data = (await Promise.race([res.json().catch(() => null), new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(1, totalLeft())))])) as any;
       if (data?.error) {
         const parsed = parseProviderError(res.status, JSON.stringify(data));
         record(false, `HTTP ${res.status} ${parsed.detail}`.trim());
-        return { ok:false, status:res.status, errorKind:parsed.kind, errorDetail:parsed.detail || 'erro devolvido no corpo da resposta' };
+        return fail({ ok:false, status:res.status, errorKind:parsed.kind, errorDetail:parsed.detail || 'erro devolvido no corpo da resposta' });
       }
       const message = data?.choices?.[0]?.message;
       const content = extractMessageText(message) || extractToolCallText(message);
       if (content && content.trim()) {
-        record(true); return { ok: true, status: res.status, content: content.trim() };
+        record(true); return succeed({ ok: true, status: res.status, content: content.trim() });
       }
-      record(false, 'resposta vazia HTTP 200'); return { ok: false, status: res.status, errorKind: 'http', errorDetail: 'resposta vazia (HTTP 200 sem texto) — a tentar outro modelo' };
+      record(false, 'resposta vazia HTTP 200'); return fail({ ok: false, status: res.status, errorKind: 'http', errorDetail: 'resposta vazia (HTTP 200 sem texto) — a tentar outro modelo' });
     }
 
     const reader = res.body.getReader();
@@ -644,9 +711,15 @@ async function streamOpenAICompatibleChat(params: {
         if (!line.startsWith('data:')) continue;
         const payload = line.slice(5).trim();
         if (!payload || payload === '[DONE]') continue;
-        try {
-          const parsed = JSON.parse(payload) as any;
-          if (parsed?.error) throw new Error(`provider_error:${sanitizeProviderError(JSON.stringify(parsed.error))}`);
+        let parsed: any;
+        try { parsed = JSON.parse(payload) as any; } catch { continue; }
+        {
+          if (parsed?.error) {
+            // Erro SSE explícito nunca é engolido como linha parcial.
+            streamError = sanitizeProviderError(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error)) || 'erro devolvido no stream';
+            try { await reader.cancel(); } catch { /* já fechado */ }
+            break;
+          }
           const choice = parsed.choices?.[0];
           const chunk = extractMessageText(choice?.delta) || extractMessageText(choice?.message) || extractToolCallText(choice?.delta) || extractToolCallText(choice?.message);
           if (chunk) {
@@ -657,41 +730,46 @@ async function streamOpenAICompatibleChat(params: {
               onPartialText(accumulated, providerLabel);
             }
           }
-        } catch {
-          // Ignora linhas parciais de SSE
         }
       }
+      if (streamError) break;
     }
 
     // Última linha SSE pode vir sem newline final: não a perder.
     const tail = buffer.trim();
-    if (tail.startsWith('data:')) {
+    if (!streamError && tail.startsWith('data:') && tail.slice(5).trim() !== '[DONE]') {
       try {
         const parsed = JSON.parse(tail.slice(5).trim()) as any;
+        if (parsed?.error) streamError = sanitizeProviderError(typeof parsed.error === 'string' ? parsed.error : JSON.stringify(parsed.error)) || 'erro devolvido no stream';
         const choice = parsed.choices?.[0];
         const chunk = extractMessageText(choice?.delta) || extractMessageText(choice?.message) || extractToolCallText(choice?.delta) || extractToolCallText(choice?.message);
         if (chunk) { accumulated += chunk; accumulatedText = accumulated; }
       } catch { /* linha parcial */ }
     }
     if (idleTimer) clearTimeout(idleTimer);
+    if (streamError) {
+      record(false, streamError);
+      return fail({ ok: false, status: 200, errorKind: 'http', errorDetail: streamError });
+    }
     if (accumulated.trim()) {
       onPartialText?.(accumulated.trim(), providerLabel);
-      record(true); return { ok: true, status: res.status, content: accumulated.trim() };
+      record(true); return succeed({ ok: true, status: res.status, content: accumulated.trim() });
     }
-    record(false, 'resposta vazia HTTP 200'); return { ok: false, status: res.status, errorKind: 'http', errorDetail: 'resposta vazia (HTTP 200 sem texto) — a tentar outro modelo' };
+    record(false, 'resposta vazia HTTP 200'); return fail({ ok: false, status: res.status, errorKind: 'http', errorDetail: 'resposta vazia (HTTP 200 sem texto) — a tentar outro modelo' });
   } catch (err) {
     if (idleTimer) clearTimeout(idleTimer);
     if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
+      releaseCredits(credit.id);
       throw err;
     }
     if (err instanceof Error && err.message.startsWith('provider_error:') && !accumulatedText.trim()) {
       const detail = err.message.slice('provider_error:'.length);
-      record(false, detail); return { ok:false, status:200, errorKind:'http', errorDetail:detail || 'erro devolvido no stream' };
+      record(false, detail); return fail({ ok:false, status:200, errorKind:'http', errorDetail:detail || 'erro devolvido no stream' });
     }
     // v100: watchdog/idle depois de texto recebido não deita fora o rascunho
     // nem deixa o chat preso a tentar outra rota do zero.
-    if (accumulatedText.trim()) { record(true, 'stream parcial aproveitado'); onPartialText?.(accumulatedText.trim(), providerLabel); return { ok: true, status: 200, content: accumulatedText.trim() }; }
-    record(false, 'sem resposta/timeout/CORS'); return { ok: false, status: 0, errorKind: 'timeout' };
+    if (accumulatedText.trim() && !streamError) { record(true, 'stream parcial aproveitado'); onPartialText?.(accumulatedText.trim(), providerLabel); return succeed({ ok: true, status: 200, content: accumulatedText.trim() }); }
+    record(false, streamError || 'sem resposta/timeout/CORS'); return fail({ ok: false, status: streamError ? 200 : 0, errorKind: streamError ? 'http' : 'timeout', errorDetail: streamError || undefined });
   } finally {
     if (idleTimer) clearTimeout(idleTimer);
     signal?.removeEventListener('abort', onExternalAbort);
@@ -744,6 +822,7 @@ export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','samban
 export type DualAiTier = 'simple' | 'medium' | 'complex';
 export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // slm-api-v184
 export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','gemini','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // passos-vivos-chat-v193: Gemini entra cedo; SLM simples se ligado
+export const DUAL_AI_DEPRIORITIZED_ORDER: DualAiProvider[] = ['slm','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemini','gemma'];
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -761,8 +840,10 @@ export function classifyDualAiRoute(input: { prompt: string; reasoningMode: Reas
   const save = input.saveGemma !== false;
   if (!save) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Gemini Flash-Lite principal (funciona melhor), Gemma fallback.', gemmaShare: share };
   if (tier === 'complex') return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: 'Complexo/importante/código/Super: Gemini Flash-Lite principal, Gemma fallback, OpenRouter/NVIDIA verifica (Dual).', gemmaShare: share };
-  if (tier === 'medium' && !(total >= 10 && share > 50)) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio: Gemini Flash-Lite principal, Gemma fallback (meta 40–50%; uso ${share}% hoje).`, gemmaShare: share };
-  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: tier === 'medium' ? `Gemini/Gemma já em ${share}% hoje: outras IAs complementam este passo.` : 'Simples/Básico: SLM/Gemini/Groq/OpenRouter por função; Gemma fallback.', gemmaShare: share };
+  const overShare = total >= 10 && share > 50;
+  if (tier === 'medium' && !overShare) return { tier, score, useGemmaFirst: true, order: [...AUTO_PROVIDER_ORDER], reason: `Médio: Gemini Flash-Lite principal, Gemma fallback (meta 40–50%; uso ${share}% hoje).`, gemmaShare: share };
+  if (overShare) return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_DEPRIORITIZED_ORDER], reason: `Gemini/Gemma já em ${share}% hoje (>50%): simples/médio vai primeiro às outras IAs; Google só como reserva final.`, gemmaShare: share };
+  return { tier, score, useGemmaFirst: false, order: [...DUAL_AI_ECONOMY_ORDER], reason: 'Simples/Básico: SLM/Gemini/Groq/OpenRouter por função; Gemma fallback.', gemmaShare: share };
 }
 // v100: colaboração dual só onde compensa. Simples/médio sem código = 1 modelo
 // (poupa quota/tempo); complexo/código/correção/Super/anexos = rascunho
@@ -826,7 +907,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     const res = await streamOpenAICompatibleChat({
       url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,...extraHeaders},
       body:{model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
-      providerLabel:label, connectTimeoutMs:attemptTimeout(), signal, usageKind,
+      providerLabel:label, connectTimeoutMs:attemptTimeout(), deadlineMs:Math.max(1000,left()), signal, usageKind,
     });
     return res.ok && res.content ? { text:res.content, label } : null;
   };
@@ -860,7 +941,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     if (left() < 2000) break;
     const rr = reserveRoute(settings, kind);
     if (!rr || primaryLabel.toLowerCase().includes(kind)) continue;
-    const got = await tryRoute(rr.url, rr.key, rr.model, `${rr.label} crítico`);
+    const got = await tryRoute(rr.url, rr.key, rr.model, `${rr.label} crítico`, kind === 'gemini' ? 'gemini' : undefined);
     if (got) return got;
   }
   return null;
@@ -919,6 +1000,21 @@ export async function sendChatMessage(params: {
       ? { ...REASONING_PROFILES.medium, deadlineMs: 90000, maxTokens: 2400, temperature: 0.2 }
       : REASONING_PROFILES[reasoningMode];
   if (isOffline) throw new Error('Sem ligação à internet. Não vou inventar uma resposta local: volta a ligar e toca em enviar outra vez.');
+  const sendStartedAt = Date.now();
+  const visionUrlsAll: string[] = [];
+  for (const a of attachments) {
+    if (a.kind === 'image') {
+      if (!a.dataUrl || !/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(a.dataUrl)) {
+        throw new Error(`A imagem anexada “${a.name}” já não tem píxeis guardados, por isso nenhuma rota a pode ver. Anexa-a outra vez — não vou fingir que a vi.`);
+      }
+      visionUrlsAll.push(a.dataUrl);
+    }
+    if (a.kind === 'video' && a.videoFrames?.length) {
+      a.videoFrames.slice(0, 4).forEach((f) => { if (/^data:image\//i.test(f.dataUrl)) visionUrlsAll.push(f.dataUrl); });
+    }
+  }
+  const hasVisionAttachments = visionUrlsAll.length > 0;
+  const knownSecrets = [settings.groqKey, settings.openRouterKey, settings.geminiKey, settings.sambaNovaKey, settings.cohereKey, settings.zroKey, settings.nvidiaKey, settings.metaImageKey, settings.customEndpointKey, settings.slmApiKey, settings.githubToken, settings.kaggleKey, settings.hfToken].filter(Boolean);
 
   const cleanedHistory = history
     .filter((m) => !isChatErrorContent(m.content, m.providerLabel))
@@ -931,20 +1027,32 @@ export async function sendChatMessage(params: {
   const hasExplicitUrls = extractUrlsFromText(prompt).length > 0;
 
   const explicitResearch = /(pesquisa|procura|busca|internet|fontes|refer[êe]ncias|verifica|confirma)/i.test(prompt);
-  if (hasExplicitUrls || explicitResearch || (settings.webSearchEnabled && (shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24)))) {
+  if (!settings.webSearchEnabled) {
+    if (hasExplicitUrls || explicitResearch) searchNote = 'Pesquisa web desligada nas Definições: não pesquisei nem li links desta vez.';
+  } else if (hasExplicitUrls || explicitResearch || shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24)) {
     onStatus?.(
       hasExplicitUrls
         ? 'A ler o conteúdo completo do link / vídeo…'
         : reasoningMode === 'super' ? 'Super raciocínio: a pesquisar e comparar fontes…' : 'A pesquisar referências na internet…'
     );
     const followUpContext = quotedContext?.content || [...cleanedHistory].reverse().find((m)=>m.role==='assistant')?.content || '';
-    const searchQuery = (isFollowUpPrompt(prompt) || prompt.trim().length < 32) && followUpContext
-      ? `${followUpContext.replace(/\s+/g,' ').slice(0, 220)} ${prompt}`
-      : prompt;
-    const searchResult = await searchWebWithSources(searchQuery, settings, signal);
-    sources = searchResult.sources;
-    previews = searchResult.previews;
-    searchNote = searchResult.note;
+    const searchQuery = hasExplicitUrls ? prompt : minimizeWebSearchQuery(prompt, followUpContext);
+    const searchCtrl = new AbortController();
+    const onSearchAbort = () => searchCtrl.abort();
+    signal?.addEventListener('abort', onSearchAbort, { once: true });
+    const searchTimer = setTimeout(() => searchCtrl.abort(), Math.min(9000, Math.max(2500, profile.deadlineMs / 3)));
+    try {
+      const searchResult = await searchWebWithSources(searchQuery, settings, searchCtrl.signal);
+      sources = searchResult.sources;
+      previews = searchResult.previews;
+      searchNote = searchResult.note;
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
+      searchNote = 'A pesquisa não terminou dentro do tempo; respondo sem fontes novas e assinalo a incerteza.';
+    } finally {
+      clearTimeout(searchTimer);
+      signal?.removeEventListener('abort', onSearchAbort);
+    }
   }
 
   const memoryBlock =
@@ -962,6 +1070,9 @@ export async function sendChatMessage(params: {
     prompt,
     skills
   );
+  if (!settings.webSearchEnabled && !visionJsonOnly && !visionRawOnly) {
+    systemPrompt += '\nPESQUISA DESLIGADA: o utilizador desligou a pesquisa web. Não afirmes que pesquisaste nem que leste links; responde só com o contexto da conversa e assinala limites.';
+  }
   if (visionJsonOnly) {
     systemPrompt = 'És o módulo de visão da Space Memory. Vês a imagem anexada e respondes APENAS com JSON válido em português de Portugal, sem markdown, sem notas e sem texto fora do JSON. Não inventes objetos que não estejam visíveis.';
   }
@@ -1005,11 +1116,13 @@ export async function sendChatMessage(params: {
     : '';
   const finalUserText = `${quotedBlock}${prompt}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
-  const startedAt = Date.now();
+  const startedAt = sendStartedAt;
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
+  const remainingTotalMs = () => TOTAL_DEADLINE_MS - (Date.now() - startedAt);
   const remainingBudget = (capMs: number) =>
-    Math.max(2500, Math.min(visionJsonOnly || visionRawOnly ? Math.max(capMs, 20000) : capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
-  const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
+    Math.max(0, Math.min(visionJsonOnly || visionRawOnly ? Math.max(capMs, 20000) : capMs, remainingTotalMs()));
+  const isOutOfBudget = () => remainingTotalMs() <= 750;
+  const verifierTimeout = () => Math.max(0, Math.min(VERIFIER_BUDGET[reasoningMode].timeoutMs, remainingTotalMs() - 500));
   const likelyCode = correctionRequest || /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
   const bufferedPartial = (likelyCode || reasoningMode === 'super' || !onPartialText) ? undefined
     : (partial: string, providerLabel: string) => { if (!isToolCallOnly(partial)) onPartialText(stripToolCallLeaks(partial), providerLabel); };
@@ -1021,40 +1134,45 @@ export async function sendChatMessage(params: {
       const content = rawContent.replace(/```(?:json|svg|xml)?/gi, '').trim();
       return { content, providerLabel: label, sources: [], previews: [], quality: buildAnswerQuality({ prompt, content, sources: [], providerLabel: label, reasoningMode }) };
     }
-    let content = stripInternetDenial(rawContent).replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
+    let content = redactSecrets(stripInternetDenial(rawContent), knownSecrets)
+      .replace(/\n---\n[\s\S]*?(🤝|🧪|Dual:|sandbox[^\n]*(sem erros|ainda com erro))[\s\S]*$/i, '')
+      .replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
     const notes: string[] = [];
     const collaborators: string[] = [];
+    let sandboxState: 'ok' | 'error' | 'static' | null = null;
     // v136: JSON de ferramenta nunca chega ao utilizador. Se foi só isso,
     // executa a pesquisa pedida e pede a resposta real a outro modelo.
     if (isToolCallOnly(content)) {
-      const query = extractToolSearchQuery(content) || prompt;
+      const query = minimizeWebSearchQuery(extractToolSearchQuery(content) || prompt, lastAssistantAnswer);
       onStatus?.('A pesquisar e a responder com fontes…');
       try {
-        const found = await searchWebWithSources(query, settings, signal);
+        const found = settings.webSearchEnabled && !isOutOfBudget()
+          ? await searchWebWithSources(query, settings, signal)
+          : { sources: [], previews: [], note: settings.webSearchEnabled ? 'Sem tempo para pesquisar dentro do prazo.' : 'Pesquisa web desligada nas Definições.' };
         if (found.sources.length) { sources = found.sources; previews = found.previews; searchNote = undefined; }
         else if (!sources.length) searchNote = found.note;
       } catch { /* mantém fontes existentes */ }
       const answered = await callVerifierModel(settings, label,
         'Responde diretamente em português de Portugal ao pedido, usando o histórico e as fontes indicadas. NUNCA devolvas JSON de ferramenta/função. Primeira frase = resposta, sem repetir a resposta anterior.',
         `Pedido: ${prompt}\n\nContexto citado: ${quotedContext?.content?.slice(0,2000) || 'nenhum'}\n\nÚltima resposta (não repetir): ${lastAssistantAnswer.slice(0,3000)}\n\nFontes: ${sources.map((x,i)=>`[${i+1}] ${x.title} — ${x.url}: ${x.snippet}`).join('\n') || 'nenhuma fonte devolvida; assinala incerteza sem inventar.'}`,
-        VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.35, VERIFIER_BUDGET[reasoningMode].maxTokens);
+        verifierTimeout(), signal, 0.35, VERIFIER_BUDGET[reasoningMode].maxTokens);
       if (answered && !isToolCallOnly(answered.text)) { content = stripToolCallLeaks(answered.text); collaborators.push(answered.label); }
       else content = 'A pesquisa foi executada, mas nenhum modelo devolveu uma resposta legível agora. Toca em enviar outra vez — o contexto desta conversa está guardado.';
     } else {
       content = stripToolCallLeaks(content);
     }
     // v136 anti-repetição em follow-ups («mais detalhes» ≠ mesma resposta)
-    if (lastAssistantAnswer && (isFollowUpPrompt(prompt) || quotedContext) && answerSimilarity(lastAssistantAnswer, content) > 0.72) {
+    if (!hasVisionAttachments && lastAssistantAnswer && (isFollowUpPrompt(prompt) || quotedContext) && answerSimilarity(lastAssistantAnswer, content) > 0.72) {
       onStatus?.('Resposta repetida detetada: a desenvolver com detalhes novos…');
       const developed = await callVerifierModel(settings, label,
         'Desenvolve o tema em português de Portugal com detalhes NOVOS e concretos que não estavam na resposta anterior. Não repitas frases nem a estrutura anterior. NUNCA devolvas JSON de ferramenta.',
         `Pedido: ${prompt}\n\nMensagem citada: ${quotedContext?.content?.slice(0,2000) || 'nenhuma'}\n\nResposta anterior (não repetir):\n${lastAssistantAnswer.slice(0,5000)}\n\nRascunho repetido rejeitado:\n${content.slice(0,4000)}`,
-        VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.5, VERIFIER_BUDGET[reasoningMode].maxTokens);
+        verifierTimeout(), signal, 0.5, VERIFIER_BUDGET[reasoningMode].maxTokens);
       if (developed && !isToolCallOnly(developed.text) && answerSimilarity(lastAssistantAnswer, developed.text) <= 0.72) {
         content = stripToolCallLeaks(developed.text); collaborators.push(developed.label);
       }
     }
-    const dualCollab = shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});
+    const dualCollab = !hasVisionAttachments && shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});
     const verifyOpts = { requireTouchControls: touchRequired };
     try {
       // 0) Anti-repetição: correção igual à anterior nunca passa como sucesso.
@@ -1063,7 +1181,7 @@ export async function sendChatMessage(params: {
         const fixed = await callVerifierModel(settings, label,
           'És um engenheiro de correção. A resposta anterior falhou para o utilizador e foi repetida. Devolve uma resposta COMPLETA, com código materialmente diferente e funcional, corrigindo o problema reportado. Nunca devolvas o mesmo código. Português de Portugal.',
           `Problema reportado: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,10000)}\n\nResposta repetida rejeitada:\n${content.slice(0,6000)}${touchRequired ? '\n\nObrigatório: botões táteis no ecrã e/ou swipe para telemóvel, além do teclado.' : ''}`,
-          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.45, VERIFIER_BUDGET[reasoningMode].maxTokens);
+          verifierTimeout(), signal, 0.45, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (fixed && !isRepeatedAnswer(previousAnswer, fixed.text, touchRequired)) { content = fixed.text; collaborators.push(fixed.label); }
         else if (touchRequired) content = injectMobileTouchControls(content);
       }
@@ -1073,7 +1191,7 @@ export async function sendChatMessage(params: {
         const varied = await callVerifierModel(settings, label,
           'És um designer/programador. Reescreve a resposta completa com nome, textos, paleta, tipografia e layout claramente diferentes da versão anterior, mantendo a funcionalidade e corrigindo o pedido. Nunca repitas o template anterior. Português de Portugal.',
           `Pedido: ${prompt}\nProblemas de novidade: ${styleIssues.join('; ')}\n\nVersão anterior:\n${previousAnswer.slice(0,7000)}\n\nResposta repetida a variar:\n${content.slice(0,8000)}`,
-          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.65, VERIFIER_BUDGET[reasoningMode].maxTokens);
+          verifierTimeout(), signal, 0.65, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (varied && noveltyIssues(previousAnswer, varied.text).length < styleIssues.length && !isRepeatedAnswer(previousAnswer, varied.text, touchRequired)) { content = varied.text; collaborators.push(varied.label); }
         else content = restyleAnswer(content, prompt);
         if (touchRequired) content = injectMobileTouchControls(content);
@@ -1086,7 +1204,7 @@ export async function sendChatMessage(params: {
         const fixed = await callVerifierModel(settings, label,
           'És um verificador de código. Recebes uma resposta com código que falhou num teste real em sandbox. Devolve a resposta COMPLETA corrigida e diferente da anterior, no mesmo formato (explicação curta, bloco ```linguagem, passos), sem comentar o erro. Português de Portugal.',
           `Pedido/problema do utilizador: ${prompt}\n\nErros detetados no teste:\n${errors.map((e)=>`- ${e.language}: ${e.detail}`).join('\n')}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,8000)}\n\nResposta a corrigir:\n${content.slice(0,9000)}${touchRequired ? '\n\nObrigatório: controlos táteis no ecrã e/ou swipe funcionais no telemóvel.' : ''}`,
-          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, attempt ? 0.5 : 0.25, VERIFIER_BUDGET[reasoningMode].maxTokens);
+          verifierTimeout(), signal, attempt ? 0.5 : 0.25, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (!fixed || isRepeatedAnswer(content, fixed.text, touchRequired)) {
           if (touchRequired) {
             const patched = injectMobileTouchControls(content);
@@ -1103,6 +1221,7 @@ export async function sendChatMessage(params: {
         if (patched !== content) { content = patched; checks = await verifyAnswerCode(content, verifyOpts); errors = codeErrors(checks); }
       }
       if (checks.length > 0) {
+        sandboxState = errors.length ? 'error' : checks.some((c)=>c.status==='static-ok') ? 'static' : 'ok';
         if (errors.length === 0) notes.push(touchRequired ? '🧪 Código testado em sandbox com setas, botões e toque: sem erros e diferente da versão anterior.' : checks.some((c)=>c.status==='static-ok') ? '🧪 Código verificado (estrutura; linguagem não executável no browser).' : '🧪 Código testado em sandbox: executou sem erros.');
         else notes.push(`⚠️ Código testado em sandbox e ainda com erro: ${errors[0].detail} — usa o botão Testar no cartão.`);
       }
@@ -1115,7 +1234,7 @@ export async function sendChatMessage(params: {
         const critic = await callVerifierModel(settings, label,
           'És o segundo modelo de uma colaboração dual (crítico/fusão). Recebes o rascunho de outro modelo. Verifica factos, lógica, números, código, controlos e novidade face a versões anteriores. Devolve a versão FINAL FUNDIDA: mantém o que está bom no rascunho, corrige o que estiver mal, completa lacunas óbvias, sem repetir template anterior e sem inventar fontes. Se houver código, devolve código completo num bloco ```linguagem. Responde APENAS JSON válido: {"ok":true|false,"issues":["..."],"corrected":"resposta final fundida completa"}. Português de Portugal.',
           `Pedido/problema: ${prompt}\n\nCódigo anterior que falhou:\n${previousAnswer.slice(0,5000)}\n\nFontes: ${sources.map((x)=>x.title+' '+x.url).join(' | ') || 'nenhuma'}\n\nRascunho de ${label} a verificar/fundir:\n${content.slice(0,9000)}${touchRequired ? '\n\nObrigatório: controlos táteis no ecrã e/ou swipe funcionais no telemóvel.' : ''}`,
-          VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.2, VERIFIER_BUDGET[reasoningMode].maxTokens);
+          verifierTimeout(), signal, 0.2, VERIFIER_BUDGET[reasoningMode].maxTokens);
         if (critic) {
           collaborators.push(critic.label);
           try {
@@ -1126,7 +1245,7 @@ export async function sendChatMessage(params: {
               const mergedChecks = await verifyAnswerCode(merged, verifyOpts);
               const recheck = codeErrors(mergedChecks);
               if (recheck.length === 0 && (checks.length === 0 || extractCodeBlocks(merged).length > 0)) {
-                content = merged; checks = mergedChecks; errors = recheck;
+                content = merged; checks = mergedChecks; errors = recheck; sandboxState = checks.length ? (checks.some((c)=>c.status==='static-ok') ? 'static' : 'ok') : sandboxState;
                 notes.push(`🤝 Dual: rascunho ${label} + crítico/fusão ${critic.label}${verdict.issues?.length ? ` (corrigiu: ${verdict.issues.slice(0,2).join('; ')})` : ' (sem erros detetados)'}.`);
                 if (checks.length > 0 && !notes.some((n)=>n.includes('sandbox'))) notes.push('🧪 Versão fundida testada em sandbox: sem erros.');
               } else {
@@ -1149,9 +1268,10 @@ export async function sendChatMessage(params: {
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
     }
+    content = redactSecrets(content, knownSecrets);
     if (notes.length) content = `${content}\n\n---\n${notes.join('\n')}`;
     const providerLabel = collaborators.length ? `Dual: ${label} + ${Array.from(new Set(collaborators)).join(' + ')}` : label;
-    return { content, providerLabel, sources, previews, searchNote, quality: buildAnswerQuality({ prompt, content, sources, searchNote, providerLabel, reasoningMode }) };
+    return { content, providerLabel, sources, previews, searchNote, quality: buildAnswerQuality({ prompt, content, sources, searchNote, providerLabel, reasoningMode, verification: { sandbox: sandboxState, dual: collaborators.length > 0, sourcesConsultedAt: sources.find((x) => x.date)?.date } }) };
   };
 
   type ProviderSlot = DualAiProvider;
@@ -1196,7 +1316,7 @@ export async function sendChatMessage(params: {
           const res = await streamOpenAICompatibleChat({
             url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`},
             body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
-            providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), signal, onPartialText:bufferedPartial, usageKind:'gemma',
+            providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), deadlineMs:Math.max(1000,remainingTotalMs()), signal, onPartialText:bufferedPartial, usageKind:'gemma',
           });
           if (res.ok && res.content) { markProviderHealthy('gemma'); return finalizeAnswer(res.content, rr.label); }
           lastKind = res.errorKind; lastStatus = res.status; lastDetail = res.errorDetail || '';
@@ -1212,7 +1332,7 @@ export async function sendChatMessage(params: {
             const res = await streamOpenAICompatibleChat({
               url: gr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${gr.key}`},
               body:{model:gr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
-              providerLabel:gr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4000), signal, onPartialText:bufferedPartial, usageKind:'gemma',
+              providerLabel:gr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4000), deadlineMs:Math.max(1000,remainingTotalMs()), signal, onPartialText:bufferedPartial, usageKind:'gemini',
             });
             if (res.ok && res.content) { markProviderHealthy('gemma'); markProviderHealthy('gemini'); return finalizeAnswer(res.content, gr.label); }
             failureReasons.push(describeGoogleAiError(gr.label, res.status, res.errorDetail));
@@ -1224,7 +1344,7 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if (candidate === 'groq' && settings.groqKey.trim() && !isProviderCoolingDown('groq')) {
+    if (candidate === 'groq' && !hasVisionAttachments && settings.groqKey.trim() && !isProviderCoolingDown('groq')) {
       onStatus?.('A ligar a Groq (streaming)…');
       const modelsToTry = groqModelOrder(settings);
 
@@ -1250,7 +1370,7 @@ export async function sendChatMessage(params: {
           },
           providerLabel: label,
           usageKind: 'groq',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)), deadlineMs:Math.max(1000,remainingTotalMs()),
           signal,
           onPartialText: bufferedPartial,
         });
@@ -1290,8 +1410,9 @@ export async function sendChatMessage(params: {
             a.videoFrames.slice(0, 4).forEach((f) => visionUrls.push(f.dataUrl));
           }
         }
-        // Nemotron 3 Ultra é text-only: com imagem/vídeo anexado salta para modelo com visão, nunca finge que viu.
-        if (model === NEMOTRON_OPENROUTER_FREE_MODEL && visionUrls.length > 0) continue;
+        // Com imagem só modelos de visão conhecidos; openrouter/free e
+        // modelos arbitrários podem ser só-texto — nunca fingir que viu.
+        if (visionUrls.length > 0 && !(GEMMA_OPENROUTER_FREE_MODELS as readonly string[]).includes(model) && !/vision|\bvl\b|gemma|llava|qwen.*vl/i.test(model)) continue;
         const userPayload =
           visionUrls.length > 0
             ? [
@@ -1326,7 +1447,7 @@ export async function sendChatMessage(params: {
           },
           providerLabel: openRouterModelLabel(model),
           usageKind: 'openrouter',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)), deadlineMs:Math.max(1000,remainingTotalMs()),
           signal,
           onPartialText: bufferedPartial,
         });
@@ -1344,7 +1465,7 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate)) {
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate) && !(hasVisionAttachments && candidate !== 'gemini' && candidate !== 'nvidia')) {
       // v99 NVIDIA: mesma chave, vários modelos trial. Com imagem só modelos
       // de visão; se um falhar/quota, troca para o próximo automaticamente.
       const visionUrls: string[] = [];
@@ -1365,8 +1486,8 @@ export async function sendChatMessage(params: {
           body: { model: rr.model, temperature: profile.temperature, max_tokens: profile.maxTokens,
             messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory, { role: 'user', content: userPayload }] },
           providerLabel: rr.label,
-          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500),
-          signal, onPartialText: bufferedPartial,
+          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500), deadlineMs:Math.max(1000,remainingTotalMs()),
+          signal, onPartialText: bufferedPartial, usageKind: candidate === 'gemini' ? 'gemini' : undefined,
         });
         if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
         if (candidate === 'gemini') googleGeminiAttempted = true;
@@ -1376,11 +1497,10 @@ export async function sendChatMessage(params: {
       if (routes.length) markProviderFailed(candidate, 30_000);
     }
 
-    if (candidate === 'render' && settings.renderApiUrl.trim() && !isProviderCoolingDown('render')) {
+    if (candidate === 'render' && !hasVisionAttachments && settings.renderApiUrl.trim() && !isProviderCoolingDown('render')) {
       onStatus?.('A contactar servidor Render…');
       const renderCredit = reserveCredits({ kind: 'chat', provider: 'API Render', maxTokens: profile.maxTokens });
       if (!renderCredit.ok) { failureReasons.push(renderCredit.message); break; }
-      commitCredits(renderCredit.id);
       try {
         const base = settings.renderApiUrl.trim().replace(/\/$/, '');
         const res = await fetchWithTimeout(
@@ -1404,20 +1524,23 @@ export async function sendChatMessage(params: {
           const data = (await res.json()) as { reply?: string; response?: string; content?: string };
           const text = data.reply || data.response || data.content;
           if (text) {
+            commitCredits(renderCredit.id);
             markProviderHealthy('render');
             return finalizeAnswer(text, 'API Render');
           }
         }
+        releaseCredits(renderCredit.id);
         failureReasons.push(`Render HTTP ${res.status}`);
         markProviderFailed('render', 180_000);
       } catch (err) {
+        releaseCredits(renderCredit.id);
         if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
         failureReasons.push('Render a dormir/indisponível');
         markProviderFailed('render', 180_000);
       }
     }
 
-    if (candidate === 'ollama' && settings.ollamaUrl.trim() && !isProviderCoolingDown('ollama')) {
+    if (candidate === 'ollama' && settings.ollamaUrl.trim() && !isProviderCoolingDown('ollama') && !(hasVisionAttachments && !/vision|llava|moondream|bakllava|minicpm-v|qwen.*vl/i.test(settings.ollamaModel || ''))) {
       const base = settings.ollamaUrl.trim().replace(/\/$/, '');
       const isLocalTarget = /\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(base);
       if (isRemoteHttpsOrigin() && isLocalTarget && settings.providerPreference === 'auto') {
@@ -1468,7 +1591,8 @@ export async function sendChatMessage(params: {
     }
 
   }
-  throw new Error(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada: verifica as chaves/ligação e envia outra vez.`);
+  if (hasVisionAttachments) failureReasons.unshift('nenhuma rota de visão respondeu (a imagem não foi enviada a modelos só-texto)');
+  throw new Error(redactSecrets(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada: verifica as chaves/ligação e envia outra vez.`, knownSecrets));
 }
 /**
  * Transcrição de voz de alta precisão em português usando Groq Whisper gratuito (whisper-large-v3-turbo).
@@ -1488,8 +1612,9 @@ export async function transcribeAudioWithGroq(audioBlob: Blob, groqKey: string):
 
   const voiceCredit = reserveCredits({ kind: 'voice', provider: 'Groq Whisper', label: 'transcrição voz' });
   if (!voiceCredit.ok) throw new Error(voiceCredit.message);
-  commitCredits(voiceCredit.id);
-  const res = await fetchWithTimeout(
+  let res: Response;
+  try {
+    res = await fetchWithTimeout(
     'https://api.groq.com/openai/v1/audio/transcriptions',
     {
       method: 'POST',
@@ -1499,14 +1624,21 @@ export async function transcribeAudioWithGroq(audioBlob: Blob, groqKey: string):
       body: form,
     },
     18000
-  );
-
+    );
+  } catch (err) {
+    releaseCredits(voiceCredit.id);
+    throw err;
+  }
   recordUsage('groq', res.ok, res.ok ? '' : `HTTP ${res.status}`, 'whisper-large-v3-turbo');
   if (!res.ok) {
+    releaseCredits(voiceCredit.id);
     throw new Error(`Groq Whisper HTTP ${res.status}`);
   }
-  const data = (await res.json()) as { text?: string };
-  return (data.text || '').trim();
+  const data = (await res.json().catch(() => null)) as { text?: string } | null;
+  const text = (data?.text || '').trim();
+  if (!text) { releaseCredits(voiceCredit.id); throw new Error('Groq Whisper devolveu transcrição vazia.'); }
+  commitCredits(voiceCredit.id);
+  return text;
 }
 
 function verifyImageElementLoads(
@@ -1555,11 +1687,15 @@ async function generateRealImageFreeOnly(
   signal?: AbortSignal
 ): Promise<RealImageResult> {
   const errors: string[] = [];
+  let imageCreditId: string | undefined;
+  let imageCreditSettled = false;
   if (settings.imagePriority.length) {
     const imageCredit = reserveCredits({ kind: 'image-free', provider: 'Imagem real grátis', label: prompt.slice(0, 60) });
     if (!imageCredit.ok) throw new RealImageError(imageCredit.message, ['Guarda de créditos local — ajusta em Definições → Uso hoje ou espera.']);
-    commitCredits(imageCredit.id);
+    imageCreditId = imageCredit.id;
   }
+  const imageDone = <T,>(value: T): T => { if (!imageCreditSettled) { imageCreditSettled = true; commitCredits(imageCreditId); } return value; };
+  signal?.addEventListener('abort', () => { if (!imageCreditSettled) { imageCreditSettled = true; releaseCredits(imageCreditId); } }, { once: true });
   const encodedPrompt = encodeURIComponent(prompt.slice(0, 420));
   const seed = Math.floor(Math.random() * 999999);
 
@@ -1581,7 +1717,7 @@ async function generateRealImageFreeOnly(
         const item = data?.data?.[0] || {};
         const imageUrl = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
         if (!imageUrl) throw new Error('OVH sem imagem na resposta');
-        return { imageUrl, provider: 'OVH SDXL grátis (direto do telemóvel)', width: 768, height: 768 };
+        return imageDone({ imageUrl, provider: 'OVH SDXL grátis (direto do telemóvel)', width: 768, height: 768 });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
         errors.push(err instanceof Error ? err.message : 'OVH indisponível');
@@ -1602,7 +1738,7 @@ async function generateRealImageFreeOnly(
         if (!res.ok) throw new Error(String(data?.error || data?.message || `Render HTTP ${res.status}`).slice(0, 220));
         const imageUrl = data.imageUrl || data.url || data.image || data.data?.[0]?.url;
         if (!imageUrl) throw new Error('Reserva sem imagem na resposta');
-        return { imageUrl, provider: String(data.provider || data.model || 'Kavel/AI Horde grátis'), width: 768, height: 768 };
+        return imageDone({ imageUrl, provider: String(data.provider || data.model || 'Kavel/AI Horde grátis'), width: 768, height: 768 });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
         errors.push(err instanceof Error ? err.message : 'Reserva indisponível');
@@ -1753,12 +1889,12 @@ async function generateRealImageFreeOnly(
           };
           const gen = statusData.generations?.find((g) => g.img && !g.censored);
           if (gen?.img) {
-            return {
+            return imageDone({
               imageUrl: gen.img,
               provider: `AI Horde grátis (${gen.model || 'SD leve'}, 512px)`,
               width: 512,
               height: 512,
-            };
+            });
           }
           errors.push('AI Horde: terminou sem imagem utilizável (pode ter sido censurada). Tenta reformular o prompt.');
         } else {
@@ -1795,7 +1931,7 @@ async function generateRealImageFreeOnly(
           if (ctype.includes('image/')) {
             const blob = await res.blob();
             const dataUrl = await blobToDataUrl(blob);
-            return { imageUrl: dataUrl, provider: 'Servidor Render', width: 768, height: 768 };
+            return imageDone({ imageUrl: dataUrl, provider: 'Servidor Render', width: 768, height: 768 });
           }
           const data = (await res.json()) as {
             imageUrl?: string;
@@ -1806,15 +1942,15 @@ async function generateRealImageFreeOnly(
             const src = data.image_base64.startsWith('data:')
               ? data.image_base64
               : `data:image/png;base64,${data.image_base64}`;
-            return { imageUrl: src, provider: 'Servidor Render', width: 768, height: 768 };
+            return imageDone({ imageUrl: src, provider: 'Servidor Render', width: 768, height: 768 });
           }
           if (data.imageUrl || data.url) {
-            return {
+            return imageDone({
               imageUrl: (data.imageUrl || data.url)!,
               provider: 'Servidor Render',
               width: 768,
               height: 768,
-            };
+            });
           }
           errors.push('Render /image: resposta sem imagem');
         }
@@ -1825,6 +1961,7 @@ async function generateRealImageFreeOnly(
     }
   }
 
+  if (!imageCreditSettled) { imageCreditSettled = true; releaseCredits(imageCreditId); }
   throw new RealImageError(
     'Os motores gratuitos de imagem real estão ocupados ou indisponíveis neste momento.',
     errors.length > 0 ? errors : ['Nenhum motor gratuito respondeu.']
@@ -1866,7 +2003,6 @@ async function generateMetaImagePaid(
   if (!paidCredit.ok) throw new Error(paidCredit.message);
   const reserved = reserveMetaImage();
   if (!reserved) { releaseCredits(paidCredit.id); throw new Error(getMetaImageBudget().warning || 'Limite Meta atingido; não gasto mais.'); }
-  commitCredits(paidCredit.id);
   onProgress?.(`A gerar imagem Meta Muse Image (paga)… ${metaImageBudgetLabel(reserved)}`);
   let requestSent = false;
   try {
@@ -1880,7 +2016,7 @@ async function generateMetaImagePaid(
     const data = await res.json().catch(() => ({} as any)) as any;
     if (!res.ok) {
       releaseMetaImageReservation();
-      throw new Error(String(data?.error || data?.message || `Meta/Render HTTP ${res.status}`).slice(0, 240));
+      throw new Error(sanitizeProviderError(String(data?.error || data?.message || `Meta/Render HTTP ${res.status}`)).slice(0, 240));
     }
     const imageUrl = data.imageUrl || data.url || data.image || data.data?.[0]?.url;
     if (!imageUrl) {
@@ -1888,6 +2024,7 @@ async function generateMetaImagePaid(
       throw new Error('Meta respondeu sem imagem; a reserva ficou a contar por segurança para não passar o teto.');
     }
     const after = commitMetaImage();
+    commitCredits(paidCredit.id);
     return {
       imageUrl,
       provider: `Meta Muse Image paga (${metaImageBudgetLabel(after)})`,
@@ -1896,6 +2033,7 @@ async function generateMetaImagePaid(
       warning: after.warning || undefined,
     };
   } catch (err) {
+    releaseCredits(paidCredit.id); // crédito interno liberta; reserva Meta (dinheiro) mantém-se conservadora
     if (!requestSent) releaseMetaImageReservation();
     // Timeout/abort/rede depois do envio: resultado de cobrança desconhecido.
     // Mantemos a reserva a contar para o teto duro nunca ser ultrapassado por retry.

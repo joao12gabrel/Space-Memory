@@ -84,7 +84,7 @@ export function recolorDataUrl(dataUrl: string, targetHex: string, strength = 0.
   const qStrength = Math.round(strength * 20) / 20; // editor-render-sem-travar-v164
   const key = `${targetHex}|${qStrength.toFixed(2)}|${dataUrl.length}|${dataUrl.slice(0, 64)}|${dataUrl.slice(-32)}`;
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) { cache.delete(key); cache.set(key, hit); return hit; } // LRU: uso renova
   const job = new Promise<string>((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -106,8 +106,8 @@ export function recolorDataUrl(dataUrl: string, targetHex: string, strength = 0.
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
-  if (cache.size > 24) { const first = cache.keys().next().value; if (first) cache.delete(first); }
   cache.set(key, job);
+  while (cache.size > 24) { const first = cache.keys().next().value; if (!first) break; cache.delete(first); }
   return job;
 }
 

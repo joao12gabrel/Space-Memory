@@ -1,11 +1,24 @@
 import React, { useRef, useState } from 'react';
 import { CalendarPlus, CheckSquare, Download, ExternalLink, FileText, Play, X } from 'lucide-react';
 import type { ChatMessage } from '../types/spaceMemory';
-import { createAnswerPdfBlob, createTasksIcs } from '../services/productivityTools';
+import { createAnswerPdfBlob, createTasksIcs, isValidLocalDateTime, toLocalDateTimeValue } from '../services/productivityTools';
 
 const CHECK_KEY = 'sm_task_checks_v105';
 function loadChecks(): Record<string, boolean> {
-  try { return JSON.parse(localStorage.getItem(CHECK_KEY) || '{}'); } catch { return {}; }
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CHECK_KEY) || '{}') as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>).slice(-500)) {
+      if (typeof v === 'boolean' && k.length <= 300) out[k] = v;
+    }
+    return out;
+  } catch { return {}; }
+}
+function taskCheckKey(msgId: string, index: number, text: string): string {
+  let hash = 0;
+  for (let i = 0; i < text.length; i++) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+  return `${msgId}:${index}:${(hash >>> 0).toString(36)}`;
 }
 function downloadBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
@@ -35,10 +48,13 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
   const q = msg.quality;
   const tasks = q?.tasks || [];
   const [checks, setChecks] = useState<Record<string, boolean>>(loadChecks);
-  const [when, setWhen] = useState(() => tasks.find((t) => t.due)?.due || (() => {
+  const [when, setWhen] = useState(() => {
+    const due = tasks.find((t) => t.due && isValidLocalDateTime(t.due))?.due;
+    if (due) return due;
     const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0);
-    return d.toISOString().slice(0, 16);
-  })());
+    return toLocalDateTimeValue(d); // hora local, nunca UTC disfarçada
+  });
+  const [checkWarning, setCheckWarning] = useState('');
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
 
   const pdfBlobRef = useRef<Blob | null>(null);
@@ -50,8 +66,12 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
     return pdfBlobRef.current;
   };
   const max = Math.max(1, ...(q?.chart?.points.map((p) => Math.abs(p.value)) || [1]));
-  const done = tasks.filter((_, i) => checks[`${msg.id}:${i}`]).length;
-  const calStart = new Date(when); const calEnd = new Date(calStart.getTime() + 60 * 60 * 1000); const calFmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); const googleCal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Space Memory — tarefas')}&dates=${calFmt(calStart)}/${calFmt(calEnd)}&details=${encodeURIComponent(tasks.map((t) => `- ${t.text}`).join('\n'))}`;
+  const done = tasks.filter((t, i) => checks[taskCheckKey(msg.id, i, t.text)]).length;
+  const whenValid = isValidLocalDateTime(when);
+  const calStart = whenValid ? new Date(when) : new Date();
+  const calEnd = new Date(calStart.getTime() + 60 * 60 * 1000);
+  const calFmt = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const googleCal = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent('Space Memory — tarefas')}&dates=${calFmt(calStart)}/${calFmt(calEnd)}&details=${encodeURIComponent(tasks.map((t) => `- ${t.text}`).join('\n'))}`;
 
   return (
     <div className="mt-2.5 space-y-2.5" aria-label="Ferramentas da resposta">
@@ -73,21 +93,28 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
           <div className="flex items-center justify-between gap-2"><p className="text-xs font-bold text-emerald-300 flex items-center gap-1.5"><CheckSquare className="w-4 h-4" /> Checklist</p><span className="text-[11px] font-bold text-zinc-400">{done}/{tasks.length} feitas</span></div>
           <div className="h-1.5 rounded-full bg-white/8 overflow-hidden" role="progressbar" aria-valuenow={done} aria-valuemax={tasks.length}><div className="h-full rounded-full bg-emerald-400 transition-all" style={{ width: `${tasks.length ? (done / tasks.length) * 100 : 0}%` }} /></div>
           {tasks.map((task, i) => {
-            const key = `${msg.id}:${i}`;
+            const key = taskCheckKey(msg.id, i, task.text);
             return (
               <label key={key} className="flex items-start gap-2.5 min-h-[40px] text-sm text-zinc-200 cursor-pointer">
                 <input type="checkbox" checked={!!checks[key]} onChange={(e) => {
-                  const next = { ...checks, [key]: e.target.checked };
-                  setChecks(next); localStorage.setItem(CHECK_KEY, JSON.stringify(next));
+                  const entries = Object.entries({ ...checks, [key]: e.target.checked }).slice(-500);
+                  const next = Object.fromEntries(entries) as Record<string, boolean>;
+                  setChecks(next);
+                  try { localStorage.setItem(CHECK_KEY, JSON.stringify(next)); setCheckWarning(''); }
+                  catch { setCheckWarning('Não consegui guardar o visto (armazenamento cheio).'); }
                 }} className="mt-1 w-5 h-5 accent-emerald-500 shrink-0" />
-                <span className={`min-w-0 ${checks[key] ? 'line-through text-zinc-500' : ''}`}>{task.text}{task.due && <span className="ml-2 px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold whitespace-nowrap">{task.due}</span>}</span>
+                <span className={`min-w-0 ${checks[key] ? 'line-through text-zinc-500' : ''}`}>{task.text}{task.due && isValidLocalDateTime(task.due) && <span className="ml-2 px-1.5 py-0.5 rounded-md bg-sky-500/15 text-sky-300 text-[10px] font-bold whitespace-nowrap">{task.due}</span>}</span>
               </label>
             );
           })}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <input aria-label="Data e hora" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="max-w-full min-h-[44px] px-2 rounded-xl bg-[#090d0b] border border-white/10 text-xs text-zinc-100" />
-            <button type="button" onClick={() => downloadBlob(createTasksIcs('Space Memory — tarefas', tasks, when), 'space-memory-tarefas.ics')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><CalendarPlus className="w-4 h-4" /> Agendar .ics</button>
-            <a href={googleCal} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-200 flex items-center">Google Calendar</a>
+            <button type="button" disabled={!whenValid} onClick={() => { try { downloadBlob(createTasksIcs('Space Memory — tarefas', tasks, when), 'space-memory-tarefas.ics'); } catch { setCheckWarning('Data/hora inválida: escolhe uma data real.'); } }} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-40"><CalendarPlus className="w-4 h-4" /> Agendar .ics</button>
+            {whenValid
+              ? <a href={googleCal} target="_blank" rel="noopener noreferrer" className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-200 flex items-center">Google Calendar</a>
+              : <span className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs text-zinc-500 flex items-center" aria-disabled="true">Google Calendar</span>}
+            {!whenValid && <span className="text-xs text-amber-300">Data/hora inválida — escolhe uma data real.</span>}
+            {checkWarning && <span className="text-xs text-amber-300">{checkWarning}</span>}
           </div>
         </div>
       )}

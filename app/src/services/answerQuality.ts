@@ -20,6 +20,11 @@ function sentences(content: string): string[] {
     .filter((s) => s.length >= 18 && !/^(claro|certo|ok|pronto)\b/i.test(s));
 }
 
+export interface AnswerVerification {
+  sandbox?: 'ok' | 'error' | 'static' | null;
+  dual?: boolean;
+  sourcesConsultedAt?: string;
+}
 export function buildAnswerQuality(params: {
   prompt: string;
   content: string;
@@ -27,6 +32,9 @@ export function buildAnswerQuality(params: {
   searchNote?: string;
   providerLabel?: string;
   reasoningMode?: ReasoningMode;
+  // Só a app pode afirmar sandbox/Dual — texto do modelo a dizer
+  // "sandbox sem erros / Dual:" não conta (não forjável).
+  verification?: AnswerVerification;
 }): AnswerQuality {
   const sources = params.sources || [];
   const content = stripToolCallLeaks(params.content || '');
@@ -42,14 +50,13 @@ export function buildAnswerQuality(params: {
 
   // v118: em código, a confiança vem do sandbox + Dual, NUNCA de pesquisa
   // web (código simples não precisa de fontes). Sem fontes não baixa código.
-  const isCodeAnswer = /```|<!doctype html|<html[\s>]|c[óo]digo (testado|verificado) em sandbox/i.test(content)
+  const isCodeAnswer = /```|<!doctype html|<html[\s>]/i.test(content)
     || (/c[óo]digo|html|css|javascript|script|python|jogo|programa|fun[çc][ãa]o/i.test(userPrompt)
       && /[{};]|function|const |def |<div|<button/i.test(content));
-  const sandboxOk = /sandbox[^.\n]*(sem erros|executou sem erros)/i.test(content) || /versão fundida testada em sandbox: sem erros/i.test(content);
-  const sandboxError = /sandbox e ainda com erro/i.test(content);
-  const sandboxStatic = /c[óo]digo verificado \(estrutura/i.test(content);
-  const dualOk = /Dual:|crítico\/fusão|verificado por|revisto por/i.test(`${params.providerLabel || ''} ${content}`)
-    && !/dual indisponível/i.test(content);
+  const sandboxOk = params.verification?.sandbox === 'ok';
+  const sandboxError = params.verification?.sandbox === 'error';
+  const sandboxStatic = params.verification?.sandbox === 'static';
+  const dualOk = params.verification?.dual === true;
 
   let score: number;
   let basis: string;
@@ -74,8 +81,9 @@ export function buildAnswerQuality(params: {
     if (assumptions.length >= 2) score -= 6;
     if (/não sei|não consegui confirmar/i.test(content)) score -= 10;
     if (params.reasoningMode === 'super' && sources.length) score += 3;
+    const consultedAt = params.verification?.sourcesConsultedAt || sources.find((x) => /^\d{2}\/\d{2}\/\d{4}$/.test(x.date || ''))?.date || '';
     basis = sources.length
-      ? `${sources.length} fonte(s) consultada(s)${cited.length ? ` · ${cited.length} afirmação(ões) citada(s)` : ' · citações inline limitadas'}`
+      ? `${sources.length} fonte(s) consultada(s)${consultedAt ? ` em ${consultedAt}` : ''}${cited.length ? ` · ${cited.length} afirmação(ões) citada(s)` : ' · citações inline limitadas'}`
       : params.searchNote
         ? 'Pesquisa tentada sem fontes públicas retornadas'
         : 'Sem pesquisa web nesta resposta';

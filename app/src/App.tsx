@@ -40,8 +40,10 @@ import { analyzeExternalImage, applyImageLearning } from './services/imageLearni
 import { advanceStudyState, fetchDailyStudyItems, loadDatasetStudyState, nextConcept, saveDatasetStudyState, shouldRunDatasetStudy } from './services/datasetStudy';
 import {
   buildUpdatedProjectSummary,
+  containsSecret,
   detectChatProjectCommand,
   extractPersistentMemories,
+  isInformationalQuestion,
 } from './services/memoryEngine';
 import {
   createDefaultConversation,
@@ -64,6 +66,12 @@ import {
   saveProjects,
   saveRules,
   saveSettings,
+  sanitizeBackup,
+  mergeGalleryItems,
+  markGalleryDeleted,
+  mergeImageLearningFields,
+  capGalleryItems,
+  STORAGE_WARNING_EVENT,
 } from './services/storage';
 import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
@@ -269,6 +277,16 @@ export default function App() {
     history: ChatMessage[];
   } | null>(null);
   const forcedLocalAbortRef = useRef(false);
+  const chatRunRef = useRef(0);
+  const chatBusyRef = useRef(false);
+  const imageRunRef = useRef(0);
+  const imageBusyRef = useRef(false);
+  const [storageWarning, setStorageWarning] = useState('');
+  useEffect(() => {
+    const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
+    window.addEventListener(STORAGE_WARNING_EVENT, onWarning);
+    return () => window.removeEventListener(STORAGE_WARNING_EVENT, onWarning);
+  }, []);
 
   useEffect(() => {
     saveProjects(projects);
@@ -295,11 +313,8 @@ export default function App() {
     loadGalleryIndexedDb().then((stored) => {
       if (!alive) return;
       if (stored.length) {
-        setGallery((prev) => {
-          const byId = new Map<string, GalleryItem>();
-          [...stored, ...prev].forEach((item) => byId.set(item.id, item));
-          return Array.from(byId.values()).sort((a,b)=>b.createdAt-a.createdAt).slice(0,240);
-        });
+        // Estado atual ganha; apagadas (tombstones) nunca ressuscitam.
+        setGallery((prev) => mergeGalleryItems(prev, stored));
       }
       setGalleryHydrated(true);
     }).catch(() => { if (alive) setGalleryHydrated(true); });
@@ -343,7 +358,7 @@ export default function App() {
         if (!r.active) return false;
         if (r.scope === 'general') return true;
         if (r.scope === 'project') return r.projectId === activeProject.id;
-        return r.chatId === activeConversation.id || r.chatId === activeProject.id;
+        return r.chatId === activeConversation.id;
       }),
     [rules, activeProject.id, activeConversation.id]
   );
@@ -485,6 +500,17 @@ export default function App() {
     setActiveTab('chat');
   };
 
+  const handleSelectProjectConversation = (projectId: string, convId: string) => {
+    setProjects((prev) => prev.map((rawProj) => {
+      if (rawProj.id !== projectId) return rawProj;
+      const proj = normalizeProject(rawProj);
+      const found = (proj.conversations || []).find((c) => c.id === convId);
+      return found ? { ...proj, activeConversationId: found.id, messages: found.messages } : proj;
+    }));
+    setActiveProjectId(projectId);
+    setActiveTab('chat');
+  };
+
   const handleRenameConversation = (convId: string, newTitle: string) => {
     const clean = newTitle.trim();
     if (!clean) return;
@@ -540,11 +566,22 @@ export default function App() {
   const handleStopThinking = () => {
     forcedLocalAbortRef.current = false;
     pendingLocalRef.current = null;
-    chatAbortRef.current?.abort();
-    chatAbortRef.current = null;
-    setIsThinking(false);
-    setThinkingStatus('');
-    setStreamingMessage(null);
+    const ctrl = chatAbortRef.current;
+    ctrl?.abort();
+    setThinkingStatus('A parar…');
+    // Não libertar já para um envio concorrente: espera o run assentar.
+    // Se pendurar, força ao fim de 8s invalidando o token desse run.
+    const runAtStop = chatRunRef.current;
+    window.setTimeout(() => {
+      if (chatRunRef.current === runAtStop && chatBusyRef.current) {
+        chatRunRef.current += 1;
+        chatBusyRef.current = false;
+        if (chatAbortRef.current === ctrl) chatAbortRef.current = null;
+        setIsThinking(false);
+        setThinkingStatus('');
+        setStreamingMessage(null);
+      }
+    }, 8000);
   };
 
   const handleForceLocalNow = () => {
@@ -938,6 +975,26 @@ export default function App() {
   };
 
   const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
+    // Um envio de cada vez: o segundo não aborta nem rouba o primeiro.
+    if (chatBusyRef.current) {
+      setThinkingStatus('Já há um pedido a correr — espera ou toca Parar.');
+      return;
+    }
+    chatBusyRef.current = true;
+    const runId = ++chatRunRef.current;
+    try {
+      await handleSendMessageInner(text, attachments, quote);
+    } finally {
+      if (chatRunRef.current === runId) {
+        chatBusyRef.current = false;
+        setIsThinking(false);
+        setThinkingStatus('');
+        setStreamingMessage(null);
+      }
+    }
+  };
+
+  const handleSendMessageInner = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
     const userMessage: ChatMessage = {
       id: `msg_${Date.now()}_u`,
       role: 'user',
@@ -951,6 +1008,11 @@ export default function App() {
     const projectId = currentProject.id;
     const convId = activeConversation.id;
     const priorHistory = activeConversation.messages;
+    // Pergunta informativa sobre um comando não o executa ("como crio um
+    // projeto?" explica, não cria). Slash/imperativos continuam a executar;
+    // consulta de créditos/orçamento é a exceção informativa intencional.
+    const informational = isInformationalQuestion(text);
+    const localCmdsEnabled = !informational;
 
     // 1. Extrai memória persistente automática (estilo de trabalho, ferramentas e factos)
     let latestProfile = memoryProfile;
@@ -970,7 +1032,7 @@ export default function App() {
     // pelo chat, sem roubar conversa normal.
     const creditsCmd = parseCreditsChatCommand(text);
     const sceneCmd = creditsCmd ? null : parseSceneChatCommand(text);
-    if (creditsCmd || sceneCmd) {
+    if ((creditsCmd && (!informational || /cr[ée]dito|or[çc]amento|saldo/i.test(text))) || (sceneCmd && localCmdsEnabled)) {
       let content = creditsBudgetSummary();
       let providerLabel = 'Guarda de créditos';
       if (sceneCmd) {
@@ -1010,7 +1072,7 @@ export default function App() {
     // 1a000aaaa2. audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205:
     // skill de áudio adaptativa por projeto + sons externos pelo chat.
     const audioCmd = parseAudioChatCommand(text);
-    if (audioCmd) {
+    if (localCmdsEnabled && audioCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       const scene = loadStudio3DProject();
       let profile = loadAudioProfile(scene);
@@ -1060,7 +1122,7 @@ export default function App() {
     // 1a000aaa. ideias-jogo-sprites-assets-chat-v199: sugestões de ideias
     // para o jogo atual, executáveis com um toque (sprites/assets/câmara…).
     const ideasCmd = parseGameIdeasCommand(text);
-    if (ideasCmd) {
+    if (localCmdsEnabled && ideasCmd) {
       const { content, suggestions } = gameIdeasMessage(loadStudio3DProject(), ideasCmd.theme);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
@@ -1073,7 +1135,7 @@ export default function App() {
     // 1a000aa. ai-sandbox-compilar-testar-v198: a IA compila/testa na
     // sandbox própria e só atualiza o painel do jogo se passar.
     const sandboxCmd = parseSandboxCommand(text);
-    if (sandboxCmd) {
+    if (localCmdsEnabled && sandboxCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -1093,7 +1155,7 @@ export default function App() {
     // 1a000a. glb-datasets-gamestudio-ai-v198: chat = Game Studio AI
     // (GLB, datasets, preview de animação + feedback, gamepad, 3 IAs).
     const gameStudioCmd = parseGameStudioAiCommand(text);
-    if (gameStudioCmd) {
+    if (localCmdsEnabled && gameStudioCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -1135,7 +1197,7 @@ export default function App() {
     // 1a000. jogo-3d-chat-preview-v188: o chat principal programa o jogo 3D
     // (sem aba 2D) — criar/programar/animar/corrigir/pré-visualizar.
     const game3dCmd = parseGame3DChatCommand(text);
-    if (game3dCmd) {
+    if (localCmdsEnabled && game3dCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       let content = GAME3D_HELP;
       if (game3dCmd.kind === 'open') {
@@ -1210,7 +1272,7 @@ export default function App() {
     // 1a00b. assets-texturas-licenciados-v192: /assets, /texturas, procura
     // licenciada/importar/galeria e aplicar textura real ao jogo pelo chat.
     const assetCmd = parseAssetChatCommand(text);
-    if (assetCmd) {
+    if (localCmdsEnabled && assetCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       let content = ASSETS_HELP;
       try {
@@ -1280,7 +1342,7 @@ export default function App() {
                   tags: ['asset-3d', assetCmd.assetKind, folderName], description: direct.attribution,
                   sourceUrl: direct.sourceUrl, creator: direct.creator, license: direct.license, attribution: direct.attribution,
                 };
-                setGallery((prev) => [item, ...prev]);
+                setGallery((prev) => capGalleryItems([item, ...prev]));
                 const applied = applyTextureToObject(loadStudio3DProject(),
                   { galleryId: item.id, imageUrl: importedGame.imageUrl, name: direct.title, attribution: direct.attribution, license: direct.license, sourceUrl: direct.sourceUrl },
                   assetCmd.assetKind === 'background' ? 'chão' : assetCmd.targetHint);
@@ -1307,7 +1369,7 @@ export default function App() {
             .slice(0, 4);
           const imported = ranked.map((r) => licensedAssetToGalleryItem(r, dest!.id, folderName, assetCmd.assetKind));
           if (imported.length) {
-            setGallery((prev) => [...imported, ...prev]);
+            setGallery((prev) => capGalleryItems([...imported, ...prev]));
             ranked.forEach((r) => { if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || ''); });
             if (assetCmd.assetKind === 'asset' || assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation') {
               const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0], assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation' ? 'bounce' : 'idle', assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation' ? 'player' : 'prop');
@@ -1339,7 +1401,7 @@ export default function App() {
     // 1a00. sprites-licenciados-pintar-js3d-v185: /sprites, pesquisa
     // licenciada, projetos/pastas, pintar/importar e código JS 3D pelo chat.
     const spriteCmd = parseSpriteChatCommand(text);
-    if (spriteCmd) {
+    if (localCmdsEnabled && spriteCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       const ensureAppFolder = (name: string): Project => {
         const existing = findProjectByName(projects, name);
@@ -1412,7 +1474,7 @@ export default function App() {
             imageUrl: result.imageUrl, createdAt: Date.now(), width: result.width, height: result.height,
             tags: ['sprite', folderName], description: `Sprite desenhado por IA a partir de: ${spriteCmd.query}`,
           };
-          setGallery((prev) => [item, ...prev]);
+          setGallery((prev) => capGalleryItems([item, ...prev]));
           saveSpriteAssets(addSpriteAsset(loadSpriteAssets(), { name: item.name || spriteCmd.query, folder: folderName, source: 'gallery', galleryId: item.id }).list);
           setThinkingStatus('🎨 Passo 3/3 · Meter o sprite no jogo como jogador…');
           const added = addGalleryCharacter3D(loadStudio3DProject(), item, 'walk', 'player');
@@ -1437,7 +1499,7 @@ export default function App() {
             .slice(0, 4);
           const imported = ranked.map((r) => licensedSpriteToGalleryItem(r, dest.id, folderName));
           if (imported.length) {
-            setGallery((prev) => [...imported, ...prev]);
+            setGallery((prev) => capGalleryItems([...imported, ...prev]));
             let assets = loadSpriteAssets();
             ranked.forEach((r, i) => {
               assets = addSpriteAsset(assets, { name: r.title, folder: folderName, source: 'licensed', galleryId: imported[i].id, imageUrl: r.imageUrl, attribution: r.attribution, license: r.license, sourceUrl: r.sourceUrl }).list;
@@ -1468,7 +1530,7 @@ export default function App() {
 
     // motor-realista-webgl-godot-v202: modo realista/voxel/qualidade/Godot
     const realisticCmd = parseRealisticCommand(text);
-    if (realisticCmd) {
+    if (localCmdsEnabled && realisticCmd) {
       const content = applyRealisticCommand(realisticCmd);
       setActiveTab('studio3d');
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
@@ -1482,7 +1544,7 @@ export default function App() {
     // 1a0. studio-3d-blender-v184: /3d, personagens/objetos e animações
     // criados pelo chat em linguagem natural, direto para o Estúdio 3D.
     const studio3dCmd = parseStudio3DChatCommand(text);
-    if (studio3dCmd) {
+    if (localCmdsEnabled && studio3dCmd) {
       let content = STUDIO3D_HELP;
       if (studio3dCmd.kind === 'open') {
         setActiveTab('studio3d');
@@ -1515,14 +1577,14 @@ export default function App() {
     const galleryTask = parseChatGalleryTask(text, {
       hasAttachment: attachments.some((a) => a.kind === 'image' && a.dataUrl),
     });
-    if (galleryTask) {
+    if (localCmdsEnabled && galleryTask) {
       await executeChatGalleryTask(galleryTask, userMessage, attachments);
       return;
     }
 
     // 2. Deteta pedido direto no chat para montar/criar/abrir projeto
     const projCmd = detectChatProjectCommand(text, priorHistory, projects, currentProject);
-    if (projCmd) {
+    if (localCmdsEnabled && projCmd) {
       if (projCmd.type === 'create') {
         const newProjId = `proj_${Date.now()}`;
         const seedSummary = projCmd.inferredContext
@@ -1619,7 +1681,7 @@ export default function App() {
     );
 
     let updatedRules = rules;
-    if (settings.autoLearnEnabled) {
+    if (settings.autoLearnEnabled && !informational && !containsSecret(text)) {
       const extracted = extractRulesFromPromptLocal(text, projectId);
       if (extracted.length > 0) {
         const newRules: UserRule[] = extracted
@@ -1632,7 +1694,7 @@ export default function App() {
             text: e.text,
             scope: e.scope,
             projectId: e.scope === 'project' ? projectId : undefined,
-            chatId: e.scope === 'chat' ? projectId : undefined,
+            chatId: e.scope === 'chat' ? convId : undefined,
             active: true,
             source: 'auto',
             createdAt: Date.now(),
@@ -1650,7 +1712,6 @@ export default function App() {
       }
     }
 
-    chatAbortRef.current?.abort();
     const abortCtrl = new AbortController();
     chatAbortRef.current = abortCtrl;
     forcedLocalAbortRef.current = false;
@@ -1663,7 +1724,7 @@ export default function App() {
         r.active &&
         (r.scope === 'general' ||
           (r.scope === 'project' && r.projectId === projectId) ||
-          (r.scope === 'chat' && (r.chatId === convId || r.chatId === projectId)))
+          (r.scope === 'chat' && r.chatId === convId))
     );
 
     pendingLocalRef.current = {
@@ -1684,7 +1745,7 @@ export default function App() {
         /^(?:gera|cria|faz|desenha|produz|quero)\s+(?:uma\s+|um\s+)?(?:imagem|foto|ilustra[çc][ãa]o|desenho|cen[áa]rio|avatar|log[óo]tipo)\b[\s:,]*(.*)$/i
       );
 
-      if (chatImageMatch) {
+      if (localCmdsEnabled && chatImageMatch) {
         const lower = text.toLowerCase();
         // chat-galeria-tarefas-v175: "gera imagem de X e mete na pasta Y"
         const genFolderName = folderNameFrom(text);
@@ -1719,7 +1780,7 @@ export default function App() {
             width: realResult.width,
             height: realResult.height,
           };
-          setGallery((prev) => [newItem, ...prev]);
+          setGallery((prev) => capGalleryItems([newItem, ...prev]));
           setHighlightedImageId(newItem.id);
 
           const assistantMsg: ChatMessage = {
@@ -1768,7 +1829,7 @@ export default function App() {
         activeProject: currentProject,
         allProjects: projects,
         signal: abortCtrl.signal,
-        onStatus: (status) => setThinkingStatus(status),
+        onStatus: (status) => { if (chatAbortRef.current === abortCtrl) setThinkingStatus(status); },
         onPartialText: (partial, providerLabel) => {
           if (!abortCtrl.signal.aborted) {
             setStreamingMessage({ content: partial, providerLabel });
@@ -1832,10 +1893,10 @@ export default function App() {
       pendingLocalRef.current = null;
       if (chatAbortRef.current === abortCtrl) {
         chatAbortRef.current = null;
+        setStreamingMessage(null);
+        setIsThinking(false);
+        setThinkingStatus('');
       }
-      setStreamingMessage(null);
-      setIsThinking(false);
-      setThinkingStatus('');
     }
   };
 
@@ -1865,6 +1926,8 @@ export default function App() {
     window.confirm(`Usar Meta Muse Image paga?\n\nCusto: ${info.costLabel} por imagem.\nTeto duro: 200 imagens / €2,00 estimados.\nAgora: ${info.budgetLabel}.${info.warning ? `\n${info.warning}` : ''}\n\nOK = gerar e gastar. Cancelar = não gastar.`);
 
   const handleCancelImageGeneration = () => {
+    imageRunRef.current += 1;
+    imageBusyRef.current = false;
     imageAbortRef.current?.abort();
     imageAbortRef.current = null;
     setIsGeneratingImage(false);
@@ -1877,8 +1940,10 @@ export default function App() {
     referenceDataUrl?: string
   ) => {
     void _mode; // v137: só imagem real; modo programado removido
+    if (imageBusyRef.current) { setImageProgress('Já há uma imagem a gerar/aprender — espera ou cancela.'); return; }
+    imageBusyRef.current = true;
+    const imageRun = ++imageRunRef.current;
     setImageError(null);
-    imageAbortRef.current?.abort();
     const imgCtrl = new AbortController();
     imageAbortRef.current = imgCtrl;
     setIsGeneratingImage(true);
@@ -1891,7 +1956,7 @@ export default function App() {
         const result = await generateRealImageFree(
           finalPrompt,
           settings,
-          (status) => setImageProgress(status),
+          (status) => { if (imageRunRef.current === imageRun) setImageProgress(status); },
           imgCtrl.signal,
           confirmPaidMetaImage
         );
@@ -1906,7 +1971,7 @@ export default function App() {
           width: result.width,
           height: result.height,
         };
-        setGallery((prev) => [newItem, ...prev]);
+        setGallery((prev) => capGalleryItems([newItem, ...prev]));
         setHighlightedImageId(newItem.id);
         if (result.warning) setImageProgress(result.warning);
       }
@@ -1928,11 +1993,12 @@ export default function App() {
         });
       }
     } finally {
-      if (imageAbortRef.current === imgCtrl) {
-        imageAbortRef.current = null;
+      if (imageRunRef.current === imageRun) {
+        imageBusyRef.current = false;
+        if (imageAbortRef.current === imgCtrl) imageAbortRef.current = null;
+        setIsGeneratingImage(false);
+        setImageProgress('');
       }
-      setIsGeneratingImage(false);
-      setImageProgress('');
     }
   };
 
@@ -1986,6 +2052,9 @@ export default function App() {
   };
 
   const handleLearnGalleryItem = async (item: GalleryItem) => {
+    if (imageBusyRef.current) { setImageProgress('Já há uma imagem a gerar/aprender — espera ou cancela.'); return; }
+    imageBusyRef.current = true;
+    const imageRun = ++imageRunRef.current;
     setImageError(null);
     setIsGeneratingImage(true);
     // v155: estado visível imediato no cartão (antes parecia que o botão
@@ -1994,7 +2063,7 @@ export default function App() {
     setImageProgress('A aprender com esta imagem: contexto, estilo, tags e prompt…');
     try {
       const learned = await learnGalleryImage(item);
-      setGallery((prev) => prev.map((g) => (g.id === item.id ? learned : g)));
+      setGallery((prev) => prev.map((g) => (g.id === item.id ? mergeImageLearningFields(g, learned) : g)));
       setHighlightedImageId(item.id);
       if (learned.learningStatus === 'error') {
         setImageError({
@@ -2009,11 +2078,14 @@ export default function App() {
         window.setTimeout(() => setImageProgress(''), 5000);
       }
     } finally {
-      setIsGeneratingImage(false);
+      if (imageRunRef.current === imageRun) { imageBusyRef.current = false; setIsGeneratingImage(false); }
     }
   };
 
   const handleImportFilesToGallery = async (files: File[]) => {
+    if (imageBusyRef.current) { setImageProgress('Já há uma imagem a gerar/aprender — espera ou cancela.'); return; }
+    imageBusyRef.current = true;
+    const imageRun = ++imageRunRef.current;
     const imported: GalleryItem[] = [];
     setImageError(null);
     setIsGeneratingImage(true);
@@ -2077,7 +2149,7 @@ export default function App() {
         setHighlightedImageId(baseItem.id);
         const learned = await learnGalleryImage(baseItem);
         imported.push(learned);
-        setGallery((prev) => prev.map((g) => (g.id === baseItem.id ? learned : g)));
+        setGallery((prev) => prev.map((g) => (g.id === baseItem.id ? mergeImageLearningFields(g, learned) : g)));
         if (learned.learningStatus === 'error') {
           setImageError({
             message: 'Imagem externa guardada na galeria, mas a aprendizagem visual falhou.',
@@ -2093,14 +2165,17 @@ export default function App() {
       setHighlightedImageId(imported[0].id);
     }
     } finally {
-      setIsGeneratingImage(false);
+      if (imageRunRef.current === imageRun) { imageBusyRef.current = false; setIsGeneratingImage(false); }
       setImageProgress('');
     }
   };
 
   const handleImportGalleryItems = async (items: GalleryItem[]) => {
+    if (imageBusyRef.current) { setImageProgress('Já há uma imagem a gerar/aprender — espera ou cancela.'); return; }
+    imageBusyRef.current = true;
+    const imageRun = ++imageRunRef.current;
     if (!items.length) return;
-    setGallery((prev) => [...items, ...prev]);
+    setGallery((prev) => capGalleryItems([...items, ...prev]));
     setHighlightedImageId(items[0].id);
     setIsGeneratingImage(true);
     setImageProgress('A aprender com dataset livre: objetos, tags, licença e prompt…');
@@ -2118,9 +2193,9 @@ export default function App() {
           } catch { /* learnGalleryImage devolve erro honesto */ }
         }
         const learned = await learnGalleryImage(localItem);
-        setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...learned, sourceUrl: item.sourceUrl, creator: item.creator, license: item.license, attribution: item.attribution } : g)));
+        setGallery((prev) => prev.map((g) => (g.id === item.id ? mergeImageLearningFields(g, learned) : g)));
       }
-    } finally { setIsGeneratingImage(false); setImageProgress(''); }
+    } finally { if (imageRunRef.current === imageRun) { imageBusyRef.current = false; setIsGeneratingImage(false); setImageProgress(''); } }
   };
 
   // v132: estudo automático de dataset licenciado em segundo plano.
@@ -2138,12 +2213,13 @@ export default function App() {
     })) return;
     datasetStudyRanRef.current = true;
     const timer = window.setTimeout(() => {
+      if (imageBusyRef.current) { datasetStudyRanRef.current = false; return; }
       void (async () => {
         try {
           const existing = new Set(gallery.map((g) => g.sourceUrl).filter(Boolean) as string[]);
           const { concept, items, errors } = await fetchDailyStudyItems(state, activeProject.id, existing);
           if (items.length) {
-            setGallery((prev) => [...items, ...prev].slice(0, 240));
+            setGallery((prev) => capGalleryItems([...items, ...prev]));
             for (const item of items) {
               let local = item;
               try {
@@ -2156,7 +2232,7 @@ export default function App() {
                 }
               } catch { /* visão devolve erro honesto no cartão */ }
               const learned = await learnGalleryImage(local);
-              setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...learned, sourceUrl: item.sourceUrl, creator: item.creator, license: item.license, attribution: item.attribution } : g)));
+              setGallery((prev) => prev.map((g) => (g.id === item.id ? mergeImageLearningFields(g, learned) : g)));
             }
             addLessonSilently({
               category: 'style', sentiment: 'neutral',
@@ -2237,17 +2313,18 @@ export default function App() {
   };
 
   const handleImportBackup = (backup: SpaceMemoryBackup) => {
-    if (Array.isArray(backup.projects) && backup.projects.length > 0) {
-      const normalized = backup.projects.map(normalizeProject);
-      setProjects(normalized);
-      setActiveProjectId(backup.activeProjectId || normalized[0].id);
-    }
-    if (Array.isArray(backup.rules)) setRules(backup.rules);
-    if (Array.isArray(backup.lessons)) setLessons(mergeSeededLessons(backup.lessons));
-    if (backup.memoryProfile) setMemoryProfile(backup.memoryProfile);
-    if (Array.isArray(backup.gallery)) setGallery(backup.gallery);
-    if (backup.settings) {
-      setSettings((prev) => ({ ...prev, ...backup.settings }));
+    // Validar outra vez aqui: endpoints/rotas/Meta/chaves nunca importam,
+    // mesmo que quem chamou não tenha sanitizado.
+    const clean = sanitizeBackup(backup);
+    if (!clean) { setStorageWarning('Backup inválido: nada foi importado.'); return; }
+    setProjects(clean.projects);
+    setActiveProjectId(clean.activeProjectId);
+    setRules(clean.rules);
+    setLessons(mergeSeededLessons(clean.lessons));
+    if (clean.memoryProfile) setMemoryProfile(clean.memoryProfile);
+    setGallery((prev) => mergeGalleryItems(clean.gallery, prev.filter((g) => g.pinned)));
+    if (clean.settings) {
+      setSettings((prev) => ({ ...prev, ...clean.settings }));
     }
   };
 
@@ -2333,7 +2410,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v206
+            Space Memory · v207
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2356,6 +2433,12 @@ export default function App() {
         </button>
       </header>
 
+      {storageWarning && (
+        <div role="alert" className="shrink-0 mx-3 mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-start gap-2">
+          <p className="flex-1 text-xs text-amber-100">{storageWarning}</p>
+          <button type="button" aria-label="Fechar aviso" className="min-h-[32px] min-w-[32px] text-amber-200" onClick={() => setStorageWarning('')}>✕</button>
+        </div>
+      )}
       <main className="flex-1 min-h-0 overflow-hidden">
         {activeTab === 'studio3d' ? (
           <Studio3DView gallery={gallery} activeProjectId={activeProject.id}
@@ -2431,7 +2514,7 @@ export default function App() {
             onCancelGenerate={handleCancelImageGeneration}
             onEditItem={setEditingImage}
             onLearnItem={(item) => void handleLearnGalleryItem(item)}
-            onDeleteItem={(id) => setGallery((prev) => prev.filter((item) => item.id !== id))}
+            onDeleteItem={(id) => { markGalleryDeleted([id]); setGallery((prev) => prev.filter((item) => item.id !== id)); }}
             onClearError={() => setImageError(null)}
             onUpdateFeedback={(id, feedback) => {
               const target = gallery.find((item) => item.id === id);
@@ -2459,14 +2542,18 @@ export default function App() {
               addLessonSilently({ category: 'feedback', sentiment: ann.correct ? 'positive' : 'negative', summary: `Jogo captcha imagem: ponto ${ann.x}%,${ann.y}% é "${ann.label}"; IA adivinhou "${ann.aiGuess}" (${ann.correct ? 'certo' : 'errado, corrigido pelo João'})`, context: `Prompt imagem: ${ann.prompt.slice(0, 320)} | Descrição: ${(item.description || '').slice(0, 220)} | Fonte: ${item.attribution || item.sourceKind || 'galeria'}` });
             }}
             onTogglePin={(id) =>
-              setGallery((prev) =>
-                prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item))
-              )
+              setGallery((prev) => {
+                const target = prev.find((item) => item.id === id);
+                if (target && !target.pinned && prev.filter((item) => item.pinned).length >= 240) {
+                  setStorageWarning('Já tens 240 imagens fixadas (limite da galeria): desafixa uma antes de fixar outra, senão ela pode sair na limpeza.');
+                }
+                return prev.map((item) => (item.id === id ? { ...item, pinned: !item.pinned } : item));
+              })
             }
             onDrawingFeedback={(f) => { const lesson = traceFeedbackLesson(f); addLessonSilently({ category: 'feedback', sentiment: lesson.sentiment, summary: lesson.summary, context: lesson.context }); }}
             onSaveDrawing={(p) => {
               const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: p.width, height: p.height, sourceKind: 'imported', tags: ['desenho-manual', p.traced ? 'trace' : 'esboco'], description: `Desenho feito à mão no estúdio; assistente local percebeu: ${p.guess}.`, originalUrl: undefined, drawingGuess: p.guess, learningStatus: 'pending', feedback: p.feedback?.vote, feedbackNote: p.feedback ? `Trace ${p.feedback.vote === 'ok' ? 'bom' : 'mau'}${p.feedback.reason ? `: ${p.feedback.reason}` : ''} (ferramentas: ${p.feedback.tools.join(', ') || 'básicas'})` : undefined };
-              setGallery((prev) => [item, ...prev]);
+              setGallery((prev) => capGalleryItems([item, ...prev]));
               setHighlightedImageId(item.id);
               addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João desenhou à mão (${p.traced ? 'trace de foto' : 'esboço livre'}); assistente percebeu: ${p.guess}`, context: 'Estúdio de desenho v153 desenho-guardar-final-v153: camadas, lápis/caneta/pincel/borracha, formas e sugestões. Guardado na galeria para aprendizagem/Kaggle.' });
             }}
@@ -2564,7 +2651,8 @@ export default function App() {
           setSettingsSection(sec === 'all' ? null : sec);
           setSettingsOpen(true);
         }}
-        onDeleteCurrentConversation={() => handleDeleteConversation(activeConversation.id)}
+        onSelectProjectConversation={handleSelectProjectConversation}
+          onDeleteCurrentConversation={() => handleDeleteConversation(activeConversation.id)}
       />
 
       <ErrorBoundary label="O editor de imagem" onClose={() => setEditingImage(null)}>
@@ -2572,6 +2660,11 @@ export default function App() {
           item={editingImage}
           onClose={() => setEditingImage(null)}
           onSave={handleSaveEditedImage}
+          onPatchItem={(id, patch) => {
+            const safe = { pinned: patch.pinned, feedback: patch.feedback, bgRemovalFeedback: patch.bgRemovalFeedback };
+            setGallery((prev) => prev.map((g) => g.id === id ? { ...g, ...Object.fromEntries(Object.entries(safe).filter(([, v]) => v !== undefined)) } : g));
+            setEditingImage((prev) => prev && prev.id === id ? { ...prev, ...Object.fromEntries(Object.entries(safe).filter(([, v]) => v !== undefined)) } : prev);
+          }}
         />
       </ErrorBoundary>
 

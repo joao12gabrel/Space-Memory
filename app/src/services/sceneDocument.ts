@@ -6,7 +6,7 @@
 // snapshot prévio para undo seguro. Sem chaves nem dados pessoais no documento.
 import { normText } from './chatGalleryTasks';
 import {
-  DEFAULT_GAME3D, makeObject3D,
+  DEFAULT_GAME3D, makeObject3D, sanitizeGame3DConfig, sanitizeGlbMesh, sanitizeStudio3DProject,
   type Animation3DKind, type Game3DConfig, type Game3DRole, type Object3D,
   type Object3DKind, type Studio3DProject,
 } from './studio3d';
@@ -149,14 +149,9 @@ export function createSceneDocument(
   project: Studio3DProject,
   options: { label?: string; source?: SceneSource; revision?: number; id?: string; createdAt?: number } = {},
 ): SceneDocument {
-  const clean = cloneProject(project);
+  // v207: snapshot/documento nasce sempre saneado (índices GLB, game, NaN).
+  const clean = sanitizeStudio3DProject(cloneProject(project));
   clean.name = cleanName(clean.name, 'O meu jogo 3D', 44);
-  clean.objects = (Array.isArray(clean.objects) ? clean.objects : []).slice(0, MAX_SCENE_OBJECTS);
-  clean.game = { ...DEFAULT_GAME3D, ...(clean.game || {}) };
-  clean.world = normalizeWorld3D(clean.world);
-  clean.durationFrames = Math.round(clamp(finite(clean.durationFrames, 96), 12, 960));
-  clean.fps = Math.round(clamp(finite(clean.fps, 24), 8, 60));
-  clean.shading = clean.shading === 'wireframe' ? 'wireframe' : 'solid';
   const now = Date.now();
   return {
     kind: SCENE_DOCUMENT_KIND,
@@ -231,25 +226,40 @@ export function validateSceneDocument(input: unknown): SceneValidation {
       animation: ANIMATIONS.has(o.animation as Animation3DKind) ? o.animation as Animation3DKind : base.animation,
       animSpeed: clamp(finite(o.animSpeed, 1), 0.1, 3),
       animAmp: clamp(finite(o.animAmp, 1), 0.1, 3),
-      keyframes: Array.isArray(o.keyframes) ? o.keyframes.slice(0, 120) : [],
+      keyframes: Array.isArray(o.keyframes) ? o.keyframes.slice(0, 120).map((k: any) => ({
+        frame: Math.round(clamp(finite(k?.frame, 0), 0, 100000)),
+        x: finite(k?.x, 0), y: finite(k?.y, 0), z: finite(k?.z, 0),
+        rx: finite(k?.rx, 0), ry: finite(k?.ry, 0), rz: finite(k?.rz, 0),
+        sx: clamp(Math.abs(finite(k?.sx, 1)) || 1, 0.05, 24),
+        sy: clamp(Math.abs(finite(k?.sy, 1)) || 1, 0.05, 24),
+        sz: clamp(Math.abs(finite(k?.sz, 1)) || 1, 0.05, 24),
+      })) : [],
     };
     if (merged.glb) {
-      const positions = Array.isArray(merged.glb.positions) ? merged.glb.positions.filter(Number.isFinite).slice(0, 30000) : [];
-      const indices = Array.isArray(merged.glb.indices) ? merged.glb.indices.filter((n) => Number.isInteger(n) && n >= 0).slice(0, 30000) : [];
-      if (positions.length < 9 || indices.length < 3) {
+      // v207: índices validados contra vértices, cores alinhadas, bounds/
+      // upright/repairVersion preservados (antes perdiam-se na importação e
+      // posições NaN filtradas deslocavam todos os tripletos seguintes).
+      const rawGlb = merged.glb;
+      const capped = {
+        ...rawGlb,
+        positions: Array.isArray(rawGlb.positions) ? rawGlb.positions.slice(0, 90000) : [],
+        indices: Array.isArray(rawGlb.indices) ? rawGlb.indices.slice(0, 90000) : [],
+        faceColors: Array.isArray(rawGlb.faceColors) ? rawGlb.faceColors.slice(0, 30000) : [],
+      };
+      const cleanGlb = sanitizeGlbMesh(capped);
+      if (!cleanGlb) {
         warnings.push(`GLB de “${merged.name}” sem geometria válida foi removido do objeto.`);
         delete merged.glb;
         if (merged.kind === 'glb') merged.kind = 'character';
       } else {
-        merged.glb = {
-          fileName: cleanName(merged.glb.fileName, 'personagem.glb', 100),
-          animations: Array.isArray(merged.glb.animations) ? merged.glb.animations.map(String).slice(0, 24) : [],
-          meshCount: Math.max(1, Math.round(finite(merged.glb.meshCount, 1))),
-          triangleCount: Math.max(0, Math.round(finite(merged.glb.triangleCount, indices.length / 3))),
-          positions, indices,
-          faceColors: Array.isArray(merged.glb.faceColors) ? merged.glb.faceColors.map(String).slice(0, 10000) : [],
-        };
+        if (cleanGlb.indices.length !== capped.indices.length) {
+          warnings.push(`GLB de “${merged.name}”: triângulos com índices inválidos/degenerados removidos.`);
+        }
+        merged.glb = cleanGlb;
       }
+    }
+    for (const key of Object.keys(merged)) {
+      if (/token|secret|password|api[_-]?key|authorization/i.test(key)) delete (merged as any)[key];
     }
     // Nunca importar segredos disfarçados de URL de imagem/textura.
     for (const field of ['imageUrl', 'textureImageUrl'] as const) {
@@ -263,7 +273,7 @@ export function validateSceneDocument(input: unknown): SceneValidation {
   const cleanProject: Studio3DProject = {
     name: cleanName(project.name, 'Cena importada', 44),
     objects: cleanObjects,
-    game: { ...DEFAULT_GAME3D, ...(project.game || {}) },
+    game: sanitizeGame3DConfig(project.game),
     world: normalizeWorld3D(project.world),
     durationFrames: Math.round(clamp(finite(project.durationFrames, 96), 12, 960)),
     fps: Math.round(clamp(finite(project.fps, 24), 8, 60)),
@@ -355,7 +365,7 @@ export function createAndStoreSceneSnapshot(
 
 export function deleteSceneSnapshot(id: string): SceneDocument[] {
   const snapshots = loadSceneSnapshots().filter((d) => d.id !== id);
-  try { localStorage.setItem(SCENE_SNAPSHOTS_KEY, JSON.stringify(snapshots)); } catch { /* quota */ }
+  try { localStorage.setItem(SCENE_SNAPSHOTS_KEY, JSON.stringify(snapshots)); } catch { /* quota: lista em memória devolvida */ }
   return snapshots;
 }
 

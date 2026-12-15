@@ -42,14 +42,17 @@ function loadList<T>(key: string): T[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch { return []; }
 }
-function saveList<T>(key: string, list: T[]): void {
-  try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* quota: fica em memória */ }
+let spriteSaveError = '';
+export const spriteStudioSaveError = () => spriteSaveError;
+function saveList<T>(key: string, list: T[]): boolean {
+  try { localStorage.setItem(key, JSON.stringify(list)); spriteSaveError = ''; return true; }
+  catch { spriteSaveError = 'Armazenamento cheio: sprites/projetos não guardados no telemóvel.'; return false; }
 }
 
 export function loadSpriteProjects(): SpriteProject[] { return loadList<SpriteProject>(SPRITE_PROJECTS_KEY).slice(0, 40); }
-export function saveSpriteProjects(list: SpriteProject[]): void { saveList(SPRITE_PROJECTS_KEY, list.slice(0, 40)); }
+export function saveSpriteProjects(list: SpriteProject[]): boolean { return saveList(SPRITE_PROJECTS_KEY, list.slice(0, 40)); }
 export function loadSpriteAssets(): SpriteAsset[] { return loadList<SpriteAsset>(SPRITE_ASSETS_KEY).slice(0, 80); }
-export function saveSpriteAssets(list: SpriteAsset[]): void { saveList(SPRITE_ASSETS_KEY, list.slice(0, 80)); }
+export function saveSpriteAssets(list: SpriteAsset[]): boolean { return saveList(SPRITE_ASSETS_KEY, list.slice(0, 80)); }
 
 export function upsertSpriteProject(list: SpriteProject[], input: { name: string; folder?: string; code?: string }): { list: SpriteProject[]; project: SpriteProject; created: boolean } {
   const name = cleanName(input.name, 'Projeto sprite');
@@ -159,7 +162,8 @@ export function mirrorPixels(grid: PixelGrid, size: number): PixelGrid {
 export function buildPixelSpriteSvg(grid: PixelGrid, size: number): string {
   const rects = Object.entries(grid).map(([raw, color]) => {
     const idx = Number(raw);
-    return `<rect x="${idx % size}" y="${Math.floor(idx / size)}" width="1" height="1" fill="${color}"/>`;
+    const fill = /^#[0-9a-f]{3,8}$/i.test(color) ? color : '#10b981';
+    return `<rect x="${idx % size}" y="${Math.floor(idx / size)}" width="1" height="1" fill="${fill}"/>`;
   }).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges">${rects}</svg>`;
 }
@@ -186,6 +190,7 @@ export function buildJs3DCode(project: Studio3DProject, imageByGalleryId: Map<st
     rx: o.rx, ry: o.ry, rz: o.rz, sx: o.sx, sy: o.sy, sz: o.sz,
     animation: o.animation, animSpeed: o.animSpeed, animAmp: o.animAmp,
     img: (o.galleryId ? (imageByGalleryId.get(o.galleryId) || '') : '') || o.imageUrl || '',
+    glb: o.kind === 'glb' && o.glb ? { positions: o.glb.positions, indices: o.glb.indices, faceColors: o.glb.faceColors } : undefined,
   }));
   const data = JSON.stringify({ name: project.name, fps: project.fps, durationFrames: project.durationFrames, objects }, null, 2)
     .replace(/</g, '\\u003c');
@@ -193,7 +198,7 @@ export function buildJs3DCode(project: Studio3DProject, imageByGalleryId: Map<st
 // Canvas 3D próprio, sem bibliotecas/CDN. Arrasta para orbitar.
 const SCENE = ${data};
 const canvas = document.querySelector('#cena3d') || document.body.appendChild(document.createElement('canvas'));
-canvas.width = 900; canvas.height = 620; canvas.style.maxWidth = '96vw'; canvas.style.touchAction = 'none';
+canvas.width = 900; canvas.height = 620; canvas.style.width = 'min(96vw, 900px)'; canvas.style.height = 'auto'; canvas.style.aspectRatio = '900/620'; canvas.style.touchAction = 'none';
 const ctx = canvas.getContext('2d');
 let frame = 0, yaw = -24, pitch = 18, drag = null;
 const images = {};
@@ -243,7 +248,9 @@ function draw() {
     }
   }
   polys.sort((a,b)=>b.d-a.d).forEach(p => {
-    if (p.img) { if (p.img.complete) ctx.drawImage(p.img, p.cx-p.s/2, p.cy-p.s, p.s, p.s); return; }
+    if (p.img) { if (p.img.complete && p.img.naturalWidth) { const ratio=p.img.naturalWidth/p.img.naturalHeight;
+      let h=p.s, w=p.s; if (w/h>ratio) w=h*ratio; else h=w/ratio;
+      ctx.drawImage(p.img, p.cx-w/2, p.cy-h, w, h); } return; }
     ctx.beginPath(); p.q.forEach((q,i)=>i?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]));
     ctx.closePath(); ctx.fillStyle=p.c; ctx.fill(); ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.stroke();
   });

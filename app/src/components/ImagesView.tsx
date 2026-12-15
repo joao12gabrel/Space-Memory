@@ -23,7 +23,7 @@ import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
 import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdeas';
 import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
-import { downloadExactImage } from '../services/exactImage'; // antes-depois-download-exato-v182
+import { downloadExactImage, downloadSvgExact } from '../services/exactImage'; // antes-depois-download-exato-v182
 import { glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 scene-document-commandbus-glb-preflight-credits-v203
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 
@@ -143,6 +143,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
   const [activeTemplate, setActiveTemplate] = useState<PromptTemplate | null>(null);
   const [dragItemId, setDragItemId] = useState<string | null>(null);
+  const [moveMenuFor, setMoveMenuFor] = useState<string | null>(null); // mover-pasta-touch: menu tocável (drag HTML5 não funciona no telemóvel)
+  const [imgRatios, setImgRatios] = useState<Record<string, number>>({}); // captcha: proporção real p/ coordenadas na imagem, não na caixa
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const [folderNotice, setFolderNotice] = useState('');
   const [learningIds, setLearningIds] = useState<string[]>([]); // aprender-v155 estado do botão
@@ -208,16 +210,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
   const handleExportItem = (item: GalleryItem) => {
     if (item.svgCode) {
-      const blob = new Blob([item.svgCode], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `space-memory-${item.id}.svg`;
-      a.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+      try { downloadSvgExact(item.svgCode, item.name || item.visionTitle || item.id); } catch { /* SVG inválido: nada descarregado */ }
       return;
     }
-    void downloadExactImage(item.imageUrl, item.name || item.visionTitle || item.prompt || item.id, 'png').catch(() => { const a = document.createElement('a'); a.href = item.imageUrl; a.target = '_blank'; a.rel = 'noopener'; a.click(); }); // antes-depois-download-exato-v182
+    void downloadExactImage(item.imageUrl, item.name || item.visionTitle || item.prompt || item.id, 'png').catch(() => { const a = document.createElement('a'); a.href = item.imageUrl; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }); // antes-depois-download-exato-v182
   };
 
   const webResultToGalleryItem = (r: LicensedImageResult): GalleryItem => ({
@@ -545,7 +541,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         <a href={r.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-[10px] font-bold text-sky-300">Fonte: {r.source} ↗</a>
                         <div className="mt-auto grid grid-cols-3 gap-1 pt-1">
                           <button type="button" disabled={already} onClick={() => importWebResults([r])} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 text-[10px] font-black disabled:opacity-40">Importar</button>
-                          <button type="button" onClick={() => { const items = importWebResults([r]); onEditItem(items[0] || webResultToGalleryItem(r)); }} className="min-h-[40px] rounded-lg bg-white/10 text-zinc-100 text-[10px] font-black">Editar</button>
+                          <button type="button" onClick={() => { const existing = gallery.find((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl); if (existing) { onEditItem(existing); return; } const items = importWebResults([r]); if (items[0]) onEditItem(items[0]); else setWebNotice('Não consegui importar para editar — toca Importar primeiro.'); }} className="min-h-[40px] rounded-lg bg-white/10 text-zinc-100 text-[10px] font-black">Editar</button>
                           <button type="button" onClick={() => { importWebResults([r]); setWebOpen(false); setStudio({ traceUrl: r.imageUrl, prompt: r.title }); }} className="min-h-[40px] rounded-lg bg-violet-500/80 text-white text-[10px] font-black">Desenhar</button>
                         </div>
                       </div>
@@ -630,10 +626,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }`}
                 >
                   <div className="relative aspect-square bg-black/50 overflow-hidden">
-                    <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const r=(e.currentTarget as HTMLButtonElement).getBoundingClientRect();const x=Math.round(((e.clientX-r.left)/r.width)*100);const y=Math.round(((e.clientY-r.top)/r.height)*100);const box=(item.objectBoxes||[]).find(b=>x/100>=b.box.x&&x/100<=b.box.x+b.box.w&&y/100>=b.box.y&&y/100<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
-                      <img src={item.imageUrl} alt={item.prompt} referrerPolicy="no-referrer" className="w-full h-full object-contain" />
-                      {(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={{left:`${a.x}%`,top:`${a.y}%`}}>✓</span>)}
-                      {captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={{left:`${captcha[item.id].x}%`,top:`${captcha[item.id].y}%`}} />}
+                    <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const btn=e.currentTarget as HTMLButtonElement;const r=btn.getBoundingClientRect();const img=btn.querySelector('img');const ratio=img&&img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:(imgRatios[item.id]||1);const cw=ratio>=1?r.width:r.height*ratio;const ch=ratio>=1?r.width/ratio:r.height;const ox=r.left+(r.width-cw)/2;const oy=r.top+(r.height-ch)/2;if(e.clientX<ox||e.clientX>ox+cw||e.clientY<oy||e.clientY>oy+ch)return;const x=Math.round(((e.clientX-ox)/cw)*100);const y=Math.round(((e.clientY-oy)/ch)*100);const box=(item.objectBoxes||[]).find(b=>x/100>=b.box.x&&x/100<=b.box.x+b.box.w&&y/100>=b.box.y&&y/100<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
+                      <img src={item.imageUrl} alt={item.prompt} referrerPolicy="no-referrer" onLoad={(e)=>{const i=e.currentTarget;if(i.naturalWidth&&i.naturalHeight){const ratio=i.naturalWidth/i.naturalHeight;setImgRatios(prev=>Math.abs((prev[item.id]||0)-ratio)>0.001?{...prev,[item.id]:ratio}:prev);}}} className="w-full h-full object-contain" />
+                      {(()=>{const ratio=imgRatios[item.id]||(item.width&&item.height?item.width/item.height:1);const cw=ratio>=1?100:100*ratio;const ch=ratio>=1?100/ratio:100;const ox=(100-cw)/2;const oy=(100-ch)/2;const pos=(ax:number,ay:number)=>({left:`${ox+(ax/100)*cw}%`,top:`${oy+(ay/100)*ch}%`});return <>{(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={pos(a.x,a.y)}>✓</span>)}{captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={pos(captcha[item.id].x,captcha[item.id].y)} />}</>;})()}
                       <span className="absolute bottom-1.5 left-1.5 flex gap-1 pointer-events-none">
                         {item.feedback === 'ok' && <span className="text-[10px] font-black bg-emerald-500 text-zinc-950 px-1.5 py-0.5 rounded-full">✓ BOM</span>}
                         {item.feedback === 'nok' && <span className="text-[10px] font-black bg-red-500 text-white px-1.5 py-0.5 rounded-full">✗ MAU</span>}
@@ -751,11 +746,28 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       </div>
 
                       {projects.length > 1 && (
-                        <label className="flex items-center gap-1.5 text-[11px] text-zinc-400">📁 Mover
-                          <select value={item.projectId || 'geral'} aria-label="Mover imagem para pasta" onChange={(e) => { onMoveItemToProject?.(item.id, e.target.value); setFolderNotice(`Imagem movida para “${projects.find((x) => x.id === e.target.value)?.name || 'pasta'}”.`); }} className="flex-1 min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-xs text-zinc-100">
-                            {projects.map((proj) => <option key={proj.id} value={proj.id}>{proj.name}</option>)}
-                          </select>
-                        </label>
+                        <div>
+                          <button type="button" aria-label="Mover imagem para pasta" aria-expanded={moveMenuFor === item.id}
+                            onClick={() => setMoveMenuFor((v) => (v === item.id ? null : item.id))}
+                            className="w-full min-h-[44px] px-2.5 rounded-xl bg-white/5 border border-white/10 text-zinc-200 text-[11px] font-bold flex items-center justify-between gap-2">
+                            <span className="truncate">📁 Mover · {projects.find((x) => x.id === (item.projectId || 'geral'))?.name || 'Geral'}</span>
+                            <span aria-hidden>{moveMenuFor === item.id ? '▴' : '▾'}</span>
+                          </button>
+                          {moveMenuFor === item.id && (
+                            <div role="menu" aria-label="Pastas para mover a imagem" className="mt-1 grid gap-1">
+                              {projects.map((proj) => {
+                                const current = proj.id === (item.projectId || 'geral');
+                                return (
+                                  <button key={proj.id} type="button" role="menuitem" disabled={current} aria-current={current ? 'true' : undefined}
+                                    onClick={() => { onMoveItemToProject?.(item.id, proj.id); setMoveMenuFor(null); setFolderNotice(`Imagem movida para “${proj.name}”.`); }}
+                                    className={`min-h-[44px] px-3 rounded-xl text-left text-xs font-bold flex items-center justify-between gap-2 ${current ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-200' : 'bg-black/50 border border-white/10 text-zinc-100'}`}>
+                                    <span className="truncate">📁 {proj.name}</span>{current && <span>atual ✓</span>}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       )}
                       <div className="flex flex-wrap items-center gap-1">
                         <button

@@ -103,7 +103,7 @@ export const GLB_PREFLIGHT_LIMITS = {
   blockTriangles: 1_000_000,
   warnVertices: 250_000,
   blockVertices: 1_500_000,
-  sampledTriangles: 2200,
+  sampledTriangles: 4500, // v207 decimação por clustering (não amostragem destrutiva)
 } as const;
 
 const UNSUPPORTED_REQUIRED_EXTENSIONS = new Set([
@@ -178,7 +178,7 @@ function preflightFromJson(
   if (estimatedTriangles > GLB_PREFLIGHT_LIMITS.blockTriangles) {
     errors.push(`Demasiados triângulos para importar com segurança (${estimatedTriangles.toLocaleString('pt-PT')}; limite ${GLB_PREFLIGHT_LIMITS.blockTriangles.toLocaleString('pt-PT')}). Decima/low-poly no Blender ou escolhe outro modelo.`);
   } else if (estimatedTriangles > GLB_PREFLIGHT_LIMITS.warnTriangles) {
-    warnings.push(`Modelo pesado: ${estimatedTriangles.toLocaleString('pt-PT')} triângulos originais; na cena ficam amostrados até ${GLB_PREFLIGHT_LIMITS.sampledTriangles.toLocaleString('pt-PT')}.`);
+    warnings.push(`Modelo pesado: ${estimatedTriangles.toLocaleString('pt-PT')} triângulos originais; na cena ficam decimados (clustering de vértices, forma preservada) até ${GLB_PREFLIGHT_LIMITS.sampledTriangles.toLocaleString('pt-PT')}.`);
   }
   if (estimatedVertices > GLB_PREFLIGHT_LIMITS.blockVertices) {
     errors.push(`Demasiados vértices para o telemóvel (${estimatedVertices.toLocaleString('pt-PT')}). Usa versão low-poly.`);
@@ -220,7 +220,7 @@ function preflightFromJson(
   const animations = (Array.isArray(json.animations) ? json.animations : [])
     .map((a: any, i: number) => String(a?.name || `animação ${i + 1}`)).slice(0, 24);
   const skins = Array.isArray(json.skins) ? json.skins.length : 0;
-  if (skins) notes.push(`${skins} esqueleto(s)/skin detetado(s); skinning ainda não é reproduzido — movimento usa animação do estúdio afinada.`);
+  if (skins) notes.push(`${skins} esqueleto(s)/skin detetado(s); bind-pose com skinning aplicada na importação; animação interna ainda não é reproduzida — movimento usa animação do estúdio afinada.`);
   if (morphTargets) notes.push(`${morphTargets} morph target(s) detetado(s); ainda não animados no render.`);
   if (animations.length) notes.push(`Animações internas: ${animations.join(', ')}.`);
   else notes.push('Sem animações internas; a IA/estúdio aplica andar/correr/saltar.');
@@ -340,7 +340,7 @@ function multiply(a: Mat4, b: Mat4): Mat4 {
   return o;
 }
 function nodeMatrix(node: any): Mat4 {
-  if (Array.isArray(node.matrix) && node.matrix.length === 16) return node.matrix.map(Number);
+  if (Array.isArray(node.matrix) && node.matrix.length === 16 && node.matrix.every((v: unknown) => Number.isFinite(Number(v)))) return node.matrix.map(Number);
   const t = node.translation || [0, 0, 0], s = node.scale || [1, 1, 1], q = node.rotation || [0, 0, 0, 1];
   const [x, y, z, w] = q;
   const r: Mat4 = [
@@ -364,6 +364,66 @@ export interface ParsedGlb {
   triangleCount: number; vertexCount: number; mesh: GlbMeshData;
 }
 
+/**
+ * v207 decimação por clustering de vértices (grelha uniforme): vértices na
+ * mesma célula fundem-se na média, triângulos degenerados/duplicados caem.
+ * Preserva silhueta e cobertura — ao contrário de amostrar 1 em N triângulos,
+ * que destruía a malha (buracos, membros desaparecidos). Procura a célula
+ * mais fina que respeita o teto de triângulos.
+ */
+export function decimateMesh(
+  positions: number[], indices: number[], faceColors: string[], maxTriangles: number,
+): { positions: number[]; indices: number[]; faceColors: string[] } {
+  const triCount = Math.floor(indices.length / 3);
+  if (triCount <= maxTriangles) return { positions, indices, faceColors };
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < positions.length; i += 3) for (let a = 0; a < 3; a++) {
+    const v = positions[i + a]; if (v < mn[a]) mn[a] = v; if (v > mx[a]) mx[a] = v;
+  }
+  const diag = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) || 1;
+  const cluster = (cell: number) => {
+    const cells = new Map<string, { sum: [number, number, number]; n: number; id: number }>();
+    const remap = new Int32Array(positions.length / 3);
+    const outPos: number[] = [];
+    for (let vi = 0, i = 0; i + 2 < positions.length; i += 3, vi++) {
+      const key = `${Math.floor((positions[i] - mn[0]) / cell)},${Math.floor((positions[i + 1] - mn[1]) / cell)},${Math.floor((positions[i + 2] - mn[2]) / cell)}`;
+      let entry = cells.get(key);
+      if (!entry) { entry = { sum: [0, 0, 0], n: 0, id: outPos.length / 3 }; cells.set(key, entry); outPos.push(0, 0, 0); }
+      entry.sum[0] += positions[i]; entry.sum[1] += positions[i + 1]; entry.sum[2] += positions[i + 2]; entry.n += 1;
+      remap[vi] = entry.id;
+    }
+    for (const e of cells.values()) {
+      outPos[e.id * 3] = e.sum[0] / e.n; outPos[e.id * 3 + 1] = e.sum[1] / e.n; outPos[e.id * 3 + 2] = e.sum[2] / e.n;
+    }
+    const outIdx: number[] = []; const outColors: string[] = [];
+    const seen = new Set<string>();
+    for (let t = 0; t < triCount; t++) {
+      const a = remap[indices[t * 3]], b = remap[indices[t * 3 + 1]], c = remap[indices[t * 3 + 2]];
+      if (a === undefined || b === undefined || c === undefined || a === b || b === c || a === c) continue;
+      const key = a < b && a < c ? `${a},${b},${c}` : b < c ? `${b},${c},${a}` : `${c},${a},${b}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      outIdx.push(a, b, c); outColors.push(faceColors[t] || '#10b981');
+      if (outIdx.length / 3 > maxTriangles * 1.6) break; // célula fina demais: abortar cedo
+    }
+    return { positions: outPos, indices: outIdx, faceColors: outColors };
+  };
+  // Estimativa inicial + refinamento binário (≤8 passagens, cada O(n)).
+  let lo = diag / 512, hi = diag / 4, best: ReturnType<typeof cluster> | null = null;
+  for (let iter = 0; iter < 9; iter++) {
+    const cell = Math.sqrt(lo * hi);
+    const out = cluster(cell);
+    const tris = out.indices.length / 3;
+    if (tris <= maxTriangles) { best = out; hi = cell; if (tris > maxTriangles * 0.82) break; }
+    else lo = cell;
+  }
+  if (best) return best;
+  const coarse = cluster(hi);
+  if (coarse.indices.length / 3 <= maxTriangles) return coarse;
+  // Último recurso (malha patológica): clustering muito grosso, nunca stride.
+  return cluster(diag / 2);
+}
+
 export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): ParsedGlb {
   assertGlbPreflight(preflightGlb(buffer, fileName)); // v203: nunca parsear GLB bloqueado
   const view = new DataView(buffer);
@@ -374,6 +434,7 @@ export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): Pars
   while (offset + 8 <= buffer.byteLength) {
     const len = view.getUint32(offset, true); const type = view.getUint32(offset + 4, true);
     const start = offset + 8;
+    if (start + len > buffer.byteLength) throw new Error('GLB corrompido: chunk fora dos limites do ficheiro.');
     if (type === 0x4e4f534a) json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, start, len)));
     else if (type === 0x004e4942) bin = buffer.slice(start, start + len);
     offset = start + len;
@@ -389,26 +450,78 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
   assertGlbPreflight(preflightGltfData(json, totalBytes, fileName)); // v203
   if (!json?.meshes?.length) throw new Error('glTF sem malhas legíveis.');
 
-  const readAccessor = (index: number): number[] => {
+  // v207 accessor completo: MAT2/MAT3/MAT4 (inverseBindMatrices!), byteStride
+  // interleaved validado, sparse accessors, limites do buffer verificados.
+  // Antes MAT4 lia 1 componente/elemento -> IBM virava identidade e a
+  // personagem rigada entrava partida.
+  const COMP_SIZE: Record<number, number> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+  const TYPE_COMPS: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+  const readRaw = (bufferIndex: number, byteOffset: number, count: number, comps: number,
+    componentType: number, stride: number, normalized: boolean): number[] => {
+    const buf = buffers[bufferIndex];
+    if (!buf) throw new Error('glTF referencia buffer em falta.');
+    const size = COMP_SIZE[componentType];
+    if (!size) throw new Error(`glTF componentType ${componentType} não suportado.`);
+    const elemBytes = size * comps;
+    if (stride < elemBytes) throw new Error('glTF byteStride menor que o elemento (ficheiro corrompido).');
+    if (count > 0 && (byteOffset < 0 || byteOffset + (count - 1) * stride + elemBytes > buf.byteLength)) {
+      throw new Error('glTF accessor fora dos limites do buffer (ficheiro truncado/corrompido).');
+    }
+    const dv = new DataView(buf);
+    const out = new Array<number>(count * comps);
+    for (let i = 0; i < count; i++) for (let c = 0; c < comps; c++) {
+      const at = byteOffset + i * stride + c * size;
+      let v = componentType === 5126 ? dv.getFloat32(at, true)
+        : componentType === 5125 ? dv.getUint32(at, true)
+        : componentType === 5123 ? dv.getUint16(at, true)
+        : componentType === 5122 ? dv.getInt16(at, true)
+        : componentType === 5120 ? dv.getInt8(at)
+        : dv.getUint8(at);
+      if (normalized && componentType !== 5126 && componentType !== 5125) {
+        v = componentType === 5123 ? v / 65535 : componentType === 5121 ? v / 255
+          : Math.max(-1, v / (componentType === 5122 ? 32767 : 127));
+      }
+      out[i * comps + c] = v;
+    }
+    return out;
+  };
+  const readAccessor = (index: number | undefined): number[] => {
+    if (typeof index !== 'number') return [];
     const acc = json.accessors?.[index]; if (!acc) return [];
-    const bv = json.bufferViews?.[acc.bufferView]; if (!bv) return [];
-    const comp = acc.componentType;
-    const size = comp === 5126 || comp === 5125 ? 4 : comp === 5123 || comp === 5122 ? 2 : 1;
-    const comps = acc.type === 'VEC3' ? 3 : acc.type === 'VEC2' ? 2 : acc.type === 'VEC4' ? 4 : 1;
-    const stride = bv.byteStride || size * comps;
-    const base = (bv.byteOffset || 0) + (acc.byteOffset || 0);
-    const dv = new DataView(buffers[bv.buffer ?? 0] || buffers[0]);
-    const out: number[] = [];
-    for (let i = 0; i < acc.count; i++) for (let c = 0; c < comps; c++) {
-      const at = base + i * stride + c * size;
-      out.push(comp === 5126 ? dv.getFloat32(at, true)
-        : comp === 5125 ? dv.getUint32(at, true)
-        : comp === 5123 ? dv.getUint16(at, true)
-        : comp === 5122 ? dv.getInt16(at, true)
-        : comp === 5120 ? dv.getInt8(at)
-        : dv.getUint8(at));
-      // v205: JOINTS/WEIGHTS/COLOR normalizados (uint8/uint16 -> 0..1)
-      if (acc.normalized && comp !== 5126) out[out.length - 1] = comp === 5123 ? out[out.length - 1] / 65535 : comp === 5121 ? out[out.length - 1] / 255 : Math.max(-1, out[out.length - 1] / (comp === 5122 ? 32767 : 127));
+    const comps = TYPE_COMPS[acc.type] ?? 1;
+    const count = Math.max(0, Math.floor(Number(acc.count) || 0));
+    let out: number[];
+    if (typeof acc.bufferView === 'number') {
+      const bv = json.bufferViews?.[acc.bufferView];
+      if (!bv) throw new Error('glTF bufferView em falta.');
+      const elemBytes = (COMP_SIZE[acc.componentType] || 4) * comps;
+      const stride = bv.byteStride || elemBytes;
+      const base = (bv.byteOffset || 0) + (acc.byteOffset || 0);
+      // O accessor tem de caber também dentro da bufferView declarada.
+      if (typeof bv.byteLength === 'number' && count > 0
+        && (acc.byteOffset || 0) + (count - 1) * stride + elemBytes > bv.byteLength) {
+        throw new Error('glTF accessor excede a bufferView (ficheiro corrompido).');
+      }
+      out = readRaw(bv.buffer ?? 0, base, count, comps, acc.componentType, stride, !!acc.normalized);
+    } else {
+      out = new Array<number>(count * comps).fill(0); // sparse-only / zeros
+    }
+    const sparse = acc.sparse;
+    if (sparse && typeof sparse.count === 'number' && sparse.count > 0) {
+      const idxBv = json.bufferViews?.[sparse.indices?.bufferView];
+      const valBv = json.bufferViews?.[sparse.values?.bufferView];
+      if (idxBv && valBv) {
+        const sIdx = readRaw(idxBv.buffer ?? 0, (idxBv.byteOffset || 0) + (sparse.indices.byteOffset || 0),
+          sparse.count, 1, sparse.indices.componentType, COMP_SIZE[sparse.indices.componentType] || 4, false);
+        const elemBytes = (COMP_SIZE[acc.componentType] || 4) * comps;
+        const sVal = readRaw(valBv.buffer ?? 0, (valBv.byteOffset || 0) + (sparse.values.byteOffset || 0),
+          sparse.count, comps, acc.componentType, elemBytes, !!acc.normalized);
+        for (let i = 0; i < sparse.count; i++) {
+          const target = Math.round(sIdx[i]);
+          if (target < 0 || target >= count) continue;
+          for (let c = 0; c < comps; c++) out[target * comps + c] = sVal[i * comps + c];
+        }
+      }
     }
     return out;
   };
@@ -424,24 +537,31 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
   // esqueleto e precisam de jointGlobal × inverseBindMatrix, e o transform
   // do nó da malha deve ser ignorado quando há skin (regra glTF).
   const nodeGlobal: Mat4[] = (json.nodes || []).map(() => identity());
-  const computeGlobal = (ni: number, parent: Mat4) => {
-    const node = json.nodes?.[ni]; if (!node) return;
+  const computeGlobal = (ni: number, parent: Mat4, seen = new Set<number>()) => {
+    const node = json.nodes?.[ni]; if (!node || seen.has(ni)) return; // ciclo no grafo: parar
+    seen.add(ni);
     nodeGlobal[ni] = multiply(parent, nodeMatrix(node));
-    for (const c of node.children || []) computeGlobal(c, nodeGlobal[ni]);
+    for (const c of node.children || []) computeGlobal(c, nodeGlobal[ni], seen);
+    seen.delete(ni);
   };
   for (const n of json.scenes?.[json.scene ?? 0]?.nodes || []) computeGlobal(n, identity());
+  const skinCache = new Map<number, Mat4[]>();
   const skinMatrices = (skinIndex: number): Mat4[] => {
+    const cached = skinCache.get(skinIndex); if (cached) return cached;
     const skin = json.skins?.[skinIndex]; if (!skin?.joints?.length) return [];
     const ibm = typeof skin.inverseBindMatrices === 'number' ? readAccessor(skin.inverseBindMatrices) : [];
-    return skin.joints.map((joint: number, i: number) => {
+    const mats = skin.joints.map((joint: number, i: number) => {
       const inv = ibm.length >= (i + 1) * 16 ? ibm.slice(i * 16, i * 16 + 16) : identity();
       return multiply(nodeGlobal[joint] || identity(), inv);
     });
+    skinCache.set(skinIndex, mats);
+    return mats;
   };
   const positions: number[] = []; const indices: number[] = []; const faceColors: string[] = [];
   let meshCount = 0; let totalTriangles = 0;
-  const visit = (nodeIndex: number, parent: Mat4) => {
-    const node = json.nodes?.[nodeIndex]; if (!node) return;
+  const visit = (nodeIndex: number, parent: Mat4, seen = new Set<number>()) => {
+    const node = json.nodes?.[nodeIndex]; if (!node || seen.has(nodeIndex)) return;
+    seen.add(nodeIndex);
     const world = multiply(parent, nodeMatrix(node));
     if (typeof node.mesh === 'number') {
       const mesh = json.meshes?.[node.mesh];
@@ -479,33 +599,26 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
           const avg = (ch: number) => ((vcols[a * vcolComps + ch] || 0) + (vcols[b * vcolComps + ch] || 0) + (vcols[c * vcolComps + ch] || 0)) / 3;
           return `#${hex(avg(0))}${hex(avg(1))}${hex(avg(2))}`;
         };
+        const primVerts = pos.length / 3;
         for (let i = 0; i + 2 < idx.length; i += 3) {
-          indices.push(baseVertex + idx[i], baseVertex + idx[i + 1], baseVertex + idx[i + 2]);
-          faceColors.push(faceColor(idx[i], idx[i + 1], idx[i + 2])); totalTriangles++;
+          const [ia, ib, ic] = [idx[i], idx[i + 1], idx[i + 2]];
+          if (![ia, ib, ic].every((v) => Number.isInteger(v) && v >= 0 && v < primVerts)) continue;
+          if (ia === ib || ib === ic || ia === ic) continue;
+          indices.push(baseVertex + ia, baseVertex + ib, baseVertex + ic);
+          faceColors.push(faceColor(ia, ib, ic)); totalTriangles++;
         }
       }
     }
-    for (const child of node.children || []) visit(child, world);
+    for (const child of node.children || []) visit(child, world, seen);
+    seen.delete(nodeIndex);
   };
   const scene = json.scenes?.[json.scene ?? 0];
   for (const n of scene?.nodes || []) visit(n, identity());
   if (!indices.length) throw new Error('GLB sem malha triangular legível (pode ser só esqueleto/animação).');
 
-  // Amostrar triângulos para o telemóvel + normalizar tamanho/centro.
-  const MAX_TRIS = 2200;
-  const stride = Math.max(1, Math.ceil(totalTriangles / MAX_TRIS));
-  const used = new Map<number, number>();
-  const outPos: number[] = []; const outIdx: number[] = []; const outColors: string[] = [];
-  const remap = (vi: number): number => {
-    const hit = used.get(vi); if (hit !== undefined) return hit;
-    const id = outPos.length / 3; used.set(vi, id);
-    outPos.push(positions[vi * 3], positions[vi * 3 + 1], positions[vi * 3 + 2]);
-    return id;
-  };
-  for (let t = 0; t < totalTriangles; t += stride) {
-    outIdx.push(remap(indices[t * 3]), remap(indices[t * 3 + 1]), remap(indices[t * 3 + 2]));
-    outColors.push(faceColors[t]);
-  }
+  // v207: decimar por clustering (forma preservada), nunca amostrar stride.
+  const decimated = decimateMesh(positions, indices, faceColors, GLB_PREFLIGHT_LIMITS.sampledTriangles);
+  const outPos = decimated.positions, outIdx = decimated.indices, outColors = decimated.faceColors;
   const animations = (json.animations || []).map((a: any, i: number) => String(a?.name || `animação ${i + 1}`)).slice(0, 24);
   return {
     name: fileName.replace(/\.(glb|gltf)$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 28) || 'Personagem GLB',

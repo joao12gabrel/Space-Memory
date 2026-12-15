@@ -41,6 +41,8 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
   const [results, setResults] = useState<LicensedImageResult[]>([]);
   const [gameResults, setGameResults] = useState<GameSourceResult[]>([]); // v201
   const [sketchfabToken, setSketchfabToken] = useState(() => { try { return localStorage.getItem('sm_sketchfab_token_v201') || ''; } catch { return ''; } });
+  const [rememberToken, setRememberToken] = useState(() => { try { return !!localStorage.getItem('sm_sketchfab_token_v201'); } catch { return false; } });
+  const [showToken, setShowToken] = useState(false);
   const [importingId, setImportingId] = useState('');
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -134,11 +136,17 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
       if (!dataUrl) { setError('Não consegui ler essa imagem.'); return; }
+      const probe = new Image();
+      probe.onload = () => finishImport(dataUrl, probe.naturalWidth || 1024, probe.naturalHeight || 1024);
+      probe.onerror = () => finishImport(dataUrl, 1024, 1024);
+      probe.src = dataUrl;
+    };
+    const finishImport = (dataUrl: string, width: number, height: number) => {
       const item: GalleryItem = {
         id: `img_asset_${Date.now()}`, projectId: activeProjectId,
         prompt: file.name.replace(/\.[^.]+$/, ''), name: file.name.replace(/\.[^.]+$/, ''),
         mode: 'real', provider: 'Importado do telemóvel · asset/textura',
-        imageUrl: dataUrl, createdAt: Date.now(), width: 1024, height: 1024,
+        imageUrl: dataUrl, createdAt: Date.now(), width, height,
         sourceKind: 'imported', tags: ['asset-3d', kind, FOLDER[kind]],
         description: 'Asset/textura importado pelo utilizador do próprio telemóvel.',
       };
@@ -193,6 +201,32 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
             className="shrink-0 min-h-[38px] px-3 rounded-full bg-white/6 border border-white/12 text-[11px] font-bold">{chip}</button>
         ))}
       </div>
+      {(kind === 'character' || kind === 'animation' || kind === 'asset') && (
+        <div className="rounded-xl border border-white/10 bg-black/25 p-2 space-y-1.5">
+          <label htmlFor="sm-sketchfab-token" className="block text-[10px] text-zinc-400">
+            Token Sketchfab (opcional, só para descarregar modelos Sketchfab CC)
+          </label>
+          <div className="flex gap-1.5">
+            <input id="sm-sketchfab-token" name="sm-sketchfab-token" type={showToken ? 'text' : 'password'}
+              autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
+              data-1p-ignore="true" data-lpignore="true" aria-label="Token Sketchfab"
+              value={sketchfabToken} placeholder="Cola o token gratuito do Sketchfab…"
+              onChange={(e) => { const v = e.target.value; setSketchfabToken(v);
+                try { if (rememberToken) localStorage.setItem('sm_sketchfab_token_v201', v.trim()); } catch { /* quota */ } }}
+              className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
+            <button type="button" aria-pressed={showToken} onClick={() => setShowToken((v) => !v)}
+              className="min-h-[44px] px-3 rounded-xl bg-white/8 text-[11px] font-black">{showToken ? 'Ocultar' : 'Mostrar'}</button>
+            {!!sketchfabToken && <button type="button" onClick={() => { setSketchfabToken(''); try { localStorage.removeItem('sm_sketchfab_token_v201'); } catch { /* ok */ } }}
+              className="min-h-[44px] px-3 rounded-xl bg-red-400/15 text-red-200 text-[11px] font-black">Apagar</button>}
+          </div>
+          <label className="flex items-center gap-2 text-[11px] text-zinc-300 min-h-[44px]">
+            <input type="checkbox" checked={rememberToken} className="w-5 h-5 accent-cyan-400"
+              onChange={(e) => { const on = e.target.checked; setRememberToken(on);
+                try { if (on) localStorage.setItem('sm_sketchfab_token_v201', sketchfabToken.trim()); else localStorage.removeItem('sm_sketchfab_token_v201'); } catch { /* quota */ } }} />
+            Guardar neste telemóvel (sem isto fica só nesta sessão; nunca vai para a cena/backup)
+          </label>
+        </div>
+      )}
       {error && <p role="status" className="text-[11px] text-amber-100 bg-amber-400/10 border border-amber-300/25 rounded-xl px-3 py-2">{error}</p>}
       {!!gameResults.length && (
         <div>
@@ -213,12 +247,6 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
               </article>
             ))}
           </div>
-          <label className="mt-2 block text-[10px] text-zinc-400">
-            Token Sketchfab (opcional, só para descarregar modelos Sketchfab CC; fica só neste telemóvel, fora de backups)
-            <input type="password" autoComplete="off" value={sketchfabToken} placeholder="Cola o token gratuito do Sketchfab…"
-              onChange={(e) => { setSketchfabToken(e.target.value); try { localStorage.setItem('sm_sketchfab_token_v201', e.target.value.trim()); } catch { /* quota */ } }}
-              className="mt-1 w-full min-h-[44px] rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
-          </label>
         </div>
       )}
       {!!results.length && (

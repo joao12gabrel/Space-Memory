@@ -8,6 +8,7 @@ import type { AppSettings } from '../types/spaceMemory';
 import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-vetorizar-v159
 import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes } from '../services/tracePaint'; // trace-pintura-clone-v161
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
+import { ConfirmDialog } from './ConfirmDialog';
 import { loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle, type FavoriteStyle } from '../services/favoriteStyles'; // estilos-favoritos-v181
 
 type ActiveTool = Tool | 'none'; // trace-desfazer-topo-pintura-desativada-v178
@@ -64,7 +65,15 @@ export const DrawingStudio: React.FC<{
   const edgeMapRef = useRef<{ key: string; edge: Float32Array } | null>(null);
   const [layers, setLayers] = useState<DrawLayer[]>([{ id: uid(), name: 'Camada 1', visible: true, opacity: 1, strokes: [] }]);
   const [activeLayer, setActiveLayer] = useState(0);
-  const [redoStack, setRedoStack] = useState<Stroke[]>([]);
+  // Histórico por snapshots (camadas+camada ativa+formato): desfazer/refazer
+  // volta à camada certa e cobre recolorir/centrar/limpar/camadas/simetria,
+  // não só "último traço da camada ativa".
+  interface DrawSnapshot { layers: DrawLayer[]; activeLayer: number; format: FormatKey }
+  const [past, setPast] = useState<DrawSnapshot[]>([]);
+  const [future, setFuture] = useState<DrawSnapshot[]>([]);
+  const preStrokeRef = useRef<DrawSnapshot | null>(null);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const savedSignatureRef = useRef('');
   const [traceUrl, setTraceUrl] = useState(initialTraceUrl || '');
   const [traceOpacity, setTraceOpacity] = useState(0.35);
   const [traceLinesUrl, setTraceLinesUrl] = useState('');
@@ -129,7 +138,60 @@ export const DrawingStudio: React.FC<{
   // com "folha vazia" tendo a foto à frente dos olhos.
   const visibleStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke)), [layers]);
   const photoVisible = !!traceUrl && traceOpacity > 0;
-  const exportWithPhoto = photoVisible && (includeTrace || allStrokes.length === 0);
+  // includeTrace=false é absoluto: a foto nunca entra na exportação,
+  // mesmo sem traços (antes entrava sozinha e Guardar incluía a foto).
+  const exportWithPhoto = photoVisible && includeTrace;
+
+  const cloneLayers = (ls: DrawLayer[]): DrawLayer[] => ls.map((l) => ({
+    ...l,
+    strokes: (l.strokes || []).filter(validStroke).map((st) => ({ ...st, points: st.points.map((q) => ({ ...q })), cloneFrom: st.cloneFrom ? { ...st.cloneFrom } : undefined })),
+  }));
+  const snapshotNow = (): DrawSnapshot => ({ layers: cloneLayers(layers), activeLayer, format });
+  const commit = (nextLayers: DrawLayer[], nextActive = activeLayer, nextFormat: FormatKey = format) => {
+    setPast((p) => [...p.slice(-49), snapshotNow()]);
+    setFuture([]);
+    setLayers(nextLayers);
+    setActiveLayer(Math.max(0, Math.min(nextActive, nextLayers.length - 1)));
+    if (nextFormat !== format) setFormat(nextFormat);
+  };
+  const applySnapshot = (snap: DrawSnapshot) => {
+    setLayers(cloneLayers(snap.layers));
+    setActiveLayer(Math.max(0, Math.min(snap.activeLayer, snap.layers.length - 1)));
+    setFormat(snap.format);
+  };
+
+  // Máscaras raster (balde/pintura) acompanham transformações uniformes.
+  const transformFillMask = (dataUrl: string, scale: number, ox: number, oy: number, w: number, h: number): Promise<string> =>
+    new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) { resolve(dataUrl); return; }
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, ox, oy, img.naturalWidth * scale, img.naturalHeight * scale);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  const transformStrokesUniform = async (ls: DrawLayer[], scale: number, ox: number, oy: number, w: number, h: number): Promise<DrawLayer[]> => {
+    const out: DrawLayer[] = [];
+    for (const l of ls) {
+      const strokes: Stroke[] = [];
+      for (const st of (l.strokes || []).filter(validStroke)) {
+        strokes.push({
+          ...st,
+          size: Math.max(1, st.size * scale),
+          points: st.points.map((q) => ({ x: q.x * scale + ox, y: q.y * scale + oy })),
+          cloneFrom: st.cloneFrom ? { x: st.cloneFrom.x * scale + ox, y: st.cloneFrom.y * scale + oy } : undefined,
+          fillMask: st.fillMask ? await transformFillMask(st.fillMask, scale, ox, oy, w, h) : undefined,
+        });
+      }
+      out.push({ ...l, strokes });
+    }
+    return out;
+  };
 
   const render = useCallback((forExport = false, target?: HTMLCanvasElement | null, withPhoto?: boolean) => {
     const canvas = target || canvasRef.current; if (!canvas) return;
@@ -139,13 +201,13 @@ export const DrawingStudio: React.FC<{
     const grad = ctx.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, bgDef.from); grad.addColorStop(1, bgDef.to);
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
     if (bg === 'quadricula') { ctx.save(); ctx.strokeStyle = 'rgba(59,130,246,0.28)'; ctx.lineWidth = 2; for (let gx = 64; gx < W; gx += 64) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); } for (let gy = 64; gy < H; gy += 64) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); } ctx.restore(); }
-    const drawCover = (img: HTMLImageElement | null, alpha: number, blend: TraceBlend = 'source-over') => {
+    const drawContain = (img: HTMLImageElement | null, alpha: number, blend: TraceBlend = 'source-over') => {
       if (!img || !img.complete || !img.naturalWidth) return;
-      const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      const scale = Math.min(W / img.naturalWidth, H / img.naturalHeight); // contain: foto inteira, sem cortar
       const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
       ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = blend; ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); ctx.restore();
     };
-    if (traceUrl && (forExport ? (withPhoto ?? includeTrace) : !showCompare && !(exportingRef.current && !includeTrace))) drawCover(traceImgRef.current, traceOpacity, traceBlend);
+    if (traceUrl && (forExport ? (withPhoto ?? includeTrace) : !showCompare && !(exportingRef.current && !includeTrace))) drawContain(traceImgRef.current, traceOpacity, traceBlend);
     if (showTraceLines && traceLinesUrl && !forExport && !exportingRef.current) {
       // trace-mistura-ferramenta-v160: as linhas extraídas seguem a ferramenta
       // ativa — lápis fino/cinzento, caneta firme, pincel grosso/suave,
@@ -155,7 +217,7 @@ export const DrawingStudio: React.FC<{
         const off = document.createElement('canvas'); off.width = W; off.height = H;
         const octx = off.getContext('2d');
         if (octx) {
-          const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+          const scale = Math.min(W / img.naturalWidth, H / img.naturalHeight); // contain: foto inteira, sem cortar
           const w = img.naturalWidth * scale, h = img.naturalHeight * scale;
           octx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
           octx.globalCompositeOperation = 'source-in';
@@ -177,7 +239,7 @@ export const DrawingStudio: React.FC<{
           ctx.restore();
         }
       } else {
-        drawCover(linesImgRef.current, linesOpacity, traceBlend === 'source-over' ? 'multiply' : traceBlend);
+        drawContain(linesImgRef.current, linesOpacity, traceBlend === 'source-over' ? 'multiply' : traceBlend);
       }
     }
     if (template && showGuide && !forExport && !exportingRef.current) {
@@ -197,7 +259,7 @@ export const DrawingStudio: React.FC<{
           const img = traceImgRef.current;
           if (img && img.complete && img.naturalWidth) {
             const off2 = cloneOffset(stroke.points[0], stroke.cloneFrom);
-            const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+            const sc = Math.min(W / img.naturalWidth, H / img.naturalHeight); // contain
             const iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
             const r = Math.max(6, stroke.size / 2);
             let lastPt: SketchPoint | null = null;
@@ -215,7 +277,9 @@ export const DrawingStudio: React.FC<{
         }
         if ((stroke.tool === 'fill' || stroke.tool === 'paint') && stroke.fillMask) {
           let img = fillImgCache.current.get(stroke.fillMask);
-          if (!img) { img = new Image(); img.onload = () => render(); img.src = stroke.fillMask; fillImgCache.current.set(stroke.fillMask, img); }
+          if (img) { fillImgCache.current.delete(stroke.fillMask); fillImgCache.current.set(stroke.fillMask, img); } // LRU
+          if (!img) { img = new Image(); img.onload = () => render(); img.src = stroke.fillMask; fillImgCache.current.set(stroke.fillMask, img);
+            while (fillImgCache.current.size > 48) { const oldest = fillImgCache.current.keys().next().value as string | undefined; if (!oldest || oldest === stroke.fillMask) break; fillImgCache.current.delete(oldest); } }
           if (img.complete && img.naturalWidth) { octx.save(); octx.globalAlpha = stroke.tool === 'paint' ? 0.97 : 0.85; octx.drawImage(img, 0, 0, W, H); octx.restore(); }
           continue;
         }
@@ -265,7 +329,7 @@ export const DrawingStudio: React.FC<{
       // Antes/depois: original à esquerda do cursor, desenho à direita.
       ctx.save();
       ctx.beginPath(); ctx.rect(0, 0, (W * compare) / 100, H); ctx.clip();
-      drawCover(traceImgRef.current, 1);
+      drawContain(traceImgRef.current, 1);
       ctx.restore();
       ctx.fillStyle = '#10b981'; ctx.fillRect((W * compare) / 100 - 3, 0, 6, H);
       ctx.font = 'bold 34px sans-serif'; ctx.fillStyle = '#10b981';
@@ -293,10 +357,11 @@ export const DrawingStudio: React.FC<{
     const r = (e.currentTarget as HTMLCanvasElement).getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H };
   };
-  const addStroke = (stroke: Stroke) => {
-    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), stroke] } : l)));
-    setRedoStack([]);
+  const addStrokes = (strokes: Stroke[]) => {
+    if (!strokes.length) return;
+    commit(layers.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), ...strokes] } : l)));
   };
+  const addStroke = (stroke: Stroke) => addStrokes([stroke]);
   // Balde de tinta v157: preenche a região fechada pelo contorno desenhado
   // na camada ativa (papel + traços, sem a foto, para o contorno fechar).
   const bucketFill = (start: SketchPoint) => {
@@ -358,7 +423,7 @@ export const DrawingStudio: React.FC<{
         const pc = document.createElement('canvas'); pc.width = W; pc.height = H;
         const pctx = pc.getContext('2d');
         if (pctx) {
-          const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+          const sc = Math.min(W / img.naturalWidth, H / img.naturalHeight); // contain
           pctx.drawImage(img, (W - img.naturalWidth * sc) / 2, (H - img.naturalHeight * sc) / 2, img.naturalWidth * sc, img.naturalHeight * sc);
           photoData = pctx.getImageData(0, 0, W, H).data;
         }
@@ -375,13 +440,14 @@ export const DrawingStudio: React.FC<{
   // Mudar a cor dos traços já desenhados v161.
   const recolorByMode = (mode: 'last' | 'layer' | 'all') => {
     let changed = 0;
-    setLayers((prev) => prev.map((l, i) => {
+    const next = layers.map((l, i) => {
       if (mode !== 'all' && i !== activeLayer) return l;
       const r = recolorStrokes((l.strokes || []).filter(validStroke), color, mode === 'last' ? 'last' : 'all');
       changed += r.changed;
       return { ...l, strokes: r.strokes };
-    }));
-    setNotice(changed ? `🎨 Cor mudada em ${changed} traço(s) para a cor atual. Desfazer não desfaz cor — volta a recolorir se precisares.` : 'Sem traços para recolorir aqui (ou já estão nesta cor). Desenha primeiro.');
+    });
+    if (changed) commit(next);
+    setNotice(changed ? `🎨 Cor mudada em ${changed} traço(s) para a cor atual. Desfazer volta atrás.` : 'Sem traços para recolorir aqui (ou já estão nesta cor). Desenha primeiro.');
   };
   const recolorAt = (at: SketchPoint) => {
     const layer = layers[activeLayer];
@@ -389,7 +455,7 @@ export const DrawingStudio: React.FC<{
     const idx = nearestStrokeIndex(valid, at, 80);
     if (idx < 0) { setNotice('🎨 Recolorir: toca mesmo em cima de um traço para mudar a cor dele.'); return; }
     const target = valid[idx];
-    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => (st === target ? { ...st, color } : st)) } : l)));
+    commit(layers.map((l, i) => (i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => (st === target ? { ...st, color } : st)) } : l)));
     setNotice('🎨 Traço recolorido para a cor atual.');
   };
   // Feedback bom/mau v157: vira lição (App) e ajusta já o próximo trace.
@@ -407,6 +473,7 @@ export const DrawingStudio: React.FC<{
   };
   const cancelProvisional = () => {
     const cur = drawingRef.current; drawingRef.current = null; setDrawingNow(false);
+    preStrokeRef.current = null; shapeStartRef.current = null;
     if (cur) setLayers((prev) => prev.map((l) => ({ ...l, strokes: (l.strokes || []).filter((x) => validStroke(x) && x !== cur) })));
   };
   const onDown = (e: React.PointerEvent) => {
@@ -446,6 +513,7 @@ export const DrawingStudio: React.FC<{
       return;
     }
     if (tool === 'shape') shapeStartRef.current = start;
+    preStrokeRef.current = snapshotNow();
     drawingRef.current = { tool, color, size, points: tool === 'spray' ? sprayDots(start, size, Date.now() % 100000) : [start], filled: tool === 'shape' ? shapeFilled : undefined, cloneFrom: tool === 'clone' && cloneSource ? cloneSource : undefined };
     force((v) => v + 1);
   };
@@ -480,7 +548,7 @@ export const DrawingStudio: React.FC<{
     try {
       const c = document.createElement('canvas'); c.width = W; c.height = H;
       const x = c.getContext('2d'); if (!x) return null;
-      const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      const sc = Math.min(W / img.naturalWidth, H / img.naturalHeight); // contain
       x.drawImage(img, (W - img.naturalWidth * sc) / 2, (H - img.naturalHeight * sc) / 2, img.naturalWidth * sc, img.naturalHeight * sc);
       const edge = buildEdgeMapFromPixels(x.getImageData(0, 0, W, H).data, W, H);
       edgeMapRef.current = { key, edge }; return edge;
@@ -491,12 +559,13 @@ export const DrawingStudio: React.FC<{
     if (e) pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
     if (pointersRef.current.size === 0) { suppressDrawRef.current = false; panRef.current = null; }
-    if (tool === 'hand' || suppressDrawRef.current) { setDrawingNow(false); return; }
+    // Fim de pinça não finaliza traço nem apaga o Refazer.
+    if (tool === 'hand' || suppressDrawRef.current || !drawingRef.current) { setDrawingNow(false); return; }
     setDrawingNow(false);
     if (idleTimer.current) window.clearTimeout(idleTimer.current);
     idleTimer.current = window.setTimeout(() => setIdle(true), 1400);
-    const stroke = drawingRef.current; drawingRef.current = null; setRedoStack([]);
-    if (!validStroke(stroke)) return;
+    const stroke = drawingRef.current; drawingRef.current = null;
+    if (!validStroke(stroke)) { preStrokeRef.current = null; return; }
     if (stroke.points.length < 2) stroke.points = [stroke.points[0], { x: stroke.points[0].x + 0.1, y: stroke.points[0].y + 0.1 }];
     if (smooth && !['eraser', 'spray', 'shape', 'text', 'fill', 'paint', 'clone'].includes(stroke.tool)) {
       let pts = stroke.points;
@@ -511,25 +580,31 @@ export const DrawingStudio: React.FC<{
       const snapped = snapPoints(stroke.points);
       if (snapped && snapped.moved >= 3 && snapped.avgMove >= 2) { stroke.points = snapped.points; setNotice('🧲 Linha auto-corrigida: agarrou-se ao contorno da foto. Desfazer volta atrás; desliga 🧲 se não quiseres.'); }
     }
-    if (symmetry && !['eraser', 'text', 'fill', 'paint', 'clone'].includes(stroke.tool)) {
-      const mirrored: Stroke = { ...stroke, points: stroke.points.map((pt) => ({ x: W - pt.x, y: pt.y })) };
-      setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), mirrored] } : l)));
-    }
-    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter((x) => validStroke(x) && x !== stroke), stroke] } : l)));
+    // Simetria entra no mesmo passo de histórico: um Desfazer tira os dois.
+    const mirrored: Stroke | null = symmetry && !['eraser', 'text', 'fill', 'paint', 'clone'].includes(stroke.tool)
+      ? { ...stroke, points: stroke.points.map((pt) => ({ x: W - pt.x, y: pt.y })) }
+      : null;
+    if (preStrokeRef.current) { setPast((p) => [...p.slice(-49), preStrokeRef.current as DrawSnapshot]); setFuture([]); preStrokeRef.current = null; }
+    setLayers((prev) => prev.map((l, i) => (i === activeLayer
+      ? { ...l, strokes: [...(l.strokes || []).filter((x) => validStroke(x) && x !== stroke), stroke, ...(mirrored ? [mirrored] : [])] }
+      : l)));
     if (stroke.tool === 'clone') setNotice('🧬 Textura clonada da foto. Continua a arrastar para mais, ◎ muda a origem, ou Desfazer volta atrás. Vota 👍/👎 em baixo.');
     force((v) => v + 1);
   };
 
   const undo = () => {
-    const layer = layers[activeLayer]; const valid = (layer?.strokes || []).filter(validStroke); if (!valid.length) return;
-    const last = valid[valid.length - 1];
-    setRedoStack((r) => [last, ...r]);
-    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).slice(0, -1) } : l)));
+    if (!past.length) return;
+    const prev = past[past.length - 1];
+    setFuture((f) => [snapshotNow(), ...f].slice(0, 50));
+    setPast(past.slice(0, -1));
+    applySnapshot(prev);
   };
   const redo = () => {
-    const [first, ...rest] = redoStack; if (!validStroke(first)) { setRedoStack(rest); return; }
-    setRedoStack(rest);
-    setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), first] } : l)));
+    if (!future.length) return;
+    const next = future[0];
+    setPast((p) => [...p.slice(-49), snapshotNow()]);
+    setFuture(future.slice(1));
+    applySnapshot(next);
   };
 
   const shapeStrokes = (kind: string): Stroke[] => {
@@ -556,7 +631,7 @@ export const DrawingStudio: React.FC<{
      return out;
   };
 
-  const addShape = (kind: string) => { shapeStrokes(kind).forEach(addStroke); };
+  const addShape = (kind: string) => { addStrokes(shapeStrokes(kind)); };
   // Linha-guia fantasma v128: pré-visualiza sem desenhar; aceitar converte
   // em traços reais na camada ativa (desfazível), dispensar apaga a guia.
   const previewGhost = (kind: string, label: string) => {
@@ -567,8 +642,8 @@ export const DrawingStudio: React.FC<{
   };
   const acceptGhost = () => {
     if (!ghost) return;
-    ghost.strokes.forEach(addStroke);
-    setNotice(`Guia aceite: ${ghost.label} entrou na camada ativa. Desfazer remove traço a traço.`);
+    addStrokes(ghost.strokes);
+    setNotice(`Guia aceite: ${ghost.label} entrou na camada ativa. Um Desfazer remove a guia toda.`);
     setGhost(null);
   };
 
@@ -579,7 +654,7 @@ export const DrawingStudio: React.FC<{
     const b = guess.bbox;
     const cx = (b.x + b.w / 2) * W, cy = (b.y + b.h / 2) * H;
     const r = Math.max(b.w * W, b.h * H) / 2;
-    setLayers((prev) => prev.map((l, i) => {
+    commit(layers.map((l, i) => {
       const valid = (l.strokes || []).filter(validStroke); if (i !== activeLayer || !valid.length) return { ...l, strokes: valid };
       const last = valid[valid.length - 1];
       return { ...l, strokes: [...valid.slice(0, -1), { ...last, points: shapePoints(perfectKind, cx, cy, r) }] };
@@ -597,21 +672,21 @@ export const DrawingStudio: React.FC<{
     if (traceUrl) { // autocorrecao-linhas-v174: primeiro agarrar ao contorno da foto
       const snapped = snapPoints(last.points);
       if (snapped && snapped.moved >= 3 && snapped.avgMove >= 2) {
-        setLayers((prev) => prev.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: snapped.points } : st) } : l));
+        commit(layers.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: snapped.points } : st) } : l));
         setNotice('🧲 Auto-corrigido: a linha agarrou-se ao contorno real da foto. Desfazer volta ao traço original.');
         return;
       }
     }
     const fixed = autoCorrectStroke(last.points);
     if (!fixed) { setNotice('Não reconheci uma forma simples nem um contorno perto desse traço. Desenha mais perto da linha da foto ou fecha mais o círculo/retângulo.'); return; }
-    setLayers((prev) => prev.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: fixed.points } : st) } : l));
+    commit(layers.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: fixed.points } : st) } : l));
     setNotice(`✨ Auto-corrigido: virou ${fixed.label} perfeito no mesmo lugar. Desfazer volta ao traço original.`);
   };
 
   // Assistente v127: pintar forma, centrar/ajustar, limpar pontinhos,
   // completar cena e paletas por tema. Tudo opcional e desfazível por traço.
   const fillLast = () => {
-    setLayers((prev) => prev.map((l, i) => {
+    commit(layers.map((l, i) => {
       const valid = (l.strokes || []).filter(validStroke); if (i !== activeLayer || !valid.length) return { ...l, strokes: valid };
       const last = valid[valid.length - 1];
       return { ...l, strokes: [...valid.slice(0, -1), { ...last, color, filled: !last.filled }] };
@@ -626,16 +701,16 @@ export const DrawingStudio: React.FC<{
     const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
     const scale = Math.min((W * 0.84) / bw, (H * 0.84) / bh);
     const ox = W / 2 - ((minX + maxX) / 2) * scale, oy = H / 2 - ((minY + maxY) / 2) * scale;
-    setLayers((prev) => prev.map((l) => ({ ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => ({ ...st, points: st.points.map((q) => ({ x: q.x * scale + ox, y: q.y * scale + oy })) })) })));
-    setNotice('Desenho centrado e ajustado à folha.');
+    void transformStrokesUniform(layers, scale, ox, oy, W, H).then((next) => commit(next));
+    setNotice('Desenho centrado e ajustado à folha (sem esticar). Desfazer volta atrás.');
   };
   const cleanDots = () => {
     const isTiny = (st: Stroke) => st.tool !== 'eraser' && !st.filled && Math.max(...st.points.map((q) => q.x)) - Math.min(...st.points.map((q) => q.x)) < 14 && Math.max(...st.points.map((q) => q.y)) - Math.min(...st.points.map((q) => q.y)) < 14;
     const removed = layers.reduce((n, l) => n + (l.strokes || []).filter(validStroke).filter(isTiny).length, 0);
-    setLayers((prev) => prev.map((l) => ({ ...l, strokes: (l.strokes || []).filter(validStroke).filter((st) => !isTiny(st)) })));
-    setNotice(removed ? `Limpei ${removed} pontinho(s) acidental(is).` : 'Sem pontinhos para limpar.');
+    if (removed) commit(layers.map((l) => ({ ...l, strokes: (l.strokes || []).filter(validStroke).filter((st) => !isTiny(st)) })));
+    setNotice(removed ? `Limpei ${removed} pontinho(s) acidental(is). Desfazer volta atrás.` : 'Sem pontinhos para limpar.');
   };
-  const completeScene = () => { addShape('ground'); addShape('sun'); addShape('sparkles'); setNotice('Cena completada: chão, sol e brilhos. Desfazer remove um a um.'); };
+  const completeScene = () => { addStrokes([...shapeStrokes('ground'), ...shapeStrokes('sun'), ...shapeStrokes('sparkles')]); setNotice('Cena completada: chão, sol e brilhos. Um Desfazer remove tudo.'); };
   const PALETTES: Record<string, string[]> = {
     '☀️ Sol/céu': ['#f59e0b', '#facc15', '#38bdf8', '#ffffff'],
     '🏠 Casa': ['#b45309', '#92400e', '#0284c7', '#16a34a'],
@@ -649,12 +724,16 @@ export const DrawingStudio: React.FC<{
   const guide = buildDrawingGuide({ guess, strokeCount: allStrokes.length, hasTrace: !!traceUrl, hasTraceLines: showTraceLines && !!traceLinesUrl, traceOpacity, compareOn: showCompare, templateName: template?.name, prompt: initialPrompt });
   const activeGuide = guide[Math.min(guideStep, guide.length - 1)];
 
-  const changeFormat = (f: FormatKey) => {
+  const changeFormat = async (f: FormatKey) => {
     if (f === format) return;
     const nw = FORMATS[f].w, nh = FORMATS[f].h;
-    setLayers((prev) => prev.map((l) => ({ ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => ({ ...st, points: st.points.map((pt) => ({ x: (pt.x / W) * nw, y: (pt.y / H) * nh })) })) })));
-    setFormat(f);
-    setNotice(`Formato ${FORMATS[f].label}: o desenho foi adaptado sem se perder.`);
+    // Contain uniforme: uma só escala (sem esticar), centrado, com tamanho
+    // de traço/clone/máscaras a acompanhar. Desfazer repõe formato+desenho.
+    const scale = Math.min(nw / W, nh / H);
+    const ox = (nw - W * scale) / 2; const oy = (nh - H * scale) / 2;
+    const next = await transformStrokesUniform(layers, scale, ox, oy, nw, nh);
+    commit(next, activeLayer, f);
+    setNotice(`Formato ${FORMATS[f].label}: desenho adaptado sem esticar nem se perder.`);
   };
 
   const toggleWide = async () => {
@@ -754,7 +833,7 @@ export const DrawingStudio: React.FC<{
       const loaded = await loadTraceClean(exportWithPhoto);
       if (traceUrl && exportWithPhoto && !loaded) { setNotice('⚠️ Não consegui usar esta foto na exportação (o site da foto bloqueia, CORS). Importa a foto para a galeria e abre o Trace a partir dela. Não guardei imagem branca nem a original.'); return; }
       const hasContent = exportWithPhoto || visibleStrokes.length > 0; // trace-guardar-exato-v158
-      if (!hasContent) { setNotice('⚠️ A folha está vazia (sem foto visível nem traços) — desenha alguma coisa ou sobe a opacidade da foto antes de guardar.'); return; }
+      if (!hasContent) { setNotice(traceUrl && !includeTrace ? '⚠️ Sem traços e “incluir foto” desligado: desenha alguma coisa ou liga incluir foto antes de guardar.' : '⚠️ A folha está vazia (sem foto visível nem traços) — desenha alguma coisa ou sobe a opacidade da foto antes de guardar.'); return; }
       // Exatamente como se vê: papel + foto na opacidade atual + traços.
       const off = document.createElement('canvas'); off.width = W; off.height = H;
       render(true, off, exportWithPhoto);
@@ -766,7 +845,9 @@ export const DrawingStudio: React.FC<{
       catch { setNotice('⚠️ O navegador bloqueou exportar esta foto (CORS). Importa a foto para a galeria e abre o trace a partir dela — não guardei imagem branca.'); return; }
       if (!url || url.length < 1000 || !(await verifyFinalUrl(url))) { setNotice('⚠️ Verifiquei o ficheiro final e não vinha como a folha — não guardei nada. Toca outra vez.'); return; }
       if (save) {
+        savedSignatureRef.current = JSON.stringify({ layers, format, bg, includeTrace, traceUrl });
         onSave({ dataUrl: url, guess: guess.guess, originalUrl: undefined, traced: !!traceUrl, width: W, height: H, feedback: traceFeedback || undefined });
+        setNotice('✅ Guardado na galeria. Podes fechar ou continuar a desenhar.');
         return;
       }
       // Android: download por Blob (data URL grande falhava em silêncio).
@@ -787,7 +868,7 @@ export const DrawingStudio: React.FC<{
   const buildLocalSvg = (): string => {
     const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => {
       if ((st.tool === 'fill' || st.tool === 'paint') && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${(st.tool === 'paint' ? 0.97 : 0.85) * l.opacity}"/>`;
-      if (st.tool === 'clone' && st.cloneFrom && traceUrl) { const off2 = cloneOffset(st.points[0], st.cloneFrom); const cid = `clone${Math.abs(Math.round(st.points[0].x * 7 + st.points[0].y * 13))}`; const circles = st.points.filter((_, i) => i % 3 === 0).map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(6, st.size / 2)}"/>`).join(''); return `<clipPath id="${cid}">${circles}</clipPath><image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" x="${off2.x}" y="${off2.y}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${cid})" opacity="${l.opacity}"/>`; }
+      if (st.tool === 'clone' && st.cloneFrom && traceUrl) { const off2 = cloneOffset(st.points[0], st.cloneFrom); const cid = `clone${Math.abs(Math.round(st.points[0].x * 7 + st.points[0].y * 13))}`; const circles = st.points.filter((_, i) => i % 3 === 0).map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(6, st.size / 2)}"/>`).join(''); return `<clipPath id="${cid}">${circles}</clipPath><image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" x="${off2.x}" y="${off2.y}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" clip-path="url(#${cid})" opacity="${l.opacity}"/>`; }
       if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
       if (st.tool === 'spray') return st.points.filter((_, i) => i % Math.max(1, Math.floor(st.points.length / 700)) === 0).map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join('');
       const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
@@ -796,7 +877,7 @@ export const DrawingStudio: React.FC<{
       const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : st.tool === 'marker' ? 0.38 : 1) * l.opacity;
       return `<path d="${smoothSvgPathD(st.points, !!st.filled)}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
     })).join('');
-    const traceImg = exportWithPhoto ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : '';
+    const traceImg = exportWithPhoto ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid meet" opacity="${traceOpacity}"/>` : '';
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`;
   };
   const downloadSvgText = (svg: string, name: string) => {
@@ -933,18 +1014,25 @@ export const DrawingStudio: React.FC<{
     <button type="button" onClick={() => activateTool(t, t === 'paint' || t === 'clone' || t === 'fill')} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
   );
 
+  const requestClose = () => {
+    const hasStrokes = layers.some((l) => (l.strokes || []).filter(validStroke).length > 0);
+    const signature = JSON.stringify({ layers, format, bg, includeTrace, traceUrl });
+    if (hasStrokes && signature !== savedSignatureRef.current) setCloseConfirmOpen(true);
+    else onClose();
+  };
+
   return (
     <div ref={rootRef} role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] h-[100dvh] max-h-[100dvh] bg-[#050706] flex flex-col min-h-0 overflow-hidden">
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
-        <button type="button" onClick={undo} disabled={!layers[activeLayer]?.strokes?.filter(validStroke).length} aria-label="Desfazer último traço" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Undo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Desfazer</span></button>
-        <button type="button" onClick={redo} disabled={!redoStack.length} aria-label="Refazer traço desfeito" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Refazer</span></button>
+        <button type="button" onClick={undo} disabled={!past.length} aria-label="Desfazer último traço" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Undo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Desfazer</span></button>
+        <button type="button" onClick={redo} disabled={!future.length} aria-label="Refazer traço desfeito" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Refazer</span></button>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
         <button type="button" onClick={downloadLocalSvg} aria-label="Descarregar SVG local vetorizado e suavizado" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
         <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
         <button type="button" onClick={() => void exportImage(false, 'jpg')} disabled={!!exporting} aria-busy={exporting === 'jpg'} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'jpg' ? '⏳' : 'JPG'}</button>
         <button type="button" onClick={() => void exportImage(true, 'png')} disabled={!!exporting} aria-busy={exporting === 'guardar'} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Save className="w-4 h-4" />{exporting === 'guardar' ? 'A guardar…' : 'Guardar'}</button>
-        <button type="button" onClick={onClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
+        <button type="button" onClick={requestClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
       </div>
 
       {notice && <p role="status" aria-live="polite" className="relative z-30 shrink-0 mx-2 mt-2 rounded-xl border border-sky-300/30 bg-sky-400/10 px-3 py-2 text-[11px] font-semibold text-sky-50">{notice}</p>}
@@ -978,7 +1066,7 @@ export const DrawingStudio: React.FC<{
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
             {traceUrl && <label className="flex items-center gap-1.5 text-[11px] text-sky-100 shrink-0">Foto {Math.round(traceOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da foto de referência" className="w-24 accent-sky-400" /></label>}
             <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0"><Undo2 className="w-4 h-4" />Desfazer</button>
-            <button type="button" onClick={redo} disabled={!redoStack.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
+            <button type="button" onClick={redo} disabled={!future.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
           </div>
         )}
         <div className="assist rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 landscape:col-start-2">
@@ -1044,7 +1132,7 @@ export const DrawingStudio: React.FC<{
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formato da folha · tela maior</p>
           <div className="flex flex-wrap gap-1.5">
             {(Object.keys(FORMATS) as FormatKey[]).map((f) => (
-              <button key={f} type="button" aria-pressed={format === f} onClick={() => changeFormat(f)} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-bold ${format === f ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{FORMATS[f].label}</button>
+              <button key={f} type="button" aria-pressed={format === f} onClick={() => void changeFormat(f)} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-bold ${format === f ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{FORMATS[f].label}</button>
             ))}
             <button type="button" onClick={() => void toggleWide()} className="min-h-[44px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-50 text-[11px] font-bold">⛶ Tela cheia / vertical</button>
           </div>
@@ -1072,7 +1160,7 @@ export const DrawingStudio: React.FC<{
         <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-3 gap-1.5">
           {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde de tinta', PaintBucket)}{toolBtn('paint', '🎨 Pintura realista', Paintbrush)}{toolBtn('clone', '🧬 Clone stamp', Copy)}{toolBtn('recolor', 'Recolorir traço', Palette)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
           <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
-          <button type="button" onClick={redo} disabled={!redoStack.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
+          <button type="button" onClick={redo} disabled={!future.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
         </div>
           {tool === 'shape' && (
             <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Tipo de forma por arrastar">
@@ -1134,20 +1222,20 @@ export const DrawingStudio: React.FC<{
 
         <section aria-label="Camadas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2">
           <div className="flex items-center gap-2"><Layers className="w-4 h-4 text-emerald-300" /><p className="flex-1 text-xs font-bold text-zinc-100">Camadas</p>
-            <button type="button" onClick={() => { setLayers((p) => [...p, { id: uid(), name: `Camada ${p.length + 1}`, visible: true, opacity: 1, strokes: [] }]); setActiveLayer(layers.length); }} className="min-h-[40px] px-2.5 rounded-lg bg-emerald-500/15 text-emerald-200 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova</button></div>
+            <button type="button" onClick={() => commit([...layers, { id: uid(), name: `Camada ${layers.length + 1}`, visible: true, opacity: 1, strokes: [] }], layers.length)} className="min-h-[40px] px-2.5 rounded-lg bg-emerald-500/15 text-emerald-200 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova</button></div>
           <div className="mt-2 space-y-1.5">
             {layers.map((l, i) => (
               <div key={l.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 ${i === activeLayer ? 'bg-emerald-500/15 border border-emerald-400/30' : 'bg-black/30 border border-white/8'}`}>
                 <button type="button" onClick={() => setActiveLayer(i)} className="flex-1 min-w-0 text-left text-xs text-zinc-100 truncate">{l.name} · {(l.strokes || []).filter(validStroke).length} traço(s)</button>
                 <input type="range" min={10} max={100} value={Math.round(l.opacity * 100)} aria-label={`Opacidade ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, opacity: Number(e.target.value) / 100 } : x)))} className="w-16 accent-emerald-400" />
-                <select value={l.blend || 'source-over'} aria-label={`Mistura ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, blend: e.target.value as TraceBlend } : x)))} className="min-h-[40px] max-w-[104px] px-1.5 rounded-lg bg-black/60 border border-white/10 text-[11px] text-zinc-100">
+                <select value={l.blend || 'source-over'} aria-label={`Mistura ${l.name}`} onChange={(e) => commit(layers.map((x, j) => (j === i ? { ...x, blend: e.target.value as TraceBlend } : x)))} className="min-h-[40px] max-w-[104px] px-1.5 rounded-lg bg-black/60 border border-white/10 text-[11px] text-zinc-100">
                   {TRACE_BLENDS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
                 </select>
-                <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => setLayers((p) => p.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
-                <button type="button" aria-label={`Duplicar ${l.name}`} onClick={() => { const copy = { ...l, id: uid(), name: `${l.name} cópia`, strokes: [...(l.strokes || [])] }; setLayers((p) => [...p.slice(0, i + 1), copy, ...p.slice(i + 1)]); setActiveLayer(i + 1); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black">⧉</button>
-                <button type="button" aria-label={`Mover ${l.name} para a frente`} disabled={i === layers.length - 1} onClick={() => { setLayers((p) => { const n = [...p]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; return n; }); setActiveLayer(i + 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↑</button>
-                <button type="button" aria-label={`Mover ${l.name} para trás`} disabled={i === 0} onClick={() => { setLayers((p) => { const n = [...p]; [n[i], n[i - 1]] = [n[i - 1], n[i]]; return n; }); setActiveLayer(i - 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↓</button>
-                <button type="button" aria-label={`Apagar ${l.name}`} disabled={layers.length === 1} onClick={() => { setLayers((p) => p.filter((_, j) => j !== i)); setActiveLayer(0); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center disabled:opacity-30"><Trash2 className="w-4 h-4" /></button>
+                <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => commit(layers.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
+                <button type="button" aria-label={`Duplicar ${l.name}`} onClick={() => { const copy = { ...l, id: uid(), name: `${l.name} cópia`, strokes: cloneLayers([l])[0].strokes }; commit([...layers.slice(0, i + 1), copy, ...layers.slice(i + 1)], i + 1); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black">⧉</button>
+                <button type="button" aria-label={`Mover ${l.name} para a frente`} disabled={i === layers.length - 1} onClick={() => { const n = [...layers]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; commit(n, i + 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↑</button>
+                <button type="button" aria-label={`Mover ${l.name} para trás`} disabled={i === 0} onClick={() => { const n = [...layers]; [n[i], n[i - 1]] = [n[i - 1], n[i]]; commit(n, i - 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↓</button>
+                <button type="button" aria-label={`Apagar ${l.name}`} disabled={layers.length === 1} onClick={() => commit(layers.filter((_, j) => j !== i), 0)} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center disabled:opacity-30"><Trash2 className="w-4 h-4" /></button>
               </div>
             ))}
           </div>
@@ -1318,6 +1406,16 @@ export const DrawingStudio: React.FC<{
           {notice && <p className="text-[11px] text-sky-100">{notice}</p>}
         </section>
       </div>
+      <ConfirmDialog
+        open={closeConfirmOpen}
+        title="Fechar sem guardar?"
+        message="Tens desenho por guardar nesta folha. Se fechares agora, perdes os traços."
+        detail="Toca Continuar a desenhar e depois Guardar para ficar na galeria."
+        confirmLabel="Fechar sem guardar"
+        cancelLabel="Continuar a desenhar"
+        onConfirm={() => { setCloseConfirmOpen(false); onClose(); }}
+        onCancel={() => setCloseConfirmOpen(false)}
+      />
     </div>
   );
 };

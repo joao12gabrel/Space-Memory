@@ -31,6 +31,7 @@ export interface ProjectAudioProfile {
   updatedAt: number;
 }
 const KEY = 'sm_game_audio_v204';
+export const clampVolume = (v: unknown, fb = 0.5) => Math.max(0, Math.min(1, typeof v === 'number' && Number.isFinite(v) ? v : fb));
 export const audioProjectKey = (name: string) => normText(name || 'jogo').replace(/\s+/g, '-').slice(0, 60) || 'jogo';
 
 const MOOD_BY_ENV: Record<string, { mood: string; musicQuery: string; ambienceQuery: string; scale: number[] }> = {
@@ -69,13 +70,16 @@ export function loadAudioProfile(project: Pick<Studio3DProject, 'name' | 'world'
   // perfil aprendido, mas volumes/atribuições/gosto guardados não se perdem.
   return {
     ...base, ...saved, projectName: base.projectName,
-    volumes: { ...base.volumes, ...(saved.volumes || {}) },
+    volumes: { music: clampVolume(saved.volumes?.music, base.volumes.music), ambience: clampVolume(saved.volumes?.ambience, base.volumes.ambience),
+      sfx: clampVolume(saved.volumes?.sfx, base.volumes.sfx), ui: clampVolume(saved.volumes?.ui, base.volumes.ui) },
     assignments: saved.assignments || {},
     learned: { ...base.learned, ...(saved.learned || {}), environment: base.learned.environment, genre: base.learned.genre, mood: base.learned.mood },
   };
 }
 export function saveAudioProfile(profile: ProjectAudioProfile): ProjectAudioProfile {
-  const next = { ...profile, updatedAt: Date.now() };
+  const next = { ...profile, updatedAt: Date.now(), volumes: {
+    music: clampVolume(profile.volumes?.music), ambience: clampVolume(profile.volumes?.ambience),
+    sfx: clampVolume(profile.volumes?.sfx, 0.9), ui: clampVolume(profile.volumes?.ui, 0.7) } };
   try {
     const all = loadAll(); all[next.projectKey] = next;
     const entries = Object.entries(all).sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0)).slice(0, 24);
@@ -180,6 +184,7 @@ export function parseOpenverseAudio(data: unknown, kind: 'sound' | 'music', limi
       };
     });
 }
+const audioSearchCache = new Map<string, { at: number; sounds: ExternalSound[] }>();
 export async function searchExternalSounds(
   query: string, kind: 'sound' | 'music',
   options: { fetchFn?: typeof fetch; limit?: number } = {},
@@ -195,12 +200,20 @@ export async function searchExternalSounds(
   ].filter(Boolean)));
   // v205: fundir varias tentativas (mais resultados uteis), deduplicar e
   // ordenar por duracao: efeito curto primeiro, musica longa primeiro.
+  const cacheKey = options.fetchFn ? '' : `${kind}:${english}`;
+  const cached = cacheKey ? audioSearchCache.get(cacheKey) : undefined;
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.sounds.slice(0, options.limit ?? 12);
   const byId = new Map<string, ExternalSound>();
   let lastError: Error | null = null;
   for (const attempt of attempts) {
     try {
       const params = new URLSearchParams({ q: attempt, license: 'cc0,by', page_size: String(Math.max(options.limit ?? 12, 20)) });
-      const res = await doFetch(`https://api.openverse.org/v1/audio/?${params.toString()}`, { headers: { Accept: 'application/json' } });
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+      let res: Response;
+      try { res = await doFetch(`https://api.openverse.org/v1/audio/?${params.toString()}`, { headers: { Accept: 'application/json' }, signal: ctrl?.signal }); }
+      catch (e) { if (ctrl?.signal.aborted) throw new Error('Openverse áudio demorou mais de 12s (timeout)'); throw e; }
+      finally { if (timer) clearTimeout(timer); }
       if (!res.ok) throw new Error(`Openverse áudio HTTP ${res.status}${res.status === 429 ? ' (limite anónimo; tenta daqui a pouco)' : ''}`);
       for (const snd of parseOpenverseAudio(await res.json(), kind, 20)) if (!byId.has(snd.id)) byId.set(snd.id, snd);
       if (byId.size >= (options.limit ?? 12)) break;
@@ -211,6 +224,7 @@ export async function searchExternalSounds(
     ? (b.durationSec || 0) - (a.durationSec || 0)
     : (a.durationSec || 999) - (b.durationSec || 999)).slice(0, options.limit ?? 12);
   if (!sounds.length) throw new Error(`Sem sons CC0/CC BY para “${query}” no Openverse. Tenta outro termo — nada foi fingido.`);
+  if (cacheKey) { if (audioSearchCache.size > 40) audioSearchCache.clear(); audioSearchCache.set(cacheKey, { at: Date.now(), sounds }); }
   return sounds;
 }
 export const guessAudioEvent = (query: string, kind: 'sound' | 'music'): AudioEvent => {
@@ -231,9 +245,10 @@ export const guessAudioEvent = (query: string, kind: 'sound' | 'music'): AudioEv
 // ---------- Motor WebAudio: buses, ducking, síntese própria ----------
 interface Engine {
   ctx: AudioContext; master: GainNode; buses: Record<AudioBus, GainNode>;
-  ambientNodes: AudioNode[]; musicTimer: number; external: Map<string, HTMLAudioElement>;
+  ambientNodes: AudioNode[]; musicTimer: number; external: Map<string, HTMLAudioElement[]>; poolIdx: Map<string, number>;
 }
 let engine: Engine | null = null;
+const failedSceneUrls = new Set<string>(); // evita loop de fallback amb<->música
 function ensureEngine(profile: ProjectAudioProfile): Engine | null {
   if (typeof window === 'undefined') return null;
   const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -245,10 +260,10 @@ function ensureEngine(profile: ProjectAudioProfile): Engine | null {
     master.connect(comp); comp.connect(ctx.destination);
     const buses = {} as Record<AudioBus, GainNode>;
     (Object.keys(AUDIO_BUS_LABEL) as AudioBus[]).forEach((b) => { const g = ctx.createGain(); g.connect(master); buses[b] = g; });
-    engine = { ctx, master, buses, ambientNodes: [], musicTimer: 0, external: new Map() };
+    engine = { ctx, master, buses, ambientNodes: [], musicTimer: 0, external: new Map(), poolIdx: new Map() };
   }
   (Object.keys(AUDIO_BUS_LABEL) as AudioBus[]).forEach((b) => {
-    engine!.buses[b].gain.setTargetAtTime(profile.enabled ? profile.volumes[b] : 0, engine!.ctx.currentTime, 0.03);
+    engine!.buses[b].gain.setTargetAtTime(profile.enabled ? clampVolume(profile.volumes[b]) : 0, engine!.ctx.currentTime, 0.03);
   });
   if (engine.ctx.state === 'suspended') void engine.ctx.resume().catch(() => undefined);
   return engine;
@@ -292,8 +307,8 @@ function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile
 function duckMusic(eng: Engine, profile: ProjectAudioProfile) {
   const t = eng.ctx.currentTime;
   eng.buses.music.gain.cancelScheduledValues(t);
-  eng.buses.music.gain.setTargetAtTime(profile.volumes.music * 0.35, t, 0.03);
-  eng.buses.music.gain.setTargetAtTime(profile.enabled ? profile.volumes.music : 0, t + 0.45, 0.25);
+  eng.buses.music.gain.setTargetAtTime(clampVolume(profile.volumes.music) * 0.35, t, 0.03);
+  eng.buses.music.gain.setTargetAtTime(profile.enabled ? clampVolume(profile.volumes.music) : 0, t + 0.45, 0.25);
 }
 export function playGameAudio(profile: ProjectAudioProfile, event: AudioEvent): boolean {
   if (!profile.enabled) return false;
@@ -302,10 +317,20 @@ export function playGameAudio(profile: ProjectAudioProfile, event: AudioEvent): 
   const assigned = profile.assignments[event];
   if (assigned?.url && event !== 'music' && event !== 'ambience') {
     try {
-      let audio = eng.external.get(assigned.url);
-      if (!audio) { audio = new Audio(assigned.url); audio.crossOrigin = 'anonymous'; audio.preload = 'auto'; eng.external.set(assigned.url, audio); }
-      audio.volume = Math.min(1, profile.volumes[eventBus(event)]);
-      audio.currentTime = 0;
+      // v207 pool de 4 por URL (moedas rápidas não se cortam) e SEM
+      // crossOrigin: não passa por WebAudio, e 'anonymous' fazia falhar
+      // qualquer servidor sem CORS. Falha -> síntese (fallback audível).
+      let pool = eng.external.get(assigned.url);
+      if (!pool) {
+        if (eng.external.size > 24) { const first = eng.external.keys().next().value; if (first) eng.external.delete(first); }
+        pool = Array.from({ length: 4 }, () => { const a = new Audio(assigned.url); a.preload = 'auto'; return a; });
+        eng.external.set(assigned.url, pool);
+      }
+      const idx = (eng.poolIdx.get(assigned.url) || 0) % pool.length;
+      eng.poolIdx.set(assigned.url, idx + 1);
+      const audio = pool[idx];
+      audio.volume = clampVolume(profile.volumes[eventBus(event)], 0.9);
+      try { audio.currentTime = 0; } catch { /* stream sem seek */ }
       void audio.play().catch(() => synthEvent(eng, event, profile));
       return true;
     } catch { /* cai para síntese */ }
@@ -319,11 +344,14 @@ export function startSceneAudio(profile: ProjectAudioProfile): boolean {
   stopSceneAudio();
   // Ambiente externo ou vento/água sintetizado com LFO (loop sem ficheiro).
   const amb = profile.assignments.ambience;
-  if (amb?.url) {
-    const audio = new Audio(amb.url); audio.crossOrigin = 'anonymous'; audio.loop = true;
-    audio.volume = Math.min(1, profile.volumes.ambience);
-    eng.external.set(`scene:${amb.url}`, audio);
-    void audio.play().catch(() => undefined);
+  if (amb?.url && !failedSceneUrls.has(amb.url)) {
+    const audio = new Audio(amb.url); audio.loop = true; // sem crossOrigin (ver playGameAudio)
+    audio.volume = clampVolume(profile.volumes.ambience, 0.55);
+    eng.external.set(`scene:${amb.url}`, [audio]);
+    // Fallback: externo falhou (CORS/rede/formato) -> ambiente sintetizado.
+    const fallback = () => { failedSceneUrls.add(amb.url); if (engine === eng) startSceneAudio({ ...profile, assignments: { ...profile.assignments, ambience: undefined } }); };
+    audio.addEventListener('error', fallback, { once: true });
+    void audio.play().catch(fallback);
   } else {
     const len = eng.ctx.sampleRate * 3;
     const buffer = eng.ctx.createBuffer(1, len, eng.ctx.sampleRate);
@@ -341,11 +369,13 @@ export function startSceneAudio(profile: ProjectAudioProfile): boolean {
   }
   // Música externa em loop ou pad generativo na escala do ambiente.
   const music = profile.assignments.music;
-  if (music?.url) {
-    const audio = new Audio(music.url); audio.crossOrigin = 'anonymous'; audio.loop = true;
-    audio.volume = Math.min(1, profile.volumes.music);
-    eng.external.set(`scene:${music.url}`, audio);
-    void audio.play().catch(() => undefined);
+  if (music?.url && !failedSceneUrls.has(music.url)) {
+    const audio = new Audio(music.url); audio.loop = true;
+    audio.volume = clampVolume(profile.volumes.music, 0.5);
+    eng.external.set(`scene:${music.url}`, [audio]);
+    const fallback = () => { failedSceneUrls.add(music.url); if (engine === eng) startSceneAudio({ ...profile, assignments: { ...profile.assignments, music: undefined } }); };
+    audio.addEventListener('error', fallback, { once: true });
+    void audio.play().catch(fallback);
   } else {
     const scale = audioMoodFor(profile.learned.environment).scale;
     let step = 0;
@@ -366,7 +396,7 @@ export function stopSceneAudio(): void {
   engine.ambientNodes.forEach((n) => { try { (n as AudioBufferSourceNode).stop?.(); } catch { /* já parado */ } try { n.disconnect(); } catch { /* ok */ } });
   engine.ambientNodes = [];
   if (engine.musicTimer) { clearInterval(engine.musicTimer); engine.musicTimer = 0; }
-  engine.external.forEach((audio, key) => { if (key.startsWith('scene:')) { audio.pause(); engine!.external.delete(key); } });
+  engine.external.forEach((pool, key) => { if (key.startsWith('scene:')) { pool.forEach((a) => a.pause()); engine!.external.delete(key); } });
 }
 export const GAME_AUDIO_HELP = [
   `🔊 **Áudio do jogo — skill adaptativa por projeto** (${gameAudioVersion})`,

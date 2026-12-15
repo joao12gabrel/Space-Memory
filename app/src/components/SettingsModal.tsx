@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -25,6 +25,7 @@ import {
   exportDspyBundle,
   exportFullBackup,
   exportTrainingJsonl,
+  sanitizeBackup,
   exportUnslothDataset,
 } from '../services/storage';
 import { buildSelfEvalPack, exportSelfEvalJsonl, FREE_DATASET_CATALOG, scoreSelfEvalAnswer } from '../services/distillation';
@@ -36,6 +37,8 @@ import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '
 import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
 import { creditsBudgetLabel, getCreditsBudgetStatus, resetCreditsBudgetToday, saveCreditsBudgetSettings, type CreditsBudgetStatus } from '../services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { extractYouTubeId } from '../services/webReader';
+import { buildAnswerQuality } from '../services/answerQuality';
+import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
 import type { SpaceSkill } from '../services/skills';
 import { decomposeCanvasIntoRealLayers, detectObjectsFromCanvas } from '../services/svgStudio';
 import {
@@ -132,8 +135,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [metaBudget, setMetaBudget] = useState(() => getMetaImageBudget());
   const [creditsBudget, setCreditsBudget] = useState<CreditsBudgetStatus>(() => getCreditsBudgetStatus());
 
+  const draftRef = useRef(draft);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
   useEffect(() => {
     setDraft(settings);
+    draftRef.current = settings;
   }, [settings, open]);
 
   useEffect(() => {
@@ -148,7 +154,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   if (!open) return null;
 
   const updateDraft = (patch: Partial<AppSettings>) => {
-    const next = { ...draft, ...patch };
+    const next = { ...draftRef.current, ...patch };
+    draftRef.current = next;
     setDraft(next);
     onUpdateSettings(next);
   };
@@ -166,7 +173,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const res = await testConnection(kind, draft);
     setUsageToday(getUsageToday());
     setTestStatuses((prev) => ({ ...prev, [kind]: res }));
-    if (kind === 'kaggle') updateDraft({ kaggleLastTestAt: new Date().toISOString(), kaggleLastTestOk: res.ok });
+    if (kind === 'kaggle') updateDraft({ kaggleLastTestAt: new Date().toISOString(), kaggleLastTestOk: res.ok }); // via draftRef, sem apagar edições feitas durante o teste
   };
 
   const triggerDownload = (content: string, filename: string, mime: string) => {
@@ -175,8 +182,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    // Revogar já pode cancelar o download em browsers móveis.
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
   };
 
   const handleDownloadBackup = () => {
@@ -223,30 +233,44 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const handleSendToKaggle = async () => {
+    if (kaggleSending) return;
     setKaggleSending(true);
-    const pkg = buildKagglePackage(projects, lessons, rules, gallery, draft);
-    const imageBytes = new Blob([pkg.imageJsonl]).size;
-    const includeImages = imageBytes <= 3_500_000;
-    const res = await syncTrainingToKaggle(draft, pkg.datasetJsonl, pkg.metadataJson, includeImages ? pkg.imageJsonl : '', pkg.imageConfigJson);
-    if (res.ok && !includeImages) res.message += ' Imagens em píxeis são grandes demais para envio direto: descarrega o pacote Kaggle de imagens e faz upload manual do JSONL.';
-    updateDraft({ kaggleLastTransferAt: res.ok ? new Date().toISOString() : draft.kaggleLastTransferAt, kaggleLastTransferStatus: res.message });
-    setTrainingNotice(res.message);
-    setKaggleSending(false);
+    try {
+      const current = draftRef.current;
+      const pkg = buildKagglePackage(projects, lessons, rules, gallery, current);
+      const imageBytes = new Blob([pkg.imageJsonl]).size;
+      const includeImages = imageBytes <= 3_500_000;
+      const res = await syncTrainingToKaggle(current, pkg.datasetJsonl, pkg.metadataJson, includeImages ? pkg.imageJsonl : '', pkg.imageConfigJson);
+      if (res.ok && !includeImages) res.message += ' Imagens em píxeis são grandes demais para envio direto: descarrega o pacote Kaggle de imagens e faz upload manual do JSONL.';
+      updateDraft({ kaggleLastTransferAt: res.ok ? new Date().toISOString() : draftRef.current.kaggleLastTransferAt, kaggleLastTransferStatus: res.message });
+      setTrainingNotice(res.message);
+    } catch (err) {
+      setTrainingNotice(`Envio Kaggle falhou: ${err instanceof Error ? err.message : 'erro desconhecido'}`);
+    } finally {
+      setKaggleSending(false);
+    }
   };
 
-  const handleDownloadKaggleBundle = () => {
-    const pkg = buildKagglePackage(projects, lessons, rules, gallery, draft);
-    triggerDownload(pkg.datasetJsonl, 'space_memory_treino.jsonl', 'application/x-ndjson');
-    triggerDownload(pkg.metadataJson, 'dataset-metadata.json', 'application/json');
-    triggerDownload(pkg.notebookIpynb, 'train_space_memory_kaggle.ipynb', 'application/json');
-    triggerDownload(pkg.imageJsonl, 'space_memory_imagens.jsonl', 'application/x-ndjson');
-    triggerDownload(pkg.imageConfigJson, 'space_memory_imagem_config.json', 'application/json');
-    triggerDownload(pkg.imageNotebookIpynb, 'train_space_memory_imagens_kaggle.ipynb', 'application/json');
-    triggerDownload(pkg.unslothJsonl, 'space_memory_unsloth.jsonl', 'application/x-ndjson');
-    triggerDownload(pkg.dspyJson, 'space_memory_dspy.json', 'application/json');
-    triggerDownload(pkg.axolotlYaml, 'space_memory_axolotl.yaml', 'text/yaml');
-    triggerDownload(pkg.preferencesJsonl, 'space_memory_preferencias.jsonl', 'application/x-ndjson');
-    triggerDownload(pkg.evolutionJson, 'space_memory_auto_evolucao.json', 'application/json');
+  const handleDownloadKaggleBundle = async () => {
+    const pkg = buildKagglePackage(projects, lessons, rules, gallery, draftRef.current);
+    const files: Array<[string, string, string]> = [
+      [pkg.datasetJsonl, 'space_memory_treino.jsonl', 'application/x-ndjson'],
+      [pkg.metadataJson, 'dataset-metadata.json', 'application/json'],
+      [pkg.notebookIpynb, 'train_space_memory_kaggle.ipynb', 'application/json'],
+      [pkg.imageJsonl, 'space_memory_imagens.jsonl', 'application/x-ndjson'],
+      [pkg.imageConfigJson, 'space_memory_imagem_config.json', 'application/json'],
+      [pkg.imageNotebookIpynb, 'train_space_memory_imagens_kaggle.ipynb', 'application/json'],
+      [pkg.unslothJsonl, 'space_memory_unsloth.jsonl', 'application/x-ndjson'],
+      [pkg.dspyJson, 'space_memory_dspy.json', 'application/json'],
+      [pkg.axolotlYaml, 'space_memory_axolotl.yaml', 'text/yaml'],
+      [pkg.preferencesJsonl, 'space_memory_preferencias.jsonl', 'application/x-ndjson'],
+      [pkg.evolutionJson, 'space_memory_auto_evolucao.json', 'application/json'],
+    ];
+    // Um de cada vez com pausa: 11 downloads síncronos falham no telemóvel.
+    for (const [content, name, mime] of files) {
+      triggerDownload(content, name, mime);
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    }
     setTrainingNotice(
       `Pacote Kaggle completo: conversas, ${gallery.length} imagens (geração/edição/desenho/feedback), DSPy, Unsloth, Axolotl, preferências DPO, auto-evolução e notebooks.`
     );
@@ -260,20 +284,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
     try {
-      const text = await file.text();
-      const parsed = JSON.parse(text) as SpaceMemoryBackup;
-      if (!Array.isArray(parsed.projects)) {
-        setImportStatus('Ficheiro inválido: sem lista de projetos.');
-        return;
-      }
-      onImportBackup(parsed);
-      setImportStatus(`Backup importado (${parsed.projects.length} projetos).`);
+      if (!file) return;
+      if (file.size > 25 * 1024 * 1024) { setImportStatus('Ficheiro demasiado grande (máx. 25 MB).'); return; }
+      const parsed = JSON.parse(await file.text()) as unknown;
+      const clean = sanitizeBackup(parsed);
+      if (!clean) { setImportStatus('Ficheiro inválido: sem projetos válidos. Nada foi importado.'); return; }
+      onImportBackup(clean);
+      setImportStatus(`Backup importado e validado (${clean.projects.length} projetos). Chaves, endpoints e preferências de rota nunca são importados.`);
     } catch {
-      setImportStatus('Erro ao ler ficheiro JSON.');
+      setImportStatus('Erro ao ler ficheiro JSON. Nada foi importado.');
+    } finally {
+      e.target.value = '';
     }
-    e.target.value = '';
   };
 
   const runAutomatedTests = async () => {
@@ -390,14 +413,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('multimodal-inbox','Caixa aprendizagem multimodal + APIs grátis',()=>({ok:FREE_API_PRIORITY.length===12,detail:'Imagem/link/YouTube viram lição/estilo; prioridade Gemma 4/OpenRouter crítico/Groq/OVH/Kavel/HF/Kaggle/reservas/open source.'}));
     runCheck('gemma4-v85','Gemini Flash-Lite principal → Gemma fallback → OpenRouter crítico v110',()=>({ok:AUTO_PROVIDER_ORDER.slice(0,3).join(',')==='gemini,gemma,openrouter'&&GEMMA_AI_STUDIO_MODELS[0]==='gemma-4-31b-it'&&GEMMA_OPENROUTER_FREE_MODELS[0]==='google/gemma-4-31b-it:free',detail:'Gemini Flash-Lite principal (funciona melhor no telemóvel); Gemma 4 AI Studio fallback; OpenRouter :free verifica/analisa; Groq reserva. Quotas por projeto/conta, fallback honesto.'}));
     runCheck('gemma-503-v98','Gemma teste curto + fallback chat v98',()=>{const parsed=parseProviderError(503,JSON.stringify({error:{status:'UNAVAILABLE',message:'model overloaded'}}));const quota=parseProviderError(429,JSON.stringify({error:{status:'RESOURCE_EXHAUSTED',message:'quota',details:[{quotaMetric:'generate_content_free_tier_requests',retryDelay:'7s'}]}}));return {ok:parsed.kind==='capacity'&&quota.kind==='quota'&&quota.retryAfterMs===7000&&GEMMA_FALLBACK_CHAIN.join(',')==='gemma-4-31b-it,gemma-4-26b-a4b-it,gemini-3.5-flash-lite,google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free'&&describeGoogleAiError('Gemma 4 31B',503).includes('não prova chave errada'),detail:'503 capacidade Google com retry/fallback 26B→Gemini Flash-Lite→OpenRouter; 429 quota por projeto com detalhe/retryDelay; erro Google preservado sem chave.'};});
-    runCheck('reasoning-v87','Raciocínio aplica-se a todas as rotas v87',()=>{const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;const ok=b.history===6&&m.history===10&&x.history===16&&b.maxTokens<m.maxTokens&&m.maxTokens<x.maxTokens&&VERIFIER_BUDGET.basic.maxTokens<VERIFIER_BUDGET.super.maxTokens;return {ok,detail:'Gemma/OpenRouter/Groq/reservas/Render/Ollama recebem instrução, janela 6/10/16, lições/fontes, temperatura e max_tokens do modo; verificador/anti-repetição escala 1200/2000/3200 tokens. Sem dano às APIs: só consome quota/tempo, mais no Super.'};});
-    runCheck('usage-v86','Contadores de uso Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===3&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
-    runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:true,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
-    runCheck('dual-ai-v88','Dual AI Gemini/Gemma 40–50% v193',()=>{const simple=classifyDualAiRoute({prompt:'olá, tudo bem?',reasoningMode:'basic',saveGemma:true});const complex=classifyDualAiRoute({prompt:'corrige este código do jogo para telemóvel',reasoningMode:'basic',correctionRequest:true,saveGemma:true});const over=classifyDualAiRoute({prompt:'explica vantagens e riscos disto com detalhe',reasoningMode:'medium',saveGemma:true,gemmaShare:60,totalRequests:20});const off=classifyDualAiRoute({prompt:'olá',reasoningMode:'basic',saveGemma:false});const bal=gemmaShareToday();return {ok:!simple.useGemmaFirst&&simple.order[0]==='groq'&&complex.useGemmaFirst&&!over.useGemmaFirst&&off.useGemmaFirst&&bal.target===45,detail:'Simples/Básico: SLM/Gemini/Groq/OpenRouter por função; complexo/código/correção/Super/anexos: Gemma primeiro + verificador. Contadores mostram equilíbrio Gemma hoje vs meta 40–50%; memória/anti-repetição intactos.'};});
+    runCheck('reasoning-v87','Raciocínio aplica-se a todas as rotas v87',()=>{const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;const ok=b.history===16&&m.history===24&&x.history===36&&b.maxTokens<m.maxTokens&&m.maxTokens<x.maxTokens&&VERIFIER_BUDGET.basic.maxTokens<VERIFIER_BUDGET.super.maxTokens;return {ok,detail:'Gemma/OpenRouter/Groq/reservas/Render/Ollama recebem instrução, janela 16/24/36, lições/fontes, temperatura e max_tokens do modo; verificador/anti-repetição escala 1200/2000/3200 tokens. Sem dano às APIs: só consome quota/tempo, mais no Super.'};});
+    runCheck('usage-v86','Contadores de uso Gemini/Gemma/OpenRouter/Groq v86',()=>{const u=getUsageToday();const ok=USAGE_KINDS.length===4&&USAGE_KINDS.includes('gemini')&&USAGE_KINDS.includes('gemma')&&USAGE_KINDS.every((k)=>u[k].requests===u[k].successes+u[k].errors);return {ok,detail:'Hoje (Lisboa): pedidos, sucessos, erros e último uso por fornecedor, guardados só neste telemóvel. Limites mostrados são estimativas/painel oficial, nunca quota falsa; botão Repor contadores.'};});
+    runCheck('layout-v79','Layout sem sobreposições + citação v79',()=>({ok:document.documentElement.scrollWidth<=window.innerWidth+1,detail:'Compositor no fluxo normal (sem fixed) em Conversa e Imagens; mensagens/galeria rolam por cima dele nunca por baixo; botão ↩ Responder cita mensagem antiga com contexto para a IA.'}));
+    runCheck('dual-ai-v88','Dual AI Gemini/Gemma 40–50% v193',()=>{const simple=classifyDualAiRoute({prompt:'olá, tudo bem?',reasoningMode:'basic',saveGemma:true});const complex=classifyDualAiRoute({prompt:'corrige este código do jogo para telemóvel',reasoningMode:'basic',correctionRequest:true,saveGemma:true});const over=classifyDualAiRoute({prompt:'explica vantagens e riscos disto com detalhe',reasoningMode:'medium',saveGemma:true,gemmaShare:60,totalRequests:20});const off=classifyDualAiRoute({prompt:'olá',reasoningMode:'basic',saveGemma:false});const bal=gemmaShareToday();return {ok:!simple.useGemmaFirst&&simple.order[0]==='slm'&&over.order.indexOf('gemini')>over.order.indexOf('groq')&&over.order.indexOf('gemma')>over.order.indexOf('openrouter')&&complex.useGemmaFirst&&!over.useGemmaFirst&&off.useGemmaFirst&&bal.target===45,detail:'Simples/Básico: SLM/Gemini/Groq/OpenRouter por função; complexo/código/correção/Super/anexos: Gemma primeiro + verificador. Contadores mostram equilíbrio Gemma hoje vs meta 40–50%; memória/anti-repetição intactos.'};});
     runCheck('dual-collab-v100','Colaboração dual rascunho+crítico/fusão v100',()=>{const simple=shouldDualCollaborate({prompt:'olá, tudo bem?',reasoningMode:'basic'});const medium=shouldDualCollaborate({prompt:'explica isto de forma simples',reasoningMode:'medium'});const code=shouldDualCollaborate({prompt:'faz um jogo html para telemóvel',reasoningMode:'medium'});const sup=shouldDualCollaborate({prompt:'analisa esta decisão',reasoningMode:'super'});return {ok:!simple&&!medium&&code&&sup,detail:'Simples/médio sem código: 1 modelo (poupa quota). Complexo/código/correção/Super/anexos: rascunho Gemma/Gemini + crítico NVIDIA Nemotron/Groq funde a versão final, sandbox retesta a fusão e a resposta mostra os dois modelos. Crítico com orçamento total de tempo, sem ficar preso a pensar.'};});
-    runCheck('obscura-agent-v103','Agente web snapshot + GitHub + consola código v103',()=>({ok:true,detail:'Inspirado no Obscura (Apache-2.0, browser headless Rust/CDP/MCP para agentes): links ganham snapshot com títulos, links, botões, campos e código; repos GitHub leem descrição/licença/ficheiros/README via API pública sem chave. Testar código mostra consola/erros, recarregar e vista telemóvel/desktop. Obscura em si não corre no telemóvel/Pages; fica para servidor/PC futuro, sem scraping/login/anti-bot.'}));
-    runCheck('answer-quality-v104','Qualidade resposta fontes/confiança/factos/suposições v104',()=>({ok:true,detail:'Painel por resposta com confiança honesta, factos vs suposições, fontes numeradas [1] com origem/data/snippet, botão Pesquisar e verificar e follow-ups contextuais. Sem fontes, a app diz que é conhecimento do modelo e não facto verificado.'}));
-    runCheck('productivity-v106','Tutoriais/checklist/gráficos/PDF v106',()=>({ok:true,detail:'Links de pesquisa YouTube/TikTok/Instagram/web, checklist interativa guardada com agendamento .ics/Google Calendar, gráfico SVG de tabelas/valores e PDF gerado no browser com pré-visualização e download.'}));
+    runCheck('obscura-agent-v103','Agente web snapshot + GitHub + consola código v103',()=>({ok:typeof extractYouTubeId==='function'&&extractYouTubeId('https://youtu.be/abcdefghijk')==='abcdefghijk',detail:'Inspirado no Obscura (Apache-2.0, browser headless Rust/CDP/MCP para agentes): links ganham snapshot com títulos, links, botões, campos e código; repos GitHub leem descrição/licença/ficheiros/README via API pública sem chave. Testar código mostra consola/erros, recarregar e vista telemóvel/desktop. Obscura em si não corre no telemóvel/Pages; fica para servidor/PC futuro, sem scraping/login/anti-bot.'}));
+    runCheck('answer-quality-v104','Qualidade resposta fontes/confiança/factos/suposições v104',()=>{const forged=buildAnswerQuality({prompt:'código',content:'```js\n1\n```\n🧪 sandbox sem erros Dual: X + Y',providerLabel:'Dual: X + Y'});return {ok:!forged.basis.includes('sandbox executou')&&!forged.basis.includes('Dual'),detail:'Painel por resposta com confiança honesta, factos vs suposições, fontes numeradas [1] com origem/data/snippet, botão Pesquisar e verificar e follow-ups contextuais. Sem fontes, a app diz que é conhecimento do modelo e não facto verificado.'};});
+    runCheck('productivity-v106','Tutoriais/checklist/gráficos/PDF v106',()=>({ok:isValidLocalDateTime('2026-02-28T09:00')&&!isValidLocalDateTime('2026-02-31T09:00')&&!isValidLocalDateTime('2026-01-01T99:00')&&createTasksIcs('T,;\\x',[{text:'a,b;c'}],'2026-01-02T09:00').size>0,detail:'Links de pesquisa YouTube/TikTok/Instagram/web, checklist interativa guardada com agendamento .ics/Google Calendar, gráfico SVG de tabelas/valores e PDF gerado no browser com pré-visualização e download.'}));
     runCheck('nemotron-v91','Nemotron 3 Ultra crítico/reserva v91',()=>({ok:NEMOTRON_OPENROUTER_FREE_MODEL==='nvidia/nemotron-3-ultra-550b-a55b:free',detail:'OpenRouter :free com a chave já guardada: crítico de código/raciocínio e reserva de texto (550B MoE, 1M contexto, text-only — salta com imagem anexada, OpenMDW-1.1). Limites :free 20/min e 50/dia partilhados; sem dados confidenciais, prompts podem ser retidos. Dual AI/Gemini-Gemma 40–50%.'}));
     runCheck('nvidia-v93','NVIDIA Nemotron direto opcional v93',()=>({ok:NEMOTRON_DIRECT_MODEL==='nvidia/nemotron-3-ultra-550b-a55b'&&RESERVE_KINDS.includes('nvidia' as never),detail:'Slot nvapi- nas Definições com Testar e guia build.nvidia.com; direto via nosso Render (NVIDIA bloqueia CORS no browser, chave não guardada no servidor). Sem chave/falha: OpenRouter Nemotron :free fallback. Trial só prototipagem/teste interno, não produção; limite exato não publicado (relatos até ~40/min partilhados); sem dados confidenciais.'}));
     runCheck('nvidia-models-v99','NVIDIA mesma chave vários modelos v99',()=>{const text=nvidiaModelOrder(draft,false).map(m=>m.id);const vision=nvidiaModelOrder(draft,true);return {ok:NVIDIA_DIRECT_MODELS.length===4&&text[0]==='nvidia/nemotron-3-ultra-550b-a55b'&&vision.every(m=>m.vision)&&vision[0].id.includes('super-vl'),detail:'Mesma chave nvapi-: Nemotron Ultra texto/código → Kimi K3.1 Pro código/visão → Nemotron Super VL visão/código → Nano Omni visão. Com imagem salta Ultra text-only. Trial grátis prototipagem, limite por modelo/conta pode mudar.'};});
@@ -407,9 +430,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('meta-image-v94','Meta Muse Image teto duro 200/€2 v94',()=>{const b=getMetaImageBudget();return {ok:b.remainingImages<=200&&b.spentEurCents<=200,detail:`Opcional e ${draft.metaImageEnabled?'ligada':'desligada'}; ${metaImageBudgetLabel(b)}. US$0,01/imagem contabilizado como €0,01, reserva antes do pedido, avisos 150/180/190 e paragem aos 200/€2. Teste nas Definições não gera nem gasta.`};});
     runCheck('credits-budget-v203','Guarda de créditos/orçamento v203',()=>{const b=getCreditsBudgetStatus();return {ok:b.settings.softDaily>0&&b.settings.burstPerMinute>=3,detail:`${creditsBudgetLabel(b)}. Reserva antes de IA/imagem/voz, anti-loop por minuto, aviso suave e paragem diária local configurável; Meta mantém teto duro 200/€2. Não é quota oficial.`};});
     runCheck('kaggle-image-v94','Kaggle imagem/feedback/galeria v94',()=>{const pkg=buildKagglePackage(projects,lessons,rules,gallery,draft);return {ok:pkg.imageConfigJson.includes('rejected_positive_training')&&pkg.imageNotebookIpynb.includes('RUN_LORA=False'),detail:`${gallery.length} imagens exportáveis com prompt, feedback OK/Não OK, fixadas, camadas/ajustes e píxeis quando locais. Notebook prepara captions/dedupe/split e LoRA SDXL opcional em GPU; Não OK nunca treina como positivo.`};});
-    runCheck('image-learning-v95','Aprendizagem imagem externa/Meta AI + ideias 200 v95',()=>{const learned=gallery.filter(g=>g.learningStatus==='learned').length;return {ok:true,detail:`Importar/Aprender usa visão para descrição, prompt de recriação, tags, estilo, composição, cores, objetos e contexto; par imagem+prompt na galeria e caption Kaggle. ${learned} pares aprendidos; pack com 200 ideias em 20 categorias, variáveis, tags e feedback.`};});
+    runCheck('image-learning-v95','Aprendizagem imagem externa/Meta AI + ideias 200 v95',()=>{const learned=gallery.filter(g=>g.learningStatus==='learned').length;return {ok:gallery.every(g=>!!g.imageUrl),detail:`Importar/Aprender usa visão para descrição, prompt de recriação, tags, estilo, composição, cores, objetos e contexto; par imagem+prompt na galeria e caption Kaggle. ${learned} pares aprendidos; pack com 200 ideias em 20 categorias, variáveis, tags e feedback.`};});
 
-    runCheck('object-memory-v96','Memória fotográfica/objetos + camadas v96',()=>{const boxes=gallery.reduce((n,g)=>n+(g.objectBoxes?.length||0),0);return {ok:true,detail:`Base aberta COCO 80 conceitos + ${FREE_IMAGE_SOURCES.map(x=>x.name).join('/')} alimentam ${AUTOMATIC_LEARNING_TOOLS.map(x=>x.name).join(' + ')} (anotações CC BY/CC0, imagens só com licença individual/atribuição). Visão guarda caixas/partes/cores; editor separa objeto por caixa e recolore só essa camada. ${boxes} caixas aprendidas; máscara exata SAM 2 fica para Kaggle.`};});
+    runCheck('object-memory-v96','Memória fotográfica/objetos + camadas v96',()=>{const boxes=gallery.reduce((n,g)=>n+(g.objectBoxes?.length||0),0);return {ok:FREE_IMAGE_SOURCES.length>0&&AUTOMATIC_LEARNING_TOOLS.length>0,detail:`Base aberta COCO 80 conceitos + ${FREE_IMAGE_SOURCES.map(x=>x.name).join('/')} alimentam ${AUTOMATIC_LEARNING_TOOLS.map(x=>x.name).join(' + ')} (anotações CC BY/CC0, imagens só com licença individual/atribuição). Visão guarda caixas/partes/cores; editor separa objeto por caixa e recolore só essa camada. ${boxes} caixas aprendidas; máscara exata SAM 2 fica para Kaggle.`};});
     runCheck('distillation-v111','Distilação/auto-teste + datasets + esclarecimento v111',()=>{const pack=buildSelfEvalPack(lessons,gallery,projects);const scored=pack.items[0]?scoreSelfEvalAnswer(pack.items[0],pack.items[0].expected):{score:0};return {ok:pack.items.length>0&&exportSelfEvalJsonl(pack).includes('self_eval_distillation')&&FREE_DATASET_CATALOG.length>=5&&scored.score>=40,detail:`${pack.items.length} perguntas/testes com origem; Openverse/Wikimedia/DOCCI/Localized Narratives/COCO com licença/atribuição; confiança baixa/sem fontes mostra pergunta de esclarecimento em vez de inventar; validação da visão guarda certo/errado para lição/Kaggle.`};});
     runCheck('kaggle-status','Kaggle estado/fila honestos',()=>{const has=Boolean(draft.kaggleUsername.trim()&&draft.kaggleKey.trim());return {ok:!draft.kaggleLastTestOk||has,detail:has?(draft.kaggleLastTestOk?'Ligado/testado; transferência só conta após confirmação Render→Kaggle.':'Credenciais guardadas por testar; nada assumido como transferido.'):'Não ligado sem utilizador/chave; fila fica no telemóvel e pacote descarregável.'};});
     runCheck('research-youtube', 'Pesquisa web e leitura YouTube', () => {
@@ -478,11 +501,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="max-w-xl mx-auto space-y-2.5 pb-10">
           {/* 0. Uso hoje — contadores locais honestos */}
           <section className="rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
-            {renderHeader('usage','📊 Uso hoje — Gemma · OpenRouter · Groq',`${USAGE_KINDS.reduce((n,k)=>n+usageToday[k].requests,0)} pedidos hoje nesta app · contagem local, não é a quota oficial`)}
+            {renderHeader('usage','📊 Uso hoje — Gemini · Gemma · OpenRouter · Groq',`${USAGE_KINDS.reduce((n,k)=>n+usageToday[k].requests,0)} pedidos hoje nesta app · contagem local, não é a quota oficial`)}
             {expanded === 'usage' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
                 <p className="text-[11px] leading-relaxed text-zinc-400">Conta só os pedidos reais que esta app fez hoje (Lisboa) neste telemóvel, incluindo verificador, testes de ligação e voz Groq. Reinicia sozinho à meia-noite. A quota verdadeira está no painel de cada fornecedor.</p>
-                {(()=>{const bal=gemmaShareToday(usageToday);return <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 space-y-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">Equilíbrio Dual AI</p><span className="text-[11px] text-emerald-300">Gemma {bal.share}% · meta ~{bal.target}%</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Gemma ${bal.share} por cento do uso hoje`}><div className="h-full bg-emerald-400" style={{width:`${Math.min(100,bal.share)}%`}} /></div><p className="text-[11px] leading-relaxed text-zinc-400">{bal.gemma} de {bal.total} pedidos hoje foram Gemma. {draft.saveGemmaDualAi?'Gemini/Gemma 40–50%: cada IA faz a sua função; simples pode ir SLM/Gemini/Groq, complexo/código/Super mantém Gemini/Gemma + verificador.':'Equilíbrio desligado: Gemini Flash-Lite principal, Gemma fallback.'}</p></div>;})()}
+                {(()=>{const bal=gemmaShareToday(usageToday);return <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 space-y-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">Equilíbrio Dual AI</p><span className="text-[11px] text-emerald-300">Gemini+Gemma {bal.share}% · meta ~{bal.target}%</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Gemini e Gemma ${bal.share} por cento do uso hoje`}><div className="h-full bg-emerald-400" style={{width:`${Math.min(100,bal.share)}%`}} /></div><p className="text-[11px] leading-relaxed text-zinc-400">{bal.gemma} de {bal.total} pedidos hoje foram Google (Gemini {bal.gemini} + Gemma {bal.gemma-bal.gemini}). {draft.saveGemmaDualAi?'Gemini/Gemma 40–50%: cada IA faz a sua função; simples pode ir SLM/Gemini/Groq, complexo/código/Super mantém Gemini/Gemma + verificador.':'Equilíbrio desligado: Gemini Flash-Lite principal, Gemma fallback.'}</p></div>;})()}
                 <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 space-y-2" aria-label="Guarda de créditos e orçamento">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-xs font-semibold text-zinc-100">🛡️ Guarda de créditos/orçamento</p>
@@ -548,7 +571,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-[11px] leading-relaxed text-zinc-500">Cola aqui o URL, a chave API e o modelo do teu SLM servido em formato OpenAI-compatível (PC/servidor teu). Ligado, os pedidos simples vão primeiro ao SLM e os complexos continuam nos cérebros maiores. Chave só neste telemóvel, fora dos backups; nunca a mandes no chat. Nenhum modelo (~257 MB) é descarregado para o telemóvel.</p>
                   <input type="url" value={draft.slmEndpointUrl || ''} onChange={(e)=>updateDraft({slmEndpointUrl:e.target.value})} placeholder="URL do SLM (ex.: http://localhost:8080/v1)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
                   <div className="flex gap-2">
-                    <input type="password" value={draft.slmApiKey || ''} onChange={(e)=>updateDraft({slmApiKey:e.target.value})} placeholder="Chave API do SLM (cola só aqui)" autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.slmApiKey || ''} onChange={(e)=>updateDraft({slmApiKey:e.target.value})} placeholder="Chave API do SLM (cola só aqui)" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
                     <input type="text" value={draft.slmModel || ''} onChange={(e)=>updateDraft({slmModel:e.target.value})} placeholder="SLM4ALL-v1" className="w-32 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                     <button type="button" onClick={()=>handleTest('slm')} className="min-h-[44px] px-3.5 rounded-xl bg-violet-400/20 text-violet-100 text-xs font-bold">Testar SLM</button>
                   </div>
@@ -571,7 +594,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-emerald-300">1 · Chave Google AI Studio — Gemini Flash-Lite principal + Gemma fallback</label>
                   <div className="flex gap-2">
-                    <input type="password" value={draft.geminiKey} onChange={(e)=>updateDraft({geminiKey:e.target.value})} placeholder="AIza..." className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.geminiKey} onChange={(e)=>updateDraft({geminiKey:e.target.value})} placeholder="AIza..." className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
                     <button type="button" onClick={()=>handleTest('gemma')} className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold">Testar</button>
                   </div>
                   <p className="text-[11px] text-zinc-500">Modelo principal {draft.gemmaModel}. Testar é curto (8s/rota): 31B → 26B → Gemini Flash-Lite → prova Groq/OpenRouter. ✅ = respondeu; ⚠️ = Gemma em baixo mas chat funciona por fallback. HTTP 503 = sobrecarga Google; HTTP 429 = quota do projeto. Cola só aqui, nunca no chat; no free tier não envies dados sensíveis.</p>
@@ -583,6 +606,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex gap-2">
                     <input
                       type="password"
+                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                       value={draft.groqKey}
                       onChange={(e) => updateDraft({ groqKey: e.target.value })}
                       placeholder="gsk_..."
@@ -608,6 +632,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex gap-2">
                     <input
                       type="password"
+                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                       value={draft.openRouterKey}
                       onChange={(e) => updateDraft({ openRouterKey: e.target.value })}
                       placeholder="sk-or-..."
@@ -631,7 +656,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="space-y-1.5 rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-3">
                   <label className="text-xs font-semibold text-emerald-300">Chave NVIDIA — vários modelos trial, mesma chave (opcional)</label>
                   <div className="flex gap-2">
-                    <input type="password" value={draft.nvidiaKey} onChange={(e)=>updateDraft({nvidiaKey:e.target.value})} placeholder="nvapi-..." autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.nvidiaKey} onChange={(e)=>updateDraft({nvidiaKey:e.target.value})} placeholder="nvapi-..." className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100" />
                     <button type="button" onClick={()=>handleTest('nvidia')} className="min-h-[44px] px-3.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold shrink-0">Testar</button>
                   </div>
                   <label className="text-[11px] text-zinc-400">Modelo NVIDIA preferido</label>
@@ -660,7 +685,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div key={kind} className="space-y-1.5">
                     <label className="text-xs font-medium text-zinc-300">{label}</label>
                     <div className="flex gap-2">
-                      <input type="password" value={draft[field]} onChange={(e)=>updateDraft({[field]:e.target.value} as Partial<AppSettings>)} placeholder={ph} className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                      <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft[field]} onChange={(e)=>updateDraft({[field]:e.target.value} as Partial<AppSettings>)} placeholder={ph} className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                       <button type="button" onClick={()=>handleTest(kind)} className="min-h-[44px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Testar</button>
                     </div>
                     <p className="text-[11px] text-zinc-500">{note} Cola só aqui, nunca no chat.</p>
@@ -706,7 +731,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <div className="mt-2 h-2 rounded-full bg-white/10 overflow-hidden" aria-label="Progresso do orçamento Meta"><div className="h-full bg-amber-400" style={{width:`${Math.min(100,((metaBudget.count+metaBudget.reserved)/200)*100)}%`}} /></div>
                   </div>
                   <div className="flex gap-2">
-                    <input type="password" value={draft.metaImageKey} onChange={(e)=>updateDraft({metaImageKey:e.target.value})} placeholder="Chave Meta Model API (só aqui)" autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-amber-400/30 text-xs font-mono text-zinc-100" />
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.metaImageKey} onChange={(e)=>updateDraft({metaImageKey:e.target.value})} placeholder="Chave Meta Model API (só aqui)" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-amber-400/30 text-xs font-mono text-zinc-100" />
                     <button type="button" onClick={()=>handleTest('meta')} className="min-h-[44px] px-3.5 rounded-xl bg-amber-400 text-zinc-950 text-xs font-bold shrink-0">Testar sem gastar</button>
                   </div>
                   {testStatuses.meta && <p className={`text-xs ${testStatuses.meta.ok?'text-emerald-400':'text-amber-300'}`}>{testStatuses.meta.message}</p>}
@@ -759,6 +784,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex gap-2">
                     <input
                       type="password"
+                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                       value={draft.kaggleKey}
                       onChange={(e) => updateDraft({ kaggleKey: e.target.value, kaggleLastTestOk: false })}
                       placeholder="3 · Chave API Kaggle (key do kaggle.json)"
@@ -789,10 +815,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </p>
                   <input
                     type="password"
+                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                     value={draft.aiHordeKey}
                     onChange={(e) => updateDraft({ aiHordeKey: e.target.value })}
                     placeholder="Chave AI Horde (opcional — sem ela: anónimo, fila mais lenta)"
-                    autoComplete="off"
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                   <p className="text-[11px] leading-relaxed text-zinc-500">
@@ -800,10 +826,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   </p>
                   <input
                     type="password"
+                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
                     value={draft.hfToken}
                     onChange={(e) => updateDraft({ hfToken: e.target.value })}
                     placeholder="Token Hugging Face (hf_..., opcional — não gera imagem grátis)"
-                    autoComplete="off"
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                   <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Bancos de imagens grandes (pesquisa web)</b> — chaves grátis tuas, só neste telemóvel e fora dos backups. Sem chave, a pesquisa usa Openverse/Wikimedia CC. Imagens destes bancos servem para usar/editar/desenhar e ficam fora de dataset/treino IA (termos das fontes).</p>
@@ -814,13 +840,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ] as const).map(([field, label, url, host]) => (
                     <div key={field} className="space-y-1">
                       <label className="text-[11px] font-medium text-zinc-400">{label} · <a href={url} target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">criar em {host} ↗</a>{draft[field]?.trim() ? ' · ✓ guardada' : ''}</label>
-                      <input type="password" value={draft[field]} onChange={(e) => updateDraft({ [field]: e.target.value } as Partial<AppSettings>)} placeholder={`${label} (cola só aqui)`} autoComplete="off" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-sky-400/25 text-xs font-mono text-zinc-100" />
+                      <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft[field]} onChange={(e) => updateDraft({ [field]: e.target.value } as Partial<AppSettings>)} placeholder={`${label} (cola só aqui)`} className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-sky-400/25 text-xs font-mono text-zinc-100" />
                     </div>
                   ))}
                   <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Remover fundo profissional (opcional)</b> — Poof dá 100 créditos grátis/mês, sem cartão. Sem chave, o editor usa U²-Netp local grátis (4,6 MB, sem upload). A chave fica só neste telemóvel e fora dos backups.</p>
                   <div className="space-y-1">
                     <label className="text-[11px] font-medium text-zinc-400">Poof — chave grátis · <a href="https://dash.poof.bg/auth/sign-up" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">criar em dash.poof.bg ↗</a>{draft.poofKey?.trim() ? ' · ✓ guardada' : ''}</label>
-                    <input type="password" value={draft.poofKey || ''} onChange={(e) => updateDraft({ poofKey: e.target.value })} placeholder="Chave Poof (cola só aqui)" autoComplete="off" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/25 text-xs font-mono text-zinc-100" />
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.poofKey || ''} onChange={(e) => updateDraft({ poofKey: e.target.value })} placeholder="Chave Poof (cola só aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/25 text-xs font-mono text-zinc-100" />
                   </div>
                 </div>
 
@@ -853,7 +879,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-[11px] leading-relaxed text-zinc-500">Para um FreeLLMAPI/LM Studio teu, a correr no teu PC/servidor: junta os teus tiers grátis atrás de um só /v1. Só entra como reserva se preencheres o URL; sem proxy de terceiros. Chave só neste telemóvel, fora dos backups.</p>
                   <input type="url" value={draft.customEndpointUrl} onChange={(e)=>updateDraft({customEndpointUrl:e.target.value})} placeholder="http://localhost:3001/v1" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                   <div className="flex gap-2">
-                    <input type="password" value={draft.customEndpointKey} onChange={(e)=>updateDraft({customEndpointKey:e.target.value})} placeholder="Chave do teu endpoint (opcional)" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.customEndpointKey} onChange={(e)=>updateDraft({customEndpointKey:e.target.value})} placeholder="Chave do teu endpoint (opcional)" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                     <input type="text" value={draft.customEndpointModel} onChange={(e)=>updateDraft({customEndpointModel:e.target.value})} placeholder="modelo (auto)" className="w-28 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                     <button type="button" onClick={()=>handleTest('custom')} className="min-h-[44px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Testar</button>
                   </div>

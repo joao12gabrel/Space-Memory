@@ -54,11 +54,47 @@ export function applyRealisticCommand(cmd: RealisticCommand): string {
     : `🌄 Modo **realista WebGL** ligado (qualidade ${qualityProfile(cmd.quality || 'realista').label}): terreno suave, luz do sol, céu/fog e personagens suaves — sem quadrados. Abri o Jogo 3D; arrasta para orbitar.`;
 }
 
-const esc = (s: string) => s.replace(/["\\]/g, ' ').slice(0, 60);
-const meshFor = (kind: string) => kind === 'sphere' || kind === 'ball' ? 'SphereMesh' : kind === 'cylinder' ? 'CylinderMesh' : kind === 'cone' ? 'CylinderMesh' : kind === 'capsule' || kind === 'character' ? 'CapsuleMesh' : kind === 'plane' ? 'PlaneMesh' : 'BoxMesh';
+const esc = (s: string) => String(s || '').replace(/["\\\n\r\[\]]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Objeto';
+const fin = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+const clampN = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const fnum = (v: unknown, fb = 0) => fin(v, fb).toFixed(3);
+const meshFor = (kind: string) => kind === 'sphere' || kind === 'ball' ? 'SphereMesh' : kind === 'cylinder' || kind === 'cone' ? 'CylinderMesh' : kind === 'capsule' || kind === 'character' || kind === 'glb' || kind === 'sprite' ? 'CapsuleMesh' : kind === 'plane' ? 'PlaneMesh' : kind === 'torus' ? 'TorusMesh' : 'BoxMesh';
+function meshProps(o: { kind: string; sx: number; sy: number; sz: number; glb?: { bounds?: [number, number, number] } }): string {
+  const sx = Math.abs(fin(o.sx, 1)) || 1, sy = Math.abs(fin(o.sy, 1)) || 1, sz = Math.abs(fin(o.sz, 1)) || 1;
+  switch (meshFor(o.kind)) {
+    case 'SphereMesh': return `radius = ${fnum(0.52 * sx)}\nheight = ${fnum(1.04 * sy)}`;
+    case 'CylinderMesh': return o.kind === 'cone'
+      ? `top_radius = 0.0\nbottom_radius = ${fnum(0.55 * sx)}\nheight = ${fnum(1.15 * sy)}`
+      : `top_radius = ${fnum(0.42 * sx)}\nbottom_radius = ${fnum(0.42 * sx)}\nheight = ${fnum(1.05 * sy)}`;
+    case 'CapsuleMesh': {
+      const h = o.glb?.bounds?.[1] ? o.glb.bounds[1] * sy : 1.9 * sy;
+      const r = o.glb?.bounds?.[0] ? Math.max(0.12, o.glb.bounds[0] / 2 * sx) : 0.34 * sx;
+      return `radius = ${fnum(r)}\nheight = ${fnum(Math.max(h, r * 2 + 0.01))}`;
+    }
+    case 'PlaneMesh': return `size = Vector2(${fnum(Math.max(1, sx))}, ${fnum(Math.max(1, sz))})`;
+    case 'TorusMesh': return `inner_radius = ${fnum(0.25 * sx)}\nouter_radius = ${fnum(0.59 * sx)}`;
+    default: return `size = Vector3(${fnum(0.95 * sx)}, ${fnum(0.95 * sy)}, ${fnum(0.95 * sz)})`;
+  }
+}
 const rgb = (hex: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const n = m ? parseInt(m[1], 16) : 0x10b981; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255].map((v) => v.toFixed(3)).join(', '); };
+// Transform3D com rotação Euler (graus) + escala já embutida nas props da mesh.
+function godotTransform(o: { x: number; y: number; z: number; rx: number; ry: number; rz: number }): string {
+  const ax = fin(o.rx, 0) * Math.PI / 180, ay = fin(o.ry, 0) * Math.PI / 180, az = fin(o.rz, 0) * Math.PI / 180;
+  const cx = Math.cos(ax), sx = Math.sin(ax), cy = Math.cos(ay), sy = Math.sin(ay), cz = Math.cos(az), sz = Math.sin(az);
+  // R = Ry * Rx * Rz (colunas = eixos locais)
+  const m = [
+    [cy * cz + sy * sx * sz, -cy * sz + sy * sx * cz, sy * cx],
+    [cx * sz, cx * cz, -sx],
+    [-sy * cz + cy * sx * sz, sy * sz + cy * sx * cz, cy * cx],
+  ];
+  const cols = [0, 1, 2].map((c) => [m[0][c], m[1][c], m[2][c]].map((v) => v.toFixed(4)).join(', ')).join(', ');
+  return `Transform3D(${cols}, ${fnum(o.x)}, ${fnum(o.y)}, ${fnum(o.z)})`;
+}
 
 export function buildGodotExport(p: Studio3DProject): { projectGodot: string; sceneTscn: string; playerGd: string; combined: string } {
+  const gravity = clampN(fin(p.game?.gravity, 14), 1, 40);
+  const moveSpeed = clampN(fin(p.game?.moveSpeed, 3.2), 0.5, 14);
+  const jumpPower = clampN(fin(p.game?.jumpPower, 6.2), 1, 18);
   const projectGodot = `; Space Memory ${realistic3dVersion} — abre no Godot 4 (Android/PC)
 config_version=5
 
@@ -77,28 +113,89 @@ anti_aliasing/quality/msaa_3d=2
 `;
   const playerGd = `extends CharacterBody3D
 ## Gerado pelo Space Memory: gravidade, salto e movimento (física Godot).
-var gravity: float = ${p.game?.gravity ?? 14}.0
-var speed: float = ${(p.game?.moveSpeed ?? 3.2).toFixed(1)}
-var jump_power: float = ${(p.game?.jumpPower ?? 6.2).toFixed(1)}
+var gravity: float = ${gravity.toFixed(2)}
+var speed: float = ${moveSpeed.toFixed(2)}
+var jump_power: float = ${jumpPower.toFixed(2)}
 
 func _physics_process(delta: float) -> void:
-	if not is_on_floor():
-		velocity.y -= gravity * delta
-	var input_dir := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	velocity.x = input_dir.x * speed
-	velocity.z = input_dir.y * speed
-	if Input.is_action_just_pressed("ui_accept") and is_on_floor():
-		velocity.y = jump_power
-	move_and_slide()
+\tif not is_on_floor():
+\t\tvelocity.y -= gravity * delta
+\tvar input_dir := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+\tvelocity.x = input_dir.x * speed
+\tvelocity.z = input_dir.y * speed
+\tif Input.is_action_just_pressed("ui_accept") and is_on_floor():
+\t\tvelocity.y = jump_power
+\tmove_and_slide()
 `;
+  // v207 cena válida: CharacterBody3D NÃO tem mesh — MeshInstance3D e
+  // CollisionShape3D são filhos; nomes únicos; load_steps exato; sem uid
+  // inventado; cone/cápsula/plano com dimensões reais; rotação preservada.
+  const subs: string[] = [
+    '[sub_resource type="ProceduralSkyMaterial" id="SkyMat_1"]\nsky_top_color = Color(0.15, 0.35, 0.75, 1)\nsky_horizon_color = Color(0.75, 0.85, 0.95, 1)',
+    '[sub_resource type="Sky" id="Sky_1"]\nsky_material = SubResource("SkyMat_1")',
+    '[sub_resource type="Environment" id="Env_1"]\nbackground_mode = 2\nsky = SubResource("Sky_1")\nambient_light_energy = 0.7\nfog_enabled = true\nfog_light_color = Color(0.75, 0.85, 0.95, 1)\ntonemap_mode = 2',
+  ];
   const nodes: string[] = [];
-  let sub = 0;
+  const usedNames = new Set<string>();
+  let sub = 1;
   for (const o of p.objects.filter((x) => x.visible)) {
-    sub += 2;
+    sub += 1;
     const isPlayer = o.role === 'player';
-    nodes.push(`[sub_resource type="${meshFor(o.kind)}" id="Mesh_${sub}"]\n\n[sub_resource type="StandardMaterial3D" id="Mat_${sub}"]\nalbedo_color = Color(${rgb(o.color)}, 1)\nroughness = ${(o.roughness ?? 0.55).toFixed(2)}\nmetallic = ${(o.metallic ?? 0.1).toFixed(2)}\n\n[node name="${esc(o.name)}" type="${isPlayer ? 'CharacterBody3D' : 'MeshInstance3D'}" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, ${o.x.toFixed(2)}, ${o.y.toFixed(2)}, ${o.z.toFixed(2)})\n${isPlayer ? 'script = ExtResource("1_player")\n' : ''}mesh = SubResource("Mesh_${sub}")\nsurface_material_override/0 = SubResource("Mat_${sub}")\n`);
+    let name = esc(o.name);
+    if (usedNames.has(name)) name = `${name} ${sub}`;
+    usedNames.add(name);
+    subs.push(`[sub_resource type="${meshFor(o.kind)}" id="Mesh_${sub}"]\n${meshProps(o)}`);
+    subs.push(`[sub_resource type="StandardMaterial3D" id="Mat_${sub}"]\nalbedo_color = Color(${rgb(o.color)}, 1)\nroughness = ${clampN(fin(o.roughness, 0.55), 0, 1).toFixed(2)}\nmetallic = ${clampN(fin(o.metallic, 0.1), 0, 1).toFixed(2)}`);
+    const meshNode = (parent: string, nodeName: string, withTransform: boolean) =>
+      `[node name="${nodeName}" type="MeshInstance3D" parent="${parent}"]\n${withTransform ? `transform = ${godotTransform(o)}\n` : ''}mesh = SubResource("Mesh_${sub}")\nsurface_material_override/0 = SubResource("Mat_${sub}")`;
+    if (isPlayer) {
+      subs.push(`[sub_resource type="CapsuleShape3D" id="Shape_${sub}"]\nradius = 0.340\nheight = 1.840`);
+      nodes.push(`[node name="${name}" type="CharacterBody3D" parent="."]\ntransform = ${godotTransform(o)}\nscript = ExtResource("1_player")`);
+      nodes.push(meshNode(name, 'Mesh', false));
+      nodes.push(`[node name="Collision" type="CollisionShape3D" parent="${name}"]\nshape = SubResource("Shape_${sub}")`);
+    } else if (o.kind === 'plane' || o.role === 'prop' || o.role === 'enemy' || o.role === 'background') {
+      subs.push(`[sub_resource type="BoxShape3D" id="Shape_${sub}"]\nsize = Vector3(${fnum(Math.max(0.2, Math.abs(fin(o.sx, 1))))}, ${fnum(Math.max(0.2, Math.abs(fin(o.sy, 1))))}, ${fnum(Math.max(0.2, Math.abs(fin(o.sz, 1))))})`);
+      nodes.push(`[node name="${name}" type="StaticBody3D" parent="."]\ntransform = ${godotTransform(o)}`);
+      nodes.push(meshNode(name, 'Mesh', false));
+      nodes.push(`[node name="Collision" type="CollisionShape3D" parent="${name}"]\nshape = SubResource("Shape_${sub}")`);
+    } else {
+      nodes.push(meshNode('.', name, true));
+    }
   }
-  const sceneTscn = `[gd_scene load_steps=${sub + 4} format=3 uid="uid://spacememorymain"]\n\n[ext_resource type="Script" path="res://player.gd" id="1_player"]\n\n[sub_resource type="ProceduralSkyMaterial" id="Sky_1"]\nsky_top_color = Color(0.15, 0.35, 0.75, 1)\nsky_horizon_color = Color(0.75, 0.85, 0.95, 1)\n\n[sub_resource type="Sky" id="Sky_2"]\nsky_material = SubResource("Sky_1")\n\n[sub_resource type="Environment" id="Env_1"]\nbackground_mode = 2\nsky = SubResource("Sky_2")\nambient_light_energy = 0.7\nfog_enabled = true\nfog_light_color = Color(0.75, 0.85, 0.95, 1)\ntonemap_mode = 2\n\n[node name="${esc(p.name)}" type="Node3D"]\n\n[node name="WorldEnvironment" type="WorldEnvironment" parent="."]\nenvironment = SubResource("Env_1")\n\n[node name="Sol" type="DirectionalLight3D" parent="."]\ntransform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 8, 0)\nshadow_enabled = true\n\n[node name="Camera3D" type="Camera3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 0.906, 0.423, 0, -0.423, 0.906, 0, 4.5, 9)\n\n${nodes.join('\n')}`;
-  const combined = `# ${p.name} — export Godot (Space Memory ${realistic3dVersion})\n# 1) Cria pasta do projeto no Godot 4. 2) Guarda cada bloco no ficheiro indicado. 3) Abre project.godot.\n# Renderer Mobile no PC e Compatibility (gl_compatibility) no telemóvel Android.\n\n===== project.godot =====\n${projectGodot}\n===== main.tscn =====\n${sceneTscn}\n===== player.gd =====\n${playerGd}`;
+  const loadSteps = subs.length + 2; // ext_resource + sub_resources + cena
+  const sceneTscn = `[gd_scene load_steps=${loadSteps} format=3]
+
+[ext_resource type="Script" path="res://player.gd" id="1_player"]
+
+${subs.join('\n\n')}
+
+[node name="${esc(p.name)}" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.25, 0.433, 0, 0.866, 0.5, -0.5, -0.433, 0.75, 0, 8, 0)
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.906, 0.423, 0, -0.423, 0.906, 0, 4.5, 9)
+
+${nodes.join('\n\n')}
+`;
+  const combined = `# ${esc(p.name)} — export Godot (Space Memory ${realistic3dVersion})\n# 1) Cria pasta do projeto no Godot 4. 2) Guarda cada bloco no ficheiro indicado. 3) Abre project.godot.\n# Renderer Mobile no PC e Compatibility (gl_compatibility) no telemóvel Android.\n\n===== project.godot =====\n${projectGodot}\n===== main.tscn =====\n${sceneTscn}\n===== player.gd =====\n${playerGd}`;
   return { projectGodot, sceneTscn, playerGd, combined };
+}
+
+/** v207 enquadramento retrato/paisagem: FOV vertical limitado em retrato
+ * (antes 1.65 rad deixava a personagem minúscula) + distância que enquadra
+ * altura/largura do foco sem impedir close-up com zoom alto. */
+export function realisticCameraFraming(aspect: number, zoom: number, focusH = 1.9, focusW = 1.4): { vfov: number; dist: number } {
+  const asp = Math.max(0.35, Math.min(3, Number.isFinite(aspect) ? aspect : 1));
+  const z = Math.max(0.16, Math.min(2.6, Number.isFinite(zoom) ? zoom : 1.38));
+  const vfov = asp >= 1 ? 1.02 : Math.max(0.95, Math.min(1.22, 2 * Math.atan(Math.tan(0.51) / asp)));
+  const base = (3.4 + Math.max(0.4, focusH) * 0.75) / z;
+  const fitW = (Math.max(0.3, focusW) / 2 + 0.45) / (Math.tan(vfov / 2) * asp);
+  const dist = Math.max(2.1, Math.min(16, Math.max(base, fitW * (z > 1.6 ? 0.55 : 0.92))));
+  return { vfov, dist };
 }

@@ -22,7 +22,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
 }) {
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const player = project.objects.find((o) => o.role === 'player' && o.visible)
-    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible);
+    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb') && o.visible); // v207 fallback GLB
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
   const rootRef = useRef<HTMLDivElement|null>(null);
   const canvasRef = useRef<HTMLCanvasElement|null>(null);
@@ -30,7 +30,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const pressedRef = useRef(new Set<GameAction>());
   const imageCacheRef = useRef(new Map<string,HTMLImageElement>());
   const pausedRef = useRef(false);
-  const [profileId,setProfileId]=useState(()=>localStorage.getItem('sm_control_profile_v190')||game.controlProfile||'platform');
+  const [profileId,setProfileId]=useState(()=>{try{return localStorage.getItem('sm_control_profile_v190')||game.controlProfile||'platform';}catch{return game.controlProfile||'platform';}});
   const profile=controlProfile(profileId);
   const profileRef=useRef(profile); profileRef.current=profile;
   const [paused,setPaused]=useState(false);
@@ -60,7 +60,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
     return()=>{document.removeEventListener('fullscreenchange',onFs);
       if(document.fullscreenElement)void document.exitFullscreen().catch(()=>undefined);};
   },[enterFullscreen]);
-  useEffect(()=>{localStorage.setItem('sm_control_profile_v190',profileId);},[profileId]);
+  useEffect(()=>{try{localStorage.setItem('sm_control_profile_v190',profileId);}catch{/* privado */}},[profileId]);
   useEffect(()=>()=>stopSceneAudio(),[]); // v204 para música/ambiente ao sair
 
   useEffect(()=>{
@@ -85,9 +85,11 @@ export function Game3DPreview({ project, gallery, onClose }: {
   useEffect(()=>{
     const canvas=canvasRef.current,ctx=canvas?.getContext('2d');
     if(!canvas||!ctx||!player)return;
-    const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
-      canvas.width=Math.max(640,Math.round(r.width*dpr));canvas.height=Math.max(360,Math.round(r.height*dpr));};
+    const resize=()=>{const r=canvas.getBoundingClientRect();if(!r.width||!r.height)return;
+      const scale=Math.min(2,window.devicePixelRatio||1,1920/r.width,1400/r.height);
+      canvas.width=Math.max(2,Math.round(r.width*scale));canvas.height=Math.max(2,Math.round(r.height*scale));};
     resize();window.addEventListener('resize',resize);
+    const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(resize):null;ro?.observe(canvas);
     const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);
     const groundAt=(x:number,z:number)=>terrainGroundHeightAt(world,x,z); // v200 pés no topo visual
     const groundY=groundAt(player.x,player.z||0);
@@ -147,7 +149,9 @@ export function Game3DPreview({ project, gallery, onClose }: {
         }
         const enemyOffsets:Record<string,{x:number}>={};
         for(const e of project.objects.filter(o=>o.role==='enemy'))enemyOffsets[e.id]={x:rt.enemyOffset};
-        const colliders=endless?[]:collidersFromObjects(project.objects,groundAt,enemyOffsets);
+        const colliderObjects=project.objects.map(o=>o.role==='enemy'?{...o,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)}
+          :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)});
+        const colliders=endless?[]:collidersFromObjects(colliderObjects,groundAt,enemyOffsets);
         const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch'),now},dt,
           {gravity:game.gravity,jumpPower:game.jumpPower,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
@@ -243,7 +247,8 @@ export function Game3DPreview({ project, gallery, onClose }: {
           ctx.beginPath();ctx.ellipse(poly.cx,poly.cy+4,Math.max(18,poly.size*0.34),Math.max(5,poly.size*0.07),0,0,Math.PI*2);
           ctx.fillStyle='rgba(0,0,0,.4)';ctx.fill();
           if(img?.complete&&img.naturalWidth){const ratio=img.naturalWidth/img.naturalHeight;
-            const h=poly.size,w=h*Math.min(1.5,Math.max(0.4,ratio));ctx.drawImage(img,poly.cx-w/2,poly.cy-h,w,h);}
+            let h=poly.size,w=poly.sizeX||poly.size;if(w/h>ratio)w=h*ratio;else h=w/ratio;
+            ctx.drawImage(img,poly.cx-w/2,poly.cy-h,w,h);}
           else{ctx.font=`${Math.max(30,poly.size*0.62)}px serif`;ctx.textAlign='center';ctx.fillText('🧍',poly.cx,poly.cy-poly.size*0.3);}
           if(poly.spriteName){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(poly.spriteName.slice(0,24),poly.cx,poly.cy+22);}
           continue;
@@ -259,15 +264,22 @@ export function Game3DPreview({ project, gallery, onClose }: {
       raf=requestAnimationFrame(loop);
     };
     raf=requestAnimationFrame(loop);
-    return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);};
+    return()=>{cancelAnimationFrame(raf);window.removeEventListener('resize',resize);ro?.disconnect();};
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[runId]);
 
+  const holdPointersRef=useRef(new Map<GameAction,Set<number>>());
   const hold=(action:GameAction)=>({
-    onPointerDown:(e:React.PointerEvent)=>{e.preventDefault();startAudio();(e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+    onPointerDown:(e:React.PointerEvent)=>{e.preventDefault();startAudio();
+      try{(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);}catch{/* ok */}
+      const set=holdPointersRef.current.get(action)||new Set<number>();set.add(e.pointerId);holdPointersRef.current.set(action,set);
       if(!actionsRef.current.has(action))pressedRef.current.add(action);actionsRef.current.add(action);},
-    onPointerUp:()=>actionsRef.current.delete(action),
-    onPointerCancel:()=>actionsRef.current.delete(action),
+    onPointerUp:(e:React.PointerEvent)=>{const set=holdPointersRef.current.get(action);set?.delete(e.pointerId);
+      if(!set?.size)actionsRef.current.delete(action);},
+    onPointerCancel:(e:React.PointerEvent)=>{const set=holdPointersRef.current.get(action);set?.delete(e.pointerId);
+      if(!set?.size)actionsRef.current.delete(action);},
+    onLostPointerCapture:(e:React.PointerEvent)=>{const set=holdPointersRef.current.get(action);set?.delete(e.pointerId);
+      if(!set?.size)actionsRef.current.delete(action);},
     onContextMenu:(e:React.MouseEvent)=>e.preventDefault(),
   });
   const btn='rounded-full bg-white/14 backdrop-blur border border-white/25 text-white font-black flex items-center justify-center touch-none select-none active:bg-emerald-400 active:text-emerald-950 shadow-xl';
@@ -275,13 +287,14 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const openNewTab=()=>{
     const data=JSON.stringify({name:project.name,world:normalizeWorld3D(project.world),game:{...game,controlProfile:profileId},
       objects:project.objects.filter(o=>o.visible).map(o=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,z:o.z,sx:o.sx,sy:o.sy,sz:o.sz,
+        glb:o.kind==='glb'&&o.glb?{positions:o.glb.positions,indices:o.glb.indices,faceColors:o.glb.faceColors}:undefined,
         img:o.galleryId?imageById.get(o.galleryId)||o.imageUrl||'':o.imageUrl||''}))}).replace(/</g,'\\u003c');
     const html=`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${project.name.replace(/</g,'')}</title>
 <style>html,body{margin:0;height:100%;background:#050706;color:#fff;font-family:system-ui;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 #hud{position:fixed;top:0;left:0;right:0;padding:12px;text-align:center;font-weight:800;text-shadow:0 2px 8px #000;z-index:2}
-.pad{position:fixed;bottom:18px;z-index:2;display:grid;grid-template-columns:58px 58px 58px;grid-template-rows:58px 58px 58px;gap:4px}
+.pad{position:fixed;bottom:18px;z-index:2;display:grid;grid-template-columns:repeat(3,min(14vw,58px));grid-template-rows:repeat(3,min(14vw,58px));gap:4px}
 .pad button,.acts button{border-radius:999px;border:1px solid #ffffff55;background:#ffffff22;color:#fff;font-size:22px;font-weight:900;touch-action:none}
-.acts{position:fixed;right:16px;bottom:18px;z-index:2;display:grid;grid-template-columns:64px 64px;gap:10px}.acts button{height:64px}
+.acts{position:fixed;right:12px;bottom:18px;z-index:2;display:grid;grid-template-columns:repeat(2,min(16vw,64px));gap:8px}.acts button{height:min(16vw,64px)}
 #fs{position:fixed;top:48px;right:12px;z-index:3;padding:10px 14px;border-radius:12px;border:0;background:#34d399;font-weight:900}</style>
 <canvas id="c"></canvas><div id="hud"></div><button id="fs">⛶ Tela cheia</button>
 <div class="pad" style="left:14px"><span></span><button data-a="up">▲</button><span></span><button data-a="left">◀</button><button data-a="down">▼</button><button data-a="right">▶</button></div>
@@ -293,7 +306,7 @@ document.getElementById('fs').onclick=async()=>{await document.documentElement.r
 const KM={ArrowLeft:'left',a:'left',ArrowRight:'right',d:'right',ArrowUp:'up',w:'up',ArrowDown:'down',s:'down',' ':'jump',c:'crouch',Shift:'run',j:'attack',f:'attack',e:'interact',q:'camera',p:'pause',r:'restart'};
 addEventListener('keydown',e=>{const a=KM[e.key]||KM[e.key.toLowerCase()];if(a){e.preventDefault();if(a==='pause')paused=!paused;if(a==='restart')location.reload();keys.add(a)}});
 addEventListener('keyup',e=>keys.delete(KM[e.key]||KM[e.key.toLowerCase()]));
-document.querySelectorAll('[data-a]').forEach(b=>{const a=b.dataset.a;b.onpointerdown=e=>{e.preventDefault();keys.add(a)};b.onpointerup=b.onpointercancel=()=>keys.delete(a)});
+document.querySelectorAll('[data-a]').forEach(b=>{const a=b.dataset.a,ptrs=new Set();b.onpointerdown=e=>{e.preventDefault();try{b.setPointerCapture(e.pointerId)}catch(_){}ptrs.add(e.pointerId);keys.add(a)};const up=e=>{ptrs.delete(e.pointerId);if(!ptrs.size)keys.delete(a)};b.onpointerup=up;b.onpointercancel=up;b.onlostpointercapture=up});
 function padKeys(){const g=[...(navigator.getGamepads?navigator.getGamepads():[])].find(Boolean),s=new Set();if(!g)return s;const ax=g.axes[0]||0,ay=g.axes[1]||0,b=i=>g.buttons[i]&&g.buttons[i].pressed;
 if(ax<-.28||b(14))s.add('left');if(ax>.28||b(15))s.add('right');if(ay<-.28||b(12))s.add('up');if(ay>.28||b(13))s.add('down');
 if(b(0))s.add('jump');if(b(1))s.add('crouch');if(b(2)||b(7))s.add('attack');if(b(3))s.add('interact');if(b(6)||b(4))s.add('run');if(b(5))s.add('camera');return s}
@@ -310,7 +323,9 @@ const W=cv.width,H=cv.height,g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,
 const sx=v=>W/2+v*W*.11,sy=(v,z)=>H*.72-v*H*.16+(z||0)*H*.045;
 D.objects.slice().sort((a,b)=>(a.z||0)-(b.z||0)).forEach(o=>{if(o.role==='item'&&got.has(o.name))return;const isP=o===P,cx=sx(isP?px:o.x),cy=sy(isP?py:o.y,isP?pz:o.z),s=H*.16*(1+(isP?pz:o.z||0)*.06),img=imgs[o.name];
 x.fillStyle='rgba(0,0,0,.4)';x.beginPath();x.ellipse(cx,cy+5,s*.36,s*.07,0,0,7);x.fill();
-if(img&&img.complete&&img.naturalWidth)x.drawImage(img,cx-s*.36,cy-s,s*.72,s);else{x.fillStyle=o.color||'#10b981';x.fillRect(cx-s*.3,cy-s*.78,s*.6,s*.78)}
+if(o.glb&&o.glb.positions){const P2=o.glb.positions,I2=o.glb.indices,sc=s/1.9;
+for(let t=0;t+2<I2.length;t+=3){x.beginPath();for(let k=0;k<3;k++){const vi=I2[t+k]*3,vx=cx+P2[vi]*sc*(o.sx||1),vy=cy-s/2-P2[vi+1]*sc*(o.sy||1);k?x.lineTo(vx,vy):x.moveTo(vx,vy)}x.closePath();x.fillStyle=(o.glb.faceColors&&o.glb.faceColors[t/3])||o.color||'#10b981';x.fill()}}
+else if(img&&img.complete&&img.naturalWidth){const ratio=img.naturalWidth/img.naturalHeight;let h=s,w=s*.72;if(w/h>ratio)w=h*ratio;else h=w/ratio;x.drawImage(img,cx-w/2,cy-h,w,h)}else{x.fillStyle=o.color||'#10b981';x.fillRect(cx-s*.3,cy-s*.78,s*.6,s*.78)}
 x.fillStyle='#fff';x.font='bold 13px system-ui';x.textAlign='center';x.fillText(o.name,cx,cy+20)});
 if(paused||score>=(D.game.scoreTarget||30)){x.fillStyle='rgba(0,0,0,.6)';x.fillRect(0,0,W,H);x.fillStyle='#fff';x.font='bold 44px system-ui';x.textAlign='center';x.fillText(paused?'⏸ Pausa':'🏆 Ganhaste!',W/2,H/2)}
 requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
@@ -321,6 +336,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   return (
     <div ref={rootRef} data-game-preview="audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
+      <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
         : <div className="absolute inset-0 grid place-items-center p-6 text-center">Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo”.</div>}
@@ -364,7 +380,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         </section>)}
 
       {/* D-pad completo: esquerda/direita + profundidade cima/baixo */}
-      <div className="absolute z-20 left-3 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-3 grid-rows-3 gap-1 w-[168px] h-[168px]" aria-label="Direções">
+      <div className="absolute z-20 left-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-3 grid-rows-3 gap-1 w-[min(42vw,168px)] aspect-square" aria-label="Direções">
         <span/><button type="button" {...hold('up')} className={`${btn} text-2xl`} aria-label="Para longe">▲</button><span/>
         <button type="button" {...hold('left')} className={`${btn} text-2xl`} aria-label="Esquerda">◀</button>
         <button type="button" {...hold('down')} className={`${btn} text-2xl`} aria-label="Para perto">▼</button>
@@ -373,13 +389,13 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       </div>
 
       {/* Botões de ação estilo gamepad */}
-      <div className="absolute z-20 right-3 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2.5 w-[142px]" aria-label="Ações">
-        <button type="button" {...hold('attack')} className={`${btn} w-16 h-16 flex-col`}><span className="text-xl leading-none">X</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>
-        <button type="button" {...hold('interact')} className={`${btn} w-16 h-16 flex-col`}><span className="text-xl leading-none">Y</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>
-        <button type="button" {...hold('run')} className={`${btn} w-16 h-16 flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
-        <button type="button" {...hold('jump')} className={`${btn} w-16 h-16 flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
+      <div className="absolute z-20 right-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 w-[min(38vw,142px)]" aria-label="Ações">
+        <button type="button" {...hold('attack')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">X</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>
+        <button type="button" {...hold('interact')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">Y</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>
+        <button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
+        <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
       </div>
-      <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-4 bottom-[190px] w-14 h-14 text-xl`} aria-label="Câmara">📷</button>
+      <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-3 bottom-[min(52vw,196px)] w-12 h-12 text-xl`} aria-label="Câmara">📷</button>
       {!isFullscreen&&<p className="absolute z-10 bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/70 whitespace-nowrap">Toca ⛶ para tela cheia horizontal</p>}
     </div>
   );

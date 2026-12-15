@@ -87,8 +87,9 @@ export function endlessObstacles(worldInput: Partial<World3DConfig> | null | und
   const w = normalizeWorld3D(worldInput);
   const out: EndlessObstacle[] = [];
   const rowGap = 7;
-  const firstRow = Math.max(1, Math.floor(fromDistance / rowGap));
-  for (let row = firstRow; row * rowGap < fromDistance + ahead; row++) {
+  const from = Number.isFinite(fromDistance) ? Math.max(0, fromDistance) : 0;
+  const firstRow = Math.max(1, Math.floor(from / rowGap));
+  for (let row = firstRow; row * rowGap < from + Math.min(200, Math.max(0, ahead)); row++) {
     const roll = hash2(w.seed + 4242, row, 7);
     if (roll > 0.25 + w.obstacleDensity * 0.7) continue;
     const lane = Math.floor(hash2(w.seed + 99, row, 3) * w.lanes) - Math.floor(w.lanes / 2);
@@ -120,8 +121,20 @@ function fbm(seed: number, x: number, z: number): number {
 }
 
 /** Altura Y do terreno num ponto. Spawn central plano para o jogador nascer bem. */
+const heightCache = new Map<string, number>();
 export function terrainHeightAt(worldInput: Partial<World3DConfig> | null | undefined, x: number, z: number): number {
   const w = normalizeWorld3D(worldInput);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return -1.05;
+  // v207 cache: terreno/preview pedem a mesma célula muitas vezes por frame.
+  const cacheKey = `${w.seed}|${w.environment}|${w.size}|${w.height}|${w.mode}|${w.loopLength}|${w.lanes}|${w.enabled}|${Math.round(x * 20)},${Math.round(z * 20)}`;
+  const hit = heightCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const result = terrainHeightRaw(w, x, z);
+  if (heightCache.size > 20000) heightCache.clear();
+  heightCache.set(cacheKey, result);
+  return result;
+}
+function terrainHeightRaw(w: World3DConfig, x: number, z: number): number {
   if (!w.enabled) return -1.05;
   const half = w.size / 2;
   // Endless: a altura repete a cada loopLength — a costura do loop é invisível.

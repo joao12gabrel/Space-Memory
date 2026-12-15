@@ -28,27 +28,33 @@ export interface Keyframe3D {
 export interface GlbMeshData { // glb-datasets-gamestudio-ai-v197
   fileName: string; animations: string[]; meshCount: number; triangleCount: number;
   positions: number[]; indices: number[]; faceColors: string[];
-  upright?: boolean; bounds?: [number, number, number]; // glb-endireitar-camara-closeup-audio-v205
+  upright?: boolean; bounds?: [number, number, number]; repairVersion?: number; // v207: 2 = sem auto-rotação, bounds preservados
 }
 // glb-endireitar-camara-closeup-audio-v205: personagem importada deitada/
 // descentrada/escala errada é endireitada, centrada nos pés e escalada pela
 // altura (teto horizontal p/ braços em T não explodirem). Rotação manual
 // opcional para assets fora do padrão Y-up do glTF.
 export type GlbRepairRotation = 'none' | 'x' | 'y' | 'z';
+export const GLB_REPAIR_VERSION = 2;
 export function repairGlbMesh(mesh: GlbMeshData, rotation: GlbRepairRotation = 'none'): GlbMeshData {
+  // v207: NUNCA rodar automaticamente um GLB válido só pelas proporções —
+  // um carro/quadrupede/arma é legitimamente mais comprido (Z) ou largo (X)
+  // que alto e a heurística antiga deitava-o de costas. glTF é Y-up por
+  // especificação; só a rotação manual explícita (botões) roda.
+  if (rotation === 'none' && mesh.repairVersion === GLB_REPAIR_VERSION && mesh.upright
+      && Array.isArray(mesh.bounds) && mesh.bounds.every((v) => Number.isFinite(v) && v > 0)) {
+    return mesh; // já reparado: preservar posições e bounds exatamente
+  }
   let pts: Array<[number, number, number]> = [];
-  for (let i = 0; i + 2 < mesh.positions.length; i += 3) pts.push([mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]]);
-  if (!pts.length) return mesh;
+  for (let i = 0; i + 2 < mesh.positions.length; i += 3) {
+    const q: [number, number, number] = [mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]];
+    pts.push(q.every(Number.isFinite) ? q : [0, 0, 0]);
+  }
+  if (!pts.length) return { ...mesh, repairVersion: GLB_REPAIR_VERSION };
   const spans = () => { const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity]; for(const q of pts)for(let a=0;a<3;a++){mn[a]=Math.min(mn[a],q[a]);mx[a]=Math.max(mx[a],q[a]);} return {mn,mx,span:mx.map((v,a)=>Math.max(0.001,v-mn[a]))}; };
   if (rotation === 'x') pts = pts.map(([x,y,z]) => [x, z, -y]);
   else if (rotation === 'y') pts = pts.map(([x,y,z]) => [-x, y, -z]);
   else if (rotation === 'z') pts = pts.map(([x,y,z]) => [-y, x, z]);
-  else if (!mesh.upright) {
-    const { span } = spans();
-    // Deitado de costas/frente (Z é a "altura") ou de lado (X é a altura).
-    if (span[2] > span[1] * 1.35 && span[2] >= span[0]) pts = pts.map(([x,y,z]) => [x, z, -y]);
-    else if (span[0] > span[1] * 1.6 && span[0] > span[2] * 1.35) pts = pts.map(([x,y,z]) => [-y, x, z]);
-  }
   const { mn, mx, span } = spans();
   const scale = Math.min(1.9 / span[1], 2.7 / Math.max(span[0], span[2]));
   const cx=(mn[0]+mx[0])/2, cz=(mn[2]+mx[2])/2, h=span[1]*scale;
@@ -57,7 +63,39 @@ export function repairGlbMesh(mesh: GlbMeshData, rotation: GlbRepairRotation = '
     Math.round(((y-mn[1])*scale-h/2)*1000)/1000,
     Math.round((z-cz)*scale*1000)/1000,
   ]);
-  return { ...mesh, positions, upright: true, bounds: [span[0]*scale, h, span[2]*scale] };
+  return { ...mesh, positions, upright: true, repairVersion: GLB_REPAIR_VERSION, bounds: [span[0]*scale, h, span[2]*scale] };
+}
+
+/** Valida/sanea geometria GLB guardada/importada: índices dentro do intervalo,
+ * múltiplos de 3, sem triângulos degenerados, cores alinhadas às faces. */
+export function sanitizeGlbMesh(mesh: GlbMeshData | undefined | null): GlbMeshData | undefined {
+  if (!mesh || !Array.isArray(mesh.positions) || !Array.isArray(mesh.indices)) return undefined;
+  const vertCount = Math.floor(mesh.positions.length / 3);
+  if (vertCount < 3) return undefined;
+  const positions = mesh.positions.slice(0, vertCount * 3).map((v) => (Number.isFinite(v) ? v : 0));
+  const indices: number[] = []; const faceColors: string[] = [];
+  const srcColors = Array.isArray(mesh.faceColors) ? mesh.faceColors : [];
+  for (let t = 0; t + 2 < mesh.indices.length; t += 3) {
+    const [a, b, c] = [mesh.indices[t], mesh.indices[t + 1], mesh.indices[t + 2]];
+    if (![a, b, c].every((i) => Number.isInteger(i) && i >= 0 && i < vertCount)) continue;
+    if (a === b || b === c || a === c) continue;
+    indices.push(a, b, c);
+    const col = srcColors[t / 3];
+    faceColors.push(typeof col === 'string' && /^#[0-9a-f]{6}$/i.test(col) ? col : '#10b981');
+  }
+  if (!indices.length) return undefined;
+  const bounds = Array.isArray(mesh.bounds) && mesh.bounds.length === 3
+    && mesh.bounds.every((v) => Number.isFinite(v) && v > 0)
+    ? mesh.bounds as [number, number, number] : undefined;
+  return {
+    fileName: String(mesh.fileName || 'personagem.glb').slice(0, 100),
+    animations: Array.isArray(mesh.animations) ? mesh.animations.map(String).slice(0, 24) : [],
+    meshCount: Math.max(1, Math.round(Number.isFinite(mesh.meshCount) ? mesh.meshCount : 1)),
+    triangleCount: Math.max(indices.length / 3, Math.round(Number.isFinite(mesh.triangleCount) ? mesh.triangleCount : 0)),
+    positions, indices, faceColors,
+    upright: mesh.upright === true, bounds,
+    repairVersion: Number.isFinite(mesh.repairVersion) ? mesh.repairVersion : undefined,
+  };
 }
 
 export interface Object3D {
@@ -178,35 +216,167 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
   };
 }
 
+const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
+const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','cube','sphere','cylinder','cone','torus','capsule','plane']);
+const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
+const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','run','jump','dance','attack','crouch','swim']);
+
+/** Sanea config do jogo vinda de storage/import/chat: nunca NaN/strings. */
+export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefined): Game3DConfig {
+  const g = { ...DEFAULT_GAME3D, ...(game || {}) } as Game3DConfig;
+  return {
+    ...g,
+    enabled: g.enabled !== false,
+    gravity: clamp(finiteOr(g.gravity, DEFAULT_GAME3D.gravity), 1, 40),
+    moveSpeed: clamp(finiteOr(g.moveSpeed, DEFAULT_GAME3D.moveSpeed), 0.5, 14),
+    jumpPower: clamp(finiteOr(g.jumpPower, DEFAULT_GAME3D.jumpPower), 1, 18),
+    enemySpeed: clamp(finiteOr(g.enemySpeed, DEFAULT_GAME3D.enemySpeed), 0, 10),
+    lives: Math.round(clamp(finiteOr(g.lives, DEFAULT_GAME3D.lives), 1, 99)),
+    scoreTarget: Math.round(clamp(finiteOr(g.scoreTarget, DEFAULT_GAME3D.scoreTarget), 1, 100000)),
+    cameraFollow: g.cameraFollow !== false,
+    objective: String(g.objective || DEFAULT_GAME3D.objective).slice(0, 160),
+    cameraYaw: clamp(finiteOr(g.cameraYaw, -18), -180, 180),
+    cameraPitch: clamp(finiteOr(g.cameraPitch, 27), -75, 75),
+    cameraZoom: clamp(finiteOr(g.cameraZoom, 1.38), 0.16, 2.6),
+    customRules: Array.isArray(g.customRules) ? g.customRules.map((r) => String(r).slice(0, 160)).filter(Boolean).slice(0, 24) : [],
+  };
+}
+
+export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, index = 0): Object3D {
+  const o = (raw || {}) as Partial<Object3D>;
+  const kind = (OBJECT_KINDS.has(String(o.kind)) ? o.kind : 'cube') as Object3DKind;
+  const base = makeObject3D(kind, typeof o.name === 'string' && o.name.trim() ? o.name.slice(0, 60) : undefined,
+    typeof o.color === 'string' && /^#[0-9a-f]{6}$/i.test(o.color) ? o.color : '#10b981');
+  const glb = sanitizeGlbMesh(o.glb);
+  const url = (v: unknown) => (typeof v === 'string' && /^(https?:\/\/|data:image\/|blob:)/i.test(v) ? v.slice(0, 2_000_000) : undefined);
+  return {
+    material: (typeof o.material === 'string' && /^[a-z-]{2,24}$/.test(o.material) ? o.material : base.material) as Object3D['material'], textureName: typeof o.textureName === 'string' ? o.textureName.slice(0, 80) : undefined,
+    textureAttribution: typeof o.textureAttribution === 'string' ? o.textureAttribution.slice(0, 300) : undefined,
+    textureLicense: typeof o.textureLicense === 'string' ? o.textureLicense.slice(0, 80) : undefined,
+    textureSourceUrl: typeof o.textureSourceUrl === 'string' && /^https?:\/\//i.test(o.textureSourceUrl) ? o.textureSourceUrl.slice(0, 400) : undefined,
+    id: typeof o.id === 'string' && o.id ? o.id.slice(0, 80) : `obj_saneado_${index}`,
+    name: base.name, kind,
+    galleryId: typeof o.galleryId === 'string' ? o.galleryId.slice(0, 120) : undefined,
+    imageUrl: url(o.imageUrl), textureImageUrl: url(o.textureImageUrl),
+    textureGalleryId: typeof o.textureGalleryId === 'string' ? o.textureGalleryId.slice(0, 120) : undefined,
+    collection: String(o.collection || base.collection).slice(0, 60),
+    role: (ROLES.has(String(o.role)) ? o.role : base.role) as Game3DRole,
+    color: base.color,
+    roughness: clamp(finiteOr(o.roughness, base.roughness), 0, 1),
+    metallic: clamp(finiteOr(o.metallic, base.metallic), 0, 1),
+    textureScale: clamp(finiteOr(o.textureScale, 1), 0.1, 8),
+    textureStrength: clamp(finiteOr(o.textureStrength, 0.75), 0, 1),
+    emissive: clamp(finiteOr(o.emissive, 0), 0, 2),
+    opacity: clamp(finiteOr(o.opacity, 1), 0.05, 1),
+    glb: glb ? (glb.repairVersion === GLB_REPAIR_VERSION ? glb : repairGlbMesh(glb)) : undefined,
+    x: clamp(finiteOr(o.x, base.x), -96, 96), y: clamp(finiteOr(o.y, base.y), -24, 48), z: clamp(finiteOr(o.z, base.z), -96, 96),
+    rx: clamp(finiteOr(o.rx, base.rx), -360, 360), ry: clamp(finiteOr(o.ry, base.ry), -360, 360), rz: clamp(finiteOr(o.rz, base.rz), -360, 360),
+    sx: clamp(Math.abs(finiteOr(o.sx, base.sx)) || base.sx, 0.05, 24),
+    sy: clamp(Math.abs(finiteOr(o.sy, base.sy)) || base.sy, 0.05, 24),
+    sz: clamp(Math.abs(finiteOr(o.sz, base.sz)) || base.sz, 0.05, 24),
+    visible: o.visible !== false, locked: o.locked === true,
+    animation: (ANIMS.has(String(o.animation)) ? o.animation : base.animation) as Animation3DKind,
+    animSpeed: clamp(finiteOr(o.animSpeed, 1), 0.1, 3),
+    animAmp: clamp(finiteOr(o.animAmp, 1), 0.1, 3),
+    keyframes: Array.isArray(o.keyframes) ? o.keyframes.slice(0, 120).map((k) => ({
+      frame: Math.round(clamp(finiteOr(k?.frame, 0), 0, 100000)),
+      x: finiteOr(k?.x, 0), y: finiteOr(k?.y, 0), z: finiteOr(k?.z, 0),
+      rx: finiteOr(k?.rx, 0), ry: finiteOr(k?.ry, 0), rz: finiteOr(k?.rz, 0),
+      sx: clamp(Math.abs(finiteOr(k?.sx, 1)) || 1, 0.05, 24),
+      sy: clamp(Math.abs(finiteOr(k?.sy, 1)) || 1, 0.05, 24),
+      sz: clamp(Math.abs(finiteOr(k?.sz, 1)) || 1, 0.05, 24),
+    })) : [],
+  };
+}
+
+export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | undefined): Studio3DProject {
+  const base = defaultStudio3DProject();
+  if (!raw || !Array.isArray(raw.objects)) return base;
+  const seen = new Set<string>();
+  const objects = raw.objects.slice(0, 40).map((o, i) => {
+    const clean = sanitizeObject3D(o, i);
+    if (seen.has(clean.id)) clean.id = `${clean.id}_${i}`;
+    seen.add(clean.id);
+    return clean;
+  });
+  let playerSeen = false;
+  for (const o of objects) if (o.role === 'player') { if (playerSeen) o.role = 'npc'; else playerSeen = true; }
+  return {
+    name: String(raw.name || base.name).slice(0, 44),
+    objects,
+    game: sanitizeGame3DConfig(raw.game),
+    world: normalizeWorld3D(raw.world),
+    durationFrames: Math.round(clamp(finiteOr(raw.durationFrames, 96), 12, 960)),
+    fps: Math.round(clamp(finiteOr(raw.fps, 24), 8, 60)),
+    shading: raw.shading === 'wireframe' ? 'wireframe' : 'solid',
+    updatedAt: finiteOr(raw.updatedAt, Date.now()),
+  };
+}
+
 export function loadStudio3DProject(): Studio3DProject {
   try {
     const raw = localStorage.getItem(STUDIO3D_KEY);
     if (!raw) return defaultStudio3DProject();
     const p = JSON.parse(raw) as Studio3DProject;
     if (!p || !Array.isArray(p.objects)) return defaultStudio3DProject();
-    const base = defaultStudio3DProject();
-    const objects = p.objects.slice(0, 40).map((o) => ({
-      ...o,
-      material: o.material || (o.kind === 'plane' ? 'grass' as const : 'smooth' as const), textureScale: o.textureScale ?? 1, textureStrength: o.textureStrength ?? 0.75, emissive: o.emissive ?? 0, opacity: o.opacity ?? 1,
-      glb: o.glb && !o.glb.upright ? repairGlbMesh(o.glb) : o.glb, // v205 endireita GLB antigo guardado
-      role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb' ? 'player' as const : 'prop' as const),
-    }));
-    // Só um jogador principal: os restantes personagens passam a NPC.
-    let playerSeen = false;
-    for (const o of objects) {
-      if (o.role === 'player') { if (playerSeen) o.role = 'npc'; else playerSeen = true; }
-    }
-    const savedGame = { ...DEFAULT_GAME3D, ...(p.game || {}) };
+    const clean = sanitizeStudio3DProject(p);
     // v200: câmara antiga afastada/lateral passa para perto do jogador.
     if ((p.game?.cameraYaw ?? -24) === -24 && (p.game?.cameraPitch ?? 18) === 18 && (p.game?.cameraZoom ?? 1.05) === 1.05) {
-      savedGame.cameraYaw = -18; savedGame.cameraPitch = 27; savedGame.cameraZoom = 1.38; savedGame.cameraMode = 'perto do jogador · segue suave/natural';
+      clean.game = { ...clean.game!, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'perto do jogador · segue suave/natural' };
     }
-    return { ...base, ...p, objects, game: savedGame, world: normalizeWorld3D(p.world) };
+    return clean;
   } catch { return defaultStudio3DProject(); }
 }
 
+// v207 persistência: debounce (sliders/arrastar não escrevem JSON de MBs por
+// frame), flush explícito e erro VISÍVEL em vez de quota silenciosa.
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingSave: Studio3DProject | null = null;
+let lastSaveError = '';
+const saveErrorListeners = new Set<(msg: string) => void>();
+export const studio3DSaveError = () => lastSaveError;
+export function onStudio3DSaveError(fn: (msg: string) => void): () => void {
+  saveErrorListeners.add(fn); if (lastSaveError) fn(lastSaveError);
+  return () => { saveErrorListeners.delete(fn); };
+}
+function reportSaveError(msg: string) {
+  lastSaveError = msg;
+  saveErrorListeners.forEach((fn) => { try { fn(msg); } catch { /* ouvinte */ } });
+  try { window.dispatchEvent(new CustomEvent('sm-studio3d-save-error', { detail: msg })); } catch { /* sem window */ }
+}
+export function flushStudio3DSave(): boolean {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  const p = pendingSave; pendingSave = null;
+  if (!p) return !lastSaveError;
+  try {
+    localStorage.setItem(STUDIO3D_KEY, JSON.stringify({ ...p, updatedAt: Date.now() }));
+    if (lastSaveError) reportSaveError('');
+    return true;
+  } catch {
+    // Quota: tenta sem data-URLs de imagem (ficam na galeria) antes de desistir.
+    try {
+      const lean = { ...p, updatedAt: Date.now(), objects: p.objects.map((o) => ({
+        ...o,
+        imageUrl: o.imageUrl?.startsWith('data:') ? undefined : o.imageUrl,
+        textureImageUrl: o.textureImageUrl?.startsWith('data:') ? undefined : o.textureImageUrl,
+      })) };
+      localStorage.setItem(STUDIO3D_KEY, JSON.stringify(lean));
+      reportSaveError('Armazenamento quase cheio: cena guardada sem imagens embebidas (ficam na galeria). Exporta JSON para backup.');
+      return true;
+    } catch {
+      reportSaveError('Não consegui guardar a cena 3D: armazenamento do telemóvel cheio. Exporta a cena em JSON (Exportar) para não perderes o trabalho.');
+      return false;
+    }
+  }
+}
 export function saveStudio3DProject(p: Studio3DProject): void {
-  try { localStorage.setItem(STUDIO3D_KEY, JSON.stringify({ ...p, updatedAt: Date.now() })); } catch { /* quota: fica em memória */ }
+  pendingSave = p;
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { flushStudio3DSave(); }, 300);
+}
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushStudio3DSave(); });
+  window.addEventListener('pagehide', () => flushStudio3DSave());
 }
 
 export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, animation: Animation3DKind = 'bounce', role: Game3DRole = 'player'): { project: Studio3DProject; object: Object3D } {
@@ -345,28 +515,49 @@ export function ballCharacterMeshes(color: string, phase: number, animation: Ani
   ];
 }
 
+// v207 cache de cena: reconstruir vértices/faces/agrupamento por cor do GLB a
+// cada frame era o custo dominante. WeakMap pela identidade do mesh (imutável
+// na prática; repair/import criam objeto novo) — zero reconstrução por frame.
+const glbMeshCache = new WeakMap<GlbMeshData, Map<string, Mesh[]>>();
+export function glbMeshesCached(glb: GlbMeshData, fallbackColor: string): Mesh[] {
+  let byFallback = glbMeshCache.get(glb);
+  if (!byFallback) { byFallback = new Map(); glbMeshCache.set(glb, byFallback); }
+  const hit = byFallback.get(fallbackColor); if (hit) return hit;
+  const clean = sanitizeGlbMesh(glb);
+  if (!clean) return [];
+  const vertices: V3[] = [];
+  for (let i = 0; i + 2 < clean.positions.length; i += 3) vertices.push([clean.positions[i], clean.positions[i + 1], clean.positions[i + 2]]);
+  const byColor = new Map<string, number[][]>();
+  for (let t = 0; t + 2 < clean.indices.length; t += 3) {
+    const c = clean.faceColors[t / 3] || fallbackColor;
+    const list = byColor.get(c) || []; list.push([clean.indices[t], clean.indices[t + 1], clean.indices[t + 2]]); byColor.set(c, list);
+  }
+  // Uma só lista de vértices partilhada; projectScene transforma uma vez por
+  // objeto (ver cache de vértices transformados), não uma vez por cor.
+  const meshes = [...byColor.entries()].map(([color, faces]) => ({ vertices, faces, color }));
+  byFallback.set(fallbackColor, meshes);
+  return meshes;
+}
+const primitiveCache = new Map<string, Mesh[]>();
+function cachedPrimitive(kind: string, build: () => Mesh[]): Mesh[] {
+  const hit = primitiveCache.get(kind); if (hit) return hit;
+  const meshes = build(); primitiveCache.set(kind, meshes); return meshes;
+}
+
 export function objectMeshes(o: Object3D, phase: number): Mesh[] {
   switch (o.kind) {
     case 'character': return characterMeshes(o.color, phase, o.animation);
     case 'ball': return ballCharacterMeshes(o.color, phase, o.animation);
-    case 'cube': return [boxMesh(0, 0, 0, 1.15, 1.15, 1.15)];
-    case 'sphere': return [sphereMesh(0.68)];
-    case 'cylinder': return [latheMesh([[0.001,-0.65],[0.5,-0.65],[0.5,0.65],[0.001,0.65]], 16)];
-    case 'cone': return [latheMesh([[0.001,-0.7],[0.62,-0.7],[0.001,0.75]], 16)];
-    case 'capsule': return [latheMesh([[0.001,-0.72],[0.34,-0.62],[0.46,-0.3],[0.46,0.3],[0.34,0.62],[0.001,0.72]], 14)];
-    case 'torus': return [torusMesh()];
+    case 'cube': return cachedPrimitive('cube', () => [boxMesh(0, 0, 0, 1.15, 1.15, 1.15)]);
+    case 'sphere': return cachedPrimitive('sphere', () => [sphereMesh(0.68)]);
+    case 'cylinder': return cachedPrimitive('cylinder', () => [latheMesh([[0.001,-0.65],[0.5,-0.65],[0.5,0.65],[0.001,0.65]], 16)]);
+    case 'cone': return cachedPrimitive('cone', () => [latheMesh([[0.001,-0.7],[0.62,-0.7],[0.001,0.75]], 16)]);
+    case 'capsule': return cachedPrimitive('capsule', () => [latheMesh([[0.001,-0.72],[0.34,-0.62],[0.46,-0.3],[0.46,0.3],[0.34,0.62],[0.001,0.72]], 14)]);
+    case 'torus': return cachedPrimitive('torus', () => [torusMesh()]);
     case 'plane': return [{ vertices: [[-0.5,0,-0.5],[0.5,0,-0.5],[0.5,0,0.5],[-0.5,0,0.5]], faces: [[0,1,2,3]] }];
     case 'glb': {
-      // glb-datasets-gamestudio-ai-v197: geometria real do ficheiro GLB
       if (!o.glb?.positions?.length) return characterMeshes(o.color, phase, o.animation);
-      const vertices: V3[] = [];
-      for (let i = 0; i + 2 < o.glb.positions.length; i += 3) vertices.push([o.glb.positions[i], o.glb.positions[i + 1], o.glb.positions[i + 2]]);
-      const faces: number[][] = [];
-      for (let i = 0; i + 2 < o.glb.indices.length; i += 3) faces.push([o.glb.indices[i], o.glb.indices[i + 1], o.glb.indices[i + 2]]);
-      // Agrupa por cor de material para sombrear com as cores do GLB.
-      const byColor = new Map<string, number[][]>();
-      faces.forEach((f, i) => { const c = o.glb?.faceColors[i] || o.color; const list = byColor.get(c) || []; list.push(f); byColor.set(c, list); });
-      return [...byColor.entries()].map(([color, fs]) => ({ vertices, faces: fs, color }));
+      return glbMeshesCached(o.glb, o.color);
     }
     case 'sprite': return [{ vertices: [[-0.5,-0.5,0],[0.5,-0.5,0],[0.5,0.5,0],[-0.5,0.5,0]], faces: [[0,1,2,3]] }];
   }
@@ -412,13 +603,25 @@ export function addKeyframe(o: Object3D, frame: number): Object3D {
 
 // ---- Projeção para o viewport ----
 export interface Camera3D { yaw: number; pitch: number; zoom: number }
-export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number; textureGalleryId?: string; textureImageUrl?: string; textureName?: string } // assets-texturas-licenciados-v192
+export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number; sizeX?: number; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number; textureGalleryId?: string; textureImageUrl?: string; textureName?: string } // assets-texturas-licenciados-v192
 
+const hexCache = new Map<string, [number, number, number]>();
 function hexRgb(hex: string): [number, number, number] {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return [16, 185, 129];
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const hit = hexCache.get(hex); if (hit) return hit;
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  const rgb: [number, number, number] = m
+    ? [(parseInt(m[1], 16) >> 16) & 255, (parseInt(m[1], 16) >> 8) & 255, parseInt(m[1], 16) & 255]
+    : [16, 185, 129];
+  if (hexCache.size > 512) hexCache.clear();
+  hexCache.set(hex, rgb);
+  return rgb;
+}
+/** v207 enquadramento retrato: focal pela altura com teto pela largura —
+ * antes min(w,h) deixava a personagem pequena num telemóvel vertical. */
+export function focalForViewport(width: number, height: number, zoom: number): number {
+  const w = Math.max(1, width), h = Math.max(1, height);
+  const base = w >= h ? Math.min(w, h) * 1.15 : Math.min(h * 0.82, w * 2.05);
+  return base * zoom;
 }
 export function shadeColor(hex: string, light: number, metallic = 0): string {
   const [r, g, b] = hexRgb(hex);
@@ -438,13 +641,13 @@ function rotate(v: V3, rx: number, ry: number, rz: number): V3 {
 export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number, offset: { x?: number; z?: number; focusX?: number; focusY?: number; focusZ?: number } = {}): Polygon3D[] { // mundo-grande-terreno-ambientes-v194 fisicas-terreno-camara-sprites-3ias-v200
   const camera = normalizeCamera(cameraInput);
   const polys: Polygon3D[] = [];
-  const focal = Math.min(width, height) * 1.15 * camera.zoom;
+  const focal = focalForViewport(width, height, camera.zoom);
   const focus: V3 = [offset.focusX || 0, offset.focusY || 0, offset.focusZ || 0];
   const project = (v: V3): [number, number, number] => {
     const cam = rotate([v[0] - focus[0], v[1] - focus[1], v[2] - focus[2]], camera.pitch, camera.yaw, 0);
     const depth = cam[2] + 8;
     const s = focal / Math.max(2.2, depth);
-    return [width / 2 + cam[0] * s, height * 0.56 - cam[1] * s, depth];
+    return [width / 2 + cam[0] * s, height * (width < height ? 0.54 : 0.56) - cam[1] * s, depth];
   };
   const world = normalizeWorld3D(p.world);
   if (world.enabled) polys.push(...terrainPolygons(world, (v) => project([v[0] + (offset.x || 0), v[1], v[2] + (offset.z || 0)]), { x: focus[0] - (offset.x || 0), z: focus[2] - (offset.z || 0) }));
@@ -452,17 +655,26 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
     const t = transformAtFrame(o, frame, p.fps);
     if (o.kind === 'sprite' && (o.galleryId || o.imageUrl)) {
       const [cx, cy, depth] = project([t.x, t.y, t.z]);
-      polys.push({ points: [], fill: o.color, depth, objectId: o.id, spriteGalleryId: o.galleryId, spriteImageUrl: o.imageUrl, spriteName: o.name, cx, cy, size: focal / Math.max(2.2, depth) * Math.max(t.sx, t.sy) });
+      polys.push({ points: [], fill: o.color, depth, objectId: o.id, spriteGalleryId: o.galleryId, spriteImageUrl: o.imageUrl, spriteName: o.name, cx, cy, size: focal / Math.max(2.2, depth) * Math.abs(t.sy), sizeX: focal / Math.max(2.2, depth) * Math.abs(t.sx) });
       continue;
     }
+    const seedBase = o.id.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+    const transformed = new Map<V3[], V3[]>();
     for (const mesh of objectMeshes(o, t.phase)) {
-      const world = mesh.vertices.map((v) => {
-        const scaled: V3 = [v[0] * t.sx, v[1] * t.sy, v[2] * t.sz];
-        const r = rotate(scaled, t.rx, t.ry, t.rz);
-        return [r[0] + t.x, r[1] + t.y, r[2] + t.z] as V3;
-      });
+      // v207: meshes por cor partilham vértices (GLB) — transformar 1×, não
+      // 1× por cor (era O(cores × vértices) por frame).
+      let world = transformed.get(mesh.vertices);
+      if (!world) {
+        world = mesh.vertices.map((v) => {
+          const scaled: V3 = [v[0] * t.sx, v[1] * t.sy, v[2] * t.sz];
+          const r = rotate(scaled, t.rx, t.ry, t.rz);
+          return [r[0] + t.x, r[1] + t.y, r[2] + t.z] as V3;
+        });
+        transformed.set(mesh.vertices, world);
+      }
       for (const face of mesh.faces) {
-        const pts3 = face.map((i) => world[i]);
+        if (face.length < 3 || face.some((i) => !world![i])) continue;
+        const pts3 = face.map((i) => world![i]);
         const [a, b, c] = pts3;
         const u: V3 = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], w: V3 = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
         const normal: V3 = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]];
@@ -473,7 +685,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
           fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
-          material: mesh.color && o.kind === 'character' ? 'fabric' : mesh.color && (o.kind === 'ball' || o.kind === 'glb') ? 'smooth' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
+          material: mesh.color && o.kind === 'character' ? 'fabric' : mesh.color && (o.kind === 'ball' || o.kind === 'glb') ? 'smooth' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: seedBase + polys.length,
           depth, objectId: o.id,
           cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
           cy: projected.reduce((s, q) => s + q[1], 0) / projected.length,
@@ -487,7 +699,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
 
 export function projectGrid(cameraInput: Camera3D, width: number, height: number, worldInput?: Partial<World3DConfig> | null, offset: { x?: number; z?: number } = {}): Array<Array<[number, number]>> {
   const camera = normalizeCamera(cameraInput);
-  const focal = Math.min(width, height) * 1.15 * camera.zoom;
+  const focal = focalForViewport(width, height, camera.zoom);
   const project = (v: V3): [number, number] => {
     const cam = rotate(v, camera.pitch, camera.yaw, 0);
     const s = focal / Math.max(2.2, cam[2] + 8);
@@ -647,8 +859,17 @@ export function buildObj(p: Studio3DProject): string {
   let offset = 1;
   for (const o of p.objects.filter((x) => x.visible && x.kind !== 'sprite')) {
     const t = transformAtFrame(o, 0, p.fps);
-    lines.push(`o ${o.name.replace(/\s+/g, '_')}`, `usemtl ${o.color.replace('#', 'cor_')}`);
-    for (const mesh of objectMeshes(o, 0)) {
+    lines.push(`o ${o.name.replace(/[^\w-]+/g, '_')}`, `usemtl ${o.color.replace('#', 'cor_')}`);
+    // GLB: uma só malha (antes vértices duplicados por cada cor).
+    const meshes = o.kind === 'glb' && o.glb
+      ? (() => { const clean = sanitizeGlbMesh(o.glb); if (!clean) return objectMeshes(o, 0);
+          const vertices: V3[] = [];
+          for (let i = 0; i + 2 < clean.positions.length; i += 3) vertices.push([clean.positions[i], clean.positions[i + 1], clean.positions[i + 2]]);
+          const faces: number[][] = [];
+          for (let i = 0; i + 2 < clean.indices.length; i += 3) faces.push([clean.indices[i], clean.indices[i + 1], clean.indices[i + 2]]);
+          return [{ vertices, faces }]; })()
+      : objectMeshes(o, 0);
+    for (const mesh of meshes) {
       for (const v of mesh.vertices) {
         const r = rotate([v[0] * t.sx, v[1] * t.sy, v[2] * t.sz], t.rx, t.ry, t.rz);
         lines.push(`v ${(r[0] + t.x).toFixed(4)} ${(r[1] + t.y).toFixed(4)} ${(r[2] + t.z).toFixed(4)}`);
@@ -703,7 +924,7 @@ function draw(){x.clearRect(0,0,900,620);const polys=[];
   if(o.kind==='sprite'&&imgs[o.id]){const q=proj([t.x,t.y,t.z]);polys.push({d:q[2],img:imgs[o.id],cx:q[0],cy:q[1],s:690/Math.max(2.2,q[2])*Math.max(t.sx,t.sy)});continue}
   for(const m of meshes(o,ph)){const w=m.v.map(v=>{const r=rot([v[0]*t.sx,v[1]*t.sy,v[2]*t.sz],t.rx,t.ry,t.rz);return[r[0]+t.x,r[1]+t.y,r[2]+t.z]});
    for(const f of m.f){const q=f.map(i=>proj(w[i]));polys.push({d:q.reduce((s,z)=>s+z[2],0)/q.length,q,c:shade(m.c||o.color,.65),mat:o.material,cx:q.reduce((s,z)=>s+z[0],0)/q.length,cy:q.reduce((s,z)=>s+z[1],0)/q.length})}}}
- polys.sort((a,b)=>b.d-a.d).forEach(p=>{if(p.img){if(p.img.complete)x.drawImage(p.img,p.cx-p.s/2,p.cy-p.s,p.s,p.s);return}
+ polys.sort((a,b)=>b.d-a.d).forEach(p=>{if(p.img){if(p.img.complete&&p.img.naturalWidth){const ratio=p.img.naturalWidth/p.img.naturalHeight;let h=p.s,w=p.s;if(w/h>ratio)w=h*ratio;else h=w/ratio;x.drawImage(p.img,p.cx-w/2,p.cy-h,w,h)}return}
   x.beginPath();p.q.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();x.fillStyle=p.c;x.fill();if(p.mat&&p.mat!=='smooth'){x.save();x.clip();x.strokeStyle='rgba(0,0,0,.35)';for(let i=-4;i<10;i++){x.beginPath();x.moveTo(p.cx+i*14,p.cy-90);x.lineTo(p.cx+i*14+50,p.cy+90);x.stroke()}x.restore()}x.strokeStyle='rgba(0,0,0,.35)';x.stroke()});
  if(playing)frame=(frame+1)%DATA.durationFrames;requestAnimationFrame(draw)}
 draw();

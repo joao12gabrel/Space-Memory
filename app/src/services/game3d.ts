@@ -5,7 +5,7 @@
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel, normText } from './chatGalleryTasks';
 import {
-  addGalleryCharacter3D, animationFromText, DEFAULT_GAME3D, makeObject3D,
+  addGalleryCharacter3D, animationFromText, DEFAULT_GAME3D, makeObject3D, sanitizeGame3DConfig, sanitizeStudio3DProject,
   type Animation3DKind, type Game3DRole, type Object3D, type Studio3DProject,
 } from './studio3d';
 import { applyGameReference, cameraFromText, findGameReference, GAME_SKILL_HELP, referenceMessage } from './gameSkill3d'; // skill-3d-inteligente-v188
@@ -92,7 +92,8 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
   return null;
 }
 
-function ensurePlayable(p: Studio3DProject, steps: string[]): Studio3DProject {
+function ensurePlayable(pIn: Studio3DProject, steps: string[]): Studio3DProject {
+  const p = sanitizeStudio3DProject(pIn); // v207 game sanitize: NaN/índices/config
   let objects = p.objects.map((o) => ({ ...o }));
   if (!objects.some((o) => o.kind === 'plane')) {
     const floor = makeObject3D('plane', 'Chão', '#14532d');
@@ -101,7 +102,7 @@ function ensurePlayable(p: Studio3DProject, steps: string[]): Studio3DProject {
     steps.push('chão/cenário criado');
   }
   let player = objects.find((o) => o.role === 'player')
-    || objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // graficos-3d-limpos-fullscreen-bola-v196
+    || objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb') && o.visible); // v207 GLB também é jogador
   if (!player) {
     player = makeObject3D('character', 'Jogador', '#10b981');
     objects.push(player);
@@ -124,10 +125,17 @@ function ensurePlayable(p: Studio3DProject, steps: string[]): Studio3DProject {
     objects.push(enemy);
     steps.push('inimigo em patrulha adicionado');
   }
+  // Teto 40 sem deitar fora jogador/chão/item/inimigo recém-criados.
+  if (objects.length > 40) {
+    const keep = new Set(objects.filter((o) => o.role === 'player' || o.kind === 'plane' || o.role === 'item' || o.role === 'enemy').map((o) => o.id));
+    const rest = objects.filter((o) => !keep.has(o.id));
+    objects = [...objects.filter((o) => keep.has(o.id)), ...rest].slice(0, 40);
+    steps.push('cena limitada a 40 objetos (essenciais preservados)');
+  }
   return {
     ...p,
-    objects: objects.slice(0, 40),
-    game: { ...DEFAULT_GAME3D, ...(p.game || {}), enabled: true },
+    objects,
+    game: { ...sanitizeGame3DConfig(p.game), enabled: true },
     updatedAt: Date.now(),
   };
 }
@@ -135,15 +143,17 @@ function ensurePlayable(p: Studio3DProject, steps: string[]): Studio3DProject {
 export function repairGame3D(p: Studio3DProject): { project: Studio3DProject; steps: string[] } {
   const steps: string[] = [];
   let project = ensurePlayable(p, steps);
-  const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
-  if (!Number.isFinite(game.gravity) || game.gravity < 4 || game.gravity > 30) { game.gravity = DEFAULT_GAME3D.gravity; steps.push('gravidade reposta'); }
-  if (!Number.isFinite(game.moveSpeed) || game.moveSpeed <= 0) { game.moveSpeed = DEFAULT_GAME3D.moveSpeed; steps.push('velocidade do jogador reposta'); }
-  if (!Number.isFinite(game.jumpPower) || game.jumpPower <= 0) { game.jumpPower = DEFAULT_GAME3D.jumpPower; steps.push('salto reposto'); }
+  const rawGame = project.game || ({} as typeof DEFAULT_GAME3D);
+  const game = sanitizeGame3DConfig(rawGame);
+  if (game.gravity !== rawGame.gravity) steps.push('gravidade saneada');
+  if (game.moveSpeed !== rawGame.moveSpeed) steps.push('velocidade do jogador saneada');
+  if (game.jumpPower !== rawGame.jumpPower) steps.push('salto saneado');
+  if (game.enemySpeed !== rawGame.enemySpeed || game.lives !== rawGame.lives || game.scoreTarget !== rawGame.scoreTarget) steps.push('inimigo/vidas/objetivo saneados');
   if (!game.cameraFollow) { game.cameraFollow = true; steps.push('câmara a seguir o jogador ligada'); }
   project = {
     ...project, game,
     objects: project.objects.map((o) => o.role === 'player'
-      ? { ...o, visible: true, locked: false, y: Math.max(o.y, -0.1), animation: o.animation === 'none' ? 'walk' as const : o.animation }
+      ? { ...o, visible: true, locked: false, y: Math.max(Number.isFinite(o.y) ? o.y : 0, -0.1), animation: o.animation === 'none' ? 'walk' as const : o.animation }
       : o),
   };
   if (!steps.length) steps.push('jogador visível, controlos, gravidade, salto e câmara verificados');

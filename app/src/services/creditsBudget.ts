@@ -126,8 +126,7 @@ function writeStored(stored: StoredCredits): void {
       localStorage.setItem(CREDITS_BUDGET_KEY, JSON.stringify({ ...stored, reservations: stored.reservations.slice(-600) }));
     }
   } catch {
-    // Se não persistir, a reserva desta chamada ainda é avaliada em memória
-    // pelo chamador; a UI mostra que o contador vive neste telemóvel.
+    try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sm-storage-warning', { detail: 'Não consegui guardar o contador de créditos (armazenamento cheio).' })); } catch { /* best-effort */ }
   }
 }
 
@@ -262,7 +261,9 @@ export function commitCredits(id?: string): CreditsBudgetStatus {
 export function releaseCredits(id?: string): CreditsBudgetStatus {
   if (!id) return getCreditsBudgetStatus();
   const stored = readStored();
-  stored.reservations = stored.reservations.map((r) => r.id === id && r.state === 'reserved' ? { ...r, state: 'released' as const } : r);
+  // Falha confirmada liberta mesmo se já estava committed (o commit era
+  // feito ao enviar; sem isto a falha comia créditos para sempre).
+  stored.reservations = stored.reservations.map((r) => r.id === id && r.state !== 'released' ? { ...r, state: 'released' as const } : r);
   writeStored(stored);
   return statusFrom(stored);
 }

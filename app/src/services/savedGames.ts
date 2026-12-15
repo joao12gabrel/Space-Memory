@@ -1,7 +1,7 @@
 // biblioteca-jogos-guardados-v189: guardar jogos 3D em pastas, com
 // referências (jogo/vídeo/câmara/regras que o Joao gostou) para reutilizar
 // depois pelo chat ou no Estúdio. Tudo local no telemóvel.
-import type { Studio3DProject } from './studio3d';
+import { sanitizeStudio3DProject, type Studio3DProject } from './studio3d';
 
 export const savedGamesVersion = 'biblioteca-jogos-guardados-v189';
 export const SAVED_GAMES_KEY = 'sm_saved_games_v189';
@@ -45,12 +45,33 @@ export function loadSavedGames(): SavedGame[] {
   try {
     const raw = localStorage.getItem(SAVED_GAMES_KEY);
     const list = raw ? (JSON.parse(raw) as SavedGame[]) : [];
-    return Array.isArray(list) ? list.filter((g) => g && g.project && Array.isArray(g.project.objects)) : [];
+    if (!Array.isArray(list)) return [];
+    return list.filter((g) => g && g.project && Array.isArray(g.project.objects))
+      .slice(0, MAX_SAVED_GAMES)
+      .map((g) => ({ ...g, name: clean(String(g.name || 'Jogo')), folder: clean(String(g.folder || 'Os meus jogos'), 36),
+        references: Array.isArray(g.references) ? g.references.slice(0, 12) : [],
+        project: sanitizeStudio3DProject(g.project) }));
   } catch { return []; }
 }
 
-export function persistSavedGames(list: SavedGame[]): void {
-  try { localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(list.slice(0, MAX_SAVED_GAMES))); } catch { /* quota: mantém em memória */ }
+let savedGamesError = '';
+export const savedGamesSaveError = () => savedGamesError;
+/** Devolve false + erro legível em quota (antes falhava em silêncio). */
+export function persistSavedGames(list: SavedGame[]): boolean {
+  try {
+    localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(list.slice(0, MAX_SAVED_GAMES)));
+    savedGamesError = ''; return true;
+  } catch {
+    // Tenta guardar menos jogos antes de desistir.
+    try {
+      localStorage.setItem(SAVED_GAMES_KEY, JSON.stringify(list.slice(0, 10)));
+      savedGamesError = 'Armazenamento quase cheio: só os 10 jogos mais recentes ficaram guardados.';
+      return true;
+    } catch {
+      savedGamesError = 'Não consegui guardar a biblioteca de jogos: armazenamento cheio.';
+      return false;
+    }
+  }
 }
 
 export function saveGameToLibrary(
@@ -74,7 +95,7 @@ export function saveGameToLibrary(
     objects: project.objects.length,
     reference: opts.reference?.trim() ? clean(opts.reference, 90) : existing?.reference,
     references: refs.slice(0, 12),
-    project: stripHeavyImages({ ...project, name }),
+    project: stripHeavyImages(sanitizeStudio3DProject({ ...project, name })),
   };
   const next = [game, ...list.filter((g) => g.id !== game.id)].slice(0, MAX_SAVED_GAMES);
   return { list: next, game, created: !existing };

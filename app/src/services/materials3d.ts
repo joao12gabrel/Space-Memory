@@ -33,12 +33,12 @@ export interface TexturedPolygon { points: Array<[number, number]>; fill: string
 /** Preenche um polígono com textura real (imagem licenciada/importada) em
  * mosaico, ou com o material procedural (clip + padrão + luz). v192 */
 export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: TexturedPolygon, textureImage?: HTMLImageElement | null): void {
-  if (!poly.points.length) return;
+  if (!poly.points.length || poly.points.some(([x, y]) => !Number.isFinite(x) || !Number.isFinite(y))) return;
   const xs = poly.points.map((p) => p[0]), ys = poly.points.map((p) => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const w = Math.max(1, maxX - minX), h = Math.max(1, maxY - minY);
   ctx.save();
-  ctx.globalAlpha = Math.max(0.08, Math.min(1, poly.opacity ?? 1));
+  ctx.globalAlpha = Math.max(0.08, Math.min(1, Number.isFinite(poly.opacity) ? poly.opacity! : 1));
   ctx.beginPath();
   poly.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
   ctx.closePath(); ctx.fillStyle = poly.fill; ctx.fill(); ctx.clip();
@@ -48,7 +48,7 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
   const seed = poly.seed || 0;
   // assets-texturas-licenciados-v192: imagem real repetida em mosaico dentro
   // da face (escala controla o tamanho do azulejo), com a luz por cima.
-  if (textureImage?.complete && textureImage.naturalWidth && strength > 0.02) {
+  if (textureImage?.complete && textureImage.naturalWidth && strength > 0.02 && w < 6000 && h < 6000) {
     const tile = Math.max(28, Math.min(260, (Math.max(w, h) / 2.2) * scale));
     const ratio = textureImage.naturalWidth / textureImage.naturalHeight;
     const tw = ratio >= 1 ? tile : tile * ratio, th = ratio >= 1 ? tile / ratio : tile;
@@ -56,9 +56,9 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
     for (let y = minY - th; y < maxY + th; y += th) {
       for (let x = minX - tw; x < maxX + tw; x += tw) ctx.drawImage(textureImage, x, y, tw, th);
     }
-    ctx.globalAlpha = Math.max(0.08, Math.min(1, poly.opacity ?? 1));
+    ctx.globalAlpha = Math.max(0.08, Math.min(1, Number.isFinite(poly.opacity) ? poly.opacity! : 1));
   } else
-  if (mat !== 'smooth' && strength > 0.02 && w > 10 && h > 10 && w * h > 420) {
+  if (mat !== 'smooth' && strength > 0.02 && w > 10 && h > 10 && w * h > 420 && w < 6000 && h < 6000) {
     ctx.globalAlpha *= strength;
     const step = Math.max(5, 13 / scale);
     if (mat === 'wood') {
@@ -104,7 +104,7 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
         ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.62, hash(seed + i) * 3, 0, Math.PI * 2); ctx.fill();
       }
     }
-    ctx.globalAlpha = Math.max(0.08, Math.min(1, poly.opacity ?? 1));
+    ctx.globalAlpha = Math.max(0.08, Math.min(1, Number.isFinite(poly.opacity) ? poly.opacity! : 1));
   }
   // Luz de cima + sombra em baixo + brilho emissivo: volume, não quadradinho.
   if (w * h < 260 && !(poly.emissive || 0)) { ctx.restore(); return; }

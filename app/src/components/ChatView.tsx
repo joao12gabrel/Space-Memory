@@ -313,21 +313,21 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
 // resposta — saem do texto e viram uma linha compacta expansível.
 export interface AnswerMetaNote { kind: 'dual' | 'sandbox-ok' | 'sandbox-error'; text: string }
 export function extractAnswerMeta(content: string): { clean: string; notes: AnswerMetaNote[] } {
-  const notes: AnswerMetaNote[] = [];
-  const kept: string[] = [];
-  for (const block of (content || '').split(/\n{2,}/)) {
-    const b = block.trim();
-    if (/^---$/.test(b)) continue;
-    if (/^(🤝|⚠️|🧪)\s/.test(b) || /^Dual (indisponível|:)/.test(b)) {
-      for (const line of b.split('\n')) {
-        const l = line.trim(); if (!l || l === '---') continue;
-        notes.push({ kind: /ainda com erro/.test(l) ? 'sandbox-error' : /sandbox/.test(l) ? 'sandbox-ok' : 'dual', text: l.replace(/^(🤝|⚠️|🧪)\s*/, '') });
-      }
-      continue;
-    }
-    kept.push(block);
+  // Só o bloco final depois do último --- conta como notas da app;
+  // texto do modelo a meio a dizer "🧪 sandbox sem erros" não forja selo.
+  const raw = content || '';
+  const sep = raw.lastIndexOf('\n---\n');
+  if (sep < 0) return { clean: raw.trim(), notes: [] };
+  const tail = raw.slice(sep + 5).trim();
+  const lines = tail.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!lines.length || !lines.every((l) => /^(🤝|⚠️|🧪)\s/.test(l) || /^Dual (indisponível|:)/.test(l))) {
+    return { clean: raw.trim(), notes: [] };
   }
-  return { clean: kept.join('\n\n').trim(), notes };
+  const notes = lines.map((l) => ({
+    kind: (/ainda com erro/.test(l) ? 'sandbox-error' : /sandbox/.test(l) ? 'sandbox-ok' : 'dual') as AnswerMetaNote['kind'],
+    text: l.replace(/^(🤝|⚠️|🧪)\s*/, ''),
+  }));
+  return { clean: raw.slice(0, sep).trim(), notes };
 }
 export function compactProviderLabel(label?: string): string {
   if (!label) return 'Space Memory';
@@ -917,11 +917,11 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             </details>
             {msg.sources && msg.sources.length > 0 ? (
               <div className="space-y-1.5">
-                <p className="text-xs font-semibold text-sky-300">Fontes e citações · {msg.sources[0].date}</p>
+                <p className="text-xs font-semibold text-sky-300">Fontes e citações · consultadas em {msg.sources[0].date}</p>
                 {msg.sources.map((src, i) => (
                   <a key={`${src.url}_${i}`} href={src.url} target="_blank" rel="noopener noreferrer" className="flex gap-2 rounded-xl bg-white/4 border border-white/6 px-2.5 py-2 text-xs text-zinc-300 hover:text-sky-300 min-w-0">
                     <span className="font-bold text-sky-400 shrink-0">[{i + 1}]</span>
-                    <span className="min-w-0"><span className="block truncate font-medium">{src.title}</span><span className="block truncate text-[11px] text-zinc-500">{src.origin || (()=>{try{return new URL(src.url).hostname}catch{return 'Web'}})()} · {src.date}</span>{src.snippet && <span className="block text-[11px] text-zinc-400 line-clamp-2 mt-0.5">{src.snippet}</span>}</span>
+                    <span className="min-w-0"><span className="block truncate font-medium">{src.title}</span><span className="block truncate text-[11px] text-zinc-500">{src.origin || (()=>{try{return new URL(src.url).hostname}catch{return 'Web'}})()} · consultada em {src.date}</span>{src.snippet && <span className="block text-[11px] text-zinc-400 line-clamp-2 mt-0.5">{src.snippet}</span>}</span>
                     <ExternalLink className="w-3.5 h-3.5 shrink-0 text-sky-400 mt-0.5" />
                   </a>
                 ))}
@@ -1051,11 +1051,33 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSendMessage,
   onSubmitFeedback,
 }) => {
-  const [input, setInput] = useState('');
+  type ConvDraft = { input: string; quoted?: ChatMessage['quote']; attachments: ChatAttachment[] };
+  const [drafts, setDrafts] = useState<Record<string, ConvDraft>>({});
+  const draftKey = `${activeProject.id}:${activeConversation.id}`;
+  const draft = drafts[draftKey] || { input: '', attachments: [] };
+  const input = draft.input;
+  const quoted = draft.quoted;
+  const attachments = draft.attachments;
+  const patchDraft = useCallback((patch: Partial<ConvDraft> | ((prev: ConvDraft) => Partial<ConvDraft>)) => {
+    setDrafts((prev) => {
+      const current = prev[draftKey] || { input: '', attachments: [] };
+      const next = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) };
+      const copy = { ...prev, [draftKey]: next };
+      const keys = Object.keys(copy);
+      if (keys.length > 24) delete copy[keys.find((k) => k !== draftKey) || keys[0]];
+      return copy;
+    });
+  }, [draftKey]);
+  const setInput = useCallback((value: string | ((prev: string) => string)) => {
+    patchDraft((prev) => ({ input: typeof value === 'function' ? value(prev.input) : value }));
+  }, [patchDraft]);
+  const setQuoted = useCallback((value: ChatMessage['quote']) => patchDraft({ quoted: value }), [patchDraft]);
+  const setAttachments = useCallback((value: ChatAttachment[] | ((prev: ChatAttachment[]) => ChatAttachment[])) => {
+    patchDraft((prev) => ({ attachments: typeof value === 'function' ? value(prev.attachments) : value }));
+  }, [patchDraft]);
+  const [attachError, setAttachError] = useState('');
   const [liveSteps, setLiveSteps] = useState<LiveTaskStep[]>([]); // passos-vivos-chat-v193
   const [ideaOpen, setIdeaOpen] = useState(false);
-  const [quoted, setQuoted] = useState<ChatMessage['quote']>(undefined);
-  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [newProjectOpen, setNewProjectOpen] = useState(false);
@@ -1089,6 +1111,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const prevConvRef = useRef(activeConversation.id);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const wantListeningRef = useRef(false);
   const committedIndexesRef = useRef<Set<number>>(new Set());
@@ -1134,14 +1159,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }, [isThinking, thinkingStatus]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: streamingMessage ? 'auto' : 'smooth' });
+    const convChanged = prevConvRef.current !== activeConversation.id;
+    prevConvRef.current = activeConversation.id;
+    // Só desce sozinho se já estavas perto do fundo (ou trocaste de conversa);
+    // a ler histórico, streaming/teclado não te arrancam do sítio.
+    if (convChanged || nearBottomRef.current) {
+      endRef.current?.scrollIntoView({ behavior: convChanged || streamingMessage ? 'auto' : 'smooth' });
+      nearBottomRef.current = true;
+    }
   }, [activeConversation.id, activeConversation.messages.length, isThinking, streamingMessage]);
 
   // v117: teclado abre/fecha -> manter última mensagem visível acima do compositor.
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const onResize = () => requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'auto' }));
+    const onResize = () => { if (nearBottomRef.current) requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'auto' })); };
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
   }, []);
@@ -1205,57 +1237,62 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
-    if (files.length === 0) return;
-
-    const loaded: ChatAttachment[] = [];
-    for (const file of files.slice(0, 3)) {
-      if (file.type.startsWith('image/')) {
-        const dataUrl = await new Promise<string>((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.readAsDataURL(file);
-        });
-        const dims = await new Promise<{ width: number; height: number }>((resolve) => {
-          const img = new Image();
-          img.onload = () => resolve({ width: img.width, height: img.height });
-          img.onerror = () => resolve({ width: 0, height: 0 });
-          img.src = dataUrl;
-        });
-        loaded.push({
-          id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: file.name,
-          kind: 'image',
-          mimeType: file.type,
-          size: file.size,
-          dataUrl,
-          width: dims.width,
-          height: dims.height,
-        });
-      } else if (file.type.startsWith('video/')) {
-        setVideoAnalyzingText(`A processar vídeo ${file.name}…`);
-        const videoAtt = await analyzeLocalVideoFile(
-          file,
-          groqKey,
-          transcribeAudioWithGroq,
-          (msg) => setVideoAnalyzingText(msg)
-        );
-        loaded.push(videoAtt);
-        setVideoAnalyzingText('');
-      } else {
-        const textContent = await file.text().catch(() => '');
-        loaded.push({
-          id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          name: file.name,
-          kind: 'file',
-          mimeType: file.type || 'text/plain',
-          size: file.size,
-          textContent,
-        });
+    const errors: string[] = [];
+    try {
+      if (files.length === 0) return;
+      const slots = Math.max(0, 4 - attachments.length);
+      if (files.length > slots) errors.push(`Máximo 4 anexos por mensagem: ${files.length - slots} ficheiro(s) não entraram.`);
+      const loaded: ChatAttachment[] = [];
+      let totalChars = attachments.reduce((n, a) => n + (a.dataUrl?.length || 0) + (a.textContent?.length || 0), 0);
+      for (const file of files.slice(0, slots)) {
+        const isImage = file.type.startsWith('image/');
+        const isVideo = file.type.startsWith('video/');
+        const limit = isImage ? 8 * 1024 * 1024 : isVideo ? 60 * 1024 * 1024 : 1024 * 1024;
+        if (file.size > limit) {
+          errors.push(`${file.name}: ${Math.round(file.size / 1024 / 1024)} MB passa o limite de ${Math.round(limit / 1024 / 1024)} MB.`);
+          continue;
+        }
+        if (isImage && !/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) {
+          errors.push(`${file.name}: formato de imagem não suportado (${file.type || 'desconhecido'}).`);
+          continue;
+        }
+        try {
+          if (isImage) {
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result));
+              reader.onerror = () => reject(new Error('leitura falhou'));
+              reader.readAsDataURL(file);
+            });
+            if (totalChars + dataUrl.length > 14 * 1024 * 1024) { errors.push(`${file.name}: anexos demasiado grandes no total.`); continue; }
+            totalChars += dataUrl.length;
+            const dims = await new Promise<{ width: number; height: number }>((resolve) => {
+              const img = new Image();
+              img.onload = () => resolve({ width: img.width, height: img.height });
+              img.onerror = () => resolve({ width: 0, height: 0 });
+              img.src = dataUrl;
+            });
+            loaded.push({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: file.name, kind: 'image', mimeType: file.type, size: file.size, dataUrl, width: dims.width, height: dims.height });
+          } else if (isVideo) {
+            setVideoAnalyzingText(`A processar vídeo ${file.name}…`);
+            try {
+              loaded.push(await analyzeLocalVideoFile(file, groqKey, transcribeAudioWithGroq, (msg) => setVideoAnalyzingText(msg)));
+            } finally { setVideoAnalyzingText(''); }
+          } else {
+            const textContent = (await file.text().catch(() => '')).slice(0, 200_000);
+            if (!textContent) { errors.push(`${file.name}: não consegui ler texto deste ficheiro.`); continue; }
+            totalChars += textContent.length;
+            loaded.push({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: file.name, kind: 'file', mimeType: file.type || 'text/plain', size: file.size, textContent });
+          }
+        } catch {
+          errors.push(`${file.name}: falhou a processar.`);
+        }
       }
+      if (loaded.length) setAttachments((prev) => [...prev, ...loaded].slice(0, 4));
+    } finally {
+      e.target.value = '';
+      setAttachError(errors.join(' '));
     }
-
-    setAttachments((prev) => [...prev, ...loaded].slice(0, 4));
-    e.target.value = '';
   };
 
   const stopVoiceCapture = () => {
@@ -1672,7 +1709,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 overflow-y-auto"><div className="w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-6 space-y-6">
+      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto"><div className="w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-6 space-y-6">
         {filteredMessages.length === 0 ? (
           <div className="w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
             <div className="flex flex-col items-center gap-2.5">
@@ -1901,6 +1938,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
+          {attachError && <p role="alert" className="text-xs text-amber-300 px-1">{attachError}</p>}
           {attachments.length > 0 && (
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1">
               {attachments.map((att) => (

@@ -89,36 +89,233 @@ export function createDefaultConversation(
   };
 }
 
-export function normalizeProject(project: Project): Project {
-  const rawConversations = Array.isArray(project.conversations) ? project.conversations : [];
-  const conversations: Conversation[] =
-    rawConversations.length > 0
-      ? rawConversations.map((c, idx) => ({
-          id: c.id || `conv_${project.id}_${idx}`,
-          title: (c.title || '').trim() || (idx === 0 ? 'Conversa geral' : `Conversa ${idx + 1}`),
-          createdAt: c.createdAt || project.createdAt || Date.now(),
-          updatedAt: c.updatedAt || project.updatedAt || Date.now(),
-          messages: Array.isArray(c.messages) ? c.messages : [],
-        }))
-      : [
-          {
-            id: `conv_${project.id}_geral`,
-            title: 'Conversa geral',
-            createdAt: project.createdAt || Date.now(),
-            updatedAt: project.updatedAt || Date.now(),
-            messages: Array.isArray(project.messages) ? project.messages : [],
-          },
-        ];
 
-  const activeConv =
-    conversations.find((c) => c.id === project.activeConversationId) ?? conversations[0];
-
+// --- Validação defensiva (batch A): dados locais/importados são entrada
+// não confiável. Nada de spread cego: tipos, enums, URLs e tamanhos são
+// verificados campo a campo; chaves futuras/desconhecidas são descartadas.
+export const STORAGE_WARNING_EVENT = 'sm-storage-warning';
+export function warnStorage(message: string): void {
+  try {
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(STORAGE_WARNING_EVENT, { detail: message }));
+  } catch { /* aviso é best-effort */ }
+}
+const isRecord = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+const asStr = (v: unknown, max = 2000): string => (typeof v === 'string' ? v.slice(0, max) : '');
+const asNum = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+const asBool = (v: unknown, fallback = false): boolean => (typeof v === 'boolean' ? v : fallback);
+const asStrArray = (v: unknown, maxItems = 40, maxLen = 240): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').map((x) => x.slice(0, maxLen)).slice(0, maxItems) : [];
+const asId = (v: unknown, fallback: string): string => {
+  const id = asStr(v, 120).trim();
+  return /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(id) ? id : fallback;
+};
+export function isSafeMediaUrl(v: unknown): v is string {
+  if (typeof v !== 'string' || !v || v.length > 12_000_000) return false;
+  if (/^data:image\/(png|jpe?g|webp|gif|bmp);base64,[A-Za-z0-9+/=\s]+$/i.test(v)) return true;
+  if (/^blob:/i.test(v)) return true;
+  try {
+    const u = new URL(v, 'https://space-memory.invalid/');
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch { return false; }
+}
+function validateAttachment(raw: unknown, idx: number): ChatMessage['attachments'] extends Array<infer T> | undefined ? T | null : never {
+  if (!isRecord(raw)) return null as never;
+  const kind = raw.kind === 'image' || raw.kind === 'video' || raw.kind === 'file' ? raw.kind : null;
+  if (!kind) return null as never;
+  const dataUrl = isSafeMediaUrl(raw.dataUrl) ? raw.dataUrl : undefined;
+  if (kind === 'image' && !dataUrl) return null as never;
+  const frames = Array.isArray(raw.videoFrames)
+    ? raw.videoFrames.filter(isRecord).map((f) => ({ timeLabel: asStr(f.timeLabel, 40), dataUrl: isSafeMediaUrl(f.dataUrl) ? f.dataUrl : '' })).filter((f) => f.dataUrl).slice(0, 8)
+    : undefined;
   return {
-    ...project,
-    conversations,
-    activeConversationId: activeConv.id,
-    messages: activeConv.messages,
+    id: asId(raw.id, `att_restored_${idx}`), name: asStr(raw.name, 240) || 'anexo', kind,
+    mimeType: asStr(raw.mimeType, 120) || 'application/octet-stream',
+    size: Math.max(0, Math.min(100_000_000, asNum(raw.size))),
+    dataUrl, textContent: asStr(raw.textContent, 200_000) || undefined,
+    transcriptText: asStr(raw.transcriptText, 200_000) || undefined,
+    videoFrames: frames?.length ? frames : undefined,
+    durationSec: asNum(raw.durationSec) || undefined,
+    width: asNum(raw.width) || undefined, height: asNum(raw.height) || undefined,
+  } as never;
+}
+function validateSource(raw: unknown): ChatMessage['sources'] extends Array<infer T> | undefined ? T | null : never {
+  if (!isRecord(raw)) return null as never;
+  let url = '';
+  try { const u = new URL(asStr(raw.url, 2000)); if (u.protocol === 'https:' || u.protocol === 'http:') url = u.toString(); } catch { /* inválida */ }
+  if (!url) return null as never;
+  return {
+    title: asStr(raw.title, 300) || url, url, snippet: asStr(raw.snippet, 2000),
+    fullContent: asStr(raw.fullContent, 20_000) || undefined,
+    // Data = quando a app consultou a fonte; nunca inventar data de publicação.
+    date: /^\d{2}\/\d{2}\/\d{4}$/.test(asStr(raw.date, 20)) ? asStr(raw.date, 20) : '',
+    origin: asStr(raw.origin, 120) || undefined,
+  } as never;
+}
+export function validateMessage(raw: unknown, idx = 0): ChatMessage | null {
+  if (!isRecord(raw)) return null;
+  if (raw.role !== 'user' && raw.role !== 'assistant') return null;
+  const content = asStr(raw.content, 200_000);
+  const attachments = Array.isArray(raw.attachments)
+    ? raw.attachments.map(validateAttachment).filter(Boolean).slice(0, 4) as ChatMessage['attachments']
+    : undefined;
+  if (!content && !attachments?.length) return null;
+  const sources = Array.isArray(raw.sources) ? raw.sources.map(validateSource).filter(Boolean).slice(0, 12) as ChatMessage['sources'] : undefined;
+  const quote = isRecord(raw.quote) && (raw.quote.role === 'user' || raw.quote.role === 'assistant')
+    ? { id: asId(raw.quote.id, `quote_${idx}`), role: raw.quote.role as 'user' | 'assistant', excerpt: asStr(raw.quote.excerpt, 500), content: asStr(raw.quote.content, 16_000) || undefined }
+    : undefined;
+  // quality/previews/generatedImage de backup não são de confiança (podem
+  // forjar sandbox/Dual/fontes): a qualidade é recalculada na UI.
+  return {
+    id: asId(raw.id, `msg_restored_${idx}`), role: raw.role, content,
+    createdAt: asNum(raw.createdAt, Date.now()), attachments: attachments?.length ? attachments : undefined,
+    quote, sources: sources?.length ? sources : undefined,
+    searchNote: asStr(raw.searchNote, 500) || undefined,
+    providerLabel: asStr(raw.providerLabel, 160) || undefined,
+    feedback: isRecord(raw.feedback) && (raw.feedback.vote === 'up' || raw.feedback.vote === 'down')
+      ? { vote: raw.feedback.vote, note: asStr(raw.feedback.note, 1000) || undefined, savedAt: asNum(raw.feedback.savedAt, Date.now()) } : undefined,
+    suggestions: asStrArray(raw.suggestions, 8, 240).length ? asStrArray(raw.suggestions, 8, 240) : undefined,
   };
+}
+export function validateProjects(input: unknown): Project[] {
+  if (!Array.isArray(input)) return [];
+  const seenProjects = new Set<string>();
+  const projects: Project[] = [];
+  input.slice(0, 200).forEach((raw, pIdx) => {
+    if (!isRecord(raw)) return;
+    const id = asId(raw.id, `proj_restored_${pIdx}`);
+    if (seenProjects.has(id)) return;
+    seenProjects.add(id);
+    const rawConvs = Array.isArray(raw.conversations) ? raw.conversations : [];
+    const seenConvs = new Set<string>();
+    const conversations: Conversation[] = [];
+    rawConvs.slice(0, 200).forEach((rc, cIdx) => {
+      if (!isRecord(rc)) return;
+      const cid = asId(rc.id, `conv_${id}_${cIdx}`);
+      if (seenConvs.has(cid)) return;
+      seenConvs.add(cid);
+      const seenMsgs = new Set<string>();
+      const messages = (Array.isArray(rc.messages) ? rc.messages : [])
+        .map(validateMessage).filter((m): m is ChatMessage => Boolean(m))
+        .filter((m) => !seenMsgs.has(m.id) && (seenMsgs.add(m.id), true));
+      conversations.push({
+        id: cid, title: asStr(rc.title, 160).trim() || (cIdx === 0 ? 'Conversa geral' : `Conversa ${cIdx + 1}`),
+        createdAt: asNum(rc.createdAt, asNum(raw.createdAt, Date.now())),
+        updatedAt: asNum(rc.updatedAt, asNum(raw.updatedAt, Date.now())), messages,
+      });
+    });
+    if (!conversations.length) {
+      const messages = (Array.isArray(raw.messages) ? raw.messages : []).map(validateMessage).filter((m): m is ChatMessage => Boolean(m));
+      conversations.push({ id: `conv_${id}_geral`, title: 'Conversa geral', createdAt: asNum(raw.createdAt, Date.now()), updatedAt: asNum(raw.updatedAt, Date.now()), messages });
+    }
+    const active = conversations.find((c) => c.id === raw.activeConversationId) ?? conversations[0];
+    projects.push({
+      id, name: asStr(raw.name, 160).trim() || 'Projeto', createdAt: asNum(raw.createdAt, Date.now()),
+      updatedAt: asNum(raw.updatedAt, Date.now()), messages: active.messages, conversations,
+      activeConversationId: active.id, memorySummary: asStr(raw.memorySummary, 1000) || undefined,
+      topicKeywords: asStrArray(raw.topicKeywords, 20, 80),
+    });
+  });
+  return projects;
+}
+export function normalizeProject(project: Project): Project {
+  const validated = validateProjects([project]);
+  if (validated.length) return validated[0];
+  const now = Date.now();
+  const conv: Conversation = { id: 'conv_geral', title: 'Conversa geral', createdAt: now, updatedAt: now, messages: [] };
+  return { id: 'geral', name: 'Geral', createdAt: now, updatedAt: now, messages: [], conversations: [conv], activeConversationId: conv.id };
+}
+export function validateRules(input: unknown): UserRule[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  return input.slice(0, 300).flatMap((raw, i) => {
+    if (!isRecord(raw) || !asStr(raw.text, 1000).trim()) return [];
+    const id = asId(raw.id, `rule_restored_${i}`);
+    if (seen.has(id)) return [];
+    seen.add(id);
+    const scope: RuleScope = raw.scope === 'project' || raw.scope === 'chat' ? raw.scope : 'general';
+    return [{
+      id, text: asStr(raw.text, 1000).trim(), scope,
+      projectId: scope === 'project' ? asId(raw.projectId, '') || undefined : undefined,
+      chatId: scope === 'chat' ? asId(raw.chatId, '') || undefined : undefined,
+      active: asBool(raw.active, true), source: raw.source === 'auto' ? 'auto' as const : 'manual' as const,
+      createdAt: asNum(raw.createdAt, Date.now()),
+    }];
+  }).filter((r) => r.scope === 'general' || (r.scope === 'project' ? Boolean(r.projectId) : Boolean(r.chatId)));
+}
+export function validateLessons(input: unknown): LearnedLesson[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  return input.slice(0, 500).flatMap((raw, i) => {
+    if (!isRecord(raw) || !asStr(raw.summary, 2000).trim()) return [];
+    const id = asId(raw.id, `lesson_restored_${i}`);
+    if (seen.has(id)) return [];
+    seen.add(id);
+    return [{
+      id, summary: asStr(raw.summary, 2000).trim(), context: asStr(raw.context, 4000) || undefined,
+      category: (['preference', 'feedback', 'fact', 'style'].includes(String(raw.category)) ? raw.category : 'style') as LearnedLesson['category'],
+      sentiment: (['positive', 'negative', 'neutral'].includes(String(raw.sentiment)) ? raw.sentiment : 'neutral') as LearnedLesson['sentiment'],
+      createdAt: asNum(raw.createdAt, Date.now()),
+    }];
+  });
+}
+export function validateMemoryProfile(input: unknown): MemoryProfile {
+  const def = createDefaultMemoryProfile();
+  if (!isRecord(input)) return def;
+  const facts = Array.isArray(input.facts) ? input.facts.slice(0, 200).flatMap((raw, i) => {
+    if (!isRecord(raw) || !asStr(raw.value, 1000).trim()) return [];
+    return [{
+      id: asId(raw.id, `mem_restored_${i}`), label: asStr(raw.label, 120) || 'Memória',
+      value: asStr(raw.value, 1000).trim(),
+      category: (['perfil', 'estilo', 'ferramenta', 'projeto'].includes(String(raw.category)) ? raw.category : 'perfil') as MemoryProfile['facts'][number]['category'],
+      projectId: asId(raw.projectId, '') || undefined,
+      source: raw.source === 'manual' ? 'manual' as const : 'auto' as const,
+      updatedAt: asNum(raw.updatedAt, Date.now()),
+    }];
+  }) : [];
+  return {
+    workStyle: asStrArray(input.workStyle, 20, 160).length ? asStrArray(input.workStyle, 20, 160) : def.workStyle,
+    preferredStack: asStrArray(input.preferredStack, 20, 160), facts,
+    updatedAt: asNum(input.updatedAt, def.updatedAt),
+  };
+}
+export function validateGallery(input: unknown): GalleryItem[] {
+  if (!Array.isArray(input)) return [];
+  const seen = new Set<string>();
+  const items: GalleryItem[] = [];
+  for (const raw of input.slice(0, 1000)) {
+    if (!isRecord(raw) || !isSafeMediaUrl(raw.imageUrl)) continue;
+    const id = asId(raw.id, '');
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const item = { ...(raw as unknown as GalleryItem) };
+    item.id = id;
+    item.projectId = asId(raw.projectId, '') || undefined;
+    item.prompt = asStr(raw.prompt, 4000);
+    item.name = asStr(raw.name, 240) || undefined;
+    item.visionTitle = asStr(raw.visionTitle, 300) || undefined;
+    item.meaning = asStr(raw.meaning, 2000) || undefined;
+    item.mode = raw.mode === 'code' ? 'code' : 'real';
+    item.provider = asStr(raw.provider, 240) || 'Galeria';
+    item.imageUrl = raw.imageUrl;
+    item.originalUrl = isSafeMediaUrl(raw.originalUrl) ? raw.originalUrl : undefined;
+    item.svgCode = asStr(raw.svgCode, 500_000) || undefined;
+    item.createdAt = asNum(raw.createdAt, Date.now());
+    item.width = Math.max(1, Math.min(20000, asNum(raw.width, 768)));
+    item.height = Math.max(1, Math.min(20000, asNum(raw.height, 768)));
+    item.pinned = asBool(raw.pinned);
+    item.feedback = raw.feedback === 'ok' || raw.feedback === 'nok' ? raw.feedback : undefined;
+    item.tags = asStrArray(raw.tags, 40, 80);
+    item.objects = asStrArray(raw.objects, 60, 120);
+    item.colors = asStrArray(raw.colors, 30, 80);
+    item.description = asStr(raw.description, 8000) || undefined;
+    item.recreationPrompt = asStr(raw.recreationPrompt, 8000) || undefined;
+    item.sourceUrl = (() => { try { const u = new URL(asStr(raw.sourceUrl, 2000)); return u.protocol.startsWith('http') ? u.toString() : undefined; } catch { return undefined; } })();
+    if (Array.isArray(item.layers)) {
+      item.layers = item.layers.filter((l) => isRecord(l) && (!l.dataUrl || isSafeMediaUrl(l.dataUrl))).slice(0, 60) as GalleryItem['layers'];
+    } else item.layers = undefined;
+    items.push(item);
+  }
+  return items.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 export function getActiveConversation(project: Project): Conversation {
@@ -264,6 +461,7 @@ if (typeof window !== 'undefined') {
     }
   };
   window.addEventListener('pagehide', flushAll);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushAll(); });
   window.addEventListener('beforeunload', flushAll);
 }
 
@@ -316,122 +514,136 @@ function compactProjectsForStorage(projects: Project[]): Project[] {
   }));
 }
 
+function preserveCorruptRaw(key: string, raw: string | null): void {
+  if (!raw) return;
+  try {
+    const backupKey = `${key}_corrupt_backup`;
+    if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey, raw.slice(0, 2_000_000));
+  } catch { /* quota: não bloquear arranque */ }
+}
 export function loadProjects(): Project[] {
-  const parsed = safeParse<Project[]>(localStorage.getItem(STORAGE_KEYS.PROJECTS), []);
-  if (!Array.isArray(parsed) || parsed.length === 0) {
+  const raw = localStorage.getItem(STORAGE_KEYS.PROJECTS);
+  const parsed = safeParse<unknown>(raw, null);
+  const projects = validateProjects(parsed);
+  if (!projects.length) {
+    if (raw && raw !== '[]') preserveCorruptRaw(STORAGE_KEYS.PROJECTS, raw);
     return createDefaultProjects();
   }
-  return parsed.map(normalizeProject);
+  return projects;
 }
-
 export function saveProjects(projects: Project[]): void {
   scheduleWrite(STORAGE_KEYS.PROJECTS, () => {
     try {
       localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(projects));
     } catch {
       try {
-        localStorage.setItem(
-          STORAGE_KEYS.PROJECTS,
-          JSON.stringify(compactProjectsForStorage(projects))
-        );
+        localStorage.setItem(STORAGE_KEYS.PROJECTS, JSON.stringify(compactProjectsForStorage(projects)));
+        warnStorage('Armazenamento quase cheio: guardei uma cópia compacta das conversas (anexos antigos sem píxeis). Exporta um backup e liberta espaço.');
       } catch {
-        // Evita bloquear a app se a quota estiver esgotada
+        warnStorage('Não consegui guardar as conversas: armazenamento do browser cheio. Exporta um backup nas Definições e liberta espaço — as alterações recentes podem não ficar guardadas.');
       }
     }
   });
 }
-
 export function loadActiveProjectId(projects: Project[]): string {
   const saved = localStorage.getItem(STORAGE_KEYS.ACTIVE_PROJECT);
-  if (saved && projects.some((p) => p.id === saved)) {
-    return saved;
-  }
+  if (saved && projects.some((p) => p.id === saved)) return saved;
   return projects[0]?.id ?? 'geral';
 }
-
 export function saveActiveProjectId(id: string): void {
-  scheduleWrite(
-    STORAGE_KEYS.ACTIVE_PROJECT,
-    () => {
-      try {
-        localStorage.setItem(STORAGE_KEYS.ACTIVE_PROJECT, id);
-      } catch {
-        // Ignora erro de quota
-      }
-    },
-    120
-  );
+  try { localStorage.setItem(STORAGE_KEYS.ACTIVE_PROJECT, id); }
+  catch { warnStorage('Não consegui guardar o projeto ativo (armazenamento cheio).'); }
 }
-
 export function loadRules(): UserRule[] {
-  const parsed = safeParse<UserRule[]>(localStorage.getItem(STORAGE_KEYS.RULES), []);
-  if (!Array.isArray(parsed) || parsed.length === 0) {
-    return createDefaultRules();
-  }
-  return parsed;
+  const rules = validateRules(safeParse<unknown>(localStorage.getItem(STORAGE_KEYS.RULES), []));
+  return rules.length ? rules : createDefaultRules();
 }
-
 export function saveRules(rules: UserRule[]): void {
   scheduleWrite(STORAGE_KEYS.RULES, () => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(rules));
-    } catch {
-      // Ignora erro de quota
-    }
+    try { localStorage.setItem(STORAGE_KEYS.RULES, JSON.stringify(rules)); }
+    catch { warnStorage('Não consegui guardar as regras (armazenamento cheio).'); }
   });
 }
-
 export function loadLessons(): LearnedLesson[] {
-  const parsed = safeParse<LearnedLesson[]>(localStorage.getItem(STORAGE_KEYS.LESSONS), []);
-  // v102: seed-merge por id das lições diárias verificadas. O efeito de
-  // gravação na App persiste o resultado em sm_lessons_v2 sem apagar as
-  // lições existentes nem criar duplicados em aberturas seguintes.
-  return mergeSeededLessons(Array.isArray(parsed) ? parsed : []);
+  return mergeSeededLessons(validateLessons(safeParse<unknown>(localStorage.getItem(STORAGE_KEYS.LESSONS), [])));
 }
-
 export function saveLessons(lessons: LearnedLesson[]): void {
+  if (lessons.length > 120) warnStorage(`Tens ${lessons.length} lições; só as 120 mais recentes ficam guardadas no telemóvel. Exporta o pacote Kaggle/backup para não perderes as antigas.`);
   scheduleWrite(STORAGE_KEYS.LESSONS, () => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.LESSONS, JSON.stringify(lessons.slice(0, 120)));
-    } catch {
-      // Ignora erro de quota
-    }
+    try { localStorage.setItem(STORAGE_KEYS.LESSONS, JSON.stringify(lessons.slice(0, 120))); }
+    catch { warnStorage('Não consegui guardar as lições (armazenamento cheio).'); }
   });
 }
-
 export function loadMemoryProfile(): MemoryProfile {
-  const parsed = safeParse<Partial<MemoryProfile>>(
-    localStorage.getItem(STORAGE_KEYS.MEMORY_PROFILE),
-    {}
-  );
-  const def = createDefaultMemoryProfile();
-  return {
-    workStyle:
-      Array.isArray(parsed.workStyle) && parsed.workStyle.length > 0
-        ? parsed.workStyle
-        : def.workStyle,
-    preferredStack: Array.isArray(parsed.preferredStack) ? parsed.preferredStack : def.preferredStack,
-    facts: Array.isArray(parsed.facts) ? parsed.facts : [],
-    updatedAt: parsed.updatedAt || def.updatedAt,
-  };
+  return validateMemoryProfile(safeParse<unknown>(localStorage.getItem(STORAGE_KEYS.MEMORY_PROFILE), {}));
 }
-
 export function saveMemoryProfile(profile: MemoryProfile): void {
   scheduleWrite(STORAGE_KEYS.MEMORY_PROFILE, () => {
-    try {
-      localStorage.setItem(STORAGE_KEYS.MEMORY_PROFILE, JSON.stringify(profile));
-    } catch {
-      // Ignora erro de quota
-    }
+    try { localStorage.setItem(STORAGE_KEYS.MEMORY_PROFILE, JSON.stringify(profile)); }
+    catch { warnStorage('Não consegui guardar a memória (armazenamento cheio).'); }
   });
 }
 
-export function loadGallery(): GalleryItem[] {
-  const parsed = safeParse<GalleryItem[]>(localStorage.getItem(STORAGE_KEYS.GALLERY), []);
-  return Array.isArray(parsed) ? parsed : [];
-}
-
+// --- Galeria: tombstones impedem imagens apagadas de ressuscitar via
+// IndexedDB/backup/merge; fixadas têm prioridade no teto, com aviso.
 export const GALLERY_MAX_ITEMS = 240;
+const GALLERY_TOMBSTONES_KEY = 'sm_gallery_tombstones_v1';
+export function loadGalleryTombstones(): Set<string> {
+  const parsed = safeParse<unknown>(typeof localStorage === 'undefined' ? null : localStorage.getItem(GALLERY_TOMBSTONES_KEY), []);
+  const ids = new Set<string>();
+  if (Array.isArray(parsed)) for (const x of parsed) {
+    const id = isRecord(x) ? asId(x.id, '') : asId(x, '');
+    if (id) ids.add(id);
+  }
+  return ids;
+}
+export function markGalleryDeleted(ids: string[]): void {
+  const clean = ids.map((id) => asId(id, '')).filter(Boolean);
+  if (!clean.length) return;
+  const existing = safeParse<Array<{ id: string; deletedAt: number }>>(localStorage.getItem(GALLERY_TOMBSTONES_KEY), []);
+  const byId = new Map<string, number>();
+  (Array.isArray(existing) ? existing : []).forEach((x) => { if (isRecord(x) && asId(x.id, '')) byId.set(asId(x.id, ''), asNum(x.deletedAt, Date.now())); });
+  clean.forEach((id) => byId.set(id, Date.now()));
+  const list = Array.from(byId.entries()).sort((a, b) => b[1] - a[1]).slice(0, 500).map(([id, deletedAt]) => ({ id, deletedAt }));
+  try { localStorage.setItem(GALLERY_TOMBSTONES_KEY, JSON.stringify(list)); }
+  catch { warnStorage('Não consegui registar a imagem apagada; ela pode reaparecer ao reabrir. Liberta espaço e apaga outra vez.'); }
+}
+export function capGalleryItems(items: GalleryItem[], warn = false): GalleryItem[] {
+  const tombstones = loadGalleryTombstones();
+  const alive = validateGallery(items).filter((g) => !tombstones.has(g.id));
+  if (alive.length <= GALLERY_MAX_ITEMS) return alive;
+  const pinned = alive.filter((g) => g.pinned);
+  const rest = alive.filter((g) => !g.pinned);
+  const kept = [...pinned.slice(0, GALLERY_MAX_ITEMS), ...rest.slice(0, Math.max(0, GALLERY_MAX_ITEMS - pinned.length))]
+    .sort((a, b) => b.createdAt - a.createdAt);
+  if (warn) {
+    warnStorage(pinned.length > GALLERY_MAX_ITEMS
+      ? `Tens ${pinned.length} imagens fixadas e o limite da galeria é ${GALLERY_MAX_ITEMS}: nem todas cabem. Desafixa ou exporta algumas.`
+      : `Galeria no limite de ${GALLERY_MAX_ITEMS} imagens: as mais antigas não fixadas deixam de ficar guardadas. Fixadas foram preservadas.`);
+  }
+  return kept;
+}
+export function mergeGalleryItems(primary: GalleryItem[], secondary: GalleryItem[]): GalleryItem[] {
+  const byId = new Map<string, GalleryItem>();
+  // secondary primeiro, primary vence (estado mais recente em memória).
+  [...validateGallery(secondary), ...validateGallery(primary)].forEach((item) => byId.set(item.id, item));
+  return capGalleryItems(Array.from(byId.values()));
+}
+/** Aprendizagem por visão só pode tocar campos de aprendizagem — nunca
+ * nome/prompt/píxeis/projeto/fixada/feedback/fonte da imagem atual. */
+export function mergeImageLearningFields(current: GalleryItem, learned: GalleryItem): GalleryItem {
+  return {
+    ...current,
+    visionTitle: learned.visionTitle, meaning: learned.meaning, description: learned.description,
+    recreationPrompt: learned.recreationPrompt, tags: learned.tags, style: learned.style,
+    composition: learned.composition, colors: learned.colors, objects: learned.objects,
+    objectBoxes: learned.objectBoxes, context: learned.context, visionProvider: learned.visionProvider,
+    learnedAt: learned.learnedAt, learningStatus: learned.learningStatus, learningError: learned.learningError,
+  };
+}
+export function loadGallery(): GalleryItem[] {
+  return capGalleryItems(validateGallery(safeParse<unknown>(localStorage.getItem(STORAGE_KEYS.GALLERY), [])));
+}
 const GALLERY_DB = 'space-memory-gallery-v94';
 function galleryDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -441,6 +653,7 @@ function galleryDb(): Promise<IDBDatabase | null> {
       req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('items')) req.result.createObjectStore('items', { keyPath: 'id' }); };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     } catch { resolve(null); }
   });
 }
@@ -449,74 +662,143 @@ export async function loadGalleryIndexedDb(): Promise<GalleryItem[]> {
   return new Promise((resolve) => {
     try {
       const req = db.transaction('items', 'readonly').objectStore('items').getAll();
-      req.onsuccess = () => resolve((Array.isArray(req.result) ? req.result : []).sort((a,b)=>b.createdAt-a.createdAt).slice(0,GALLERY_MAX_ITEMS));
+      req.onsuccess = () => resolve(capGalleryItems(validateGallery(req.result)));
       req.onerror = () => resolve([]);
     } catch { resolve([]); }
   });
 }
-async function saveGalleryIndexedDb(items: GalleryItem[]): Promise<void> {
-  const db = await galleryDb(); if (!db) return;
-  await new Promise<void>((resolve) => {
+async function saveGalleryIndexedDb(items: GalleryItem[]): Promise<boolean> {
+  const db = await galleryDb(); if (!db) return false;
+  return new Promise<boolean>((resolve) => {
     try {
       const tx = db.transaction('items', 'readwrite'); const store = tx.objectStore('items');
-      store.clear(); items.slice(0,GALLERY_MAX_ITEMS).forEach((item)=>store.put(item));
-      tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve();
-    } catch { resolve(); }
+      store.clear(); items.forEach((item) => store.put(item));
+      tx.oncomplete = () => resolve(true); tx.onerror = () => resolve(false); tx.onabort = () => resolve(false);
+    } catch { resolve(false); }
   });
 }
 export function saveGallery(items: GalleryItem[]): void {
-  const capped = items.slice(0, GALLERY_MAX_ITEMS);
-  void saveGalleryIndexedDb(capped);
+  const capped = capGalleryItems(items, true);
+  void saveGalleryIndexedDb(capped).then((ok) => {
+    if (!ok && capped.length) warnStorage('A galeria completa não coube na base local (IndexedDB). Mantive uma cópia reduzida; exporta um backup.');
+  });
   scheduleWrite(STORAGE_KEYS.GALLERY, () => {
-    for (const n of [40, 24, 12]) {
-      try { localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(capped.slice(0,n))); return; } catch { /* tenta menos */ }
+    for (const n of [capped.length, 40, 24, 12]) {
+      if (n > capped.length) continue;
+      try {
+        localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(capped.slice(0, n)));
+        if (n < capped.length) warnStorage(`Cópia rápida da galeria reduzida a ${n} imagens por falta de espaço (a galeria completa fica na base local).`);
+        return;
+      } catch { /* tenta menos */ }
     }
+    warnStorage('Não consegui guardar a galeria (armazenamento cheio). Exporta um backup.');
   });
 }
 
-export function loadSettings(): AppSettings {
-  const parsed = safeParse<Partial<AppSettings> & { imagePriority?: string[] }>(
-    localStorage.getItem(STORAGE_KEYS.SETTINGS),
-    {}
-  );
+// --- Definições: validação completa; importação de backup só aceita
+// preferências inofensivas (nunca endpoints, rotas, chaves ou Meta off).
+const PROVIDER_PREFS = ['auto', 'gemma', 'render', 'groq', 'openrouter', 'gemini', 'sambanova', 'cohere', 'zro', 'nvidia', 'ollama', 'custom', 'slm', 'local'];
+function safeEndpoint(v: unknown, fallback: string): string {
+  const raw = asStr(v, 500).trim();
+  if (!raw) return fallback;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return fallback;
+    if (u.username || u.password) return fallback;
+    return raw.replace(/\/$/, '');
+  } catch { return fallback; }
+}
+export function sanitizeSettings(input: unknown): AppSettings {
+  const p: Record<string, unknown> = isRecord(input) ? input : {};
+  const str = (key: keyof AppSettings, max = 500) => asStr(p[key], max);
   const validEngines: FreeImageEngineId[] = ['ovh', 'kavel', 'aihorde', 'render'];
-  const filtered = Array.isArray(parsed.imagePriority)
-    ? parsed.imagePriority.filter((e): e is FreeImageEngineId =>
-        validEngines.includes(e as FreeImageEngineId)
-      )
+  const priority = Array.isArray(p.imagePriority)
+    ? Array.from(new Set(p.imagePriority.filter((e): e is FreeImageEngineId => validEngines.includes(e as FreeImageEngineId))))
     : [];
-
-  const upgradedPriority = DEFAULT_SETTINGS.imagePriority;
-
+  const groqModel = str('groqModel', 160);
+  const openRouterModel = str('openRouterModel', 200);
   return {
-    ...DEFAULT_SETTINGS,
-    ...parsed,
-    hfToken: parsed.hfToken || '',
-    aiHordeKey: parsed.aiHordeKey || '',
-    reasoningMode: ['basic','medium','super'].includes(parsed.reasoningMode as string) ? parsed.reasoningMode! : 'medium',
-    saveGemmaDualAi: parsed.saveGemmaDualAi !== false,
-    metaImageEnabled: parsed.metaImageEnabled === true,
-    metaImageMode: parsed.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
-    metaImageConfirmEach: parsed.metaImageConfirmEach !== false,
-    // v136 migração automática de modelos mortos guardados no telemóvel
-    groqModel: !parsed.groqModel || /^llama-3\.[13]-/.test(parsed.groqModel) ? DEFAULT_SETTINGS.groqModel : parsed.groqModel,
-    openRouterModel: !parsed.openRouterModel || /muse-ember/i.test(parsed.openRouterModel) ? DEFAULT_SETTINGS.openRouterModel : parsed.openRouterModel,
-    imagePriority: upgradedPriority,
+    userName: str('userName', 80).trim() || DEFAULT_SETTINGS.userName,
+    providerPreference: (PROVIDER_PREFS.includes(String(p.providerPreference)) ? p.providerPreference : 'auto') as AppSettings['providerPreference'],
+    groqKey: str('groqKey'), groqModel: !groqModel || /^llama-3\.[13]-/.test(groqModel) ? DEFAULT_SETTINGS.groqModel : groqModel,
+    openRouterKey: str('openRouterKey'),
+    openRouterModel: !openRouterModel || /muse-ember/i.test(openRouterModel) ? DEFAULT_SETTINGS.openRouterModel : openRouterModel,
+    geminiKey: str('geminiKey'), gemmaModel: str('gemmaModel', 120) || DEFAULT_SETTINGS.gemmaModel,
+    sambaNovaKey: str('sambaNovaKey'), cohereKey: str('cohereKey'), zroKey: str('zroKey'),
+    nvidiaKey: str('nvidiaKey'), nvidiaModel: str('nvidiaModel', 200) || 'auto',
+    metaImageKey: str('metaImageKey'), metaImageEnabled: p.metaImageEnabled === true,
+    metaImageMode: p.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
+    metaImageConfirmEach: p.metaImageConfirmEach !== false,
+    renderApiUrl: safeEndpoint(p.renderApiUrl, DEFAULT_SETTINGS.renderApiUrl),
+    ollamaUrl: safeEndpoint(p.ollamaUrl, DEFAULT_SETTINGS.ollamaUrl),
+    ollamaModel: str('ollamaModel', 160) || DEFAULT_SETTINGS.ollamaModel,
+    customEndpointUrl: safeEndpoint(p.customEndpointUrl, ''), customEndpointKey: str('customEndpointKey'),
+    customEndpointModel: str('customEndpointModel', 200) || 'auto',
+    slmEnabled: p.slmEnabled === true, slmEndpointUrl: safeEndpoint(p.slmEndpointUrl, ''),
+    slmApiKey: str('slmApiKey'), slmModel: str('slmModel', 160) || DEFAULT_SETTINGS.slmModel,
+    githubToken: str('githubToken'), githubRepo: /^[\w.-]+\/[\w.-]+$/.test(str('githubRepo', 200)) ? str('githubRepo', 200) : DEFAULT_SETTINGS.githubRepo,
+    kaggleUsername: str('kaggleUsername', 120), kaggleKey: str('kaggleKey'),
+    kaggleDatasetSlug: /^[\w-]+$/.test(str('kaggleDatasetSlug', 120)) ? str('kaggleDatasetSlug', 120) : DEFAULT_SETTINGS.kaggleDatasetSlug,
+    kaggleLastTestAt: str('kaggleLastTestAt', 80) || undefined,
+    kaggleLastTestOk: p.kaggleLastTestOk === true,
+    kaggleLastTransferAt: str('kaggleLastTransferAt', 80) || undefined,
+    kaggleLastTransferStatus: str('kaggleLastTransferStatus', 500) || undefined,
+    hfToken: str('hfToken'), aiHordeKey: str('aiHordeKey'),
+    pexelsKey: str('pexelsKey'), pixabayKey: str('pixabayKey'), unsplashKey: str('unsplashKey'), poofKey: str('poofKey'),
+    webSearchEnabled: p.webSearchEnabled !== false,
+    reasoningMode: (['basic', 'medium', 'super'].includes(String(p.reasoningMode)) ? p.reasoningMode : 'medium') as AppSettings['reasoningMode'],
+    saveGemmaDualAi: p.saveGemmaDualAi !== false,
+    autoLearnEnabled: p.autoLearnEnabled !== false,
+    datasetStudyEnabled: p.datasetStudyEnabled !== false,
+    imagePriority: priority.length ? priority : [...DEFAULT_SETTINGS.imagePriority],
   };
 }
-
-export function saveSettings(settings: AppSettings): void {
-  scheduleWrite(
-    STORAGE_KEYS.SETTINGS,
-    () => {
-      try {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settings));
-      } catch {
-        // Ignora erro de quota
-      }
-    },
-    180
-  );
+export function loadSettings(): AppSettings {
+  const raw = localStorage.getItem(STORAGE_KEYS.SETTINGS);
+  const parsed = safeParse<unknown>(raw, null);
+  if (raw && !isRecord(parsed)) preserveCorruptRaw(STORAGE_KEYS.SETTINGS, raw);
+  return sanitizeSettings(parsed);
+}
+/** Flush síncrono: definições (chaves incluídas) ficam gravadas já, sem
+ * esperar pelo debounce — fechar a app a seguir não as perde. */
+export function saveSettings(settings: AppSettings): boolean {
+  flushPendingWrite(STORAGE_KEYS.SETTINGS);
+  try {
+    localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(sanitizeSettings(settings)));
+    return true;
+  } catch {
+    warnStorage('Não consegui guardar as definições/chaves: armazenamento do browser cheio. Liberta espaço e volta a colar as chaves.');
+    return false;
+  }
+}
+/** Só preferências inofensivas podem vir de um backup. Endpoints, rotas,
+ * modelos, chaves (presentes ou futuras) e desligar a confirmação Meta
+ * NUNCA são importados — ficam sempre os valores deste telemóvel. */
+export function sanitizeImportedSettings(input: unknown): Partial<AppSettings> {
+  if (!isRecord(input)) return {};
+  const out: Partial<AppSettings> = {};
+  if (typeof input.userName === 'string' && input.userName.trim()) out.userName = input.userName.trim().slice(0, 80);
+  if (['basic', 'medium', 'super'].includes(String(input.reasoningMode))) out.reasoningMode = input.reasoningMode as AppSettings['reasoningMode'];
+  if (typeof input.webSearchEnabled === 'boolean') out.webSearchEnabled = input.webSearchEnabled;
+  if (typeof input.autoLearnEnabled === 'boolean') out.autoLearnEnabled = input.autoLearnEnabled;
+  if (typeof input.datasetStudyEnabled === 'boolean') out.datasetStudyEnabled = input.datasetStudyEnabled;
+  return out;
+}
+export function sanitizeBackup(input: unknown): SpaceMemoryBackup | null {
+  if (!isRecord(input)) return null;
+  const projects = validateProjects(input.projects);
+  if (!projects.length) return null;
+  const activeProjectId = projects.some((p) => p.id === input.activeProjectId) ? String(input.activeProjectId) : projects[0].id;
+  return {
+    version: Math.min(3, Math.max(1, Math.floor(asNum(input.version, 3)))),
+    exportedAt: asStr(input.exportedAt, 80),
+    activeProjectId, projects,
+    rules: validateRules(input.rules),
+    lessons: validateLessons(input.lessons),
+    memoryProfile: isRecord(input.memoryProfile) ? validateMemoryProfile(input.memoryProfile) : undefined,
+    gallery: capGalleryItems(validateGallery(input.gallery)),
+    settings: sanitizeImportedSettings(input.settings),
+  };
 }
 
 export function extractRulesFromPrompt(
@@ -565,37 +847,20 @@ export function exportFullBackup(
   settings: AppSettings,
   memoryProfile?: MemoryProfile
 ): SpaceMemoryBackup {
-  const {
-    groqKey: _g,
-    openRouterKey: _o,
-    geminiKey: _gem,
-    sambaNovaKey: _sn,
-    cohereKey: _co,
-    zroKey: _zro,
-    nvidiaKey: _nv,
-    metaImageKey: _meta,
-    githubToken: _gh,
-    kaggleKey: _kk,
-    hfToken: _hf,
-    aiHordeKey: _ah,
-    customEndpointKey: _ce,
-    slmApiKey: _slm,
-    pexelsKey: _px,
-    pixabayKey: _pb,
-    unsplashKey: _un,
-    poofKey: _poof,
-    ...safeSettings
-  } = settings;
+  // Backup nunca leva chaves, endpoints nem preferências de rota/Meta:
+  // só preferências inofensivas (a importação volta a filtrar na mesma).
+  const { customEndpointKey: _ce, slmApiKey: _slm, ..._rest } = settings;
+  void _ce; void _slm; void _rest;
   return {
     version: 3,
     exportedAt: new Date().toISOString(),
     activeProjectId,
-    projects,
-    rules,
-    lessons,
-    memoryProfile,
-    gallery,
-    settings: safeSettings,
+    projects: validateProjects(projects),
+    rules: validateRules(rules),
+    lessons: validateLessons(lessons),
+    memoryProfile: memoryProfile ? validateMemoryProfile(memoryProfile) : undefined,
+    gallery: capGalleryItems(validateGallery(gallery)),
+    settings: sanitizeImportedSettings(settings),
   };
 }
 

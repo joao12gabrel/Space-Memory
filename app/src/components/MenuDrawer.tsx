@@ -36,6 +36,7 @@ interface MenuDrawerProps {
   onDeleteProject: (id: string) => void;
   onOpenSettingsSection: (section: 'connections' | 'rules' | 'memory' | 'all') => void;
   onDeleteCurrentConversation: () => void;
+  onSelectProjectConversation?: (projectId: string, convId: string) => void;
 }
 
 export const MenuDrawer: React.FC<MenuDrawerProps> = ({
@@ -56,6 +57,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onDeleteProject,
   onOpenSettingsSection,
   onDeleteCurrentConversation,
+  onSelectProjectConversation,
 }) => {
   const [creatingProj, setCreatingProj] = useState(false);
   const [projName, setProjName] = useState('');
@@ -64,8 +66,14 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
   const [query, setQuery] = useState('');
   const [pinnedIds, setPinnedIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('sm_pinned_conversations') || '[]'); } catch { return []; }
+    try {
+      const parsed = JSON.parse(localStorage.getItem('sm_pinned_conversations') || '[]') as unknown;
+      if (!Array.isArray(parsed)) return [];
+      return Array.from(new Set(parsed.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200))).slice(0, 200);
+    } catch { return []; }
   });
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'conversation' | 'project' | 'current'; id?: string; label: string } | null>(null);
+  const validPinnedIds = pinnedIds.filter((id) => projects.some((pr) => (pr.conversations || []).some((c) => c.id === id)));
   const togglePin = (id: string) => {
     setPinnedIds((prev) => {
       const next = prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev];
@@ -84,11 +92,17 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   const conversations = [...(activeProject.conversations || [])]
     .filter((c) => !q || c.title.toLowerCase().includes(q))
     .sort((a, b) => {
-      const pa = pinnedIds.includes(a.id) ? 0 : 1;
-      const pb = pinnedIds.includes(b.id) ? 0 : 1;
+      const pa = validPinnedIds.includes(a.id) ? 0 : 1;
+      const pb = validPinnedIds.includes(b.id) ? 0 : 1;
       return pa - pb || (b.updatedAt || 0) - (a.updatedAt || 0);
     });
   const visibleProjects = projects.filter((pr) => !q || pr.name.toLowerCase().includes(q));
+  const globalResults = q
+    ? projects.flatMap((pr) => (pr.conversations || [])
+        .filter((c) => c.title.toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q)))
+        .map((c) => ({ project: pr, conv: c })))
+        .slice(0, 30)
+    : [];
 
   const handleCreateProj = (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,6 +173,37 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               <span className="text-xs text-zinc-300 truncate">Memória {memoryFactsCount} factos · {lessonsCount} lições · treino automático ativo</span>
             </button>
           </div>
+          {confirmDelete && (
+            <div role="alertdialog" aria-label="Confirmar eliminação" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 space-y-2">
+              <p className="text-sm text-red-100">Apagar {confirmDelete.label}? Isto não dá para desfazer.</p>
+              <div className="flex gap-2">
+                <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-red-500 text-white text-sm font-bold" onClick={() => {
+                  if (confirmDelete.kind === 'conversation' && confirmDelete.id) onDeleteConversation(confirmDelete.id);
+                  if (confirmDelete.kind === 'project' && confirmDelete.id) onDeleteProject(confirmDelete.id);
+                  if (confirmDelete.kind === 'current') { onDeleteCurrentConversation(); onClose(); }
+                  setConfirmDelete(null);
+                }}>Apagar</button>
+                <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-white/8 text-zinc-100 text-sm font-semibold" onClick={() => setConfirmDelete(null)}>Cancelar</button>
+              </div>
+            </div>
+          )}
+          {q && (
+            <section aria-label="Resultados em todos os projetos" className="space-y-1.5">
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Em todos os projetos ({globalResults.length})</p>
+              {globalResults.length === 0 && <p className="px-1 text-xs text-zinc-500">Sem resultados nos títulos/mensagens.</p>}
+              {globalResults.map(({ project, conv }) => (
+                <button key={`${project.id}:${conv.id}`} type="button" className="w-full min-h-[48px] px-3 rounded-xl bg-[#0e1512] border border-white/8 text-left"
+                  onClick={() => {
+                    if (onSelectProjectConversation) onSelectProjectConversation(project.id, conv.id);
+                    else { onSelectProject(project.id); onSelectConversation(conv.id); }
+                    onClose();
+                  }}>
+                  <span className="block text-xs font-medium text-zinc-100 truncate">{conv.title}</span>
+                  <span className="block text-[11px] text-zinc-500 truncate">{project.name} · {conv.messages.length} mensagens</span>
+                </button>
+              ))}
+            </section>
+          )}
           <section aria-label="Ações rápidas" className="space-y-2">
             <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Ações rápidas</p>
             <button
@@ -293,11 +338,11 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => togglePin(conv.id)}
-                          aria-label={pinnedIds.includes(conv.id) ? `Desafixar conversa ${conv.title}` : `Fixar conversa ${conv.title}`}
-                          aria-pressed={pinnedIds.includes(conv.id)}
-                          className={`min-h-[44px] min-w-[40px] flex items-center justify-center ${pinnedIds.includes(conv.id) ? 'text-emerald-400' : 'text-zinc-600 hover:text-emerald-300'}`}
+                          aria-label={validPinnedIds.includes(conv.id) ? `Desafixar conversa ${conv.title}` : `Fixar conversa ${conv.title}`}
+                          aria-pressed={validPinnedIds.includes(conv.id)}
+                          className={`min-h-[44px] min-w-[40px] flex items-center justify-center ${validPinnedIds.includes(conv.id) ? 'text-emerald-400' : 'text-zinc-600 hover:text-emerald-300'}`}
                         >
-                          <Pin className="w-3.5 h-3.5" fill={pinnedIds.includes(conv.id) ? 'currentColor' : 'none'} />
+                          <Pin className="w-3.5 h-3.5" fill={validPinnedIds.includes(conv.id) ? 'currentColor' : 'none'} />
                         </button>
                         <button
                           type="button"
@@ -312,7 +357,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteConversation(conv.id)}
+                          onClick={() => setConfirmDelete({ kind: 'conversation', id: conv.id, label: `a conversa “${conv.title}”` })}
                           aria-label={`Eliminar conversa ${conv.title}`}
                           title="Eliminar conversa"
                           className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
@@ -437,7 +482,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteProject(proj.id)}
+                          onClick={() => setConfirmDelete({ kind: 'project', id: proj.id, label: `o projeto “${proj.name}” e as suas conversas` })}
                           aria-label={`Eliminar projeto ${proj.name}`}
                           title="Eliminar projeto"
                           className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
@@ -486,10 +531,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
           <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-red-300/70">Zona de perigo</p>
           <button
             type="button"
-            onClick={() => {
-              onDeleteCurrentConversation();
-              onClose();
-            }}
+            onClick={() => setConfirmDelete({ kind: 'current', label: 'a conversa atual' })}
             className="w-full min-h-[44px] px-3.5 rounded-xl bg-transparent border border-red-500/25 hover:bg-red-500/10 text-red-300 text-xs font-semibold flex items-center justify-center gap-2"
           >
             <Trash2 className="w-3.5 h-3.5" />

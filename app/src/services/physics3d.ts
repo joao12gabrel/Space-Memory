@@ -92,8 +92,19 @@ function moveAxis(body: PhysicsBody, axis: 'x' | 'z', delta: number, colliders: 
  * buffer+coyote, queda com velocidade terminal, aterragem no apoio mais alto,
  * teto, paredes sólidas, degraus pequenos e chão que nunca é atravessado.
  */
-export function stepPhysics(input: PhysicsBody, desired: { vx: number; vz: number; jumpPressed: boolean; now: number }, dtRaw: number, opts: PhysicsOptions): PhysicsStepResult {
-  const body: PhysicsBody = { ...input };
+const fin = (v: number, fb: number) => (Number.isFinite(v) ? v : fb);
+export function stepPhysics(input: PhysicsBody, desired: { vx: number; vz: number; jumpPressed: boolean; now: number }, dtRaw: number, optsIn: PhysicsOptions): PhysicsStepResult {
+  // v207: NaN em corpo/desejado/opções nunca propaga (personagem desaparecia).
+  const body: PhysicsBody = { ...input,
+    x: fin(input.x, 0), y: fin(input.y, 0), z: fin(input.z, 0),
+    vx: fin(input.vx, 0), vy: fin(input.vy, 0), vz: fin(input.vz, 0),
+    radius: clamp(fin(input.radius, 0.34), 0.05, 2), halfHeight: clamp(fin(input.halfHeight, 0.92), 0.1, 3) };
+  desired = { ...desired, vx: fin(desired.vx, 0), vz: fin(desired.vz, 0), now: fin(desired.now, 0) };
+  const opts: PhysicsOptions = { ...optsIn,
+    gravity: clamp(fin(optsIn.gravity, 14), 1, 40), jumpPower: clamp(fin(optsIn.jumpPower, 6.2), 0.5, 18),
+    bounds: Math.max(1, fin(optsIn.bounds, 24)),
+    colliders: (optsIn.colliders || []).filter((c) => [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite) && c.maxX > c.minX && c.maxZ > c.minZ && c.top > c.bottom),
+    groundAt: (x, z) => fin(optsIn.groundAt(x, z), -1.05) };
   const dt = clamp(Number.isFinite(dtRaw) ? dtRaw : 0, 0, 0.05);
   const stepHeight = opts.stepHeight ?? 0.48;
   const terminal = opts.terminalVelocity ?? 22;
@@ -164,18 +175,34 @@ const KIND_HALF_HEIGHT: Record<string, number> = {
   cylinder: 0.55, cone: 0.55, torus: 0.35, capsule: 0.6,
 };
 
-/** Objetos sólidos da cena viram caixas de colisão (itens/planos não bloqueiam). */
+/** Objetos sólidos viram AABB reais: rotação Y roda a caixa, GLB usa os
+ * bounds medidos, sprite usa sx/sy, centro Y é o Y renderizado (não uma
+ * fórmula com groundAt que dessincronizava em terreno inclinado). */
 export function collidersFromObjects(objects: Object3D[], groundAt: (x: number, z: number) => number, offsets: Record<string, { x?: number; z?: number }> = {}): Collider3D[] {
+  void groundAt;
   return objects
     .filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane')
     .map((o) => {
-      const x = o.x + (offsets[o.id]?.x || 0), z = (o.z || 0) + (offsets[o.id]?.z || 0);
-      const halfH = (KIND_HALF_HEIGHT[o.kind] ?? 0.5) * Math.max(0.2, o.sy || 1);
-      const centerY = groundAt(x, z) + Math.max(0.25, (o.y || 0) + 1.05);
-      const hx = Math.max(0.22, Math.abs(o.sx || 1) * 0.46);
-      const hz = Math.max(0.22, Math.abs(o.sz || 1) * 0.46);
-      return { id: o.id, name: o.name, minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, bottom: centerY - halfH, top: centerY + halfH };
-    });
+      const x = fin(o.x, 0) + (offsets[o.id]?.x || 0), z = fin(o.z, 0) + (offsets[o.id]?.z || 0);
+      const sx = Math.abs(fin(o.sx, 1)) || 1, sy = Math.abs(fin(o.sy, 1)) || 1, sz = Math.abs(fin(o.sz, 1)) || 1;
+      let hx: number, hz: number, halfH: number;
+      if (o.kind === 'glb' && o.glb?.bounds) {
+        hx = Math.max(0.12, o.glb.bounds[0] / 2 * sx);
+        halfH = Math.max(0.12, o.glb.bounds[1] / 2 * sy);
+        hz = Math.max(0.12, o.glb.bounds[2] / 2 * sz);
+      } else if (o.kind === 'sprite') {
+        hx = Math.max(0.18, sx * 0.42); halfH = Math.max(0.25, sy * 0.5); hz = 0.22;
+      } else {
+        hx = Math.max(0.22, sx * 0.46); hz = Math.max(0.22, sz * 0.46);
+        halfH = (KIND_HALF_HEIGHT[o.kind] ?? 0.5) * Math.max(0.2, sy);
+      }
+      const ry = fin(o.ry, 0) * Math.PI / 180;
+      const cos = Math.abs(Math.cos(ry)), sin = Math.abs(Math.sin(ry));
+      const rx2 = hx * cos + hz * sin, rz2 = hx * sin + hz * cos;
+      const centerY = fin(o.y, 0);
+      return { id: o.id, name: o.name, minX: x - rx2, maxX: x + rx2, minZ: z - rz2, maxZ: z + rz2, bottom: centerY - halfH, top: centerY + halfH };
+    })
+    .filter((c) => [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite));
 }
 
 export interface PhysicsValidation { ok: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; summary: string }
@@ -218,7 +245,19 @@ export function validateGamePhysics(project: Studio3DProject): PhysicsValidation
   checks.push({ name: 'Limite do mundo segura', ok: edge.body.x <= bounds + 0.001, detail: `x máximo ${edge.body.x.toFixed(2)} / limite ${bounds.toFixed(2)}` });
 
   const solidCount = colliders.length;
-  checks.push({ name: 'Objetos sólidos com colisão', ok: true, detail: `${solidCount} objeto(s) sólido(s) na cena (itens e chão não bloqueiam)` });
+  const expectedSolids = project.objects.filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane').length;
+  const collidersValid = colliders.every((c) => c.maxX > c.minX && c.maxZ > c.minZ && c.top > c.bottom
+    && [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite));
+  checks.push({ name: 'Objetos sólidos com colisão', ok: collidersValid && solidCount === expectedSolids,
+    detail: `${solidCount}/${expectedSolids} objeto(s) sólido(s) com AABB válido (itens e chão não bloqueiam)` });
+  const player = project.objects.find((o) => o.role === 'player');
+  const spawnBody = makePhysicsBody(player?.x ?? 0, groundAt(player?.x ?? 0, player?.z ?? 0), player?.z ?? 0);
+  const spawnInside = colliders.some((c) => overlapsXZ(spawnBody, c) && feetY(spawnBody) < c.top - 0.48 && headY(spawnBody) > c.bottom);
+  checks.push({ name: 'Spawn do jogador livre', ok: !!player && !spawnInside,
+    detail: player ? (spawnInside ? 'jogador nasce dentro de um objeto sólido — move-o' : `spawn (${spawnBody.x.toFixed(1)}, ${spawnBody.z.toFixed(1)}) sem sobreposição`) : 'sem jogador definido' });
+  const cfgOk = Number.isFinite(opts.gravity) && opts.gravity >= 1 && opts.gravity <= 40
+    && Number.isFinite(opts.jumpPower) && opts.jumpPower >= 0.5 && opts.jumpPower <= 18;
+  checks.push({ name: 'Config física válida', ok: cfgOk, detail: `gravidade ${opts.gravity}, salto ${opts.jumpPower}, limite ±${bounds.toFixed(1)}` });
   const ok = checks.every((c) => c.ok);
   return { ok, checks, summary: checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.name} — ${c.detail}`).join('\n') };
 }

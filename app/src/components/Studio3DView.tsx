@@ -26,7 +26,7 @@ import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
-  DEFAULT_GAME3D, normalizeCamera, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  DEFAULT_GAME3D, flushStudio3DSave, normalizeCamera, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
@@ -74,7 +74,16 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
   const [imageTick, setImageTick] = useState(0);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const scrollToSection = (id: string) => rootRef.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const scrollToSection = (id: string) => {
+    // v207 âncora fiável: fechar o menu muda o layout, por isso espera 2
+    // frames e rola o contentor certo com offset do header sticky.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const root = rootRef.current; const el = root?.querySelector(`#${id}`) as HTMLElement | null;
+      if (!root || !el) return;
+      const top = root.scrollTop + el.getBoundingClientRect().top - root.getBoundingClientRect().top - 118;
+      root.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }));
+  };
   const goWorkspace = (label: string, id: string) => { setWorkspace(label); setMenuOpen(false); scrollToSection(id); }; // vida-camara-reorganizado-v193
   // v200: vida sem mexer o mundo de um lado para o outro — respiração mínima.
   const displayCamera = normalizeCamera(lifeMode === 'still' ? camera : {
@@ -97,6 +106,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
 
   const update = (next: Studio3DProject) => { setProject(next); saveStudio3DProject(next); };
+  useEffect(() => onStudio3DSaveError((msg) => { if (msg) setNotice(`⚠️ ${msg}`); }), []);
+  useEffect(() => () => { flushStudio3DSave(); }, []);
   useEffect(() => { // ai-sandbox-compilar-testar-v198: GLB vindo das Imagens entra como jogador
     try {
       const raw = localStorage.getItem(PENDING_GLB_KEY);
@@ -135,9 +146,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     const canvas = canvasRef.current; if (!canvas) return;
     const resize = () => {
       const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const w = Math.max(320, Math.min(1800, Math.round(r.width * dpr)));
-      const h = Math.max(320, Math.min(1600, Math.round(r.height * dpr)));
+      const scale = Math.min(2, window.devicePixelRatio || 1, 1800 / r.width, 1600 / r.height);
+      const w = Math.max(2, Math.round(r.width * scale));
+      const h = Math.max(2, Math.round(r.height * scale));
       setCanvasSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     };
     resize();
@@ -173,6 +184,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     const loadImg = (url: string) => {
       let img = imageCacheRef.current.get(url);
       if (!img) {
+        if (imageCacheRef.current.size > 40) imageCacheRef.current.delete(imageCacheRef.current.keys().next().value as string);
         img = new Image();
         img.onload = () => setImageTick((t) => t + 1);
         img.onerror = () => setImageTick((t) => t + 1);
@@ -209,7 +221,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fill();
           if (img?.complete && img.naturalWidth) {
             const ratio = img.naturalWidth / img.naturalHeight;
-            const h = poly.size, w = h * Math.min(1.5, Math.max(0.4, ratio));
+            let h = poly.size, w = (poly.sizeX || poly.size);
+            if (w / h > ratio) w = h * ratio; else h = w / ratio;
             ctx.drawImage(img, poly.cx - w / 2, poly.cy - h, w, h);
           } else {
             ctx.font = `${Math.max(28, poly.size * 0.6)}px serif`; ctx.textAlign = 'center';
@@ -278,8 +291,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain scroll-pt-[118px] [scrollbar-gutter:stable]" data-scroll="scroll-fim-viewport-proporcao-auditoria-v206 bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="scroll-fim-viewport-proporcao-auditoria-v206 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
-      <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain scroll-pt-[118px] [scrollbar-gutter:stable]" data-scroll="auditoria-total-v207 scroll-fim-viewport-proporcao-auditoria-v206 bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="scroll-fim-viewport-proporcao-auditoria-v206 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+      <style>{`#studio3d-root button{min-height:44px}#studio3d-root input:not([type=range]):not([type=color]):not([type=checkbox]),#studio3d-root select,#studio3d-root summary{min-height:44px}#studio3d-root input[type=range]{min-height:36px}#studio3d-root section[id],#studio3d-root div[id^=studio3d-]{scroll-margin-top:118px}#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-28"> {/* v206 folga p/ fim alcançável acima da nav */}
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
         <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">

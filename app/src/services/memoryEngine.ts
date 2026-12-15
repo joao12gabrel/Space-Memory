@@ -22,6 +22,16 @@ const WORKSTYLE_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
   { pattern: /\b(?:gr[áa]tis|gratuito|sem pagar|open.?source)\b/i, label: 'Preferência por ferramentas gratuitas' },
 ];
 
+/** Segredos nunca entram em memória/resumo automático. */
+export function containsSecret(text: string): boolean {
+  return /(api[\s_-]?key|chave\s+(api|de acesso)|password|palavra[-\s]?passe|senha|token|secret|segredo|authorization|bearer\s+\S+|AIza[0-9A-Za-z_-]{10,}|sk-(?:or-)?[0-9A-Za-z_-]{10,}|nvapi-[0-9A-Za-z_-]{10,}|gsk_[0-9A-Za-z_-]{10,}|hf_[0-9A-Za-z_-]{10,}|ghp_[0-9A-Za-z]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)/i.test(text || '');
+}
+export function isInformationalQuestion(text: string): boolean {
+  const t = (text || '').trim();
+  if (!t || t.startsWith('/')) return false;
+  return /^(como|o que|que|qual|quais|porqu[êe]|quando|onde|quem|explica|diz-me como|podes explicar|é possível|dá para)\b/i.test(t)
+    && (t.includes('?') || /^(explica|diz-me como|podes explicar)\b/i.test(t));
+}
 function cleanTopicTitle(raw: string): string {
   return raw
     .replace(/["'«»]/g, '')
@@ -49,6 +59,9 @@ export function extractPersistentMemories(
   projectKeywords: string[];
 } {
   const now = Date.now();
+  if (containsSecret(userText) || isInformationalQuestion(userText)) {
+    return { nextProfile: existing, newFactsCount: 0, projectKeywords: activeProject.topicKeywords || [] };
+  }
   const nextStyle = new Set(existing.workStyle);
   const nextStack = new Set(existing.preferredStack);
   const facts = [...existing.facts];
@@ -112,7 +125,7 @@ export function extractPersistentMemories(
     /(?:lembra-te(?:\s+sempre)?(?:\s+que)?|guarda\s+(?:na\s+mem[óo]ria|isto)\s*:?)\s+([^.!?\n]{5,140})/i
   );
   if (rememberMatch?.[1]) {
-    upsertFact('Nota memorizada', rememberMatch[1].trim(), 'estilo');
+    upsertFact('Nota memorizada', rememberMatch[1].trim(), 'estilo', activeProject.id);
   }
 
   // Keywords do projeto
@@ -146,7 +159,7 @@ export function buildUpdatedProjectSummary(
 ): string {
   const existing = (project.memorySummary || '').trim();
   const cleanUser = latestUserText.replace(/\s+/g, ' ').trim();
-  if (!cleanUser) return existing;
+  if (!cleanUser || containsSecret(cleanUser)) return existing;
 
   // Evita poluir resumo com cumprimentos triviais
   if (/^(ol[áa]|oi|bom dia|boa tarde|boa noite|obrigado|ok|fixe)\.?$/i.test(cleanUser)) {
@@ -183,7 +196,7 @@ export function detectChatProjectCommand(
   inferredContext?: string;
 } | null {
   const text = userText.trim();
-  if (!text) return null;
+  if (!text || isInformationalQuestion(text) || containsSecret(text)) return null;
 
   // 1. Mudar para projeto existente
   const switchMatch = text.match(
@@ -297,7 +310,7 @@ export function buildMemoryPromptBlock(
     lines.push(`Tecnologias e ferramentas habituais: ${profile.preferredStack.join(', ')}.`);
   }
 
-  const globalFacts = profile.facts.filter((f) => !f.projectId || f.projectId === activeProject.id).slice(0, 20);
+  const globalFacts = profile.facts.filter((f) => (!f.projectId || f.projectId === activeProject.id) && !containsSecret(`${f.label} ${f.value}`)).slice(0, 20);
   if (globalFacts.length > 0) {
     lines.push(
       'Memória persistente relevante:\n' +
@@ -309,17 +322,8 @@ export function buildMemoryPromptBlock(
     lines.push(`Contexto do projeto ativo (${activeProject.name}): ${activeProject.memorySummary}`);
   }
 
-  const otherProjects = allProjects
-    .filter((p) => p.id !== activeProject.id && (p.memorySummary || p.messages.length > 0))
-    .slice(0, 12);
-  if (otherProjects.length > 0) {
-    lines.push(
-      'Outros projetos guardados:\n' +
-        otherProjects
-          .map((p) => `- ${p.name}: ${p.memorySummary || `${p.messages.length} mensagens`}`)
-          .join('\n')
-    );
-  }
-
+  // Sem fuga entre projetos: resumos/mensagens de outros projetos nunca
+  // entram no prompt deste projeto (só memória global + projeto ativo).
+  void allProjects;
   return lines.join('\n\n');
 }

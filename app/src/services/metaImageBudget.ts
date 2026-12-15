@@ -45,8 +45,7 @@ function writeStored(count: number, reserved: number): MetaImageBudget {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ count: safeCount, reserved: safeReserved, updatedAt: new Date().toISOString() }));
     }
   } catch {
-    // Se não persistir, a reserva em memória deste pedido continua a bloquear
-    // esta chamada; a UI avisa que o contador vive neste telemóvel.
+    try { if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('sm-storage-warning', { detail: 'Não consegui guardar o contador Meta (armazenamento cheio): confirma o gasto no painel Meta antes de gerar outra.' })); } catch { /* best-effort */ }
   }
   return describe(safeCount, safeReserved);
 }

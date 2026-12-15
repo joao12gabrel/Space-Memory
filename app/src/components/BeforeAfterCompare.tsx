@@ -33,17 +33,33 @@ export default function BeforeAfterCompare({ beforeUrl, afterUrl, name, download
   beforeUrl: string; afterUrl: string; name: string; download?: boolean;
 }) {
   const [pct, setPct] = useState(50);
+  // Alinhamento antes/depois: a moldura segue a proporção do DEPOIS e o
+  // ANTES entra em cover na mesma moldura. Com object-contain dos dois numa
+  // caixa 4/3 fixa, proporções diferentes (recorte/rotação) davam escalas e
+  // margens diferentes e o cursor cortava sítios que não correspondiam.
+  const [afterRatio, setAfterRatio] = useState(4 / 3);
+  const setFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    if (r.width > 0) setPct(Math.max(0, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100))));
+  };
   return (
     <div aria-label="Comparar antes e depois" className="space-y-1.5">
-      <div className="relative w-full max-h-[52dvh] aspect-[4/3] rounded-xl overflow-hidden bg-black/60 border border-white/10">
-        <img src={afterUrl} alt={`Depois: ${name}`} referrerPolicy="no-referrer"
+      <div
+        role="presentation"
+        onPointerDown={setFromPointer}
+        onPointerMove={(e) => { if (e.buttons > 0) setFromPointer(e); }}
+        className="relative mx-auto max-h-[52dvh] rounded-xl overflow-hidden bg-black/60 border border-white/10 touch-pan-y cursor-ew-resize"
+        style={{ aspectRatio: `${afterRatio}`, width: `min(100%, calc(52dvh * ${afterRatio}))` }}
+      >
+        <img src={afterUrl} alt={`Depois: ${name}`} referrerPolicy="no-referrer" draggable={false}
+          onLoad={(e) => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setAfterRatio(i.naturalWidth / i.naturalHeight); }}
           className="absolute inset-0 w-full h-full object-contain" />
-        <img src={beforeUrl} alt={`Antes: ${name}`} referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-contain"
+        <img src={beforeUrl} alt={`Antes: ${name}`} referrerPolicy="no-referrer" draggable={false}
+          className="absolute inset-0 w-full h-full object-cover"
           style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />
-        <span className="absolute top-1.5 left-1.5 text-[10px] font-black bg-black/65 text-amber-300 px-1.5 py-0.5 rounded">ANTES</span>
-        <span className="absolute top-1.5 right-1.5 text-[10px] font-black bg-black/65 text-emerald-300 px-1.5 py-0.5 rounded">DEPOIS</span>
-        <span aria-hidden className="absolute top-0 bottom-0 w-0.5 bg-emerald-400/90" style={{ left: `${pct}%` }} />
+        <span className="absolute top-1.5 left-1.5 text-[10px] font-black bg-black/65 text-amber-300 px-1.5 py-0.5 rounded pointer-events-none">ANTES</span>
+        <span className="absolute top-1.5 right-1.5 text-[10px] font-black bg-black/65 text-emerald-300 px-1.5 py-0.5 rounded pointer-events-none">DEPOIS</span>
+        <span aria-hidden className="absolute top-0 bottom-0 w-0.5 bg-emerald-400/90 pointer-events-none" style={{ left: `${pct}%` }} />
       </div>
       <label className="flex items-center gap-2 text-[11px] text-zinc-400">
         <span className="shrink-0 font-bold">◐ Antes/depois</span>

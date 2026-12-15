@@ -21,7 +21,7 @@ Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
 se todos os provedores falharem devolve 502 com o erro.
 """
 from __future__ import annotations
-import base64, hashlib, json, os, re, threading, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, hashlib, hmac, ipaddress, json, os, re, socket, threading, time, urllib.error, urllib.parse, urllib.request, uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -42,6 +42,34 @@ PROVIDERS = [
 ]
 
 def now(): return datetime.now(timezone.utc).isoformat(timespec="seconds")
+_SECRET_RE=re.compile(r"(nvapi-|gsk_|sk-or-|sk-|hf_|AIza)[A-Za-z0-9_\-]{8,}")
+def _safe_error(e):
+    return _SECRET_RE.sub(r"\1…", str(e))[:500]
+def _read_limited(r, limit=12_000_000):
+    body=r.read(limit+1)
+    if len(body)>limit: raise RuntimeError("resposta externa demasiado grande")
+    return body
+def _public_https_url(url):
+    u=urllib.parse.urlparse(str(url or ""))
+    if u.scheme!="https" or not u.hostname or u.username or u.password: raise RuntimeError("URL externa não permitida")
+    host=u.hostname.lower()
+    if host in ("localhost",) or host.endswith((".local",".internal")): raise RuntimeError("URL externa não permitida")
+    try:
+        infos=socket.getaddrinfo(host,443,type=socket.SOCK_STREAM)
+        for info in infos:
+            ip=ipaddress.ip_address(info[4][0])
+            if not ip.is_global: raise RuntimeError("URL externa não permitida")
+    except RuntimeError: raise
+    except Exception: raise RuntimeError("não consegui validar URL externa")
+    return str(url)
+_RATE={}
+def _rate_ok(ip, bucket, limit=60, window=60):
+    now_s=time.time(); key=(ip,bucket)
+    with LOCK:
+        hits=[t for t in _RATE.get(key,[]) if now_s-t<window]
+        if len(hits)>=limit: _RATE[key]=hits; return False
+        hits.append(now_s); _RATE[key]=hits[-limit:]; return True
+
 def load_store():
     try: return json.loads(STORE.read_text(encoding="utf-8"))
     except Exception: return {"references": [], "learnings": []}
@@ -57,7 +85,7 @@ def call_provider(url, key, model, messages):
         "Content-Type": "application/json",
         **({"Authorization": "Bearer " + key} if key else {})})
     with urllib.request.urlopen(req, timeout=25) as r:
-        j = json.loads(r.read().decode("utf-8"))
+        j = json.loads(_read_limited(r,2_000_000).decode("utf-8"))
     txt = j["choices"][0]["message"]["content"]
     if not txt or not txt.strip(): raise ValueError("resposta vazia")
     return txt.strip()
@@ -103,7 +131,7 @@ def chat(messages):
     for name, url, key, model, label in PROVIDERS:
         if name != "llm7" and not key: continue
         try: return {"text": call_provider(url, key, model, messages), "model": label, "provider": name}
-        except Exception as e: errors.append(f"{name}: {e}")
+        except Exception as e: errors.append(f"{name}: {_safe_error(e)}")
     raise RuntimeError("nenhum provedor respondeu (" + "; ".join(errors) + ")")
 
 def _img_post(url, key, payload, timeout=110):
@@ -111,9 +139,9 @@ def _img_post(url, key, payload, timeout=110):
         "Content-Type": "application/json", "Authorization": "Bearer " + key})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            body, ctype = r.read(), r.headers.get_content_type()
+            body, ctype = _read_limited(r), r.headers.get_content_type()
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:300]
+        detail = _safe_error(e.read(2000).decode("utf-8", "replace"))[:300]
         raise RuntimeError(f"HTTP {e.code} {detail}")
     if ctype.startswith("image/"):
         return "data:" + ctype + ";base64," + base64.b64encode(body).decode()
@@ -128,12 +156,14 @@ def _img_post(url, key, payload, timeout=110):
 def _req_json(url, payload, headers=None, timeout=110):
     req=urllib.request.Request(url,data=json.dumps(payload).encode(),headers={"Content-Type":"application/json",**(headers or {})})
     try:
-        with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read().decode("utf-8","replace"))
-    except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {e.read().decode('utf-8','replace')[:300]}")
+        with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(_read_limited(r).decode("utf-8","replace"))
+    except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {_safe_error(e.read(2000).decode('utf-8','replace'))[:300]}")
 def _fetch_data(url,headers=None):
+    url=_public_https_url(url)
     req=urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (Linux; Android 14) SpaceMemory/62",**(headers or {})})
-    with urllib.request.urlopen(req,timeout=110) as r:
-        body,ctype=r.read(),r.headers.get_content_type()
+    with urllib.request.urlopen(req,timeout=30) as r:
+        _public_https_url(r.geturl())
+        body,ctype=_read_limited(r),r.headers.get_content_type()
     if not ctype.startswith("image/"):raise RuntimeError(f"URL sem imagem ({ctype})")
     return "data:"+ctype+";base64,"+base64.b64encode(body).decode()
 def _extract_image(j):
@@ -159,8 +189,8 @@ def _multipart(url,key,fields):
     chunks.append(f"--{boundary}--\r\n".encode())
     req=urllib.request.Request(url,data=b"".join(chunks),headers={"Authorization":"Bearer "+key,"Accept":"image/*","Content-Type":"multipart/form-data; boundary="+boundary})
     try:
-        with urllib.request.urlopen(req,timeout=110) as r:body,ctype=r.read(),r.headers.get_content_type()
-    except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {e.read().decode('utf-8','replace')[:300]}")
+        with urllib.request.urlopen(req,timeout=110) as r:body,ctype=_read_limited(r),r.headers.get_content_type()
+    except urllib.error.HTTPError as e:raise RuntimeError(f"HTTP {e.code} {_safe_error(e.read(2000).decode('utf-8','replace'))[:300]}")
     if ctype.startswith("image/"):return "data:"+ctype+";base64,"+base64.b64encode(body).decode()
     return _extract_image(json.loads(body.decode("utf-8","replace")))
 
@@ -255,7 +285,7 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             for _ in range(16):
                 time.sleep(5)
                 req=urllib.request.Request("https://www.kavel.ai/api/ai/anon-query?taskId="+urllib.parse.quote(str(tid))+"&provider="+urllib.parse.quote(str(prov))+"&mediaType=image",headers=hdr)
-                with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
+                with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(_read_limited(r,2_000_000).decode())
                 dd=res.get("data") or {}
                 if dd.get("wall"):raise RuntimeError(str(dd.get("reason") or "quota Kavel"))
                 imgs=dd.get("images") or res.get("images")
@@ -279,12 +309,12 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             for _ in range(40):
                 time.sleep(5)
                 req=urllib.request.Request("https://aihorde.net/api/v2/generate/check/"+urllib.parse.quote(str(tid)),headers=hdr)
-                with urllib.request.urlopen(req,timeout=30) as r:chk=json.loads(r.read().decode())
+                with urllib.request.urlopen(req,timeout=30) as r:chk=json.loads(_read_limited(r,2_000_000).decode())
                 if chk.get("faulted"):raise RuntimeError("tarefa AI Horde falhou")
                 if chk.get("done"):break
             else:raise RuntimeError("timeout fila AI Horde (anonimo, prioridade baixa)")
             req=urllib.request.Request("https://aihorde.net/api/v2/generate/status/"+urllib.parse.quote(str(tid)),headers=hdr)
-            with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
+            with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(_read_limited(r,2_000_000).decode())
             gens=res.get("generations") or []
             if not gens:raise RuntimeError("AI Horde sem geracoes")
             return done(_extract_image(gens[0].get("img")),"AI Horde gratis anonimo (fila voluntarios)",0)
@@ -319,7 +349,7 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             for _ in range(30):
                 time.sleep(3)
                 req=urllib.request.Request("https://api.novita.ai/v3/async/task-result?task_id="+urllib.parse.quote(tid),headers=h)
-                with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(r.read().decode())
+                with urllib.request.urlopen(req,timeout=30) as r:res=json.loads(_read_limited(r,2_000_000).decode())
                 st=((res.get("task") or {}).get("status") or res.get("status") or "").upper()
                 if st in ("TASK_STATUS_SUCCEED","SUCCEEDED","SUCCESS"):return done(_extract_image(res),"SDXL (Novita, voucher novo utilizador variável)",0)
                 if "FAIL" in st:raise RuntimeError("tarefa falhou")
@@ -350,7 +380,7 @@ def image_route(prompt, seed=0, cf_account="", cf_token="", hf_key="", quality="
             req=urllib.request.Request("https://api.segmind.com/v1/sdxl1.0-txt2img",
                 data=json.dumps({"prompt":prompt,"samples":1,"scheduler":"UniPC","num_inference_steps":25,"guidance_scale":7.5,"seed":seed or 42,"img_width":1024,"img_height":1024,"base64":True}).encode(),
                 headers={"Content-Type":"application/json","x-api-key":keys["segmindKey"]})
-            with urllib.request.urlopen(req,timeout=110) as r:body,ctype=r.read(),r.headers.get_content_type()
+            with urllib.request.urlopen(req,timeout=110) as r:body,ctype=_read_limited(r),r.headers.get_content_type()
             if ctype.startswith("image/"):return done("data:"+ctype+";base64,"+base64.b64encode(body).decode(),"SDXL (Segmind, pago a partir $10)",0)
             return done(_extract_image(json.loads(body.decode("utf-8","replace"))),"SDXL (Segmind, pago a partir $10)",0)
         except Exception as e:errors.append(f"Segmind: {e}")
@@ -390,10 +420,10 @@ def _kaggle_req(user, key, method, path, payload=None, raw=None, ctype="applicat
         headers={"Authorization": "Basic " + auth, "Content-Type": ctype})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
-            body = r.read().decode("utf-8", "replace")
+            body = _read_limited(r,2_000_000).decode("utf-8", "replace")
             return r.status, (json.loads(body) if body.strip().startswith(("{", "[")) else {"raw": body[:300]})
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:300]
+        detail = _safe_error(e.read(2000).decode("utf-8", "replace"))[:300]
         raise RuntimeError(f"Kaggle HTTP {e.code} {detail}")
 
 def kaggle_sync(user, key, slug, dataset_jsonl, image_jsonl="", image_config_json=""):
@@ -417,9 +447,10 @@ def kaggle_sync(user, key, slug, dataset_jsonl, image_jsonl="", image_config_jso
         _, up = _kaggle_req(user, key, "POST", f"datasets/upload/file/{len(content)}/{int(time.time()*1000)}", raw=form, ctype=f"multipart/form-data; boundary={boundary}")
         token, create_url = up.get("token"), up.get("createUrl") or up.get("create_url")
         if not token or not create_url: raise RuntimeError("Kaggle não devolveu token/URL de upload")
+        create_url=_public_https_url(create_url)
         req = urllib.request.Request(create_url, data=content, method="PUT", headers={"Content-Type": "application/octet-stream"})
         try:
-            with urllib.request.urlopen(req, timeout=90) as r: r.read()
+            with urllib.request.urlopen(req, timeout=90) as r: _read_limited(r,2_000_000)
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"upload Kaggle HTTP {e.code}")
         files.append({"token": token, "description": description})
@@ -468,9 +499,11 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
     def do_OPTIONS(self): self.send_json(200, {"ok": True})
     def authorized(self):
-        return not TOKEN or self.headers.get("X-Space-Token") == TOKEN
+        return not TOKEN or hmac.compare_digest(self.headers.get("X-Space-Token") or "", TOKEN)
     def body_json(self, limit=200_000):
-        n = int(self.headers.get("Content-Length") or 0)
+        try: n = int(self.headers.get("Content-Length") or 0)
+        except Exception: raise ValueError("Content-Length inválido")
+        if n < 0: raise ValueError("Content-Length inválido")
         if n > limit: raise ValueError("pedido demasiado grande")
         data = json.loads(self.rfile.read(n).decode("utf-8") or "{}") if n else {}
         if not isinstance(data, dict): raise ValueError("JSON tem de ser um objeto")
@@ -478,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = self.path.split("?")[0]
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 120,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 207,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
         if p == "/search":
@@ -493,6 +526,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"error": "endpoint não existe"})
     def do_POST(self):
         p = self.path.split("?")[0]
+        if not _rate_ok(self.client_address[0], p, 30 if p in ("/chat","/image","/nvidia/chat","/meta-image") else 60):
+            return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})
         try: data = self.body_json(5_000_000 if p in ("/kaggle/sync", "/nvidia/chat") else 200_000)
         except Exception: return self.send_json(400, {"error": "JSON inválido ou demasiado grande"})
@@ -546,7 +581,7 @@ class Handler(BaseHTTPRequestHandler):
                     str(data.get("hfKey", ""))[:300], str(data.get("quality","eco"))[:10],
                     {**{k:(str(data.get(k,""))[:300] if k!="ovh" else bool(data.get("ovh",True)))
                      for k in ("ovh","ovhKey","metaKey","stabilityKey","novitaKey","togetherKey","replicateKey","falKey","segmindKey","openrouterKey","openrouterImageModel")},
-                     "kavel":bool(data.get("kavel",True)),"freeOnly":bool(data.get("freeOnly")),
+                     "kavel":bool(data.get("kavel",True)),"horde":bool(data.get("horde",True)),"freeOnly":bool(data.get("freeOnly")),
                      "useMeta":bool(data.get("useMeta")),"metaSpentCents":int(data.get("metaSpentCents") or 0),
                      "metaCapCents":min(200,int(data.get("metaCapCents") or 200))}))
             if p == "/references":
@@ -571,9 +606,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             return self.send_json(400, {"error": str(e)})
         except RuntimeError as e:
-            return self.send_json(502, {"error": str(e)})
+            return self.send_json(502, {"error": _safe_error(e)})
         except Exception as e:
-            return self.send_json(500, {"error": str(e)})
+            return self.send_json(500, {"error": _safe_error(e)})
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))

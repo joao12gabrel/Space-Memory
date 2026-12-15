@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-15T06:12:24.495Z",
-  "version": "v203",
-  "pass": 148,
+  "at": "2026-12-15T06:48:14.232Z",
+  "version": "v207",
+  "pass": 158,
   "fail": 0,
   "results": [
     {
-      "name": "Versão v203 visível",
+      "name": "Versão v207 visível",
       "ok": true,
       "detail": ""
     },
@@ -25,7 +25,7 @@
       "detail": ""
     },
     {
-      "name": "Index React v203",
+      "name": "Index React v207",
       "ok": true,
       "detail": ""
     },
@@ -771,6 +771,26 @@
     },
     {
       "name": "SceneDocument CommandBus GLB preflight credits v203",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Audio skill adaptativa fontes unificadas ceu sol v205",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "GLB endireitar camara closeup audio v205",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Scroll fim menu viewport proporcao auditoria v206",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Auditoria total v207 chat imagens jogo api",
       "ok": true,
       "detail": ""
     }

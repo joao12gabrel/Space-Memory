@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d';
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
-import { qualityProfile, type Quality3D } from '../services/realistic3d';
+import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
 
 type V3 = [number, number, number];
 interface Buf { pos: number[]; nor: number[]; col: number[]; par: number[]; idx: number[]; aidx: number[] }
@@ -145,10 +145,18 @@ function buildStatic(p: Studio3DProject, quality: Quality3D): { buf: Buf; trees:
   }
   const out = { buf: b, trees }; staticCache.clear(); staticCache.set(cacheKey, out); return out;
 }
-export function buildRealisticScene(p: Studio3DProject, frame: number, quality: Quality3D): { buf: Buf; stats: RealisticStats; sprites: Array<{ o: Object3D; x: number; y: number; z: number }> } {
+export interface RealisticSceneParts {
+  staticBuf: Buf; staticKey: string; dynamicBuf: Buf;
+  stats: RealisticStats; sprites: Array<{ o: Object3D; x: number; y: number; z: number }>;
+}
+/** v207 cena em partes: estático (terreno/árvores) reutilizável em buffers
+ * persistentes; dinâmico (objetos) pequeno e reenviado por frame. Antes
+ * copiava-se o buffer estático inteiro + recriavam-se programas/buffers GL
+ * a cada frame. */
+export function buildRealisticSceneParts(p: Studio3DProject, frame: number, quality: Quality3D): RealisticSceneParts {
   const w = normalizeWorld3D(p.world);
   const stat = buildStatic(p, quality);
-  const b: Buf = { pos: [...stat.buf.pos], nor: [...stat.buf.nor], col: [...stat.buf.col], par: [...stat.buf.par], idx: [...stat.buf.idx], aidx: [...stat.buf.aidx] };
+  const b: Buf = newBuf();
   const trees = stat.trees; const sprites: Array<{ o: Object3D; x: number; y: number; z: number }> = [];
   for (const o of p.objects.filter((x) => x.visible && !(w.enabled && x.kind === 'plane'))) {
     const t = transformAtFrame(o, frame, p.fps);
@@ -158,10 +166,15 @@ export function buildRealisticScene(p: Studio3DProject, frame: number, quality: 
     blobShadow(b, t.x, groundY + 0.04, t.z, 0.72 * Math.max(t.sx, t.sz));
     if (o.kind === 'sprite') { sprites.push({ o, x: t.x, y: t.y, z: t.z }); const m = box(Math.max(0.4, t.sx), Math.max(0.6, t.sy), 0.07); pushMesh(b, m.v, m.f, { ...xf, rx: 0, rz: 0 }, col, [0.8, 0, 0, 0.25], false); continue; }
     if (o.kind === 'glb' && o.glb?.positions?.length) {
-      const verts: V3[] = []; for (let i = 0; i + 2 < o.glb.positions.length; i += 3) verts.push([o.glb.positions[i], o.glb.positions[i + 1], o.glb.positions[i + 2]]);
-      const byColor = new Map<string, number[][]>();
-      for (let i = 0, fi = 0; i + 2 < o.glb.indices.length; i += 3, fi++) { const c = o.glb.faceColors[fi] || o.color; const l = byColor.get(c) || []; l.push([o.glb.indices[i], o.glb.indices[i + 1], o.glb.indices[i + 2]]); byColor.set(c, l); }
-      byColor.forEach((faces, c) => pushMesh(b, verts, faces, xf, hexRgb(c), par));
+      // v207 passagem única com cor por vértice (aCol): antes agrupava por
+      // cor e pushMesh transformava TODOS os vértices por cada cor.
+      const prepared = preparedGlb(o.glb, o.color);
+      const world = prepared.verts.map((v) => { const r = rot([v[0] * xf.sx, v[1] * xf.sy, v[2] * xf.sz], xf.rx, xf.ry, xf.rz); return [r[0] + xf.x, r[1] + xf.y, r[2] + xf.z] as V3; });
+      const worldNor = prepared.normals.map((n) => rot(n, xf.rx, xf.ry, xf.rz));
+      for (let t = 0; t < prepared.tris.length; t++) {
+        const [ia, ib, ic] = prepared.tris[t];
+        pushTri(b, [world[ia], world[ib], world[ic]], [worldNor[ia], worldNor[ib], worldNor[ic]], prepared.colors[t], par);
+      }
       continue;
     }
     if (o.kind === 'character') {
@@ -190,7 +203,44 @@ export function buildRealisticScene(p: Studio3DProject, frame: number, quality: 
     const geo = o.kind === 'sphere' ? sphere(0.52, 24, 17) : o.kind === 'cylinder' ? cyl(0.42, 0.42, 1.05, 22) : o.kind === 'cone' ? cyl(0.55, 0.02, 1.15, 22) : o.kind === 'torus' ? torus(0.42, 0.17) : o.kind === 'capsule' ? capsule(0.34, 0.7) : o.kind === 'plane' ? box(1, 0.06, 1) : box(0.95, 0.95, 0.95);
     pushMesh(b, geo.v, geo.f, o.kind === 'capsule' ? { ...xf, sy: xf.sy * 1.9 } : xf, col, par, o.kind !== 'cube' && o.kind !== 'plane');
   }
-  return { buf: b, stats: { triangles: (b.idx.length + b.aidx.length) / 3, vertices: b.pos.length / 3, trees }, sprites };
+  const stats = {
+    triangles: (stat.buf.idx.length + stat.buf.aidx.length + b.idx.length + b.aidx.length) / 3,
+    vertices: (stat.buf.pos.length + b.pos.length) / 3, trees,
+  };
+  return { staticBuf: stat.buf, staticKey: quality + JSON.stringify(w), dynamicBuf: b, stats, sprites };
+}
+export function buildRealisticScene(p: Studio3DProject, frame: number, quality: Quality3D): { buf: Buf; stats: RealisticStats; sprites: Array<{ o: Object3D; x: number; y: number; z: number }> } {
+  const parts = buildRealisticSceneParts(p, frame, quality);
+  const st = parts.staticBuf, dy = parts.dynamicBuf, vOff = st.pos.length / 3;
+  const buf: Buf = {
+    pos: [...st.pos, ...dy.pos], nor: [...st.nor, ...dy.nor], col: [...st.col, ...dy.col], par: [...st.par, ...dy.par],
+    idx: [...st.idx, ...dy.idx.map((i) => i + vOff)], aidx: [...st.aidx, ...dy.aidx.map((i) => i + vOff)],
+  };
+  return { buf, stats: parts.stats, sprites: parts.sprites };
+}
+// Cache local do GLB: vértices/normais suaves/cores por face calculados 1×.
+interface PreparedGlb { verts: V3[]; normals: V3[]; tris: Array<[number, number, number]>; colors: V3[] }
+const preparedGlbCache = new WeakMap<object, Map<string, PreparedGlb>>();
+function preparedGlb(glb: NonNullable<Object3D['glb']>, fallback: string): PreparedGlb {
+  let byFb = preparedGlbCache.get(glb);
+  if (!byFb) { byFb = new Map(); preparedGlbCache.set(glb, byFb); }
+  const hit = byFb.get(fallback); if (hit) return hit;
+  const verts: V3[] = [];
+  for (let i = 0; i + 2 < glb.positions.length; i += 3) verts.push([glb.positions[i], glb.positions[i + 1], glb.positions[i + 2]]);
+  const normals: V3[] = verts.map(() => [0, 0, 0]);
+  const tris: Array<[number, number, number]> = []; const colors: V3[] = [];
+  for (let t = 0, fi = 0; t + 2 < glb.indices.length; t += 3, fi++) {
+    const [a, c, d] = [glb.indices[t], glb.indices[t + 1], glb.indices[t + 2]];
+    if (!verts[a] || !verts[c] || !verts[d] || a === c || c === d || a === d) continue;
+    const u: V3 = [verts[c][0] - verts[a][0], verts[c][1] - verts[a][1], verts[c][2] - verts[a][2]];
+    const wv: V3 = [verts[d][0] - verts[a][0], verts[d][1] - verts[a][1], verts[d][2] - verts[a][2]];
+    const n: V3 = [u[1] * wv[2] - u[2] * wv[1], u[2] * wv[0] - u[0] * wv[2], u[0] * wv[1] - u[1] * wv[0]];
+    for (const vi of [a, c, d]) normals[vi] = [normals[vi][0] + n[0], normals[vi][1] + n[1], normals[vi][2] + n[2]];
+    tris.push([a, c, d]); colors.push(hexRgb(glb.faceColors[fi] || fallback));
+  }
+  const out = { verts, normals, tris, colors };
+  byFb.set(fallback, out);
+  return out;
 }
 
 const VS = `attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol; attribute vec4 aPar;
@@ -240,90 +290,163 @@ function lookAt(eye: V3, center: V3): number[] {
   return [xx[0],yy[0],zz[0],0, xx[1],yy[1],zz[1],0, xx[2],yy[2],zz[2],0, -(xx[0]*eye[0]+xx[1]*eye[1]+xx[2]*eye[2]), -(yy[0]*eye[0]+yy[1]*eye[1]+yy[2]*eye[2]), -(zz[0]*eye[0]+zz[1]*eye[1]+zz[2]*eye[2]), 1];
 }
 
+interface GlState {
+  gl: WebGLRenderingContext; sky: WebGLProgram; main: WebGLProgram; tex: WebGLProgram; skyB: WebGLBuffer;
+  staticKey: string; staticB: WebGLBuffer[]; staticIdx: number; staticAidx: number;
+  dynB: WebGLBuffer[]; spriteB: WebGLBuffer; textures: Map<string, WebGLTexture>;
+}
 export function RealisticViewport({ project, frame, camera, quality, imageById, onStats, focusId }: {
   project: Studio3DProject; frame: number; camera: Camera3D; quality: Quality3D; focusId?: string | null;
   imageById: Map<string, string>; onStats?: (s: RealisticStats) => void;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const glRef = useRef<GlState | null>(null);
   const [failed, setFailed] = useState(false);
   const [, setImgTick] = useState(0);
+  const [, setResizeTick] = useState(0);
   const statsRef = useRef('');
+  // v207 ResizeObserver: rodar/redimensionar redesenha com aspeto certo mesmo
+  // com a animação pausada (antes só quando frame/projeto mudava).
+  useEffect(() => {
+    const canvas = ref.current; if (!canvas || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => setResizeTick((v) => v + 1));
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => () => {
+    const st = glRef.current; if (!st) return;
+    [...st.staticB, ...st.dynB, st.skyB, st.spriteB].forEach((b) => st.gl.deleteBuffer(b));
+    st.textures.forEach((t) => st.gl.deleteTexture(t));
+    [st.sky, st.main, st.tex].forEach((pr) => st.gl.deleteProgram(pr));
+    glRef.current = null;
+  }, []);
   useEffect(() => {
     const canvas = ref.current; if (!canvas) return;
-    const gl = (canvas.getContext('webgl', { antialias: true, alpha: false }) || canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
-    if (!gl) { setFailed(true); return; }
     const prof = qualityProfile(quality);
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(prof.dpr, window.devicePixelRatio || 1);
-    canvas.width = Math.max(320, Math.min(1600, Math.round(rect.width * dpr)));
-    canvas.height = Math.max(320, Math.min(1400, Math.round(rect.height * dpr)));
-    const compile = (type: number, src: string) => { const s = gl.createShader(type)!; gl.shaderSource(s, src); gl.compileShader(s); return s; };
-    const prog = (vs: string, fs: string) => { const pr = gl.createProgram()!; gl.attachShader(pr, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); return pr; };
-    const sky = prog(SKY_VS, SKY_FS); const main = prog(VS, FS);
-    const { buf, stats, sprites } = buildRealisticScene(project, frame, quality);
+    if (!rect.width || !rect.height) return;
+    // Aspeto preservado: escala única com tetos, sem mínimos que esticavam.
+    const scale = Math.min(prof.dpr, window.devicePixelRatio || 1, 1600 / rect.width, 1400 / rect.height);
+    const cw = Math.max(2, Math.round(rect.width * scale)), ch = Math.max(2, Math.round(rect.height * scale));
+    if (canvas.width !== cw) canvas.width = cw;
+    if (canvas.height !== ch) canvas.height = ch;
+    let st = glRef.current;
+    if (!st) {
+      const gl = (canvas.getContext('webgl', { antialias: true, alpha: false }) || canvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+      if (!gl) { setFailed(true); return; }
+      gl.getExtension('OES_element_index_uint');
+      const compile = (type: number, src: string) => { const sh = gl.createShader(type)!; gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+      const prog = (vs: string, fs: string) => { const pr = gl.createProgram()!; gl.attachShader(pr, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, compile(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); return pr; };
+      const skyB = gl.createBuffer()!;
+      gl.bindBuffer(gl.ARRAY_BUFFER, skyB);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      st = {
+        gl, sky: prog(SKY_VS, SKY_FS), main: prog(VS, FS), tex: prog(TEX_VS, TEX_FS), skyB,
+        staticKey: '', staticB: [], staticIdx: 0, staticAidx: 0,
+        dynB: Array.from({ length: 6 }, () => gl.createBuffer()!), spriteB: gl.createBuffer()!,
+        textures: new Map(),
+      };
+      glRef.current = st;
+    }
+    const { gl, sky, main } = st;
+    const parts = buildRealisticSceneParts(project, frame, quality);
+    const { stats, sprites } = parts;
     const key = `${stats.triangles}-${stats.trees}-${quality}`;
     if (statsRef.current !== key) { statsRef.current = key; onStats?.(stats); }
-    const mk = (data: number[], target: number = gl.ARRAY_BUFFER) => { const bo = gl.createBuffer(); gl.bindBuffer(target, bo); gl.bufferData(target, target === gl.ARRAY_BUFFER ? new Float32Array(data) : new Uint32Array(data), gl.STATIC_DRAW); return bo; };
-    gl.getExtension('OES_element_index_uint');
-    const posB = mk(buf.pos), norB = mk(buf.nor), colB = mk(buf.col), parB = mk(buf.par);
-    const idxB = mk(buf.idx, gl.ELEMENT_ARRAY_BUFFER), aidxB = mk(buf.aidx, gl.ELEMENT_ARRAY_BUFFER);
-    const skyB = mk([-1,-1, 3,-1, -1,3]);
+    const upload = (bo: WebGLBuffer, data: number[], target: number, usage: number) => {
+      gl.bindBuffer(target, bo);
+      gl.bufferData(target, target === gl.ARRAY_BUFFER ? new Float32Array(data) : new Uint32Array(data), usage);
+    };
+    if (st.staticKey !== parts.staticKey) {
+      st.staticB.forEach((b) => gl.deleteBuffer(b));
+      st.staticB = Array.from({ length: 6 }, () => gl.createBuffer()!);
+      const b = parts.staticBuf;
+      upload(st.staticB[0], b.pos, gl.ARRAY_BUFFER, gl.STATIC_DRAW);
+      upload(st.staticB[1], b.nor, gl.ARRAY_BUFFER, gl.STATIC_DRAW);
+      upload(st.staticB[2], b.col, gl.ARRAY_BUFFER, gl.STATIC_DRAW);
+      upload(st.staticB[3], b.par, gl.ARRAY_BUFFER, gl.STATIC_DRAW);
+      upload(st.staticB[4], b.idx, gl.ELEMENT_ARRAY_BUFFER, gl.STATIC_DRAW);
+      upload(st.staticB[5], b.aidx, gl.ELEMENT_ARRAY_BUFFER, gl.STATIC_DRAW);
+      st.staticIdx = b.idx.length; st.staticAidx = b.aidx.length;
+      st.staticKey = parts.staticKey;
+    }
+    const dyn = parts.dynamicBuf;
+    upload(st.dynB[0], dyn.pos, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+    upload(st.dynB[1], dyn.nor, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+    upload(st.dynB[2], dyn.col, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+    upload(st.dynB[3], dyn.par, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+    upload(st.dynB[4], dyn.idx, gl.ELEMENT_ARRAY_BUFFER, gl.DYNAMIC_DRAW);
+    upload(st.dynB[5], dyn.aidx, gl.ELEMENT_ARRAY_BUFFER, gl.DYNAMIC_DRAW);
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(0.55, 0.76, 0.95, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); // v204 nunca preto
+    gl.clearColor(0.55, 0.76, 0.95, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST); gl.useProgram(sky);
-    const sp = gl.getAttribLocation(sky, 'aP'); gl.bindBuffer(gl.ARRAY_BUFFER, skyB); gl.enableVertexAttribArray(sp); gl.vertexAttribPointer(sp, 2, gl.FLOAT, false, 0, 0);
+    const sp = gl.getAttribLocation(sky, 'aP'); gl.bindBuffer(gl.ARRAY_BUFFER, st.skyB); gl.enableVertexAttribArray(sp); gl.vertexAttribPointer(sp, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1f(gl.getUniformLocation(sky, 'uTime'), frame / Math.max(1, project.fps));
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disableVertexAttribArray(sp);
     const player = project.objects.find((o) => o.id === focusId) || project.objects.find((o) => o.role === 'player');
     const target: V3 = player ? [player.x, player.y + 0.25, player.z] : [0, 0.2, 0];
-    // v205 close-up a serio: antes 13.5/zoom (~9.8) deixava a personagem
-    // pequena ao fundo; agora ~4.6 no zoom padrao e enquadra a altura GLB.
     const focusH = player?.glb?.bounds?.[1] || 1.9;
-    const dist = Math.max(2.6, Math.min(16, (5.6 + focusH * 0.55) / Math.max(0.35, camera.zoom)));
+    const focusW = player?.glb?.bounds?.[0] || 1.4;
+    const aspect = canvas.width / Math.max(1, canvas.height);
+    const { vfov, dist } = realisticCameraFraming(aspect, camera.zoom, focusH, focusW);
     const yaw = camera.yaw * Math.PI / 180, pitch = Math.max(-0.2, camera.pitch * Math.PI / 180);
     const eye: V3 = [target[0] + Math.sin(yaw) * Math.cos(pitch) * dist, target[1] + Math.sin(pitch) * dist, target[2] + Math.cos(yaw) * Math.cos(pitch) * dist];
-    const aspect = canvas.width / Math.max(1, canvas.height); const vfov = Math.max(0.72, Math.min(1.65, 2 * Math.atan(Math.tan(0.55) / Math.max(0.4, aspect)))); const mvp = mat4Mul(perspective(vfov, aspect, 0.1, 140), lookAt(eye, target)); // scroll-fim-viewport-proporcao-auditoria-v206 FOV adaptativo: retrato não comprime/estica a personagem
+    const mvp = mat4Mul(perspective(vfov, aspect, 0.1, 140), lookAt(eye, target));
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.useProgram(main);
-    const attr = (name: string, bo: WebGLBuffer | null, size: number) => { const loc = gl.getAttribLocation(main, name); gl.bindBuffer(gl.ARRAY_BUFFER, bo); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
-    attr('aPos', posB, 3); attr('aNor', norB, 3); attr('aCol', colB, 3); attr('aPar', parB, 4);
+    const attr = (name: string, bo: WebGLBuffer, size: number) => { const loc = gl.getAttribLocation(main, name); gl.bindBuffer(gl.ARRAY_BUFFER, bo); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
     gl.uniformMatrix4fv(gl.getUniformLocation(main, 'uMVP'), false, mvp);
     gl.uniform3f(gl.getUniformLocation(main, 'uCam'), eye[0], eye[1], eye[2]);
     gl.uniform1f(gl.getUniformLocation(main, 'uFog'), prof.fog);
     gl.uniform1f(gl.getUniformLocation(main, 'uTime'), frame / Math.max(1, project.fps));
-    gl.disable(gl.BLEND); gl.depthMask(true);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxB); gl.drawElements(gl.TRIANGLES, buf.idx.length, gl.UNSIGNED_INT, 0);
-    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, aidxB); gl.drawElements(gl.TRIANGLES, buf.aidx.length, gl.UNSIGNED_INT, 0);
-    gl.depthMask(true);
-    // Sprites reais como billboards texturizados virados para a câmara.
+    const drawBuf = (buffers: WebGLBuffer[], idxLen: number, aidxLen: number) => {
+      attr('aPos', buffers[0], 3); attr('aNor', buffers[1], 3); attr('aCol', buffers[2], 3); attr('aPar', buffers[3], 4);
+      gl.disable(gl.BLEND); gl.depthMask(true);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[4]); gl.drawElements(gl.TRIANGLES, idxLen, gl.UNSIGNED_INT, 0);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[5]); gl.drawElements(gl.TRIANGLES, aidxLen, gl.UNSIGNED_INT, 0);
+      gl.depthMask(true);
+    };
+    drawBuf(st.staticB, st.staticIdx, st.staticAidx);
+    drawBuf(st.dynB, dyn.idx.length, dyn.aidx.length);
     if (sprites.length) {
-      const texProg = prog(TEX_VS, TEX_FS); gl.useProgram(texProg);
+      const texProg = st.tex; gl.useProgram(texProg);
       gl.uniformMatrix4fv(gl.getUniformLocation(texProg, 'uMVP'), false, mvp);
-      const fwd: V3 = [target[0]-eye[0], 0, target[2]-eye[2]]; const fl = Math.hypot(fwd[0], fwd[2]) || 1;
-      const right: V3 = [-fwd[2]/fl, 0, fwd[0]/fl];
-      for (const sp of sprites) {
-        const url = (sp.o.galleryId ? imageById.get(sp.o.galleryId) : '') || sp.o.imageUrl || '';
+      const fwd: V3 = [target[0] - eye[0], 0, target[2] - eye[2]]; const fl = Math.hypot(fwd[0], fwd[2]) || 1;
+      const right: V3 = [-fwd[2] / fl, 0, fwd[0] / fl];
+      for (const spr of sprites) {
+        const url = (spr.o.galleryId ? imageById.get(spr.o.galleryId) : '') || spr.o.imageUrl || '';
         if (!url) continue;
         let img = imgCache.get(url);
-        if (!img) { img = new Image(); if (/^https?:\/\//i.test(url)) img.crossOrigin = 'anonymous'; img.onload = () => setImgTick((v) => v + 1); img.src = url; imgCache.set(url, img); }
+        if (!img) {
+          if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value as string);
+          img = new Image(); if (/^https?:\/\//i.test(url)) img.crossOrigin = 'anonymous';
+          img.onload = () => setImgTick((v) => v + 1); img.src = url; imgCache.set(url, img);
+        }
         if (!img.complete || !img.naturalWidth) continue;
-        const w2 = Math.max(0.4, sp.o.sx) / 2, h2 = Math.max(0.6, sp.o.sy) / 2;
-        const corner = (a: number, c: number): number[] => [sp.x + right[0]*a*w2, sp.y + c*h2, sp.z + right[2]*a*w2];
-        const verts = new Float32Array([...corner(-1,-1),0,1, ...corner(1,-1),1,1, ...corner(1,1),1,0, ...corner(-1,-1),0,1, ...corner(1,1),1,0, ...corner(-1,1),0,0]);
-        const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STREAM_DRAW);
+        // Aspeto real da imagem dentro da caixa sx×sy (sem esticar).
+        const ratio = img.naturalWidth / img.naturalHeight;
+        let w2 = Math.max(0.4, spr.o.sx) / 2, h2 = Math.max(0.6, spr.o.sy) / 2;
+        if (w2 / h2 > ratio) w2 = h2 * ratio; else h2 = w2 / ratio;
+        const corner = (a: number, c: number): number[] => [spr.x + right[0] * a * w2, spr.y + c * h2, spr.z + right[2] * a * w2];
+        const verts = new Float32Array([...corner(-1, -1), 0, 1, ...corner(1, -1), 1, 1, ...corner(1, 1), 1, 0, ...corner(-1, -1), 0, 1, ...corner(1, 1), 1, 0, ...corner(-1, 1), 0, 0]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, st.spriteB); gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
         const lp = gl.getAttribLocation(texProg, 'aPos'), lu = gl.getAttribLocation(texProg, 'aUv');
         gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 20, 0);
         gl.enableVertexAttribArray(lu); gl.vertexAttribPointer(lu, 2, gl.FLOAT, false, 20, 12);
-        const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.drawArrays(gl.TRIANGLES, 0, 6); } catch { /* CORS: fica o placeholder */ }
-        gl.deleteTexture(tex); gl.deleteBuffer(vb); gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu);
+        let tex = st.textures.get(url);
+        if (!tex) {
+          tex = gl.createTexture()!;
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); st.textures.set(url, tex); }
+          catch { gl.deleteTexture(tex); tex = undefined; /* CORS: fica placeholder */ }
+        } else gl.bindTexture(gl.TEXTURE_2D, tex);
+        if (tex) gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.disableVertexAttribArray(lp); gl.disableVertexAttribArray(lu);
       }
-      gl.deleteProgram(texProg);
     }
-    return () => { [posB, norB, colB, parB, idxB, aidxB, skyB].forEach((bo) => gl.deleteBuffer(bo)); gl.deleteProgram(main); gl.deleteProgram(sky); };
-  }, [project, frame, camera, quality, imageById, onStats, focusId]);
+  });
   if (failed) return <div className="w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl bg-zinc-900 grid place-items-center p-4 text-center text-sm text-zinc-300">WebGL indisponível neste browser — usa o modo Voxel.</div>;
   return <canvas ref={ref} aria-label="Viewport realista WebGL: arrasta para orbitar, pinça para zoom" className="w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing" />;
 }
