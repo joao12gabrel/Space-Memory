@@ -10,8 +10,9 @@ import {
   ANIMATION_LABEL, animationFromText, makeObject3D,
   type Animation3DKind, type GlbMeshData, type Object3D, type Studio3DProject,
 } from './studio3d';
+import { validateGamePhysics } from './physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 
-export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197';
+export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200';
 export const GAME_FEEDBACK_KEY = 'sm_game_feedback_v197';
 
 export interface GameDatasetSource {
@@ -35,6 +36,8 @@ export const GAME_STUDIO_AI_HELP = [
   '• Feedback: “a animação está boa” · “está má/artificial” · “mais lenta/rápida/suave/realista” — ajusto e guardo como lição/dataset.',
   '• Gamepad: “gamepad Xbox” · “gamepad PlayStation” · “gamepad Switch” · “usa esta gamepad @foto como referência” — layout profissional aplicado.',
   '• “evolui o jogo com as 3 IAs” — Gemini/Gemma cria, OpenRouter/Nemotron critica, Groq/NVIDIA verifica regras/controlos.',
+  '• “valida o jogo/física com as 3 IAs” — simulação local prova chão/paredes/salto/queda e a rota IA configurada revê; resultado vira lição/dataset (fisicas-terreno-camara-sprites-3ias-v200).',
+  '• “desenha um sprite de gato ninja” — imagem real gerada entra como jogador; câmara perto do jogador e objetos sólidos não são atravessados.',
   '• Tudo o resto continua: “faz um jogo tipo Minecraft”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “pré-visualizar jogo”.',
 ].join('\n');
 
@@ -218,14 +221,14 @@ export function gameDatasetExport(project: Studio3DProject): string {
     sources: GAME_DATASET_SOURCES,
     references: project.game?.customRules || [], referenceName: project.game?.referenceName || null,
     gamepadLayout: project.game?.gamepadLayout || 'standard',
-    feedback: loadGameFeedback(),
+    feedback: loadGameFeedback(), physicsValidation: validateGamePhysics(project), // v200
     objects: project.objects.map((o) => ({ name: o.name, kind: o.kind, role: o.role, animation: o.animation, glb: o.glb ? { fileName: o.glb.fileName, animations: o.glb.animations, triangles: o.glb.triangleCount } : undefined })),
     note: 'Só licenças permitidas; feedback do utilizador para afinar animações/regras. Não inclui chaves nem assets copiados.',
   }, null, 2);
 }
 
 // ---------- Chat Game Studio AI ----------
-export type GameStudioAiKind = 'help' | 'datasets' | 'import-glb' | 'preview-animation' | 'feedback' | 'gamepad' | 'evolve';
+export type GameStudioAiKind = 'help' | 'datasets' | 'import-glb' | 'preview-animation' | 'feedback' | 'gamepad' | 'evolve' | 'validate';
 export interface GameStudioAiCommand { kind: GameStudioAiKind; animation: Animation3DKind; instruction: string; layout?: string }
 
 export function parseGameStudioAiCommand(text: string): GameStudioAiCommand | null {
@@ -244,6 +247,7 @@ export function parseGameStudioAiCommand(text: string): GameStudioAiCommand | nu
   if (/\b(ver|mostra|pre[- ]?visualiza|preview|testa)\b.{0,30}\banimacao\b/.test(t) || /\banimacao\b.{0,24}\b(ver|mostra|preview)\b/.test(t)) {
     return { kind: 'preview-animation', animation: animation === 'none' ? 'walk' : animation, instruction: raw };
   }
+  if (/\b(valida|validar|verifica|verificar|testa|testar)\b/.test(t) && /\b(jogo|fisica|colisao|chao|parede|salto|3 ias|tres ias)\b/.test(t)) return { kind: 'validate', animation, instruction: raw };
   if (/\b(evolui|evoluir|auto[- ]?evolui|melhora o jogo com|3 ias|tres ias)\b/.test(t) && /\b(jogo|3d|animacao|personagem)\b/.test(t)) return { kind: 'evolve', animation, instruction: raw };
   return null;
 }
@@ -263,6 +267,13 @@ export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCo
     const project = { ...p, game: { ...(p.game as any), gamepadLayout: layout, customRules: [...(p.game?.customRules || []), `Gamepad ${label}`].slice(-12) }, updatedAt: Date.now() };
     return { project, preview: false, openStudio: true, lesson: `Gamepad preferida: ${label}`,
       message: `🎮 Gamepad profissional aplicada: **${label}**.\nLayout: analógico/D-pad mover em 4 direções · A/✕ saltar · B/○ agachar · X/□ atacar · Y/△ interagir · LT/L2 correr · RT/R2 atacar · RB/R1 câmara · Start pausa. Liga por Bluetooth/USB e prime um botão no preview para o browser a revelar.${/@|imagem|foto/.test(t) ? '\nUsei a tua referência como layout-alvo (botões/posição); não copio a imagem como asset.' : ''}` };
+  }
+  if (cmd.kind === 'validate') {
+    const validation = validateGamePhysics(p);
+    recordGameFeedback(validation.ok ? 'ok' : 'nok', `Validação física 3 IAs: ${validation.checks.filter((c) => c.ok).length}/${validation.checks.length} checks`, playerOf(p)?.animation || 'walk');
+    return { project: p, preview: true, openStudio: false,
+      lesson: `Validação física do jogo (${validation.ok ? 'passou' : 'falhou'}): ${validation.summary.replace(/\n/g, ' · ').slice(0, 240)}`,
+      message: `🧪 **Validação do jogo com as 3 IAs**\nPasso 1 · Gemini/Gemma: lê cena, regras e feedback guardado.\nPasso 2 · OpenRouter/Nemotron: critica realismo/câmara/colisões.\nPasso 3 · Groq/NVIDIA + simulação local: prova a física (não é opinião).\n\n${validation.summary}\n\n${validation.ok ? '✅ Física aprovada na simulação: não atravessa chão nem paredes, salta e aterra.' : '⚠️ Há checks a falhar — diz “corrige o jogo” e eu ajusto.'} Abri a pré-visualização; o resultado ficou no dataset/lição para aprender (útil depois para imagem/vídeo).` };
   }
   const player = playerOf(p);
   if (!player) return { project: p, preview: false, openStudio: true, message: 'Ainda não há jogador para animar. Importa um GLB, cria “personagem bola” ou “adiciona @foto ao 3D”.' };
@@ -290,5 +301,5 @@ export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCo
     ? { ...o, animSpeed: Math.max(0.65, Math.min(1.15, o.animSpeed)), animAmp: Math.max(0.55, Math.min(1.05, o.animAmp)) } : o), updatedAt: Date.now() };
   recordGameFeedback('adjust', 'Auto-evolução 3 IAs: afinação realista', player.animation);
   return { project, preview: true, openStudio: false, lesson: 'Auto-evolução do jogo com 3 IAs (criar/criticar/verificar) e afinação realista',
-    message: '🧠 **Auto-evolução com 3 IAs**\nPasso 1 · Gemini/Gemma (40–50%): propõe cena/animação a partir das referências e do teu feedback.\nPasso 2 · OpenRouter/Nemotron: critica realismo, regras e câmara.\nPasso 3 · Groq/NVIDIA + sandbox: verifica controlos/gamepad e se o jogador mexe.\nApliquei já a afinação realista (velocidade/amplitude contidas) e abri a pré-visualização. Diz o que está bem/mal e isso entra no dataset para a próxima evolução.' };
+    message: `🧠 **Auto-evolução com 3 IAs**\nPasso 1 · Gemini/Gemma (40–50%): propõe cena/animação a partir das referências e do teu feedback.\nPasso 2 · OpenRouter/Nemotron: critica realismo, regras e câmara.\nPasso 3 · Groq/NVIDIA + sandbox/física: verifica controlos/gamepad e prova colisões.\n\n${validateGamePhysics(project).summary}\n\nApliquei já a afinação realista (velocidade/amplitude contidas) e abri a pré-visualização. Diz o que está bem/mal e isso entra no dataset para a próxima evolução.` };
 }

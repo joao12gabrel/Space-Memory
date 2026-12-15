@@ -6,10 +6,11 @@ import type { GalleryItem } from '../types/spaceMemory';
 import { DEFAULT_GAME3D, projectGrid, projectScene, type Studio3DProject } from '../services/studio3d';
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
-import { endlessObstacles, normalizeWorld3D, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
+import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
+import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 
 interface Runtime {
-  x:number;y:number;z:number;vy:number;dir:number;score:number;lives:number;
+  body:PhysicsBody;dir:number;score:number;lives:number;camX:number;camY:number;camZ:number;
   collected:Set<string>;enemyDir:number;enemyOffset:number;enemyKnock:number;
   invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
   cameraYaw:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
@@ -80,10 +81,14 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
       canvas.width=Math.max(640,Math.round(r.width*dpr));canvas.height=Math.max(360,Math.round(r.height*dpr));};
     resize();window.addEventListener('resize',resize);
-    const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);const groundOffset=Math.max(0.35,player.y+1.05);const groundAt=(x:number,z:number)=>terrainHeightAt(world,x,z)+groundOffset;const groundY=groundAt(player.x,player.z||0);
-    const rt:Runtime={x:player.x,y:groundY,z:player.z||0,vy:0,dir:1,score:0,lives:game.lives,
+    const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);
+    const groundAt=(x:number,z:number)=>terrainGroundHeightAt(world,x,z); // v200 pés no topo visual
+    const groundY=groundAt(player.x,player.z||0);
+    const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
+    const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
+      camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-24,state:'playing',distance:0,lane:0,hitIds:new Set()};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-18,state:'playing',distance:0,lane:0,hitIds:new Set()};
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -105,47 +110,54 @@ export function Game3DPreview({ project, gallery, onClose }: {
       if(rt.state==='playing'&&!pausedRef.current){
         const speed=game.moveSpeed*(active.has('run')?1.65:active.has('crouch')?0.45:1);
         const endless=world.mode==='endless'; // mundo-infinito-loop-v195
+        // fisicas-terreno-camara-sprites-3ias-v200: corpo físico único.
+        let desiredVx=0,desiredVz=0;
         if(endless){
-          // Corre sozinho sem fim: a distância cresce, o mundo recicla em loop.
           rt.distance+=(world.autoRunSpeed*(active.has('run')?1.45:active.has('crouch')?0.55:1))*dt;
           const maxLane=Math.floor(world.lanes/2);
           if(pressed.has('left'))rt.lane=Math.max(-maxLane,rt.lane-1);
           if(pressed.has('right'))rt.lane=Math.min(maxLane,rt.lane+1);
-          rt.x+=(rt.lane*1.7-rt.x)*Math.min(1,dt*10);rt.dir=rt.lane<0?-1:1;rt.z=0;
+          desiredVx=(rt.lane*1.7-rt.body.x)*8;rt.dir=rt.lane<0?-1:1;
+          rt.body.z=-rt.distance;desiredVz=0;
           rt.score=Math.max(rt.score,Math.floor(rt.distance/10));
           for(const ob of endlessObstacles(world,rt.distance,3)){
             if(ob.distance>rt.distance+0.4||rt.hitIds.has(ob.id))continue;
             rt.hitIds.add(ob.id);
             if(ob.lane!==rt.lane)continue;
-            const groundNow=groundAt(rt.x,0);
+            const groundNow=groundAt(rt.body.x,rt.body.z);
             if(ob.kind==='coin'){rt.score+=10;say('🪙 +10',now);}
-            else if(ob.kind==='jump'&&rt.y>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
+            else if(ob.kind==='jump'&&feetY(rt.body)>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
             else if(ob.kind==='duck'&&active.has('crouch')){rt.score+=5;say('✨ Passaste por baixo +5',now);}
-            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;say('💥 Bateste num obstáculo!',now);navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
+            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
           }
         }else{
-          if(active.has('left')){rt.x-=speed*dt;rt.dir=-1;}
-          if(active.has('right')){rt.x+=speed*dt;rt.dir=1;}
-          if(active.has('up'))rt.z-=speed*0.72*dt;
-          if(active.has('down'))rt.z+=speed*0.72*dt;
-          rt.x=Math.max(-half,Math.min(half,rt.x));rt.z=Math.max(-half,Math.min(half,rt.z));
+          if(active.has('left')){desiredVx-=speed;rt.dir=-1;}
+          if(active.has('right')){desiredVx+=speed;rt.dir=1;}
+          if(active.has('up'))desiredVz-=speed*0.82;
+          if(active.has('down'))desiredVz+=speed*0.82;
+          const len=Math.hypot(desiredVx,desiredVz);
+          if(len>speed){desiredVx*=speed/len;desiredVz*=speed/len;}
         }
-        const groundHere=groundAt(rt.x,rt.z);
-        if(pressed.has('jump')&&rt.y<=groundHere+0.05&&!active.has('crouch'))rt.vy=game.jumpPower;
-        rt.vy-=game.gravity*dt;rt.y+=rt.vy*dt;
-        if(rt.y<groundHere){rt.y=groundHere;rt.vy=0;}
-        if(pressed.has('camera')){rt.cameraYaw=rt.cameraYaw<=-70?24:rt.cameraYaw-22;say(`📷 Câmara ${Math.round(rt.cameraYaw)}°`,now);}
+        const enemyOffsets:Record<string,{x:number}>={};
+        for(const e of project.objects.filter(o=>o.role==='enemy'))enemyOffsets[e.id]={x:rt.enemyOffset};
+        const colliders=endless?[]:collidersFromObjects(project.objects,groundAt,enemyOffsets);
+        const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch'),now},dt,
+          {gravity:game.gravity,jumpPower:game.jumpPower,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
+        rt.body=phys.body;
+        if(endless)rt.body.z=-rt.distance;
+        if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
+        if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
+        if(pressed.has('camera')){rt.cameraYaw=rt.cameraYaw<=-62?18:rt.cameraYaw-20;say(`📷 Câmara perto ${Math.round(rt.cameraYaw)}°`,now);}
         if(pressed.has('attack')&&now>=rt.attackReadyAt){
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
           const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
-          if(enemy&&Math.abs(rt.x-(enemy.x+rt.enemyOffset))<1.05&&Math.abs(rt.z-(enemy.z||0))<1){
-            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);
-            navigator.vibrate?.(35);
+          if(enemy&&Math.abs(rt.body.x-(enemy.x+rt.enemyOffset))<1.15&&Math.abs(rt.body.z-(enemy.z||0))<1){
+            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);
           }else say('⚔️ Ataque',now);
         }
         if(pressed.has('interact')){
-          const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.x-o.x)<1&&Math.abs(rt.z-(o.z||0))<1);
-          const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.x-o.x)<1);
+          const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.body.x-o.x)<1.15&&Math.abs(rt.body.z-(o.z||0))<1.15);
+          const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.body.x-o.x)<1);
           if(npc)say(`💬 ${npc.name}: “Boa sorte!”`,now);
           else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);}
           else say('👋 Interagir: aproxima-te de um NPC/item',now);
@@ -154,16 +166,17 @@ export function Game3DPreview({ project, gallery, onClose }: {
         rt.enemyKnock*=Math.pow(0.02,dt);
         if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
         for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
-          if(Math.abs(rt.x-item.x)<0.55&&Math.abs(rt.z-(item.z||0))<0.8&&Math.abs(rt.y-(groundAt(item.x,item.z||0)+0.55))<1.1){
+          if(Math.abs(rt.body.x-item.x)<0.6&&Math.abs(rt.body.z-(item.z||0))<0.85&&Math.abs(feetY(rt.body)-groundAt(item.x,item.z||0))<1.25){
             rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);
           }
         }
         if(world.mode!=='endless'&&rt.score>=game.scoreTarget)rt.state='won';
         for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible)){
           const ex=enemy.x+rt.enemyOffset;
-          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.x-ex)<0.5&&Math.abs(rt.z-(enemy.z||0))<0.8&&rt.y<groundHere+0.55){
-            rt.lives-=1;rt.invincibleUntil=now+1400;rt.x=player.x;rt.z=player.z||0;rt.y=groundAt(player.x,player.z||0);rt.vy=0;
-            say('💥 O inimigo acertou-te!',now);navigator.vibrate?.([60,40,60]);
+          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-(enemy.z||0))<0.85&&feetY(rt.body)<groundAt(ex,enemy.z||0)+0.75){
+            rt.lives-=1;rt.invincibleUntil=now+1400;
+            rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<(enemy.z||0)?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
+            say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);
             if(rt.lives<=0)rt.state='lost';
           }
         }
@@ -172,34 +185,38 @@ export function Game3DPreview({ project, gallery, onClose }: {
       }
 
       const endlessWorld=world.mode==='endless';
-      const follow=game.cameraFollow?-rt.x*0.82:0;
-      const followZ=endlessWorld?wrapLoop(rt.distance,world.loopLength):game.cameraFollow?-rt.z*0.55:0;
-      const crouch=active.has('crouch')&&rt.y<=groundAt(rt.x,rt.z)+0.05;
+      const crouch=active.has('crouch')&&rt.body.grounded;
+      const squash=now<rt.body.squashUntil?0.82:1;
+      const airborne=!rt.body.grounded;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
-        if(o.id===player.id)return{...o,x:rt.x+follow,y:rt.y,z:rt.z+followZ,ry:rt.dir<0?-24:24,
-          sy:o.sy*(crouch?0.62:1),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:active.has('run')?'run' as const:active.size?'walk' as const:o.animation};
-        if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset+follow,z:(o.z||0)+followZ,y:groundAt(o.x+rt.enemyOffset,o.z||0)-0.25};
+        if(o.id===player.id)return{...o,x:rt.body.x,y:rt.body.y-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,ry:rt.dir<0?-18:18,
+          sy:o.sy*(crouch?0.62:squash),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:airborne?'jump' as const:active.has('run')?'run' as const:active.size?'walk' as const:o.animation};
+        if(endlessWorld)return{...o,visible:false};
+        if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset,z:o.z||0,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)};
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
-        return{...o,x:o.x+follow,z:(o.z||0)+(endlessWorld?0:followZ),y:o.kind==='plane'?o.y:terrainHeightAt(world,o.x,o.z||0)+Math.max(0.25,o.y+1.05)};
+        return{...o,y:o.kind==='plane'?o.y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};
       })};
       if(endlessWorld){
         for(const ob of endlessObstacles(world,rt.distance,64)){
           const ahead=ob.distance-rt.distance; if(ahead<-1||ahead>64)continue;
           runtimeProject.objects.push({...player,id:ob.id,name:ob.kind==='coin'?'Moeda':ob.kind==='duck'?'Barra baixa':ob.kind==='jump'?'Barreira':'Bloco',
             kind:ob.kind==='coin'?'sphere':'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,
-            x:ob.lane*1.7+follow,z:-ahead,y:terrainHeightAt(world,ob.lane*1.7,0)+(ob.kind==='duck'?1.55:ob.kind==='coin'?1.15:0.75),
+            x:ob.lane*1.7,z:-ob.distance,y:groundAt(ob.lane*1.7,-ob.distance)+(ob.kind==='duck'?1.55:ob.kind==='coin'?1.15:0.75),
             sx:ob.kind==='coin'?0.55:1.25,sy:ob.kind==='duck'?0.5:ob.kind==='coin'?0.55:1.1,sz:0.6,
             color:ob.kind==='coin'?'#facc15':ob.kind==='duck'?'#f97316':ob.kind==='jump'?'#ef4444':'#64748b',animation:'none',visible:true} as typeof player);
         }
       }
-      const cam={yaw:endlessWorld?0:rt.cameraYaw,pitch:endlessWorld?16:(game.cameraPitch??18),zoom:endlessWorld?0.92:(game.cameraZoom??1.05)};
+      // Câmara perto e estável: segue o jogador com suavização, sem balançar.
+      const camBlend=Math.min(1,dt*5.5);
+      rt.camX+=(rt.body.x-rt.camX)*camBlend;rt.camY+=(rt.body.y-rt.camY)*Math.min(1,dt*4);rt.camZ+=(rt.body.z-rt.camZ)*(endlessWorld?1:camBlend);
+      const cam={yaw:endlessWorld?0:rt.cameraYaw,pitch:endlessWorld?24:Math.max(22,game.cameraPitch??27),zoom:endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)};
       const grad=ctx.createLinearGradient(0,0,0,H);
       grad.addColorStop(0,'#172554');grad.addColorStop(0.62,'#14532d');grad.addColorStop(1,'#052e16');
       ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
       // graficos-3d-limpos-fullscreen-bola-v196: sem grelha sobre o terreno
       if(!world.enabled){ctx.strokeStyle='rgba(255,255,255,.12)';
-      for(const line of projectGrid(cam,W,H,world,{x:follow,z:followZ})){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}}
-      for(const poly of projectScene(runtimeProject,frame,cam,W,H,{x:follow,z:followZ})){
+      for(const line of projectGrid(cam,W,H,world)){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}}
+      for(const poly of projectScene(runtimeProject,frame,cam,W,H,{focusX:game.cameraFollow===false?player.x:rt.camX,focusY:rt.camY,focusZ:game.cameraFollow===false?(player.z||0):rt.camZ})){ // v200 foco no jogador
         if(poly.spriteGalleryId||poly.spriteImageUrl){
           const url=(poly.spriteGalleryId?imageById.get(poly.spriteGalleryId):'')||poly.spriteImageUrl||'';
           const img=url?imageFor(url):null;
@@ -237,7 +254,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
 
   const openNewTab=()=>{
     const data=JSON.stringify({name:project.name,world:normalizeWorld3D(project.world),game:{...game,controlProfile:profileId},
-      objects:project.objects.filter(o=>o.visible).map(o=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,z:o.z,
+      objects:project.objects.filter(o=>o.visible).map(o=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,z:o.z,sx:o.sx,sy:o.sy,sz:o.sz,
         img:o.galleryId?imageById.get(o.galleryId)||o.imageUrl||'':o.imageUrl||''}))}).replace(/</g,'\\u003c');
     const html=`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${project.name.replace(/</g,'')}</title>
 <style>html,body{margin:0;height:100%;background:#050706;color:#fff;font-family:system-ui;overflow:hidden}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
@@ -261,8 +278,11 @@ function padKeys(){const g=[...(navigator.getGamepads?navigator.getGamepads():[]
 if(ax<-.28||b(14))s.add('left');if(ax>.28||b(15))s.add('right');if(ay<-.28||b(12))s.add('up');if(ay>.28||b(13))s.add('down');
 if(b(0))s.add('jump');if(b(1))s.add('crouch');if(b(2)||b(7))s.add('attack');if(b(3))s.add('interact');if(b(6)||b(4))s.add('run');if(b(5))s.add('camera');return s}
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;const A=new Set([...keys,...padKeys()]),sp=(D.game.moveSpeed||3.2)*(A.has('run')?1.65:A.has('crouch')?.45:1);
-if(!paused){if(A.has('left'))px-=sp*dt;if(A.has('right'))px+=sp*dt;if(A.has('up'))pz-=sp*.72*dt;if(A.has('down'))pz+=sp*.72*dt;
-if(A.has('jump')&&py<=.01)vy=D.game.jumpPower||6.2;vy-=(D.game.gravity||14)*dt;py+=vy*dt;if(py<0){py=0;vy=0}
+if(!paused){let dx=((A.has('right')?sp:0)-(A.has('left')?sp:0))*dt,dz=((A.has('down')?sp*.82:0)-(A.has('up')?sp*.82:0))*dt;
+const solids=D.objects.filter(o=>o.role!=='player'&&o.role!=='item'&&o.kind!=='plane');
+const hit=(x,z)=>solids.some(o=>Math.abs(x-o.x)<.34+Math.max(.22,Math.abs(o.sx||1)*.46)&&Math.abs(z-(o.z||0))<.34+Math.max(.22,Math.abs(o.sz||1)*.46)&&py<Math.max(.25,(o.y||0)+1.05)+Math.max(.2,o.sy||1)*.5-.48);
+if(!hit(px+dx,pz))px+=dx;if(!hit(px,pz+dz))pz+=dz;
+if(A.has('jump')&&py<=.01)vy=D.game.jumpPower||6.2;vy=Math.max(-22,vy-(D.game.gravity||14)*dt);py+=vy*dt;if(py<0){py=0;vy=0} // v200 nunca atravessa chão/paredes
 const halfW=Math.max(4,(D.world?D.world.size:48)/2-0.6);px=Math.max(-halfW,Math.min(halfW,px));if(D.world&&D.world.mode==='endless'){pz=((pz%D.world.loopLength)+D.world.loopLength)%D.world.loopLength-D.world.loopLength/2}else{pz=Math.max(-halfW,Math.min(halfW,pz))}
 D.objects.filter(o=>o.role==='item'&&!got.has(o.name)).forEach(o=>{if(Math.abs(px-o.x)<.55&&Math.abs(pz-(o.z||0))<.8&&Math.abs(py-o.y)<.9){got.add(o.name);score+=10;msg='⭐ +10'}})}
 document.getElementById('hud').textContent='▶ '+D.name+' · 🏆 '+score+'/'+(D.game.scoreTarget||30)+' · ❤️ '+lives+' · WASD/setas · Espaço saltar · J atacar · E interagir · Shift correr · C agachar · Q câmara · P pausa · gamepad '+(msg?'· '+msg:'');
@@ -279,7 +299,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />

@@ -77,7 +77,7 @@ export interface Game3DConfig {
 
 export const DEFAULT_GAME3D: Game3DConfig = {
   enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
-  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -24, cameraPitch: 18, cameraZoom: 1.05, cameraMode: 'segue suave/natural', controlProfile: 'platform', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
+  lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'perto do jogador · segue suave/natural', controlProfile: 'platform', customRules: [], objective: 'Apanha as estrelas e evita o inimigo',
 };
 
 export interface Studio3DProject {
@@ -141,9 +141,9 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
   // chegarem à projeção (crash ao orbitar/soltar o dedo).
   const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
   return {
-    yaw: finite(camera?.yaw, -24),
-    pitch: clamp(finite(camera?.pitch, 18), -75, 75),
-    zoom: clamp(finite(camera?.zoom, 1), 0.16, 2.2), // mundo-grande: afastar para ver 96x96
+    yaw: finite(camera?.yaw, -18),
+    pitch: clamp(finite(camera?.pitch, 27), -75, 75),
+    zoom: clamp(finite(camera?.zoom, 1.38), 0.16, 2.6), // v200: perto do jogador; afastar continua possível
   };
 }
 
@@ -164,7 +164,12 @@ export function loadStudio3DProject(): Studio3DProject {
     for (const o of objects) {
       if (o.role === 'player') { if (playerSeen) o.role = 'npc'; else playerSeen = true; }
     }
-    return { ...base, ...p, objects, game: { ...DEFAULT_GAME3D, ...(p.game || {}) }, world: normalizeWorld3D(p.world) };
+    const savedGame = { ...DEFAULT_GAME3D, ...(p.game || {}) };
+    // v200: câmara antiga afastada/lateral passa para perto do jogador.
+    if ((p.game?.cameraYaw ?? -24) === -24 && (p.game?.cameraPitch ?? 18) === 18 && (p.game?.cameraZoom ?? 1.05) === 1.05) {
+      savedGame.cameraYaw = -18; savedGame.cameraPitch = 27; savedGame.cameraZoom = 1.38; savedGame.cameraMode = 'perto do jogador · segue suave/natural';
+    }
+    return { ...base, ...p, objects, game: savedGame, world: normalizeWorld3D(p.world) };
   } catch { return defaultStudio3DProject(); }
 }
 
@@ -398,18 +403,19 @@ function rotate(v: V3, rx: number, ry: number, rz: number): V3 {
   return [x, y, z];
 }
 
-export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number, offset: { x?: number; z?: number } = {}): Polygon3D[] { // mundo-grande-terreno-ambientes-v194
+export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number, offset: { x?: number; z?: number; focusX?: number; focusY?: number; focusZ?: number } = {}): Polygon3D[] { // mundo-grande-terreno-ambientes-v194 fisicas-terreno-camara-sprites-3ias-v200
   const camera = normalizeCamera(cameraInput);
   const polys: Polygon3D[] = [];
   const focal = Math.min(width, height) * 1.15 * camera.zoom;
+  const focus: V3 = [offset.focusX || 0, offset.focusY || 0, offset.focusZ || 0];
   const project = (v: V3): [number, number, number] => {
-    const cam = rotate(v, camera.pitch, camera.yaw, 0);
+    const cam = rotate([v[0] - focus[0], v[1] - focus[1], v[2] - focus[2]], camera.pitch, camera.yaw, 0);
     const depth = cam[2] + 8;
     const s = focal / Math.max(2.2, depth);
-    return [width / 2 + cam[0] * s, height / 2 - cam[1] * s, depth];
+    return [width / 2 + cam[0] * s, height * 0.56 - cam[1] * s, depth];
   };
   const world = normalizeWorld3D(p.world);
-  if (world.enabled) polys.push(...terrainPolygons(world, (v) => project([v[0] + (offset.x || 0), v[1], v[2] + (offset.z || 0)])));
+  if (world.enabled) polys.push(...terrainPolygons(world, (v) => project([v[0] + (offset.x || 0), v[1], v[2] + (offset.z || 0)]), { x: focus[0] - (offset.x || 0), z: focus[2] - (offset.z || 0) }));
   for (const o of p.objects.filter((x) => x.visible && !(world.enabled && x.kind === 'plane'))) {
     const t = transformAtFrame(o, frame, p.fps);
     if (o.kind === 'sprite' && (o.galleryId || o.imageUrl)) {

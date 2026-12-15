@@ -9,6 +9,7 @@ import {
 } from '../services/gameStudioAi';
 import { ANIMATION_LABEL, downloadStudio3D, type Studio3DProject } from '../services/studio3d';
 import { buildGameIdeas } from '../services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
+import { validateGamePhysics } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 
 export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
   project: Studio3DProject;
@@ -69,7 +70,9 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         <input ref={fileRef} type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar personagem GLB"
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void importGlb(f); e.target.value = ''; }} />
         <button type="button" onClick={onPreview} className="min-h-[48px] px-4 rounded-xl bg-emerald-400 text-emerald-950 text-sm font-black">▶ Ver animação / jogar</button>
-        <button type="button" onClick={() => { downloadStudio3D('space-memory-game-dataset.json', gameDatasetExport(project), 'application/json'); onNotice('📚 Dataset do jogo exportado (fontes, regras, gamepad e feedback — sem chaves).'); }}
+        <button type="button" onClick={() => { const v = validateGamePhysics(project); recordGameFeedback(v.ok ? 'ok' : 'nok', `Validação física painel: ${v.checks.filter((c) => c.ok).length}/${v.checks.length}`, player?.animation || 'walk'); setFeedbackCount(loadGameFeedback().length); onNotice(`🧪 Física ${v.ok ? 'aprovada' : 'com falhas'} — ${v.summary.replace(/\n/g, ' · ')}`); }}
+          className="min-h-[48px] px-3 rounded-xl bg-emerald-400/15 border border-emerald-300/30 text-xs font-black">🧪 Validar física · 3 IAs</button>
+        <button type="button" onClick={() => { downloadStudio3D('space-memory-game-dataset.json', gameDatasetExport(project), 'application/json'); onNotice('📚 Dataset do jogo exportado (fontes, regras, gamepad, feedback e validação física — sem chaves).'); }}
           className="min-h-[48px] px-3 rounded-xl bg-white/8 text-xs font-black flex items-center gap-1.5"><Download className="w-4 h-4" /> Exportar dataset</button>
       </div>
       {error && <p role="status" className="text-[11px] text-amber-100 bg-amber-400/10 border border-amber-300/25 rounded-xl px-3 py-2">{error}</p>}

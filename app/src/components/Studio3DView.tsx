@@ -42,7 +42,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [camera, setCameraState] = useState<Camera3D>(() => normalizeCamera({ yaw: -24, pitch: 18, zoom: 1 }));
+  const [camera, setCameraState] = useState<Camera3D>(() => normalizeCamera({ yaw: -18, pitch: 27, zoom: 1.38 })) // fisicas-terreno-camara-sprites-3ias-v200;
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const [notice, setNotice] = useState('');
@@ -68,10 +68,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const rootRef = useRef<HTMLDivElement | null>(null);
   const scrollToSection = (id: string) => rootRef.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const goWorkspace = (label: string, id: string) => { setWorkspace(label); setMenuOpen(false); scrollToSection(id); }; // vida-camara-reorganizado-v193
+  // v200: vida sem mexer o mundo de um lado para o outro — respiração mínima.
   const displayCamera = normalizeCamera(lifeMode === 'still' ? camera : {
-    yaw: camera.yaw + Math.sin(lifeTick / 18) * (lifeMode === 'orbit' ? 14 : 6),
-    pitch: camera.pitch + Math.sin(lifeTick / 23) * 2.5,
-    zoom: camera.zoom * (lifeMode === 'dolly' ? 1 + Math.sin(lifeTick / 20) * 0.13 : 1 + Math.sin(lifeTick / 31) * 0.025),
+    yaw: camera.yaw + Math.sin(lifeTick / 42) * (lifeMode === 'orbit' ? 3.5 : 1.1),
+    pitch: camera.pitch + Math.sin(lifeTick / 55) * 0.7,
+    zoom: camera.zoom * (lifeMode === 'dolly' ? 1 + Math.sin(lifeTick / 48) * 0.035 : 1 + Math.sin(lifeTick / 70) * 0.008),
   });
 
   const selected = project.objects.find((o) => o.id === selectedId)
@@ -181,7 +182,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     let raf = 0;
     const draw = () => {
       // Redesenha só sprites quando a imagem acaba de carregar.
-      for (const poly of projectScene(project, frame, displayCamera, W, H)) {
+      const focusObj = selected || project.objects.find((o) => o.role === 'player');
+    for (const poly of projectScene(project, frame, displayCamera, W, H, { focusX: focusObj?.x || 0, focusY: (focusObj?.y || 0) + 0.35, focusZ: focusObj?.z || 0 })) { // v200 câmara perto do jogador
         if (poly.spriteGalleryId) {
           const img = imgs.get(poly.objectId);
           // Sombra de contacto: a imagem real assenta no chão da cena.
@@ -259,7 +261,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -660,7 +662,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   className={`min-h-[40px] px-3 rounded-full text-xs font-bold border ${project.game?.referenceId === ref.id ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-white/7 border-white/12'}`}>{ref.name}</button>
               ))}
             </div>
-            <p className="text-[11px] text-zinc-300">🎥 Câmara: <b>{project.game?.cameraMode || 'segue suave/natural'}</b> · {project.game?.cameraYaw ?? -24}° / {project.game?.cameraPitch ?? 18}° — pelo chat: “câmara 45 graus”, “câmara de topo”, “câmara perto”.</p>
+            <p className="text-[11px] text-zinc-300">🎥 Câmara: <b>{project.game?.cameraMode || 'segue suave/natural'}</b> · {project.game?.cameraYaw ?? -18}° / {project.game?.cameraPitch ?? 27}° — pelo chat: “câmara 45 graus”, “câmara de topo”, “câmara perto”.</p>
             {!!project.game?.customRules?.length && <p className="text-[11px] text-amber-100">📌 As tuas regras: {project.game.customRules.join(' · ')}</p>}
             <p className="text-[11px] text-zinc-400">Pelo chat: “faz um jogo tipo Minecraft” · cola YouTube + “jogo parecido” · “regra do jogo: …” · “pré-visualizar jogo”.</p>
           </div>

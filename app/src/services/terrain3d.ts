@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196';
+export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -148,6 +148,19 @@ export function terrainHeightAt(worldInput: Partial<World3DConfig> | null | unde
   return -1.05 + (y + 1.05) * (spawn * spawn * (3 - 2 * spawn));
 }
 
+/** fisicas-terreno-camara-sprites-3ias-v200: altura física = topo visual
+ * quantizado da célula, para os pés assentarem exatamente no bloco desenhado. */
+export const terrainStep = (w: World3DConfig) => clamp(w.size / 32, 1.1, 1.6);
+
+export function terrainGroundHeightAt(worldInput: Partial<World3DConfig> | null | undefined, x: number, z: number): number {
+  const w = normalizeWorld3D(worldInput);
+  if (!w.enabled) return -1.05;
+  const step = terrainStep(w), half = w.size / 2;
+  const cx = (Math.floor(x / step) + 0.5) * step;
+  const cz = (Math.floor(z / step) + 0.5) * step;
+  return Math.round(terrainHeightAt(w, cx, cz) / 0.42) * 0.42;
+}
+
 export const waterY = (world?: Partial<World3DConfig> | null) => -1.02 + normalizeWorld3D(world).waterLevel * 0.55;
 
 const PALETTES: Record<WorldEnvironment, { low: string; mid: string; high: string; side: string; tree: string; trunk: string }> = {
@@ -167,12 +180,17 @@ type ProjectFn = (v: [number, number, number]) => [number, number, number];
  * Polígonos do terreno. Resolução adaptativa (máx. 28×28 células) para o
  * Android aguentar; o mundo lógico pode ter 96×96 e o jogador anda nele todo.
  */
-export function terrainPolygons(worldInput: Partial<World3DConfig> | null | undefined, project: ProjectFn): Polygon3D[] {
+export function terrainPolygons(worldInput: Partial<World3DConfig> | null | undefined, project: ProjectFn, focus: { x?: number; z?: number } = {}): Polygon3D[] {
   const w = normalizeWorld3D(worldInput);
   if (!w.enabled) return [];
   const palette = PALETTES[w.environment];
-  const cells = Math.min(28, Math.max(18, Math.round(w.size / 2)));
-  const half = w.size / 2, step = w.size / cells;
+  const half = w.size / 2, step = terrainStep(w), cells = 22;
+  // v200: janela viva à volta do jogador (câmara perto, sem corte lateral
+  // flutuante); o mundo lógico continua até 96x96/infinito. Origem presa à
+  // grelha para o terreno não "nadar" quando a câmara segue.
+  const snap = (v: number) => Math.floor((v - step * cells / 2) / step) * step;
+  const originX = clamp(snap(focus.x || 0), -half, Math.max(-half, half - step * cells));
+  const originZ = w.mode === 'endless' ? snap(focus.z || 0) : clamp(snap(focus.z || 0), -half, Math.max(-half, half - step * cells));
   const polys: Polygon3D[] = [];
   const push = (pts3: Array<[number, number, number]>, fill: string, opacity = 1, material: Polygon3D['material'] = 'grass', depthBias = 0, seedHint = 0) => {
     const projected = pts3.map(project);
@@ -187,7 +205,7 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
 
   for (let iz = 0; iz < cells; iz++) {
     for (let ix = 0; ix < cells; ix++) {
-      const x0 = -half + ix * step, z0 = -half + iz * step, x1 = x0 + step, z1 = z0 + step;
+      const x0 = originX + ix * step, z0 = originZ + iz * step, x1 = x0 + step, z1 = z0 + step;
       const cx = x0 + step / 2, cz = z0 + step / 2;
       // Altura voxel: quantizada em degraus de bloco (aspeto Minecraft).
       const raw = terrainHeightAt(w, cx, cz);
@@ -217,8 +235,21 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       }
       // Decorações determinísticas: árvores/cactos/prédios/rochas.
       const roll = hash2(w.seed + 991, ix * 3, iz * 3);
-      const farFromSpawn = Math.hypot(cx, cz) > 4.2;
+      const farFromSpawn = w.mode === 'endless' ? Math.abs(cx) > w.lanes * 0.95 + 0.7 : Math.hypot(cx, cz) > 4.2;
       if (!farFromSpawn) continue;
+      // v200 vida no terreno: flores, tufos e arbustos determinísticos.
+      const life = hash2(w.seed + 31337, ix * 7, iz * 11);
+      if ((w.environment === 'plains' || w.environment === 'forest' || w.environment === 'island') && life > 0.72) {
+        const fx = cx + (hash2(w.seed + 41, ix, iz) - 0.5) * step * 0.7;
+        const fz = cz + (hash2(w.seed + 43, ix, iz) - 0.5) * step * 0.7;
+        const flower = ['#f472b6', '#facc15', '#ffffff', '#a78bfa'][Math.floor(life * 40) % 4];
+        push([[fx - 0.05, y, fz], [fx + 0.05, y, fz], [fx, y + 0.34, fz]], '#15803d', 1, 'grass');
+        push([[fx - 0.13, y + 0.34, fz], [fx + 0.13, y + 0.34, fz], [fx, y + 0.52, fz]], flower, 1, 'smooth');
+      } else if (life > 0.58 && w.environment !== 'city') {
+        const gx = cx + (hash2(w.seed + 47, ix, iz) - 0.5) * step * 0.6;
+        push([[gx - 0.16, y, cz], [gx - 0.02, y, cz], [gx - 0.1, y + 0.42, cz]], palette.tree, 1, 'grass');
+        push([[gx + 0.02, y, cz], [gx + 0.18, y, cz], [gx + 0.12, y + 0.36, cz]], palette.tree, 1, 'grass');
+      }
       if (w.environment === 'city') {
         if (roll < 0.34 && ix % 6 !== 0 && iz % 6 !== 0) {
           const bh = 1.2 + hash2(w.seed, ix, iz) * 3.4, bw = step * 0.72;
@@ -244,6 +275,13 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       }
     }
   }
+  // Saia de terra nas bordas da janela: nunca um corte flutuante no ar.
+  const skirtY = -3.4, xA = originX, xB = originX + step * cells, zA = originZ, zB = originZ + step * cells;
+  const edgeY = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.42) * 0.42;
+  push([[xA, edgeY(xA, zB), zB], [xB, edgeY(xB, zB), zB], [xB, skirtY, zB], [xA, skirtY, zB]], palette.side, 1, 'stone', -0.05, w.seed + 9001);
+  push([[xB, edgeY(xB, zA), zA], [xA, edgeY(xA, zA), zA], [xA, skirtY, zA], [xB, skirtY, zA]], palette.side, 1, 'stone', 0.05, w.seed + 9002);
+  push([[xB, edgeY(xB, zB), zB], [xB, edgeY(xB, zA), zA], [xB, skirtY, zA], [xB, skirtY, zB]], palette.side, 1, 'stone', -0.04, w.seed + 9003);
+  push([[xA, edgeY(xA, zA), zA], [xA, edgeY(xA, zB), zB], [xA, skirtY, zB], [xA, skirtY, zA]], palette.side, 1, 'stone', 0.04, w.seed + 9004);
   return polys;
 }
 

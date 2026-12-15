@@ -1003,14 +1003,30 @@ export default function App() {
         }
         const applied = applyGameStudioAiCommand(loadStudio3DProject(), gameStudioCmd);
         saveStudio3DProject(applied.project);
+        // v200: revisão IA real (rotas configuradas/Dual) sobre a prova física.
+        let aiReview = '';
+        if (gameStudioCmd.kind === 'validate' || gameStudioCmd.kind === 'evolve') {
+          setThinkingStatus('🧠 Passo 2/4 · IA configurada revê física, câmara e realismo…');
+          try {
+            const review = await sendChatMessage({
+              prompt: `Revê este relatório do meu jogo 3D em português de Portugal, curto e prático. Três papéis: 1) criador Gemini/Gemma sugere 2 melhorias; 2) crítico OpenRouter/Nemotron aponta riscos de realismo/câmara/colisão; 3) verificador Groq/NVIDIA diz se os checks provam chão/paredes/salto. Não inventes testes que não estão no relatório. Relatório:\n${applied.message}`,
+              history: priorHistory.slice(-6), attachments: [], rules, lessons, skills, settings,
+              memoryProfile: latestProfile, activeProject: currentProject, allProjects: projects,
+              onStatus: (status) => setThinkingStatus(`🧠 ${status}`),
+            });
+            aiReview = `\n\n🧠 **Revisão IA real (${review.providerLabel})**\n${review.content.slice(0, 2200)}`;
+          } catch (e) {
+            aiReview = `\n\n⚠️ Revisão IA indisponível agora (${e instanceof Error ? e.message.slice(0, 140) : 'sem rota'}). A simulação física local acima continua válida; não fingi resposta das 3 IAs.`;
+          }
+        }
         if (applied.preview) setGamePreviewOpen(true);
         else if (applied.openStudio) setActiveTab('studio3d');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-          content: `${applied.message}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
+          content: `${applied.message}${aiReview}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
           createdAt: Date.now(), providerLabel: 'Game Studio AI', suggestions: gameIdeaChips(applied.project), // ideias-jogo-sprites-assets-chat-v199
         }]);
-        addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'glb-datasets-gamestudio-ai-v198: GLB/datasets/preview de animação/feedback/gamepad pelo chat; 3 IAs com papéis.' });
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'fisicas-terreno-camara-sprites-3ias-v200: física sem atravessar chão/paredes, câmara perto, sprite desenhado real, validação 3 IAs vira lição/dataset.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -1227,6 +1243,29 @@ export default function App() {
             setActiveTab('studio3d');
             content = `🎨 “${galleryItemLabel(found)}” entrou como sprite/personagem na cena 3D e na pasta “${folderName}”.`;
           }
+        } else if (spriteCmd.kind === 'draw' && spriteCmd.query) {
+          // v200: sprite desenhado por geração de imagem real (não programado).
+          setIsThinking(true);
+          setThinkingStatus(`🎨 Passo 1/3 · A IA desenha o sprite “${spriteCmd.query}”…`);
+          const folderName = spriteCmd.folder || 'Sprites';
+          const dest = ensureAppFolder(folderName);
+          const prompt = `sprite de videojogo de ${spriteCmd.query}, personagem/objeto inteiro bem visível, vista lateral três quartos, fundo branco liso limpo, contorno nítido, cores vivas, sem texto, sem moldura, arte de jogo profissional`;
+          const result = await generateRealImageFree(prompt, settings,
+            (status) => setThinkingStatus(`🎨 Passo 1/3 · ${status}`), undefined, confirmPaidMetaImage);
+          setThinkingStatus('🎨 Passo 2/3 · Guardar sprite na galeria e na pasta…');
+          const item: GalleryItem = {
+            id: `img_sprite_${Date.now()}`, projectId: dest.id, prompt: `Sprite: ${spriteCmd.query}`,
+            name: `Sprite ${spriteCmd.query}`.slice(0, 48), mode: 'real', provider: result.provider,
+            imageUrl: result.imageUrl, createdAt: Date.now(), width: result.width, height: result.height,
+            tags: ['sprite', folderName], description: `Sprite desenhado por IA a partir de: ${spriteCmd.query}`,
+          };
+          setGallery((prev) => [item, ...prev]);
+          saveSpriteAssets(addSpriteAsset(loadSpriteAssets(), { name: item.name || spriteCmd.query, folder: folderName, source: 'gallery', galleryId: item.id }).list);
+          setThinkingStatus('🎨 Passo 3/3 · Meter o sprite no jogo como jogador…');
+          const added = addGalleryCharacter3D(loadStudio3DProject(), item, 'walk', 'player');
+          saveStudio3DProject(added.project);
+          setActiveTab('studio3d');
+          content = `🎨 Sprite desenhado pela IA: **${spriteCmd.query}** (${result.provider}).\nGuardado na galeria/pasta “${folderName}” e já entrou no jogo como jogador. Diz “pré-visualizar jogo” para ver, ou “a animação está artificial” para afinar. Se a geração real falhar, digo o erro — nunca substituo por desenho programado.`;
         } else if (spriteCmd.kind === 'search' && spriteCmd.query) {
           setIsThinking(true);
           setThinkingStatus(`A procurar sprites licenciados de “${spriteCmd.query}”…`);
@@ -1270,7 +1309,7 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
         createdAt: Date.now(), providerLabel: 'Sprites · JS 3D', suggestions: gameIdeaChips(loadStudio3DProject()), // ideias-jogo-sprites-assets-chat-v199
       }]);
-      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Sprites pelo chat: “${text.slice(0, 120)}”`, context: 'sprites-licenciados-pintar-js3d-v185: sprites licenciados/pintados/importados, projetos/pastas e código JS 3D pelo chat.' });
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Sprites pelo chat: “${text.slice(0, 120)}”`, context: 'fisicas-terreno-camara-sprites-3ias-v200: sprite desenhado por imagem real pelo chat entra no jogo; sprites licenciados/pintados/importados e código JS 3D.' });
       return;
     }
 
@@ -2128,7 +2167,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v199
+            Space Memory · v200
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
