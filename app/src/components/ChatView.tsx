@@ -355,6 +355,14 @@ const STARTER_CARDS = [
     accent: 'text-emerald-300',
   },
   {
+    // fundo-ambiente-v177: explicar a função chat ligado à galeria
+    title: 'Chat ↔ Galeria',
+    subtitle: '/myphotos · @foto · -fundo noite',
+    prompt: '/ajuda',
+    icon: Sparkles,
+    accent: 'text-sky-300',
+  },
+  {
     title: 'Definir uma regra',
     subtitle: 'Para próximas respostas',
     prompt: 'Quero que respondas sempre de forma direta e prática.',
@@ -1905,8 +1913,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
           {showGalleryCommands && (
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-0.5" aria-label="Comandos da galeria">
-              {['/myphotos', '/search gato', '-fotos', '-buscar gato', '/ajuda'].map((cmd) => (
-                <button key={cmd} type="button" onClick={() => { setInput(cmd === '-buscar gato' ? '-buscar ' : cmd === '/search gato' ? '/search ' : cmd); requestAnimationFrame(() => textareaRef.current?.focus()); }} className="shrink-0 min-h-[36px] px-3 rounded-full bg-sky-500/12 border border-sky-400/30 text-[11px] font-semibold text-sky-200">
+              {['/myphotos', '/search gato', '-fundo noite', '-fotos', '-buscar gato', '/ajuda'].map((cmd) => (
+                <button key={cmd} type="button" onClick={() => { setInput(cmd === '-buscar gato' ? '-buscar ' : cmd === '/search gato' ? '/search ' : cmd === '-fundo noite' ? '-fundo ' : cmd); requestAnimationFrame(() => textareaRef.current?.focus()); }} className="shrink-0 min-h-[36px] px-3 rounded-full bg-sky-500/12 border border-sky-400/30 text-[11px] font-semibold text-sky-200">
                   {cmd}
                 </button>
               ))}
@@ -1939,7 +1947,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
-              placeholder="Escreve, cola um link/YouTube ou dita… (@foto, /myphotos, /search)"
+              placeholder="Escreve, cola um link/YouTube ou dita… (@foto, /myphotos, -fundo noite)"
               className="sm-composer-input w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">

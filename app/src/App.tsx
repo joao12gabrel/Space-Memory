@@ -56,6 +56,9 @@ import { applyEffectToDataUrl, galleryEffectById } from './services/effectsGalle
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageSource } from './services/imageWebSearch';
 import { detectBorderColor, hexToRgb, removeConnectedColorBackground } from './services/colorBackground';
+import { compositeEnvironment, environmentPresetFor } from './services/environmentSwap'; // fundo-ambiente-v177
+import { imageUrlToBackgroundDataUrl } from './services/backgrounds'; // fundo-ambiente-v177
+import { maskAlpha, maskCoverage, runU2NetpMask, U2NETP_SIZE } from './services/backgroundRemoval'; // fundo-ambiente-v177
 import {
   AppSettings,
   AppTab,
@@ -116,6 +119,60 @@ async function removeBackgroundByColor(dataUrl: string): Promise<{ url: string; 
   }
   ctx.putImageData(data, 0, 0);
   return { url: canvas.toDataURL('image/png'), coverage: result.coverage };
+}
+
+// fundo-ambiente-v177: recorta o sujeito para trocar de ambiente.
+// IA leve U²-Netp primeiro (mesma do editor); se falhar, cor das bordas.
+async function cutoutSubject(dataUrl: string, onStage?: (s: string) => void): Promise<{ url: string; method: string }> {
+  try {
+    const img = await loadCanvasImage(dataUrl);
+    const small = document.createElement('canvas');
+    small.width = U2NETP_SIZE; small.height = U2NETP_SIZE;
+    const sctx = small.getContext('2d');
+    if (!sctx) throw new Error('Canvas indisponível.');
+    sctx.imageSmoothingEnabled = true; sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(img, 0, 0, U2NETP_SIZE, U2NETP_SIZE);
+    const rgba = sctx.getImageData(0, 0, U2NETP_SIZE, U2NETP_SIZE).data;
+    const mask = await runU2NetpMask(rgba, (stage) => {
+      if (stage === 'modelo') onStage?.('A descarregar a IA leve U²-Netp (4,6 MB, só na 1ª vez)…');
+      else if (stage === 'inferencia') onStage?.('A recortar o sujeito no telemóvel…');
+    });
+    const coverage = maskCoverage(mask);
+    if (coverage < 0.02 || coverage > 0.95) throw new Error('a IA leve não encontrou um sujeito claro');
+    const scale = Math.min(1, 1536 / Math.max(img.naturalWidth, img.naturalHeight));
+    const w = Math.max(8, Math.round(img.naturalWidth * scale));
+    const h = Math.max(8, Math.round(img.naturalHeight * scale));
+    const off = document.createElement('canvas'); off.width = w; off.height = h;
+    const octx = off.getContext('2d');
+    if (!octx) throw new Error('Canvas indisponível.');
+    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+    octx.drawImage(img, 0, 0, w, h);
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = U2NETP_SIZE; maskCanvas.height = U2NETP_SIZE;
+    const mctx = maskCanvas.getContext('2d');
+    if (!mctx) throw new Error('Canvas indisponível.');
+    const maskData = mctx.createImageData(U2NETP_SIZE, U2NETP_SIZE);
+    for (let i = 0; i < mask.length; i++) {
+      maskData.data[i * 4] = 255; maskData.data[i * 4 + 1] = 255; maskData.data[i * 4 + 2] = 255;
+      maskData.data[i * 4 + 3] = Math.round(maskAlpha(mask[i]) * 255);
+    }
+    mctx.putImageData(maskData, 0, 0);
+    const scaled = document.createElement('canvas'); scaled.width = w; scaled.height = h;
+    const smctx = scaled.getContext('2d');
+    if (!smctx) throw new Error('Canvas indisponível.');
+    smctx.imageSmoothingEnabled = true; smctx.imageSmoothingQuality = 'high';
+    smctx.drawImage(maskCanvas, 0, 0, w, h);
+    const imageData = octx.getImageData(0, 0, w, h);
+    const alpha = smctx.getImageData(0, 0, w, h).data;
+    for (let i = 0; i < imageData.data.length; i += 4) {
+      imageData.data[i + 3] = Math.round(imageData.data[i + 3] * (alpha[i + 3] / 255));
+    }
+    octx.putImageData(imageData, 0, 0);
+    return { url: off.toDataURL('image/png'), method: `IA leve U²-Netp (sujeito ${Math.round(coverage * 100)}% da foto)` };
+  } catch {
+    const removed = await removeBackgroundByColor(dataUrl);
+    return { url: removed.url, method: `cor das bordas (fundo removido ${Math.round(removed.coverage * 100)}%)` };
+  }
 }
 
 async function drawTextOverlay(dataUrl: string, text: string): Promise<string> {
@@ -593,7 +650,7 @@ export default function App() {
         }
         if (!focusItem) continue;
         if (step.kind === 'move' && step.folderName) {
-          if (task.steps.some((s) => s.kind === 'web-search')) continue; // já importadas para a pasta
+          if (task.steps.some((s) => s.kind === 'web-search' || s.kind === 'environment')) continue; // resultado já nasce na pasta
           const folder = ensureFolder(step.folderName);
           const moved = { ...focusItem, projectId: folder.id };
           nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? moved : g));
@@ -636,6 +693,62 @@ export default function App() {
           focusItem = named;
           if (resultItem?.id === base.id) resultItem = named;
           done.push(`🏷️ Camada nomeada “${step.layerName}” (vê em Editar → Camadas)`);
+        } else if (step.kind === 'environment' && step.envQuery) {
+          // fundo-ambiente-v177: -fundo noite → recorta, busca fundo
+          // licenciado, harmoniza luz/sombra/cor, guarda chat + galeria.
+          const source = focusItem;
+          const preset = environmentPresetFor(step.envQuery);
+          setThinkingStatus(`A trocar o ambiente para “${preset.label}”: a recortar o sujeito…`);
+          const sourceUrl = await ensureImageDataUrl(source.imageUrl);
+          const cutout = await cutoutSubject(sourceUrl, setThinkingStatus);
+          setThinkingStatus(`A procurar um fundo de ${preset.label} nas bibliotecas licenciadas…`);
+          let backgroundUrl: string | null = null;
+          let bgAttribution = '';
+          try {
+            const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
+            if (settings.pexelsKey.trim()) sources.push('Pexels');
+            if (settings.pixabayKey.trim()) sources.push('Pixabay');
+            if (settings.unsplashKey.trim()) sources.push('Unsplash');
+            const outcome = await searchLicensedImages(preset.searchQuery, {
+              sources, limit: 12,
+              keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey },
+            });
+            for (const r of outcome.results.slice(0, 5)) {
+              backgroundUrl = await imageUrlToBackgroundDataUrl(r.imageUrl, 1536);
+              if (backgroundUrl) {
+                bgAttribution = r.attribution || `${r.source} · ${r.license}`;
+                if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || '');
+                break;
+              }
+            }
+          } catch { backgroundUrl = null; }
+          setThinkingStatus('A adaptar luz, sombra e cor ao ambiente novo…');
+          const composed = await compositeEnvironment(cutout.url, backgroundUrl, preset, 1536);
+          const moveStep = task.steps.find((s) => s.kind === 'move');
+          const dest = moveStep?.folderName ? ensureFolder(moveStep.folderName) : undefined;
+          const subjectName = (task.steps.find((s) => s.kind === 'layer-name')?.layerName || galleryItemLabel(source)).slice(0, 48);
+          resultItem = {
+            ...source,
+            id: `img_chat_env_${Date.now()}`,
+            projectId: dest?.id || source.projectId || projectId,
+            name: `${galleryItemLabel(source)} · ambiente ${preset.label}`.slice(0, 60),
+            imageUrl: composed.url, originalUrl: source.originalUrl || source.imageUrl,
+            layers: [
+              { id: `layer_env_bg_${Date.now()}`, name: `Fundo ambiente: ${preset.label}`, type: 'image' as const, visible: true, opacity: 1, blendMode: 'source-over' as const, dataUrl: composed.backgroundLayerUrl, locked: true },
+              { id: `layer_env_subject_${Date.now()}`, name: subjectName, type: 'image' as const, visible: true, opacity: 1, blendMode: 'source-over' as const, dataUrl: composed.subjectLayerUrl },
+            ],
+            editorWidth: composed.width, editorHeight: composed.height,
+            adjustments: undefined, svgCode: undefined,
+            createdAt: Date.now(), width: composed.width, height: composed.height,
+            provider: 'Chat · fundo ambiente',
+            attribution: bgAttribution ? [source.attribution, `Fundo: ${bgAttribution}`].filter(Boolean).join(' · ') : source.attribution,
+            feedbackNote: `Ambiente trocado pelo chat: “${task.instruction}” → ${preset.label}; recorte ${cutout.method}; luz harmonizada (brilho ${composed.params.brightness}).`,
+            learningStatus: source.trainingExcluded ? undefined : 'pending',
+          };
+          nextGallery = [resultItem, ...nextGallery];
+          focusItem = resultItem;
+          done.push(`🌆 Ambiente trocado para “${preset.label}”: sujeito recortado (${cutout.method}), ${backgroundUrl ? `fundo real licenciado (${bgAttribution})` : 'fundo de cor da app (as bibliotecas não responderam)'} e luz/sombra/cor adaptadas`);
+          done.push(`💾 Guardado aqui no chat e na galeria${dest ? `, na pasta “${dest.name}”` : ''}, com camadas “Fundo ambiente: ${preset.label}” + “${subjectName}” — o original fica intacto`);
         } else if (step.kind === 'open-editor') {
           openEditorItem = focusItem;
           done.push(`🎨 A abrir “${galleryItemLabel(focusItem)}” no editor`);
@@ -1590,7 +1703,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v176
+            Space Memory · v177
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

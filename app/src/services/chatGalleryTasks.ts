@@ -9,7 +9,7 @@ import type { GalleryItem, Project } from '../types/spaceMemory';
 
 export type ChatGalleryStepKind =
   | 'help' | 'list' | 'web-search' | 'create-folder' | 'move' | 'rename'
-  | 'pin' | 'feedback' | 'learn' | 'open-editor' | 'edit' | 'layer-name'; // slash-aliases-camada-v176
+  | 'pin' | 'feedback' | 'learn' | 'open-editor' | 'edit' | 'layer-name' | 'environment'; // fundo-ambiente-v177
 
 export interface ChatGalleryStep {
   kind: ChatGalleryStepKind;
@@ -22,6 +22,7 @@ export interface ChatGalleryStep {
   removeBackground?: boolean;
   textOverlay?: string;
   layerName?: string; // slash-aliases-camada-v176: nome da camada dado pelo chat
+  envQuery?: string; // fundo-ambiente-v177: ambiente/fundo novo pedido (-fundo noite)
 }
 
 export interface ChatGalleryTask {
@@ -35,6 +36,7 @@ export interface ChatGalleryTask {
 
 export const chatGalleryTasksVersion = 'chat-galeria-tarefas-v175';
 export const slashAliasesVersion = 'slash-aliases-camada-v176'; // /search /myphotos + nome de camada pelo chat
+export const environmentChatVersion = 'fundo-ambiente-v177'; // -fundo/-ambiente//background + explicação no chat
 
 export const normText = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -48,6 +50,7 @@ const STOP_TAIL = new Set([
   'efeito', 'mete', 'move', 'guarda', 'poe', 'coloca', 'cria', 'depois',
   'ficou', 'como', 'de', 'em', 'por', 'favor', 'agora', 'tambem', 'la', 'aqui', 'ai',
   'nome', 'camada', 'remove', 'remover', 'tira', 'tirar', 'quero', 'colocar', 'coloca',
+  'num', 'numa', 'ambiente', 'fundo', 'troca', 'muda', 'com', 'sem',
 ]);
 
 /** Extrai @nome ou @"nome com espaços" do pedido. */
@@ -133,7 +136,7 @@ export function parseChatGalleryTask(
   const steps: ChatGalleryStep[] = [];
 
   if (/^[-*]?(ajuda|comandos)\s+(galeria|fotos?|imagens?)\b/.test(t) || t === '-galeria' || t === '*galeria' ||
-      /^\/(ajuda|help|comandos)(\s+(galeria|fotos?|imagens?))?$/.test(t) || t === '/search' || t === '/buscar') {
+      /^\/(ajuda|help|comandos)(\s+(galeria|fotos?|imagens?))?$/.test(t) || t === '/search' || t === '/buscar' || /^[-*/](fundo|ambiente|background)$/.test(t) || /\b(como (uso|usar|funciona)|explica)\b[^.?!]{0,40}\b(chat|galeria|@foto|fotos)\b/.test(t)) {
     return { steps: [{ kind: 'help' }], mention, useLatest, instruction: raw };
   }
 
@@ -155,6 +158,28 @@ export function parseChatGalleryTask(
       .replace(/\s+(?:e\s+)?(?:mete|guarda|poe|coloca)\b.*$/i, '')
       .replace(/[.,;!?]+$/, '').trim();
     if (query) steps.push({ kind: 'web-search', query });
+  }
+
+  // fundo-ambiente-v177: -fundo noite · /background praia · -ambiente cidade
+  // "troca o fundo de @carro para noite" · "mete @carro num ambiente de praia"
+  const envMatch =
+    raw.match(/^[-*/](?:fundo|ambiente|background|env)\s+(.+)$/i) ||
+    raw.match(/\b(?:troca|trocar|muda|mudar|substitui|substituir|coloca|colocar|mete|por|põe|poe)\b[^.?!]{0,40}?\b(?:fundo|ambiente|cenario|cenário)\b\s*(?:de|para|por|em|num|numa)?\s*["'«]?([^"'».,;!?]{2,60})/i) ||
+    raw.match(/\b(?:mete|coloca|poe|põe|por)\b[^.?!]{0,40}?\b(?:num|numa|em|no|na)\s+(?:ambiente|fundo|cenario|cenário)\s+(?:de\s+)?["'«]?([^"'».,;!?]{2,60})/i) ||
+    raw.match(/\bquero\b[^.?!]{0,40}?\b(?:com\s+)?(?:fundo|ambiente)\s+(?:de\s+)?["'«]?([^"'».,;!?]{2,60})/i);
+  let envQuery: string | undefined;
+  if (envMatch?.[1]) {
+    envQuery = envMatch[1]
+      .replace(mention ? new RegExp('@["«]?' + mention.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '["»]?', 'i') : /@\S+/, ' ')
+      .replace(/^\s*(?:para|de|em)\s+/i, ' ')
+      .replace(/\s+(?:e\s+)?(?:mete|guarda|poe|coloca|cria)\b.*$/i, '')
+      .replace(/\s+(?:na|para a|para)\s+pasta\b.*$/i, '')
+      .replace(/\s+(?:e\s+)?(?:nome da camada|coloca nome)\b.*$/i, '')
+      .replace(/^(?:de|para|em|num|numa)\s+/i, '')
+      .replace(/[.,;!?]+$/, '').replace(/\s+/g, ' ').trim();
+    if (envQuery && !/^(fundo|ambiente)$/i.test(envQuery)) {
+      steps.push({ kind: 'environment', envQuery });
+    } else envQuery = undefined;
   }
 
   const folderName = folderNameFrom(raw);
@@ -197,7 +222,7 @@ export function parseChatGalleryTask(
     /\b(mais luz|mais clar|clarear|escurecer|mais escur|contraste|cores vivas|mais cor|menos cor|preto e branco|sepia|vintage|mais quente|mais frio|desfoc|vinheta|roda|rodar|gira|espelha|nitid|suave|pastel|satur|melhora|melhorar|ajusta|ajustar|edita|editar|aplica|aplicar|efeito)\b/.test(tNoLayer);
   const wantsEdit = !!effectId || removeBackground || !!textOverlayMatch || naturalEditIntent;
   const editTarget = hasTarget || !!layerName || /\b(na|a|esta|essa)\s+(foto|imagem)\b/.test(t);
-  if (wantsEdit && editTarget && !steps.some((s) => s.kind === 'web-search')) {
+  if (wantsEdit && editTarget && !envQuery && !steps.some((s) => s.kind === 'web-search')) {
     // "melhora esta foto" sem efeito nomeado = auto-ajuste inteligente.
     const autoImprove = !effectId && !removeBackground && !textOverlayMatch &&
       /\b(melhora|melhorar|ajusta|ajustar|profissional|perfeita)\b/.test(t) &&
@@ -219,7 +244,7 @@ export function parseChatGalleryTask(
   }
 
   if (!steps.length) return null;
-  return { steps, mention, useLatest: useLatest || (!mention && steps.some((s) => s.kind === 'layer-name' || s.kind === 'edit')) || undefined, instruction: raw };
+  return { steps, mention, useLatest: useLatest || (!mention && steps.some((s) => s.kind === 'layer-name' || s.kind === 'edit' || s.kind === 'environment')) || undefined, instruction: raw };
 }
 
 /** Pontua uma foto da galeria contra a @menção (nome/título/tags/objetos). */
@@ -280,6 +305,7 @@ export function buildTaskSuggestions(label: string, folderName?: string): string
   const out = [
     `Aplica Super HD a ${ref}`,
     `Aplica Animé a ${ref}`,
+    `Troca o fundo de ${ref} para noite`,
     `Melhora ${ref} e guarda na pasta ${folderName || 'Editadas'}`,
     '/myphotos',
   ];
@@ -287,13 +313,15 @@ export function buildTaskSuggestions(label: string, folderName?: string): string
 }
 
 export const CHAT_GALLERY_HELP = [
-  '📸 **Chat ligado à galeria** — fala normal ou usa atalhos:',
-  '• `/myphotos` (ou `-fotos`) — ver as fotos da galeria aqui no chat',
-  '• `@nome da foto` — escolher uma foto (escreve @ e toca na miniatura)',
-  '• `/search gato` (ou `-buscar gato`) — pesquisar nas bibliotecas licenciadas e importar',
+  '📸 **Chat ligado à galeria** — a mesma edição do editor, mas a falar aqui. Como funciona:',
+  '1️⃣ Escolhe a foto: `/myphotos` (ou `-fotos`) lista a galeria aqui no chat; escreve `@` e toca na miniatura, ou diz `@nome da foto`. Também podes anexar uma foto e dizer o que queres.',
+  '2️⃣ Diz a tarefa em linguagem simples e eu executo passo a passo, mostro o resultado aqui no chat e guardo uma cópia nova na galeria (o original fica intacto).',
+  '• `/search gato` (ou `-buscar gato`) — pesquisar nas bibliotecas licenciadas (Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash com a tua chave) e importar com atribuição guardada',
+  '• `-fundo noite` · `-ambiente praia` · `/background cidade` — trocar o ambiente da foto (@carro ou a última): recorto o sujeito, busco um fundo real licenciado, adapto luz/sombra/cor para parecer que esteve lá e guardo no chat + galeria, com camadas “Fundo ambiente” e sujeito nomeadas',
+  '• “Troca o fundo de @carro para um ambiente de noite e guarda na pasta Editadas” — o mesmo, a falar normal',
   '• “Remove o fundo de @carro e coloca nome carro na camada” — editar + nomear a camada',
-  '• “Aplica Animé a @carro” / “Melhora esta foto” — editar pelo chat',
+  '• “Aplica Animé a @carro” / “Melhora esta foto” / “aplica flash” (com anexo) — efeitos e ajustes pelo chat',
   '• “Cria a pasta Viagens e mete @praia lá” — organizar por pastas',
-  '• “Renomeia @carro para Audi”, “Fixa @gato”, “Aprende @gato”',
-  '• Anexa uma foto e diz “aplica flash” — edito e guardo na galeria',
+  '• “Renomeia @carro para Audi”, “Fixa @gato”, “Aprende @gato”, “Abre @gato no editor”',
+  'Exemplo completo: escreve `/myphotos`, toca numa foto para ficar `@carro` e depois escreve `-fundo noite`.',
 ].join('\n');
