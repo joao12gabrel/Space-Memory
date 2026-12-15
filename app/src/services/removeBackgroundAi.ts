@@ -5,7 +5,7 @@
 // sem upload da foto. Se falhar (sem rede/memória), quem chama usa o método
 // local por cor e diz isso honestamente.
 
-export const REMOVE_BG_AI_VERSION = 'remove-bg-rmbg14-v138 rmbg-mascara-validada-v139 rmbg-mascara-refinada-v140 rmbg-leve-sem-encravar-v142';
+export const REMOVE_BG_AI_VERSION = 'remove-bg-rmbg14-v138 rmbg-mascara-validada-v139 rmbg-mascara-refinada-v140 rmbg-leve-sem-encravar-v142 rmbg-opcional-leve-v143';
 
 let modelPromise: Promise<{ model: any; processor: any; RawImage: any }> | null = null;
 
@@ -26,7 +26,7 @@ async function loadModel(onStatus?: (msg: string) => void) {
           rescale_factor: 1 / 255,
           image_mean: [0.5, 0.5, 0.5],
           image_std: [1, 1, 1],
-          size: { width: 1024, height: 1024 },
+          size: { width: 512, height: 512 }, // rmbg-opcional-leve-v143: metade da memória
           feature_extractor_type: 'ImageFeatureExtractor',
           resample: 2,
           do_pad: false,
@@ -124,7 +124,7 @@ export async function removeBackgroundWithAi(
   // v142: modelo trabalha no máximo a 1024px (antes até 1536px encravava
   // telemóveis); a máscara volta ao tamanho original sem mudar proporção.
   const maxSide = Math.max(sourceCanvas.width, sourceCanvas.height);
-  const scale = Math.min(1, 1024 / maxSide);
+  const scale = Math.min(1, 768 / maxSide);
   const side = Math.max(8, Math.round(maxSide * scale));
   const drawnW = Math.max(1, Math.round(sourceCanvas.width * scale));
   const drawnH = Math.max(1, Math.round(sourceCanvas.height * scale));
@@ -138,6 +138,7 @@ export async function removeBackgroundWithAi(
   const image = await RawImage.fromURL(padded.toDataURL('image/png'));
   const { pixel_values } = await processor(image);
   const { output } = await model({ input: pixel_values });
+  try { pixel_values?.dispose?.(); } catch { /* tensor já libertado */ }
   const squareMask = await RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(side, side);
   const maskCanvas = document.createElement('canvas'); maskCanvas.width = side; maskCanvas.height = side;
   const mctx = maskCanvas.getContext('2d')!;
@@ -145,17 +146,17 @@ export async function removeBackgroundWithAi(
   const mChannels = squareMask.channels || 1;
   for (let i = 0; i < side * side; i++) { const v = squareMask.data[i * mChannels]; mData.data[i * 4] = v; mData.data[i * 4 + 1] = v; mData.data[i * 4 + 2] = v; mData.data[i * 4 + 3] = 255; }
   mctx.putImageData(mData, 0, 0);
-  const cropCanvas = document.createElement('canvas'); cropCanvas.width = sourceCanvas.width; cropCanvas.height = sourceCanvas.height;
+  const cropCanvas = document.createElement('canvas'); cropCanvas.width = drawnW; cropCanvas.height = drawnH;
   const cctx = cropCanvas.getContext('2d')!;
   cctx.imageSmoothingEnabled = true; cctx.imageSmoothingQuality = 'high';
-  cctx.drawImage(maskCanvas, padX, padY, drawnW, drawnH, 0, 0, sourceCanvas.width, sourceCanvas.height);
-  const mask = { data: cctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height).data, channels: 4 };
+  cctx.drawImage(maskCanvas, padX, padY, drawnW, drawnH, 0, 0, drawnW, drawnH);
+  const mask = { data: cctx.getImageData(0, 0, drawnW, drawnH).data, channels: 4 };
 
   const out = document.createElement('canvas');
-  out.width = sourceCanvas.width;
-  out.height = sourceCanvas.height;
+  out.width = drawnW;
+  out.height = drawnH;
   const ctx = out.getContext('2d')!;
-  ctx.drawImage(sourceCanvas, 0, 0);
+  ctx.drawImage(sourceCanvas, 0, 0, drawnW, drawnH);
   const imgData = ctx.getImageData(0, 0, out.width, out.height);
   const px = imgData.data;
   const channels = mask.channels || 1;

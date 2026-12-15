@@ -117,6 +117,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [lassoPoints, setLassoPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [bgAiBusy, setBgAiBusy] = useState(false);
   const [bgColorBusy, setBgColorBusy] = useState(false); // fundo-por-cor-v142
+  const [objectBusy, setObjectBusy] = useState(false); // objetos-visao-camadas-v143
   const [bgPickMode, setBgPickMode] = useState(false);
   const [pickedBgColor, setPickedBgColor] = useState('#ffffff');
   const [pickedBgPoint, setPickedBgPoint] = useState<{ x: number; y: number } | undefined>(undefined);
@@ -168,7 +169,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const updated = [
         ...history.slice(0, historyIndex + 1),
         { label, timestamp: Date.now(), layers: nextLayers.map((l) => ({ ...l })), adjustments: { ...nextAdj }, canvasSize: { ...size } },
-      ].slice(-24);
+      ].slice(-12); // historico-leve-v143
       setHistory(updated);
       setHistoryIndex(updated.length - 1);
     },
@@ -682,22 +683,25 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const target = getTargetImageLayerIn(sourceLayers);
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false, coverage: 0 };
     const img = await loadImage(target.dataUrl);
+    // fundo-leve-v143: trabalhar no máximo a 1024px evita encravar o telemóvel;
+    // a camada volta a ocupar a tela toda (proporção igual).
+    const workScale = Math.min(1, 1024 / Math.max(canvasSize.width, canvasSize.height));
     const off = document.createElement('canvas');
-    off.width = canvasSize.width;
-    off.height = canvasSize.height;
+    off.width = Math.max(8, Math.round(canvasSize.width * workScale));
+    off.height = Math.max(8, Math.round(canvasSize.height * workScale));
     const octx = off.getContext('2d')!;
     octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
     octx.drawImage(img, 0, 0, off.width, off.height);
     const imgData = octx.getImageData(0, 0, off.width, off.height);
     let color = hexToRgb(colorHex || pickedBgColor);
     if (samplePoint && !colorHex) {
-      const ix = (Math.min(off.height - 1, Math.max(0, Math.floor(samplePoint.y))) * off.width + Math.min(off.width - 1, Math.max(0, Math.floor(samplePoint.x)))) * 4;
+      const ix = (Math.min(off.height - 1, Math.max(0, Math.floor(samplePoint.y * workScale))) * off.width + Math.min(off.width - 1, Math.max(0, Math.floor(samplePoint.x * workScale)))) * 4;
       color = { r: imgData.data[ix], g: imgData.data[ix + 1], b: imgData.data[ix + 2] };
     }
     const { coverage } = removeConnectedColorBackground(imgData.data, off.width, off.height, {
       color,
       tolerance: bgTolerance,
-      seedPoint: samplePoint,
+      seedPoint: samplePoint ? { x: samplePoint.x * workScale, y: samplePoint.y * workScale } : undefined,
       protectBox: identifiedSubject && (identifiedSubject.confidence || 0) >= 0.5 ? identifiedSubject.box : undefined,
     });
     if (coverage < 0.003 || coverage > 0.93) return { nextLayers: sourceLayers, changed: false, coverage };
@@ -1283,6 +1287,56 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     pushHistory(next, adjustments, keepOnly ? `Só ${ob.labelPt || ob.label}` : `Separar ${ob.labelPt || ob.label}`);
   };
 
+
+  // objetos-visao-camadas-v143: a visão já sabe o que é cada coisa (título +
+  // caixas). Separar tudo em camadas de uma vez: fundo com os objetos
+  // tapados por cor vizinha + uma camada por objeto, para selecionar,
+  // ocultar/remover ou ficar só com um — sem modelo pesado.
+  const handleSeparateVisionObjects = async () => {
+    const boxes = (item.objectBoxes || []).filter((ob) => ob.box.w > 0.03 && ob.box.h > 0.03).slice(0, 8);
+    if (!boxes.length) { setObjectStatus('Ainda sem objetos identificados pela visão. Na galeria toca 📚 Aprender nesta imagem primeiro.'); return; }
+    if (objectBusy || bgAiBusy || bgColorBusy) return;
+    setObjectBusy(true);
+    setObjectStatus(`A separar ${boxes.length} objeto(s) identificados em camadas…`);
+    await yieldToPaint();
+    try {
+      const off = await composeRasterLayersToCanvas(layers);
+      if (!off) { setObjectStatus('Sem imagem base para separar objetos.'); return; }
+      const base = document.createElement('canvas'); base.width = off.width; base.height = off.height;
+      const bctx = base.getContext('2d')!; bctx.drawImage(off, 0, 0);
+      const objectLayersNext: EditorLayer[] = [];
+      for (const ob of boxes) {
+        const label = ob.labelPt || ob.label;
+        const x = Math.max(0, Math.floor(off.width * ob.box.x)); const y = Math.max(0, Math.floor(off.height * ob.box.y));
+        const w = Math.max(16, Math.min(off.width - x, Math.round(off.width * ob.box.w)));
+        const h = Math.max(16, Math.min(off.height - y, Math.round(off.height * ob.box.h)));
+        const crop = document.createElement('canvas'); crop.width = w; crop.height = h;
+        crop.getContext('2d')!.drawImage(off, x, y, w, h, 0, 0, w, h);
+        objectLayersNext.push({ id: `object_vision_${Date.now()}_${objectLayersNext.length}`, name: `Objeto: ${label}`, type: 'object', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: crop.toDataURL('image/png'), x: Math.round(canvasSize.width * (ob.box.x + ob.box.w / 2)), y: Math.round(canvasSize.height * (ob.box.y + ob.box.h / 2)), width: Math.round(canvasSize.width * ob.box.w), height: Math.round(canvasSize.height * ob.box.h), scale: 1, rotation: 0, hueRotate: 0, brightness: 0, contrast: 0, saturation: 0, blur: 0, sourcePrompt: `${item.visionTitle || item.name || ''} · ${ob.label} partes:${(ob.parts || []).join(',')} cores:${(ob.colors || []).join(',')}` });
+        // Tapa o objeto na camada de fundo esticando a faixa vizinha (leve).
+        const stripX = x > 12 ? x - 12 : Math.min(off.width - 12, x + w);
+        bctx.drawImage(off, stripX, y, 12, h, x, y, w, h);
+        await yieldToPaint();
+      }
+      const bgLayer: EditorLayer = { id: `layer_fundo_visao_${Date.now()}`, name: 'Fundo (sem objetos)', type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: base.toDataURL('image/png'), x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 };
+      const keep = layers.filter((l) => l.type === 'paint' || l.type === 'text');
+      const next = [bgLayer, ...objectLayersNext, ...keep];
+      setLayers(next); setActiveLayerId(objectLayersNext[0].id); setActiveTool('objects');
+      setObjectStatus(`Separados em camadas: fundo + ${objectLayersNext.map((l) => l.name.replace('Objeto: ', '')).join(', ')}. Oculta um objeto para o remover, ou “Só este” para ficar só com ele.`);
+      pushHistory(next, adjustments, `Separar ${boxes.length} objetos da visão`);
+    } finally { setObjectBusy(false); }
+  };
+
+  const handleToggleVisionObject = (ob: ObjectBox) => {
+    const label = ob.labelPt || ob.label;
+    const layer = layers.find((l) => l.type === 'object' && l.name === `Objeto: ${label}`);
+    if (!layer) { void handleSemanticObjectLayer(ob); return; }
+    const next = layers.map((l) => (l.id === layer.id ? { ...l, visible: !l.visible } : l));
+    setLayers(next); setActiveLayerId(layer.id);
+    setObjectStatus(layer.visible ? `${label} removido (camada oculta). Toca outra vez para voltar.` : `${label} visível outra vez.`);
+    pushHistory(next, adjustments, layer.visible ? `Remover ${label}` : `Mostrar ${label}`);
+  };
+
   const handleDetectObjects = async () => {
     const res = await computeDetectedObjectsLayers(layers);
     if (res.nextLayers === layers) {
@@ -1390,8 +1444,20 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     } finally { setBgColorBusy(false); }
   };
 
+  // fundo-leve-v143: rota principal leve — visão (título/caixa do sujeito) +
+  // cor das bordas. Não descarrega modelo nenhum, não encrava o telemóvel.
+  const handleRemoveBackgroundLight = async () => {
+    if (bgAiBusy || bgColorBusy || objectBusy) return;
+    const color = detectedBg?.hex || pickedBgColor;
+    setObjectStatus(identifiedSubject
+      ? `A remover o fundo à volta de ${subjectLabel} (identificado pela visão) com a cor das bordas…`
+      : 'A remover o fundo pela cor das bordas (rota leve, sem descarregar IA)…');
+    await removeBackgroundFromLayer(undefined, color);
+  };
+
   const handleRemoveBackgroundAi = async () => {
-    if (bgAiBusy || bgColorBusy) return;
+    if (bgAiBusy || bgColorBusy || objectBusy) return;
+    if (!window.confirm('IA pesada: descarrega ~45MB e pode encravar telemóveis fracos. A rota leve (visão+cor) já remove a maioria dos fundos. Continuar com a IA pesada?')) return;
     setBgAiBusy(true);
     setObjectStatus('A preparar a remoção do fundo… a página continua utilizável.');
     await yieldToPaint();
@@ -1807,7 +1873,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <div className="max-w-lg mx-auto space-y-2" aria-label="Sugestões de edição">
             <p className="text-[11px] text-zinc-400">Ideias para esta imagem — toca para aplicar ou abrir a ferramenta. Nada muda sem tocares.</p>
             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5">
-              <button type="button" disabled={bgAiBusy || bgColorBusy} onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleRemoveBackgroundAi(); }} className="min-h-[48px] px-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">✂️ Remover fundo</button>
+              <button type="button" disabled={bgAiBusy || bgColorBusy} onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleRemoveBackgroundLight(); }} className="min-h-[48px] px-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">✂️ Remover fundo</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('melhorar automaticamente com mais luz e contraste'); applyNaturalAdjustment('melhorar automaticamente com mais luz e contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✨ Melhorar luz/cor</button>
               {(item.objectBoxes || []).slice(0, 2).map((ob) => { const label = ob.labelPt || ob.label; return (
                 <button key={label} type="button" onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleSemanticObjectLayer(ob); }} className="min-h-[48px] px-2 rounded-xl bg-violet-500/20 border border-violet-400/35 text-violet-100 text-xs font-bold truncate">🎯 Destacar {label}</button>
@@ -1830,7 +1896,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         {activeTool === 'objects' && (
           <div className="max-w-lg mx-auto space-y-2.5">
             {objectStatus && <p role="status" className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-2.5 py-2 text-[11px] font-semibold text-sky-200">{objectStatus}</p>}
-            <button type="button" disabled={bgAiBusy || bgColorBusy} onClick={() => void handleRemoveBackgroundAi()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgAiBusy ? 'IA a recortar o sujeito…' : 'Remover fundo IA grátis'}</button>
+            <button type="button" disabled={bgAiBusy || bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundLight()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgColorBusy ? 'A remover o fundo…' : `Remover fundo leve${identifiedSubject ? ` · manter ${subjectLabel}` : ''}`}</button>
+            <p className="text-[11px] text-zinc-400">Rota leve: usa o título/caixa da visão e a cor das bordas — sem descarregar modelo, não encrava. <button type="button" disabled={bgAiBusy || bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundAi()} className="underline font-bold text-zinc-300 disabled:opacity-50">{bgAiBusy ? 'IA pesada a recortar…' : 'IA pesada grátis (~45MB, opcional)'}</button></p>
+            {(item.objectBoxes || []).length > 0 && <button type="button" disabled={objectBusy || bgAiBusy || bgColorBusy} onClick={() => void handleSeparateVisionObjects()} className="w-full min-h-[48px] px-3 rounded-2xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-xs font-black disabled:opacity-50">{objectBusy ? 'A separar objetos…' : `🧩 Separar objetos da visão em camadas (${(item.objectBoxes || []).length})`}</button>}
 
             <div className="rounded-2xl border border-sky-400/25 bg-sky-500/8 p-2.5 space-y-2" aria-label="Remover fundo por cor">
               <div className="flex items-start justify-between gap-2">
@@ -1877,7 +1945,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             )}
 
             <div className="space-y-1.5" aria-label="Objetos identificados">
-              <span className="text-[11px] font-bold text-zinc-300 block">Objetos identificados nesta imagem</span>
+              <span className="text-[11px] font-bold text-zinc-300 block">Objetos identificados nesta imagem{item.visionTitle || item.name ? ` · “${item.visionTitle || item.name}”` : ''}</span>
               {(item.objectBoxes || []).length === 0 && (
                 <p className="text-[11px] text-zinc-400">Ainda sem identificação por visão. Na galeria toca 📚 Aprender nesta imagem, ou aqui usa “Detetar contornos” / “Marcar à volta”.</p>
               )}
@@ -1892,6 +1960,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                     </div>
                     <button type="button" onClick={() => void handleSemanticObjectLayer(ob)} className={`min-h-[40px] px-2 rounded-lg text-[11px] font-black shrink-0 ${isSelected ? 'bg-emerald-500 text-zinc-950' : 'bg-violet-500/25 text-violet-100 border border-violet-400/40'}`}>{isSelected ? '✓ Selecionado' : 'Selecionar'}</button>
                     <button type="button" onClick={() => void handleSemanticObjectLayer(ob, true)} className="min-h-[40px] px-2 rounded-lg bg-sky-400 text-zinc-950 text-[11px] font-black shrink-0">Só este</button>
+                    <button type="button" onClick={() => handleToggleVisionObject(ob)} className="min-h-[40px] px-2 rounded-lg bg-red-500/20 border border-red-400/40 text-red-100 text-[11px] font-black shrink-0">{layers.some((l) => l.type === 'object' && l.name === `Objeto: ${label}` && !l.visible) ? 'Mostrar' : 'Remover'}</button>
                   </div>
                 );
               })}
