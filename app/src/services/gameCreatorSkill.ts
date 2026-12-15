@@ -8,8 +8,9 @@ import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v288 negaç
 import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
+import { openQuestions, validateGamePlan } from './gameGenreBases'; // v290 perguntas só do que falta
 
-export const gameCreatorSkillVersion = 'pesca-cabecalho-fontes-v285+rota-criacao-jogo-genero-ambiente-controlos-v251+subway-endless-comboios-faixas-moedas-v250+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
+export const gameCreatorSkillVersion = 'etiquetas-contagens-perguntas-minecraft-futebol-v290'; // v290
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -42,9 +43,9 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
   const t = normText(raw || '');
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return { instruction: raw, fromImage: hasImage };
   const create = /\b(cria|criar|faz|fazer|constroi|construir|gera|gerar|inventa|monta)\b/.test(t);
-  const game = /\b(jogo|game|mundo|mapa|nivel|fase)\b/.test(t);
+  const game = /\b(jogo|game|mundo|mapa|nivel|fase|futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca)\b/.test(t); // v290 género claro sem palavra jogo
   const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|tipo|como (esta|essa|na) (imagem|foto|cena)|subway|endless|moedas.*(menu|gps|minimapa)|(menu|gps|minimapa).*moedas/.test(t); // v251 // v250 referencia Subway cria jogo completo
-  if (create && game && (zero || hasImage)) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
+  if (create && game && (zero || hasImage || /futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca/.test(t))) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
   if (hasImage && create && /\b(isto|isso|esta cena|essa cena)\b/.test(t)) return { instruction: raw, fromImage: true };
   return null;
 }
@@ -57,20 +58,41 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
     : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
     : /plataforma|platformer/.test(t) ? 'plataformas' : 'aventura';
-  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'sandbox voxel' || genre === 'desporto/bola' ? 'planície' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
+  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'desporto/bola' ? 'campo de relva' : genre === 'sandbox voxel' ? 'planície voxel' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';
   const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
     : /bola/.test(t) ? 'personagem bola' : fromImage ? 'personagem inspirada na imagem (articulada; GLB rigado opcional nos Assets)' : 'heroi articulado';
+  const variantTitle = /penalti|livre direto/.test(t) ? 'Penáltis 3D — área de penálti'
+    : /11 contra 11|11v11|equipas completas/.test(t) ? 'Futebol 11 contra 11 — campo de relva (22 jogadores)'
+    : genre === 'sandbox voxel' && /castelo/.test(t) ? 'Sandbox voxel com castelo — planície voxel'
+    : genre === 'sandbox voxel' && /monstro|zombie|zumbi/.test(t) ? 'Sandbox voxel com monstros — planície voxel'
+    : genre === 'corrida' && /kart/.test(t) ? `Kart 3D — ${environment}`
+    : genre === 'plataformas' ? `Plataformas 3D — ${environment}`
+    : `Jogo ${genre} — ${environment}`;
   return {
-    title: `Jogo ${genre} — ${environment}`, genre, environment, character, fromImage,
-    objective: genre === 'pesca' ? 'Lanca a cana, espera a boia morder, recolhe e conta peixes' : genre === 'sandbox voxel' ? 'Explora o mundo de blocos, recolhe recursos e constrói a base (sem futebol/equipas)' : genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas' : genre.includes('bola') ? 'Chuta a bola, marca golos e defende a baliza (sem blocos/mineração)' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
-    controls: genre === 'sandbox voxel' ? 'Sandbox: analógico move, X coloca bloco, ○ remove, □ inventário, △ saltar' : genre === 'desporto/bola' ? 'Futebol: analógico move, X chutar, ○ passe, □ sprint, △ câmara' : genre === 'pesca' ? 'Pesca: X lanca cana, Y recolhe na mordida; analogico/teclado/gamepad do genero' : genre.includes('endless') ? 'Endless: ◀ ▶ muda faixa, A/Espaco salta, C/▼ agacha, gamepad D-pad/A/B' : 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
-    camera: 'Segue atras do jogador (📷 alterna frente/lado/topo), nunca debaixo do terreno',
-    audio: 'Musica/ambiente do tema + sons salto/moeda/dano (Openverse CC0/CC BY ou sintese propria)',
-    effects: 'Particulas explosao/queda/aterragem/confete conforme eventos',
+    title: variantTitle, genre, environment, character, fromImage,
+    objective: genre === 'pesca' ? 'Lança a cana (X), espera a bóia mexer, recolhe (Y) na mordida e conta peixes'
+      : genre === 'sandbox voxel' ? (/castelo/.test(t) ? 'Explora o castelo voxel, recolhe blocos e constrói (sem futebol/equipas)' : 'Explora o mundo de blocos, recolhe recursos e constrói a base completa (sem futebol/equipas)')
+      : genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas'
+      : /penalti|livre direto/.test(t) ? 'Aponta e remata (X) da marca de penálti; guarda-redes tenta defender, sem equipas nem apito'
+      : /11 contra 11|11v11|equipas completas/.test(t) ? '11 contra 11: passa (Y), remata (X) e marca golos antes do apito (22 jogadores)'
+      : genre.includes('bola') ? 'Futebol 5 contra 5: passa (Y), chuta (X), marca golos e defende a baliza'
+      : genre.includes('FPS') ? 'Mira, dispara e sobrevive na arena' : genre === 'corrida' ? 'Acelera, curva dentro da pista, passa checkpoints e completa voltas'
+      : genre === 'plataformas' ? 'Salta os vãos, apanha estrelas, ativa o checkpoint e chega à bandeira' : 'Explora, apanha estrelas/moedas e chega à meta',
+    controls: genre === 'sandbox voxel' ? 'Sandbox voxel: analógico move · A colocar bloco · X remover bloco · Y usar/abrir · deslizar câmara'
+      : genre === 'desporto/bola' ? 'Futebol: analógico move · X chutar/rematar · Y passar · sprint/defender · deslizar câmara'
+      : genre === 'pesca' ? 'Pesca: analógico move no cais · X lançar cana · Y recolher na mordida · câmara'
+      : genre.includes('endless') ? 'Metro infinito: ◀ ▶ muda faixa · A/Espaço salta · C/▼ agacha · gamepad direcionais/A/B'
+      : genre === 'corrida' ? 'Corrida/kart: acelerar · travar · virar · turbo (teclado/rato no computador, analógico+botões no telemóvel)'
+      : genre === 'plataformas' ? 'Plataformas: analógico move · A saltar · X/Y interagir · câmara atrás'
+      : genre.includes('FPS') ? 'Shooter FPS: mover · deslizar para mirar · X disparar · Y recarregar/interagir · A saltar'
+      : 'Analógico/botões do género no telemóvel; teclado/rato no computador',
+    camera: genre.includes('FPS') ? '1ª pessoa com mira central, nunca debaixo do terreno' : 'Segue atrás do jogador (deslizar roda a câmara), nunca debaixo do terreno',
+    audio: 'Música/ambiente do tema + sons do género (Openverse CC0/CC BY ou síntese própria)',
+    effects: 'Efeitos leves só nos eventos do género (sem rasto constante)',
     sources: ['Poly Haven CC0', 'ambientCG CC0', 'Gobkit CC0 GLB', 'Sketchfab CC', 'Openverse CC0/CC BY', 'KayKit CC0', 'Kenney CC0', 'Quaternius/OpenGameArt'],
-    questions: ['Queres mais facil ou mais dificil?', 'Mudo ambiente/personagem ou junto inimigos/NPC?', 'Câmara atrás, à frente ou de lado?'],
+    questions: openQuestions(validateGamePlan(instruction, [])), // v290 nunca pergunta o já dito
   };
 }
 export interface EvolutionEntry { at: number; title: string; genre: string; environment: string; fromImage: boolean; ok: boolean }
@@ -96,24 +118,39 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
   const enriched = baseApplied.ok && !bp.genre.includes('endless') && bp.genre !== 'pesca' && bp.genre !== 'sandbox voxel' && bp.genre !== 'desporto/bola' // v285+v288 sem menu/GPS/minimapa genéricos nestes géneros
     ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;
-  const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n${wantsCoins ? '🪙 Moedas + ' : ''}Menu inicial + minimapa/GPS + HUD só com o que este jogo pede (taça/moedas/vida/munições conforme a ideia) ligados (v227).` } : baseApplied;
+  const didEnrich = enriched !== baseApplied;
+  const applied = enriched.ok && didEnrich ? { ...enriched, message: `${baseApplied.message}\n${wantsCoins ? '🪙 Moedas + ' : ''}Menu inicial + minimapa/GPS + HUD só com o que este jogo pede ligados.` } : baseApplied; // v290 não anuncia GPS/menu que não ligou
   const evo = recordEvolution({ at: Date.now(), title: bp.title, genre: bp.genre, environment: bp.environment, fromImage, ok: applied.ok });
   const message = [
-    `🎮 **${bp.title} — criado do zero pelo chat** (${gameCreatorSkillVersion})${fromImage ? ' a partir da imagem/cena indicada' : ''}.`,
+    `🎮 **${bp.title} — criado do zero pelo chat**${fromImage ? ' a partir da imagem/cena indicada' : ''}.`,
     `• Personagem: ${bp.character} · Objetivo: ${bp.objective}`,
     `• Controlos: ${bp.controls} · Câmara: ${bp.camera}`,
     `• Áudio: ${bp.audio} · Efeitos: ${bp.effects}`,
     `• Fontes/datasets que posso buscar dentro da app: ${bp.sources.join(' · ')} (licença verificada; sem copiar assets de jogos).`,
     applied.message,
     `🧬 Auto-evolução: registo ${evo.length} guardado (género/ambiente/gosto reutilizáveis; lição na memória). Feedback “boa/artificial/mais lenta/mais realista” afina a próxima versão.`,
-    `Perguntas para refinar (já jogável, responde quando quiseres): ${bp.questions.join(' ')}`,
+    bp.questions.length ? `❓ Só falta saber: ${bp.questions.join(' ')}` : '✓ Sem perguntas redundantes — já disseste o essencial deste género.',
     'Diz “pré-visualizar jogo”, “procura personagem robô animado nos assets”, “cria música de batalha” ou descreve a próxima mudança em linguagem natural.',
   ].join('\n');
   return { project: applied.project, ok: applied.ok, blueprint: bp, message };
 }
 export const GAME_CREATOR_HELP = [
-  `🎮 **Skill criador de jogos do zero** (${gameCreatorSkillVersion})`,
+  '🎮 **Skill criador de jogos do zero**',
   GAME_STRUCTURE_KNOWLEDGE,
   GAME_CHAT_KNOWLEDGE,
   'Usa: “cria um jogo do zero de futebol na praia”, anexa imagem + “cria um jogo a partir desta imagem”, ou /jogo-zero aventura na floresta.',
 ].join('\n');
+
+export function validateGameCreatorSkill(): boolean {
+  const foot = buildBlueprint('cria futebol 11 contra 11 duas equipas completas');
+  const fps = buildBlueprint('cria shooter FPS 1ª pessoa arena fechada');
+  const mc = buildBlueprint('cria Minecraft com monstros e castelo');
+  const plat = buildBlueprint('cria plataformas fácil com estrelas');
+  const kart = buildBlueprint('cria kart na cidade 3 voltas');
+  return foot.title.includes('22 jogadores') && foot.questions.length === 0 && foot.controls.includes('Y passar')
+    && fps.questions.length === 0 && fps.camera.includes('1ª pessoa')
+    && mc.title.includes('castelo') && mc.questions.length === 0 && mc.controls.includes('A colocar bloco') && mc.controls.includes('X remover bloco')
+    && plat.questions.length === 0 && kart.questions.length === 0
+    && !!parseGameFromZero('cria futebol 11 contra 11 duas equipas completas')
+    && !!parseGameFromZero('cria shooter FPS primeira pessoa arena fechada');
+}

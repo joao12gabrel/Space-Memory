@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'pesca-cabecalho-fontes-v285 sistemas-genero-painel-sincronizado-v267 mapa-subway-fechado-combinado-negacoes-v266 hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'etiquetas-contagens-perguntas-minecraft-futebol-v290'; // v290
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -49,6 +49,11 @@ export function isGameCreationPrompt(raw: string): boolean {
   if (verb && /\b(mapa|mundo|cenario)\b/.test(t)
       && /\b(subway|endless|metro|comboios?|tunel fechado|mapa fechado|3 faixas|tres faixas)\b/.test(positive)
       && !/\b(planta|blueprint|desta foto|dessa foto|desta imagem|dessa imagem)\b/.test(t)) return true;
+  // v290: género claro logo a seguir ao verbo também cria, mesmo sem a
+  // palavra «jogo» («cria futebol 11 contra 11», «cria shooter FPS…»,
+  // «cria Minecraft com castelo»). Menu/música/mapa continuam fora.
+  const direct = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,36}?)\b(futebol|penaltis?|minecraft|sandbox voxel|shooter|fps|subway|endless|plataformas?|kart|pesca|corrida|labirinto|puzzle)\b/);
+  if (direct && !/\b(menu|musica|som|sons|audio|mapa|mundo|personagem|boneco|cheats?|missao|missoes|casa|casas|hud|loja|ideias|sugestoes)\b/.test(direct[2])) return true;
   const m = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,48}?)\b(jogo|game)\b/);
   if (!m) return false;
   // objeto antes de «jogo» = menu/música/mapa/personagem/cheats/missão/casa
@@ -73,7 +78,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
   const tPos = stripNegatedTerms(t); // v266 «sem metro/noite» não ativa género/ambiente
   const env = ENVS.find(([re]) => re.test(tPos));
   if (/\b(personagem|boneco|heroi|heroina|robo|robot|ninja|guerreiro|mago|pirata|astronauta|cavaleiro|princesa|monstro|alien|zombie|zumbi)\b/.test(t)
-      && !/\bjogo\b/.test(t)) {
+      && !/\bjogo\b/.test(t) && !isGameCreationPrompt(text)) { // v290 «Minecraft com monstros» é jogo, não personagem
     const kindWord = (t.match(/\b(robo|ninja|guerreiro|mago|pirata|astronauta|cavaleiro|princesa|monstro|alien|zombie|zumbi|heroi)\b/) || [])[1] || 'personagem';
     const nameM = text.match(/chamad[oa]\s+([A-Za-zÀ-ÿ0-9 _-]{2,24})/i);
     return { kind: 'character', instruction: text, name: nameM?.[1]?.trim() || kindWord[0].toUpperCase() + kindWord.slice(1),
@@ -86,7 +91,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
   if (!isGameCreationPrompt(text) && /\b(efeito|efeitos|explosao|particulas|fogo|chuva|neve a cair|confete|fumaca|fumo)\b/.test(t)) {
     return { kind: 'effects', instruction: text, theme: /explos/.test(t) ? 'explosão' : /chuva/.test(t) ? 'chuva' : /confete/.test(t) ? 'confete' : /fogo|chama/.test(t) ? 'fogo' : 'partículas' };
   }
-  if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
+  if (isGameCreationPrompt(text) || /\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) { // v290 sem palavra jogo também
     // v288 Minecraft×futebol: primeira menção positiva manda; negado fora.
     const mcAt = tPos.search(/minecraft|voxel|sandbox|blocos|construir mundo/);
     const footAt = tPos.search(/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11/);
@@ -103,7 +108,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
       : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'sandbox' ? 'plains' : 'forest'; // v285+v288
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' ? 'mundo voxel de blocos' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv) , timeOfDay }; // v251 ambiente/género/noite do prompt mandam
+      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : 'floresta'), timeOfDay }; // v290 tema PT, nunca plains/city crus
   }
   return null;
 }
@@ -126,7 +131,7 @@ export interface CreatorValidation { ok: boolean; steps: string[] }
 export function validateCreatorProject(project: Studio3DProject, code: string): CreatorValidation {
   const steps: string[] = [];
   const parsed = runModelingCode(code);
-  steps.push(`${parsed.objects.length && !parsed.errors.length ? '✓' : '✗'} Código compila (DSL) — ${parsed.objects.length} objeto(s)${parsed.errors.length ? `; erros: ${parsed.errors.join(' ')}` : ''}`);
+  steps.push(`${parsed.objects.length && !parsed.errors.length ? '✓' : '✗'} Código-semente compila — ${parsed.objects.length} objeto(s)-semente (a cena final do plano pode ter mais objetos; a contagem final vem a seguir)${parsed.errors.length ? `; erros: ${parsed.errors.join(' ')}` : ''}`); // v290 contagens separadas
   const player = project.objects.find((o) => o.role === 'player');
   const upright = !!player && Math.abs(((player.rx % 360) + 360) % 360) < 45 && Math.abs(((player.rz % 360) + 360) % 360) < 45;
   steps.push(`${upright ? '✓' : '✗'} Personagem em pé (não deitada) — rot X=${player?.rx ?? '?'}° Z=${player?.rz ?? '?'}°`);
@@ -157,8 +162,8 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const profile = genre === 'sandbox' ? 'simulation' : genre; // v288 blocos colocar/remover; resto = ids de controlos
     const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
-      : racing ? `Corrida em ${env === 'city' ? 'cidade' : env}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
-      : genre === 'fishing' ? 'Lanca a cana, espera a boia morder e recolhe peixes' : genre === 'sandbox' ? 'Explora, recolhe blocos e constroi a tua base' : genre === 'sports' ? 'Chuta a bola e marca golos' // v285+v288
+      : racing ? `Corrida em ${env === 'city' ? 'cidade' : env === 'plains' ? 'campo' : env === 'forest' ? 'floresta' : 'pista'}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
+      : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'
       : genre === 'fps' ? 'Mira, dispara e sobrevive'
       : genre === 'fighting' ? 'Vence as rondas de luta'
       : genre === 'survival' ? 'Explora, recolhe e sobrevive'
@@ -208,7 +213,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
           hud: { ...prevLogic.hud, scoreEnabled: true, coinsEnabled: endless || /moeda/.test(normText(cmd.instruction)),
             healthEnabled: genre !== 'racing' && genre !== 'puzzle', ammoEnabled: genre === 'fps' || genre === 'survival' || hybrid } }) }) };
     const player = next.objects.find((o) => o.role === 'player');
-    if (player) { player.animation = endless || racing ? 'run' : 'idle'; player.x = 0; player.z = 0; }
+    if (player) { player.animation = endless || racing ? 'run' : 'idle'; const pen = /penalti/.test(normText(cmd.instruction)); player.x = genre === 'sports' && !pen ? -0.9 : 0; player.z = pen ? -13.1 : genre === 'sports' ? -4.7 : 0; } // v290 junto da bola
     void GENRE_ANIM;
   } else if (cmd.kind === 'effects') {
     code = ['esfera FocoEfeito size=0.4 pos=0,1.6,2 cor=laranja brilho=1.6 anim=bounce',
@@ -222,24 +227,26 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     return { project, code, ok: false, message: `⚠️ **Sandbox rejeitou — nada foi alterado.**\n${validation.steps.join('\n')}\nCorrige o pedido (ex.: “cria uma personagem robô azul com chapéu”) e tento outra vez.` };
   }
   const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
+  const genreLabel: Record<string,string> = { sandbox:'Sandbox voxel (estilo Minecraft)', sports:'Futebol', fps:'Shooter FPS', racing:'Corrida/kart', platform:'Plataformas 3D', puzzle:'Puzzle/labirinto', fighting:'Luta', survival:'Sobrevivência', adventure:'Aventura', fishing:'Pesca', endless:'Corrida infinita no metro' };
+  const controlLabel: Record<string,string> = { sandbox:'colocar/remover blocos', sports:'chutar/passar/defender', fps:'mirar/disparar/recarregar', racing:'acelerar/travar/virar/turbo', platform:'mover/saltar', puzzle:'mover/interagir', fighting:'lutar/defender', survival:'explorar/sobreviver', adventure:'mover/interagir/saltar', fishing:'lançar/recolher cana', endless:'faixas/saltar/agachar' };
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
-    : cmd.kind === 'game' ? (cmd.genre === 'endless' && hasPositiveShooterAsk(cmd.instruction) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : cmd.genre === 'fishing' ? 'jogo **pesca** no lago/cais com cana, boia e contador de peixes' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
+    : cmd.kind === 'game' ? (cmd.genre === 'endless' && hasPositiveShooterAsk(cmd.instruction) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **corrida infinita tipo metro** em cidade: loop, 3 faixas, comboios/barreiras, moedas e controlos de faixas/saltar/agachar' : cmd.genre === 'fishing' ? 'jogo **pesca** no lago/cais com cana, bóia e contador de peixes' : `jogo **${genreLabel[cmd.genre || 'adventure'] || 'Aventura'}** em ${cmd.theme || 'cenário do género'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${controlLabel[cmd.genre || 'adventure'] || 'do género'}**`) // v290 etiquetas PT, sem género cru nem «não Plataformas»
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
   return { project: next, code, ok: true, message: [
-    `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,
+    `✨ **Criado pelo chat e validado em sandbox**: ${what}.`,
     ...validation.steps,
     'Código gerado (reutilizável no painel Modelação por código):\n```\n' + code + '\n```',
     ...(saveWarning ? [saveWarning] : []),
     ...(cmd.kind === 'game' ? [(isExplicitNewGame(cmd.instruction) || isGameCreationPrompt(cmd.instruction))
       ? '🗂️ Jogo novo aplicado diretamente na aba Jogo 3D (sem copiar código): a cena anterior foi substituída, com backup acima se não estava guardada. Prompts seguintes editam este jogo.'
       : '🗂️ Mesmo projeto: continuei o teu jogo sem apagar casas/NPC/inimigos/animais/veículos/missões — prompts seguintes editam este jogo.'] : []),
-    ...(cmd.kind === 'game' && cmd.genre === 'racing' ? [`🏎️ **Corrida aplicada:** ✓ ambiente ${cmd.environment}${cmd.timeOfDay === 'night' ? ' · 🌙 noite (céu escuro)' : ''} · ✓ controlos Corrida (direção/acelerar/turbo) · ✓ mundo finito (endless desligado) · ✓ carro/cones/meta na cena. Toca **Pré-visualizar**.`] : []),
-    ...(cmd.kind === 'game' && cmd.genre === 'endless' ? ['🚇 **Passos Subway/endless v250:** ✓ género endless · ✓ cidade/metro · ✓ loop 48 reciclado · ✓ 3 faixas (◀ ▶/A-D/setas/gamepad) · ✓ comboios + barreiras + barras baixas · ✓ moedas/pontos/distância · ✓ A/Espaço salta, C/▼ agacha. Toca **Pré-visualizar** e corre.'] : []),
+    ...(cmd.kind === 'game' && cmd.genre === 'racing' ? [`🏎️ **Corrida aplicada:** ✓ ambiente ${cmd.theme || 'pista'}${cmd.timeOfDay === 'night' ? ' · 🌙 noite (céu escuro)' : ''} · ✓ controlos Corrida (direção/acelerar/turbo) · ✓ mundo finito (endless desligado) · ✓ carro/cones/meta na cena. Toca **Pré-visualizar**.`] : []),
+    ...(cmd.kind === 'game' && cmd.genre === 'endless' ? ['🚇 **Passos Subway:** ✓ corrida infinita no metro · ✓ cidade/metro · ✓ loop reciclado · ✓ 3 faixas (◀ ▶/A-D/setas/gamepad) · ✓ comboios + barreiras + barras baixas · ✓ moedas/pontos/distância · ✓ A/Espaço salta, C/▼ agacha. Toca **Pré-visualizar** e corre.'] : []),
     'Já está no Estúdio 3D. Diz “pré-visualizar jogo”, “câmara atrás do jogador” ou pede ajustes em linguagem natural — eu corrijo e valido outra vez antes de aplicar.',
   ].join('\n') };
 }
 export const CREATOR_HELP = [
-  `✨ **Chat cria tudo** (${chatCreatorVersion}) — linguagem natural → código → sandbox valida → aplica:`,
+  '✨ **Chat cria tudo** — linguagem natural → plano → sandbox valida → aplica direto no Jogo 3D:',
   '• “cria uma personagem robô azul com chapéu chamada Bolt” · “cria um ninja com espada”',
   '• “cria um jogo de futebol na praia” · “cria um jogo tipo Subway Surfers” (endless: comboios/faixas/moedas) · “cria um mundo infinito”',
   '• “cria música de batalha para o jogo” (procura CC0/CC BY e liga à cena) · “cria efeitos de explosão”',
@@ -317,6 +324,11 @@ export function validateGameRoutePrecedence(): boolean {
     || parseCreatorCommand('cria um jogo de tiros sem metro nem comboios')?.genre !== 'fps'
     || hasPositiveShooterAsk('cria jogo Subway sem pistola') || hasPositiveShooterAsk('não quero tiros, só correr')
     || !hasPositiveShooterAsk('Subway com tiros e pistola')) return false; // v266
+  if (!isGameCreationPrompt('cria futebol 11 contra 11 duas equipas completas')
+    || parseCreatorCommand('cria futebol 11 contra 11 duas equipas completas')?.genre !== 'sports'
+    || parseCreatorCommand('cria shooter FPS primeira pessoa arena fechada')?.genre !== 'fps'
+    || parseCreatorCommand('cria Minecraft com monstros e castelo')?.genre !== 'sandbox'
+    || parseCreatorCommand('cria plataformas fácil com estrelas')?.genre !== 'platform') return false; // v290 sem palavra jogo
   if (parseCreatorCommand('cria um jogo estilo Minecraft sem futebol nem monstros')?.genre !== 'sandbox'
     || parseCreatorCommand('cria um jogo de futebol sem Minecraft')?.genre !== 'sports'
     || parseCreatorCommand('cria um jogo de penáltis com guarda-redes')?.genre !== 'sports'
@@ -332,7 +344,10 @@ export function validateGameRoutePrecedence(): boolean {
     || a.project.objects.some((o) => o.name === 'Guarda antigo')) return false;
   const b = applyCreatorCommand(a.project, racing);
   const wb = normalizeWorld3D(b.project.world);
+  const plat = applyCreatorCommand(old, parseCreatorCommand('cria plataformas fácil com estrelas')!);
   return b.ok && wb.mode === 'finite' && wb.environment === 'city' && wb.timeOfDay === 'night'
     && b.project.game?.controlProfile === 'racing' && b.project.objects.some((o) => o.name === 'CarroCorrida')
-    && /Corrida aplicada/.test(b.message);
+    && /Corrida aplicada/.test(b.message)
+    && plat.ok && plat.message.includes('Plataformas 3D') && !plat.message.includes('não Plataformas')
+    && !/jogo \*\*(sandbox|sports|platform)\*\*|em plains|controlos \*\*(sandbox|sports|platform)\*\*/.test(plat.message); // v290 etiquetas PT
 }

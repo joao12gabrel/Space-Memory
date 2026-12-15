@@ -2,20 +2,20 @@
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
-export const gameGenreBasesVersion = 'minecraft-futebol-negacoes-v288 hud-limpo-controlos-genero-default-limpo-negacoes-imagem-licenciada-v273';
+export const gameGenreBasesVersion = 'etiquetas-contagens-perguntas-minecraft-futebol-v290'; // v290 etiquetas PT, perguntas sem redundância e contagens previstas
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['armas/tiros/mira','inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Subway puro: sem disparar alvos nem armas — tiros só se a pessoa pedir explicitamente (aí vira híbrido)','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Túnel fechado ou estação aberta?'] },
   { id:'fps', label:'Shooter FPS / arena', match:/shooter|fps|tiros|pistola|disparar/i, map:'Arena fechada com paredes, cobertura e spawns', camera:'1ª pessoa, mira central, arma visível na mão', controls:'Mover · mirar (deslizar) · disparar · recarregar · saltar', systemsOn:['munições/recarregar','vida','inimigos com objetivo','minimapa'], systemsOff:['moedas de corrida','faixas endless','GPS'], rules:['Disparar gasta munições','Inimigos perseguem/protegem-se','Cobertura bloqueia tiros'], questions:['1ª ou 3ª pessoa?','Arena fechada ou mapa aberto?'] },
   { id:'fishing', label:'Pesca', match:/pesca|peixe|fishing|cana/i, map:'Lago/cais com água, barco, peixes visíveis, cana e bóia', camera:'Atrás/lado do pescador, vê a água e a bóia', controls:'Mover no cais · lançar cana (interagir) · recolher quando o peixe morde', systemsOn:['cana e bóia','lançar/recolher','contador de peixes','pontos','oxigénio só se mergulhar'], systemsOff:['munições','comboios','kill feed','equipas','inventário','GPS'], rules:['Lançar a cana para a água e esperar a bóia mexer','Peixe morde com tempo de reação: recolher a tempo apanha e soma no contador','Cada peixe vale pontos; sem peixe, lança outra vez'], questions:['No cais, no barco ou a mergulhar?'] },
-  { id:'racing', label:'Corrida', match:/corrida|racing|carro|moto|kart/i, map:'Pista fechada com curvas, limites e meta', camera:'Atrás do veículo', controls:'Acelerar · travar · virar · turbo', systemsOn:['velocidade','voltas/tempo','minimapa'], systemsOff:['munições','inventário','faixas endless'], rules:['Voltas e tempo contam','Bater abranda'], questions:['Carro ou moto? Pista cidade ou campo?'] },
+  { id:'racing', label:'Corrida', match:/corrida|racing|carro|moto|kart/i, map:'Pista fechada com curvas, limites e meta', camera:'Atrás do veículo', controls:'Acelerar · travar · virar · turbo', systemsOn:['velocidade','voltas/tempo','minimapa'], systemsOff:['munições','inventário','faixas endless'], rules:['Voltas e tempo contam','Bater abranda'], questions:['Carro, moto ou kart?','Pista na cidade, no campo ou noutro cenário?'] },
   { id:'platform', label:'Plataformas 3D', match:/plataforma|platformer|saltar entre/i, map:'Plataformas com vãos, escadas e checkpoints', camera:'Atrás/lado, segue o jogador', controls:'Mover · saltar · agachar', systemsOn:['vida','moedas/estrelas','checkpoint'], systemsOff:['munições','equipas','GPS'], rules:['Cair volta ao checkpoint'], questions:['Fácil ou difícil?'] },
   { id:'sandbox-voxel', label:'Sandbox voxel (estilo Minecraft)', match:/minecraft|voxel|sandbox|blocos|construir mundo|construcao livre/i, map:'Mundo voxel de blocos (terra/relva/pedra/madeira), árvores, base/casa e mesa de crafting; estilo próprio, sem assets copiados', camera:'3ª pessoa atrás, vê o jogador e os blocos à volta', controls:'Mover · saltar · colocar bloco (A) · remover bloco (X) · usar/abrir (Y) · deslizar câmara', systemsOn:['blocos colocáveis/removíveis','inventário de blocos','vida','base/casa','crafting simples'], systemsOff:['futebol/equipas/placar','armas/tiros','munições','kill feed','moedas endless','GPS'], rules:['Partir, recolher e colocar blocos constrói a base','Monstros só se a pessoa pedir (sem monstros = pacífico/criativo)','Sem futebol nem sistemas de outro jogo — extras só se a pessoa pedir','Objetivo aberto: construir e explorar'], questions:['Criativo pacífico ou sobrevivência com monstros?','Base casa, castelo ou cidade?'] },
   { id:'adventure', label:'Aventura / RPG', match:/aventura|rpg|missao|missão|aldeia|castelo/i, map:'Mundo aberto com casas, NPCs e missões', camera:'3ª pessoa atrás', controls:'Mover · interagir · saltar', systemsOn:['missões','NPCs','vida','inventário'], systemsOff:['kill feed','faixas endless'], rules:['Falar com NPC dá missão','Completar missão dá recompensa'], questions:['Aldeia, floresta ou castelo?'] },
   { id:'sports', label:'Futebol / desporto de bola', match:/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11|bola|desporto|basquete|soccer/i, map:'Campo de relva fechado com linhas, círculo central, áreas, duas balizas com postes/travessão/redes e bandeiras de canto', camera:'Atrás/lado elevado, vê jogador, bola e baliza', controls:'Correr · sprint · passar (Y) · chutar/rematar (X) · deslizar câmara', systemsOn:['placar','tempo de jogo','equipas (companheiros e adversários)','guarda-redes','passe e remate','contagem decrescente e público'], systemsOff:['armas/tiros','munições','inventário','GPS','kill feed','espectador','moedas endless'], rules:['Bola com física: rola, ressalta e entra na baliza = golo no placar','Companheiros apoiam e adversários pressionam; guarda-redes guarda a baliza','Depois do golo volta ao centro; no fim do tempo o placar decide','Sem tiros nem sistemas de outros jogos — extras só se a pessoa pedir'], questions:['Contra IA ou treino livre?','Jogo curto (2 min) ou sem tempo?'] },
   { id:'puzzle', label:'Puzzle / labirinto', match:/puzzle|labirinto|quebra/i, map:'Labirinto fechado com saída e chaves', camera:'Topo/atrás', controls:'Mover · interagir', systemsOn:['chaves','tempo','pontos'], systemsOff:['munições','equipas','kill feed'], rules:['Apanhar chave abre porta'], questions:['Com tempo ou sem pressa?'] },
 ];
-const norm = (s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+const norm = (s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/1\s*[ªº]/g,'1a').replace(/3\s*[ªº]/g,'3a').replace(/\bprimeira pessoa\b/g,'1a pessoa').replace(/\bterceira pessoa\b/g,'3a pessoa'); // v290 1ª/3ª e primeira/terceira contam como dito
 export function genreBaseFor(prompt:string): GenreBase {
   // v272 Subway puro: «sem disparar alvos/tiros/armas» nunca vira híbrido;
   // tiros só entram com pedido positivo explícito da pessoa.
@@ -28,6 +28,32 @@ export function genreBaseFor(prompt:string): GenreBase {
   let best: GenreBase | null = null; let bestAt = Infinity;
   for (const b of GENRE_BASES) { const m = b.match.exec(t); if (m && m.index < bestAt) { best = b; bestAt = m.index; } }
   return best || GENRE_BASES.find(b=>b.id==='adventure')!;
+}
+
+// v290: a ficha mostra a variante pedida (penáltis/11v11/castelo/
+// monstros), não a base genérica — etiquetas, sistemas e contagens
+// previstas batem com a cena que o blueprint vai aplicar.
+export function presentedBaseForPrompt(prompt:string): GenreBase {
+  const base=genreBaseFor(prompt); const t=norm(stripNegatedTerms(prompt));
+  if(base.id==='sports'&&/penalti|livre direto|bola parada/.test(t)) return {...base,label:'Penáltis 3D',map:'Área de penálti focada: marca de penálti, meia-lua, uma baliza com postes/travessão/rede e guarda-redes',camera:'Atrás do jogador, a ver bola, marca e baliza',controls:'Apontar com deslize · rematar (X) · câmara',systemsOn:['bola com física','marca de penálti','guarda-redes','golos','tentativas'],systemsOff:['equipas completas','tempo/apito final','armas/tiros','munições','inventário','GPS','kill feed'],rules:['Rematar da marca de penálti','Guarda-redes tenta defender','Cada golo soma; tenta outra vez sem apito final'],questions:[]};
+  if(base.id==='sports'&&/11 contra 11|11v11|onze contra onze|equipas completas|duas equipas de 11/.test(t)) return {...base,label:'Futebol 11 contra 11',map:'Campo completo de relva: linhas, círculo central, áreas, duas balizas e bandeiras de canto; 22 jogadores em campo',systemsOn:['22 jogadores (11 contra 11)','placar','tempo de jogo 180s','dois guarda-redes','passe e remate','contagem decrescente e público'],questions:[]};
+  if(base.id==='sandbox-voxel'){
+    const castle=/castelo/.test(t), monsters=/monstro|zombie|zumbi|creeper/.test(t);
+    if(castle||monsters) return {...base,label:castle?'Sandbox voxel com castelo':'Sandbox voxel com monstros',map:castle?'Planície voxel com castelo de pedra (muralhas, torres, porta e telhados), árvores e blocos recolhíveis':'Planície voxel com base completa (paredes, chão, porta e telhado), árvores, blocos recolhíveis e monstros',systemsOn:['blocos colocáveis/removíveis','inventário de blocos','vida',castle?'castelo de pedra':'base completa','crafting simples',...(monsters?['monstros']:[])],systemsOff:['futebol/equipas/placar','armas/tiros','munições','kill feed','moedas endless','GPS'],rules:['Partir, recolher e colocar blocos constrói e melhora a base',monsters?'Monstros aproximam-se do jogador; foge ou constrói proteção':'Sem monstros: pacífico/criativo','Sem futebol nem sistemas de outro jogo'],questions:castle&&monsters?[]:base.questions};
+  }
+  return base;
+}
+export function expectedSceneSummary(prompt:string):string{
+  const base=presentedBaseForPrompt(prompt); const t=norm(stripNegatedTerms(prompt));
+  if(base.label==='Penáltis 3D') return 'Cena prevista: 1 jogador + 1 guarda-redes + bola na marca de penálti; sem equipas completas nem apito.';
+  if(base.label==='Futebol 11 contra 11') return 'Cena prevista: 22 jogadores no total (tu + 10 da tua equipa contra 11, com 1 guarda-redes em cada equipa) + bola no centro.';
+  if(base.id==='sports') return 'Cena prevista: 10 jogadores no total (5 contra 5, com guarda-redes) + bola junto ao centro.';
+  if(base.id==='sandbox-voxel') return /castelo/.test(t)?'Cena prevista: castelo voxel completo (muralhas, torres, porta e telhados), árvores e blocos com nomes únicos no painel.':'Cena prevista: base voxel completa (paredes, chão, porta e telhado), árvores e blocos com nomes únicos no painel.';
+  if(base.id==='fishing') return 'Cena prevista: cais, água, barco, peixes, cana/bóia e contador de peixes; sem inimigos.';
+  if(base.id==='racing') return /kart/.test(t)?'Cena prevista: pista fechada, kart do jogador, karts rivais, checkpoints, voltas e meta.':'Cena prevista: pista fechada, veículo do jogador, rivais, checkpoints, voltas e meta.';
+  if(base.id==='platform') return 'Cena prevista: plataformas com vãos, escada/rampa, itens, checkpoint e bandeira/meta; sem armas.';
+  if(base.id==='fps') return 'Cena prevista: arena fechada com cobertura, inimigos longe do spawn, mira, vida e munições.';
+  return 'Cena prevista: mapa, câmara, controlos e sistemas só deste género.';
 }
 export interface PlanSource { title:string; url:string; origin:string; snippet?:string }
 export interface GamePlan { prompt:string; baseId:string; label:string; sources:PlanSource[]; confidence:number; validation:string[]; createdAt:number; template?:number }
@@ -60,12 +86,12 @@ export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
     return {s,score:hits*2+gameOrigin};}).filter(x=>x.score>=3).sort((a,b)=>b.score-a.score);
   const relevant=scored.map(x=>x.s).slice(0,5);
   const validation:string[]=[];
-  validation.push(relevant.length?`✓ ${relevant.length} fonte(s) relevantes batem com a base ${base.label} (irrelevantes fora)`:'⚠ Sem fontes relevantes agora — uso a base do género e assinalo a incerteza, sem inventar fontes');
+  validation.push(relevant.length?`✓ ${relevant.length} fonte(s) relevantes batem com a base ${presentedBaseForPrompt(prompt).label} (irrelevantes fora)`:'⚠ Sem fontes relevantes agora — uso a base do género e assinalo a incerteza, sem inventar fontes');
   validation.push(base.systemsOn.some(s=>base.systemsOff.includes(s))?'✗ Sistemas contraditórios':'✓ Sistemas ligados/desligados sem contradição (só o necessário)');
   validation.push(`✓ Mapa/câmara/controlos são do género (não herdados de outro jogo)`);
   if(base.id==='fishing') validation.push('✓ Pesca confirmada parte a parte: cana e bóia · lançar/recolher · peixe morde com reação · contador de peixes · sem comboios/munições');
   const confidence=Math.min(95,50+relevant.length*13);
-  return {prompt,baseId:base.id,label:base.label,sources:relevant,confidence,validation,createdAt:Date.now()};
+  return {prompt,baseId:base.id,label:presentedBaseForPrompt(prompt).label,sources:relevant,confidence,validation,createdAt:Date.now()}; // v290 variante na etiqueta do plano
 }
 
 // v271 (ideias adaptadas de concorrentes prompt-to-game, sem copiar):
@@ -84,21 +110,31 @@ export const CORE_LOOP: Record<string,{verb:string;loop:string;objective:string;
   sports:{verb:'correr, passar e chutar',loop:'correr com a bola → passar → chutar → golo',objective:'marcar mais golos que o adversário',winLose:'placar no fim do tempo decide'},
   puzzle:{verb:'pensar e abrir caminho',loop:'explorar → apanhar chave → abrir porta → saída',objective:'sair do labirinto',winLose:'tempo a acabar (se ligado) recomeça o nível'},
 };
-export function coreLoopFor(plan:GamePlan){return CORE_LOOP[plan.baseId]||CORE_LOOP.adventure;}
+export function coreLoopFor(plan:GamePlan){
+  const base=presentedBaseForPrompt(plan.prompt);
+  if(base.label==='Penáltis 3D') return {verb:'apontar e rematar',loop:'apontar → rematar da marca → guarda-redes defende ou é golo → tentar outra vez',objective:'marcar penáltis contra o guarda-redes',winLose:'sem apito final: golos e tentativas contam'};
+  if(base.label==='Futebol 11 contra 11') return {verb:'correr, passar e chutar em equipa',loop:'22 jogadores em campo → passar → chutar → golo → reposição no centro',objective:'vencer com a tua equipa de 11 antes do apito',winLose:'placar aos 180s decide; ninguém morre'};
+  return CORE_LOOP[plan.baseId]||CORE_LOOP.adventure;
+}
 // Perguntas so do que ainda nao foi dito (sem redundancia).
 export function openQuestions(plan:GamePlan):string[]{
-  const base=genreBaseFor(plan.prompt); const t=norm(plan.prompt);
+  const base=presentedBaseForPrompt(plan.prompt); const t=norm(stripNegatedTerms(plan.prompt));
   return base.questions.filter(q=>{
     const nq=norm(q);
     if(/tiros/.test(nq)&&/(tiros|pistola|dispar|sem tiros|sem armas)/.test(t)) return false;
     if(/tunel fechado|estacao aberta/.test(nq)&&/(fechado|tunel|aberta|estacao)/.test(t)) return false;
-    if(/1a ou 3a|primeira|terceira/.test(nq)&&/(1a pessoa|primeira pessoa|3a pessoa|terceira pessoa|fps)/.test(t)) return false;
+    if(/1a ou 3a/.test(nq)&&/(1a pessoa|3a pessoa|\bfps\b)/.test(t)) return false;
     if(/arena fechada|mapa aberto/.test(nq)&&/(arena|fechad|aberto)/.test(t)) return false;
-    if(/cais|barco|mergulhar/.test(nq)&&/(cais|barco|mergulh|lago)/.test(t)) return false;
-    if(/criativo|sobrevivencia|monstros/.test(nq)&&/(criativo|pacifico|sem monstros|sobrevivencia|com monstros|zombie)/.test(t)) return false;
+    if(/cais|barco|mergulhar/.test(nq)&&/(cais|barco|mergulh)/.test(t)) return false;
+    if(/carro|moto|kart/.test(nq)&&/(carro|moto|kart)/.test(t)) return false;
+    if(/pista na cidade|campo ou noutro/.test(nq)&&/(cidade|campo|praia|deserto|neve|floresta|montanha)/.test(t)) return false;
+    if(/facil ou dificil/.test(nq)&&/(facil|dificil|leve|normal|dificuldade)/.test(t)) return false;
+    if(/com tempo|sem pressa/.test(nq)&&/(com tempo|sem tempo|sem pressa|temporizador|cronometro)/.test(t)) return false;
+    if(/aldeia|floresta|castelo/.test(nq)&&base.id==='adventure'&&/(aldeia|floresta|castelo|cidade|ilha|deserto|neve)/.test(t)) return false;
+    if(/criativo|sobrevivencia|monstros/.test(nq)&&/(criativo|pacifico|sem monstros|sobrevivencia|com monstros|monstro|zombie|zumbi)/.test(t)) return false;
     if(/base casa|castelo ou cidade/.test(nq)&&/(casa|castelo|cidade|base)/.test(t)) return false;
     if(/contra ia|treino livre/.test(nq)&&/(penalti|livre direto|11 contra 11|11v11|equipas|contra ia|treino)/.test(t)) return false;
-    if(/jogo curto|sem tempo/.test(nq)&&/(penalti|livre direto|11 contra 11|11v11|180|3 min|sem tempo)/.test(t)) return false;
+    if(/jogo curto|sem tempo/.test(nq)&&/(penalti|livre direto|11 contra 11|11v11|180|3 min|sem tempo|curto)/.test(t)) return false;
     return true;
   });
 }
@@ -113,7 +149,7 @@ export function looksLikeGameUpdate(text:string):boolean{
 // v269: 3 templates de pré-visualização para escolher antes de gerar final.
 export interface GameTemplate { n:number; name:string; desc:string; promptSuffix:string }
 export function templatesFor(plan:GamePlan):GameTemplate[]{
-  const base=genreBaseFor(plan.prompt);
+  const base=presentedBaseForPrompt(plan.prompt);
   return [
     {n:1,name:'Fiel ao género',desc:`${base.map}. Visual clássico e claro, regras base.`,promptSuffix:'template 1 fiel ao género, visual clássico claro'},
     {n:2,name:'Visual forte / neon',desc:`Mesmo mapa e regras, estética neon/noite, luzes e contraste fortes.`,promptSuffix:'template 2 visual forte neon noite, luzes neon, contraste alto'},
@@ -130,11 +166,11 @@ export function parseTemplateChoice(text:string):number|null{
   return null;
 }
 export function gamePlanMessage(plan:GamePlan):string{
-  const base=genreBaseFor(plan.prompt); const core=coreLoopFor(plan); const qs=openQuestions(plan);
+  const base=presentedBaseForPrompt(plan.prompt); const core=coreLoopFor(plan); const qs=openQuestions(plan);
   return [`🎮 **Ficha do jogo — antes de gerar, confirma o plano** (confiança ${plan.confidence}%)`,
   `**Passos:** ✓ pesquisar género/fontes · ✓ validar contra a base · ⏳ confirmar contigo · ○ gerar · ○ testar no Estúdio (checkpoint/backup antes de substituir)`,
   `**Tipo:** ${base.label} · **Verbo central:** ${core.verb}`,`**Loop:** ${core.loop}`,`**Objetivo:** ${core.objective}`,`**Vitória/derrota:** ${core.winLose}`,
-  `**Mapa:** ${base.map}`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,
+  `**Mapa:** ${base.map}`,`**${expectedSceneSummary(plan.prompt)}**`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,
   `**Liga só:** ${base.systemsOn.join(', ')}`,`**Fica desligado:** ${base.systemsOff.join(', ')}`,
   `**Ajustes deste jogo (só os dele):** ${base.systemsOn.join(' · ')} — pede um de cada vez (ex.: “mais rápido”, “menos inimigos”) e eu mudo só isso.`,
   `**Regras:** ${base.rules.join(' · ')}`,
@@ -164,5 +200,13 @@ export function validateGameGenreBases():boolean{
     &&genreBaseFor('jogo de penáltis com guarda-redes sem Minecraft').id==='sports'
     &&genreBaseFor('futebol na aldeia com equipas').id==='sports'
     &&openQuestions(validateGamePlan('Minecraft criativo sem monstros com casa',[])).length===0
-    &&openQuestions(validateGamePlan('futebol 11 contra 11 equipas completas',[])).length===0;
+    &&openQuestions(validateGamePlan('futebol 11 contra 11 equipas completas',[])).length===0
+    &&openQuestions(validateGamePlan('cria plataformas fácil com estrelas',[])).length===0
+    &&openQuestions(validateGamePlan('cria kart na cidade 3 voltas',[])).length===0
+    &&openQuestions(validateGamePlan('cria shooter FPS 1ª pessoa arena fechada',[])).length===0
+    &&openQuestions(validateGamePlan('cria Minecraft com monstros e castelo',[])).length===0
+    &&presentedBaseForPrompt('penáltis com guarda-redes').label==='Penáltis 3D'
+    &&!presentedBaseForPrompt('penáltis com guarda-redes').systemsOn.join(' ').includes('equipas')
+    &&gamePlanMessage(validateGamePlan('futebol 11 contra 11 equipas completas',[])).includes('22 jogadores')
+    &&gamePlanMessage(validateGamePlan('Minecraft com monstros e castelo',[])).includes('castelo de pedra');
 }

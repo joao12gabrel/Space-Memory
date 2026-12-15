@@ -9,7 +9,7 @@ import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D,
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { validateGamePlan } from './gameGenreBases'; // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
 
-export const gameBlueprintEcsVersion = 'minecraft-futebol-negacoes-v288+kart-plataformas-futebol-camara-hud-v286+pesca-cabecalho-fontes-v285+blueprint-sem-heranca-genero-v284+futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'etiquetas-contagens-perguntas-minecraft-futebol-v290'; // v290
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -61,7 +61,7 @@ export function recordBlueprintAttempt(prompt: string, genre: string, missing: s
   } catch { return 1; }
 }
 const ENVS: WorldEnvironment[] = ['plains','forest','mountains','desert','snow','island','city','canyon'];
-function presentationFor(sceneKind: string, genre: string, env: string, t: string) {
+function presentationFor(sceneKind: string, genre: string, env: string, t: string, variant?: string) { // v290 variante manda nas etiquetas/sistemas
   const night = /\b(noite|noturno|noturna|madrugada)\b/.test(t);
   const base = {
     sceneKind, layout: 'Mapa do género com objetivo, obstáculos e recompensas próprios.',
@@ -85,20 +85,22 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     palette: { sky:'#8fd3f4', ground:'#ecd28a', accent:'#0ea5e9', menu:'#0284c7' },
     relevant: { ...base.relevant, health:false, score:true, nameplates:false } };
   if (genre === 'racing') return { ...base,
-    layout: 'Pista urbana fechada com cones, meta, semáforos e carro; sem armas/inventário.',
+    layout: /kart/.test(t) ? 'Pista de kart fechada com zebras, grelha, karts rivais, checkpoints, voltas e meta; sem armas/inventário.' : 'Pista fechada com cones, checkpoints, voltas e meta; sem armas/inventário.',
     camera: { mode:'behind', yaw:0, pitch:20, zoom:1.5 },
     palette: { sky:night?'#0b1026':'#79b8ec', ground:'#1f2937', accent:'#fb923c', menu:'#ea580c' },
     relevant: { ...base.relevant, health:false, coins:/moeda/.test(t), nameplates:false, minimap:true, checkpoint:true } };
   if (sceneKind === 'sandbox-voxel' || genre === 'sandbox') return { ...base,
-    layout: 'Mundo voxel de blocos: terra/relva/pedra/madeira, árvores, base/casa, mesa de crafting e baú; sem campo/equipas/placar de futebol.',
+    layout: /castelo/.test(t) ? 'Planície voxel com castelo de pedra completo: chão, muralhas, quatro torres, porta/portão, ameias e telhados; árvores e blocos recolhíveis, sem futebol.' : 'Mundo voxel de blocos: terra/relva/pedra/madeira, árvores, base completa com chão/paredes/porta/telhado, mesa de crafting e baú; sem campo/equipas/placar de futebol.',
     camera: { mode:'behind', yaw:-18, pitch:26, zoom:1.5 },
     palette: { sky:night?'#0b1026':'#79b8ec', ground:'#65a30d', accent:'#22c55e', menu:'#65a30d' },
     relevant: { ...base.relevant, health:true, inventory:true, nameplates:false, score:false, coins:false, ammo:false, weapons:false, teams:false, killFeed:false, spectator:false, gps:false } };
   if (genre === 'sports') return { ...base,
-    layout: 'Campo de futebol completo: relva com linhas/círculo central/áreas, duas balizas com postes, travessão e redes, bola no centro, companheiros, adversários e guarda-redes; placar+tempo ligados, sem armas/munições/inventário/GPS.',
-    camera: { mode:'behind', yaw:0, pitch:32, zoom:2.05 }, // v286 ve jogador+bola+baliza
+    layout: variant === 'penalty' ? 'Área de penálti focada: marca de penálti, meia-lua, uma baliza com postes/travessão/rede, bola na marca e guarda-redes; sem equipas completas nem apito final.'
+      : variant === 'full11' ? 'Campo completo 11 contra 11: 22 jogadores (tu + 10 da tua equipa contra 11), linhas/círculo/áreas, duas balizas, bola no centro, placar e tempo de 180s.'
+      : 'Campo de futebol 5 contra 5: 10 jogadores no total, relva com linhas/círculo central/áreas, duas balizas com postes, travessão e redes, bola junto ao centro; placar+tempo ligados, sem armas/munições/inventário/GPS.',
+    camera: { mode:'behind', yaw:0, pitch:32, zoom:2.05 },
     palette: { sky:'#79b8ec', ground:'#22c55e', accent:'#f8fafc', menu:'#16a34a' },
-    relevant: { ...base.relevant, health:false, teams:true, nameplates:false, score:false, coins:false, ammo:false, weapons:false, inventory:false, gps:false, killFeed:false, spectator:false } };
+    relevant: { ...base.relevant, health:false, teams:variant !== 'penalty', nameplates:false, score:variant === 'penalty', coins:false, ammo:false, weapons:false, inventory:false, gps:false, killFeed:false, spectator:false } }; // v290 penáltis sem equipas
   if (genre === 'platform') return { ...base,
     layout: 'Plataformas 3D com vãos para saltar, escadas/rampas, moedas/estrelas, checkpoint a meio e bandeira/meta no fim; sem armas/equipas/GPS.',
     camera: { mode:'behind', yaw:-12, pitch:24, zoom:1.7 },
@@ -119,7 +121,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     camera: { mode:'top', yaw:0, pitch:64, zoom:1.9 },
     palette: { sky:'#c7d2fe', ground:'#64748b', accent:'#38bdf8', menu:'#4f46e5' },
     relevant: { ...base.relevant, health:false, nameplates:false } };
-  return { ...base, layout: `Exploração em ${env} com objetivo e recompensas do pedido; sistemas de combate só se o pedido os trouxer.`,
+  return { ...base, layout: 'Exploração com objetivo e recompensas do pedido; sistemas de combate só se o pedido os trouxer.', // v290 sem etiqueta interna do ambiente
     relevant: { ...base.relevant, coins:/moeda|tesouro|loja/.test(t), missions:/missao|objetivo/.test(t), stamina:/correr|folego|subir/.test(t), minimap:/minimapa|mapa/.test(t), gps:/gps|objetivo/.test(t) } };
 }
 export function buildGameBlueprint(prompt: string, genre: string, environment: string, sources: BlueprintSource[] = []): GameBlueprint {
@@ -128,6 +130,16 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const previous = readAttempts().filter((a) => a.sig === sig);
   const learned = Array.from(new Set(previous.flatMap((a) => a.missing))).slice(0, 12);
   const fishing = /pesca|peixe|anzol|mergulho/.test(promptT);
+  // v290: género claro no pedido nunca cai em aventura genérica só
+  // porque a rota passou adventure (ex.: «cria shooter FPS…»).
+  if (!genre || genre === 'adventure') {
+    if (/shooter|\bfps\b|primeira pessoa|1a pessoa/.test(promptT)) genre = 'fps';
+    else if (/kart|corrida|racing/.test(promptT)) genre = 'racing';
+    else if (/plataforma|platformer/.test(promptT)) genre = 'platform';
+    else if (/puzzle|labirinto/.test(promptT)) genre = 'puzzle';
+    else if (/luta|fighting|ringue/.test(promptT)) genre = 'fighting';
+    else if (fishing) genre = 'fishing';
+  }
   if (/\bkart\b|corrida de karts?/.test(promptT)) genre = 'racing'; // v286 kart nunca adventure/generico
   if (/plataforma|platformer|saltar entre plataformas/.test(promptT)) genre = 'platform'; // v286 plataformas com cena propria
   // v288 Minecraft×futebol: primeira menção positiva manda; o negado já
@@ -140,7 +152,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   else if (footAt >= 0) genre = 'sports';
   const variant = genre === 'sports' && /penaltis?|livre direto|bola parada/.test(promptT) ? 'penalty'
     : genre === 'sports' && /11 contra 11|11v11|onze contra onze|equipas completas|duas equipas de 11/.test(promptT) ? 'full11'
-    : sandbox ? (/monstros?|zombies?|zumbis?|creepers?/.test(promptT) ? 'sandbox-monsters' : 'sandbox-voxel') : undefined;
+    : sandbox ? (/castelo/.test(promptT) && /monstros?|zombies?|zumbis?|creepers?/.test(promptT) ? 'sandbox-castle-monsters' : /castelo/.test(promptT) ? 'sandbox-castle' : /monstros?|zombies?|zumbis?|creepers?/.test(promptT) ? 'sandbox-monsters' : 'sandbox-voxel') : undefined; // v290 castelo não vira casa
   const endless = genre === 'endless' || /subway|endless|comboio|metro/.test(promptT);
   // v261 híbrido: Subway/endless E tiros no mesmo pedido não se anulam.
   // «sem armas/tiros» continua a ser Subway puro.
@@ -190,30 +202,37 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     : fishing
       ? [{id:'jogador',name:'Pescador',components:['position','velocity','input']},{id:'cais',name:'Cais',components:['position','obstacle']},{id:'barco',name:'Barco',components:['position']},{id:'peixes',name:'Peixes',components:['position','collectible']},{id:'cana',name:'Cana e bóia',components:['position','custom']}]
       : sandbox
-        ? [{id:'jogador',name:'Construtor voxel',components:['position','velocity','health','input']},{id:'blocos',name:'Blocos terra/relva/pedra/madeira',components:['position','obstacle']},{id:'base',name:'Base/casa voxel',components:['position','obstacle']},{id:'crafting',name:'Mesa de crafting e baú',components:['position','custom']},{id:'arvores',name:'Árvores voxel',components:['position']}]
+        ? [{id:'jogador',name:'Construtor voxel',components:['position','velocity','health','input']},{id:'blocos',name:'Blocos terra/relva/pedra/madeira',components:['position','obstacle']},{id:'base',name:/castelo/.test(promptT)?'Castelo de pedra (muralhas, torres, porta e telhados)':'Base completa (chão, paredes, porta e telhado)',components:['position','obstacle']},{id:'crafting',name:'Mesa de crafting e baú',components:['position','custom']},{id:'arvores',name:'Árvores voxel',components:['position']},...(/monstro|zombie|zumbi|creeper/.test(promptT)?[{id:'monstros',name:'Monstro voxel',components:['position','health','obstacle']}]:[])] // v290 monstro pedido aparece nas entidades
       : variant === 'penalty'
         ? [{id:'jogador',name:'Marcador do penálti',components:['position','velocity','input']},{id:'bola',name:'Bola na marca de penálti',components:['position','velocity']},{id:'baliza',name:'Baliza com rede',components:['position','obstacle']},{id:'gr',name:'Guarda-redes',components:['position','health']}]
+      : variant === 'full11'
+        ? [{id:'jogador',name:'Tu (equipa azul)',components:['position','velocity','input']},{id:'equipa-azul',name:'Tua equipa: 9 companheiros + guarda-redes',components:['position','velocity']},{id:'equipa-vermelha',name:'Equipa adversária: 10 jogadores + guarda-redes',components:['position','velocity']},{id:'bola',name:'Bola no centro',components:['position','velocity']},{id:'balizas',name:'Duas balizas com redes',components:['position','obstacle']},{id:'campo',name:'Campo completo com linhas e bandeiras',components:['position']}] // v290 22 jogadores nas entidades
+      : genre === 'sports'
+        ? [{id:'jogador',name:'Tu (equipa azul)',components:['position','velocity','input']},{id:'equipa-azul',name:'Tua equipa: 3 companheiros + guarda-redes',components:['position','velocity']},{id:'equipa-vermelha',name:'Equipa adversária: 4 jogadores + guarda-redes',components:['position','velocity']},{id:'bola',name:'Bola junto ao centro',components:['position','velocity']},{id:'balizas',name:'Duas balizas com redes',components:['position','obstacle']},{id:'campo',name:'Campo com linhas e bandeiras',components:['position']}] // v290 5 contra 5 equilibrado
       : genre === 'racing'
         ? [{id:'jogador',name:'Piloto kart',components:['position','velocity','input']},{id:'pista',name:'Pista fechada',components:['position','obstacle']},{id:'karts',name:'Karts rivais',components:['position','velocity']},{id:'checkpoints',name:'Checkpoints e voltas',components:['position','custom']},{id:'meta',name:'Meta',components:['position','collectible']}]
+      : genre === 'fps' || genre === 'survival'
+        ? [{id:'jogador',name:'Jogador (1ª pessoa)',components:['position','velocity','health','input']},{id:'inimigos',name:'Inimigos da arena',components:['position','health','obstacle']},{id:'cobertura',name:'Cobertura da arena',components:['position','obstacle']},{id:'arma',name:'Arma, mira e munições',components:['custom']}]
       : genre === 'platform'
         ? [{id:'jogador',name:'Saltador',components:['position','velocity','health','input']},{id:'plataformas',name:'Plataformas e vãos',components:['position','obstacle']},{id:'checkpoint',name:'Checkpoint',components:['position','custom']},{id:'estrelas',name:'Moedas/estrelas',components:['position','collectible']},{id:'meta',name:'Bandeira/meta',components:['position','collectible']}]
       : [{ id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
          { id: 'objetivo', name: 'Objetivo', components: ['position','collectible'] },
          { id: 'obstaculo', name: 'Obstáculo/desafio', components: ['position','obstacle','health'] },
          ...systems.filter((s) => s.created).map((s) => ({ id: `sistema-${s.id}`, name: s.name, components: ['position','custom'] }))];
-  const pres = presentationFor(sceneKind, genre, env, promptT);
+  const pres = presentationFor(sceneKind, genre, env, promptT, variant);
   return {
     version: gameBlueprintEcsVersion,
-    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? 'Sandbox voxel (estilo Minecraft)' : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'platform' ? 'Plataformas 3D' : `Jogo ${genre || 'aventura'}`,
+    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (/castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'platform' ? 'Plataformas 3D' : genre === 'fps' ? 'Shooter FPS' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : 'Aventura 3D', // v290 título PT, sem género interno
     genre: endless ? 'endless' : fishing && !sandbox ? 'fishing' : genre || 'adventure', environment: env, variant, // v274 pesca nao herda adventure; v288 variant
     objective: hybrid ? 'Corre nas 3 vias entre comboios, apanha moedas e dispara (X/J) nos inimigos das faixas; recarrega quando precisares.' : endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
-      : fishing ? 'Pesca no cais: aproxima-te da água, interage para lançar/apanhar peixes e vigia o oxigénio se mergulhares.'
-      : sandbox ? 'Sandbox voxel: explora, recolhe blocos e constrói a tua base (colocar A, remover X, usar Y); monstros só se pedires.'
+      : fishing ? 'Pesca no cais: lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde; contador de peixes no HUD.'
+      : sandbox ? (/castelo/.test(promptT) ? 'Sandbox voxel com castelo: explora as muralhas/torres, recolhe blocos e constrói (colocar A, remover X, usar Y).' : 'Sandbox voxel: explora, recolhe blocos e constrói a tua base completa (colocar A, remover X, usar Y); monstros só se pedires.')
       : variant === 'penalty' ? 'Penáltis: aponta e remata (X) da marca de penálti; o guarda-redes tenta defender e cada golo conta.'
       : variant === 'full11' ? 'Futebol 11 contra 11: duas equipas completas jogam entre si; passa (Y), remata (X) e marca golos antes do apito final.'
       : genre === 'sports' ? 'Futebol: corre com a bola, passa aos companheiros (Y), remata à baliza (X) e marca golos antes do fim do tempo; guarda-redes e adversários defendem.'
       : genre === 'racing' ? 'Kart/corrida: acelera, curva sem sair da pista, passa checkpoints e completa as voltas no melhor tempo.'
       : genre === 'platform' ? 'Plataformas: corre, salta os vãos, apanha moedas/estrelas, ativa o checkpoint e chega à bandeira.'
+      : genre === 'fps' ? 'Shooter FPS: move-te pela arena, usa cobertura, mira e dispara nos inimigos; recarrega quando precisares.'
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
@@ -238,14 +257,28 @@ export function simulateBlueprintEcs(bp: GameBlueprint): { ok: boolean; entities
   for (const s of bp.systems) variables[s.variable] = (variables[s.variable] || 0) + s.delta;
   const ok = world.entities.length >= 3 && moving.entities.length >= 1 && Object.values(variables).every(Number.isFinite)
     && !!bp.camera && !!bp.palette && !!bp.relevant;
-  return { ok, entities: world.entities.length, variables, detail: `Miniplex ECS: ${world.entities.length} entidades, ${bp.systems.length} sistemas, ${Object.keys(variables).length} variáveis; cena ${bp.sceneKind}, câmara ${bp.camera.mode}.` };
+  return { ok, entities: world.entities.length, variables, detail: `Simulação verificada: ${world.entities.length} grupos de entidades, ${bp.systems.length} sistemas e ${Object.keys(variables).length} variáveis; câmara ${bp.camera.mode === 'first' ? '1ª pessoa' : bp.camera.mode === 'side' ? 'lateral' : bp.camera.mode === 'top' ? 'de topo' : 'atrás do jogador'}.` }; // v290 sem etiquetas internas
 }
 function obj(kind: Object3D['kind'], name: string, color: string, p: Partial<Object3D>): Object3D {
   const o = makeObject3D(kind, name, color);
   return { ...o, collection: 'Blueprint · Cena', role: 'prop', animation: 'none', ...p };
 }
+function uniqueObjectNames(objects: Object3D[]): Object3D[] {
+  // v290: painel/outliner legível — nomes repetidos ganham número
+  // (Bandeira de canto 1..4, Tronco voxel 1..3, Junco 1..5…).
+  const seen = new Map<string, number>(); const totals = new Map<string, number>();
+  for (const o of objects) totals.set(o.name, (totals.get(o.name) || 0) + 1);
+  return objects.map((o) => {
+    if ((totals.get(o.name) || 0) < 2) return o;
+    const n = (seen.get(o.name) || 0) + 1; seen.set(o.name, n);
+    return { ...o, name: `${o.name} ${n}` };
+  });
+}
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
-  const out: Object3D[] = [{ ...player, x:0, z:0, y:0, rx:0, rz:0, sx:1, sy:1, sz:1, visible:true, // v267 proporções humanas
+  // v290 spawn junto da ação: futebol perto da bola no centro,
+  // penáltis mesmo atrás da bola na marca (antes nascia longe).
+  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : { x:0, z:0 };
+  const out: Object3D[] = [{ ...player, x:spawn.x, z:spawn.z, y:0, rx:0, rz:0, sx:1, sy:1, sz:1, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
     objective: bp.objective }];
@@ -293,7 +326,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube', 'Caixa de munições', '#166534', { role:'item', collection:'Blueprint · Munições', x:0, y:-0.55, z:-19, sx:0.55, sy:0.45, sz:0.55, material:'metal', emissive:0.35, objective:'Munições para continuar a disparar' }));
     }
     for (let i = 0; i < 6; i++) out.push(obj('sphere', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:-0.05, z:-4.5 - i * 1.25, sx:0.34, sy:0.34, sz:0.1, emissive:0.8, animation:'spin', objective:'Moeda pequena da linha central' }));
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.sceneKind === 'fishing') {
     out.push(obj('cube', 'Cais de madeira', '#8b5a2b', { x:0, y:-0.72, z:-4.2, sx:3.2, sy:0.2, sz:7, material:'wood', objective:'Cais para pescar sobre a água' }));
@@ -313,7 +346,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     fishAt.forEach(([x, z, color], i) => {
       out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.72, z, sx:0.75, sy:0.34, sz:0.34, rz:90, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe visível — pesca com Y/interagir' }));
     });
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.sceneKind === 'sandbox-voxel' || bp.genre === 'sandbox') {
     // v288 mundo voxel proprio: blocos, arvores, base, crafting, bau.
@@ -327,15 +360,44 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube','Tronco voxel','#6b4423',{x,y:0.2,z,sx:0.55,sy:2.2,sz:0.55,material:'wood',objective:'Árvore voxel: recolhe madeira'}));
       out.push(obj('cube','Copa voxel','#16a34a',{x,y:1.9,z,sx:1.9,sy:1.4,sz:1.9,objective:'Folhas em blocos'}));
     }
-    // base/casa simples de blocos com porta e telhado
-    for(const x of [-2,-1,0,1,2]){ block('Parede da base','#b45309',x,-0.5,-15,'wood'); if(x!==0) block('Parede da base alta','#b45309',x,0.5,-15,'wood'); }
-    for(const x of [-2,-1,0,1,2]) block('Telhado da base','#7c2d12',x,1.5,-15,'wood');
+    // v290 base/castelo completos: chão, paredes dos 4 lados, porta
+    // aberta e telhado — antes era só parede de trás + telhado a flutuar.
+    const slab=(name:string,color:string,x:number,y:number,z:number,sx:number,sy:number,sz:number,mat='wood')=>out.push(obj('cube',name,color,{x,y,z,sx,sy,sz,material:mat as never,objective:'Parte da construção voxel: podes recolher e reconstruir'}));
+    if ((bp.variant || '').includes('castle')) {
+      slab('Chão do castelo','#78716c',0,-0.95,-15,7,0.25,6,'stone');
+      slab('Muralha de trás do castelo','#64748b',0,0.35,-17.8,7,2.7,0.55,'stone');
+      slab('Muralha esquerda do castelo','#64748b',-3.25,0.35,-15,0.55,2.7,6,'stone');
+      slab('Muralha direita do castelo','#64748b',3.25,0.35,-15,0.55,2.7,6,'stone');
+      slab('Muralha da frente esquerda do castelo','#64748b',-2.15,0.35,-12.2,2.7,2.7,0.55,'stone');
+      slab('Muralha da frente direita do castelo','#64748b',2.15,0.35,-12.2,2.7,2.7,0.55,'stone');
+      slab('Lintel do portão do castelo','#475569',0,1.55,-12.2,1.7,0.55,0.6,'stone');
+      slab('Portão aberto do castelo','#92400e',-0.95,-0.05,-11.75,0.12,1.9,0.85,'wood');
+      for (const [tx,tz,label] of [[-3.25,-17.8,'trás esquerda'],[3.25,-17.8,'trás direita'],[-3.25,-12.2,'frente esquerda'],[3.25,-12.2,'frente direita']] as const) {
+        out.push(obj('cylinder',`Torre ${label} do castelo`,'#94a3b8',{x:tx,y:0.85,z:tz,sx:1.45,sy:3.7,sz:1.45,material:'stone',objective:'Torre do castelo'}));
+        out.push(obj('cone',`Telhado da torre ${label}`,'#7c2d12',{x:tx,y:3.15,z:tz,sx:1.8,sy:1.15,sz:1.8,material:'wood',objective:'Telhado cónico da torre'}));
+      }
+      for (let i=0;i<6;i++) slab(`Ameia do castelo ${i+1}`,'#94a3b8',-2.6+i*1.05,1.95,-12.2,0.55,0.5,0.55,'stone');
+      slab('Telhado central do castelo','#7c2d12',0,2.15,-15.8,4.6,0.35,3.2,'wood');
+      out.push(obj('cube','Estandarte do castelo','#dc2626',{x:0,y:1.15,z:-11.85,sx:0.85,sy:1.25,sz:0.08,emissive:0.25,objective:'Estandarte sobre o portão'}));
+    } else {
+      slab('Chão da base','#a16207',0,-0.95,-15,5.4,0.25,4.6,'wood');
+      slab('Parede de trás da base','#b45309',0,0.25,-17.1,5.4,2.5,0.45,'wood');
+      slab('Parede esquerda da base','#b45309',-2.55,0.25,-15,0.45,2.5,4.6,'wood');
+      slab('Parede direita da base','#b45309',2.55,0.25,-15,0.45,2.5,4.6,'wood');
+      slab('Parede da frente esquerda da base','#b45309',-1.75,0.25,-12.9,2.1,2.5,0.45,'wood');
+      slab('Parede da frente direita da base','#b45309',1.75,0.25,-12.9,2.1,2.5,0.45,'wood');
+      slab('Lintel da porta da base','#92400e',0,1.25,-12.9,1.5,0.5,0.5,'wood');
+      slab('Porta aberta da base','#78350f',-0.82,-0.1,-12.45,0.1,1.8,0.8,'wood');
+      slab('Telhado esquerdo da base','#7c2d12',-1.35,1.85,-15,3.1,0.32,5.1,'wood');
+      slab('Telhado direito da base','#7c2d12',1.35,1.85,-15,3.1,0.32,5.1,'wood');
+      slab('Cumeeira da base','#5b21b6',0,2.08,-15,0.45,0.3,5.1,'wood');
+    }
     out.push(obj('cube','Mesa de crafting','#92400e',{x:1.8,y:-0.65,z:-1.8,sx:0.9,sy:0.7,sz:0.9,material:'wood',objective:'Crafting simples: transforma blocos'}));
     out.push(obj('cube','Baú de blocos','#78350f',{x:-1.8,y:-0.7,z:-1.8,sx:0.9,sy:0.6,sz:0.7,material:'wood',objective:'Guarda blocos e itens'}));
-    out.push(obj('sphere','Tocha da base','#fde68a',{x:0,y:0.4,z:-14.4,sx:0.28,sy:0.28,sz:0.28,emissive:0.9,animation:'bounce',objective:'Luz da base'}));
-    if (bp.variant === 'sandbox-monsters')
-      out.push(obj('character','Monstro voxel','#16a34a',{role:'enemy',x:4,y:0,z:-14,ry:180,animation:'walk',behavior:'patrol',objective:'Monstro pedido: patrulha longe da base'}));
-    return out;
+    out.push(obj('sphere',(bp.variant || '').includes('castle')?'Tocha do castelo':'Tocha da base','#fde68a',{x:0,y:0.4,z:-11.7,sx:0.28,sy:0.28,sz:0.28,emissive:0.9,animation:'bounce',objective:'Luz da construção'}));
+    if ((bp.variant || '').includes('monsters'))
+      out.push(obj('character','Monstro voxel','#16a34a',{role:'enemy',x:4.6,y:0,z:-10.5,ry:180,animation:'walk',behavior:'patrol',objective:'Monstro pedido: patrulha fora da construção'}));
+    return uniqueObjectNames(out);
   }
   if (bp.genre === 'racing') {
     // v286 pista kart fechada legivel: asfalto, zebras, grelha, rivais, checkpoints
@@ -347,7 +409,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(obj('cube', 'Meta quadriculada', '#f8fafc', { x:0, y:-0.88, z:-13, sx:7, sy:0.16, sz:0.8, material:'stone', objective:'Meta: completa voltas' }));
     for(let i=0;i<4;i++) out.push(obj('cube',`Checkpoint kart ${i+1}`,'#facc15',{x:0,y:-0.86,z:-5-i*4,sx:6.4,sy:0.1,sz:0.35,emissive:0.5,objective:'Checkpoint da volta'}));
     for (let i = 0; i < 6; i++) out.push(obj('cone', `Cone ${i + 1}`, '#f97316', { x:i % 2 ? 2.9 : -2.9, y:-0.65, z:-3 - i * 2.2, sx:0.45, sy:0.8, sz:0.45 }));
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.genre === 'platform') {
     // v286 plataformas reais com vaos/checkpoint/meta (antes caia no objetivo generico)
@@ -357,23 +419,35 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(obj('cylinder','Checkpoint plataformas','#38bdf8',{x:0,y:1.45,z:-16,sx:0.18,sy:1.5,sz:0.18,emissive:0.7,objective:'Checkpoint: cair volta aqui'}));
     out.push(obj('cone','Bandeira meta plataformas','#facc15',{x:0,y:2.1,z:-21,sx:0.7,sy:1.4,sz:0.7,emissive:0.6,animation:'bounce',objective:'Meta das plataformas'}));
     [[0,-4],[-2.6,-8],[1.8,-12],[0,-16]].forEach(([x,z],i)=>out.push(obj('sphere',`Estrela plataforma ${i+1}`,'#facc15',{role:'item',collection:'Blueprint · Plataformas',x,y:0.45+i*0.45,z,sx:0.42,sy:0.42,sz:0.42,emissive:0.8,animation:'spin',objective:'Moeda/estrela da plataforma'})));
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.genre === 'sports') {
     // v272 futebol completo: campo com linhas, 2 balizas, equipas e GR.
+    const penaltyScene = bp.variant === 'penalty'; // v290 penáltis focados na área, sem campo inteiro/equipas
     const line = (name:string,x:number,z:number,sx:number,sz:number)=>out.push(obj('cube',name,'#f8fafc',{x,y:-0.97,z,sx,sy:0.05,sz,emissive:0.25,objective:'Linha do campo'}));
-    line('Linha de meio-campo',0,-6,16,0.18); line('Linha lateral esquerda',-8,-6,0.18,24); line('Linha lateral direita',8,-6,0.18,24);
-    line('Linha de fundo ataque',0,-18,16,0.18); line('Linha de fundo defesa',0,6,16,0.18);
-    line('Área de ataque',0,-15.5,9,0.16); line('Área de defesa',0,3.5,9,0.16);
-    for (let i=0;i<12;i++){const a=i/12*Math.PI*2;out.push(obj('cube',`Círculo central ${i+1}`,'#f8fafc',{x:Math.cos(a)*2.4,y:-0.97,z:-6+Math.sin(a)*2.4,sx:0.7,sy:0.05,sz:0.16,ry:-a*57.3,emissive:0.25}));}
-    out.push(obj('sphere','Marca central','#f8fafc',{x:0,y:-0.95,z:-6,sx:0.35,sy:0.08,sz:0.35,emissive:0.4}));
+    if (penaltyScene) {
+      line('Linha de fundo do penálti',0,-18,16,0.18);
+      line('Linha da grande área',0,-11.5,11,0.16);
+      line('Lateral esquerda da grande área',-5.5,-14.75,0.16,6.5);
+      line('Lateral direita da grande área',5.5,-14.75,0.16,6.5);
+      line('Linha da pequena área',0,-15.2,6,0.16);
+      line('Lateral esquerda da pequena área',-3,-16.6,0.16,2.8);
+      line('Lateral direita da pequena área',3,-16.6,0.16,2.8);
+      for (let i=0;i<7;i++){const a=Math.PI*(0.15+i*0.117);out.push(obj('cube',`Meia-lua do penálti ${i+1}`,'#f8fafc',{x:Math.cos(a)*2.2,y:-0.97,z:-14.5+Math.sin(a)*2.2,sx:0.65,sy:0.05,sz:0.16,ry:-a*57.3,emissive:0.25}));}
+    } else {
+      line('Linha de meio-campo',0,-6,16,0.18); line('Linha lateral esquerda',-8,-6,0.18,24); line('Linha lateral direita',8,-6,0.18,24);
+      line('Linha de fundo ataque',0,-18,16,0.18); line('Linha de fundo defesa',0,6,16,0.18);
+      line('Área de ataque',0,-15.5,9,0.16); line('Área de defesa',0,3.5,9,0.16);
+      for (let i=0;i<12;i++){const a=i/12*Math.PI*2;out.push(obj('cube',`Círculo central ${i+1}`,'#f8fafc',{x:Math.cos(a)*2.4,y:-0.97,z:-6+Math.sin(a)*2.4,sx:0.7,sy:0.05,sz:0.16,ry:-a*57.3,emissive:0.25}));}
+      out.push(obj('sphere','Marca central','#f8fafc',{x:0,y:-0.95,z:-6,sx:0.35,sy:0.08,sz:0.35,emissive:0.4}));
+    }
     const goal=(z:number,label:string)=>{
       for(const px of[-2.6,2.6]) out.push(obj('cylinder',`Poste ${label} ${px<0?'E':'D'}`,'#f8fafc',{x:px,y:0.15,z,sx:0.16,sy:2.3,sz:0.16,material:'metal',objective:'Poste da baliza'}));
       out.push(obj('cylinder',`Travessão ${label}`,'#f8fafc',{x:0,y:1.28,z,sx:0.16,sy:5.4,sz:0.16,rz:90,material:'metal',objective:'Travessão da baliza'}));
       out.push(obj('cube',`Rede ${label}`,'#e2e8f0',{x:0,y:0.1,z:z+(z<0?-0.7:0.7),sx:5.2,sy:2.2,sz:0.12,opacity:0.3,material:'smooth',objective:'Rede — bola aqui dentro é golo'}));
     };
-    goal(-18,'ataque'); goal(6,'defesa');
-    for(const [x,z] of [[-8,-18],[8,-18],[-8,6],[8,6]] as const) out.push(obj('cone','Bandeira de canto','#facc15',{x,y:-0.55,z,sx:0.35,sy:0.9,sz:0.35,emissive:0.3}));
+    goal(-18,'ataque'); if (!penaltyScene) goal(6,'defesa');
+    for(const [x,z] of (penaltyScene ? [[-8,-18],[8,-18]] : [[-8,-18],[8,-18],[-8,6],[8,6]]) as Array<[number,number]>) out.push(obj('cone','Bandeira de canto','#facc15',{x,y:-0.55,z,sx:0.35,sy:0.9,sz:0.35,emissive:0.3}));
     const penalty = bp.variant === 'penalty';
     out.push(obj('ball', 'Bola de futebol', '#f8fafc', { role:'item', collection:'Blueprint · Futebol', x:0, y:-0.62, z:penalty?-14.5:-6, sx:0.62, sy:0.62, sz:0.62, animation:'bounce', objective:penalty?'Bola na marca de penálti: remata (X) para a baliza':'Bola no centro: passa (Y), remata (X), marca golo' }));
     if (penalty) out.push(obj('sphere','Marca de penálti','#f8fafc',{x:0,y:-0.95,z:-14.5,sx:0.4,sy:0.08,sz:0.4,emissive:0.4,objective:'Marca de penálti'}));
@@ -387,12 +461,14 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       mates.forEach(([x,z],i)=>mate(`Companheiro ${i+1}`,x,z));
       foes.forEach(([x,z],i)=>foe(`Adversário ${i+1}`,x,z));
     } else if (!penalty) {
+      // v290 5 contra 5 equilibrado: tu+3 companheiros+GR contra
+      // 4 adversários+GR (antes era 5 contra 4).
       mate('Companheiro esquerdo',-3.5,-8); mate('Companheiro direito',3.5,-8); mate('Companheiro avançado',0,-12);
-      foe('Adversário esquerdo',-3,-11); foe('Adversário direito',3,-11); foe('Adversário central',0,-14.5);
+      foe('Adversário esquerdo',-3,-11); foe('Adversário direito',3,-11); foe('Adversário central',0,-14.5); foe('Adversário recuado',-1.8,-9.5);
     }
     out.push(obj('character','Guarda-redes adversário','#f59e0b',{role:'enemy',x:0,y:0,z:-17.2,ry:0,animation:'idle',behavior:'guard',objective:'Guarda a baliza de ataque'}));
     if (!penalty) out.push(obj('character','Guarda-redes da tua equipa','#0ea5e9',{role:'npc',x:0,y:0,z:5.2,ry:180,animation:'idle',behavior:'guard',objective:'Guarda a tua baliza'}));
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.genre === 'fps' || bp.genre === 'survival') {
     // v283 spawn shooter: visiveis a frente mas FORA do alcance de tiro
@@ -402,20 +478,20 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:4.2, y:0, z:-14.5, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito' }));
     out.push(obj('cube', 'Cobertura', '#64748b', { x:-3.2, y:-0.35, z:-4.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
     out.push(obj('cube', 'Cobertura 2', '#64748b', { x:3.2, y:-0.35, z:-5.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.genre === 'fighting') {
     out.push(obj('character', 'Rival', '#7c3aed', { role:'enemy', x:0, y:0, z:-4.5, animation:'idle', behavior:'chase', objective:'Rival da arena' }));
     out.push(obj('cylinder', 'Ringue', '#44403c', { x:0, y:-1.0, z:-2.2, sx:7, sy:0.16, sz:7, material:'stone' }));
-    return out;
+    return uniqueObjectNames(out);
   }
   if (bp.genre === 'puzzle') {
     for (let i = 0; i < 8; i++) out.push(obj('cube', `Parede labirinto ${i + 1}`, '#64748b', { x:-6 + (i % 4) * 4, y:-0.3, z:-4 - Math.floor(i / 4) * 5, sx:3, sy:1.5, sz:0.6, material:'stone' }));
     out.push(obj('sphere', 'Meta do labirinto', '#38bdf8', { role:'item', x:6, y:-0.2, z:-13, sx:0.55, sy:0.55, sz:0.55, emissive:0.8, animation:'spin' }));
-    return out;
+    return uniqueObjectNames(out);
   }
   out.push(obj('sphere', 'Objetivo', '#facc15', { role:'item', x:3, y:-0.1, z:-5, sx:0.5, sy:0.5, sz:0.5, emissive:0.7, animation:'bounce' }));
-  return out;
+  return uniqueObjectNames(out);
 }
 export function applyBlueprintToProject(project: Studio3DProject, bp: GameBlueprint): Studio3DProject {
   const sim = simulateBlueprintEcs(bp);
@@ -477,28 +553,47 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     game:sanitizeGame3DConfig({ ...DEFAULT_GAME3D, gamepadLayout:project.game?.gamepadLayout, enabled:true, objective:bp.objective,
       controlProfile:bp.genre==='sandbox'?'simulation':bp.genre, // v288 blocos colocar/remover cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
-      cameraMode:`blueprint ${bp.sceneKind}: ${bp.camera.mode}`,
+      cameraMode:bp.camera.mode === 'first' ? '1ª pessoa' : bp.camera.mode === 'side' ? 'lateral' : bp.camera.mode === 'top' ? 'de topo' : 'atrás do jogador', // v290 etiqueta PT
       moveSpeed:bp.sceneKind.startsWith('endless-metro') ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
-      customRules:[`Blueprint v284 manda: ${bp.layout}`], logic:nextLogic }),
+      customRules:[`Plano do jogo manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }
-export function blueprintMessage(bp: GameBlueprint): string {
+const GENRE_LABEL_PT: Record<string,string> = { endless:'Corrida infinita no metro', fishing:'Pesca', sandbox:'Sandbox voxel', sports:'Futebol', racing:'Corrida/kart', platform:'Plataformas 3D', fps:'Shooter FPS', survival:'Sobrevivência', fighting:'Luta', puzzle:'Puzzle/labirinto', adventure:'Aventura' };
+const ENV_LABEL_PT: Record<string,string> = { plains:'planície/campo de relva', forest:'floresta', mountains:'montanhas', desert:'deserto', snow:'neve', island:'ilha/lago', city:'cidade', canyon:'cânion' };
+const SYSTEM_LABEL_PT: Record<string,string> = { coins:'moedas', health:'vida', ammo:'munições', weapons:'armas', inventory:'inventário', shop:'loja', settings:'definições', minimap:'minimapa', gps:'GPS', chat:'chat do jogo', spectator:'espectador', teams:'equipas', killFeed:'feed de abates', powerups:'power-ups', missions:'missões', stamina:'fôlego', cover:'cobertura', nameplates:'nomes sobre personagens', score:'pontos/contador', checkpoint:'checkpoint' };
+export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): string {
+  // v290: etiquetas em português e contagens da cena FINAL aplicada
+  // (objetos/papéis), separadas dos grupos de entidades do plano.
   const sim = simulateBlueprintEcs(bp);
-  const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => k).join(', ');
-  const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => k).join(', ');
+  const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => SYSTEM_LABEL_PT[k] || k).join(', ');
+  const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => SYSTEM_LABEL_PT[k] || k).join(', ');
+  const cameraLabel = bp.camera.mode === 'first' ? '1ª pessoa' : bp.camera.mode === 'side' ? 'lateral' : bp.camera.mode === 'top' ? 'de topo' : 'atrás do jogador';
+  let counts = `Grupos de entidades do plano: ${bp.entities.length} (a contagem final de objetos aparece depois de aplicar a cena).`;
+  if (project?.objects?.length) {
+    const objs = project.objects;
+    const role = (r:string)=>objs.filter((o)=>o.role===r).length;
+    const players = role('player') + role('npc') + role('enemy');
+    const detail = bp.genre === 'sports'
+      ? bp.variant === 'penalty' ? `${players} pessoas em cena (tu + guarda-redes)`
+        : bp.variant === 'full11' ? `${players} jogadores (11 contra 11)`
+        : `${players} jogadores (5 contra 5)`
+      : `${role('npc')} NPCs · ${role('enemy')} inimigos/monstros · ${role('item')} itens`;
+    counts = `Cena final aplicada: ${objs.length} objetos no painel (nomes únicos) · ${detail} · ${bp.entities.length} grupos de entidades do plano.`;
+  }
   return [
-    `🧩 **${bp.title} · ${bp.genre} em ${bp.environment}** — Blueprint manda na cena (v288) · tentativa ${bp.attempt}: ${sim.detail}`, // v285 cabecalho do genero real
-    `• Mapa/layout: ${bp.layout}`,
-    `• Câmara ${bp.camera.mode} (yaw ${bp.camera.yaw}°, pitch ${bp.camera.pitch}°) · paleta ${bp.palette.accent}/${bp.palette.menu}`,
-    `• Só sistemas deste jogo ligados: ${on}. Desligados: ${off}.`,
-    `• Entidades: ${bp.entities.map((e) => e.name).join(' · ')}`,
+    `🧩 **${bp.title} · ${GENRE_LABEL_PT[bp.genre] || 'Jogo'} em ${ENV_LABEL_PT[bp.environment] || 'cenário do género'}** — plano aplicado à cena · tentativa ${bp.attempt}: ${sim.detail}`,
+    `• Mapa: ${bp.layout}`,
+    `• Câmara ${cameraLabel} · objetivo: ${bp.objective}`,
+    `• ${counts}`,
+    `• Só sistemas deste jogo ligados: ${on || 'nenhum extra'}. Desligados: ${off}.`,
+    `• Entidades do plano: ${bp.entities.map((e) => e.name).join(' · ')}`,
     `• Sistemas: ${bp.systems.map((s) => `${s.name}${s.created ? ' (criado do zero)' : ''}`).join(' · ')}`,
-    bp.missingSystems.length ? `• Não existia na aba e foi criado: ${bp.missingSystems.join(' · ')} (variáveis ${Object.keys(bp.variables).join(', ')}).` : '• Todos os sistemas já existiam na aba Jogo 3D.',
+    bp.missingSystems.length ? `• Não existia na aba e foi criado: ${bp.missingSystems.join(' · ')}.` : '• Todos os sistemas já existiam na aba Jogo 3D.',
     bp.learnedFromPrevious.length ? `• Aprendido da tentativa anterior: ${bp.learnedFromPrevious.join(' · ')}.` : '',
-    bp.sources.length ? `• Fontes relevantes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte relevante deste género voltou (irrelevantes fora); blueprint pela base do género, sem inventar referências.',
+    bp.sources.length ? `• Fontes relevantes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte relevante deste género voltou (irrelevantes fora); plano pela base do género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
-export const BLUEPRINT_ECS_KNOWLEDGE = 'SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
+export const BLUEPRINT_ECS_KNOWLEDGE = 'ETIQUETAS CONTAGENS PERGUNTAS MINECRAFT FUTEBOL v290 (etiquetas-contagens-perguntas-minecraft-futebol-v290): etiquetas PT sem genero/ambiente/sistema crus, perguntas so do que falta, contagem final de objetos separada de grupos de entidades e codigo-semente; Minecraft base/castelo completos com nomes unicos e monstro nas entidades; futebol 5v5 equilibrado, 11v11 22 jogadores, penaltis focados sem equipas/apito e spawn junto da bola. BLUEPRINT SEM HERANCA v284 (blueprint-sem-heranca-genero-v284). SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
 export function validateBlueprintEcs(): boolean {
   const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];
   const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', src);
@@ -516,7 +611,7 @@ export function validateBlueprintEcs(): boolean {
     && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
     && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)
     && fish.game?.logic?.variables.peixes === 0 && fish.game?.logic?.variables.oxigenio === 100
-    && fishBp.genre==='fishing' && fishBp.environment==='island' && fishBp.sources.length===1 && fishBp.sources[0].title.includes('Fishing') && blueprintMessage(fishBp).includes('Pesca na margem · fishing em island') && !blueprintMessage(fishBp).includes('PSO2') && fish.game?.logic?.systems.ammoEnabled === false && normalizeWorld3D(fish.world).timeOfDay==='day' && fish.game?.controlProfile==='fishing'
+    && fishBp.genre==='fishing' && fishBp.environment==='island' && fishBp.sources.length===1 && fishBp.sources[0].title.includes('Fishing') && blueprintMessage(fishBp, fish).includes('Pesca na margem · Pesca em ilha/lago') && blueprintMessage(fishBp, fish).includes(`${fish.objects.length} objetos`) && !/fishing em island|killFeed|nameplates/.test(blueprintMessage(fishBp, fish)) && !blueprintMessage(fishBp).includes('PSO2') && fish.game?.logic?.systems.ammoEnabled === false && normalizeWorld3D(fish.world).timeOfDay==='day' && fish.game?.controlProfile==='fishing'
     && (()=>{const hy=applyBlueprintToProject(base,buildGameBlueprint('cria jogo tipo Subway Surfers com tiros, pistola e inimigos nas faixas','endless','city',[]));const hn=hy.objects.map(o=>o.name).join(' ');return hy.game?.logic?.blueprint?.sceneKind==='endless-metro-shooter'&&/Comboio/.test(hn)&&hy.objects.filter(o=>o.role==='enemy').length>=2&&hy.game?.logic?.systems.ammoEnabled===true&&hy.game?.logic?.systems.inventoryEnabled===false&&hy.game?.logic?.hud.ammoEnabled===true&&normalizeWorld3D(hy.world).mode==='endless'&&hy.game?.controlProfile==='endless';})()
     && buildGameBlueprint('cria jogo Subway sem pistola','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria Subway Surfers sem disparar alvos','endless','city',[]).sceneKind==='endless-metro'
@@ -534,5 +629,9 @@ export function validateBlueprintEcs(): boolean {
     && buildGameBlueprint('Minecraft com campo de futebol','sports','plains',[]).genre==='sandbox'
     && buildGameBlueprint('futebol estilo Minecraft','sandbox','plains',[]).genre==='sports'
     && (()=>{const foot=applyBlueprintToProject(base,buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));return foot.game?.cameraZoom===2.05&&foot.game?.cameraPitch===32&&foot.game?.logic?.hud.scoreEnabled===false&&foot.game?.logic?.nameplates===false&&foot.game?.logic?.variables.golos===0;})() // v286 futebol camara/HUD limpo
-    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>Math.hypot(o.x||0,o.z||0)>10)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
+    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria shooter FPS primeira pessoa arena fechada','adventure','plains',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return fps.game?.logic?.blueprint?.genre==='fps'&&foes.length>=3&&foes.every(o=>Math.hypot(o.x||0,o.z||0)>10)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})() // v290 FPS sem palavra jogo/género genérico
+    && (()=>{const castleBp=buildGameBlueprint('cria Minecraft com monstros e castelo','adventure','plains',[]);const castle=applyBlueprintToProject(base,castleBp);const cn=castle.objects.map(o=>o.name);const msg=blueprintMessage(castleBp,castle);return castleBp.variant==='sandbox-castle-monsters'&&castleBp.entities.some(e=>/Monstro/.test(e.name))&&cn.some(n=>/Muralha de trás do castelo/.test(n))&&cn.filter(n=>/^Torre /.test(n)).length===4&&cn.some(n=>n==='Monstro voxel')&&new Set(cn).size===cn.length&&msg.includes(`${castle.objects.length} objetos`)&&msg.includes('Sandbox voxel')&&!/sandbox em plains|killFeed|nameplates/.test(msg);})() // v290 castelo+monstro+nomes únicos+contagem final
+    && (()=>{const baseMc=applyBlueprintToProject(base,buildGameBlueprint('cria Minecraft criativo sem monstros com casa','adventure','plains',[]));const bn=baseMc.objects.map(o=>o.name);return ['Chão da base','Parede de trás da base','Parede esquerda da base','Parede direita da base','Porta aberta da base','Telhado esquerdo da base'].every(n=>bn.includes(n))&&new Set(bn).size===bn.length;})() // v290 base completa
+    && (()=>{const footBp=buildGameBlueprint('cria futebol completo','adventure','plains',[]);const foot=applyBlueprintToProject(base,footBp);const player=foot.objects.find(o=>o.role==='player')!;const ball=foot.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(footBp,foot);return foot.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===10&&Math.hypot(player.x-ball.x,player.z-ball.z)<2&&footBp.entities.some(e=>/5|Tua equipa/.test(e.name))&&msg.includes('10 jogadores (5 contra 5)')&&!/sports em plains|killFeed|nameplates/.test(msg)&&new Set(foot.objects.map(o=>o.name)).size===foot.objects.length;})() // v290 futebol 5v5 spawn junto à bola
+    && (()=>{const penBp=buildGameBlueprint('cria penáltis com guarda-redes','adventure','plains',[]);const pen=applyBlueprintToProject(base,penBp);const player=pen.objects.find(o=>o.role==='player')!;const ball=pen.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(penBp,pen);return penBp.relevant.teams===false&&pen.objects.filter(o=>/Rede /.test(o.name)).length===1&&pen.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===2&&Math.abs(player.z-(ball.z+1.4))<0.01&&msg.includes('tu + guarda-redes')&&!/equipas completas.*ligados|killFeed/.test(msg);})(); // v290 penáltis focados
 }

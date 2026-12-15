@@ -28,7 +28,7 @@ import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './serv
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
-import { gamePlanMessage, isGamePlanCommand, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
+import { gamePlanMessage, isGamePlanCommand, openQuestions, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
 import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { isMapBlueprintRequest, planMapFromImageDataUrl, planMapFromPrompt } from './services/mapBlueprint'; // v238 mapa prompt/foto/planta
 import { deleteProjectMemory, findProjectJournal, loadProjectJournals, parseProjectMemoryCommand, projectJournalSummary, projectListSummary, recordProjectMemory } from './services/projectMemory'; // v238 memoria exata projeto
@@ -57,7 +57,7 @@ import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-f
 import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v243
 import { inspectUpload } from './services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { recordTabMemory, tabMemoryContext } from './services/tabMemory'; // v246 memoria por aba
-import { parseReferenceGame, referenceGameQuestions, taskEfficiencySummary } from './services/taskSteps'; // v246 referencia+tempo
+import { parseReferenceGame, taskEfficiencySummary } from './services/taskSteps'; // v246 referencia+tempo
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { traceFeedbackLesson } from './services/traceTools'; // feedback-trace-v157
@@ -1577,22 +1577,22 @@ export default function App() {
         let list = loadSavedGames(); const done: string[] = []; let current = loadStudio3DProject();
         for (let i = 0; i < multiPart.parts.length; i++) {
           const part = multiPart.parts[i];
-          setThinkingStatus(`🧩 Parte ${i + 1}/${multiPart.parts.length} · ${part.label} (blueprint/controlos/sistemas próprios)…`);
+          setThinkingStatus(`🧩 Parte ${i + 1}/${multiPart.parts.length} · ${part.label} (plano/controlos/sistemas próprios)…`);
           const bp = buildGameBlueprint(part.prompt, part.genre, part.environment, []);
           current = applyBlueprintToProject(current, bp);
           const saved = saveGameToLibrary(list, current, { name: bp.title, folder: 'Os meus jogos', reference: `Multi-parte v267: ${text.slice(0, 90)}` });
           list = saved.list; recordBlueprintAttempt(part.prompt, bp.genre, bp.missingSystems, true);
-          done.push(`✓ **${bp.title}** — ${bp.layout} Controlos **${current.game?.controlProfile}**, guardado na Biblioteca.`);
+          done.push(`✓ **${bp.title}** — ${bp.layout} Cena final: **${current.objects.length} objetos** com nomes únicos. Guardado na Biblioteca.`); // v290 contagem final, sem perfil cru
         }
         persistSavedGames(list); saveStudio3DProject(current); setActiveTab('studio3d');
         recordTabMemory('studio3d', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-          content: [`🧩 **Pedido multi-parte feito de uma vez (v267)** — sem repetir correção nem confirmação:`, ...done,
+          content: [`🧩 **Pedido multi-parte feito de uma vez** — sem repetir correção nem confirmação:`, ...done,
             `No Estúdio ficou a última parte (**${current.name}**); as outras estão em **Projetos de jogos** para abrir/testar.`,
             ...(backup ? [backup] : []),
             multiPart.wantsImage ? '🖼️ A gerar a imagem pedida a seguir…' : ''].filter(Boolean).join('\n'),
-          createdAt: Date.now(), providerLabel: 'Multi-parte · blueprint por género',
+          createdAt: Date.now(), providerLabel: 'Multi-parte · plano por género',
           suggestions: ['pré-visualizar jogo', '/projetos', 'dá feedback deste jogo'],
         }]);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Multi-parte v267: “${text.slice(0, 110)}”`, context: 'sistemas-genero-painel-sincronizado-v267: pedido com 2+ generos (tunel fechado+pesca) faz cada parte com blueprint proprio, guarda na Biblioteca, imagem a seguir, uma confirmacao; nunca shooter generico.' });
@@ -1604,7 +1604,7 @@ export default function App() {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
           content: `⚠️ Multi-parte falhou agora: ${e instanceof Error ? e.message : 'erro desconhecido'}. Nada foi confirmado como feito.`,
-          createdAt: Date.now(), providerLabel: 'Multi-parte · blueprint por género',
+          createdAt: Date.now(), providerLabel: 'Multi-parte · plano por género',
         }]);
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
@@ -1621,11 +1621,12 @@ export default function App() {
           try {
             const found = await searchWebWithSources(`${refGame || text} jogo regras género gameplay referências`, settings); blueprintSources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); // v252
             const src = validateGamePlan(text, blueprintSources).sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · '); // v285 so fontes do genero no cabecalho
-            refNote = `\n🔎 Referência pesquisada: ${src || 'sem fontes relevantes deste género — uso a base do género e assinalo a incerteza (irrelevantes fora).'} // v285${refGame ? `\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.` : ''}`; // v252
-          } catch { refNote = `\n🔎 Não consegui pesquisar fontes agora; construí com regras genéricas sem copiar assets.${refGame ? ` ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}` : ''}`; } // v252
+            const openQs = openQuestions(validateGamePlan(text, blueprintSources)); // v290 só perguntas do que falta
+            refNote = `\n🔎 Referência pesquisada: ${src || 'sem fontes relevantes deste género — uso a base do género e assinalo a incerteza (irrelevantes fora).'}${openQs.length ? `\n❓ Só falta saber: ${openQs.join(' ')} Podes responder agora ou ajustar depois.` : '\n✓ Sem perguntas redundantes — já disseste o essencial.'}`;
+          } catch { const openQs = openQuestions(validateGamePlan(text, [])); refNote = `\n🔎 Não consegui pesquisar fontes agora; construí pela base do género sem copiar assets.${openQs.length ? ` ❓ Só falta saber: ${openQs.join(' ')}` : ' ✓ Sem perguntas redundantes.'}`; }
           recordTabMemory('studio3d', projectId, `Blueprint/fontes pesquisados: ${refGame || text.slice(0, 120)}`); // v252
         }
-        setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🚇 Passo 2/5 · Endless: género + cidade/metro + loop + 3 faixas…' : '🎮 Passo 2/5 · Skill de jogos: blueprint género/ambiente/personagem/regras…'); // v250 passos visiveis
+        setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🚇 Passo 2/5 · Endless: género + cidade/metro + loop + 3 faixas…' : '🎮 Passo 2/5 · Skill de jogos: plano género/ambiente/personagem/regras…'); // v250 passos visiveis
         const hint = attachments.map((a) => a.name || '').join(' ');
         setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🧪 Passo 3/5 · Sandbox: comboios, moedas, controlos endless e física…' : '🧪 Passo 3/5 · Código + sandbox (em pé/limites/física)…'); // v250
         const made = /ajuda|help/.test(text.toLowerCase()) && text.trim().startsWith('/jogo-zero')
@@ -1635,7 +1636,7 @@ export default function App() {
         if (made.ok) { // v252 blueprint ECS a partir de prompt+fontes; sistemas em falta criados
           const bp = buildGameBlueprint(text, String(made.project.game?.controlProfile || 'adventure'), String(normalizeWorld3D(made.project.world).environment), blueprintSources);
           const sim = simulateBlueprintEcs(bp);
-          if (sim.ok) { made.project = applyBlueprintToProject(made.project, bp); blueprintNote = `\n${blueprintMessage(bp)}`; }
+          if (sim.ok) { made.project = applyBlueprintToProject(made.project, bp); blueprintNote = `\n${blueprintMessage(bp, made.project)}`; } // v290 contagem da cena final
           recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           saveStudio3DProject(made.project); setActiveTab('studio3d');
         }
@@ -1684,7 +1685,7 @@ export default function App() {
           if (applied.ok && creatorCmd.kind === 'game') {
             const bp = buildGameBlueprint(text, creatorCmd.genre || String(applied.project.game?.controlProfile || 'adventure'), String(creatorCmd.environment || normalizeWorld3D(applied.project.world).environment), sources);
             const sim = simulateBlueprintEcs(bp);
-            if (sim.ok) { applied.project = applyBlueprintToProject(applied.project, bp); content += `\n${blueprintMessage(bp)}`; }
+            if (sim.ok) { applied.project = applyBlueprintToProject(applied.project, bp); content += `\n${blueprintMessage(bp, applied.project)}`; } // v290 contagem da cena final
             recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           }
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
