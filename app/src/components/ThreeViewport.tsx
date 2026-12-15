@@ -13,6 +13,7 @@ import { loadGlbSource } from '../services/glbSourceStore';
 import { CHARACTER_SOLE_Y, gripForWeapon, sanitizeAppearance, skinById, vehicleById } from '../services/gameSkins'; // pes-chao-personagens-variados-export-pwa-apk-v234 // skins-acessorios-armas-veiculos-fontes-glb-v229
 import type { RealisticStats } from './RealisticViewport';
 import { animalById, trafficAxisForRy, trafficLightState } from '../services/gameLife'; // v236
+import { obstacleFromObject, resolveCameraPose } from '../services/gameCamera'; // v256 camara sem tunel/inclinacao
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -65,7 +66,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         scene.fog = new THREE.Fog('#a9cdf2', 26, 78);
         const pmrem = new THREE.PMREMGenerator(renderer);
         scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-        const cam = new THREE.PerspectiveCamera(58, 1, 0.1, 220);
+        const cam = new THREE.PerspectiveCamera(58, 1, 0.05, 220); cam.up.set(0, 1, 0); // v256 horizonte direito, perto sem cortar
         const hemi = new THREE.HemisphereLight('#cfe8ff', '#4a6b3a', 1.15); scene.add(hemi); // v251 noite
         const sun = new THREE.DirectionalLight('#fff1cf', 2.6);
         sun.position.set(-14, 22, 9); sun.castShadow = true;
@@ -985,14 +986,18 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const aspect = cam.aspect || 1;
           const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, player?.glb?.bounds?.[1] || 1.9, player?.glb?.bounds?.[0] || 1.4);
           cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
-          const yaw = c.yaw * Math.PI / 180, pitch = Math.max(0.21, Math.min(1.22, c.pitch * Math.PI / 180)) // v215 mínimo 12°: nunca debaixo do terreno;
-          cam.position.set(
-            target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
-            target.y + Math.sin(pitch) * dist,
-            target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
-          );
-          if (w.enabled) cam.position.y = Math.max(cam.position.y, terrainHeightAt(w, cam.position.x, cam.position.z) + 0.85); // v215 colisão câmara-terreno reforçada
-          cam.lookAt(target);
+          // v256: colisão da câmara — pára antes de parede/túnel/comboio/
+          // cobertura (nunca dentro da geometria), roll 0, 1ª pessoa nos olhos.
+          const obstacles = p.objects.filter((o) => o.visible && o.id !== player?.id && o.role !== 'item' && o.role !== 'npc' && o.role !== 'enemy'
+            && !['plane','sphere','ball','sprite','animal'].includes(o.kind) && (o.opacity ?? 1) > 0.5)
+            .map((o) => obstacleFromObject({ ...o, y: o.kind === 'character' ? o.y : o.y }));
+          const pose = resolveCameraPose({ target: { x: target.x, y: target.y, z: target.z }, yawDeg: c.yaw, pitchDeg: c.pitch,
+            distance: dist, obstacles, firstPerson: !!(c as AnyObj).firstPerson,
+            groundYAt: w.enabled ? (x, z) => terrainHeightAt(w, x, z) : undefined });
+          cam.up.set(0, 1, 0);
+          cam.position.set(pose.position.x, pose.position.y, pose.position.z);
+          cam.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+          cam.rotation.z = 0; // nunca inclinada
           // v212: mundo acompanha o jogador no endless (por múltiplos do
           // loop, altura idêntica) e anel luminoso marca o personagem.
           worldGroup.position.z = w.mode === 'endless' ? Math.round(target.z / Math.max(1, w.loopLength)) * w.loopLength : 0;

@@ -938,7 +938,7 @@ export function addKeyframe(o: Object3D, frame: number): Object3D {
 }
 
 // ---- Projeção para o viewport ----
-export interface Camera3D { yaw: number; pitch: number; zoom: number }
+export interface Camera3D { yaw: number; pitch: number; zoom: number; firstPerson?: boolean } // v256 olhos na cabeca
 export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number; sizeX?: number; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number; textureGalleryId?: string; textureImageUrl?: string; textureName?: string } // assets-texturas-licenciados-v192
 
 const hexCache = new Map<string, [number, number, number]>();

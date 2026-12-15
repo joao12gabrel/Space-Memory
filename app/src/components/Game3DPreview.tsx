@@ -29,6 +29,7 @@ import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-v
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { defaultPerspectiveFor, findCoverSpot, nameplate, perspectiveLabel, type Perspective } from '../services/gameView'; // v235
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
+import { recordTestFeedback } from '../services/gameCamera'; // v256 feedback de cada teste
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
@@ -96,7 +97,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
   const candidates=project.objects.filter(isPlayableCharacter); // v228 trocaveis sem GLB (GLB so NPC/inimigo)
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
-  const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:0); // v227 punho/soco por omissao
+  const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?3:0); // v227 punho/soco por omissao
   const [perspective,setPerspective]=useState<Perspective>(logic.perspective||defaultPerspectiveFor(profileId)); const perspectiveRef=useRef(perspective); perspectiveRef.current=perspective; const coverRequestRef=useRef(false); const [inCover,setInCover]=useState(false); const inCoverRef=useRef(false); // v235
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const cheatRequestRef=useRef<CheatId|''>(''); const cheatBufferRef=useRef<CheatToken[]>([]); const cheatBufferAtRef=useRef(0); // v246 sequencia
@@ -117,6 +118,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     onContextMenu:(e:React.MouseEvent)=>e.preventDefault(),
   };
   // v226 chat no jogo OPCIONAL: estado existe sempre, UI so se logic.chatEnabled
+  const [feedbackOpen,setFeedbackOpen]=useState(false); const [feedbackNote,setFeedbackNote]=useState(''); const [feedbackDone,setFeedbackDone]=useState(''); // v256
   const [chatOpen,setChatOpen]=useState(false);
   const [chatDraft,setChatDraft]=useState('');
   const [chatMessages,setChatMessages]=useState<InGameChatMessage[]>([]);
@@ -205,7 +207,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -669,7 +671,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?10:(logic.blueprint?.camera?.pitch??Math.max(22,game.cameraPitch??27)),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??Math.max(1.3,game.cameraZoom??1.38)),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
+            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??Math.max(22,game.cameraPitch??27)),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??Math.max(1.3,game.cameraZoom??1.38)),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
@@ -733,7 +735,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
         rt.cameraYaw+=yawDiff*Math.min(1,dt*4.5);}
       const swapPh=rt.pendingSwapId?charSwapPhase(now-rt.swapStart):null;
-      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(10,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:firstPerson?0.22:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38))*(swapPh?.zoomMul||1)}; // v235 1a pessoa nos olhos, sem corpo a tapar
+      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(0,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:Math.max(22,game.cameraPitch??27))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(firstPerson?0.22:(endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)))*(swapPh?.zoomMul||1),firstPerson}; // v235 1a pessoa nos olhos, sem corpo a tapar
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
       if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
@@ -1115,6 +1117,27 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
         <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
       </div>
+      {perspective==='first'&&weaponsOn&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label="Mira e arma em primeira pessoa">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-2xl font-black drop-shadow-[0_1px_4px_rgba(0,0,0,.95)]">+</div>
+        <div className="absolute right-[8%] bottom-[16%] rotate-[-8deg] text-right drop-shadow-[0_6px_10px_rgba(0,0,0,.8)]">
+          <div style={{fontSize:'min(22vw,120px)',lineHeight:1}}>{weaponAt(weaponIndex).icon}</div>
+          <p className="text-[11px] font-black text-white bg-black/55 rounded-full px-2 py-0.5 inline-block">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>
+        </div>
+      </div>}
+      <button type="button" onClick={()=>setFeedbackOpen(v=>!v)} aria-expanded={feedbackOpen} aria-label="Feedback deste teste"
+        className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[52px] px-3 rounded-full bg-black/60 backdrop-blur border border-white/25 text-xs font-black">💬 Feedback</button>
+      {feedbackOpen&&<section className="absolute z-40 left-2 bottom-[min(64vw,252px)] w-[min(88vw,320px)] rounded-2xl bg-zinc-950/95 backdrop-blur border border-emerald-300/40 p-3 space-y-2" aria-label="Feedback deste teste de jogo">
+        <p className="text-sm font-black">Como correu este teste?</p>
+        <input value={feedbackNote} onChange={e=>setFeedbackNote(e.target.value.slice(0,300))} placeholder="Ex.: câmara dentro da parede, arma invisível…" aria-label="Nota do feedback"
+          className="w-full min-h-[48px] rounded-xl bg-black/50 border border-white/15 px-3 text-base" />
+        <div className="flex gap-2">
+          {([['ok','👍 Funcionou'],['nok','👎 Falhou']] as const).map(([vote,label])=><button key={vote} type="button" className={`flex-1 min-h-[48px] rounded-xl font-black ${vote==='ok'?'bg-emerald-400 text-emerald-950':'bg-red-400 text-red-950'}`}
+            onClick={()=>{recordTestFeedback(project.name,profileId,vote,feedbackNote,[`câmara ${perspective==='first'?'1ª pessoa':'3ª pessoa'}`,`arma ${weaponAt(weaponIndex).name}`,`inimigos ${project.objects.filter(o=>o.role==='enemy'&&o.visible).length}`]);
+              setFeedbackDone(vote==='ok'?'Guardado 👍 Obrigado!':'Guardado 👎 Vamos corrigir.');setFeedbackNote('');}}>{label}</button>)}
+        </div>
+        {!!feedbackDone&&<p className="text-xs font-bold text-emerald-200" aria-live="polite">{feedbackDone}</p>}
+        <button type="button" onClick={()=>setFeedbackOpen(false)} className="w-full min-h-[44px] rounded-xl bg-white/10 font-bold">Fechar</button>
+      </section>}
       <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-3 bottom-[min(52vw,196px)] min-w-[52px] min-h-[52px] px-1 flex-col`} aria-label="Câmara: alternar atrás, frente, lado e topo" title="Câmara"><span className="text-lg leading-none">📷</span><span className="text-[9px] font-black leading-none">Câmara</span></button> {/* v255 etiqueta visivel */}
       {!isFullscreen&&<p className="absolute z-10 bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/70 whitespace-nowrap">Toca ⛶ para tela cheia horizontal</p>}
     </div>

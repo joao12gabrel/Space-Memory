@@ -8,7 +8,7 @@ import { normText } from './chatGalleryTasks';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
+export const gameBlueprintEcsVersion = 'camara-sem-tunel-shooter-v256+blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string }
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -88,7 +88,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { ...base.relevant, health:false, teams:true, nameplates:true } };
   if (genre === 'fps' || genre === 'survival') return { ...base,
     layout: 'Arena com cobertura, inimigos e pontos de respawn; armas/munições só aqui.',
-    camera: { mode:'behind', yaw:0, pitch:18, zoom:1.15 },
+    camera: { mode:'behind', yaw:0, pitch:genre==='fps'?8:18, zoom:genre==='fps'?0.9:1.15 },
     palette: { sky:night?'#0b1026':'#9db8d2', ground:'#475569', accent:'#ef4444', menu:'#dc2626' },
     relevant: { ...base.relevant, ammo:true, weapons:true, inventory:true, spectator:true, teams:genre==='fps', killFeed:true, powerups:true, cover:true, stamina:true, minimap:true } };
   if (genre === 'fighting') return { ...base,
@@ -236,9 +236,12 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return out;
   }
   if (bp.genre === 'fps' || bp.genre === 'survival') {
-    out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:4, y:0, z:-6, animation:'walk', behavior:'patrol', objective:'Patrulha e persegue' }));
-    out.push(obj('cube', 'Cobertura', '#64748b', { x:-2.6, y:-0.35, z:-4, sx:3, sy:1.4, sz:0.7, material:'stone' }));
-    out.push(obj('cube', 'Cobertura 2', '#64748b', { x:2.8, y:-0.35, z:-9, sx:3, sy:1.4, sz:0.7, material:'stone' }));
+    // v256 inimigos VISÍVEIS à frente do spawn (não atrás de cobertura/câmara)
+    out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-7, ry:180, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
+    out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-3.4, y:0, z:-10, ry:160, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo' }));
+    out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:3.4, y:0, z:-10, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito' }));
+    out.push(obj('cube', 'Cobertura', '#64748b', { x:-3.2, y:-0.35, z:-4.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
+    out.push(obj('cube', 'Cobertura 2', '#64748b', { x:3.2, y:-0.35, z:-5.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
     return out;
   }
   if (bp.genre === 'fighting') {
@@ -341,5 +344,6 @@ export function validateBlueprintEcs(): boolean {
     && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
     && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)
     && fish.game?.logic?.variables.peixes === 0 && fish.game?.logic?.variables.oxigenio === 100
-    && fish.game?.logic?.systems.ammoEnabled === false;
+    && fish.game?.logic?.systems.ammoEnabled === false
+    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.systems.ammoEnabled===true;})();
 }
