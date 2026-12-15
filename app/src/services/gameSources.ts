@@ -10,7 +10,7 @@ import { translatePortugueseImageQuery } from './imageWebSearch';
 import { parseOpenverseAudio, searchExternalSounds } from './gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 import { glbPreflightSummary, parseGlb, parseGltfData, preflightGlb, preflightGltfData, type GlbPreflightReport, type ParsedGlb } from './gameStudioAi'; // scene-document-commandbus-glb-preflight-credits-v203
 
-export const gameSourcesVersion = 'rapier-kaykit-kenney-v233 skins-acessorios-armas-veiculos-fontes-glb-v229 controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameSourcesVersion = 'knight-ranking-fontes-v284 rapier-kaykit-kenney-v233 skins-acessorios-armas-veiculos-fontes-glb-v229 controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type GameSourceKind = 'texture' | 'background' | 'asset' | 'character' | 'animation' | 'sound' | 'music'; // v204 som/música na mesma pesquisa
 export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab' | 'Openverse' | 'Khronos' | 'three.js' | 'KayKit' | 'Kenney'; // v233 KayKit/Kenney CC0 diretos
 
@@ -272,16 +272,15 @@ export const KAYKIT_CATALOG = [
 ] as const;
 export function searchKayKitCatalog(query: string, kind: GameSourceKind, limit = 8): GameSourceResult[] {
   if (kind === 'texture' || kind === 'background' || kind === 'sound' || kind === 'music') return [];
-  const words = normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2);
+  const words = [...new Set(normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2 && w !== 'kaykit'))];
   const scored = KAYKIT_CATALOG.map((item) => {
-    const hay = normText(`${item.title} ${item.tags}`);
-    let score = words.reduce((sum, w) => sum + (hay.includes(w) ? 10 : 0), 0);
-    if (kind === 'character' || kind === 'animation') score += 6;
-    if (/kaykit/.test(normText(query))) score += 20;
+    const title = normText(item.title); const hay = normText(`${item.title} ${item.tags}`);
+    const tokens = new Set(hay.split(/[^a-z0-9]+/).filter(Boolean));
+    let score = words.reduce((sum, w) => sum + (title.split(/\s+/).includes(w) ? 60 : tokens.has(w) ? 18 : hay.includes(w) ? 4 : 0), 0);
+    if (!words.length && (kind === 'character' || kind === 'animation')) score = 10;
     return { item, score };
   }).sort((a, b) => b.score - a.score);
-  const relevant = scored.filter((x) => x.score > 5);
-  return (relevant.length ? relevant : scored).slice(0, limit).map(({ item }) => ({
+  return scored.filter((x) => x.score > 0).slice(0, limit).map(({ item }) => ({
     id: `kaykit_${item.file}`, source: 'KayKit' as const, kind, title: item.title, thumbUrl: '',
     license: 'CC0', creator: 'Kay Lousberg (KayKit)',
     sourceUrl: 'https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0',
@@ -358,15 +357,15 @@ export const EXTRA_GLB_CATALOG: Array<{ source: 'Khronos' | 'three.js'; title: s
 ];
 export function searchExtraGlbCatalog(query: string, kind: GameSourceKind, limit = 8): GameSourceResult[] {
   if (kind === 'texture' || kind === 'background' || kind === 'sound' || kind === 'music') return [];
-  const words = normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2);
+  const words = [...new Set(normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2))];
   const scored = EXTRA_GLB_CATALOG.map((item) => {
-    const hay = normText(`${item.title} ${item.tags}`);
-    let score = words.reduce((sum, w) => sum + (hay.includes(w) ? 10 : 0), 0);
-    if ((kind === 'character' || kind === 'animation') && item.animated) score += 5;
+    const title = normText(item.title); const hay = normText(`${item.title} ${item.tags}`);
+    const tokens = new Set(hay.split(/[^a-z0-9]+/).filter(Boolean));
+    let score = words.reduce((sum, w) => sum + (title.split(/\s+/).includes(w) ? 60 : tokens.has(w) ? 18 : hay.includes(w) ? 4 : 0), 0);
+    if (score > 0 && (kind === 'character' || kind === 'animation') && item.animated) score += 5;
     return { item, score };
   }).sort((a, b) => b.score - a.score);
-  const relevant = scored.filter((x) => x.score > 5);
-  return (relevant.length ? relevant : scored).slice(0, limit).map(({ item }) => ({
+  return scored.filter((x) => x.score > 0).slice(0, limit).map(({ item }) => ({
     id: `extra_${item.url}`, source: item.source, kind, title: item.title, thumbUrl: '',
     license: 'Licença por modelo — confirmar na fonte', creator: item.source === 'Khronos' ? 'Khronos glTF Sample Assets' : 'three.js examples',
     sourceUrl: item.source === 'Khronos' ? 'https://github.com/KhronosGroup/glTF-Sample-Assets' : 'https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf',
@@ -408,6 +407,41 @@ async function searchOpenverseGameAudio(query: string, kind: GameSourceKind, doF
 }
 export { parseOpenverseAudio };
 
+/** v284 ranking global: titulo exato (Knight) primeiro, personagem
+ * animada/direta/CC0 acima de prop/token; irrelevante nao entra. */
+export function rankGameSourceResults(results: GameSourceResult[], query: string, kind: GameSourceKind): GameSourceResult[] {
+  const words = [...new Set(normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2))];
+  const propWords = /\b(shield|escudo|table|mesa|chair|cadeira|hammer|martelo|mace|sword|espada|weapon|arma|bottle|garrafa|lantern|lanterna|camera|avocado|abacate|boom)\b/;
+  const seen = new Set<string>();
+  return results.map((r, i) => {
+    const title = normText(r.title); const titleTokens = new Set(title.split(/[^a-z0-9]+/).filter(Boolean));
+    let score = words.reduce((sum, w) => sum + (titleTokens.has(w) ? 80 : title.includes(w) ? 25 : 0), 0);
+    if (words.length && words.every((w) => titleTokens.has(w))) score += 60;
+    if ((kind === 'character' || kind === 'animation') && r.animated) score += 35;
+    if (!r.needsToken) score += 18;
+    if (/^cc0/i.test(r.license)) score += 12;
+    if (r.thumbUrl) score += 4;
+    if ((kind === 'character' || kind === 'animation') && propWords.test(title) && !words.some((w) => titleTokens.has(w))) score -= 90;
+    if (words.length && score <= 0) score = -1;
+    return { r, score, i };
+  }).filter(({ r, score }) => score > 0 && !seen.has(r.id) && (seen.add(r.id), true))
+    .sort((a, b) => b.score - a.score || a.i - b.i).map(({ r }) => r);
+}
+export function validateKnightRanking(): boolean {
+  const mk = (id: string, title: string, extra: Partial<GameSourceResult> = {}): GameSourceResult => ({
+    id, source: 'KayKit', kind: 'character', title, thumbUrl: '', license: 'CC0', creator: 'x',
+    sourceUrl: 'https://example.com', attribution: title, importKind: 'glb', animated: true, ...extra });
+  const ranked = rankGameSourceResults([
+    mk('a', 'Kite Shield', { source: 'Sketchfab', needsToken: true, animated: false }),
+    mk('b', 'Robot Expressive', { source: 'three.js', license: 'Licença por modelo' }),
+    mk('c', 'KayKit Knight'), mk('d', 'KnightCaptain', { source: 'Sketchfab', needsToken: true }),
+    mk('e', 'Bedside Table', { source: 'Poly Haven', animated: false }),
+  ], 'Knight', 'character');
+  const kay = searchKayKitCatalog('Knight', 'character');
+  const extra = searchExtraGlbCatalog('Knight', 'character');
+  return ranked[0]?.title === 'KayKit Knight' && !ranked.some((r) => /Table|Shield/.test(r.title))
+    && kay.length === 1 && kay[0].title === 'KayKit Knight' && extra.length === 0;
+}
 export async function searchGameSources(
   query: string, kind: GameSourceKind, options: { fetchFn?: FetchFn; limit?: number } = {},
 ): Promise<{ results: GameSourceResult[]; errors: string[] }> {
@@ -455,8 +489,8 @@ export async function searchGameSources(
       if (next) { interleaved.push(next); added = true; }
     }
   }
-  interleaved.sort((a, b) => direct(a) - direct(b));
-  return finish({ results: interleaved.slice(0, options.limit ?? 16), errors });
+  void direct;
+  return finish({ results: rankGameSourceResults(interleaved, query, kind).slice(0, options.limit ?? 16), errors }); // v284 Knight exato primeiro
 }
 
 // ---------- Importar dentro da app ----------

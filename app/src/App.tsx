@@ -27,6 +27,7 @@ import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCo
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
+import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
 import { gamePlanMessage, isGamePlanCommand, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
 import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { isMapBlueprintRequest, planMapFromImageDataUrl, planMapFromPrompt } from './services/mapBlueprint'; // v238 mapa prompt/foto/planta
@@ -1158,6 +1159,24 @@ export default function App() {
     const informational = isInformationalQuestion(text);
     const localCmdsEnabled = !informational;
 
+    // v284 FEEDBACK PRIMEIRO: "feedback: ..." / "/feedback ..." guarda
+    // licao local ja, sem chave/modelo — nunca cai em sandbox (codigo),
+    // Build Game Chat nem criacao de jogo.
+    const fbFirst = localCmdsEnabled ? parseFeedbackCommand(text) : null;
+    if (fbFirst) {
+      addLessonSilently({ category: 'feedback', sentiment: fbFirst.vote === 'up' ? 'positive' : fbFirst.vote === 'mid' ? 'neutral' as never : 'negative',
+        summary: `Feedback ${fbFirst.label} (chat): ${fbFirst.note.slice(0, 180) || loadStudio3DProject().name}`,
+        context: `feedback-routing-v284: feedback local antes de sandbox/gamechat; meio nunca positivo. Jogo: ${loadStudio3DProject().name}. Nota: ${fbFirst.note.slice(0, 600)}` });
+      recordLearningEvent(fbFirst.note || `Feedback ${fbFirst.label}`, loadStudio3DProject().name, fbFirst.vote === 'up' ? 'positive' : fbFirst.vote === 'mid' ? 'neutral' : 'negative');
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'} Não alterei o jogo nem tratei isto como código.`,
+        createdAt: Date.now(), providerLabel: 'Feedback · local',
+        suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
+      }]);
+      return;
+    }
+
     // 1. Extrai memória persistente automática (estilo de trabalho, ferramentas e factos)
     let latestProfile = memoryProfile;
     let projectKeywords = currentProject.topicKeywords || [];
@@ -1486,22 +1505,7 @@ export default function App() {
       return;
     }
 
-    // v275 comandos locais: feedback e repor mapa limpo, sem modelo/chave.
-    const fbCmd = localCmdsEnabled ? /^\/?feedback\s+(fixe|mais ou menos|n[aã]o fixe|falhou)\b\s*[:\-]?\s*(.*)$/i.exec(text.trim()) : null;
-    if (fbCmd) {
-      const kind = /mais ou menos/i.test(fbCmd[1]) ? 'Mais ou menos' : /fixe/i.test(fbCmd[1]) && !/n[aã]o/i.test(fbCmd[1]) ? 'Fixe' : 'Não fixe';
-      const note = (fbCmd[2] || '').slice(0, 240);
-      addLessonSilently({ category: 'style', sentiment: kind === 'Fixe' ? 'positive' : kind === 'Mais ou menos' ? 'neutral' as never : 'negative',
-        summary: `Feedback ${kind} (chat): ${note || loadStudio3DProject().name}`,
-        context: `camara-logica-default-limpo-feedback-v275: feedback por comando local; meio nunca exemplo positivo. Jogo: ${loadStudio3DProject().name}.` });
-      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
-        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-        content: `⭐ Feedback **${kind}** guardado já no telemóvel${note ? ` — “${note}”` : ''}. ${kind === 'Fixe' ? 'Vira preferência.' : kind === 'Mais ou menos' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}`,
-        createdAt: Date.now(), providerLabel: 'Feedback · local',
-        suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
-      }]);
-      return;
-    }
+    // v275 repor mapa limpo (feedback v284 tratado no inicio).
     if (localCmdsEnabled && /^(repor|repõe|repoe|reset|fechar jogo|fecha o jogo|mapa limpo|começar do zero|comecar do zero)\b/i.test(text.trim()) && /mapa|jogo|limpo|zero|repor|reset/i.test(text)) {
       const warn = backupProjectIfUnsaved(loadStudio3DProject());
       const fresh = defaultStudio3DProject(); saveStudio3DProject(fresh); savePendingGamePlan(null); setActiveTab('studio3d');

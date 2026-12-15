@@ -5,10 +5,10 @@
 // nem floresta antiga). Mecânica em falta vira variável/sistema seguro.
 import { World } from 'miniplex';
 import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
-import { makeDefaultGlbPlayer, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
+import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'blueprint-sem-heranca-genero-v284+futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -331,7 +331,9 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
   if (!sim.ok) return project;
   const logic = sanitizeGameLogic(project.game?.logic);
   const rel = bp.relevant || {};
-  const rules = logic.rules.filter((r) => !String(r.id).startsWith('ecs_'));
+  // v284: blueprint novo = jogo novo. Regras/missoes/cheats/variaveis/
+  // HUD/sistemas do genero anterior NAO herdam (so jogador escolhido).
+  const rules: typeof logic.rules = [];
   for (const s of bp.systems.filter((x) => x.created).slice(0, 8)) {
     rules.push({ id:`ecs_${s.id}`.slice(0, 60), name:`${s.name}: ${s.variable}`, trigger:s.trigger === 'timer' ? 'timer' : 'interact',
       threshold:s.trigger === 'timer' ? 5 : undefined, action:'message', value:s.delta,
@@ -347,33 +349,33 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
   const world = normalizeWorld3D({ ...project.world, enabled:true, environment:bp.environment as WorldEnvironment,
     biomes:[], mode:bp.sceneKind.startsWith('endless-metro') ? 'endless' : 'finite',
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,
-    autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : project.world?.autoRunSpeed,
-    obstacleDensity:bp.sceneKind.startsWith('endless-metro') ? 0.62 : project.world?.obstacleDensity,
+    autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : undefined,
+    obstacleDensity:bp.sceneKind.startsWith('endless-metro') ? 0.62 : undefined,
     volcano:false, weather:'clear', timeOfDay: bp.palette?.sky === '#0b1026' ? 'night' : 'day', // v274 futebol/pesca nao herdam noite do jogo anterior (ecra preto)
     mapName:bp.title, mapDescription:bp.layout,
-    seed:project.world?.seed || 19415 });
-  const nextLogic = sanitizeGameLogic({ ...logic,
-    coinsEnabled: !!rel.coins, coinValue:10, coinTarget:bp.sceneKind.startsWith('endless-metro') ? 30 : logic.coinTarget,
+    seed:19415 + (bp.title.length * 131 + bp.genre.length * 17) }); // v284 seed do genero, nao do jogo anterior
+  const nextLogic = sanitizeGameLogic({ ...DEFAULT_GAME_LOGIC, feedbackLog:[],
+    coinsEnabled: !!rel.coins, coinValue:10, coinTarget:bp.sceneKind.startsWith('endless-metro') ? 30 : 10,
     menuEnabled:true, menuTitle:bp.title, menuSubtitle:bp.objective,
     menuStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' || bp.sceneKind === 'endless-metro-shooter' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
     menuColor:bp.palette.menu, shopEnabled:!!rel.shop, settingsEnabled:rel.settings !== false,
     minimapEnabled:!!rel.minimap, gpsEnabled:!!rel.gps, chatEnabled:!!rel.chat,
     perspective:bp.genre === 'fps' ? 'first' : 'third', nameplates:rel.nameplates !== false,
     coverEnabled:!!rel.cover, staminaEnabled:!!rel.stamina, enemyAlertEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind === 'endless-metro-shooter',
-    missions:rel.missions ? logic.missions : [], cheats:{ ...(logic.cheats || {}), enabled:false, active:[] } as typeof logic.cheats,
+    missions:[], cheats:{ ...DEFAULT_GAME_LOGIC.cheats, enabled:false, active:[] } as typeof logic.cheats,
     rules:rules.slice(-96), variables:{ ...bp.variables }, blueprint:bp, blueprintSyncedFor:undefined, // v267 novo blueprint ressincroniza painel/controlos/skill
-    systems:{ ...logic.systems,
+    systems:{ ...DEFAULT_GAME_LOGIC.systems,
       spectatorEnabled:!!rel.spectator, spectatorOnDeath:!!rel.spectator,
       respawnEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind.startsWith('endless-metro'),
       checkpointEnabled:!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
       killFeedEnabled:!!rel.killFeed, scoreboardEnabled:!!rel.teams, teamsEnabled:!!rel.teams,
-      roundTimerSeconds:bp.genre === 'sports' ? 180 : bp.genre === 'racing' ? logic.systems.roundTimerSeconds : 0, // v272 tempo de jogo futebol
+      roundTimerSeconds:bp.genre === 'sports' ? 180 : bp.genre === 'racing' ? 120 : 0, // v284 sem timer herdado
       powerupsEnabled:!!rel.powerups,
       magazineSize:rel.ammo?12:0, reserveAmmo:rel.ammo?48:0 }, // v275 municoes nao herdam
-    hud:{ ...logic.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
+    hud:{ ...DEFAULT_GAME_LOGIC.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
       healthEnabled:!!rel.health, ammoEnabled:!!rel.ammo,
       healthMax:100, healthIcon:'❤️', healthIconUrl:'' }, // v275 HUD nasce do genero, sem herdar vida/icone
-    presentation:{ ...logic.presentation,
+    presentation:{ ...DEFAULT_GAME_LOGIC.presentation,
       deathStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' || bp.sceneKind === 'endless-metro-shooter' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
       countdown:bp.genre === 'racing' || bp.genre === 'fighting' || bp.genre === 'sports',
       crowdSounds:bp.genre === 'sports' || bp.genre === 'fighting' },
@@ -381,12 +383,12 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
   return sanitizeStudio3DProject({ ...project, name:bp.title, world,
     objects:sceneObjects(bp, { ...player, role:'player',
       accessory:(bp.genre==='fps'||bp.sceneKind==='endless-metro-shooter')?player.accessory:(player.accessory==='shield'||player.accessory==='helmet'?'backpack':player.accessory) }), // v275 skin sem arma herdada fora de tiros
-    game:sanitizeGame3DConfig({ ...project.game, enabled:true, objective:bp.objective,
+    game:sanitizeGame3DConfig({ ...DEFAULT_GAME3D, gamepadLayout:project.game?.gamepadLayout, enabled:true, objective:bp.objective,
       controlProfile:bp.genre, cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
       cameraMode:`blueprint ${bp.sceneKind}: ${bp.camera.mode}`,
       moveSpeed:bp.sceneKind.startsWith('endless-metro') ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
-      customRules:[`Blueprint v267 manda: ${bp.layout}`], logic:nextLogic }),
+      customRules:[`Blueprint v284 manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }
 export function blueprintMessage(bp: GameBlueprint): string {
@@ -431,5 +433,6 @@ export function validateBlueprintEcs(): boolean {
     && buildGameBlueprint('cria jogo Subway, não quero tiros','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria jogo de tiros sem metro nem comboios','fps','city',[]).sceneKind==='fps'
     && (()=>{const f2=applyBlueprintToProject(applyBlueprintToProject(base,buildGameBlueprint('shooter fps arena tiros','fps','city',[])),buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));return f2.game?.logic?.hud.ammoEnabled===false&&f2.game?.logic?.systems.ammoEnabled===false&&f2.game?.logic?.systems.magazineSize===0;})() // v275 sem heranca HUD/municoes
+    && (()=>{const polluted=applyBlueprintToProject(base,buildGameBlueprint('shooter fps arena tiros missoes','fps','city',[]));const dirty={...polluted,game:{...polluted.game!,scoreTarget:999,lives:9,logic:{...polluted.game!.logic!,rules:[{id:'velha',name:'regra shooter',trigger:'attack' as const,action:'ammo' as const,value:5,enabled:true}],variables:{municoes:99,golos:7},missions:[{id:'m1',title:'missao velha',kind:'defeat',target:3,reward:10,enabled:true}] as never,cheats:{...polluted.game!.logic!.cheats,enabled:true} as never}}};const foot=applyBlueprintToProject(dirty as never,buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));const fl=foot.game!.logic!;const fish2=applyBlueprintToProject(foot,buildGameBlueprint('jogo de pesca no lago','fishing','island',[]));return fl.rules.every(r=>String(r.id).startsWith('ecs_'))&&fl.variables.municoes===undefined&&fl.variables.golos===0&&(fl.missions||[]).length===0&&fl.cheats?.enabled===false&&foot.game!.scoreTarget===30&&foot.game!.lives===3&&fish2.game!.logic!.variables.golos===undefined&&fish2.game!.logic!.variables.peixes===0&&fish2.game!.logic!.systems.teamsEnabled===false;})() // v284 sem heranca regras/variaveis/missoes/cheats/scoreTarget
     && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>Math.hypot(o.x||0,o.z||0)>10)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
 }

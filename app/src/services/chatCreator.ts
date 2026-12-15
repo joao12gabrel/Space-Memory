@@ -39,7 +39,7 @@ const ENVS: Array<[RegExp, WorldEnvironment, string]> = [
  * cena antiga em Plataformas. «cria menu/música/mapa do jogo» NÃO é isto. */
 export function isGameCreationPrompt(raw: string): boolean {
   const t = normText(String(raw || ''));
-  if (!t || /^\/(gamechat|buildgame|logica-jogo|sons?|audio|musica|ideias)\b/.test(t)) return false;
+  if (!t || /^\/?feedback\b/.test(t) || /^\/(gamechat|buildgame|logica-jogo|sons?|audio|musica|ideias)\b/.test(t)) return false; // v284
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return true;
   const verb = /\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b/.test(t);
   // v266: «cria um mapa fechado tipo Subway/túnel/3 faixas» É criar o jogo —

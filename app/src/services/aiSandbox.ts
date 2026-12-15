@@ -19,6 +19,7 @@ export interface SandboxResult {
 
 export function parseSandboxCommand(text: string): { code?: string } | null {
   const t = normText(text || '');
+  if (/^\/?feedback\b/.test(t)) return null; // v284 feedback nunca sandbox/codigo
   const fence = (text || '').match(/```(?:js|javascript)?\s*\n([\s\S]*?)```/i);
   if (/^\/(sandbox|compilar|testarjogo)\b/.test(t)) return { code: fence?.[1] };
   if (/\b(compila|compilar|testa|testar|executa|executar|corre|correr)\b[^.?!]{0,40}\b(codigo|jogo|sandbox|app)\b/.test(t) && /\b(sandbox|compil|testa|executa|corre)\b/.test(t)) return { code: fence?.[1] };

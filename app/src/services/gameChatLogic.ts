@@ -167,7 +167,7 @@ function actorFields(text: string, t: string) {
 
 export function parseGameChatCommand(raw: string): GameChatCommand | null {
   const text = String(raw || '').trim(); const t = normText(text);
-  if (!text) return null;
+  if (!text || /^\/?feedback\b/i.test(text)) return null; // v284 feedback nunca Build Game Chat
   if (/^\/(gamechat|buildgame|build-game|logica-jogo)\b/.test(t)) {
     const rest = text.replace(/^\/(gamechat|buildgame|build-game|logica-jogo)\s*/i, '');
     if (!rest || /ajuda|help/.test(normText(rest))) return { kind: 'help', instruction: text };

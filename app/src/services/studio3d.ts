@@ -243,8 +243,11 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     gpsX: clamp(finiteOr(g.gpsX, 6), -96, 96), gpsZ: clamp(finiteOr(g.gpsZ, -6), -96, 96),
     chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
     swipeCamera: typeof g.swipeCamera === 'boolean' ? g.swipeCamera : undefined, // v230
-    perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates === true, // v273 nomes/vida só género/pedido coverEnabled: g.coverEnabled === true, // v267 cobertura só FPS/pedido feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [], // v235
-    staminaEnabled: g.staminaEnabled === true, enemyAlertEnabled: g.enemyAlertEnabled === true, // v267 só género/pedido missions: sanitizeMissions(g.missions), cheats: sanitizeCheats(g.cheats), // v237+v245
+    perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates === true, // v273 nomes/vida só género/pedido
+    coverEnabled: g.coverEnabled === true, // v284 (antes engolido por comentario) cobertura só FPS/pedido
+    feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [],
+    staminaEnabled: g.staminaEnabled === true, enemyAlertEnabled: g.enemyAlertEnabled === true, // v267 só género/pedido
+    missions: sanitizeMissions(g.missions), cheats: sanitizeCheats(g.cheats), // v284 idem v237+v245
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
       id: String(r?.id || `regra_${i}`).slice(0, 60),
@@ -628,7 +631,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v283` : ''; // v283 ressincroniza timer/contadores/escala herdados
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v284` : ''; // v284 ressincroniza e poda variaveis de outro genero
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
@@ -656,7 +659,9 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       blueprintSyncedFor: bpKey,
       // v283 contadores do genero sempre presentes no HUD (projeto antigo
       // sem golos/peixes mostrava contador ausente/0 para sempre).
-      variables: { ...game0.logic!.variables,
+      // v284: so variaveis do blueprint atual (+ contador do genero);
+      // municoes/golos/peixes de jogo anterior nao vazam para este.
+      variables: { ...Object.fromEntries(Object.keys(bp.variables || {}).map((k) => [k, Number(game0.logic!.variables?.[k]) || Number(bp.variables?.[k]) || 0])),
         ...(genre === 'sports' ? { golos: Number(game0.logic!.variables?.golos) || 0 } : {}),
         ...(scene === 'fishing' ? { peixes: Number(game0.logic!.variables?.peixes) || 0 } : {}) },
       systems: { ...game0.logic!.systems,
