@@ -129,6 +129,7 @@ export interface ChatMessage {
     prompt: string;
     mode: ImageGenerationMode;
     projectId: string;
+    folderName?: string; // v262 etiqueta da pasta no preview do chat
     // antes-depois-download-exato-v182: antes p/ comparar no chat.
     originalUrl?: string;
   };

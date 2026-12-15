@@ -644,11 +644,11 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             {msg.generatedImage.originalUrl ? (
               <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={msg.generatedImage.originalUrl} afterUrl={msg.generatedImage.url} name={msg.generatedImage.prompt} download /></div>
             ) : (
-              <img src={msg.generatedImage.url} alt={msg.generatedImage.prompt} referrerPolicy="no-referrer" className="w-full max-h-[52dvh] object-contain bg-black/60" />
+              <button type="button" onClick={() => onOpenGalleryImage(msg.generatedImage!.id,msg.generatedImage!.projectId)} className="block w-full" aria-label="Abrir imagem na galeria"><img src={msg.generatedImage.url} alt={msg.generatedImage.prompt} referrerPolicy="no-referrer" className="w-full max-h-[52dvh] object-contain bg-black/60" /></button>
             )}
             <div className="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#0a0f0d]">
               <span className="text-[11px] text-emerald-300 font-medium">
-                Guardada na galeria do projeto · sem esticar, como guardada
+                📁 {msg.generatedImage.folderName || 'Galeria'} · guardada sem esticar, como guardada
               </span>
               {!msg.generatedImage.originalUrl && <ExactDownloadButtons url={msg.generatedImage.url} name={msg.generatedImage.prompt} compact />}
               <div className="flex items-center gap-1.5">

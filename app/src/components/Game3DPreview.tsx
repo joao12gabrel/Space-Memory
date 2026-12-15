@@ -58,6 +58,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
   const bpRel = logic.blueprint?.relevant || {}; // v253 so sistemas deste jogo
   const weaponsOn = bpRel.weapons===true || logic.systems.ammoEnabled || logic.systems.inventoryEnabled;
+  const hybridShooter = logic.blueprint?.sceneKind==='endless-metro-shooter'; const gameLabel = hybridShooter ? 'Metro Infinito: Tiros · híbrido Subway + shooter' : (logic.blueprint?.title || project.name); // v262 etiqueta híbrida visível
   const perspectiveOn = !logic.blueprint || ['fps','survival','adventure','platform'].includes(logic.blueprint.genre); const coverOn = logic.coverEnabled!==false && (!logic.blueprint || bpRel.cover===true); // v261 sem Encostar em Subway/pesca
   const rainOnRelevant = !logic.blueprint || (logic.blueprint.systems||[]).some((x:any)=>x.id==='clima');
   const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb')
@@ -885,7 +886,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl bg-white/14 backdrop-blur text-sm font-bold flex items-center gap-1.5">
           <ArrowLeft className="w-4 h-4"/> Estúdio</button>
         <div className="flex-1 min-w-0">
-          <h2 className="font-black truncate drop-shadow">▶ {project.name}</h2>
+          <h2 className="font-black truncate drop-shadow">▶ {gameLabel}</h2>
           <p className="text-[11px] text-zinc-200 truncate">{game.objective} · {worldLabel(project.world)} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
         </div>
         {/* v227 HUD opcional por jogo: so o que foi pedido / a ideia pede */}
@@ -1123,9 +1124,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
         <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
       </div>
-      {perspective==='first'&&weaponsOn&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label="Mira e arma em primeira pessoa">
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-2xl font-black drop-shadow-[0_1px_4px_rgba(0,0,0,.95)]">+</div>
-        <div className="absolute right-[8%] bottom-[16%] rotate-[-8deg] text-right drop-shadow-[0_6px_10px_rgba(0,0,0,.8)]">
+      {weaponsOn&&!menuOpen&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label={perspective==='first'?'Mira e arma em primeira pessoa':'Mira central e arma'} data-crosshair="mira-hibrido-v262">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-3xl font-black drop-shadow-[0_1px_5px_rgba(0,0,0,.95)]" aria-hidden>+</div>
+        {perspective!=='first'&&<p className="absolute right-[8%] bottom-[18%] text-[11px] font-black text-white bg-black/60 rounded-full px-2.5 py-1">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>}
+        {perspective==='first'&&<div className="absolute right-[8%] bottom-[16%] rotate-[-8deg] text-right drop-shadow-[0_6px_10px_rgba(0,0,0,.8)]">
           <svg viewBox="0 0 220 150" className="w-[min(42vw,210px)] h-auto" role="img" aria-label={`Arma 3D ${weaponAt(weaponIndex).name}`} data-weapon-viewmodel="arma-3d-sem-emoji-v257">
             <defs><linearGradient id="sm-gun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e2e8f0"/><stop offset=".45" stopColor="#475569"/><stop offset="1" stopColor="#111827"/></linearGradient></defs>
             {weaponAt(weaponIndex).id==='faca'||weaponAt(weaponIndex).id==='espada' ? <><path d="M55 118 L178 28 L196 18 L188 42 L82 132 Z" fill="url(#sm-gun)" stroke="#0f172a" strokeWidth="4"/><rect x="28" y="112" width="58" height="18" rx="8" transform="rotate(-38 57 121)" fill="#3f2a18"/></>
@@ -1135,7 +1137,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             : <><path d="M38 92 L150 58 L206 48 L210 66 L158 82 L142 128 L104 138 L92 96 L48 112 Z" fill="url(#sm-gun)" stroke="#020617" strokeWidth="4" strokeLinejoin="round"/><rect x="150" y="38" width="34" height="12" rx="4" transform="rotate(-8 167 44)" fill="#111827"/><circle cx="202" cy="57" r="6" fill="#020617"/><path d="M104 96 L142 86 L132 132 L104 138 Z" fill="#1f2937"/></>}
           </svg>
           <p className="text-[11px] font-black text-white bg-black/55 rounded-full px-2 py-0.5 inline-block">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>
-        </div>
+        </div>}
       </div>}
       {!menuOpen&&<button type="button" onClick={()=>toggleFeedback()} aria-expanded={feedbackOpen} aria-label="Feedback deste teste (pausa o jogo)"
         className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[52px] px-3 rounded-full bg-black/60 backdrop-blur border border-white/25 text-xs font-black">⭐ Feedback{feedbackOpen?' · ⏸ pausa':''}</button>}

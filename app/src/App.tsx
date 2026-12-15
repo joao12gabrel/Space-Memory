@@ -1058,7 +1058,7 @@ export default function App() {
         providerLabel: 'Chat · Galeria',
         generatedImage: resultItem ? {
           id: resultItem.id, url: resultItem.imageUrl, prompt: galleryItemLabel(resultItem),
-          mode: 'real', projectId: resultItem.projectId || projectId,
+          mode: 'real', projectId: resultItem.projectId || projectId, folderName: [...nextProjects,...projects].find((x)=>x.id===(resultItem!.projectId||projectId))?.name,
           originalUrl: resultItem.originalUrl && resultItem.originalUrl !== resultItem.imageUrl ? resultItem.originalUrl : undefined, // antes-depois-download-exato-v182
         } : undefined,
         projectAction: targetFolder ? {
@@ -2216,7 +2216,7 @@ export default function App() {
               url: newItem.imageUrl,
               prompt: newItem.prompt,
               mode: 'real',
-              projectId: destProjectId,
+              projectId: destProjectId, folderName: destName,
             },
           };
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, assistantMsg]);
@@ -2834,7 +2834,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v261
+            Space Memory · v262
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
