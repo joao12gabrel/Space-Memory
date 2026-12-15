@@ -176,10 +176,19 @@ export interface GameLogicConfig {
   perspective?: Perspective; nameplates?: boolean; coverEnabled?: boolean; feedbackLog?: string[]; // v235 por jogo
   staminaEnabled?: boolean; enemyAlertEnabled?: boolean; missions?: GameMission[]; // v237 folego/alerta/missoes
   cheats?: CheatConfig; // v245 opcional, desligado por omissao
+  blueprint?: StoredGameBlueprint; // v252 Miniplex ECS + fontes + sistemas criados
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
   hud: HudConfig; // v227
   presentation: PresentationConfig; // v232 morte/mensagens/contagem/publico HUD opcional por jogo + vida 0..100 personalizavel
+}
+export interface StoredGameBlueprint { // v252
+  version: string; title: string; genre: string; environment: string; objective: string;
+  entities: Array<{ id: string; name: string; components: string[] }>;
+  systems: Array<{ id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }>;
+  variables: Record<string, number>; missingSystems: string[];
+  sources: Array<{ title: string; url: string; origin: string; snippet?: string }>;
+  attempt: number; learnedFromPrevious: string[];
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
@@ -194,7 +203,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
   const g = { ...DEFAULT_GAME_LOGIC, ...(raw || {}) } as GameLogicConfig;
   const vars: Record<string, number> = {};
   if (g.variables && typeof g.variables === 'object') {
-    for (const [k, v] of Object.entries(g.variables).slice(0, 48)) {
+    for (const [k, v] of Object.entries({ ...(g.blueprint?.variables || {}), ...g.variables }).slice(0, 48)) {
       const key = String(k).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32);
       if (key && Number.isFinite(v)) vars[key] = clamp(Number(v), -100000, 100000);
     }
@@ -233,6 +242,17 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     systems: sanitizeTraditionalSystems(g.systems),
     hud: sanitizeHud(g.hud), // v227
     presentation: sanitizePresentation(g.presentation), // v232
+    blueprint: g.blueprint && typeof g.blueprint === 'object' ? { // v252 sanitizado, sem segredos/codigo
+      version: String(g.blueprint.version || '').slice(0, 80), title: String(g.blueprint.title || '').slice(0, 90),
+      genre: String(g.blueprint.genre || '').slice(0, 40), environment: String(g.blueprint.environment || '').slice(0, 40),
+      objective: String(g.blueprint.objective || '').slice(0, 180),
+      entities: Array.isArray(g.blueprint.entities) ? g.blueprint.entities.slice(0, 24).map((e) => ({ id: String(e?.id || '').slice(0, 50), name: String(e?.name || '').slice(0, 70), components: Array.isArray(e?.components) ? e.components.map(String).slice(0, 10) : [] })) : [],
+      systems: Array.isArray(g.blueprint.systems) ? g.blueprint.systems.slice(0, 16).map((x) => ({ id: String(x?.id || '').slice(0, 50), name: String(x?.name || '').slice(0, 80), trigger: String(x?.trigger || 'interact').slice(0, 30), variable: String(x?.variable || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32), delta: clamp(finiteOr(x?.delta, 0), -1000, 1000), created: x?.created === true, description: String(x?.description || '').slice(0, 180) })) : [],
+      variables: vars, missingSystems: Array.isArray(g.blueprint.missingSystems) ? g.blueprint.missingSystems.map(String).slice(0, 12) : [],
+      sources: Array.isArray(g.blueprint.sources) ? g.blueprint.sources.filter((x) => /^https?:\/\//.test(String(x?.url || ''))).slice(0, 6).map((x) => ({ title: String(x.title || '').slice(0, 120), url: String(x.url).slice(0, 300), origin: String(x.origin || '').slice(0, 60), snippet: x.snippet ? String(x.snippet).slice(0, 240) : undefined })) : [],
+      attempt: Math.max(1, Math.round(clamp(finiteOr(g.blueprint.attempt, 1), 1, 999))),
+      learnedFromPrevious: Array.isArray(g.blueprint.learnedFromPrevious) ? g.blueprint.learnedFromPrevious.map(String).slice(0, 12) : [],
+    } : undefined,
   };
 }
 

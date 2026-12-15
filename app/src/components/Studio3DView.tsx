@@ -965,6 +965,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 </div>}
                 <p className="text-[11px] text-zinc-400">Pelo chat: “mete uma casa” · “escadas para baixo da terra” · “sem fôlego” · “avisa quando o inimigo estiver perto” · “missão: apanha 5 moedas e fala com o Aldeão”. Prompts seguintes editam o MESMO jogo; jogo novo avisa para guardar e faz backup do anterior.</p>
               </div>
+              {!!logic.blueprint && <div className="space-y-1.5 rounded-xl bg-violet-400/10 border border-violet-300/30 p-2.5"> {/* v252 blueprint ECS */}
+                <p className="text-[11px] font-black text-violet-100">🧩 Blueprint ECS Miniplex · tentativa {logic.blueprint.attempt} · {logic.blueprint.genre}/{logic.blueprint.environment}</p>
+                <p className="text-[11px] text-zinc-300">{logic.blueprint.objective}</p>
+                <p className="text-[11px] text-zinc-400">Entidades: {logic.blueprint.entities.map((e) => e.name).join(' · ')}</p>
+                <p className="text-[11px] text-zinc-400">Sistemas: {logic.blueprint.systems.map((x) => `${x.name}${x.created ? ' (criado do zero)' : ''}`).join(' · ')}</p>
+                <p className="text-[11px] text-emerald-200">Variáveis: {Object.entries(logic.variables).map(([k, v]) => `${k}=${v}`).join(' · ') || '—'}</p>
+                {!!logic.blueprint.sources.length && <p className="text-[11px] text-sky-200">Fontes: {logic.blueprint.sources.map((x) => `${x.title} (${x.origin})`).join(' · ')}</p>}
+              </div>}
               {!!logic.rules.length && <div className="space-y-1.5">
                 <p className="text-[11px] font-bold text-amber-100">🧩 Regras de lógica ({logic.rules.length}) — compõem-se sem limite de tipos</p>
                 {logic.rules.map((r) => (

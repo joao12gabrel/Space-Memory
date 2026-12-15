@@ -25,6 +25,7 @@ import { creditsBudgetSummary, parseCreditsChatCommand } from './services/credit
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
 import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand } from './services/chatCreator'; // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
+import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
 import { isMapBlueprintRequest, planMapFromImageDataUrl, planMapFromPrompt } from './services/mapBlueprint'; // v238 mapa prompt/foto/planta
@@ -1432,15 +1433,15 @@ export default function App() {
       setIsThinking(true);
       try {
         const refGame = parseReferenceGame(text);
-        let refNote = '';
-        if (refGame) {
-          setThinkingStatus(`🔎 Passo 1/5 · A pesquisar regras/género de «${refGame}» (Wikipedia/fontes, sem copiar assets)…`);
+        let refNote = ''; let blueprintSources: Array<{title:string;url:string;origin:string;snippet?:string}> = []; // v252 fontes para blueprint
+        if (true) {
+          setThinkingStatus(`🔎 Passo 1/5 · A pesquisar referências/fontes do jogo (Wikipedia/GitHub/fontes, sem copiar assets)…`); // v252
           try {
-            const found = await searchWebWithSources(`${refGame} jogo regras género gameplay Wikipedia`, settings);
+            const found = await searchWebWithSources(`${refGame || text} jogo regras género gameplay referências`, settings); blueprintSources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet })); // v252
             const src = found.sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · ');
-            refNote = `\n🔎 Referência pesquisada: ${src || found.note || 'sem fontes novas — uso género/regras genéricas e assinalo a incerteza.'}\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.`;
-          } catch { refNote = `\n🔎 Não consegui pesquisar «${refGame}» agora; construí com regras genéricas sem copiar assets. ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}`; }
-          recordTabMemory('studio3d', projectId, `Jogo de referência pesquisado: ${refGame}`);
+            refNote = `\n🔎 Referência pesquisada: ${src || found.note || 'sem fontes novas — uso género/regras genéricas e assinalo a incerteza.'}${refGame ? `\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.` : ''}`; // v252
+          } catch { refNote = `\n🔎 Não consegui pesquisar fontes agora; construí com regras genéricas sem copiar assets.${refGame ? ` ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}` : ''}`; } // v252
+          recordTabMemory('studio3d', projectId, `Blueprint/fontes pesquisados: ${refGame || text.slice(0, 120)}`); // v252
         }
         setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🚇 Passo 2/5 · Endless: género + cidade/metro + loop + 3 faixas…' : '🎮 Passo 2/5 · Skill de jogos: blueprint género/ambiente/personagem/regras…'); // v250 passos visiveis
         const hint = attachments.map((a) => a.name || '').join(' ');
@@ -1448,10 +1449,17 @@ export default function App() {
         const made = /ajuda|help/.test(text.toLowerCase()) && text.trim().startsWith('/jogo-zero')
           ? { ok: true, project: loadStudio3DProject(), message: GAME_CREATOR_HELP }
           : createGameFromZero(loadStudio3DProject(), zeroCmd.instruction, zeroCmd.fromImage, hint);
-        if (made.ok) { saveStudio3DProject(made.project); setActiveTab('studio3d'); }
+        let blueprintNote = '';
+        if (made.ok) { // v252 blueprint ECS a partir de prompt+fontes; sistemas em falta criados
+          const bp = buildGameBlueprint(text, String(made.project.game?.controlProfile || 'adventure'), String(normalizeWorld3D(made.project.world).environment), blueprintSources);
+          const sim = simulateBlueprintEcs(bp);
+          if (sim.ok) { made.project = applyBlueprintToProject(made.project, bp); blueprintNote = `\n${blueprintMessage(bp)}`; }
+          recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
+          saveStudio3DProject(made.project); setActiveTab('studio3d');
+        }
         setThinkingStatus('🧬 Passo 5/5 · Fontes/datasets + memória da aba + auto-evolução…'); recordTabMemory('studio3d', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
-          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: made.message + refNote + `\n${taskEfficiencySummary()}`,
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: made.message + blueprintNote + refNote + `\n${taskEfficiencySummary()}`, // v252
           createdAt: Date.now(), providerLabel: 'Skill criador de jogos · sandbox',
           suggestions: ['pré-visualizar jogo', 'cria música de batalha para o jogo', 'câmara atrás do jogador', 'procura personagem robô animado nos assets'],
         }]);
@@ -1481,10 +1489,21 @@ export default function App() {
           startSceneAudio(profile); setActiveTab('studio3d');
           content = `🎵 **Música ligada ao jogo pelo chat** — ${best.title} (${best.source} · ${best.license}). Atribuição: ${best.attribution}\n✓ Sandbox: licença CC0/CC BY verificada, ligada ao bus música deste projeto. Diz “volume da música 40” ou “cria música de batalha”.`;
         } else if (creatorCmd.kind !== 'help') {
-          setThinkingStatus('🧪 Passo 2/3 · Sandbox a compilar/validar (em pé, limites, física)…');
+          let sources: Array<{title:string;url:string;origin:string;snippet?:string}> = [];
+          if (creatorCmd.kind === 'game') { // v252 pesquisar antes de construir
+            setThinkingStatus('🔎 Passo 1/4 · A pesquisar referências/fontes do jogo…');
+            try { sources = (await searchWebWithSources(`${text} jogo regras género gameplay referências`, settings)).sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet })); } catch { sources = []; }
+          }
+          setThinkingStatus('🧪 Passo 2/4 · Sandbox a compilar/validar (em pé, limites, física)…');
           const applied = applyCreatorCommand(loadStudio3DProject(), creatorCmd);
-          if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
           content = applied.message;
+          if (applied.ok && creatorCmd.kind === 'game') {
+            const bp = buildGameBlueprint(text, creatorCmd.genre || String(applied.project.game?.controlProfile || 'adventure'), String(creatorCmd.environment || normalizeWorld3D(applied.project.world).environment), sources);
+            const sim = simulateBlueprintEcs(bp);
+            if (sim.ok) { applied.project = applyBlueprintToProject(applied.project, bp); content += `\n${blueprintMessage(bp)}`; }
+            recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
+          }
+          if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
         }
         setThinkingStatus(creatorCmd.genre==='endless' ? '🚇 Passo 3/3 · Pronto: Pré-visualizar e correr ◀ ▶ / saltar / agachar…' : '✨ Passo 3/3 · Pronto no Estúdio 3D…'); // v250
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
@@ -2795,7 +2814,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v251
+            Space Memory · v252
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

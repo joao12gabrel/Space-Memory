@@ -52,6 +52,7 @@ import { validateVideoReference } from '../services/videoReference'; // v247
 import { validateMediabunnyFrames } from '../services/videoFramesMediabunny'; // v248
 import { runEndToEndFlow } from '../services/endToEndFlow'; // v249
 import { validateGameRoutePrecedence, validateSubwayEndless } from '../services/chatCreator'; // v250+v251
+import { validateBlueprintEcs } from '../services/gameBlueprintEcs'; // v252
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
@@ -433,6 +434,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('video-referencia-captura-v247','Video referencia fotogramas + captura erro v247',()=>({ok:validateVideoReference(),detail:'YouTube metadados/legendas/3 fotogramas URL sem guardar video; video local fotogramas no aparelho; captura de erro ligada ao contexto.'}));
     runCheck('mediabunny-webcodecs-v248','Video local Mediabunny+WebCodecs leve v248',()=>({ok:validateMediabunnyFrames(),detail:'Mediabunny lazy + WebCodecs do aparelho extrai ate 4 fotogramas JPEG pequenos sem enviar/guardar video; sem WebCodecs/codec cai para fallback video+seek+canvas.'}));
     runCheck('subway-endless-v250','Subway/endless: loop, comboios, 3 faixas, moedas, controlos v250',()=>({ok:validateSubwayEndless(),detail:'Prompt Subway ativa endless cidade, loop 48, faixas/moedas/controlos e passos.'}));
+    runCheck('ecs-blueprint-fontes-v252','Blueprint ECS Miniplex + fontes + sistemas em falta v252',()=>({ok:validateBlueprintEcs(),detail:'Subway+portais: comboios/faixas no blueprint, portal criado do zero com variavel, Miniplex simula entidades/sistemas.'}));
     runCheck('rota-criacao-jogo-v251','Rota criação jogo: género/ambiente/noite/controlos v251',()=>({ok:validateGameRoutePrecedence(),detail:'Subway com moedas não cai em lógica genérica; corrida cidade noite aplica racing+cidade+noite e substitui cena antiga (não Plataformas).'}));
     runCheck('horizontal-fluxo-cobra-v249','Horizontal todas paginas + fluxo entrada-saida/cobra v249',()=>{const f=runEndToEndFlow();return {ok:f.ok,detail:`${f.detail}. Total ${f.totalMs.toFixed(1)}ms.`};});
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());

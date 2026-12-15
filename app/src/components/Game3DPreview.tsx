@@ -36,7 +36,7 @@ interface Runtime {
   invincibleUntil:number;attackUntil:number;attackReadyAt:number;attackStartedAt:number;attackSide:number;animalSoundAt:number;trafficWarnAt:number;message:string;messageUntil:number;
   cameraYaw:number;cameraMode:CameraFollowMode;faceVx:number;faceVz:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
-  coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
+  coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;blueprintVars:Record<string,number>;blueprintLast:number;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
   gaitPhase:number;footSide:number; // v219 passada ligada à distância
   actors:Map<string,{x:number;z:number;vx:number;vz:number;phase:number;health:number;seed:number;dead:boolean}>; // v220 NPC/inimigos
   inWater:boolean;deepWater:boolean;deepSeconds:number;lavaWarnAt:number;waterWarnAt:number; // v230 agua funda/lava
@@ -201,7 +201,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -270,6 +270,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const heal=(amount:number)=>{ rt.health=healHealth(rt.health,amount,logic.hud.healthMax); syncLives(); };
     // v218 logica ilimitada: regras do projeto disparam nos eventos reais
     const fireLogic=(trigger:Parameters<typeof evaluateLogicRules>[1],now:number)=>{
+      // v252 sistemas ECS criados do zero avancam nos eventos reais
+      for(const sys of logic.blueprint?.systems||[]){ if(sys.trigger===trigger){ rt.blueprintVars[sys.variable]=(rt.blueprintVars[sys.variable]||0)+sys.delta; if(sys.created) say(`🧩 ${sys.name}: ${sys.variable}=${Math.round(rt.blueprintVars[sys.variable])}`,now); } }
       for(const fxRule of evaluateLogicRules(logic.rules,trigger,{score:rt.score,coins:rt.coins,lives:rt.lives,elapsed:rt.elapsed},rt.firedRules)){
         if(fxRule.action==='score')rt.score+=fxRule.value;
         else if(fxRule.action==='coins')rt.coins+=fxRule.value;
@@ -334,6 +336,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(rt.state==='playing'&&!pausedRef.current&&!menuOpenRef.current&&!countingRef.current){ // v218 menu + v232 contagem bloqueiam ate comecar
         rt.elapsed+=dt;
         if(!logicStarted){logicStarted=true;fireLogic('start',now);}
+        if(logic.blueprint&&rt.elapsed-rt.blueprintLast>=5){rt.blueprintLast=rt.elapsed;fireLogic('timer',now);} // v252 sistemas por tempo
         for(const r of logic.rules){if(r.enabled&&r.trigger==='timer'&&r.threshold&&rt.elapsed-(rt.timerLast.get(r.id)||0)>=r.threshold){rt.timerLast.set(r.id,rt.elapsed);fireLogic('timer',now);}}
         if(logic.gpsEnabled&&!rt.gpsReached&&Math.hypot(rt.body.x-logic.gpsX,rt.body.z-logic.gpsZ)<1.1){rt.gpsReached=true;if(logic.systems.checkpointEnabled){rt.checkpoint={x:logic.gpsX,z:logic.gpsZ,label:logic.gpsLabel};feed(`📍 Checkpoint: ${logic.gpsLabel}`,now);}say(`📍 Chegaste a ${logic.gpsLabel}!`,now);fireLogic('reach-gps',now);}
 

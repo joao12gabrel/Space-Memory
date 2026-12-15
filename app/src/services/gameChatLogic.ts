@@ -26,6 +26,7 @@ import { MESSAGE_FLOW_KNOWLEDGE } from './messageFlow'; // fluxo-mensagem-format
 import { LEARNING_LOOP_KNOWLEDGE } from './learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { GAME_CODE_GUARD_KNOWLEDGE } from './gameCodeGuard'; // guarda-codigo-jogo-malicioso-v243
 import { UPLOAD_GUARD_KNOWLEDGE } from './uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { BLUEPRINT_ECS_KNOWLEDGE } from './gameBlueprintEcs'; // v252
 import { CHEATS, CHEATS_KNOWLEDGE, cheatCode, cheatLayoutLabel, cheatSequence, cheatSequenceLabel, generateCheatSequences, parseCheatChat, sanitizeCheats, type CheatId, type CheatLayout, type CheatToken } from './gameCheats'; // v245+v246
 import { applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand, validateCreatorProject } from './chatCreator'; // v251 precedencia criacao
 import {
@@ -34,7 +35,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'rota-criacao-jogo-genero-ambiente-controlos-v251+cheats-sequencia-memoria-aba-tempo-v246+horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'ecs-blueprint-fontes-sistemas-em-falta-v252+rota-criacao-jogo-genero-ambiente-controlos-v251+cheats-sequencia-memoria-aba-tempo-v246+horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -53,7 +54,7 @@ export const GAME_CHAT_KNOWLEDGE = [
   VIEW_KNOWLEDGE,
   GAME_LIFE_KNOWLEDGE, // v236
   GAME_HOME_KNOWLEDGE, // v237
-  CHEATS_KNOWLEDGE, SEMANTIC_MEMORY_KNOWLEDGE, RECAST_KNOWLEDGE, MAP_BLUEPRINT_KNOWLEDGE, PROJECT_MEMORY_KNOWLEDGE, SHARE_GAME_KNOWLEDGE, SECURITY_KNOWLEDGE, MESSAGE_FLOW_KNOWLEDGE, LEARNING_LOOP_KNOWLEDGE, GAME_CODE_GUARD_KNOWLEDGE, UPLOAD_GUARD_KNOWLEDGE, // v238+v239+v240+v241+v243+v244
+  CHEATS_KNOWLEDGE, SEMANTIC_MEMORY_KNOWLEDGE, RECAST_KNOWLEDGE, MAP_BLUEPRINT_KNOWLEDGE, PROJECT_MEMORY_KNOWLEDGE, SHARE_GAME_KNOWLEDGE, SECURITY_KNOWLEDGE, MESSAGE_FLOW_KNOWLEDGE, LEARNING_LOOP_KNOWLEDGE, GAME_CODE_GUARD_KNOWLEDGE, UPLOAD_GUARD_KNOWLEDGE, BLUEPRINT_ECS_KNOWLEDGE, // v238+v239+v240+v241+v243+v244
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
