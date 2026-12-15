@@ -8,6 +8,7 @@ import {
   parseGlb, recordGameFeedback,
 } from '../services/gameStudioAi';
 import { ANIMATION_LABEL, downloadStudio3D, type Studio3DProject } from '../services/studio3d';
+import { buildGameIdeas } from '../services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 
 export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
   project: Studio3DProject;
@@ -100,6 +101,18 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         </ul>
         <p className="mt-2 text-[10px] text-zinc-500">Descarrega o .glb e importa acima. Só licenças permitidas; atribuição guardada quando exigida. Pelo chat: /datasets jogos · /gamestudio.</p>
       </details>
+      <div className="rounded-xl bg-amber-400/[.06] border border-amber-300/25 p-2.5" aria-label="Ideias seguintes para este jogo">
+        <p className="text-[11px] font-black text-amber-100">💡 Ideias a seguir para este jogo</p>
+        <ul className="mt-1.5 space-y-1.5">
+          {buildGameIdeas(project, undefined, 4).ideas.map((idea) => (
+            <li key={idea.command} className="text-[11px] leading-relaxed text-zinc-400">
+              <b className="text-zinc-200">{idea.title}</b> — {idea.why}<br />
+              <span className="text-amber-200">No chat: “{idea.command}”</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1.5 text-[10px] text-zinc-500">Ou diz <b>/ideias</b> no chat e toca numa sugestão para executar já.</p>
+      </div>
       <p className="text-[10px] leading-relaxed text-zinc-500">Limite honesto: geometria GLB real amostrada para o telemóvel; esqueleto/skinning e texturas embebidas do GLB ainda não são reproduzidos — o movimento usa as animações realistas do estúdio e o teu feedback.</p>
     </section>
   );

@@ -143,6 +143,9 @@ export interface ChatMessage {
     items: Array<{ id: string; name: string; url: string; projectId: string; originalUrl?: string }>; // antes-depois-download-exato-v182
     suggestions: string[];
   };
+  // ideias-jogo-sprites-assets-chat-v199: próximos pedidos clicáveis
+  // (ideias de jogo/sprites/assets executáveis com um toque).
+  suggestions?: string[];
 }
 
 export interface Conversation {

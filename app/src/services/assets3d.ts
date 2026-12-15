@@ -152,6 +152,7 @@ export const ASSETS_HELP = [
   '🧱 **Assets/texturas licenciados do Jogo 3D** (só fontes licenciadas, sem Google/Bing)',
   '• `/assets madeira` · `/texturas pedra` · `/assets fundo floresta` · `/assets personagem gato` (entra como jogador personalizado)',
   '• “procura textura de tijolo e aplica ao cubo” · “busca asset de castelo para o jogo”',
+  '• `game assets castelo` · `/game-assets fundo floresta` · “procura game assets de ambiente praia” (ideias-jogo-sprites-assets-chat-v199)',
   '• “usa @foto como textura do chão” — imagem da tua galeria vira textura real',
   '• “importa textura” — abre o painel para importar do telemóvel',
   'Importados ficam na galeria (pastas Texturas/Assets) com licença e atribuição; a primeira textura entra logo no objeto.',
@@ -168,6 +169,19 @@ export function parseAssetChatCommand(raw: string): AssetChatCommand | null {
   if (mention && /\b(textura|material|asset)\b/.test(t) && /\b(usa|usar|aplica|aplicar|mete|por|coloca|muda|troca)\b/.test(t)) {
     return { kind: 'apply-gallery', assetKind: 'texture', mention, targetHint: text, folder, instruction: text };
   }
+  // ideias-jogo-sprites-assets-chat-v199: "game assets X", "/game-assets X",
+  // "game search X", "procura game assets de X" — pesquisa unificada do jogo.
+  const gameAssets = text.match(/^(?:\/?game[-\s](?:assets?|search)|(?:procura|procurar|busca|buscar|pesquisa|pesquisar|encontra)\s+game\s+(?:assets?|search))\s+(?:de\s+|do\s+|da\s+)?(.+)$/i);
+  if (gameAssets && !/\bsprites?\b/.test(t)) {
+    const rest = gameAssets[1].replace(/\s+para\s+o\s+jogo.*$/i, '').replace(/\s+na\s+pasta\s+.*$/i, '').trim();
+    if (rest) {
+      const kind: Asset3DKind = /^(fundo|cenario|background|ambiente)\b/i.test(normText(rest)) ? 'background'
+        : /^(personagem|character|heroi|jogador|inimigo|npc)\b/i.test(normText(rest)) ? 'character'
+        : /^(textura|texture|material)\b/i.test(normText(rest)) ? 'texture' : 'asset';
+      const query = rest.replace(/^(fundo|cen[aá]rio|background|ambiente|personagem|character|her[oó]i|jogador|inimigo|npc|textura|texture|material|asset|objeto|prop)\s+(de\s+)?/i, '').trim() || rest;
+      return { kind: 'search', assetKind: kind, query, targetHint: text, folder, instruction: text };
+    }
+  }
   if (/^\/(assets?|texturas?|textures?)\b/.test(t)) {
     const rest = text.replace(/^\/(assets?|texturas?|textures?)\s*/i, '').trim();
     if (!rest || /^(ajuda|help)$/i.test(rest)) return { kind: 'help', assetKind: 'texture', instruction: text };
@@ -182,6 +196,15 @@ export function parseAssetChatCommand(raw: string): AssetChatCommand | null {
   }
   if (/^(abre|abrir|mostra|mostrar)\b/.test(t) && /\b(assets|texturas)\b/.test(t)) {
     return { kind: 'open', assetKind: 'texture', instruction: text };
+  }
+  const assetsForGame = text.match(/^(?:procura|procurar|busca|buscar|pesquisa|pesquisar|encontra)\s+assets?\s+para\s+o\s+jogo\s*[:\-]?\s*(.+)$/i);
+  if (assetsForGame && !/\bsprites?\b/.test(t)) {
+    const rest = assetsForGame[1].trim();
+    const kind: Asset3DKind = /^(fundo|cenario|background|ambiente)\b/i.test(normText(rest)) ? 'background'
+      : /^(personagem|character|heroi|jogador|inimigo|npc)\b/i.test(normText(rest)) ? 'character'
+      : /^(textura|texture|material)\b/i.test(normText(rest)) ? 'texture' : 'asset';
+    const query = rest.replace(/^(fundo|cen[aá]rio|background|ambiente|personagem|character|her[oó]i|jogador|inimigo|npc|textura|texture|material|asset|objeto|prop)\s+(de\s+)?/i, '').trim() || rest;
+    if (query) return { kind: 'search', assetKind: kind, query, targetHint: text, folder, instruction: text };
   }
   // Natural: "procura/busca textura de madeira e aplica ao Robo".
   const natural = t.match(/\b(?:procura|procurar|busca|buscar|pesquisa|pesquisar|encontra|arranja)\s+(?:uma\s+|um\s+)?(textura|asset|assets|fundo|cenario|personagem|character)\s+(?:de\s+|do\s+|da\s+)?(.+)$/);

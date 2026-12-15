@@ -263,6 +263,7 @@ export const GAME3D_HELP = [
   '• “adiciona @gato ao jogo como inimigo” (ou npc/item/fundo)',
   '• “programa o jogo: jogador mais rápido, salto alto, inimigo rápido, 5 vidas, 50 pontos, câmara segue”',
   '• “faz um sprite de robô” / `/sprites robô` — criar/procurar sprite e meter no jogo',
+  '• 💡 `/ideias` ou “dá ideias para este jogo” — sugestões do género/o que falta, executáveis com um toque; `game assets castelo` procura assets licenciados (ideias-jogo-sprites-assets-chat-v199)',
   '• “corrige o jogo, o personagem não mexe” — auto-correção de jogador/controlos/gravidade/câmara',
   '• “pré-visualizar jogo” — página separada em tela cheia, D-pad completo + A/X/Y/LT/B + gamepad',
   '• “controlos de aventura/FPS/corrida/puzzle/plataformas” — perfil pré-definido teclado+toque+gamepad',

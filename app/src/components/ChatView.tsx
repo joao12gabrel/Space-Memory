@@ -695,6 +695,22 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
+        {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Ideias seguintes — toca para executar">
+            {msg.suggestions.map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                disabled={followUpDisabled}
+                onClick={() => onFollowUp(suggestion, msg)}
+                className="min-h-[40px] px-3 rounded-full bg-amber-400/10 border border-amber-300/35 text-[11px] font-bold text-amber-100 disabled:opacity-40"
+              >
+                💡 {suggestion}
+              </button>
+            ))}
+          </div>
+        )}
+
         {!isUser && msg.galleryTask && (
           <div className="mt-3 p-2.5 rounded-2xl bg-sky-500/8 border border-sky-400/25 space-y-2" aria-label="Camada de tarefa chat galeria">
             <p className="text-[11px] font-bold text-sky-300">📸 {msg.galleryTask.title}</p>

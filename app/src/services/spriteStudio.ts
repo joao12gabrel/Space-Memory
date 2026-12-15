@@ -287,6 +287,13 @@ export function parseSpriteChatCommand(text: string): SpriteChatCommand | null {
     if (!rest) return { kind: 'open', instruction: raw };
     return { kind: 'search', query: rest, folder: folderFromText(rest), instruction: raw };
   }
+  // ideias-jogo-sprites-assets-chat-v199: "game sprites X" e criar sprite
+  // de um tema procura licenciado e mete no jogo (pintar continua no painel).
+  const gameSprites = raw.match(/^(?:\/?game[-\s]sprites?|(?:cria|criar|faz|fazer|gera|gerar)\s+(?:um\s+|uma\s+)?sprites?\s+(?:de\s+|do\s+|da\s+)?)(.+)$/i);
+  if (gameSprites) {
+    const query = gameSprites[1].replace(/\s+(?:na|para|em)\s+pasta\s+.*$/i, '').replace(/\b(licenciados?|gratis|grátis)\b/giu, '').trim();
+    if (query && !/^(novo|nova)$/i.test(query)) return { kind: 'search', query, folder: folderFromText(raw), instruction: raw };
+  }
   if (/como (crio|faco|uso|procuro).{0,40}(sprite|sprites)/.test(t)) return { kind: 'help', instruction: raw };
 
   const mention = raw.match(/@"([^"]+)"|@([\p{L}\p{N}_-]+)/u)?.slice(1).find(Boolean);
@@ -325,7 +332,7 @@ export function parseSpriteChatCommand(text: string): SpriteChatCommand | null {
 export const SPRITE_HELP = [
   '🎨 **Sprites + JS 3D**',
   '• `/sprites` — abre a biblioteca no Estúdio 3D',
-  '• `/sprites gato` ou “procura sprites de robô licenciados” — busca Openverse/Wikimedia (+ bancos com a tua chave), com licença/atribuição guardadas',
+  '• `/sprites gato`, “cria um sprite de gato” ou “game sprites inimigo” — busca Openverse/Wikimedia (+ bancos com a tua chave), com licença/atribuição guardadas (ideias-jogo-sprites-assets-chat-v199)',
   '• “cria um novo projeto de sprites chamado Aventura na pasta Personagens”',
   '• “cria uma pasta Inimigos para sprites”',
   '• “pinta um sprite” — abre o pintor pixel-a-pixel (guardar entra na galeria e na cena)',

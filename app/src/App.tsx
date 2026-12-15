@@ -8,6 +8,7 @@ import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-prev
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
+import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
@@ -955,6 +956,19 @@ export default function App() {
     }
 
 
+    // 1a000aaa. ideias-jogo-sprites-assets-chat-v199: sugestões de ideias
+    // para o jogo atual, executáveis com um toque (sprites/assets/câmara…).
+    const ideasCmd = parseGameIdeasCommand(text);
+    if (ideasCmd) {
+      const { content, suggestions } = gameIdeasMessage(loadStudio3DProject(), ideasCmd.theme);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Ideias do jogo', suggestions,
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Ideias de jogo pedidas pelo chat: “${text.slice(0, 120)}”`, context: 'ideias-jogo-sprites-assets-chat-v199: sugestões contextuais executáveis; sprites/assets licenciados pelo chat (game assets/game sprites).' });
+      return;
+    }
+
     // 1a000aa. ai-sandbox-compilar-testar-v198: a IA compila/testa na
     // sandbox própria e só atualiza o painel do jogo se passar.
     const sandboxCmd = parseSandboxCommand(text);
@@ -993,8 +1007,8 @@ export default function App() {
         else if (applied.openStudio) setActiveTab('studio3d');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-          content: `${applied.message}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}`,
-          createdAt: Date.now(), providerLabel: 'Game Studio AI',
+          content: `${applied.message}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
+          createdAt: Date.now(), providerLabel: 'Game Studio AI', suggestions: gameIdeaChips(applied.project), // ideias-jogo-sprites-assets-chat-v199
         }]);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'glb-datasets-gamestudio-ai-v198: GLB/datasets/preview de animação/feedback/gamepad pelo chat; 3 IAs com papéis.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
@@ -1065,8 +1079,10 @@ export default function App() {
         }
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
-        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: game3dCmd.kind === 'help' ? content : `${content}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
         createdAt: Date.now(), providerLabel: 'Jogo 3D · chat',
+        suggestions: game3dCmd.kind === 'help' ? undefined : gameIdeaChips(loadStudio3DProject()), // ideias-jogo-sprites-assets-chat-v199
       }]);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo 3D pelo chat: “${text.slice(0, 120)}”`, context: 'jogo-3d-chat-preview-v188: sem aba 2D; chat programa/anima/corrige o jogo 3D e abre pré-visualização separada.' });
       return;
@@ -1145,7 +1161,7 @@ export default function App() {
       } finally { setIsThinking(false); setThinkingStatus(''); }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
-        createdAt: Date.now(), providerLabel: 'Assets · Texturas 3D',
+        createdAt: Date.now(), providerLabel: 'Assets · Texturas 3D', suggestions: gameIdeaChips(loadStudio3DProject()), // ideias-jogo-sprites-assets-chat-v199
       }]);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Assets/texturas pelo chat: “${text.slice(0, 120)}”`, context: 'assets-texturas-licenciados-v192: pesquisa licenciada/importar/galeria e aplicar textura real ao jogo.' });
       return;
@@ -1252,7 +1268,7 @@ export default function App() {
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
-        createdAt: Date.now(), providerLabel: 'Sprites · JS 3D',
+        createdAt: Date.now(), providerLabel: 'Sprites · JS 3D', suggestions: gameIdeaChips(loadStudio3DProject()), // ideias-jogo-sprites-assets-chat-v199
       }]);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Sprites pelo chat: “${text.slice(0, 120)}”`, context: 'sprites-licenciados-pintar-js3d-v185: sprites licenciados/pintados/importados, projetos/pastas e código JS 3D pelo chat.' });
       return;
@@ -2112,7 +2128,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v198
+            Space Memory · v199
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
