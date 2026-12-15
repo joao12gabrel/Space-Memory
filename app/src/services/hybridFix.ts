@@ -10,7 +10,7 @@ import {
 } from './studio3d';
 import { normalizeWorld3D } from './terrain3d';
 
-export const hybridFixVersion = 'hibrido-visual-codigo-sugestoes-um-clique-v287';
+export const hybridFixVersion = 'hibrido-triplo-minecraft-futebol-shooter-v292'; // v292 triplo legítimo
 
 export type HybridFixSeverity = 'erro' | 'aviso' | 'melhoria';
 export interface HybridFixSuggestion {
@@ -31,7 +31,7 @@ const genreOf = (p: Studio3DProject) => {
   const bp = sanitizeGameLogic(p.game?.logic).blueprint;
   return { genre: norm(bp?.genre || ''), sceneKind: norm(bp?.sceneKind || ''), variant: norm(bp?.variant || ''), title: bp?.title || p.name };
 };
-const isShooter = (g: string, sk: string) => g === 'fps' || g === 'survival' || sk === 'endless-metro-shooter';
+const isShooter = (g: string, sk: string, variant = '') => g === 'fps' || g === 'survival' || sk === 'endless-metro-shooter' || variant === 'sandbox-football-shooter'; // v292
 const isEndless = (sk: string) => sk.startsWith('endless-metro');
 
 /** Diagnóstico híbrido: visual (cena) × código (config/lógica do género). */
@@ -44,7 +44,7 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   const push = (s: HybridFixSuggestion) => { if (!out.some((x) => x.id === s.id)) out.push(s); };
 
   // 1) Sistemas de outro género ligados (contaminação herdada).
-  if (genre && !isShooter(genre, sceneKind)) {
+  if (genre && !isShooter(genre, sceneKind, variant)) {
     const bad: string[] = [];
     if (logic.systems.ammoEnabled) bad.push('munições');
     if (logic.systems.inventoryEnabled && !['sandbox','adventure','simulation','survival'].includes(genre)) bad.push('inventário/hotbar'); // v288 blocos tem inventario
@@ -52,8 +52,8 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
     if (logic.systems.spectatorEnabled) bad.push('espectador');
     if (logic.hud.ammoEnabled) bad.push('munições no HUD');
     if (logic.coverEnabled) bad.push('cobertura FPS');
-    if (genre === 'sandbox' && variant !== 'sandbox-football' && logic.systems.teamsEnabled) // v291 híbrido tem equipas bad.push('equipas de futebol');
-    if (genre === 'sandbox' && variant !== 'sandbox-football' && logic.systems.scoreboardEnabled) bad.push('placar de futebol');
+    if (genre === 'sandbox' && variant !== 'sandbox-football' && variant !== 'sandbox-football-shooter' && logic.systems.teamsEnabled) bad.push('equipas de futebol'); // v292
+    if (genre === 'sandbox' && variant !== 'sandbox-football' && variant !== 'sandbox-football-shooter' && logic.systems.scoreboardEnabled) bad.push('placar de futebol');
     if (bad.length) push({
       id: 'sistemas-outro-genero', severity: 'erro',
       title: `Sistemas de shooter num jogo ${genre}`,
@@ -183,7 +183,7 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   }
 
   // 8) Inimigos colados ao spawn (morte instantânea no shooter).
-  if (player && isShooter(genre, sceneKind)) {
+  if (player && isShooter(genre, sceneKind, variant)) {
     const close = p.objects.filter((o) => o.role === 'enemy' && o.visible && Math.hypot(o.x - player.x, (o.z || 0) - (player.z || 0)) < 8);
     if (close.length) push({
       id: 'spawn-inimigos-perto', severity: 'erro',
@@ -235,7 +235,7 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
   switch (id) {
     case 'sistemas-outro-genero':
       return withLogic(p, (l) => ({ ...l, coverEnabled: false, hud: { ...l.hud, ammoEnabled: false },
-        systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' ? false : l.systems.scoreboardEnabled } })); // v288
+        systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' && l.blueprint?.variant !== 'sandbox-football-shooter' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' && l.blueprint?.variant !== 'sandbox-football-shooter' ? false : l.systems.scoreboardEnabled } })); // v288
     case 'gps-minimapa-fora-genero':
       return withLogic(p, (l) => ({ ...l, gpsEnabled: false, minimapEnabled: false }));
     case 'bola-redonda': {

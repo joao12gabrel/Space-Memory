@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'etiquetas-contagens-perguntas-minecraft-futebol-v290'; // v290
+export const chatCreatorVersion = 'hibrido-triplo-minecraft-futebol-shooter-v292'; // v292
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -108,7 +108,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
       : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'sandbox' ? 'plains' : 'forest'; // v285+v288
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : 'floresta'), timeOfDay }; // v290 tema PT, nunca plains/city crus
+      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 && hasPositiveShooterAsk(text) ? 'mundo voxel com campo de futebol e arena shooter' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : 'floresta'), timeOfDay }; // v290 tema PT, nunca plains/city crus
   }
   return null;
 }
@@ -159,11 +159,11 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const endless = genre === 'endless';
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
-    const mcFoot = genre === 'sandbox' && /futebol|baliza|golo/.test(normText(cmd.instruction)) && !/sem futebol|nao.*futebol/.test(normText(cmd.instruction)); const profile = mcFoot ? 'sandbox-sports' : genre === 'sandbox' ? 'simulation' : genre; // v291 híbrido blocos colocar/remover; resto = ids de controlos
+    const mcFoot = genre === 'sandbox' && /futebol|baliza|golo/.test(stripNegatedTerms(cmd.instruction)); const triple = mcFoot && hasPositiveShooterAsk(cmd.instruction); const profile = triple ? 'sandbox-sports-shooter' : mcFoot ? 'sandbox-sports' : genre === 'sandbox' ? 'simulation' : genre; // v292 triplo
     const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env === 'plains' ? 'campo' : env === 'forest' ? 'floresta' : 'pista'}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
-      : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : mcFoot ? 'Constrói com blocos e joga futebol no campo voxel: passa (Y), chuta (X)' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'
+      : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : triple ? 'Constrói com blocos, joga futebol (Y passa, X chuta) e dispara na arena (F/RT)' : mcFoot ? 'Constrói com blocos e joga futebol no campo voxel: passa (Y), chuta (X)' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'
       : genre === 'fps' ? 'Mira, dispara e sobrevive'
       : genre === 'fighting' ? 'Vence as rondas de luta'
       : genre === 'survival' ? 'Explora, recolhe e sobrevive'
@@ -180,7 +180,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
              'cubo Barreira size=1.8,0.8,0.4 pos=-2.2,0.4,-7 cor=vermelho material=stone']
           : genre === 'sandbox'
             ? ['cubo BlocoRelva size=1,1,1 pos=-2.5,0.5,-4 cor=verde', 'cubo BlocoTerra size=1,1,1 pos=-1.5,0.5,-4 cor=castanho',
-               'cubo BlocoPedra size=1,1,1 pos=2.5,0.5,-4 cor=cinzento material=stone', 'cubo MesaCrafting size=0.9,0.7,0.9 pos=1.8,0.35,-1.8 cor=castanho material=wood', ...(mcFoot ? ['esfera BolaFutebol size=0.62 pos=11,0.35,-6 cor=branco anim=bounce','cubo BalizaVoxel size=5,2.2,0.15 pos=11,1.1,-16 cor=branco'] : [])]
+               'cubo BlocoPedra size=1,1,1 pos=2.5,0.5,-4 cor=cinzento material=stone', 'cubo MesaCrafting size=0.9,0.7,0.9 pos=1.8,0.35,-1.8 cor=castanho material=wood', ...(mcFoot ? ['esfera BolaFutebol size=0.62 pos=11,0.35,-6 cor=branco anim=bounce','cubo BalizaVoxel size=5,2.2,0.15 pos=11,1.1,-16 cor=branco'] : []), ...(triple ? ['cubo CoberturaArena size=2.6,1.4,0.7 pos=-13.5,0.35,-4 cor=cinzento material=stone','cubo CaixaMunicoes size=0.6,0.5,0.6 pos=-11,0.25,-2 cor=verde material=metal'] : [])]
             : genre === 'sports'
               ? ['esfera Bola size=0.62 pos=0,0.35,-6 cor=branco anim=bounce', 'cubo Baliza size=5.2,2.2,0.15 pos=0,1.1,-18 cor=branco']
               : ['esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
@@ -267,6 +267,11 @@ export function parseMultiPartGameRequest(raw: string): { parts: MultiPartGamePa
   const add = (label: string, prompt: string, genre: string, environment: WorldEnvironment, sceneKind: string) => {
     if (!parts.some((x) => x.sceneKind === sceneKind)) parts.push({ label, prompt, genre, environment, sceneKind });
   };
+  // v292: Minecraft+futebol+shooter é UM jogo triplo, nunca multi-parte
+  // (antes partia em arena FPS + sandbox/futebol separados).
+  const mcTriple = /\b(minecraft|voxel|sandbox|blocos)\b/.test(t) && /\b(futebol|penalti|baliza|golo)\b/.test(t) && hasPositiveShooterAsk(text);
+  const twoGamesEarly = /\b(e|mais|tambem)\s+(um\s+)?jogo\s+de\s+(futebol|minecraft|penalti|shooter|tiros)\b/.test(t);
+  if (mcTriple && !twoGamesEarly) return null;
   const metro = /\b(subway|endless|metro|comboios?|tunel fechado|mapa fechado|3 faixas|tres faixas)\b/.test(t);
   const fishing = /\b(pesca|peixes?|anzol|cais)\b/.test(t);
   const shooter = hasPositiveShooterAsk(text);
@@ -296,7 +301,9 @@ export function validateMultiPartRouting(): boolean {
     && hybrid === null && single === null
     && parseMultiPartGameRequest('cria um jogo Minecraft com campo de futebol') === null
     && parseMultiPartGameRequest('cria um jogo de futebol estilo Minecraft') === null
-    && parseMultiPartGameRequest('cria um jogo estilo Minecraft sem futebol') === null; // v288 híbrido/single continuam rota normal
+    && parseMultiPartGameRequest('cria um jogo estilo Minecraft sem futebol') === null
+    && parseMultiPartGameRequest('cria Minecraft + futebol + shooter com blocos campo bola pistola') === null
+    && parseMultiPartGameRequest('cria Minecraft + futebol sem tiros') === null; // v292 triplo/duplo um só jogo
 }
 export const SUBWAY_ENDLESS_KNOWLEDGE = 'SUBWAY ENDLESS v250 (subway-endless-comboios-faixas-moedas-v250): prompt «cria/quero jogo tipo Subway Surfers/endless/metro/comboios» ativa genero endless ANTES de corrida, cidade/metro, loop reciclado, 3 faixas, comboios/barreiras/barras, moedas/pontos/distancia, perfil controlos endless (◀▶ faixas, A/Espaco salta, C/▼ agacha, gamepad), passos visiveis no chat e sandbox antes de aplicar; versao propria sem copiar assets/nome comercial.';
 export function validateSubwayEndless(): boolean {

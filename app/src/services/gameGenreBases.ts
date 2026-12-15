@@ -2,7 +2,7 @@
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
-export const gameGenreBasesVersion = 'hibrido-minecraft-futebol-cena-controlos-fontes-v291'; // v291 híbrido real: cena+controlos+fontes dos dois
+export const gameGenreBasesVersion = 'hibrido-triplo-minecraft-futebol-shooter-v292'; // v292 triplo: shooter não se perde
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['armas/tiros/mira','inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Subway puro: sem disparar alvos nem armas — tiros só se a pessoa pedir explicitamente (aí vira híbrido)','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Túnel fechado ou estação aberta?'] },
@@ -26,6 +26,10 @@ export function genreBaseFor(prompt:string): GenreBase {
   // mundo voxel E campo/bola/balizas/equipas (antes a 1ª menção apagava
   // o outro e a cena ficava sem bola/campo). Negado já saiu de t.
   const mc=/minecraft|voxel|sandbox|blocos|construir mundo/.test(t), foot=/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11/.test(t);
+  // v292 HÍBRIDO TRIPLO: Minecraft+futebol+shooter positivos = um só
+  // jogo com os três sistemas (antes o shooter caía no systemsOff do
+  // híbrido duplo e a cena ficava sem arma/munições/inimigos de arena).
+  if(mc&&foot&&shooter){const sb=GENRE_BASES.find(b=>b.id==='sandbox-voxel')!;return {...sb,id:'sandbox-football-shooter',label:'Híbrido triplo Minecraft + futebol + shooter',map:'Mundo voxel (blocos, árvores, base/crafting) com campo de futebol ao lado (linhas, duas balizas com redes, bola, equipas, placar) E arena shooter do outro lado (cobertura, inimigos, caixa de munições)',controls:'Analógico mover · A colocar bloco · X chutar · Y passar/usar · B remover bloco · F/RT disparar · L recarregar · Shift/LT sprint · deslizar câmara',systemsOn:['blocos colocáveis/removíveis','inventário de blocos','base/crafting','campo com linhas e duas balizas','bola com física','equipas e guarda-redes','placar e tempo 180s','pistola/mira central','munições/recarregar','inimigos de arena com cobertura','feed de abates','minimapa'],systemsOff:['moedas endless','GPS','espectador','loja'],rules:['Construir com blocos, jogar futebol e disparar nos inimigos da arena — três zonas, um mundo','Chutar (X)/passar (Y) junto à bola; disparar é F/RT (não confunde com chutar)','Adversários de futebol pressionam a bola, não matam; inimigos shooter ficam na arena, longe do spawn','Negado continua fora: «sem tiros» volta ao híbrido duplo, «sem futebol»/«sem Minecraft» não é triplo'],questions:[]};}
   if(mc&&foot){const sb=GENRE_BASES.find(b=>b.id==='sandbox-voxel')!;return {...sb,id:'sandbox-football',label:'Híbrido Minecraft + futebol',map:'Mundo voxel (blocos, árvores, base/crafting) com campo de futebol ao lado: linhas, círculo, duas balizas com redes, bola e placar',controls:'Analógico mover · A colocar bloco · X chutar · Y passar/usar · B remover bloco · Shift/LT sprint · deslizar câmara',systemsOn:['blocos colocáveis/removíveis','inventário de blocos','base/crafting','campo com linhas e duas balizas','bola com física','equipas e guarda-redes','placar e tempo 180s'],systemsOff:['armas/tiros','munições','kill feed','moedas endless','GPS/minimapa','espectador'],rules:['Construir com blocos e jogar futebol no mesmo mundo','Chutar (X) e passar (Y) junto à bola; golo soma no placar','Monstros só se pedidos; sem armas nem sistemas de outro jogo'],questions:[]};}
   // v288: a primeira menção positiva manda — «futebol estilo Minecraft»
   // é futebol voxel; «Minecraft com campo de futebol» é sandbox;
@@ -53,6 +57,7 @@ export function expectedSceneSummary(prompt:string):string{
   if(base.label==='Penáltis 3D') return 'Cena prevista: 1 jogador + 1 guarda-redes + bola na marca de penálti; sem equipas completas nem apito.';
   if(base.label==='Futebol 11 contra 11') return 'Cena prevista: 22 jogadores no total (tu + 10 da tua equipa contra 11, com 1 guarda-redes em cada equipa) + bola no centro.';
   if(base.id==='sports') return 'Cena prevista: 10 jogadores no total (5 contra 5, com guarda-redes) + bola junto ao centro.';
+  if(base.id==='sandbox-football-shooter') return 'Cena prevista: mundo voxel com base/crafting, campo ao lado (linhas, 2 balizas, bola, equipas, placar) E arena shooter (cobertura, inimigos longe do spawn, munições) — objetos dos três géneros visíveis no painel.';
   if(base.id==='sandbox-football') return 'Cena prevista: mundo voxel com base/crafting E campo ao lado (linhas, 2 balizas, bola, equipas, guarda-redes e placar) — objetos dos dois géneros visíveis no painel.';
   if(base.id==='sandbox-voxel') return /castelo/.test(t)?'Cena prevista: castelo voxel completo (muralhas, torres, porta e telhados), árvores e blocos com nomes únicos no painel.':'Cena prevista: base voxel completa (paredes, chão, porta e telhado), árvores e blocos com nomes únicos no painel.';
   if(base.id==='fishing') return 'Cena prevista: cais, água, barco, peixes, cana/bóia e contador de peixes; sem inimigos.';
@@ -82,6 +87,7 @@ const SOURCE_TERMS: Record<string,string[]> = {
   sports:['soccer','futebol','football','ball','bola','stadium','campo','penalty','penalti'],
   'sandbox-voxel':['minecraft','voxel','sandbox','block','bloco','crafting','build','construir'],
   'sandbox-football':['minecraft','voxel','sandbox','block','bloco','crafting','soccer','futebol','football','ball','bola','stadium','campo'], // v291 fontes dos dois
+  'sandbox-football-shooter':['minecraft','voxel','sandbox','block','bloco','crafting','soccer','futebol','football','ball','bola','stadium','campo','shooter','fps','arena','gun','tiros','pistola'], // v292 fontes dos três
   puzzle:['puzzle','labirinto','maze','quebra'],
 };
 export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
@@ -115,6 +121,7 @@ export const CORE_LOOP: Record<string,{verb:string;loop:string;objective:string;
   adventure:{verb:'explorar e cumprir missões',loop:'explorar → falar com NPC → missão → recompensa',objective:'completar missões e avançar a história',winLose:'vida a zero volta ao ponto seguro'},
   'sandbox-voxel':{verb:'explorar, recolher e construir',loop:'explorar → recolher blocos → colocar/construir → melhorar a base',objective:'construir a base e explorar o mundo voxel',winLose:'criativo sem derrota; sobrevivência perde vida e volta à base'},
   'sandbox-football':{verb:'construir e jogar futebol',loop:'recolher/colocar blocos → ir ao campo → passar/chutar → golo no placar',objective:'construir a base voxel e marcar golos no campo ao lado',winLose:'placar aos 180s decide o futebol; construir é livre, ninguém morre'},
+  'sandbox-football-shooter':{verb:'construir, jogar futebol e disparar',loop:'recolher/colocar blocos → passar/chutar no campo → golo no placar → arena: cobertura, mirar/disparar, recarregar',objective:'base voxel + golos no campo + derrotar os inimigos da arena shooter',winLose:'placar aos 180s decide o futebol; vida a zero na arena respawn; construir é livre'},
   sports:{verb:'correr, passar e chutar',loop:'correr com a bola → passar → chutar → golo',objective:'marcar mais golos que o adversário',winLose:'placar no fim do tempo decide'},
   puzzle:{verb:'pensar e abrir caminho',loop:'explorar → apanhar chave → abrir porta → saída',objective:'sair do labirinto',winLose:'tempo a acabar (se ligado) recomeça o nível'},
 };
@@ -217,5 +224,10 @@ export function validateGameGenreBases():boolean{
     &&!presentedBaseForPrompt('penáltis com guarda-redes').systemsOn.join(' ').includes('equipas')
     &&gamePlanMessage(validateGamePlan('futebol 11 contra 11 equipas completas',[])).includes('22 jogadores')
     &&gamePlanMessage(validateGamePlan('Minecraft com monstros e castelo',[])).includes('castelo de pedra')
-    &&(()=>{const hy=validateGamePlan('cria Minecraft + futebol com blocos campo bola balizas',[{title:'Voxel sandbox building game',url:'https://example.com/a',origin:'FreeToGame',snippet:'minecraft voxel block crafting build'},{title:'Soccer football stadium',url:'https://example.com/b',origin:'FreeToGame',snippet:'soccer football ball stadium campo'}]);return hy.baseId==='sandbox-football'&&hy.sources.length===2&&hy.label.includes('Híbrido')&&openQuestions(hy).length===0;})(); // v291 fontes dos dois géneros
+    &&(()=>{const hy=validateGamePlan('cria Minecraft + futebol com blocos campo bola balizas',[{title:'Voxel sandbox building game',url:'https://example.com/a',origin:'FreeToGame',snippet:'minecraft voxel block crafting build'},{title:'Soccer football stadium',url:'https://example.com/b',origin:'FreeToGame',snippet:'soccer football ball stadium campo'}]);return hy.baseId==='sandbox-football'&&hy.sources.length===2&&hy.label.includes('Híbrido')&&openQuestions(hy).length===0;})() // v291 fontes dos dois géneros
+    &&genreBaseFor('cria Minecraft + futebol + shooter com blocos campo bola pistola inimigos').id==='sandbox-football-shooter'
+    &&genreBaseFor('shooter com futebol estilo Minecraft').id==='sandbox-football-shooter'
+    &&genreBaseFor('Minecraft + futebol sem tiros nem armas').id==='sandbox-football'
+    &&genreBaseFor('Minecraft + shooter sem futebol').id!=='sandbox-football-shooter'
+    &&(()=>{const tri=validateGamePlan('cria Minecraft + futebol + shooter blocos campo bola arena pistola',[{title:'Voxel sandbox building',url:'https://example.com/a',origin:'FreeToGame',snippet:'minecraft voxel block crafting'},{title:'Soccer stadium',url:'https://example.com/b',origin:'FreeToGame',snippet:'soccer football ball stadium'},{title:'Arena shooter FPS',url:'https://example.com/c',origin:'FreeToGame',snippet:'shooter fps arena gun pistola'}]);return tri.baseId==='sandbox-football-shooter'&&tri.sources.length===3&&tri.label.includes('triplo')&&openQuestions(tri).length===0&&gamePlanMessage(tri).includes('F/RT disparar');})(); // v292 triplo fontes/sistemas
 }

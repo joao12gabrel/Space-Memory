@@ -631,7 +631,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v291` : ''; // v291 ressincroniza híbrido ressincroniza minecraft/futebol/penaltis e poda variaveis de outro genero
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v292` : ''; // v292 ressincroniza triplo
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
@@ -639,6 +639,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     const scene = String(bp.sceneKind || '');
     const controlProfile = scene.startsWith('endless-metro') ? 'endless'
       : scene === 'fishing' ? 'fishing' // v273 controlos de pesca
+      : bp.variant === 'sandbox-football-shooter' ? 'sandbox-sports-shooter' // v292 triplo + disparar
       : bp.variant === 'sandbox-football' ? 'sandbox-sports' // v291 blocos + chutar/passar
       : genre === 'sandbox' || scene === 'sandbox-voxel' ? 'simulation' // v288 blocos colocar/remover
       : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth'].includes(genre) ? genre : 'adventure';
@@ -649,14 +650,14 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       survival: ['survival-horror', 'Sobrevivência / Horror'], adventure: ['rpg-adventure', 'Aventura RPG'],
       platform: ['platformer', 'Plataformas 3D'], tower: ['tower-defense', 'Tower defense'],
       strategy: ['strategy-rts', 'Estratégia / RTS'], rhythm: ['rhythm', 'Ritmo / Música'],
-      simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], stealth: ['stealth', 'Furtivo / Stealth'],
+      simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], 'sandbox-sports-shooter': ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'], stealth: ['stealth', 'Furtivo / Stealth'],
     };
-    const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : genre === 'sandbox' || scene === 'sandbox-voxel' ? ['voxel-sandbox', 'Sandbox voxel (estilo Minecraft)'] : refMap[controlProfile]; // v270+v288 etiqueta do genero real
+    const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : bp.variant === 'sandbox-football-shooter' ? ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'] : bp.variant === 'sandbox-football' ? ['voxel-sandbox', 'Híbrido Minecraft + Futebol'] : genre === 'sandbox' || scene === 'sandbox-voxel' ? ['voxel-sandbox', 'Sandbox voxel (estilo Minecraft)'] : refMap[controlProfile]; // v292 etiqueta tripla
     const logic = sanitizeGameLogic({ ...game0.logic,
       coinsEnabled: !!rel.coins, shopEnabled: !!rel.shop, minimapEnabled: !!rel.minimap,
       gpsEnabled: !!rel.gps, chatEnabled: !!rel.chat, coverEnabled: !!rel.cover,
       staminaEnabled: !!rel.stamina, nameplates: rel.nameplates === true, // v273
-      enemyAlertEnabled: genre === 'fps' || genre === 'survival' || scene === 'endless-metro-shooter',
+      enemyAlertEnabled: genre === 'fps' || genre === 'survival' || scene === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter',
       perspective: genre === 'fps' ? 'first' : 'third',
       blueprintSyncedFor: bpKey,
       // v283 contadores do genero sempre presentes no HUD (projeto antigo
@@ -664,16 +665,16 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       // v284: so variaveis do blueprint atual (+ contador do genero);
       // municoes/golos/peixes de jogo anterior nao vazam para este.
       variables: { ...Object.fromEntries(Object.keys(bp.variables || {}).map((k) => [k, Number(game0.logic!.variables?.[k]) || Number(bp.variables?.[k]) || 0])),
-        ...(genre === 'sports' || bp.variant === 'sandbox-football' ? { golos: Number(game0.logic!.variables?.golos) || 0 } : {}),
+        ...(genre === 'sports' || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { golos: Number(game0.logic!.variables?.golos) || 0 } : {}),
         ...(scene === 'fishing' ? { peixes: Number(game0.logic!.variables?.peixes) || 0 } : {}) },
       systems: { ...game0.logic!.systems,
         spectatorEnabled: !!rel.spectator, spectatorOnDeath: !!rel.spectator,
-        respawnEnabled: genre === 'fps' || genre === 'survival' || scene.startsWith('endless-metro'),
+        respawnEnabled: genre === 'fps' || genre === 'survival' || scene.startsWith('endless-metro') || bp.variant === 'sandbox-football-shooter',
         checkpointEnabled: !!rel.checkpoint || !!rel.gps, // v286 kart/plataformas ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory,
         killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams && bp.variant !== 'penalty', teamsEnabled: !!rel.teams && bp.variant !== 'penalty', // v288 penaltis sem equipas
         // v283 futebol so acaba no apito 180s; pesca sem timer herdado que
         // terminava cedo; municoes nao herdam fora do shooter.
-        roundTimerSeconds: (genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' ? 180 : scene === 'fishing' || bp.variant === 'penalty' ? 0 : game0.logic!.systems.roundTimerSeconds, // v288
+        roundTimerSeconds: (genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? 180 : scene === 'fishing' || bp.variant === 'penalty' ? 0 : game0.logic!.systems.roundTimerSeconds, // v292
         magazineSize: rel.ammo ? (game0.logic!.systems.magazineSize || 12) : 0,
         reserveAmmo: rel.ammo ? (game0.logic!.systems.reserveAmmo || 48) : 0,
         powerupsEnabled: !!rel.powerups },

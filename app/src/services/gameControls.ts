@@ -1,7 +1,7 @@
 // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
-export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v223 troca arma/personagem · v224 espectador/recarregar/placar
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'; // v273 pesca tem controlos próprios
+export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'shoot'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v292 shoot separado de attack (chutar ≠ disparar no triplo)
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'; // v292 perfil triplo
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
@@ -9,11 +9,11 @@ export interface ControlProfile {
 }
 const pad = (jump='A / ✕',attack='X / □',interact='Y / △',camera='RB / R1'): Record<GameAction,string> => ({
   left:'D-pad ◀ / analógico',right:'D-pad ▶ / analógico',up:'D-pad ▲ / analógico',down:'D-pad ▼ / analógico',
-  jump,attack,interact,camera,crouch:'B / ○',run:'LT / L2 (segurar)',pause:'Start / Options',restart:'Back / Share',weapon:'LB / L1',switch:'R3 / clique analógico direito',spectator:'L3 / clique analógico esquerdo',reload:'botão 🧨 / L',scoreboard:'botão 🏆 / B',
+  jump,attack,shoot:'RT / R2',interact,camera,crouch:'B / ○',run:'LT / L2 (segurar)',pause:'Start / Options',restart:'Back / Share',weapon:'LB / L1',switch:'R3 / clique analógico direito',spectator:'L3 / clique analógico esquerdo',reload:'botão 🧨 / L',scoreboard:'botão 🏆 / B',
 });
 const keys = (over:Partial<Record<GameAction,string[]>>={}):Record<GameAction,string[]>=>({
   left:['ArrowLeft','a'],right:['ArrowRight','d'],up:['ArrowUp','w'],down:['ArrowDown','s'],
-  jump:[' ','Spacebar'],crouch:['c','Control'],run:['Shift'],attack:['j','f'],interact:['e','Enter'],
+  jump:[' ','Spacebar'],crouch:['c','Control'],run:['Shift'],attack:['j','f'],shoot:['f'],interact:['e','Enter'],
   camera:['q'],pause:['p','Escape'],restart:['r'],weapon:['Tab','v'],switch:['t','g'],spectator:['o'],reload:['l'],scoreboard:['b'],...over,
 });
 const touch=(a:string,b:string,x:string,y:string)=>[
@@ -52,6 +52,8 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({jump:[' '],attack:['Backspace'],interact:['e','Enter']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Colocar','Remover','Usar','Câmara'),runHint:'—',crouchHint:'—'},
  {id:'sandbox-sports',name:'Híbrido Minecraft + Futebol',icon:'🧱⚽',description:'Construir com blocos e jogar futebol: colocar, chutar, passar, remover.',
   keyboard:keys({jump:[' '],attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
+ {id:'sandbox-sports-shooter',name:'Híbrido triplo Minecraft + Futebol + Shooter',icon:'🧱⚽🎯',description:'Blocos + futebol + shooter: colocar, chutar, passar, remover e disparar (F/RT) sem confundir ações.',
+  keyboard:keys({jump:[' '],attack:['j'],shoot:['f'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
  {id:'fishing',name:'Pesca',icon:'🎣',description:'Mover no cais, lançar a cana, recolher quando o peixe morde.',
   keyboard:keys({attack:['j'],interact:['e']}),gamepad:pad(),touch:touch('Saltar','Lançar cana','Recolher','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
 ];
@@ -62,6 +64,8 @@ export function controlProfileFromText(text:string):ControlProfileId|null{
  if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
  if(/\b(luta|fighting|combate|murro|versus|1v1)\b/.test(t))return'fighting';
  const mcAt=t.search(/\b(minecraft|voxel|sandbox|blocos)\b/), footAt=t.search(/\b(futebol|penaltis?|baliza|golo|guarda-redes)\b/); // v288 primeira mencao
+ const shooterAt=t.search(/\b(shooter|fps|tiros?|dispar\w*|pistola)\b/);
+ if(mcAt>=0&&footAt>=0&&shooterAt>=0)return'sandbox-sports-shooter'; // v292 triplo: + disparar F/RT
  if(mcAt>=0&&footAt>=0)return'sandbox-sports'; // v291 híbrido: blocos + chutar/passar
  if(mcAt>=0)return'simulation'; // colocar/remover blocos
  if(/\b(desporto|esporte|futebol|penaltis?|baliza|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
@@ -85,7 +89,7 @@ export function actionForKey(profile:ControlProfile,key:string):GameAction|null{
  return null;
 }
 /** Gamepad standard mapping (Xbox/PlayStation): axes + botões. */
-export function readGamepadActions(padState:Gamepad|null):Set<GameAction>{
+export function readGamepadActions(padState:Gamepad|null,profileId?:string):Set<GameAction>{ // v292 RT=disparar no triplo, X continua chutar
  const out=new Set<GameAction>(); if(!padState)return out;
  const ax=Number.isFinite(padState.axes[0])?padState.axes[0]:0, ay=Number.isFinite(padState.axes[1])?padState.axes[1]:0, dead=0.28;
  if(ax<-dead)out.add('left'); if(ax>dead)out.add('right');
@@ -93,7 +97,7 @@ export function readGamepadActions(padState:Gamepad|null):Set<GameAction>{
  const b=(i:number)=>!!padState.buttons[i]?.pressed;
  if(b(14))out.add('left'); if(b(15))out.add('right'); if(b(12))out.add('up'); if(b(13))out.add('down');
  if(b(0))out.add('jump'); if(b(1))out.add('crouch'); if(b(2))out.add('attack'); if(b(3))out.add('interact');
- if(b(5))out.add('camera'); if(b(6))out.add('run'); if(b(7))out.add('attack'); if(b(4))out.add('weapon'); if(b(11))out.add('switch'); if(b(10))out.add('spectator'); // v223 LB/R3 · v224 L3 espectador
+ if(b(5))out.add('camera'); if(b(6))out.add('run'); if(b(7))out.add(profileId==='sandbox-sports-shooter'?'shoot':'attack'); if(b(4))out.add('weapon'); if(b(11))out.add('switch'); if(b(10))out.add('spectator'); // v223 LB/R3 · v224 L3 espectador
  if(b(9))out.add('pause'); if(b(8))out.add('restart');
  return out;
 }
@@ -102,6 +106,7 @@ export const controlsSummary=(id?:string)=>{const p=controlProfile(id);const par
  if(p.runHint!=='—')parts.push(`Shift/LT ${p.runHint.toLowerCase()}`); if(p.crouchHint!=='—')parts.push(`C/B ${p.crouchHint.toLowerCase()}`);
  parts.push('Q câmara','P pausa','R reiniciar');
  if(p.id==='fps')parts.push('Tab/V trocar arma','L recarregar','O espectador','B placar');
+ if(p.id==='sandbox-sports-shooter')parts.push('F/RT disparar','L recarregar','Tab/V trocar arma'); // v292
  return parts.join(' · ')+ ' · gamepad standard';}; // v273 só controlos deste género
 export function validateGameControls():boolean{
  const sports=controlProfile('sports'),fish=controlProfile('fishing'),endless=controlProfile('endless');
@@ -116,5 +121,9 @@ export function validateGameControls():boolean{
   &&controlProfileFromText('penáltis com guarda-redes')==='sports'
   &&controlProfileFromText('Minecraft + futebol com blocos e balizas')==='sandbox-sports'
   &&controlProfile('sandbox-sports').touch[0].hint==='Colocar bloco'&&controlProfile('sandbox-sports').touch[1].hint==='Chutar'&&controlProfile('sandbox-sports').crouchHint==='Remover bloco'
+  &&controlProfileFromText('Minecraft + futebol + shooter com pistola')==='sandbox-sports-shooter'
+  &&controlProfileFromText('Minecraft + futebol sem tiros')==='sandbox-sports'
+  &&actionForKey(controlProfile('sandbox-sports-shooter'),'f')==='shoot'&&actionForKey(controlProfile('sandbox-sports-shooter'),'j')==='attack'
+  &&controlsSummary('sandbox-sports-shooter').includes('F/RT disparar')
   &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar');
 }
