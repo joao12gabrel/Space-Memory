@@ -873,6 +873,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 </div>
                 <p className="text-[11px] text-zinc-400">Pelo chat: “menu neon azul com loja e configurações, botão Start” · NPC/inimigos têm cérebro local por género, sem API.</p>
               </div>
+              {/* v226 chat no jogo OPCIONAL: desligado por omissao, so se pedires */}
+              <div className="rounded-xl bg-violet-400/8 border border-violet-300/25 p-2.5 space-y-2">
+                <p className="text-xs font-black">💬 Chat dentro do jogo · opcional</p>
+                <button type="button" aria-pressed={logic.chatEnabled} onClick={()=>setLogic({chatEnabled:!logic.chatEnabled})}
+                  className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${logic.chatEnabled?'bg-violet-300 text-violet-950 border-violet-100':'bg-white/7 border-white/12'}`}>
+                  {logic.chatEnabled?'✓ Chat ligado neste jogo':'Chat desligado (normal)'}</button>
+                <p className="text-[11px] text-zinc-400">Só liga quando pedires para este jogo (jogar com mais pessoas, NPC/polícia a avisar). Sem pedido, o jogo não tem chat nenhum. Pelo chat: “mete chat neste jogo” · “tira o chat do jogo”.</p>
+              </div>
               {/* modo-espectador-sistemas-tradicionais-v224 */}
               <div className="rounded-xl bg-cyan-400/8 border border-cyan-300/25 p-2.5 space-y-2">
                 <p className="text-xs font-black">👁️ Sistemas tradicionais · espectador, respawn, munições, inventário, placar</p>

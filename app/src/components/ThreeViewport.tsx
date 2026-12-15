@@ -398,6 +398,16 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           };
           return clips.find((c) => patterns[animation]?.test(c.name)) || clips.find((c) => /idle|walk/i.test(c.name)) || clips[0];
         };
+        // v226: clip EXATO da acao. So idle nao conta como andar: sem clip
+        // exato, ossos posados por codigo / vida do corpo inteiro mexem.
+        const exactClipFor = (clips: AnyObj[], animation: string) => {
+          const patterns: Record<string, RegExp> = {
+            idle: /idle|stand|respir/i, walk: /walk|andar|locomotion/i, walkback: /walk|andar/i, run: /run|sprint|corr/i,
+            attack: /attack|hit|sword|espada|atac/i, aim: /aim|shoot|fire|rifle|pistol|mirar|dispar/i, kick: /kick|soccer|football|chut|remat/i, punch: /punch|boxing|fight|murro|soco/i, jump: /jump|salt/i, dance: /dance|danc/i,
+            wave: /wave|acenar/i, swim: /swim|nadar/i, crouch: /crouch|agach/i, bounce: /bounce|jump/i,
+          };
+          return clips.find((c) => patterns[animation]?.test(c.name));
+        };
 
         interface Entry { group: AnyObj; object: Object3D; mixer?: AnyObj; action?: AnyObj; clipName?: string; bones?: Partial<Record<BoneRole, AnyObj>>; rest?: Map<AnyObj, AnyObj>; pivots?: Partial<Record<BoneRole, AnyObj>> }
         const entries = new Map<string, Entry>();
@@ -418,8 +428,36 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const skin = new THREE.MeshStandardMaterial({ color: '#e8b58c', roughness: 0.65 });
             const pants = new THREE.MeshStandardMaterial({ color: '#26324a', roughness: 0.8 });
             add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0);
-            add(new THREE.SphereGeometry(0.24, 24, 18), 0, 0.74, 0, skin);
-            add(new THREE.SphereGeometry(0.25, 24, 14), 0, 0.82, -0.04, new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: 0.9 })).scale.y = 0.72;
+            // v226 cara do heroi: olhos/sobrancelhas/nariz/boca/orelhas/
+            // bochechas (frente = +Z, como os sapatos). Cabelo atras/cima,
+            // nunca a tapar os olhos.
+            add(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 14), 0, 0.52, 0, skin); // pescoco
+            const head = add(new THREE.SphereGeometry(0.24, 28, 22), 0, 0.76, 0, skin);
+            head.scale.set(0.92, 1.05, 0.98);
+            const hair = add(new THREE.SphereGeometry(0.255, 28, 18), 0, 0.86, -0.055, new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: 0.92 }));
+            hair.scale.set(0.98, 0.78, 1.0);
+            const eyeWhite = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 });
+            const iris = new THREE.MeshStandardMaterial({ color: '#2b1c12', roughness: 0.25 });
+            const browMat = new THREE.MeshStandardMaterial({ color: '#2e2018', roughness: 0.9 });
+            for (const side of [-1, 1]) {
+              const eye = add(new THREE.SphereGeometry(0.045, 16, 12), side * 0.085, 0.79, 0.205, eyeWhite);
+              eye.scale.set(1, 1.15, 0.55);
+              add(new THREE.SphereGeometry(0.024, 14, 10), side * 0.085, 0.79, 0.238, iris);
+              add(new THREE.SphereGeometry(0.008, 8, 6), side * 0.077, 0.805, 0.256, eyeWhite);
+              const brow = add(new THREE.BoxGeometry(0.095, 0.018, 0.02), side * 0.088, 0.875, 0.215, browMat);
+              brow.rotation.z = side * -0.12;
+              const ear = add(new THREE.SphereGeometry(0.055, 12, 10), side * 0.225, 0.76, 0, skin);
+              ear.scale.set(0.45, 0.8, 0.65);
+              const cheek = add(new THREE.SphereGeometry(0.045, 12, 10), side * 0.13, 0.68, 0.185,
+                new THREE.MeshStandardMaterial({ color: '#e59a7a', roughness: 0.8 }));
+              cheek.scale.set(1, 0.7, 0.4);
+            }
+            const nose = add(new THREE.ConeGeometry(0.035, 0.09, 12), 0, 0.72, 0.235, skin);
+            nose.rotation.x = Math.PI / 2.25;
+            const mouth = add(new THREE.TorusGeometry(0.055, 0.012, 8, 18, Math.PI), 0, 0.645, 0.215,
+              new THREE.MeshStandardMaterial({ color: '#8a4638', roughness: 0.6 }));
+            mouth.rotation.z = Math.PI; // sorriso
+            add(new THREE.BoxGeometry(0.34, 0.07, 0.3), 0, -0.16, 0, pants); // cinto/cintura
             // v214: braços/pernas em pivôs no ombro/anca — mexem de verdade
             const pivot = (role: string, x: number, y: number, geo: AnyObj, material: AnyObj, drop: number) => {
               const g = new THREE.Group(); g.position.set(x, y, 0);
@@ -671,7 +709,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             {
               const animT = t * Math.max(0.1, o.animSpeed || 1);
               const clips: AnyObj[] = entry.group.userData.clips || [];
-              const hasClip = clips.some((c) => clipFor([c], o.animation) === c && c.name === entry.clipName && /aim|shoot|kick|punch|walk|run|idle|crouch|jump|attack|dance|wave|swim/i.test(c.name));
+              const hasClip = !!exactClipFor(clips, o.animation); // v226 exato
               const gaitPhase=(o as AnyObj).animPhase as number|undefined; const pose = poseAngles(o.animation, animT, gaitPhase);
               if (entry.bones && Object.keys(entry.bones).length >= 4 && !hasClip) {
                 for (const [role, bone] of Object.entries(entry.bones)) {
@@ -701,7 +739,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const gy = terrainHeightAt(w, player.x, player.z || 0); const wy = waterY(w);
             const feet = (player.y || 0) - 0.95;
             const moved = lastPlayerPos ? Math.hypot(player.x - lastPlayerPos.x, (player.z || 0) - lastPlayerPos.z) : 0;
-            if (gy < wy - 0.02 && feet < wy + 0.3 && (moved > 0.012 || t - lastRippleAt > 0.9)) {
+            if (gy < wy - 0.14 && feet < wy - 0.05 && (moved > 0.012 || t - lastRippleAt > 0.9)) { // v226 margem seca sem ripple
               if (t - lastRippleAt > 0.26) { lastRippleAt = t; ripples.push({ x: player.x, z: (player.z || 0) - worldGroup.position.z, born: t, power: Math.min(2, 0.7 + moved * 22) }); if (ripples.length > 14) ripples.shift(); }
               if (moved > 0.02) spawnSplash(player.x, wy + 0.08, player.z || 0, Math.min(1.8, 0.6 + moved * 18));
             }

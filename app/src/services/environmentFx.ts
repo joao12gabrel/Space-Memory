@@ -3,7 +3,7 @@
 // testáveis sem browser. O ThreeViewport desenha; o preview aplica a física.
 import type { WorldEnvironment } from './terrain3d';
 
-export const environmentFxVersion = 'agua-fisica-lava-vulcao-gelo-poeiras-v222';
+export const environmentFxVersion = 'agua-fisica-lava-vulcao-gelo-poeiras-v222+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
 
 export type AmbientFxKind = 'auto' | 'heat' | 'cold' | 'embers' | 'pollen' | 'off';
 
@@ -43,7 +43,9 @@ export function waterInteraction(input: {
 }): WaterInteraction {
   const depth = Math.max(0, input.waterY - input.groundY);
   const feetDepth = Math.max(0, input.waterY - input.feetY);
-  const inWater = depth > 0.04 && feetDepth > 0.02;
+  // v226 agua REAL: areia/margem seca nunca conta. So com profundidade
+  // visivel e pes bem submersos (ondas da margem nao disparam entrada).
+  const inWater = depth > 0.14 && feetDepth > 0.09;
   const deep = depth > 0.85 && feetDepth > 0.45;
   if (!inWater) return { depth, inWater: false, deep: false, buoyancy: 0, drag: 0, speedFactor: 1, splash: 0 };
   const sub = Math.min(1, feetDepth / 1.1);

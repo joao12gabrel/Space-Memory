@@ -156,6 +156,7 @@ export interface GameLogicConfig {
   menuEnabled: boolean; menuTitle: string; menuSubtitle: string;
   menuStyle: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor: string; startLabel: string; shopEnabled: boolean; settingsEnabled: boolean; // npc-ia-local-menus-agua-controlos-v225
   minimapEnabled: boolean; gpsEnabled: boolean; gpsLabel: string; gpsX: number; gpsZ: number;
+  chatEnabled: boolean; chatTitle: string; // v226 chat no jogo OPCIONAL, so quando pedido
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
 }
@@ -163,6 +164,7 @@ export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
   menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: true, settingsEnabled: true,
   minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
+  chatEnabled: false, chatTitle: 'Chat do jogo', // v226 desligado por omissao
   rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS },
 };
 const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps','death','respawn','reload','powerup','spectate']);
@@ -191,6 +193,8 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     gpsEnabled: g.gpsEnabled !== false,
     gpsLabel: String(g.gpsLabel || 'Objetivo').slice(0, 40),
     gpsX: clamp(finiteOr(g.gpsX, 6), -96, 96), gpsZ: clamp(finiteOr(g.gpsZ, -6), -96, 96),
+    chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
+    chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
       id: String(r?.id || `regra_${i}`).slice(0, 60),
       name: String(r?.name || `Regra ${i + 1}`).slice(0, 90),
@@ -450,26 +454,37 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   };
 }
 
-/** v220: jogador por omissão tem de mexer braços/pernas/pés. GLB com clips
- * reais fica; GLB estático (ex.: Garden Gnome) não é apagado — passa a NPC
- * e entra o herói articulado no spawn. */
+/** v226 (agua-real-todos-glb-cara-heroi-chat-opcional-v226): TODOS os
+ * personagens funcionam e mexem. O jogador escolhido/importado (GLB com
+ * clips, GLB estatico, sprite, bola) FICA jogador controlavel — nunca e
+ * despromovido. Se for estatico e ainda nao houver heroi articulado, junta
+ * o Heroi como companheiro NPC (tambem trocavel/controlavel). */
 export function isAnimatedPlayer(o: Object3D | undefined): boolean {
   return !!o && (o.kind === 'character' || (o.kind === 'glb' && !!o.glb?.animations?.length));
 }
 export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProject {
   const project = sanitizeStudio3DProject(projectIn);
-  const player = project.objects.find((o) => o.role === 'player');
-  if (isAnimatedPlayer(player)) return project;
+  const player = project.objects.find((o) => o.role === 'player' && o.visible)
+    || project.objects.find((o) => o.visible && (o.kind === 'character' || o.kind === 'glb' || o.kind === 'sprite' || o.kind === 'ball'));
+  if (!player) {
+    const hero = makeObject3D('character', 'Herói animado', '#10b981');
+    hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
+    hero.objective = 'Explorar, falar com NPC e completar o objetivo';
+    return { ...project, objects: [...project.objects, hero].slice(0, 120), updatedAt: Date.now() };
+  }
+  const objects = project.objects.map((o) => o.id === player.id && o.role !== 'player' ? { ...o, role: 'player' as const } : o);
+  const hasHero = objects.some((o) => o.visible && o.kind === 'character');
+  if (isAnimatedPlayer(player) || hasHero || objects.length >= 120) return { ...project, objects };
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
-  hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
-  hero.x = player?.x ?? 0; hero.z = player?.z ?? 0; hero.y = 0;
-  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
-  const objects = project.objects.map((o) => o.id === player?.id
-    ? { ...o, role: 'npc' as const, collection: 'Jogo · NPCs', x: o.x + 2.4, behavior: 'talk' as const,
-        objective: o.objective || 'Personagem da cena: falar com o jogador', dialogue: o.dialogue || 'Olá! Eu fico aqui na cena.' }
-    : o);
+  hero.role = 'npc'; hero.collection = 'Jogo · NPCs'; hero.animation = 'wave'; hero.behavior = 'wander';
+  hero.x = player.x + 2.4; hero.z = player.z; hero.y = 0;
+  hero.objective = 'Acompanhar e ajudar o jogador';
+  hero.dialogue = 'Estou aqui! Podes trocar para mim nos botões de personagem.';
   return { ...project, objects: [...objects, hero].slice(0, 120), updatedAt: Date.now() };
 }
+/** v226: personagens trocaveis/controlaveis — todos os visiveis, qualquer papel. */
+export const isPlayableCharacter = (o: Object3D): boolean =>
+  o.visible && (o.kind === 'character' || o.kind === 'glb' || o.kind === 'sprite' || o.kind === 'ball') && o.role !== 'item' && o.role !== 'background';
 
 export function loadStudio3DProject(): Studio3DProject {
   try {

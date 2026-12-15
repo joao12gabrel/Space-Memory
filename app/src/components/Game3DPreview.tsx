@@ -3,12 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
+import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, isPlayableCharacter, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
 import { evaluateLogicRules } from '../services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
-import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, waterY, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
+import { endlessObstacles, normalizeWorld3D, terrainHeightAt, waterY, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../services/rigAnimation'; // andar-realista-bracos-pes-poeira-sons-v219
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
@@ -17,6 +17,7 @@ import { waterInteraction } from '../services/environmentFx'; // agua-fisica-lav
 import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponIndex, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // comandos-ecra-troca-arma-personagem-chuva-v223
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
+import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -63,12 +64,33 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [runId,setRunId]=useState(0);
   const [audioOn,setAudioOn]=useState(()=>loadAudioProfile(project).enabled); // v204
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
-  const candidates=project.objects.filter(o=>o.visible&&(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'||o.kind==='ball')&&(o.role==='player'||o.role==='npc'||o.role==='enemy'));
+  const candidates=project.objects.filter(isPlayableCharacter); // v226 TODOS os personagens/GLB trocaveis
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
   const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:1);
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
+  // v226 chat no jogo OPCIONAL: estado existe sempre, UI so se logic.chatEnabled
+  const [chatOpen,setChatOpen]=useState(false);
+  const [chatDraft,setChatDraft]=useState('');
+  const [chatMessages,setChatMessages]=useState<InGameChatMessage[]>([]);
+  const chatAlertAtRef=useRef(new Map<string,number>());
+  const pushChat=useCallback((author:string,text:string,kind:InGameChatMessage['kind'])=>{
+    setChatMessages(prev=>pushChatMessage(prev,author,text,kind,Date.now()));
+  },[]);
+  const sendChat=useCallback(()=>{
+    const text=cleanChatText(chatDraft); if(!text||!logic.chatEnabled)return;
+    setChatDraft(''); pushChat(player?.name||'Jogador',text,'player');
+    const actors=project.objects.filter(o=>o.visible&&o.id!==activeIdRef.current&&(o.role==='npc'||o.role==='enemy'||isPlayableCharacter(o)));
+    const nearest=actors.sort((a,b)=>{
+      const da=Math.hypot((hud.actors[a.id]?.x??a.x)-hud.px,(hud.actors[a.id]?.z??(a.z||0))-hud.pz);
+      const db=Math.hypot((hud.actors[b.id]?.x??b.x)-hud.px,(hud.actors[b.id]?.z??(b.z||0))-hud.pz);
+      return da-db;})[0];
+    window.setTimeout(()=>{
+      if(nearest)pushChat(nearest.name,npcChatReply({name:nearest.name,role:nearest.role||'npc',objective:nearest.objective,dialogue:nearest.dialogue},text,game.objective),nearest.role==='enemy'?'enemy':'npc');
+      else pushChat('Sistema','Sem NPC/inimigos neste jogo para responder. Adiciona um NPC ou guarda no Estúdio/chat.','system');
+    },450);
+  },[chatDraft,logic.chatEnabled,player?.name,pushChat,project.objects,hud.actors,hud.px,hud.pz,game.objective]);
   const runtimeProjectRef=useRef<Studio3DProject|null>(project);
   const runtimeCameraRef=useRef<{yaw:number;pitch:number;zoom:number}|null>(null);
   const runtimeFrameRef=useRef(0);
@@ -104,7 +126,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(down&&action==='pause')togglePause();
       if(down&&action==='restart')restart();
     };
-    const down=(e:KeyboardEvent)=>{startAudio();const a=actionForKey(profileRef.current,e.key);
+    const down=(e:KeyboardEvent)=>{if((e.target as HTMLElement)?.closest?.('input,textarea,select'))return;startAudio();const a=actionForKey(profileRef.current,e.key);
       if(a){e.preventDefault();press(a,true);} if(e.key==='Escape'&&!document.fullscreenElement)onClose();};
     const up=(e:KeyboardEvent)=>press(actionForKey(profileRef.current,e.key),false);
     const connected=(e:GamepadEvent)=>setPadName(e.gamepad.id.slice(0,42));
@@ -124,7 +146,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     resize();window.addEventListener('resize',resize);
     const ro=typeof ResizeObserver!=='undefined'?new ResizeObserver(resize):null;ro?.observe(canvas);
     const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);
-    const groundAt=(x:number,z:number)=>terrainGroundHeightAt(world,x,z); // v200 pés no topo visual
+    const groundAt=(x:number,z:number)=>terrainHeightAt(world,x,z); // v226 chao fisico = terreno visual suave (sem agua falsa)
     const groundY=groundAt(player.x,player.z||0);
     const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
@@ -134,7 +156,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
-    for(const o of project.objects.filter(a=>((a.role==='npc'||a.role==='enemy')||a.id===player.id)&&a.visible)){
+    for(const o of project.objects.filter(a=>isPlayableCharacter(a)||a.id===player.id)){ // v226 todos os GLB/personagens com ator
       let ax=o.x,az=o.z||0;
       if(o.spawnMode==='random'){const r=Math.max(1,o.spawnRadius??5);const ang=Math.random()*Math.PI*2;const dist=r*(0.35+Math.random()*0.65);ax+=Math.cos(ang)*dist;az+=Math.sin(ang)*dist;
         if(Math.hypot(ax-player.x,az-(player.z||0))<2.6){ax=player.x+3.2;az=(player.z||0)-2.4;}}
@@ -305,10 +327,10 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           if(desiredVx<-0.1)rt.dir=-1;else if(desiredVx>0.1)rt.dir=1;
         }
         // npc-ia-local-menus-agua-controlos-v225: cérebros locais por género (sem API)
-        for(const o of project.objects.filter(a=>(a.role==='npc'||a.role==='enemy')&&a.visible&&a.id!==rt.activeId)){
+        for(const o of project.objects.filter(a=>isPlayableCharacter(a)&&a.id!==rt.activeId)){ // v226 todos mexem
           const st=rt.actors.get(o.id); if(!st||st.dead)continue;
           const item=project.objects.find(x=>x.role==='item'&&x.visible&&!rt.collected.has(x.id));
-          const brain=decideBrain({role:o.role as 'npc'|'enemy',behavior:o.behavior,objective:o.objective,genre:`${profileId} ${game.objective||''}`,
+          const brain=decideBrain({role:o.role==='enemy'?'enemy':'npc',behavior:o.behavior||(o.role==='enemy'?'patrol':'wander'),objective:o.objective,genre:`${profileId} ${game.objective||''}`,
             x:st.x,z:st.z,homeX:o.x,homeZ:o.z||0,spawnRadius:o.spawnRadius,playerX:rt.body.x,playerZ:rt.body.z,
             health:st.health,seed:st.seed,nowMs:now,speed:(o.role==='enemy'?game.enemySpeed:0.85)*(o.actorSpeed??1),
             goalX:logic.gpsX,goalZ:logic.gpsZ,itemX:item?.x,itemZ:item?.z});
@@ -316,6 +338,10 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           const stepLen=Math.hypot(st.vx,st.vz)*dt;st.x+=st.vx*dt;st.z+=st.vz*dt;
           st.x=Math.max(-half,Math.min(half,st.x));st.z=Math.max(-half,Math.min(half,st.z));
           if(stepLen>0.001)st.phase+=stepLen*5.2;
+          if(logic.chatEnabled&&o.role==='enemy'&&Math.hypot(rt.body.x-st.x,rt.body.z-st.z)<6.5&&now-(chatAlertAtRef.current.get(o.id)||0)>14000){
+            chatAlertAtRef.current.set(o.id,now);
+            pushChat(o.name,chatAlert({name:o.name,role:'enemy',objective:o.objective},'spotted'),'enemy'); // v226 policia/inimigo avisa
+          }
           if(brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500){
             rt.brainAttackAt.set(o.id,now);rt.lives-=1;rt.invincibleUntil=now+1400;
             say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
@@ -363,7 +389,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
               const side=rt.footSide?0.22:-0.22;
               const fxX=rt.body.x+(Math.abs(rt.body.vz)>Math.abs(rt.body.vx)?side:0);
               const fxZ=rt.body.z+(Math.abs(rt.body.vz)>Math.abs(rt.body.vx)?0:side);
-              const gy=groundAt(fxX,fxZ); const inWater=world.enabled&&world.environment!=='city'&&gy<waterY(world)+0.12;
+              const gy=groundAt(fxX,fxZ); const inWater=world.enabled&&world.environment!=='city'&&gy<waterY(world)-0.14; // v226 margem seca = poeira
               if(inWater){fx('splash',fxX,waterY(world)+0.04,fxZ,running?1.25:0.85);playGameAudio(audioProfileRef.current,'splash');}
               else{fx('foot-dust',fxX,gy+0.04,fxZ,running?1.35:0.75);playGameAudio(audioProfileRef.current,running?'run':'step');}
               if(running)fx('trail',rt.body.x-rt.dir*0.4,gy+0.16,rt.body.z,0.9);
@@ -615,7 +641,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -650,8 +676,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
       {!!hud.message&&<div className="absolute z-20 top-[74px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
       <div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw]">
-        {candidates.length>1&&<div className="flex gap-1.5 flex-wrap" aria-label="Trocar personagem">
-          {candidates.slice(0,4).map(c=><button key={c.id} type="button" aria-pressed={c.id===activeId}
+        {candidates.length>1&&<div className="flex gap-1.5 overflow-x-auto max-w-[72vw] pb-1" aria-label="Trocar personagem">
+          {candidates.map(c=><button key={c.id} type="button" aria-pressed={c.id===activeId}
             onClick={()=>{startAudio();switchRequestRef.current=c.id;}}
             className={`min-h-[44px] px-2.5 rounded-full backdrop-blur border text-xs font-black ${c.id===activeId?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>🧍 {c.name.slice(0,14)}</button>)}
         </div>}
@@ -664,10 +690,30 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🧨 Recarregar</button>}
           {logic.systems.scoreboardEnabled&&<button type="button" onClick={()=>setShowScoreboard(v=>!v)} aria-pressed={showScoreboard} aria-label="Placar"
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🏆 Placar</button>}
+          {logic.chatEnabled&&<button type="button" onClick={()=>setChatOpen(v=>!v)} aria-pressed={chatOpen} aria-label="Chat do jogo"
+            className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${chatOpen?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>💬 Chat{chatMessages.length?` ${chatMessages.length}`:''}</button>}
           <button type="button" onClick={()=>setRainOn(v=>!v)} aria-pressed={rainOn} aria-label="Chuva"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${rainOn?'bg-sky-400 text-sky-950 border-sky-200':'bg-black/55 text-white border-white/25'}`}>🌧️ Chuva</button>
         </div>
       </div>
+      {/* v226 chat OPCIONAL: so existe se logic.chatEnabled (pedido da pessoa) */}
+      {logic.chatEnabled&&chatOpen&&<section className="absolute z-40 left-2 bottom-[min(58vw,236px)] w-[min(88vw,340px)] rounded-2xl bg-zinc-950/92 backdrop-blur border border-emerald-300/35 p-2.5 space-y-2" aria-label={logic.chatTitle}>
+        <div className="flex items-center gap-2"><h3 className="font-black flex-1 text-sm">💬 {logic.chatTitle}</h3>
+          <button type="button" onClick={()=>setChatOpen(false)} className="min-h-[44px] px-3 rounded-xl bg-white/10 text-xs font-black">Fechar</button></div>
+        <div className="space-y-1.5 max-h-[32dvh] overflow-y-auto pr-1" aria-live="polite">
+          {!chatMessages.length&&<p className="text-xs text-zinc-300">Escreve uma mensagem — NPC responde, polícia/inimigos avisam os outros quando te veem.</p>}
+          {chatMessages.map(m=><p key={m.id} className={`text-xs leading-snug rounded-xl px-2.5 py-2 ${m.kind==='player'?'bg-emerald-400/20 ml-8':m.kind==='enemy'?'bg-red-400/15 mr-8':m.kind==='system'?'bg-white/8 text-zinc-300':'bg-sky-400/15 mr-8'}`}>
+            <b>{m.author}:</b> {m.text}</p>)}
+        </div>
+        <div className="flex gap-1.5">
+          <input value={chatDraft} onChange={e=>setChatDraft(e.target.value.slice(0,180))}
+            onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();sendChat();}}}
+            placeholder="Escreve para o jogo…" aria-label="Mensagem do chat do jogo"
+            className="flex-1 min-w-0 min-h-[48px] rounded-xl bg-black/50 border border-white/15 px-3 text-sm" />
+          <button type="button" onClick={sendChat} disabled={!chatDraft.trim()}
+            className="min-h-[48px] px-4 rounded-xl bg-emerald-400 text-emerald-950 font-black disabled:opacity-40">Enviar</button>
+        </div>
+      </section>}
       {/* v218 minimapa + GPS: jogador, moedas/itens, inimigos, NPC e alvo */}
       {logic.minimapEnabled&&player&&(()=>{const halfM=Math.max(6,normalizeWorld3D(project.world).size/2);const mx=(x:number)=>50+(x/halfM)*46;const mz=(z:number)=>50+(z/halfM)*46;
         const gpsDist=Math.hypot(logic.gpsX-hud.px,logic.gpsZ-hud.pz);const bearing=Math.atan2(logic.gpsX-hud.px,-(logic.gpsZ-hud.pz))*180/Math.PI;

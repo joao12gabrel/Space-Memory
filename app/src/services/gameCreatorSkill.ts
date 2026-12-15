@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217';
+export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -25,6 +25,7 @@ export const GAME_STRUCTURE_KNOWLEDGE = [
   '9) Sandbox: codigo compila, personagem em pe, limites finitos, fisica simulada; falhou = nada muda e erro dito. Dual AI cria/critica/verifica quando ha chaves.',
   '11) Build Game Chat v218: ' + 'logica composta ilimitada, moedas, menu inicial/pausa, GPS/minimapa, objetivos e posicoes editaveis falando ou na aba.',
   '12) Sistemas tradicionais v224 (modo-espectador-sistemas-tradicionais-v224): espectador estilo CS (morrer -> ver os outros em campo, setas anterior/seguinte, camara livre), respawn/checkpoint, municoes/carregador/recarregar, inventario/hotbar 1-6, kill feed, placar/equipas, temporizador de ronda e power-ups — configuraveis no painel e pelo chat («liga modo espectador», «respawn em 5 segundos», «ronda de 90 segundos»), guardados no projeto; regras disparam em morte/respawn/recarregar/power-up/espectador.',
+  '13) Chat dentro do jogo v226: OPCIONAL e desligado por omissao — so entra se a pessoa pedir para aquele jogo (multiplayer/amigos/NPC-policia a falar). Sem pedido, nunca meter chat. Todos os personagens/GLB mexem e sao controlaveis; agua so com pes submersos; heroi com cara.',
   '10) Auto-evolucao: cada criacao/feedback vira licao+registo local reutilizavel (genero/ambiente/gosto); nao e retreino de pesos nem magia.',
 ].join('\n');
 

@@ -2,7 +2,7 @@
 // determinística. Sub-passos + resolução por eixo impedem atravessar chão,
 // paredes e objetos mesmo com velocidade alta ou frames lentos no Android.
 import type { Object3D, Studio3DProject } from './studio3d';
-import { normalizeWorld3D, terrainGroundHeightAt } from './terrain3d';
+import { normalizeWorld3D, terrainHeightAt } from './terrain3d'; // v226 chao fisico = terreno visual suave
 
 export const physics3dVersion = 'fisicas-terreno-camara-sprites-3ias-v200';
 
@@ -211,7 +211,7 @@ export interface PhysicsValidation { ok: boolean; checks: Array<{ name: string; 
 export function validateGamePhysics(project: Studio3DProject): PhysicsValidation {
   const world = normalizeWorld3D(project.world);
   const game = project.game;
-  const groundAt = (x: number, z: number) => terrainGroundHeightAt(world, x, z);
+  const groundAt = (x: number, z: number) => terrainHeightAt(world, x, z); // v226 sem quantizacao (agua falsa na margem)
   const colliders = collidersFromObjects(project.objects, groundAt);
   const bounds = Math.max(4, world.size / 2 - 0.6);
   const opts: PhysicsOptions = { gravity: game?.gravity ?? 14, jumpPower: game?.jumpPower ?? 6.2, bounds, groundAt, colliders };

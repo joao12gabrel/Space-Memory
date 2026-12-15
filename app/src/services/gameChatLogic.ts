@@ -8,6 +8,7 @@
 // cada regra nova entra no mesmo grafo guardado no projeto.
 import { normText } from './chatGalleryTasks';
 import { GAME_BRAINS_KNOWLEDGE } from './gameBrains'; // npc-ia-local-menus-agua-controlos-v225
+import { IN_GAME_CHAT_KNOWLEDGE } from './gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
@@ -28,9 +29,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   TRADITIONAL_SYSTEMS_KNOWLEDGE,
   GAME_BRAINS_KNOWLEDGE,
   'MENUS PERSONALIZADOS v225: Start/Loja/Configuracoes, estilos classic/neon/fantasy/minimal/racing, cor e rotulo Start pelo chat. Loja compra vida/municoes/velocidade/salto/arma com moedas.',
+  IN_GAME_CHAT_KNOWLEDGE,
+  'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems'; // v224
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat'; // v226 chat opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -142,6 +145,11 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   if (question) return null;
 
 
+  // v226 chat DENTRO do jogo: OPCIONAL, so com pedido explicito para este jogo.
+  if (/\b(chat (no|do|dentro do) jogo|chat com (a )?(policia|npc|inimigos|amigos)|jogo (multiplayer|com chat|para jogar com (amigos|mais pessoas))|jogar com (amigos|mais pessoas).*chat|sem chat|tira(r)? o chat)\b/.test(t)
+      || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
+    return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
+  }
   // v224 sistemas tradicionais: espectador/respawn/municoes/inventario/
   // kill feed/placar/equipas/ronda/power-ups pelo chat.
   if (/\b(espectador|respawn|renascer|checkpoint|municoes|recarregar|carregador|inventario|hotbar|kill feed|placar|scoreboard|equipas|equipes|power[- ]?ups?|ronda de \d+|temporizador de ronda)\b/.test(t)
@@ -218,7 +226,7 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   const wantsMenu = /\bmenu\b/.test(t);
   const wantsMap = /\b(minimapa|mini mapa|mapa gps|gps)\b/.test(t);
   const wantsGame = /\bjogo\b/.test(t);
-  if (verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo|espectador|respawn|municoes|inventario|placar|power/.test(t))) {
+  if (verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo|espectador|respawn|municoes|inventario|placar|power|chat|multiplayer/.test(t))) {
     return { kind: 'build', instruction: text, count: num(t, /(\d+)\s*moedas/) };
   }
   if (verb && wantsCoins) {
@@ -286,6 +294,7 @@ export function logicCode(project: Studio3DProject): string {
     `moedas enabled=${logic.coinsEnabled} valor=${logic.coinValue} objetivo=${logic.coinTarget}`,
     `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}" estilo=${logic.menuStyle} cor=${logic.menuColor} start="${logic.startLabel}" loja=${logic.shopEnabled} configuracoes=${logic.settingsEnabled}`,
     `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
+    `chatNoJogo enabled=${logic.chatEnabled} (opcional, so quando pedido) titulo="${logic.chatTitle}"`,
     ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
       `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
     `sistemas espectador=${logic.systems.spectatorEnabled} aoMorrer=${logic.systems.spectatorOnDeath} respawn=${logic.systems.respawnEnabled}/${logic.systems.respawnSeconds}s checkpoint=${logic.systems.checkpointEnabled} municoes=${logic.systems.ammoEnabled} carregador=${logic.systems.magazineSize} recarregar=${logic.systems.reloadSeconds}s reserva=${logic.systems.reserveAmmo} inventario=${logic.systems.inventoryEnabled} killFeed=${logic.systems.killFeedEnabled} placar=${logic.systems.scoreboardEnabled} equipas=${logic.systems.teamsEnabled} ronda=${logic.systems.roundTimerSeconds}s powerups=${logic.systems.powerupsEnabled}`,
@@ -401,6 +410,12 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     }
   }
 
+  if (cmd.kind === 'game-chat' || (cmd.kind === 'build' && /chat|multiplayer|jogar com amigos|mais pessoas/.test(t))) {
+    logic.chatEnabled = cmd.kind === 'game-chat' ? cmd.enabled !== false : true;
+    notes.push(logic.chatEnabled
+      ? '💬 chat dentro do jogo LIGADO (pediste): botão 💬 no preview, NPC responde, polícia/inimigos avisam os outros'
+      : '💬 chat dentro do jogo DESLIGADO: sem botão nem painel no jogo');
+  }
   if (cmd.kind === 'systems' && cmd.systems) {
     logic.systems = { ...logic.systems, ...cmd.systems };
     const sy = logic.systems;
@@ -453,6 +468,7 @@ export const GAME_CHAT_HELP = [
   'Exemplos: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “mete 20 moedas que valem 5 pontos” · “cria menu inicial chamado Aventura” · “liga o minimapa” · “GPS para a Estrela” / “GPS x=6 z=-6”',
   'Lógica: “quando apanhar 10 moedas ganha o jogo” · “quando bater no inimigo perde 1 vida” · “a cada 10 segundos ganha 5 pontos” · “quando saltar mostra mensagem: Boa!” · “quando chegar ao GPS ganha o jogo”',
   'NPC/inimigos: “adiciona 3 inimigos chamados Guarda spawn aleatório raio 8 patrulha objetivo proteger o castelo” · “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão” · “spawn do Guarda aleatório” · “comportamento do Guarda perseguir” · “usa jogador animado”.',
+  'Chat no jogo (OPCIONAL, só se pedires): “mete chat neste jogo” · “chat com a polícia a avisar” · “tira o chat do jogo”. Sem pedido, nenhum jogo tem chat.',
   'Sistemas tradicionais: “liga modo espectador” · “espectador quando morrer” · “respawn em 5 segundos” · “liga munições carregador 12 recarregar 2 segundos” · “liga inventário e kill feed” · “placar com equipas” · “ronda de 90 segundos” · “liga power-ups” · “quando morrer entra em modo espectador”.',
   'Posições: “move Caixa para x=3 z=-2” · “move o inimigo 2 para a esquerda” · também sliders/números/setas em Propriedades.',
   'Conversa normal continua conversa; só comandos claros de construção executam. Sandbox valida antes de aplicar.',
