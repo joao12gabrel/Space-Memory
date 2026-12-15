@@ -481,6 +481,7 @@ export const DrawingStudio: React.FC<{
       setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter(validStroke), mirrored] } : l)));
     }
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter((x) => validStroke(x) && x !== stroke), stroke] } : l)));
+    if (stroke.tool === 'clone') setNotice('🧬 Textura clonada da foto. Continua a arrastar para mais, ◎ muda a origem, ou Desfazer volta atrás. Vota 👍/👎 em baixo.');
     force((v) => v + 1);
   };
 
@@ -817,8 +818,20 @@ export const DrawingStudio: React.FC<{
       setNotice(`⚠️ Pintura IA não conseguiu agora: ${err instanceof Error ? err.message : 'sem rota de visão a responder.'} A 🎨 Pintura local e o Clone continuam disponíveis.`);
     } finally { setAiPaintBusy(false); render(); }
   };
+  // trace-pintura-clone-ativa-v172: ativar Pintura/Clone nunca é silencioso.
+  // Antes os botões do painel só faziam setTool com a folha longe acima:
+  // no telemóvel parecia que nada acontecia. Agora: aviso visível no topo,
+  // estado ativo no botão e scroll suave até à folha para tocar/arrastar.
+  const scrollToCanvas = () => { window.setTimeout(() => canvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+  const activateTool = (t: Tool, scroll = true) => {
+    setTool(t);
+    if (t === 'paint') setNotice('🎨 Pintura local ATIVA — toca dentro de uma região com contorno fechado na folha (ex.: dentro do carro). Pinta com a cor atual, com luz/textura da foto. Sem contorno fechado, fecha primeiro com Caneta/Forma.');
+    else if (t === 'clone') { if (!cloneSource) setCloneArming(true); setNotice(traceUrl ? (cloneSource && !cloneArming ? '🧬 Clone stamp ATIVO — origem já definida (mira azul na folha). Arrasta noutra zona para copiar a textura real da foto.' : '🧬 Clone stamp ATIVO — 1) toca na zona da foto que queres copiar (origem, mira azul) 2) arrasta onde queres colar.') : '🧬 Clone stamp ATIVO, mas copia da foto de referência — carrega primeiro uma foto para trace.'); }
+    else if (t === 'fill') setNotice('🪣 Balde ATIVO — toca dentro de uma forma com contorno fechado para encher com a cor atual.');
+    if (scroll) scrollToCanvas();
+  };
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
-    <button type="button" onClick={() => setTool(t)} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
+    <button type="button" onClick={() => (t === 'paint' || t === 'clone' || t === 'fill' ? activateTool(t) : setTool(t))} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
   );
 
   return (
@@ -1040,9 +1053,22 @@ export const DrawingStudio: React.FC<{
           <p className="text-[11px] leading-relaxed text-zinc-300">A visão (OpenRouter → NVIDIA → Gemini/Gemma) pinta por cima do teu trace/foto com cor, gradientes, luz, sombra e textura — como uma pintura acabada, mantendo sujeito e composição. Local e sem quota: 🎨 Pintura realista (toca na região) e 🧬 Clone stamp (copia textura real da foto). Depois vota 👍/👎: se ficar irrealista, o motivo vira lição.</p>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => void paintWithAi()} disabled={aiPaintBusy} aria-busy={aiPaintBusy} className="min-h-[44px] px-3 rounded-xl bg-pink-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiPaintBusy ? '⏳ A pintar com IA…' : '🎨 Pintar com IA (realista)'}</button>
-            <button type="button" onClick={() => setTool('paint')} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">🎨 Pintura local</button>
-            <button type="button" onClick={() => setTool('clone')} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">🧬 Clone stamp</button>
+            <button type="button" onClick={() => activateTool('paint')} aria-pressed={tool === 'paint'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'paint' ? 'bg-pink-400 text-zinc-950 ring-2 ring-pink-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'paint' ? '✓ Pintura local ativa — toca na folha' : '🎨 Pintura local'}</button>
+            <button type="button" onClick={() => activateTool('clone')} aria-pressed={tool === 'clone'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'clone' ? 'bg-sky-400 text-zinc-950 ring-2 ring-sky-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'clone' ? '✓ Clone ativo — toca/arrasta na folha' : '🧬 Clone stamp'}</button>
+            <button type="button" onClick={() => activateTool('fill')} aria-pressed={tool === 'fill'} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${tool === 'fill' ? 'bg-emerald-400 text-zinc-950' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>🪣 Balde</button>
+            <button type="button" onClick={undo} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">↩ Desfazer</button>
             {aiPaint && <button type="button" onClick={() => downloadSvgText(aiPaint, 'space-memory-pintura-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Pintura IA outra vez</button>}
+          </div>
+          <div className="rounded-xl bg-black/30 border border-white/10 p-2.5 space-y-2" aria-label="Como usar pintura local e clone">
+            <p role="status" aria-live="polite" className="text-[11px] font-bold text-pink-50">{tool === 'paint' ? '🎨 Pintura local ativa: toca dentro do contorno fechado na folha.' : tool === 'clone' ? (cloneSource && !cloneArming ? '🧬 Clone ativo: origem definida (mira azul) — arrasta onde queres colar a textura.' : '🧬 Clone ativo: toca primeiro na origem a copiar, depois arrasta onde colar.') : 'Toca em Pintura local ou Clone stamp — a folha sobe para ti e a ferramenta fica ativa.'}</p>
+            <p className="text-[11px] text-zinc-400">Passos: <b>1</b> fecha o contorno (Caneta/Forma) · <b>2</b> escolhe a cor · <b>3</b> Pintura local e toca dentro. Clone: <b>1</b> toca na origem · <b>2</b> arrasta no destino — copia píxeis reais da foto, bom para estrada/erva/pele.</p>
+            <div className="flex flex-wrap items-center gap-1.5" aria-label="Cor rápida da pintura">
+              {COLORS.map((c) => <button key={c} type="button" aria-label={`Cor da pintura ${c}`} aria-pressed={color === c} onClick={() => { setColor(c); setNotice('🎨 Cor da pintura escolhida. Toca em Pintura local e depois dentro do contorno.'); }} className={`w-9 h-9 rounded-full border-2 ${color === c ? 'border-pink-300 scale-110' : 'border-white/25'}`} style={{ background: c }} />)}
+              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Cor personalizada da pintura" className="w-10 h-10 rounded-lg bg-transparent" />
+            </div>
+            <label className="block text-[11px] text-zinc-300">Intensidade da pintura: {Math.round(paintStrength * 100)}%<input type="range" min={15} max={100} value={Math.round(paintStrength * 100)} onChange={(e) => setPaintStrength(Number(e.target.value) / 100)} aria-label="Intensidade da pintura local" className="w-full accent-pink-400" /></label>
+            <label className="block text-[11px] text-zinc-300">Tamanho do clone: {sizes.clone}px<input type="range" min={8} max={90} value={sizes.clone} onChange={(e) => setSizes((p) => ({ ...p, clone: Number(e.target.value) }))} aria-label="Tamanho do clone stamp" className="w-full accent-sky-400" /></label>
+            {tool === 'clone' && <button type="button" onClick={() => { setCloneArming(true); setNotice('🧬 Toca na folha onde fica a nova origem do clone.'); scrollToCanvas(); }} className="min-h-[44px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">◎ Definir nova origem do clone</button>}
           </div>
           {aiPaint && (
             <div className="space-y-1.5">
@@ -1123,4 +1149,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159 trace-mistura-ferramenta-v160 trace-pintura-clone-v161 pintura-ia-realista-v161';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159 trace-mistura-ferramenta-v160 trace-pintura-clone-v161 pintura-ia-realista-v161 trace-pintura-clone-ativa-v172';
