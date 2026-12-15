@@ -133,6 +133,14 @@ export interface ChatMessage {
     projectName: string;
     action: 'created' | 'switched';
   };
+  // chat-galeria-tarefas-v175: resultado da camada de tarefa chat↔galeria
+  // (passos executados, fotos envolvidas e próximos pedidos clicáveis).
+  galleryTask?: {
+    title: string;
+    steps: string[];
+    items: Array<{ id: string; name: string; url: string; projectId: string }>;
+    suggestions: string[];
+  };
 }
 
 export interface Conversation {

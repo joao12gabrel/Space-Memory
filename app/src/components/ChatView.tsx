@@ -33,7 +33,8 @@ import { buildAnswerQuality } from '../services/answerQuality';
 import { isChatErrorContent, stripToolCallLeaks } from '../services/chatSanitize';
 import { buildPromptSuggestions } from '../services/promptSuggestions';
 import { analyzeLocalVideoFile, getSessionVideoUrl } from '../services/webReader';
-import { ChatAttachment, ChatMessage, Conversation, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
+import { ChatAttachment, ChatMessage, Conversation, GalleryItem, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
+import { galleryItemLabel, normText } from '../services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { CodeBlockCard } from './CodeBlockCard';
 import { ProductivityPanel } from './ProductivityPanel';
 import { LinkVideoModal } from './LinkVideoModal';
@@ -43,6 +44,7 @@ interface ChatViewProps {
   userName: string;
   groqKey: string;
   projects: Project[];
+  gallery: GalleryItem[]; // chat-galeria-tarefas-v175: @foto no compositor
   activeProject: Project;
   activeConversation: Conversation;
   activeRulesCount: number;
@@ -677,6 +679,51 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
+        {!isUser && msg.galleryTask && (
+          <div className="mt-3 p-2.5 rounded-2xl bg-sky-500/8 border border-sky-400/25 space-y-2" aria-label="Camada de tarefa chat galeria">
+            <p className="text-[11px] font-bold text-sky-300">📸 {msg.galleryTask.title}</p>
+            {msg.galleryTask.items.length > 0 && (
+              <div className="grid grid-cols-4 gap-1.5">
+                {msg.galleryTask.items.slice(0, 12).map((item) => (
+                  <div key={item.id} className="min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => onOpenGalleryImage(item.id, item.projectId)}
+                      className="block w-full rounded-xl overflow-hidden border border-white/12 active:scale-[0.98]"
+                      aria-label={`Abrir ${item.name} na galeria`}
+                    >
+                      <img src={item.url} alt={item.name} referrerPolicy="no-referrer" className="w-full h-16 object-cover" />
+                    </button>
+                    <p className="mt-0.5 text-[9px] leading-tight text-zinc-400 truncate">@{item.name}</p>
+                    <button
+                      type="button"
+                      onClick={() => onEditGalleryImage(item.id)}
+                      className="text-[9px] font-bold text-emerald-300"
+                    >
+                      Editar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {msg.galleryTask.suggestions.length > 0 && (
+              <div className="flex flex-wrap gap-1.5" aria-label="Próximos pedidos">
+                {msg.galleryTask.suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    disabled={followUpDisabled}
+                    onClick={() => onFollowUp(suggestion, msg)}
+                    className="min-h-[36px] px-2.5 rounded-full bg-white/6 border border-sky-400/30 text-[11px] text-sky-200 disabled:opacity-40"
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {msg.previews && msg.previews.length > 0 && (
           <div className="mt-3 space-y-2.5">
             {msg.previews.map((prev) => {
@@ -941,6 +988,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   userName,
   groqKey,
   projects,
+  gallery,
   activeProject,
   activeConversation,
   activeRulesCount,
@@ -1083,6 +1131,21 @@ export const ChatView: React.FC<ChatViewProps> = ({
     () => buildPromptSuggestions({ draft: input, projectName: activeProject.name, messages: activeConversation.messages }),
     [input, activeProject.name, activeConversation.messages]
   );
+  // chat-galeria-tarefas-v175: escrever @ mostra as fotos da galeria para
+  // escolher com miniatura; -/* mostra os atalhos da camada de tarefa.
+  const mentionTail = input.match(/@([\p{L}\p{N}_-]*)$/u);
+  const mentionCandidates = mentionTail
+    ? gallery
+        .filter((g) => !mentionTail[1] || normText(galleryItemLabel(g)).includes(normText(mentionTail[1])) ||
+          normText((g.tags || []).join(' ')).includes(normText(mentionTail[1])))
+        .slice(0, 8)
+    : [];
+  const applyMention = (item: GalleryItem) => {
+    setInput((prev) => prev.replace(/@([\p{L}\p{N}_-]*)$/u, `@"${galleryItemLabel(item)}" `));
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+  const showGalleryCommands = /^[-*]/.test(input.trim()) && !mentionTail;
+
   const applySuggestion = (text: string, append = false) => {
     setInput((prev) => {
       if (!append) return text;
@@ -1823,6 +1886,33 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
+          {mentionTail && (
+            <div className="p-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/30" aria-label="Escolher foto da galeria">
+              <p className="px-1 pb-1.5 text-[11px] font-semibold text-sky-300">📸 @foto da galeria — toca para escolher</p>
+              {mentionCandidates.length ? (
+                <div className="flex gap-2 overflow-x-auto no-scrollbar">
+                  {mentionCandidates.map((item) => (
+                    <button key={item.id} type="button" onClick={() => applyMention(item)} className="shrink-0 w-[72px] text-left active:scale-[0.98]">
+                      <img src={item.imageUrl} alt={galleryItemLabel(item)} referrerPolicy="no-referrer" className="w-[72px] h-14 rounded-xl object-cover border border-white/12" />
+                      <span className="block mt-0.5 text-[9px] leading-tight text-zinc-300 truncate">@{galleryItemLabel(item)}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="px-1 text-[11px] text-zinc-400">Sem fotos com esse nome. Usa `-buscar {mentionTail[1] || 'gato'}` para importar das bibliotecas.</p>
+              )}
+            </div>
+          )}
+          {showGalleryCommands && (
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-0.5" aria-label="Comandos da galeria">
+              {['-fotos', '-buscar gato', '-ajuda galeria'].map((cmd) => (
+                <button key={cmd} type="button" onClick={() => { setInput(cmd === '-buscar gato' ? '-buscar ' : cmd); requestAnimationFrame(() => textareaRef.current?.focus()); }} className="shrink-0 min-h-[36px] px-3 rounded-full bg-sky-500/12 border border-sky-400/30 text-[11px] font-semibold text-sky-200">
+                  {cmd}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-col gap-0.5 p-2 rounded-[26px] bg-[#101613]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
@@ -1849,7 +1939,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
-              placeholder="Escreve, cola um link/YouTube ou dita…"
+              placeholder="Escreve, cola um link/YouTube ou dita… (@foto, -fotos)"
               className="sm-composer-input w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">

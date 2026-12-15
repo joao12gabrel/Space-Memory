@@ -48,6 +48,15 @@ import {
 } from './services/storage';
 import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
+  buildTaskSuggestions, CHAT_GALLERY_HELP, findGalleryItem, findProjectByName,
+  folderNameFrom, galleryItemLabel, parseChatGalleryTask, scoreGalleryMatch,
+  type ChatGalleryTask,
+} from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
+import { applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
+import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
+import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageSource } from './services/imageWebSearch';
+import { detectBorderColor, hexToRgb, removeConnectedColorBackground } from './services/colorBackground';
+import {
   AppSettings,
   AppTab,
   ChatAttachment,
@@ -62,6 +71,75 @@ import {
   SpaceMemoryBackup,
   UserRule,
 } from './types/spaceMemory';
+
+// chat-galeria-tarefas-v175: utilitários de imagem da camada de tarefa.
+async function ensureImageDataUrl(url: string): Promise<string> {
+  if (url.startsWith('data:image/')) return url;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`HTTP ${res.status} ao obter a imagem`);
+  const blob = await res.blob();
+  if (!blob.type.startsWith('image/')) throw new Error('o ficheiro obtido não é uma imagem');
+  return new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(new Error('leitura da imagem falhou'));
+    r.readAsDataURL(blob);
+  });
+}
+
+async function loadCanvasImage(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('Não consegui ler esta imagem para editar.'));
+    img.src = dataUrl;
+  });
+}
+
+async function removeBackgroundByColor(dataUrl: string): Promise<{ url: string; coverage: number }> {
+  const img = await loadCanvasImage(dataUrl);
+  const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas indisponível.');
+  ctx.drawImage(img, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h);
+  const border = detectBorderColor(data.data, w, h);
+  const result = removeConnectedColorBackground(data.data, w, h, {
+    color: hexToRgb(border.hex), tolerance: 46,
+  });
+  if (result.coverage < 0.003 || result.coverage > 0.93) {
+    throw new Error('o fundo não se separou com segurança por cor — abre no editor e usa Remover fundo IA leve');
+  }
+  ctx.putImageData(data, 0, 0);
+  return { url: canvas.toDataURL('image/png'), coverage: result.coverage };
+}
+
+async function drawTextOverlay(dataUrl: string, text: string): Promise<string> {
+  const img = await loadCanvasImage(dataUrl);
+  const scale = Math.min(1, 1536 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * scale));
+  const h = Math.max(1, Math.round(img.naturalHeight * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas indisponível.');
+  ctx.drawImage(img, 0, 0, w, h);
+  const fontSize = Math.max(20, Math.round(w / 14));
+  ctx.font = `800 ${fontSize}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.lineWidth = Math.max(3, fontSize / 9);
+  ctx.strokeStyle = 'rgba(0,0,0,0.65)';
+  ctx.fillStyle = '#ffffff';
+  const y = h - Math.round(h * 0.045);
+  ctx.strokeText(text, w / 2, y, w * 0.92);
+  ctx.fillText(text, w / 2, y, w * 0.92);
+  return canvas.toDataURL('image/png');
+}
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>(() => loadProjects());
@@ -396,6 +474,257 @@ export default function App() {
     handleStopThinking();
   };
 
+  // chat-galeria-tarefas-v175: camada de tarefa — executa pedidos de
+  // galeria/imagem feitos no chat com as ferramentas reais da app.
+  const executeChatGalleryTask = async (
+    task: ChatGalleryTask,
+    userMessage: ChatMessage,
+    attachments: ChatAttachment[],
+  ): Promise<void> => {
+    const projectId = activeProject.id;
+    const convId = activeConversation.id;
+    mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage], {
+      autoTitle: deriveConversationTitle(task.instruction),
+    });
+    setIsThinking(true);
+    setThinkingStatus('Camada de tarefa: a tratar da galeria…');
+    const done: string[] = [];
+    const problems: string[] = [];
+    let nextGallery = [...gallery];
+    let nextProjects = [...projects];
+    let targetFolder: Project | undefined;
+    let focusItem: GalleryItem | undefined;
+    let resultItem: GalleryItem | undefined;
+    let listItems: GalleryItem[] = [];
+    let openEditorItem: GalleryItem | undefined;
+
+    const ensureFolder = (name: string): Project => {
+      const existing = findProjectByName(nextProjects, name);
+      if (existing) { targetFolder = existing; return existing; }
+      const baseConv = createDefaultConversation('Conversa geral', []);
+      const folder: Project = {
+        id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        name, createdAt: Date.now(), updatedAt: Date.now(), messages: [],
+        conversations: [baseConv], activeConversationId: baseConv.id,
+      };
+      nextProjects = [...nextProjects, folder];
+      targetFolder = folder;
+      done.push(`📁 Pasta “${name}” criada`);
+      return folder;
+    };
+
+    try {
+      // Anexo de imagem vira foto da galeria e alvo da tarefa.
+      const imageAttachment = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+      if (imageAttachment && !task.mention) {
+        focusItem = {
+          id: `img_chat_${Date.now()}`,
+          projectId,
+          prompt: imageAttachment.name.replace(/\.[^.]+$/, ''),
+          name: imageAttachment.name.replace(/\.[^.]+$/, ''),
+          mode: 'real', provider: 'Anexo do chat', imageUrl: imageAttachment.dataUrl!,
+          createdAt: Date.now(), width: imageAttachment.width || 512,
+          height: imageAttachment.height || 512, sourceKind: 'imported',
+          originalFileName: imageAttachment.name, learningStatus: 'pending',
+        };
+        nextGallery = [focusItem, ...nextGallery];
+        done.push(`🖼️ Foto anexada guardada na galeria (“${galleryItemLabel(focusItem)}”)`);
+      } else if (task.mention) {
+        const found = findGalleryItem(nextGallery, task.mention);
+        if (found) {
+          focusItem = found.item;
+          if (found.alternatives.length && found.score < 90) {
+            done.push(`🎯 Escolhi “${galleryItemLabel(found.item)}” para @${task.mention} (também havia: ${found.alternatives.map(galleryItemLabel).join(', ')})`);
+          }
+        } else {
+          problems.push(`Não encontrei nenhuma foto para @${task.mention}. Escreve \`-fotos\` para veres os nomes, ou \`-buscar ${task.mention}\` para importar das bibliotecas.`);
+        }
+      } else if (task.useLatest) {
+        focusItem = nextGallery.find((g) => (g.projectId || 'geral') === projectId) || nextGallery[0];
+        if (!focusItem) problems.push('A galeria ainda está vazia — anexa uma foto, gera uma imagem ou usa `-buscar gato`.');
+      }
+
+      for (const step of task.steps) {
+        if (step.kind === 'help') { done.push('Ajuda da galeria abaixo 👇'); continue; }
+        if (step.kind === 'list') {
+          let pool = [...nextGallery].sort((a, b) => b.createdAt - a.createdAt);
+          if (task.mention) pool = pool.filter((g) => scoreGalleryMatch(g, task.mention!) >= 30);
+          listItems = pool.slice(0, 12);
+          done.push(listItems.length
+            ? `📸 ${pool.length} foto(s) na galeria — toca numa miniatura para abrir ou editar`
+            : '📸 A galeria está vazia. Usa `-buscar gato` ou anexa uma foto.');
+          continue;
+        }
+        if (step.kind === 'create-folder' && step.folderName) { ensureFolder(step.folderName); continue; }
+        if (step.kind === 'web-search' && step.query) {
+          setThinkingStatus(`A pesquisar “${step.query}” nas bibliotecas licenciadas…`);
+          const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
+          if (settings.pexelsKey.trim()) sources.push('Pexels');
+          if (settings.pixabayKey.trim()) sources.push('Pixabay');
+          if (settings.unsplashKey.trim()) sources.push('Unsplash');
+          const outcome = await searchLicensedImages(step.query, {
+            sources, limit: 12,
+            keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey },
+          });
+          const moveStep = task.steps.find((s) => s.kind === 'move');
+          const dest = moveStep?.folderName ? ensureFolder(moveStep.folderName) : undefined;
+          const fresh = outcome.results
+            .filter((r) => !nextGallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl))
+            .slice(0, 4);
+          const imported: GalleryItem[] = fresh.map((r) => ({
+            id: `img_web_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+            projectId: dest?.id || projectId, prompt: r.title, name: r.title, mode: 'real',
+            provider: `${r.source} · ${r.license}`, imageUrl: r.imageUrl, createdAt: Date.now(),
+            width: r.width || 512, height: r.height || 512, sourceKind: 'imported', tags: r.tags,
+            description: r.attribution, sourceUrl: r.sourceUrl, creator: r.creator,
+            license: r.license, attribution: r.attribution,
+            learningStatus: r.trainingExcluded ? undefined : 'pending',
+            trainingExcluded: r.trainingExcluded || undefined,
+          }));
+          for (const r of fresh) if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || '');
+          nextGallery = [...imported, ...nextGallery];
+          listItems = imported;
+          focusItem = imported[0] || focusItem;
+          resultItem = imported[0] || resultItem;
+          done.push(imported.length
+            ? `🌐 Importei ${imported.length} imagem(ns) licenciada(s) de “${step.query}”${dest ? ` para a pasta “${dest.name}”` : ''} (atribuição guardada)`
+            : `🌐 Sem imagens novas para “${step.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}`);
+          continue;
+        }
+        if (!focusItem) continue;
+        if (step.kind === 'move' && step.folderName) {
+          if (task.steps.some((s) => s.kind === 'web-search')) continue; // já importadas para a pasta
+          const folder = ensureFolder(step.folderName);
+          const moved = { ...focusItem, projectId: folder.id };
+          nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? moved : g));
+          focusItem = moved;
+          done.push(`📁 “${galleryItemLabel(moved)}” movida para a pasta “${folder.name}”`);
+        } else if (step.kind === 'rename' && step.newName) {
+          const renamed = { ...focusItem, name: step.newName };
+          nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? renamed : g));
+          focusItem = renamed;
+          done.push(`✏️ Nome mudado para “${step.newName}” (pesquisável por @${step.newName})`);
+        } else if (step.kind === 'pin') {
+          const pinned = { ...focusItem, pinned: !!step.pinned };
+          nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? pinned : g));
+          focusItem = pinned;
+          done.push(step.pinned ? `★ “${galleryItemLabel(pinned)}” fixada` : `☆ “${galleryItemLabel(pinned)}” desafixada`);
+        } else if (step.kind === 'feedback' && step.feedback) {
+          const marked = { ...focusItem, feedback: step.feedback };
+          nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? marked : g));
+          focusItem = marked;
+          done.push(step.feedback === 'ok' ? '👍 Marcada como boa (a IA aprende com ela)' : '👎 Marcada como má (não treina como exemplo positivo)');
+        } else if (step.kind === 'learn') {
+          setThinkingStatus('A aprender com a foto (visão)…');
+          const learned = await learnGalleryImage(focusItem);
+          nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? learned : g));
+          focusItem = learned;
+          if (learned.learningStatus === 'error') problems.push(`Aprender falhou: ${learned.learningError || 'sem visão a responder'}`);
+          else done.push(`📚 Aprendida por visão: “${learned.visionTitle || galleryItemLabel(learned)}”`);
+        } else if (step.kind === 'open-editor') {
+          openEditorItem = focusItem;
+          done.push(`🎨 A abrir “${galleryItemLabel(focusItem)}” no editor`);
+        } else if (step.kind === 'edit') {
+          setThinkingStatus('A editar a foto com as ferramentas da app…');
+          const source = focusItem;
+          let url = await ensureImageDataUrl(source.imageUrl);
+          const labels: string[] = [];
+          if (step.removeBackground) {
+            const removed = await removeBackgroundByColor(url);
+            url = removed.url;
+            labels.push(`fundo removido por cor (${Math.round(removed.coverage * 100)}%)`);
+          }
+          if (step.effectId) {
+            const effect = galleryEffectById(step.effectId);
+            const codeId = effect?.kind === 'ai'
+              ? ({ 'anime-ia': 'anime', 'cartoon3d-ia': 'cartoon', 'marcador-ia': 'esboco-marcador', 'noite-ia': 'noite' } as Record<string, string>)[step.effectId] || 'auto-ajuste'
+              : step.effectId;
+            url = await applyEffectToDataUrl(url, codeId, 1, 1536);
+            labels.push(effect?.kind === 'ai'
+              ? `${effect.label} por código (${galleryEffectById(codeId)?.label}); a versão IA em SVG faz-se no editor/trace`
+              : (effect?.label || step.effectId));
+          } else if (!step.removeBackground && !step.textOverlay) {
+            const plan = parseNaturalEdit(task.instruction);
+            if (!plan.actions.length) {
+              problems.push(`Não percebi o ajuste em “${task.instruction}”. Tenta “mais luz”, “cores vivas”, “preto e branco” ou um efeito: Animé, Flash, Super HD…`);
+              continue;
+            }
+            url = await applyNaturalEdit(url, plan);
+            labels.push(plan.actions.join(', '));
+            if (plan.unsupported.length) problems.push(plan.unsupported[0]);
+          }
+          if (step.textOverlay) {
+            url = await drawTextOverlay(url, step.textOverlay);
+            labels.push(`texto “${step.textOverlay}”`);
+          }
+          const moveStep = task.steps.find((s) => s.kind === 'move');
+          const dest = moveStep?.folderName ? ensureFolder(moveStep.folderName) : undefined;
+          const dims = await loadCanvasImage(url).then((img) => ({ width: img.naturalWidth, height: img.naturalHeight })).catch(() => ({ width: source.width, height: source.height }));
+          resultItem = {
+            ...source,
+            id: `img_chat_edit_${Date.now()}`,
+            projectId: dest?.id || source.projectId || projectId,
+            name: `${galleryItemLabel(source)} · ${labels[0] || 'editada'}`.slice(0, 60),
+            imageUrl: url, originalUrl: source.originalUrl || source.imageUrl,
+            layers: undefined, adjustments: undefined, svgCode: undefined,
+            createdAt: Date.now(), width: dims.width, height: dims.height,
+            provider: 'Chat · camada de tarefa',
+            feedbackNote: `Editada pelo chat: “${task.instruction}” → ${labels.join('; ')}`,
+            learningStatus: source.trainingExcluded ? undefined : 'pending',
+          };
+          nextGallery = [resultItem, ...nextGallery];
+          focusItem = resultItem;
+          done.push(`✨ Edição aplicada (${labels.join('; ')}) e guardada como cópia nova${dest ? ` na pasta “${dest.name}”` : ''} — o original fica intacto`);
+        }
+      }
+    } catch (err) {
+      problems.push(err instanceof Error ? err.message : 'A tarefa falhou.');
+    } finally {
+      setGallery(nextGallery);
+      if (nextProjects.length !== projects.length) setProjects(nextProjects);
+      const shown = resultItem || focusItem;
+      if (shown) setHighlightedImageId(shown.id);
+      const isHelp = task.steps.some((s) => s.kind === 'help');
+      const itemsForCard = (listItems.length ? listItems : shown ? [shown] : []).map((g) => ({
+        id: g.id, name: galleryItemLabel(g), url: g.imageUrl, projectId: g.projectId || projectId,
+      }));
+      const assistantMsg: ChatMessage = {
+        id: `msg_${Date.now()}_a`,
+        role: 'assistant',
+        content: [
+          ...(done.length ? done : []),
+          ...(problems.length ? problems.map((p) => `⚠️ ${p}`) : []),
+          ...(isHelp ? [CHAT_GALLERY_HELP] : []),
+          ...(!done.length && !problems.length && !isHelp ? ['Não consegui executar essa tarefa na galeria. Escreve `-ajuda galeria` para veres os comandos.'] : []),
+        ].join('\n'),
+        createdAt: Date.now(),
+        providerLabel: 'Chat · Galeria',
+        generatedImage: resultItem ? {
+          id: resultItem.id, url: resultItem.imageUrl, prompt: galleryItemLabel(resultItem),
+          mode: 'real', projectId: resultItem.projectId || projectId,
+        } : undefined,
+        projectAction: targetFolder ? {
+          projectId: targetFolder.id, projectName: targetFolder.name, action: 'created',
+        } : undefined,
+        galleryTask: {
+          title: 'Camada de tarefa · chat ↔ galeria',
+          steps: done,
+          items: itemsForCard,
+          suggestions: shown ? buildTaskSuggestions(galleryItemLabel(shown), targetFolder?.name) : ['-fotos', '-buscar gato', '-ajuda galeria'],
+        },
+      };
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, assistantMsg]);
+      addLessonSilently({
+        category: 'style', sentiment: problems.length ? 'neutral' : 'positive',
+        summary: `Tarefa de galeria pelo chat: “${task.instruction.slice(0, 120)}” → ${done.join('; ').slice(0, 220) || problems.join('; ').slice(0, 220)}`,
+        context: 'chat-galeria-tarefas-v175: o João edita/organiza imagens por linguagem natural no chat; repetir fluxos aprovados.',
+      });
+      setIsThinking(false);
+      setThinkingStatus('');
+      if (openEditorItem) setEditingImage(openEditorItem);
+    }
+  };
+
   const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
     const userMessage: ChatMessage = {
       id: `msg_${Date.now()}_u`,
@@ -421,6 +750,16 @@ export default function App() {
       if (memUpdate.newFactsCount > 0 || memUpdate.nextProfile !== memoryProfile) {
         setMemoryProfile(memUpdate.nextProfile);
       }
+    }
+
+    // 1b. chat-galeria-tarefas-v175: camada de tarefa chat↔galeria
+    // (-fotos, @foto, -buscar, editar/organizar por linguagem natural).
+    const galleryTask = parseChatGalleryTask(text, {
+      hasAttachment: attachments.some((a) => a.kind === 'image' && a.dataUrl),
+    });
+    if (galleryTask) {
+      await executeChatGalleryTask(galleryTask, userMessage, attachments);
+      return;
     }
 
     // 2. Deteta pedido direto no chat para montar/criar/abrir projeto
@@ -589,7 +928,12 @@ export default function App() {
 
       if (chatImageMatch) {
         const lower = text.toLowerCase();
-        const imgPrompt = (chatImageMatch[1] || text).trim() || text.trim();
+        // chat-galeria-tarefas-v175: "gera imagem de X e mete na pasta Y"
+        const genFolderName = folderNameFrom(text);
+        const genFolder = genFolderName ? findProjectByName(projects, genFolderName) : undefined;
+        const imgPrompt = ((chatImageMatch[1] || text)
+          .replace(/\s+(?:e\s+)?(?:mete|guarda|poe|coloca)\b[^.?!]*pasta[^.?!]*$/i, '')
+          .trim()) || text.trim();
         try {
           const realResult = await generateRealImageFree(
             imgPrompt,
@@ -598,9 +942,17 @@ export default function App() {
             abortCtrl.signal,
             confirmPaidMetaImage
           );
+          let destProjectId = genFolder?.id || projectId;
+          let destName = genFolder?.name || currentProject.name;
+          if (genFolderName && !genFolder) {
+            const baseConv = createDefaultConversation('Conversa geral', []);
+            const folder: Project = { id: `proj_${Date.now()}`, name: genFolderName, createdAt: Date.now(), updatedAt: Date.now(), messages: [], conversations: [baseConv], activeConversationId: baseConv.id };
+            setProjects((prev) => [...prev, folder]);
+            destProjectId = folder.id; destName = folder.name;
+          }
           const newItem: GalleryItem = {
             id: `img_${Date.now()}`,
-            projectId,
+            projectId: destProjectId,
             prompt: imgPrompt,
             mode: 'real',
             provider: realResult.provider,
@@ -615,7 +967,7 @@ export default function App() {
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
-            content: `Gerei a imagem via **${realResult.provider}** e guardei-a na galeria do projeto **${currentProject.name}**.${realResult.warning ? `\n\n${realResult.warning}` : ''}`,
+            content: `Gerei a imagem via **${realResult.provider}** e guardei-a na galeria da pasta **${destName}**.${realResult.warning ? `\n\n${realResult.warning}` : ''}`,
             createdAt: Date.now(),
             providerLabel: realResult.provider,
             generatedImage: {
@@ -623,7 +975,7 @@ export default function App() {
               url: newItem.imageUrl,
               prompt: newItem.prompt,
               mode: 'real',
-              projectId,
+              projectId: destProjectId,
             },
           };
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, assistantMsg]);
@@ -1223,7 +1575,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v174
+            Space Memory · v175
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1251,6 +1603,7 @@ export default function App() {
             userName={settings.userName || 'João'}
             groqKey={settings.groqKey}
             projects={projects}
+            gallery={gallery}
             activeProject={activeProject}
             activeConversation={activeConversation}
             activeRulesCount={applicableRules.length}

@@ -1,0 +1,277 @@
+// chat-galeria-tarefas-v175: camada de tarefa que liga o chat principal à
+// galeria. O João fala em linguagem natural (ou com atalhos -fotos, -buscar,
+// @foto) e a app executa com as MESMAS ferramentas do editor/galeria:
+// listar fotos, pesquisar nas bibliotecas licenciadas, criar pasta, mover,
+// renomear, fixar, feedback, aprender, abrir no editor e editar (efeitos da
+// galeria Meta + ajustes naturais + remover fundo por cor + texto).
+// Parser puro e testável; a execução vive no App (estado real da galeria).
+import type { GalleryItem, Project } from '../types/spaceMemory';
+
+export type ChatGalleryStepKind =
+  | 'help' | 'list' | 'web-search' | 'create-folder' | 'move' | 'rename'
+  | 'pin' | 'feedback' | 'learn' | 'open-editor' | 'edit';
+
+export interface ChatGalleryStep {
+  kind: ChatGalleryStepKind;
+  query?: string;
+  folderName?: string;
+  newName?: string;
+  pinned?: boolean;
+  feedback?: 'ok' | 'nok';
+  effectId?: string;
+  removeBackground?: boolean;
+  textOverlay?: string;
+}
+
+export interface ChatGalleryTask {
+  steps: ChatGalleryStep[];
+  /** Nome referido com @ (sem o @), se houver. */
+  mention?: string;
+  /** "esta foto" / "última foto" / anexo: alvo é a foto mais recente/anexada. */
+  useLatest?: boolean;
+  instruction: string;
+}
+
+export const chatGalleryTasksVersion = 'chat-galeria-tarefas-v175';
+
+export const normText = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+export function galleryItemLabel(item: GalleryItem): string {
+  return (item.name || item.visionTitle || item.prompt || 'foto').trim().slice(0, 60) || 'foto';
+}
+
+const STOP_TAIL = new Set([
+  'para', 'com', 'e', 'na', 'no', 'nas', 'nos', 'a', 'o', 'aplica', 'aplicar',
+  'efeito', 'mete', 'move', 'guarda', 'poe', 'coloca', 'cria', 'depois',
+  'ficou', 'como', 'de', 'em', 'por', 'favor', 'agora', 'tambem', 'la', 'aqui', 'ai',
+]);
+
+/** Extrai @nome ou @"nome com espaços" do pedido. */
+export function extractMention(text: string): string | undefined {
+  const quoted = text.match(/@"([^"]{1,60})"|@«([^»]{1,60})»/);
+  if (quoted) return (quoted[1] || quoted[2]).trim();
+  const m = text.match(/@([\p{L}\p{N}_][\p{L}\p{N}_-]*(?: [\p{L}\p{N}_][\p{L}\p{N}_-]*){0,3})/u);
+  if (!m) return undefined;
+  const words = m[1].trim().split(/\s+/);
+  while (words.length > 1 && STOP_TAIL.has(normText(words[words.length - 1]))) words.pop();
+  // "@carro aplica anime": a 2ª palavra já é verbo da tarefa.
+  const cut = words.findIndex((w, i) => i > 0 && STOP_TAIL.has(normText(w)));
+  const kept = cut > 0 ? words.slice(0, cut) : words;
+  return kept.join(' ').trim() || undefined;
+}
+
+/** Efeitos da galeria (v173/v174) reconhecidos em linguagem natural. */
+const EFFECT_ALIASES: Array<[RegExp, string]> = [
+  [/\banime ia\b/, 'anime-ia'],
+  [/\bfilme 3d( ia)?\b|\b3d ia\b/, 'cartoon3d-ia'],
+  [/\bmarcador ia\b/, 'marcador-ia'],
+  [/\bnoite ia\b/, 'noite-ia'],
+  [/\bsuper hd\b|\bhd\b/, 'super-hd'],
+  [/\bflash\b/, 'flash'],
+  [/\bfoco suave\b/, 'foco-suave'],
+  [/\bmetade\b.*\b(preto|pb|p&b)\b|\bmetade pb\b/, 'metade-pb'],
+  [/\bcor seletiva\b/, 'cor-seletiva'],
+  [/\btilt.?shift\b|\bminiatura\b/, 'tilt-shift'],
+  [/\bhora dourada\b/, 'hora-dourada'],
+  [/\binverno\b/, 'inverno'],
+  [/\bneon\b/, 'neon-linhas'],
+  [/\bmosaico\b|\bpixel\b/, 'mosaico'],
+  [/\baguarela\b|\baquarela\b/, 'aquarela'],
+  [/\besboco com marcador\b|\bmarcador\b/, 'esboco-marcador'],
+  [/\besboco\b|\blapis\b/, 'esboco'],
+  [/\banime\b/, 'anime'],
+  [/\bdesenho animado\b|\bcartoon\b/, 'cartoon'],
+  [/\bpelicula a preto\b|\bfilme a preto\b/, 'filme-pb'],
+  [/\bpelicula\b|\bfilme a cores\b/, 'filme-cor'],
+  [/\btransforma.*noite\b|\befet?o noite\b|\bmodo noite\b/, 'noite'],
+  [/\bfundo de estudio\b|\bestudio\b/, 'estudio'],
+  [/\bcromo\b/, 'cromo'],
+  [/\bduotone\b|\bduas cores\b/, 'duotone'],
+  [/\bvintage\b/, 'vintage'],
+  [/\brealcar\b|\bspotlight\b/, 'realcar'],
+  [/\bauto.?ajuste\b|\bajusta automaticamente\b|\bmelhora automaticamente\b/, 'auto-ajuste'],
+];
+
+export function detectEffectId(text: string): string | undefined {
+  const t = normText(text);
+  for (const [re, id] of EFFECT_ALIASES) if (re.test(t)) return id;
+  return undefined;
+}
+
+const cleanName = (raw?: string) =>
+  (raw || '').replace(/^["'«]|["'».,!?]+$/g, '').replace(/\s+/g, ' ').trim().slice(0, 48);
+
+export function folderNameFrom(text: string): string | undefined {
+  const m =
+    text.match(/(?:cria|criar|faz|fazer|nova|novo)\s+(?:uma\s+)?pasta\s+(?:chamada\s+|com\s+(?:o\s+)?nome\s+|de\s+nome\s+)?["'«]?([^"'».,;!?]{1,48})/i) ||
+    text.match(/(?:na|para\s+a|para|à|a)\s+pasta\s+["'«]?([^"'».,;!?]{1,48})/i) ||
+    text.match(/pasta\s*:\s*["'«]?([^"'».,;!?]{1,48})/i);
+  if (!m) return undefined;
+  let name = cleanName(m[1]);
+  name = name.split(/\s+(?:e\s+(?:mete|move|guarda|poe|coloca|aplica)|depois|para\s+(?:meter|guardar|por))\b/i)[0].trim();
+  return name || undefined;
+}
+
+/**
+ * Reconhece uma tarefa de galeria no chat. Devolve null para conversa
+ * normal — nunca rouba pedidos que não são claramente de imagem/galeria.
+ */
+export function parseChatGalleryTask(
+  text: string,
+  opts: { hasAttachment?: boolean } = {},
+): ChatGalleryTask | null {
+  const raw = text.trim();
+  if (!raw) return null;
+  const t = normText(raw);
+  const mention = extractMention(raw);
+  const useLatest = /\b(esta|essa|ultima|ultimo)\s+(foto|imagem)\b/.test(t) || (!!opts.hasAttachment && !mention);
+  const hasTarget = !!mention || useLatest;
+  const steps: ChatGalleryStep[] = [];
+
+  if (/^[-*]?(ajuda|comandos)\s+(galeria|fotos?|imagens?)\b/.test(t) || t === '-galeria' || t === '*galeria') {
+    return { steps: [{ kind: 'help' }], mention, useLatest, instruction: raw };
+  }
+
+  // -fotos / *fotos / mostra as minhas fotos da galeria
+  if (/(^|\s)[-*]fotos?\b/.test(t) || /(^|\s)[-*]galeria\b/.test(t) ||
+      /\b(mostra|lista|quais|ver)\b[^.?!]{0,30}\b(minhas\s+)?(fotos|imagens)\b[^.?!]{0,20}\b(galeria|tenho|guardadas?)\b/.test(t) ||
+      /\bfotos da galeria\b/.test(t)) {
+    steps.push({ kind: 'list' });
+  }
+
+  // -buscar gato / procura imagens de gato na internet/bibliotecas
+  const webMatch =
+    raw.match(/^[-*](?:buscar|web|internet|biblioteca)\s+(.+)$/i) ||
+    raw.match(/\b(?:procura|busca|pesquisa|importa|traz)\s+(?:imagens?|fotos?)?\s*(?:de\s+|sobre\s+)?(.+?)\s+(?:na\s+internet|na\s+web|nas\s+bibliotecas?|nas\s+fontes|de\s+fontes\s+gratuitas?)\b/i) ||
+    raw.match(/\b(?:procura|busca|pesquisa)\s+(?:na\s+internet|na\s+web|nas\s+bibliotecas?)\s+(?:imagens?\s+|fotos?\s+)?(?:de\s+)?(.+)$/i);
+  if (webMatch?.[1]) {
+    const query = webMatch[1]
+      .replace(/\s+(?:e\s+)?(?:mete|guarda|poe|coloca)\b.*$/i, '')
+      .replace(/[.,;!?]+$/, '').trim();
+    if (query) steps.push({ kind: 'web-search', query });
+  }
+
+  const folderName = folderNameFrom(raw);
+  const wantsCreateFolder = /\b(cria|criar|faz|fazer|nova)\b[^.?!]{0,20}\bpasta\b/.test(t);
+  const wantsMove = /\b(mete|move|mover|guarda|guardar|poe|coloca|colocar|organiza)\b/.test(t) && /\bpasta\b/.test(t);
+  if (folderName && wantsCreateFolder) steps.push({ kind: 'create-folder', folderName });
+  if (folderName && wantsMove && (hasTarget || steps.some((s) => s.kind === 'web-search'))) {
+    steps.push({ kind: 'move', folderName });
+  } else if (folderName && wantsCreateFolder && hasTarget && /\b(mete|guarda|poe|coloca)\b/.test(t)) {
+    steps.push({ kind: 'move', folderName });
+  }
+
+  const renameMatch =
+    raw.match(/\b(?:renomeia|renomear)\s+@(?:"[^"]+"|\S+(?:\s+\S+){0,3}?)\s+para\s+["'«]?([^"'».,;!?]{1,48})/i) ||
+    raw.match(/\bmuda\s+o\s+nome\s+d[ae]\s+@(?:"[^"]+"|\S+(?:\s+\S+){0,3}?)\s+para\s+["'«]?([^"'».,;!?]{1,48})/i);
+  if (renameMatch?.[1] && mention) steps.push({ kind: 'rename', newName: cleanName(renameMatch[1]) });
+
+  if (hasTarget && /\b(desafixa|desfixa|tira o fixo)\b/.test(t)) steps.push({ kind: 'pin', pinned: false });
+  else if (hasTarget && /\bfixa(r)?\b/.test(t) && !/\bfix[ao]\b/.test(t.replace(/\bfixar?\b/, ''))) steps.push({ kind: 'pin', pinned: true });
+
+  if (hasTarget && /\bmarca\b/.test(t) && /\b(boa|bom|aprovada?)\b/.test(t)) steps.push({ kind: 'feedback', feedback: 'ok' });
+  else if (hasTarget && /\bmarca\b/.test(t) && /\b(ma|mau|rejeitada?)\b/.test(t)) steps.push({ kind: 'feedback', feedback: 'nok' });
+
+  if (hasTarget && /\baprende\b/.test(t)) steps.push({ kind: 'learn' });
+
+  const effectId = detectEffectId(raw);
+  const removeBackground = /\b(remove|remover|tira|tirar|apaga|apagar)\b[^.?!]{0,16}\bfundo\b/.test(t);
+  const textOverlayMatch = raw.match(/\bescreve\s+["'«]([^"'»]{1,60})["'»]/i);
+  const naturalEditIntent =
+    /\b(mais luz|mais clar|clarear|escurecer|mais escur|contraste|cores vivas|mais cor|menos cor|preto e branco|sepia|vintage|mais quente|mais frio|desfoc|vinheta|roda|rodar|gira|espelha|nitid|suave|pastel|satur|melhora|melhorar|ajusta|ajustar|edita|editar|aplica|aplicar|efeito)\b/.test(t);
+  const wantsEdit = !!effectId || removeBackground || !!textOverlayMatch || naturalEditIntent;
+  const editTarget = hasTarget || /\b(na|a|esta|essa)\s+(foto|imagem)\b/.test(t);
+  if (wantsEdit && editTarget && !steps.some((s) => s.kind === 'web-search')) {
+    // "melhora esta foto" sem efeito nomeado = auto-ajuste inteligente.
+    const autoImprove = !effectId && !removeBackground && !textOverlayMatch &&
+      /\b(melhora|melhorar|ajusta|ajustar|profissional|perfeita)\b/.test(t) &&
+      !/\b(mais luz|mais clar|escurecer|contraste|cores|preto e branco|sepia|quente|frio|desfoc|vinheta|roda|espelha|suave|pastel|satur|nitid)\b/.test(t);
+    steps.push({
+      kind: 'edit',
+      effectId: effectId || (autoImprove ? 'auto-ajuste' : undefined),
+      removeBackground: removeBackground || undefined,
+      textOverlay: textOverlayMatch?.[1]?.trim() || undefined,
+    });
+  } else if (hasTarget && /\babre\b/.test(t) && /\beditor\b/.test(t)) {
+    steps.push({ kind: 'open-editor' });
+  }
+
+  if (!steps.length) return null;
+  return { steps, mention, useLatest: useLatest || undefined, instruction: raw };
+}
+
+/** Pontua uma foto da galeria contra a @menção (nome/título/tags/objetos). */
+export function scoreGalleryMatch(item: GalleryItem, mention: string): number {
+  const q = normText(mention);
+  if (!q) return 0;
+  const fields: Array<[string, number]> = [
+    [item.name || '', 100],
+    [item.visionTitle || '', 90],
+    [item.prompt || '', 60],
+    [(item.tags || []).join(' '), 55],
+    [(item.objects || []).join(' '), 55],
+    [item.description || '', 35],
+    [item.meaning || '', 35],
+  ];
+  let best = 0;
+  for (const [rawField, weight] of fields) {
+    const field = normText(rawField);
+    if (!field) continue;
+    if (field === q) best = Math.max(best, weight + 40);
+    else if (field.startsWith(q)) best = Math.max(best, weight + 20);
+    else if (field.includes(q)) best = Math.max(best, weight);
+    else {
+      const words = q.split(' ').filter((w) => w.length > 2);
+      const hits = words.filter((w) => field.includes(w)).length;
+      if (words.length && hits) best = Math.max(best, Math.round(weight * (hits / words.length) * 0.8));
+    }
+  }
+  if (item.pinned) best += 3;
+  return best;
+}
+
+export function findGalleryItem(
+  gallery: GalleryItem[],
+  mention: string,
+): { item: GalleryItem; score: number; alternatives: GalleryItem[] } | null {
+  const scored = gallery
+    .map((item) => ({ item, score: scoreGalleryMatch(item, mention) }))
+    .filter((x) => x.score >= 30)
+    .sort((a, b) => b.score - a.score || b.item.createdAt - a.item.createdAt);
+  if (!scored.length) return null;
+  return {
+    item: scored[0].item,
+    score: scored[0].score,
+    alternatives: scored.slice(1, 4).map((x) => x.item),
+  };
+}
+
+export function findProjectByName(projects: Project[], name: string): Project | undefined {
+  const q = normText(name);
+  return projects.find((p) => normText(p.name) === q) ||
+    projects.find((p) => normText(p.name).includes(q) || q.includes(normText(p.name)));
+}
+
+/** Sugestões seguintes clicáveis depois de uma tarefa (gestão de ideias). */
+export function buildTaskSuggestions(label: string, folderName?: string): string[] {
+  const ref = `@"${label}"`;
+  const out = [
+    `Aplica Super HD a ${ref}`,
+    `Aplica Animé a ${ref}`,
+    `Melhora ${ref} e guarda na pasta ${folderName || 'Editadas'}`,
+    '-fotos',
+  ];
+  return Array.from(new Set(out)).slice(0, 4);
+}
+
+export const CHAT_GALLERY_HELP = [
+  '📸 **Chat ligado à galeria** — fala normal ou usa atalhos:',
+  '• `-fotos` — ver as fotos da galeria aqui no chat',
+  '• `@nome da foto` — escolher uma foto (escreve @ e toca na miniatura)',
+  '• `-buscar gato` — pesquisar nas bibliotecas licenciadas e importar',
+  '• “Aplica Animé a @carro” / “Melhora esta foto” — editar pelo chat',
+  '• “Cria a pasta Viagens e mete @praia lá” — organizar por pastas',
+  '• “Renomeia @carro para Audi”, “Fixa @gato”, “Aprende @gato”',
+  '• Anexa uma foto e diz “aplica flash” — edito e guardo na galeria',
+].join('\n');
