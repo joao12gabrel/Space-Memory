@@ -1007,15 +1007,15 @@ export default function App() {
         settings,
         dataUrl: item.imageUrl,
         fileName: item.originalFileName || `${item.id}.jpg`,
-        userNote: item.sourceKind === 'meta-ai' ? 'Imagem gerada externamente no Meta AI e importada pelo utilizador.' : 'Imagem externa importada pelo utilizador.',
+        userNote: [item.sourceKind === 'meta-ai' ? 'Imagem gerada externamente no Meta AI e importada pelo utilizador.' : 'Imagem importada pelo utilizador.', item.name ? `Nome dado pelo João: ${item.name}.` : '', item.prompt ? `Título/prompt original da fonte: ${item.prompt}.` : '', item.attribution ? `Fonte/licença: ${item.attribution}.` : ''].filter(Boolean).join(' '),
         onStatus: setImageProgress,
       });
       const learned = applyImageLearning(item, result);
       addLessonSilently({
         category: 'style',
         sentiment: 'positive',
-        summary: `Imagem externa aprendida (${learned.sourceKind === 'meta-ai' ? 'Meta AI' : 'externa'}): ${result.description.slice(0, 220)}`,
-        context: `Prompt de recriação: ${result.recreationPrompt.slice(0, 360)} | Estilo: ${result.style} | Tags: ${result.tags.join(', ')} | Contexto: ${result.context.slice(0, 220)}`,
+        summary: `Imagem aprendida (${learned.sourceKind === 'meta-ai' ? 'Meta AI' : 'externa'}): ${result.title} — ${result.meaning.slice(0, 200)}`,
+        context: `Título visão: ${result.title} | Significado: ${result.meaning.slice(0, 260)} | Descrição: ${result.description.slice(0, 300)} | Prompt completo: ${result.recreationPrompt.slice(0, 420)} | Estilo: ${result.style} | Tags: ${result.tags.join(', ')} | Fonte: ${item.attribution || item.prompt}`,
       });
       return learned;
     } catch (err) {
@@ -1358,7 +1358,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v133
+            Space Memory · v134
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1438,6 +1438,7 @@ export default function App() {
             onSelectProject={setActiveProjectId}
             onCreateProject={handleCreateProject}
             onRenameProject={handleRenameProject}
+            onRenameItem={(id, name) => { setGallery((prev) => prev.map((g) => g.id === id ? { ...g, name } : g)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João deu o nome “${name}” a uma imagem da galeria (pesquisável por esse nome).`, context: `Nome da imagem: ${name}` }); }}
             onImportFiles={(files) => void handleImportFilesToGallery(files)}
           onImportGalleryItems={(items) => void handleImportGalleryItems(items)}
             onGenerate={handleGenerateImage}

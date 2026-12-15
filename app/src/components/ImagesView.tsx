@@ -37,6 +37,7 @@ interface ImagesViewProps {
   onSelectProject: (id: string) => void;
   onCreateProject: (name: string) => void;
   onRenameProject: (id: string, name: string) => void;
+  onRenameItem?: (id: string, name: string) => void;
   onImportFiles: (files: File[]) => void;
   onImportGalleryItems?: (items: GalleryItem[]) => void;
   onGenerate: (prompt: string, mode: ImageGenerationMode, referenceDataUrl?: string) => void;
@@ -70,6 +71,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onSelectProject,
   onCreateProject,
   onRenameProject,
+  onRenameItem,
   onImportFiles,
   onImportGalleryItems,
   onGenerate,
@@ -98,6 +100,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [newProjName, setNewProjName] = useState('');
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameText, setRenameText] = useState('');
+  const [renameItemId, setRenameItemId] = useState<string | null>(null);
+  const [renameItemText, setRenameItemText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const [ideasOpen, setIdeasOpen] = useState(false);
@@ -152,9 +156,16 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     ? gallery
     : gallery.filter((g) => (g.projectId || 'geral') === activeProject.id);
 
+  // v134: pesquisa DENTRO da app procura em TODOS os projetos/espaços, por
+  // nome dado pelo João, título da visão/fonte, projeto, tags e objetos.
+  const normSearch = (v: string) => v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const filtered = searchQuery.trim()
-    ? projectFiltered.filter((g) => [g.prompt, g.description, g.recreationPrompt, g.style, g.context, ...(g.tags || []), ...(g.objects || [])]
-        .filter(Boolean).join(' ').toLowerCase().includes(searchQuery.trim().toLowerCase()))
+    ? gallery.filter((g) => normSearch([
+        g.name, g.visionTitle, g.meaning, g.prompt, g.description, g.recreationPrompt, g.style, g.context,
+        g.creator, g.license, g.attribution, g.provider, g.originalFileName,
+        projects.find((pr) => pr.id === (g.projectId || 'geral'))?.name,
+        ...(g.tags || []), ...(g.objects || []), ...(g.colors || []),
+      ].filter(Boolean).join(' ')).includes(normSearch(searchQuery.trim())))
     : projectFiltered;
 
   const ordered = highlightedId
@@ -208,7 +219,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
   const webResultToGalleryItem = (r: LicensedImageResult): GalleryItem => ({
     id: `img_web_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    projectId: activeProject.id, prompt: r.title, mode: 'real',
+    projectId: activeProject.id, prompt: r.title, name: r.title, mode: 'real',
     provider: `${r.source} · ${r.license}`, imageUrl: r.imageUrl, createdAt: Date.now(),
     width: r.width || 512, height: r.height || 512, sourceKind: 'imported', tags: r.tags,
     description: r.attribution, context: r.trainingExcluded ? `Banco de imagens ${r.source} (uso pessoal/edição; fora de dataset/treino IA): ${r.attribution}` : `Pesquisa web licenciada (${r.source}): ${r.attribution}`,
@@ -267,15 +278,19 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
       </div>
-      <div className="px-3 pb-1.5">
-        <button type="button" onClick={toggleWebSearch} aria-expanded={webOpen} className="w-full min-h-[48px] px-3 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 active:scale-[0.99]">
-          <span className="text-sm font-black whitespace-nowrap">🌐 Pesquisar imagens na internet</span>
-          <span className="text-[11px] font-bold opacity-80 whitespace-nowrap hidden min-[380px]:inline">ex.: gato · selecionar e importar</span>
+      {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
+      <div className="px-3 pb-1.5 grid grid-cols-2 gap-1.5">
+        <button type="button" onClick={toggleWebSearch} aria-expanded={webOpen} className="min-w-0 min-h-[52px] px-2 py-1.5 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20 flex flex-col items-center justify-center leading-tight active:scale-[0.99]">
+          <span className="text-[13px] font-black text-center">🌐 Internet</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">fora da app · ex.: gato</span>
+        </button>
+        <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} aria-expanded={searchOpen} className="min-w-0 min-h-[52px] px-2 py-1.5 rounded-2xl bg-white/6 border border-sky-400/30 text-zinc-100 flex flex-col items-center justify-center leading-tight active:scale-[0.99]">
+          <span className="text-[13px] font-black text-center">🔍 Minha galeria</span>
+          <span className="text-[10px] font-bold text-zinc-400 text-center">dentro · nome/projeto/tag</span>
         </button>
       </div>
       {moreOpen && (
         <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
-          <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); setSearchQuery(''); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🔍 Procurar na galeria</button>
           <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
           <button type="button" onClick={() => { const n=!templatesOpen; setTemplatesOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
           <button type="button" onClick={() => { const n=!ideasOpen; setIdeasOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
@@ -385,12 +400,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={
-              showAllProjects ? 'Procurar em todos os projetos…' : `Procurar em ${activeProject.name}…`
-            }
+            placeholder="Nome, projeto, tag, objeto… (todos os espaços)"
+            aria-label="Procurar dentro da minha galeria, em todos os projetos"
             className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#0c120f] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400"
           />
         </div>
+        {searchQuery.trim() && <button type="button" onClick={() => setSearchQuery('')} className="min-h-[40px] px-2.5 rounded-xl bg-white/6 text-zinc-300 text-xs font-bold shrink-0">Limpar</button>}
         <input
           ref={importRef}
           type="file"
@@ -514,7 +529,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Importa 4 imagens Openverse CC por conceito, com autor/licença/atribuição guardados; depois a visão aprende objetos/tags/prompt para galeria e Kaggle. Sem raspar Google/Bing.</p>
-          <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
+          <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,name:x.title,mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
           {datasetNotice && <p className="mt-2 text-xs text-emerald-200">{datasetNotice}</p>}
           <div className="mt-2 grid gap-1.5">{FREE_DATASET_CATALOG.map((d)=><a key={d.name} href={d.url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300"><b className="text-zinc-100">{d.name}</b> · {d.use} · <span className="text-emerald-300">{d.license}</span></a>)}</div>
         </section>
@@ -565,7 +580,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               Gera em <span className="text-emerald-400">Imagem real</span>,{' '}
               <span className="text-sky-300">Desenho por código</span>, pesquisa na internet ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e prompt para a galeria e Kaggle.
             </p>
-            <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar imagens na internet</button>
+            <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar na internet (fora da app)</button>
           </div>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
@@ -600,8 +615,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   <div className="p-2.5 flex flex-col gap-2 flex-1 justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-1">
-                        <p className="text-xs font-medium text-zinc-100 line-clamp-1 leading-snug">
-                          {item.prompt}
+                        <p className="text-xs font-medium text-zinc-100 line-clamp-2 leading-snug" title={item.name || item.visionTitle || item.prompt}>
+                          {item.name || item.visionTitle || item.prompt}
                         </p>
                         <button
                           type="button"
@@ -618,10 +633,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         </button>
                       </div>
                       <p className="mt-1 text-[11px] text-zinc-400 truncate">
-                        {item.mode === 'code'
-                          ? `Código · ${item.provider}`
-                          : `Real · ${item.provider}`}
+                        {item.mode === 'code' ? `Código · ${item.provider}` : `Real · ${item.provider}`}
+                        {' · 📁 '}{projects.find((pr) => pr.id === (item.projectId || 'geral'))?.name || 'Geral'}
                       </p>
+                      {renameItemId === item.id ? (
+                        <form className="mt-1.5 flex gap-1" onSubmit={(e) => { e.preventDefault(); const n = renameItemText.trim(); if (n) onRenameItem?.(item.id, n); setRenameItemId(null); }}>
+                          <input value={renameItemText} onChange={(e) => setRenameItemText(e.target.value)} autoFocus placeholder="Nome desta imagem…" aria-label="Novo nome da imagem" className="flex-1 min-w-0 min-h-[40px] px-2 rounded-lg bg-black/50 border border-sky-400/40 text-xs text-zinc-100" />
+                          <button type="submit" className="min-h-[40px] px-2.5 rounded-lg bg-sky-400 text-zinc-950 text-[11px] font-black shrink-0">Guardar</button>
+                          <button type="button" onClick={() => setRenameItemId(null)} className="min-h-[40px] px-2 rounded-lg bg-white/8 text-zinc-300 text-[11px] font-bold shrink-0">✕</button>
+                        </form>
+                      ) : (
+                        <button type="button" onClick={() => { setRenameItemId(item.id); setRenameItemText(item.name || item.visionTitle || item.prompt); }} className="mt-1 min-h-[36px] px-2 rounded-lg bg-white/5 border border-white/10 text-zinc-300 text-[10px] font-bold">✏️ Dar nome / renomear</button>
+                      )}
                       {captcha[item.id] && (()=>{const c=captcha[item.id];const setC=(patch:Partial<typeof c>)=>setCaptcha(prev=>({...prev,[item.id]:{...c,...patch}}));const save=(correct:boolean)=>{const label=(c.label||c.guess).trim();if(!label)return;onCaptchaAnnotate?.(item,{id:`cap_${Date.now()}`,x:c.x,y:c.y,label,aiGuess:c.guess,correct,prompt:item.recreationPrompt||item.prompt,createdAt:Date.now()});setCaptcha(prev=>{const n={...prev};delete n[item.id];return n;});};return <div className="mt-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-400/25 p-2 text-[11px] space-y-1.5"><p className="font-semibold text-fuchsia-200">🎯 Jogo captcha: tocaste em {c.x}%,{c.y}%</p><p className="text-zinc-200">A IA acha que isto é: <b>{c.guess}</b>. Está certo?</p><input value={c.label} onChange={(e)=>setC({label:e.target.value})} placeholder="Isto é… ex.: gato, carro, boca" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-zinc-100" /><div className="grid grid-cols-2 gap-1.5"><button type="button" onClick={()=>save(true)} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 font-bold">✓ Certo</button><button type="button" onClick={()=>save(false)} className="min-h-[40px] rounded-lg bg-red-500 text-white font-bold">✗ Errado, é isto</button></div></div>;})()}
                       {!!item.captchaAnnotations?.length && <p className="mt-1 text-[11px] text-fuchsia-200">🎯 {item.captchaAnnotations.length} ponto(s) captcha guardado(s) para treino.</p>}
                       {item.originalUrl && item.originalUrl !== item.imageUrl && (() => { const pct = comparePct[item.id] ?? 50; return (
@@ -662,12 +685,15 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                             {item.learningStatus === 'learned' ? '📚 Aprendida por visão' : item.learningStatus === 'error' ? '⚠️ Por aprender' : '⏳ A aprender'}
                             {item.sourceKind === 'meta-ai' ? ' · Meta AI externa' : item.sourceKind === 'external' ? ' · externa' : ''}
                           </p>
-                          {item.description && <p className="mt-1 line-clamp-3">{item.description}</p>}
+                          {(item.visionTitle || item.name) && <p className="mt-1"><b className="text-zinc-100">Título:</b> {item.visionTitle || item.name}</p>}
+                          {item.meaning && <p className="mt-1"><b className="text-zinc-100">O que significa:</b> {item.meaning}</p>}
+                          {item.description && <p className="mt-1"><b className="text-zinc-100">Descrição completa:</b> {item.description}</p>}
+                          {item.composition && <p className="mt-1 text-zinc-400">Composição: {item.composition}</p>}
                           {item.style && <p className="mt-1 text-zinc-400">Estilo: {item.style}</p>}
                           {!!item.tags?.length && <p className="mt-1 text-sky-200/80">{item.tags.slice(0, 6).map((tag) => `#${tag}`).join(' ')}</p>}
                           {item.learningError && <p className="mt-1 text-amber-200 line-clamp-2">{item.learningError}</p>}
-                          {item.recreationPrompt && <details className="mt-2 rounded-lg bg-black/35 border border-white/8 px-2 py-1.5"><summary className="cursor-pointer font-semibold text-violet-200">Prompt que a visão percebeu</summary><p className="mt-1 text-zinc-200">{item.recreationPrompt}</p>{item.context && <p className="mt-1 text-zinc-400">Contexto: {item.context}</p>}{!!item.objects?.length && <p className="mt-1">Objetos: {item.objects.join(', ')}</p>}{!!item.colors?.length && <p className="mt-1">Cores: {item.colors.join(', ')}</p>}{item.attribution && <p className="mt-1 text-emerald-200">Fonte/licença: {item.attribution}</p>}</details>}
-                          {item.learningStatus === 'learned' && (()=>{const points=[...(item.objects||[]).slice(0,4).map(x=>`objeto: ${x}`),...(item.tags||[]).slice(0,3).map(x=>`tag: ${x}`),...(item.colors||[]).slice(0,2).map(x=>`cor: ${x}`),item.style?`estilo: ${item.style}`:'',item.recreationPrompt?'prompt de recriação':''].filter(Boolean);const v=validation[item.id]||{right:item.visionValidation?.right||[],wrong:item.visionValidation?.wrong||[],note:item.visionValidation?.note||''};const setV=(next:{right:string[];wrong:string[];note:string})=>setValidation(prev=>({...prev,[item.id]:next}));return <div className="mt-2 space-y-1.5"><p className="font-semibold text-zinc-100">Validar visão: marca certo/errado</p>{points.map(point=><div key={point} className="flex items-center gap-1"><span className="flex-1 min-w-0 truncate">{point}</span><button type="button" aria-label={`Certo: ${point}`} onClick={()=>setV({right:Array.from(new Set([...v.right,point])),wrong:v.wrong.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.right.includes(point)?'bg-emerald-500 text-zinc-950':'bg-white/8 text-zinc-200'}`}>✓</button><button type="button" aria-label={`Errado: ${point}`} onClick={()=>setV({wrong:Array.from(new Set([...v.wrong,point])),right:v.right.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.wrong.includes(point)?'bg-red-500 text-white':'bg-white/8 text-zinc-200'}`}>✗</button></div>)}<input value={v.note} onChange={(e)=>setV({...v,note:e.target.value})} placeholder="O que está errado/certo? Ex.: não é gato, é cão" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" /><button type="button" onClick={()=>onValidateVision?.(item,v.right,v.wrong,v.note)} className="w-full min-h-[40px] rounded-lg bg-violet-500 text-white text-[11px] font-bold">Guardar validação e ensinar</button>{item.visionValidation && <p className="text-emerald-200">Validação guardada: {item.visionValidation.right.length} certo(s), {item.visionValidation.wrong.length} errado(s).</p>}</div>;})()}
+                          {item.recreationPrompt && <details className="mt-2 rounded-lg bg-black/35 border border-white/8 px-2 py-1.5"><summary className="cursor-pointer font-semibold text-violet-200">Prompt que a visão percebeu</summary><p className="mt-1 text-zinc-200">{item.recreationPrompt}</p>{item.context && <p className="mt-1 text-zinc-400">Contexto: {item.context}</p>}{!!item.objects?.length && <p className="mt-1">Objetos: {item.objects.join(', ')}</p>}{!!item.colors?.length && <p className="mt-1">Cores: {item.colors.join(', ')}</p>}{item.prompt && <p className="mt-1 text-zinc-400">Título/prompt original: {item.prompt}</p>}{item.attribution && <p className="mt-1 text-emerald-200">Fonte/licença: {item.attribution}</p>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 block font-bold text-sky-300">Abrir fonte original ↗</a>}</details>}
+                          {item.learningStatus === 'learned' && (()=>{const points=[item.visionTitle?`título: ${item.visionTitle}`:'',item.meaning?'significado da imagem':'',item.description?'descrição completa':'',...(item.objects||[]).slice(0,4).map(x=>`objeto: ${x}`),...(item.tags||[]).slice(0,3).map(x=>`tag: ${x}`),...(item.colors||[]).slice(0,2).map(x=>`cor: ${x}`),item.style?`estilo: ${item.style}`:'',item.recreationPrompt?'prompt de recriação':''].filter(Boolean);const v=validation[item.id]||{right:item.visionValidation?.right||[],wrong:item.visionValidation?.wrong||[],note:item.visionValidation?.note||''};const setV=(next:{right:string[];wrong:string[];note:string})=>setValidation(prev=>({...prev,[item.id]:next}));return <div className="mt-2 space-y-1.5"><p className="font-semibold text-zinc-100">Validar visão: marca certo/errado</p>{points.map(point=><div key={point} className="flex items-center gap-1"><span className="flex-1 min-w-0 truncate">{point}</span><button type="button" aria-label={`Certo: ${point}`} onClick={()=>setV({right:Array.from(new Set([...v.right,point])),wrong:v.wrong.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.right.includes(point)?'bg-emerald-500 text-zinc-950':'bg-white/8 text-zinc-200'}`}>✓</button><button type="button" aria-label={`Errado: ${point}`} onClick={()=>setV({wrong:Array.from(new Set([...v.wrong,point])),right:v.right.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.wrong.includes(point)?'bg-red-500 text-white':'bg-white/8 text-zinc-200'}`}>✗</button></div>)}<input value={v.note} onChange={(e)=>setV({...v,note:e.target.value})} placeholder="O que está errado/certo? Ex.: não é gato, é cão" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" /><button type="button" onClick={()=>onValidateVision?.(item,v.right,v.wrong,v.note)} className="w-full min-h-[40px] rounded-lg bg-violet-500 text-white text-[11px] font-bold">Guardar validação e ensinar</button>{item.visionValidation && <p className="text-emerald-200">Validação guardada: {item.visionValidation.right.length} certo(s), {item.visionValidation.wrong.length} errado(s).</p>}</div>;})()}
                         </details>
                       )}
                     </div>

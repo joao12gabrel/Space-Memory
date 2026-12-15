@@ -7,6 +7,8 @@ import type { AppSettings, GalleryItem, ObjectBox } from '../types/spaceMemory';
 import { conceptForLabel, objectMemoryPromptHint } from './objectMemory';
 
 export interface ImageLearningResult {
+  title: string;
+  meaning: string;
   description: string;
   recreationPrompt: string;
   tags: string[];
@@ -61,6 +63,8 @@ export function parseImageLearningResponse(text: string, visionProvider = ''): I
     throw new Error('A análise visual veio incompleta: faltou descrição ou prompt de recriação.');
   }
   return {
+    title: clean(parsed.title || parsed.titulo || parsed.name || parsed.nome, 120) || description.slice(0, 80),
+    meaning: clean(parsed.meaning || parsed.significado || parsed.interpretation || parsed.interpretacao, 700) || clean(parsed.context || parsed.contexto, 700),
     description,
     recreationPrompt,
     tags: cleanList(parsed.tags),
@@ -88,7 +92,7 @@ export async function analyzeExternalImage(params: {
     prompt: [
       'Analisa esta imagem externa para aprendizagem visual da Space Memory.',
       'Responde APENAS com JSON válido, sem markdown e sem texto fora do JSON, neste formato:',
-      '{"objectBoxes":[{"label":"cat","labelPt":"gato","parts":["olhos","orelhas","pelo","cauda"],"colors":["laranja"],"confidence":0.9,"layerRole":"foreground_object","box":{"x":100,"y":200,"w":400,"h":500}}],"description":"descrição fiel e detalhada em português de Portugal","recreationPrompt":"prompt completo para recriar uma imagem semelhante, com sujeito, ação, cenário, luz, câmara, estilo e qualidade","tags":["tag1","tag2"],"style":"estilo visual","composition":"composição e enquadramento","colors":["cor principal"],"objects":["objeto ou elemento visível"],"context":"contexto, ambiente, emoção e uso provável da imagem"}',
+      '{"title":"título curto e claro em pt-PT, ex.: Gato cinzento a olhar para um aquário","meaning":"o que a imagem significa/mostra: sujeito principal, ação, relação entre elementos, emoção e leitura da cena, sem inventar","objectBoxes":[{"label":"cat","labelPt":"gato","parts":["olhos","orelhas","pelo","cauda"],"colors":["laranja"],"confidence":0.9,"layerRole":"foreground_object","box":{"x":100,"y":200,"w":400,"h":500}}],"description":"descrição fiel e MUITO detalhada em pt-PT: sujeito, cores exatas (pelo/olhos/roupa), pose, expressão, objetos, fundo, luz e enquadramento","recreationPrompt":"prompt COMPLETO e autónomo para recriar esta imagem: sujeito com cores/olhos/detalhes, ação/pose, objetos e posição, cenário/fundo, luz, câmara/enquadramento, estilo, qualidade e o que evitar","tags":["tag1","tag2"],"style":"estilo visual","composition":"composição e enquadramento","colors":["cor principal"],"objects":["objeto ou elemento visível"],"context":"contexto, ambiente, emoção e uso provável da imagem"}',
       objectMemoryPromptHint(),
       'Para cada objeto principal devolve objectBoxes com caixa x/y/w/h em escala 0-1000, partes visíveis, cores e confiança. Não inventes objetos.',
       'Não inventes texto, pessoas, marcas ou objetos que não estejam visíveis. Se houver texto visível, transcreve-o na descrição.',
@@ -116,7 +120,10 @@ export async function analyzeExternalImage(params: {
 export function applyImageLearning(item: GalleryItem, result: ImageLearningResult): GalleryItem {
   return {
     ...item,
-    prompt: result.recreationPrompt,
+    // v134: não apagar o título/prompt original da fonte; nome do João manda.
+    name: item.name || result.title || undefined,
+    visionTitle: result.title || undefined,
+    meaning: result.meaning || undefined,
     description: result.description,
     recreationPrompt: result.recreationPrompt,
     tags: result.tags,

@@ -198,6 +198,10 @@ export interface GalleryItem {
   id: string;
   projectId?: string;
   prompt: string;
+  // v134: nome dado pelo João (pesquisável) + título/significado percebidos pela visão.
+  name?: string;
+  visionTitle?: string;
+  meaning?: string;
   mode: ImageGenerationMode;
   provider: string;
   imageUrl: string;
