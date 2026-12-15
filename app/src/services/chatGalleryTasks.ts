@@ -42,6 +42,7 @@ export const chatGalleryTasksVersion = 'chat-galeria-tarefas-v175';
 export const slashAliasesVersion = 'slash-aliases-camada-v176'; // /search /myphotos + nome de camada pelo chat
 export const environmentChatVersion = 'fundo-ambiente-v177'; // -fundo/-ambiente//background + explicação no chat
 export const favoriteStylesChatVersion = 'estilos-favoritos-v181'; // ⭐ favoritos/receitas pelo chat
+export const imageRoutePrecedenceVersion = 'imagem-efeito-antes-3d-v255';
 
 export const normText = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -286,6 +287,28 @@ export function parseChatGalleryTask(
 
   if (!steps.length) return null;
   return { steps, mention, useLatest: useLatest || (!mention && steps.some((s) => s.kind === 'layer-name' || s.kind === 'edit' || s.kind === 'environment')) || undefined, instruction: raw };
+}
+
+/** v255: imagem/efeito explícito vence rotas 3D/jogo. Só perde quando o
+ * pedido é claramente criar/alterar um jogo/cena/personagem 3D. */
+export function isExplicitImageGalleryPrompt(text: string, task: ChatGalleryTask | null): boolean {
+  if (!task?.steps.length) return false;
+  const t = normText(text);
+  const gameTarget = /\b(jogo|game|estudio 3d|jogo 3d|cena 3d|mapa do jogo|personagem do jogo|no jogo|ao jogo|para o jogo)\b/.test(t);
+  const imageTarget = !!task.mention || /\b(foto|imagem|galeria|editor de imagem|nesta foto|nesta imagem)\b/.test(t) || /^[-*/](help|ajuda|myphotos|minhasfotos|fotos?|galeria|search|buscar|fundo|ambiente|background|favoritos?)\b/.test(t);
+  const effectTarget = task.steps.some((x) => x.kind === 'custom-effect' || x.kind === 'favorite-apply' || x.kind === 'favorite-save');
+  if (gameTarget && !/\b(nesta|esta|essa|ultima)\s+(foto|imagem)\b/.test(t)) return false;
+  return imageTarget || effectTarget;
+}
+export function validateImageRoutePrecedence(): boolean {
+  const cases: Array<[string, boolean]> = [
+    ['cria um efeito novo chamado Noite Neon nesta foto', true],
+    ['aplica neon a @carro', true],
+    ['/help', true],
+    ['cria um jogo de tiros com efeito neon', false],
+    ['mete um efeito neon no jogo', false],
+  ];
+  return cases.every(([text, expected]) => isExplicitImageGalleryPrompt(text, parseChatGalleryTask(text)) === expected);
 }
 
 /** Pontua uma foto da galeria contra a @menção (nome/título/tags/objetos). */

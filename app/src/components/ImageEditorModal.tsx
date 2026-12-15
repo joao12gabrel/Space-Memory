@@ -2800,13 +2800,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleToggleBackgroundLayer()} aria-pressed={layers.some((l) => /fundo/i.test(l.name) && !l.visible)} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50">{layers.some((l) => /fundo/i.test(l.name) && !l.visible) ? <><Eye className="w-3.5 h-3.5" /> Mostrar fundo</> : <><EyeOff className="w-3.5 h-3.5" /> {objectBusy ? 'A separar…' : 'Ocultar fundo'}</>}</button>
               <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[40px] px-3 rounded-full border text-[11px] font-bold shrink-0 ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado · só prévia' : 'desligado'}</button>
             </div>
-            {lassoPoints.length >= 3 && (
-              <div className="grid grid-cols-3 gap-1.5" aria-label="Ações da seleção manual">
-                <button type="button" onClick={() => void handleCreateLassoObject(false)} className="min-h-[44px] px-1 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-black">Criar camada</button>
-                <button type="button" onClick={() => void handleCreateLassoObject(true)} className="min-h-[44px] px-1 rounded-xl bg-sky-400 text-zinc-950 text-[11px] font-black">Só isto · apagar resto</button>
-                <button type="button" onClick={() => { setLassoPoints([]); setLassoMode(false); }} className="min-h-[44px] px-1 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold">Cancelar</button>
-              </div>
-            )}
+            {/* v255: sem Cancelar duplicado — a barra azul acima já tem Criar/Só isto/Cancelar. */}
             {selectedLayer?.type === 'object' && (
               <button type="button" onClick={handleKeepOnlySelectedObject} className="w-full min-h-[44px] rounded-xl bg-sky-400 text-zinc-950 text-xs font-black">Só este objeto · apagar fundo/resto</button>
             )}

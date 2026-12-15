@@ -681,21 +681,37 @@ async function saveGalleryIndexedDb(items: GalleryItem[]): Promise<boolean> {
     } catch { resolve(false); }
   });
 }
+export const galleryStorageVersion = 'galeria-indexeddb-sem-aviso-falso-v255';
+function compactGalleryForLocalCopy(items: GalleryItem[], maxDataUrl = 450_000): GalleryItem[] {
+  return items.map((item) => ({
+    ...item,
+    imageUrl: item.imageUrl?.startsWith('data:') && item.imageUrl.length > maxDataUrl ? '' : item.imageUrl,
+    originalUrl: item.originalUrl?.startsWith('data:') ? undefined : item.originalUrl,
+    layers: undefined, adjustments: undefined, svgCode: undefined,
+    description: item.description?.slice(0, 500), recreationPrompt: item.recreationPrompt?.slice(0, 500),
+  })).filter((item) => item.imageUrl);
+}
+export function validateGalleryStorageCompaction(): boolean {
+  const huge = 'data:image/png;base64,' + 'A'.repeat(600_000);
+  const out = compactGalleryForLocalCopy([{ id: 'x', projectId: 'geral', prompt: 'x', imageUrl: huge, originalUrl: huge, createdAt: 1 } as GalleryItem]);
+  return out.length === 0;
+}
 export function saveGallery(items: GalleryItem[]): void {
   const capped = capGalleryItems(items, true);
-  void saveGalleryIndexedDb(capped).then((ok) => {
-    if (!ok && capped.length) warnStorage('A galeria completa não coube na base local (IndexedDB). Mantive uma cópia reduzida; exporta um backup.');
-  });
-  scheduleWrite(STORAGE_KEYS.GALLERY, () => {
-    for (const n of [capped.length, 40, 24, 12]) {
-      if (n > capped.length) continue;
-      try {
-        localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(capped.slice(0, n)));
-        if (n < capped.length) warnStorage(`Cópia rápida da galeria reduzida a ${n} imagens por falta de espaço (a galeria completa fica na base local).`);
-        return;
-      } catch { /* tenta menos */ }
-    }
-    warnStorage('Não consegui guardar a galeria (armazenamento cheio). Exporta um backup.');
+  // v255: IndexedDB é a galeria completa. A cópia localStorage é só arranque
+  // rápido; se ela não couber mas o IndexedDB guardar, NÃO avisar "cheio".
+  void saveGalleryIndexedDb(capped).then((idbOk) => {
+    scheduleWrite(STORAGE_KEYS.GALLERY, () => {
+      for (const [n, maxDataUrl] of [[capped.length, 450_000], [40, 300_000], [24, 180_000], [12, 90_000], [0, 0]] as const) {
+        try {
+          const copy = n === 0 ? [] : compactGalleryForLocalCopy(capped.slice(0, n), maxDataUrl);
+          localStorage.setItem(STORAGE_KEYS.GALLERY, JSON.stringify(copy));
+          if (!idbOk && capped.length) warnStorage('A galeria completa não coube na base local (IndexedDB). Mantive uma cópia reduzida; exporta um backup.');
+          return;
+        } catch { /* tenta cópia mais leve */ }
+      }
+      if (!idbOk) warnStorage('Não consegui guardar a galeria (armazenamento cheio). Exporta um backup.');
+    });
   });
 }
 

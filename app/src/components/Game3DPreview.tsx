@@ -1115,7 +1115,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">Correr</span></button>
         <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
       </div>
-      <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-3 bottom-[min(52vw,196px)] w-12 h-12 text-xl`} aria-label="Câmara">📷</button>
+      <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-3 bottom-[min(52vw,196px)] min-w-[52px] min-h-[52px] px-1 flex-col`} aria-label="Câmara: alternar atrás, frente, lado e topo" title="Câmara"><span className="text-lg leading-none">📷</span><span className="text-[9px] font-black leading-none">Câmara</span></button> {/* v255 etiqueta visivel */}
       {!isFullscreen&&<p className="absolute z-10 bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/70 whitespace-nowrap">Toca ⛶ para tela cheia horizontal</p>}
     </div>
   );

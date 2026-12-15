@@ -98,7 +98,7 @@ import {
 import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
   buildTaskSuggestions, CHAT_GALLERY_HELP, findGalleryItem, findProjectByName,
-  folderNameFrom, galleryItemLabel, parseChatGalleryTask, scoreGalleryMatch,
+  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, scoreGalleryMatch,
   type ChatGalleryTask,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
@@ -1147,6 +1147,13 @@ export default function App() {
           content: `${iconCmd} Ícone do projeto **${currentProject.name}** atualizado. Também podes tocar no ícone no menu para escolher outro.`,
         }]);
       }
+      return;
+    }
+
+    // v255: imagem/efeito explícito NÃO cai nas rotas 3D/jogo.
+    const earlyGalleryTask = localCmdsEnabled ? parseChatGalleryTask(text, { hasAttachment: attachments.some((a) => a.kind === 'image' && a.dataUrl) }) : null;
+    if (earlyGalleryTask && isExplicitImageGalleryPrompt(text, earlyGalleryTask) && !isGameCreationPrompt(text)) {
+      await executeChatGalleryTask(earlyGalleryTask, userMessage, attachments);
       return;
     }
 
@@ -2830,7 +2837,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v254
+            Space Memory · v255
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
