@@ -527,9 +527,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             ctx.translate(-w / 2, -h / 2);
             ctx.translate(activeLayer.x ?? w / 2, activeLayer.y ?? h / 2);
             ctx.rotate(((activeLayer.rotation ?? 0) * Math.PI) / 180);
-            ctx.globalAlpha = 0.95;
+            ctx.globalAlpha = 0.5; // contorno-fino-v147: prévia leve, não halo verde grosso
             ctx.filter = 'brightness(0) saturate(100%) invert(72%) sepia(70%) saturate(650%) hue-rotate(92deg)';
-            for (const [dx, dy] of [[-3,0],[3,0],[0,-3],[0,3],[-2,-2],[2,2],[-2,2],[2,-2]]) {
+            for (const [dx, dy] of [[-1,0],[1,0],[0,-1],[0,1]]) { // contorno-fino-v147
               ctx.drawImage(img, -ow / 2 + dx, -oh / 2 + dy, ow, oh);
             }
             ctx.filter = 'none';
@@ -694,7 +694,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     sourceLayers: EditorLayer[],
     samplePoint?: { x: number; y: number },
     colorHex?: string
-  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage: number }> => {
+  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage: number; residualRemoved?: number }> => {
     const target = getTargetImageLayerIn(sourceLayers);
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false, coverage: 0 };
     const img = await loadImage(target.dataUrl);
@@ -713,7 +713,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const ix = (Math.min(off.height - 1, Math.max(0, Math.floor(samplePoint.y * workScale))) * off.width + Math.min(off.width - 1, Math.max(0, Math.floor(samplePoint.x * workScale)))) * 4;
       color = { r: imgData.data[ix], g: imgData.data[ix + 1], b: imgData.data[ix + 2] };
     }
-    const { coverage } = removeConnectedColorBackground(imgData.data, off.width, off.height, {
+    const { coverage, residualRemoved } = removeConnectedColorBackground(imgData.data, off.width, off.height, {
       color,
       tolerance: bgTolerance,
       seedPoint: samplePoint ? { x: samplePoint.x * workScale, y: samplePoint.y * workScale } : undefined,
@@ -725,7 +725,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const nextLayers = sourceLayers.map((l) =>
       l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height } : l
     );
-    return { nextLayers, changed: true, coverage };
+    return { nextLayers, changed: true, coverage, residualRemoved };
   };
 
   const removeBackgroundFromLayer = async (samplePoint?: { x: number; y: number }, colorHex?: string) => {
@@ -734,7 +734,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectStatus('A remover o fundo por cor…');
     await yieldToPaint();
     try {
-      const { nextLayers, changed, coverage } = await computeRemovedBackgroundLayers(layers, samplePoint, colorHex);
+      const { nextLayers, changed, coverage, residualRemoved } = await computeRemovedBackgroundLayers(layers, samplePoint, colorHex);
       if (!changed) {
         setObjectStatus(coverage > 0.93
           ? 'Tolerância alta demais: apagaria quase tudo. Baixa a tolerância e tenta outra vez.'
@@ -742,9 +742,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         return;
       }
       setLayers(nextLayers);
+      setShowObjectOutline(false); // contorno-fino-v147: ver resultado limpo, sem halo verde
       pushHistory(nextLayers, adjustments, `Remover fundo por cor (${subjectLabel})`);
       setPendingBgFeedback({ method: 'leve-cor', color: colorHex || pickedBgColor, tolerance: bgTolerance, coverage });
-      setObjectStatus(`Fundo por cor removido (${Math.round(coverage * 100)}% da imagem). ${identifiedSubject ? `${subjectLabel} identificado ficou protegido.` : 'Brancos/cores dentro do sujeito foram preservados por não estarem ligados às bordas.'}`);
+      setObjectStatus(`Fundo por cor removido (${Math.round(coverage * 100)}% da imagem${residualRemoved ? `, manchas residuais limpas` : ''}). Contorno desligado para veres limpo — liga em “Contorno” se quiseres.  ${identifiedSubject ? `${subjectLabel} identificado ficou protegido.` : 'Brancos/cores dentro do sujeito foram preservados por não estarem ligados às bordas.'}`);
     } finally { setBgColorBusy(false); }
   };
 

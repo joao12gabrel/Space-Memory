@@ -1,4 +1,4 @@
-// v142 fundo-por-cor: remover só a cor ligada ao fundo (bordas ou ponto
+// v147 limpeza-neve-residuos · v142 fundo-por-cor: remover só a cor ligada ao fundo (bordas ou ponto
 // tocado), sem apagar brancos/cores iguais dentro do objeto identificado.
 export interface Rgb { r: number; g: number; b: number }
 export interface ProtectBox { x: number; y: number; w: number; h: number }
@@ -56,6 +56,14 @@ export function detectBorderColor(px: Uint8ClampedArray, width: number, height: 
  * Flood-fill a partir das bordas (ou do ponto tocado): só píxeis da cor
  * escolhida ligados ao fundo ficam transparentes. A caixa do objeto
  * identificado (com margem interior) é protegida.
+ *
+ * v147 limpeza-neve-residuos: neve não é branco puro — sombra azul/cinzenta
+ * (ex.: gato na neve) escapava à distância euclidiana ao #ffffff e ficavam
+ * manchas brancas isoladas. Para alvos claros/neutros usa-se um predicado
+ * de neve (luminância alta + saturação baixa + tom frio), limpeza de
+ * componentes residuais rodeados de transparência e erosão da franja clara.
+ * Brancos dentro do sujeito (peito/focinho) ficam: estão rodeados de pelo
+ * opaco, não de transparência, e a caixa identificada continua protegida.
  */
 export function removeConnectedColorBackground(
   px: Uint8ClampedArray,
@@ -67,7 +75,7 @@ export function removeConnectedColorBackground(
     seedPoint?: { x: number; y: number };
     protectBox?: ProtectBox;
   },
-): { removed: number; coverage: number } {
+): { removed: number; coverage: number; residualRemoved: number } {
   const { color, seedPoint, protectBox } = options;
   const tolerance = Math.max(4, Math.min(140, options.tolerance));
   const tolSq = tolerance * tolerance;
@@ -93,10 +101,30 @@ export function removeConnectedColorBackground(
     const dr = px[i] - color.r; const dg = px[i + 1] - color.g; const db = px[i + 2] - color.b;
     return dr * dr + dg * dg + db * db;
   };
+
+  // Neve/branco fotográfico: alvo claro e pouco saturado.
+  const targetMax = Math.max(color.r, color.g, color.b);
+  const targetMin = Math.min(color.r, color.g, color.b);
+  const snowMode = targetMin >= 200 && targetMax - targetMin <= 48;
+  const snowMinLum = Math.max(148, 238 - tolerance * 1.18); // tol 46 → ~184
+  const snowMaxSpread = 52 + tolerance * 0.4; // tol 46 → ~70
+  const snowMaxDist = Math.max(96, tolerance * 2.45);
+  const luminance = (idx: number) => {
+    const i = idx * 4;
+    return 0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2];
+  };
+  const isSnowLike = (idx: number) => {
+    const i = idx * 4;
+    const r = px[i]; const g = px[i + 1]; const b = px[i + 2];
+    const spread = Math.max(r, g, b) - Math.min(r, g, b);
+    return luminance(idx) >= snowMinLum && spread <= snowMaxSpread && b >= r - 26 && distSq(idx) <= snowMaxDist * snowMaxDist;
+  };
+  const isCandidate = (idx: number) => (snowMode ? isSnowLike(idx) : distSq(idx) <= tolSq);
+
   const push = (idx: number) => {
     if (visited[idx]) return;
     const x = idx % width; const y = (idx / width) | 0;
-    if (isProtected(x, y) || px[idx * 4 + 3] < 12 || distSq(idx) > tolSq) return;
+    if (isProtected(x, y) || px[idx * 4 + 3] < 12 || !isCandidate(idx)) return;
     visited[idx] = 1;
     stack[stackSize++] = idx;
   };
@@ -112,10 +140,13 @@ export function removeConnectedColorBackground(
   while (stackSize > 0) {
     const cur = stack[--stackSize];
     const x = cur % width; const y = (cur / width) | 0;
-    const d = distSq(cur);
     const i = cur * 4;
-    // Perto do limite da tolerância, alfa parcial para borda suave.
-    px[i + 3] = d <= tolSq * 0.64 ? 0 : Math.round(px[i + 3] * Math.min(0.65, (Math.sqrt(d) / tolerance - 0.8) / 0.2 * 0.65));
+    if (snowMode) {
+      px[i + 3] = 0;
+    } else {
+      const d = distSq(cur);
+      px[i + 3] = d <= tolSq * 0.64 ? 0 : Math.round(px[i + 3] * Math.min(0.65, (Math.sqrt(d) / tolerance - 0.8) / 0.2 * 0.65));
+    }
     if (px[i + 3] < 128) removed++;
     if (x > 0) push(cur - 1);
     if (x < width - 1) push(cur + 1);
@@ -124,7 +155,7 @@ export function removeConnectedColorBackground(
   }
 
   // Feather: vizinhos não removidos mas próximos da cor perdem algum alfa.
-  if (removed > 0) {
+  if (removed > 0 && !snowMode) {
     const softened = new Uint8Array(n);
     for (let idx = 0; idx < n; idx++) {
       if (!visited[idx]) continue;
@@ -143,5 +174,73 @@ export function removeConnectedColorBackground(
       }
     }
   }
-  return { removed, coverage: removed / Math.max(1, n) };
+
+  // v147: manchas de neve desligadas do flood (sombras/pegadas cortaram a
+  // ligação). Um componente claro rodeado sobretudo de transparência é
+  // resíduo de fundo; branco do sujeito está rodeado de pelo opaco.
+  let residualRemoved = 0;
+  if (snowMode && removed > 0) {
+    const seen = new Uint8Array(n);
+    const comp = new Int32Array(n);
+    for (let start = 0; start < n; start++) {
+      if (seen[start] || px[start * 4 + 3] <= 24 || !isSnowLike(start)) continue;
+      let size = 0; let sp = 0;
+      stack[sp++] = start; seen[start] = 1;
+      let touchBorder = false; let insideProtect = 0;
+      let transparentAdj = 0; let opaqueAdj = 0; let lumSum = 0; let sumX = 0; let sumY = 0;
+      while (sp > 0) {
+        const cur = stack[--sp];
+        comp[size++] = cur;
+        const x = cur % width; const y = (cur / width) | 0;
+        if (x === 0 || y === 0 || x === width - 1 || y === height - 1) touchBorder = true;
+        if (isProtected(x, y)) insideProtect++;
+        lumSum += luminance(cur); sumX += x; sumY += y;
+        const neighbours = [x > 0 ? cur - 1 : -1, x < width - 1 ? cur + 1 : -1, y > 0 ? cur - width : -1, y < height - 1 ? cur + width : -1];
+        for (const nb of neighbours) {
+          if (nb < 0) { transparentAdj++; continue; }
+          if (px[nb * 4 + 3] <= 24) { transparentAdj++; continue; }
+          if (!isSnowLike(nb)) { opaqueAdj++; continue; }
+          if (!seen[nb]) { seen[nb] = 1; stack[sp++] = nb; }
+        }
+      }
+      const mostlyProtected = size > 0 && insideProtect / size > 0.55;
+      const transparentRatio = transparentAdj / Math.max(1, transparentAdj + opaqueAdj);
+      const avgLum = size ? lumSum / size : 0;
+      const centroidDistSq = size ? Math.pow((sumX / size) / width - 0.5, 2) * 4 + Math.pow((sumY / size) / height - 0.5, 2) * 4 : 0;
+      const isResidual = !mostlyProtected && (
+        touchBorder ||
+        (size >= Math.max(48, n * 0.0006) && transparentRatio > 0.42) ||
+        (size >= Math.max(160, n * 0.0022) && transparentRatio > 0.28) ||
+        (size >= 40 && avgLum > 212 && transparentRatio > 0.62) ||
+        (size >= n * 0.012 && avgLum > 198 && centroidDistSq > 0.42)
+      );
+      if (isResidual) {
+        for (let k = 0; k < size; k++) px[comp[k] * 4 + 3] = 0;
+        residualRemoved += size;
+        removed += size;
+      }
+    }
+
+    // Franja clara junto à transparência: uma passagem de erosão suave para
+    // não ficar halo branco/verde à volta do sujeito.
+    const fringe: number[] = [];
+    for (let idx = 0; idx < n; idx++) {
+      if (px[idx * 4 + 3] <= 24) continue;
+      const x = idx % width; const y = (idx / width) | 0;
+      if (isProtected(x, y)) continue;
+      const lum = luminance(idx);
+      const i = idx * 4;
+      const spread = Math.max(px[i], px[i + 1], px[i + 2]) - Math.min(px[i], px[i + 1], px[i + 2]);
+      if (lum < snowMinLum - 14 || spread > snowMaxSpread + 18) continue;
+      const nearTransparent =
+        (x > 0 && px[(idx - 1) * 4 + 3] <= 24) || (x < width - 1 && px[(idx + 1) * 4 + 3] <= 24) ||
+        (y > 0 && px[(idx - width) * 4 + 3] <= 24) || (y < height - 1 && px[(idx + width) * 4 + 3] <= 24);
+      if (nearTransparent) fringe.push(idx);
+    }
+    for (const idx of fringe) {
+      const lum = luminance(idx);
+      px[idx * 4 + 3] = Math.round(px[idx * 4 + 3] * (lum > 212 ? 0.12 : lum > 192 ? 0.35 : 0.6));
+    }
+  }
+  return { removed, coverage: removed / Math.max(1, n), residualRemoved };
 }
