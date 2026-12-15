@@ -14,6 +14,7 @@ import { CHARACTER_SOLE_Y, gripForWeapon, sanitizeAppearance, skinById, vehicleB
 import type { RealisticStats } from './RealisticViewport';
 import { animalById, trafficAxisForRy, trafficLightState } from '../services/gameLife'; // v236
 import { obstacleFromObject, resolveCameraPose } from '../services/gameCamera'; // v256 camara sem tunel/inclinacao
+import { smoothVec } from '../services/optimizationFlow'; // v259 camara independente FPS
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -995,8 +996,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             distance: dist, obstacles, firstPerson: !!(c as AnyObj).firstPerson,
             groundYAt: w.enabled ? (x, z) => terrainHeightAt(w, x, z) : undefined });
           cam.up.set(0, 1, 0);
-          cam.position.set(pose.position.x, pose.position.y, pose.position.z);
-          cam.lookAt(pose.lookAt.x, pose.lookAt.y, pose.lookAt.z);
+          const smoothPos = smoothVec((cam as AnyObj).__smPos || null, pose.position, dt, pose.firstPerson ? 22 : 9); // v259 sem saltos por FPS
+          const smoothLook = smoothVec((cam as AnyObj).__smLook || null, pose.lookAt, dt, pose.firstPerson ? 24 : 11);
+          (cam as AnyObj).__smPos = smoothPos; (cam as AnyObj).__smLook = smoothLook;
+          cam.position.set(smoothPos.x, smoothPos.y, smoothPos.z);
+          cam.lookAt(smoothLook.x, smoothLook.y, smoothLook.z);
           cam.rotation.z = 0; // nunca inclinada
           // v212: mundo acompanha o jogador no endless (por múltiplos do
           // loop, altura idêntica) e anel luminoso marca o personagem.

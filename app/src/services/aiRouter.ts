@@ -24,6 +24,7 @@ import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSe
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
+import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -219,7 +220,7 @@ export async function searchWebWithSources(
   }
   const urlsForCache = extractUrlsFromText(query);
   const minimized = urlsForCache.length ? query : minimizeWebSearchQuery(query);
-  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::v258`; // v258 nao reutilizar cache vazia/antiga
+  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::v259`; // v259 fontes ordenadas/deduplicadas
   const cached = webSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { sources: cached.sources, previews: cached.previews, note: cached.note };
@@ -415,13 +416,11 @@ export async function searchWebWithSources(
     }
   }
 
-  // v257: em pedidos de jogo, fontes de jogo/imagem vêm antes da Wikipédia.
-  const gameFirst = /(jogo|game|gameplay|subway|shooter|endless)/i.test(cleanQuery)
-    ? [...combined].sort((a, b) => (Number(/wikipedia/i.test(a.origin || '')) - Number(/wikipedia/i.test(b.origin || ''))) || (Number(!!b.imageUrl) - Number(!!a.imageUrl))) // v258 assets de referencia primeiro
-    : combined;
+  // v259: deduplicar e ordenar por relevancia/imagem/origem; Wikipedia complemento.
+  const gameFirst = rankAndDedupeSources(combined, cleanQuery, 6);
   const finalResult =
     combined.length > 0 || previews.length > 0
-      ? { sources: gameFirst.slice(0, 6), previews }
+      ? { sources: gameFirst, previews }
       : {
           sources: [],
           previews: [],
@@ -501,14 +500,7 @@ function buildSystemInstruction(
   );
   const sourceBlock =
     sources.length > 0
-      ? `\nConteúdo real lido de sites, links ou vídeos (${formatPtDate()}):\n${sources
-          .map(
-            (s, i) =>
-              `[${i + 1}] (${s.origin || 'Web'}) ${s.title} — ${s.url}\nConteúdo extraído:\n${(
-                s.fullContent || s.snippet
-              ).slice(0, profile.sourceChars)}`
-          )
-          .join('\n\n')}`
+      ? `\nConteúdo real lido de sites, links ou vídeos (${formatPtDate()}):\n${compactSourceText(sources, profile.sourceChars)}` // v259 orcamento total, nao por fonte
       : '';
 
   return [
@@ -1104,9 +1096,9 @@ export async function sendChatMessage(params: {
   const previousAnswer = previousCodeMessage?.content || quotedCode;
   const correctionRequest = isCodeCorrectionRequest(prompt, Boolean(previousAnswer));
   const touchRequired = correctionRequest && needsTouchControls(prompt, previousAnswer);
-  const olderHistory = cleanedHistory.slice(0, Math.max(0, cleanedHistory.length - profile.history));
-  const olderSummary = olderHistory.length ? `\n\n[RESUMO PERSISTENTE DE ${olderHistory.length} MENSAGENS ANTIGAS — usa se o tema voltar]\n${olderHistory.slice(-40).map((m)=>`${m.role==='user'?'Utilizador':'Space Memory'}: ${m.content.replace(/\s+/g,' ').slice(0,220)}`).join('\n')}` : '';
-  const formattedHistory = cleanedHistory.slice(-profile.history);
+  const compacted = compactHistory(cleanedHistory, profile.history, reasoningMode==='super'?2600:reasoningMode==='medium'?1800:1200); // v259 menos tokens
+  const olderSummary = compacted.olderCount ? `\n\n[RESUMO PERSISTENTE DE ${compacted.olderCount} MENSAGENS ANTIGAS — usa se o tema voltar]\n${compacted.summary}` : '';
+  const formattedHistory = compacted.recent;
   const lastAssistantAnswer = [...cleanedHistory].reverse().find((m)=>m.role==='assistant')?.content || '';
 
   if (olderSummary) systemPrompt += `\n${olderSummary}`;
