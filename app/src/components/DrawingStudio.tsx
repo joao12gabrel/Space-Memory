@@ -46,7 +46,8 @@ export const DrawingStudio: React.FC<{
   const [compare, setCompare] = useState(50);
   const [showCompare, setShowCompare] = useState(false);
   const [linesOpacity, setLinesOpacity] = useState(0.85);
-  const [includeTrace, setIncludeTrace] = useState(false);
+  // v151: guardar/descarregar inclui a foto como se vê (antes saía papel branco).
+  const [includeTrace, setIncludeTrace] = useState(!!initialTraceUrl); // desenho-guardar-com-foto-v151
   const [notice, setNotice] = useState('');
   const [ghost, setGhost] = useState<{ label: string; strokes: Stroke[] } | null>(null);
   const [guideStep, setGuideStep] = useState(0);
@@ -386,15 +387,48 @@ export const DrawingStudio: React.FC<{
     catch { setNotice('Não consegui extrair linhas desta imagem (proteção do navegador). Usa a foto com opacidade baixa.'); }
   };
 
-  const exportPng = (save: boolean) => {
-    const wasCompare = showCompare; exportingRef.current = true;
-    requestAnimationFrame(() => {
+  // v151: exportar exatamente o que se vê. Espera a foto carregar, inclui-a
+  // por defeito e nunca guarda papel branco quando há foto/traços.
+  const ensureTraceLoaded = (): Promise<boolean> => new Promise((resolve) => {
+    if (!traceUrl || !includeTrace) { resolve(true); return; }
+    const cur = traceImgRef.current;
+    if (cur && cur.complete && cur.naturalWidth) { resolve(true); return; }
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    const done = (ok: boolean) => { if (ok) traceImgRef.current = img; resolve(ok); };
+    img.onload = () => done(true); img.onerror = () => done(false);
+    img.src = traceUrl;
+    window.setTimeout(() => done(!!(img.complete && img.naturalWidth)), 8000);
+  });
+  const canvasLooksBlank = (): boolean => {
+    const canvas = canvasRef.current; if (!canvas) return true;
+    try {
+      const ctx = canvas.getContext('2d'); if (!ctx) return true;
+      const stepX = Math.max(1, Math.floor(W / 48)), stepY = Math.max(1, Math.floor(H / 48));
+      let first = '';
+      for (let y = stepY; y < H; y += stepY) for (let x = stepX; x < W; x += stepX) {
+        const d = ctx.getImageData(x, y, 1, 1).data;
+        const key = `${d[0] >> 4},${d[1] >> 4},${d[2] >> 4}`;
+        if (!first) first = key; else if (key !== first) return false;
+      }
+      return true;
+    } catch { return false; }
+  };
+  const exportPng = async (save: boolean) => {
+    exportingRef.current = true;
+    try {
+      const loaded = await ensureTraceLoaded();
+      if (traceUrl && includeTrace && !loaded) { setNotice('A foto de referência ainda não carregou — espera um segundo e guarda outra vez. Não guardei imagem branca.'); return; }
       render(true);
-      const url = canvasRef.current?.toDataURL('image/png') || '';
-      if (save) onSave({ dataUrl: url, guess: guess.guess, originalUrl: traceUrl || undefined, traced: !!traceUrl, width: W, height: H });
-      else { const a = document.createElement('a'); a.href = url; a.download = 'space-memory-desenho.png'; a.click(); }
-      exportingRef.current = false; render();
-    });
+      const hasContent = (!!traceUrl && includeTrace) || allStrokes.length > 0;
+      if (hasContent && canvasLooksBlank()) { render(true); }
+      if (hasContent && canvasLooksBlank()) { setNotice('O desenho saiu em branco na exportação — não guardei. Toca Guardar outra vez; se repetir, baixa a opacidade da foto para 100% e tenta de novo.'); return; }
+      let url = '';
+      try { url = canvasRef.current?.toDataURL('image/png') || ''; }
+      catch { setNotice('O navegador bloqueou exportar esta foto (CORS). Importa a foto para a galeria e abre o trace a partir dela — não guardei imagem branca.'); return; }
+      if (!url || url.length < 100) { setNotice('Exportação vazia — não guardei nada. Tenta outra vez.'); return; }
+      if (save) { onSave({ dataUrl: url, guess: guess.guess, originalUrl: traceUrl || undefined, traced: !!traceUrl, width: W, height: H }); }
+      else { const a = document.createElement('a'); a.href = url; a.download = 'space-memory-desenho.png'; a.click(); setNotice(includeTrace && traceUrl ? 'PNG descarregado com a foto + desenho, como se vê na folha.' : 'PNG descarregado só com o desenho.'); }
+    } finally { exportingRef.current = false; render(); }
   };
 
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
@@ -406,9 +440,9 @@ export const DrawingStudio: React.FC<{
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
-        <button type="button" onClick={() => exportPng(false)} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />PNG</button>
-        <button type="button" onClick={() => exportPng(true)} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0"><Save className="w-4 h-4" />Guardar</button>
+        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
+        <button type="button" onClick={() => void exportPng(false)} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />PNG</button>
+        <button type="button" onClick={() => void exportPng(true)} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0"><Save className="w-4 h-4" />Guardar</button>
         <button type="button" onClick={onClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
       </div>
 
@@ -577,7 +611,7 @@ export const DrawingStudio: React.FC<{
           <p className="text-xs font-bold text-sky-100">🖼️ Trace: copiar uma foto linha a linha</p>
           <div className="flex flex-wrap gap-1.5">
             <label className="min-h-[44px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
             <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[44px] px-3 rounded-xl bg-violet-500/25 border border-violet-400/30 text-violet-50 text-xs font-bold disabled:opacity-40">✒️ Extrair linhas da foto</button>
             {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
             {traceUrl && <button type="button" onClick={() => setShowCompare((v) => !v)} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${showCompare ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>◐ Antes / Depois</button>}
@@ -587,7 +621,7 @@ export const DrawingStudio: React.FC<{
               <label className="block text-[11px] text-sky-100">Imagem de referência por baixo: {Math.round(traceOpacity * 100)}%{traceOpacity === 0 ? ' (invisível: desenha de memória)' : ''}<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da imagem de referência" className="w-full accent-sky-400" /></label>
               <div className="flex flex-wrap gap-1.5">{[0, 25, 50, 75, 100].map((v) => <button key={v} type="button" onClick={() => setTraceOpacity(v / 100)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${Math.round(traceOpacity * 100) === v ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{v}%</button>)}
                 <button type="button" onClick={() => { setTraceUrl(''); setTraceLinesUrl(''); setShowTraceLines(false); setShowCompare(false); }} className="min-h-[40px] px-3 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-100 text-[11px] font-bold">Remover referência</button>
-                <button type="button" aria-pressed={includeTrace} onClick={() => setIncludeTrace((v) => !v)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${includeTrace ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{includeTrace ? 'Foto incluída ao guardar' : 'Guardar só o desenho'}</button>
+                <button type="button" aria-pressed={includeTrace} onClick={() => setIncludeTrace((v) => !v)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${includeTrace ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{includeTrace ? '✓ Guardar com foto (como vês)' : 'Guardar só o desenho (sem foto)'}</button>
               </div>
               {showTraceLines && <label className="block text-[11px] text-violet-100">Linhas extraídas: {Math.round(linesOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(linesOpacity * 100)} onChange={(e) => setLinesOpacity(Number(e.target.value) / 100)} aria-label="Opacidade das linhas extraídas" className="w-full accent-violet-400" /></label>}
             </div>
@@ -599,4 +633,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151';
