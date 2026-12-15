@@ -6,8 +6,9 @@ import { normText } from './chatGalleryTasks';
 import { buildWorldCode, normalizeWorld3D } from './terrain3d';
 import { DEFAULT_GAME3D, type Studio3DProject } from './studio3d';
 import { validateGamePhysics } from './physics3d';
+import { scanGameCode } from './gameCodeGuard'; // guarda-codigo-jogo-malicioso-v243
 
-export const aiSandboxVersion = 'ai-sandbox-compilar-testar-v198';
+export const aiSandboxVersion = 'ai-sandbox-compilar-testar-v198 guarda-codigo-jogo-malicioso-v243';
 export const PENDING_GLB_KEY = 'sm_pending_glb_v198';
 
 export interface SandboxStep { label: string; ok: boolean; detail: string }
@@ -77,7 +78,7 @@ function runIsolated(code: string, project: Studio3DProject): Promise<{ ok: bool
         try {
           var world = d.world, game = d.game;
           var player = { x:0, y:0, z:0, lives:game.lives, score:0, speed:game.moveSpeed };
-          var fn = function(world,player,game,assert,console){ ${code}
+          var fn = function(world,player,game,assert,console,fetch,XMLHttpRequest,WebSocket,importScripts,eval,Function,localStorage,indexedDB,document,window,navigator,location,postMessage,self,globalThis){ ${code}
 ;return (typeof config!=="undefined"?config:(typeof gameConfig!=="undefined"?gameConfig:(typeof update!=="undefined"?{update:update}:null))); };
           var returned = fn(world, player, game, assert, fakeConsole);
           var config = (returned && typeof returned === 'object') ? returned : {};
@@ -141,6 +142,9 @@ function runIsolated(code: string, project: Studio3DProject): Promise<{ ok: bool
 export async function compileTestAndUpdate(project: Studio3DProject, codeInput?: string): Promise<{ result: SandboxResult; project: Studio3DProject }> {
   const code = (codeInput && codeInput.trim()) ? codeInput : buildWorldCode(project.world);
   const steps: SandboxStep[] = [];
+  const guard = scanGameCode(code);
+  steps.push({ label: 'Guarda anti-malicioso (so regras/API do jogo)', ok: guard.ok, detail: guard.detail });
+  if (!guard.ok) return { result: { ok: false, steps, logs: [], config: {}, applied: [] }, project };
   const compiled = compileGameCode(code);
   steps.push({ label: 'Compilar (parse JavaScript)', ok: compiled.ok, detail: compiled.detail });
   if (!compiled.ok) return { result: { ok: false, steps, logs: [], config: {}, applied: [] }, project };

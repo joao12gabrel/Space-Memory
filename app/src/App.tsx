@@ -49,7 +49,7 @@ import {
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
-import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
+import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v243
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { traceFeedbackLesson } from './services/traceTools'; // feedback-trace-v157
@@ -2762,7 +2762,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v242
+            Space Memory · v243
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
