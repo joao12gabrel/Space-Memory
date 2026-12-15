@@ -355,20 +355,21 @@ const STARTER_CARDS = [
     accent: 'text-emerald-300',
   },
   {
-    // fundo-ambiente-v177: explicar a função chat ligado à galeria
-    title: 'Chat ↔ Galeria',
-    subtitle: '/myphotos · @foto · -fundo noite',
-    prompt: '/ajuda',
-    icon: Sparkles,
-    accent: 'text-sky-300',
-  },
-  {
     title: 'Definir uma regra',
     subtitle: 'Para próximas respostas',
     prompt: 'Quero que respondas sempre de forma direta e prática.',
     icon: Check,
     accent: 'text-sky-300',
   },
+];
+
+// banner-chat-galeria-v179: novidade a largura total por baixo dos 4 cartões
+const CHAT_GALLERY_EXAMPLES = [
+  { label: '📸 /myphotos', prompt: '/myphotos' },
+  { label: '✨ Editar @foto', prompt: 'Quero editar uma imagem: aplica Animé a @foto e guarda na galeria.' },
+  { label: '🌃 -fundo noite', prompt: '-fundo noite' },
+  { label: '🌐 /search praia', prompt: '/search praia' },
+  { label: '❓ Como funciona?', prompt: '/ajuda' },
 ];
 
 const QUICK_CHIPS = [
@@ -1686,6 +1687,31 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 );
               })}
             </div>
+
+            {/* banner-chat-galeria-v179 */}
+            <section className="mt-2 w-full rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-emerald-500/15 via-sky-500/10 to-violet-500/15 p-3.5 text-left">
+              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">Novidade</p>
+              <h2 className="mt-1 text-[15px] font-bold leading-tight text-zinc-50">📸 Chat ↔ Galeria — controla o estúdio pelo chat</h2>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-zinc-300">
+                Não precisas de saber códigos: fala em linguagem natural — “quero editar esta imagem…” — e a IA percebe e faz.
+                Os códigos são atalhos: <b className="text-zinc-100">/myphotos</b> mostra as tuas fotos, <b className="text-zinc-100">@nome</b> escolhe uma foto,
+                <b className="text-zinc-100"> /search praia</b> procura nas bibliotecas licenciadas e <b className="text-zinc-100">-fundo noite</b> troca o ambiente.
+                Edita, aplica efeitos, remove/troca fundos, cria pastas — o resultado fica aqui no chat e guardado na galeria, com o original intacto.
+                Usa a tua mente e sê criativo: testa agora a nossa ferramenta!
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {CHAT_GALLERY_EXAMPLES.map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => onSendMessage(item.prompt, [])}
+                    className="min-h-[40px] px-3 rounded-full bg-black/35 border border-white/15 hover:border-emerald-400/50 text-[11px] font-semibold text-zinc-100 transition-colors"
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </section>
 
             <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar pr-4 pb-0.5">
               {QUICK_CHIPS.map((item) => (
