@@ -4,9 +4,10 @@
 import React, { useRef, useState } from 'react';
 import { Download, Gamepad2, Sparkles, ThumbsDown, ThumbsUp, Upload } from 'lucide-react';
 import {
-  GAME_DATASET_SOURCES, addGlbToProject, gameDatasetExport, loadGameFeedback,
-  parseGlb, recordGameFeedback,
+  GAME_DATASET_SOURCES, addGlbToProject, gameDatasetExport, glbPreflightSummary, loadGameFeedback,
+  parseGlb, preflightGlb, recordGameFeedback, type GlbPreflightReport,
 } from '../services/gameStudioAi';
+import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { ANIMATION_LABEL, downloadStudio3D, type Studio3DProject } from '../services/studio3d';
 import { buildGameIdeas } from '../services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { validateGamePhysics } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
@@ -22,26 +23,46 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [feedbackCount, setFeedbackCount] = useState(() => loadGameFeedback().length);
+  const [preflight, setPreflight] = useState<GlbPreflightReport | null>(null);
+  const [pendingGlb, setPendingGlb] = useState<File | null>(null);
   const player = project.objects.find((o) => o.role === 'player');
   const layout = project.game?.gamepadLayout || 'xbox';
 
-  const importGlb = async (file: File) => {
+  const importGlb = async (file: File, force = false) => {
     setError('');
     if (!/\.glb$/i.test(file.name)) { setError('Escolhe um ficheiro .glb (glTF binário). Se tiveres .gltf + .bin/texturas, exporta como GLB no Blender/site de origem.'); return; }
-    if (file.size > 30 * 1024 * 1024) { setError('GLB demasiado grande para o telemóvel (máx. 30 MB). Usa uma versão low-poly.'); return; }
     setBusy(true);
     try {
-      const parsed = parseGlb(await file.arrayBuffer(), file.name);
+      const buffer = await file.arrayBuffer();
+      const report = preflightGlb(buffer, file.name); // v203: validar antes de parsear
+      setPreflight(report);
+      if (report.verdict === 'block') {
+        setPendingGlb(null);
+        setError(glbPreflightSummary(report));
+        return;
+      }
+      if (report.verdict === 'warn' && !force) {
+        setPendingGlb(file);
+        onNotice(`${glbPreflightSummary(report)} Confirma “Importar mesmo assim” se aceitares os avisos.`);
+        return;
+      }
+      setPendingGlb(null);
+      const parsed = parseGlb(buffer, file.name);
       const added = addGlbToProject(project, parsed);
-      onUpdate(added.project);
-      onNotice(`🧍 GLB “${parsed.name}” importado como jogador: ${parsed.triangleCount.toLocaleString('pt-PT')} triângulos, ${parsed.meshCount} malha(s)${parsed.animations.length ? `, animações detetadas: ${parsed.animations.join(', ')}` : ''}. Geometria amostrada para correr leve no telemóvel.`);
+      const command = executeSceneCommand(project, { type: 'replace-project', project: added.project, label: `Importar GLB ${parsed.name}` }, { source: 'studio', snapshotBefore: true });
+      onUpdate(command.project);
+      onNotice(`🧍 GLB “${parsed.name}” importado como jogador: ${parsed.triangleCount.toLocaleString('pt-PT')} triângulos, ${parsed.meshCount} malha(s)${parsed.animations.length ? `, animações detetadas: ${parsed.animations.join(', ')}` : ''}. ${glbPreflightSummary(report)} ${command.message}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não consegui importar esse GLB.');
     } finally { setBusy(false); }
   };
 
   const feedback = (verdict: 'ok' | 'nok' | 'adjust', note: string, adjust?: (p: Studio3DProject) => Studio3DProject) => {
-    if (adjust) onUpdate(adjust(project));
+    if (adjust) {
+      const adjusted = adjust(project);
+      const command = executeSceneCommand(project, { type: 'replace-project', project: adjusted, label: `Feedback animação: ${note}` }, { source: 'studio', snapshotBefore: true });
+      onUpdate(command.project);
+    }
     setFeedbackCount(recordGameFeedback(verdict, note, player?.animation || 'walk').length);
     onNotice(`⭐ Feedback guardado no dataset do jogo: ${note}. As próximas animações partem daqui.`);
   };
@@ -74,7 +95,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         <button type="button" disabled={!player} onClick={() => {
             if (!player) return;
             const recipe = aiAnimationRecipe(`cria animação ${player.animation} realista suave`, player);
-            onUpdate({ ...project, objects: project.objects.map((o) => o.id === player.id ? { ...o, animation: recipe.animation, animSpeed: recipe.speed, animAmp: recipe.amp } : o), updatedAt: Date.now() });
+            onUpdate(executeSceneCommand(project, { type: 'set-animation', objectId: player.id, animation: recipe.animation, speed: recipe.speed, amp: recipe.amp }, { source: 'ai', snapshotBefore: true }).project);
             setFeedbackCount(recordGameFeedback('adjust', `Animação IA painel: ${recipe.label}`, recipe.animation).length);
             onNotice(`✨ Animação refeita com IA: ${recipe.label}. ${recipe.clipNote}`);
             onPreview();
@@ -85,7 +106,21 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         <button type="button" onClick={() => { downloadStudio3D('space-memory-game-dataset.json', gameDatasetExport(project), 'application/json'); onNotice('📚 Dataset do jogo exportado (fontes, regras, gamepad, feedback e validação física — sem chaves).'); }}
           className="min-h-[48px] px-3 rounded-xl bg-white/8 text-xs font-black flex items-center gap-1.5"><Download className="w-4 h-4" /> Exportar dataset</button>
       </div>
-      {error && <p role="status" className="text-[11px] text-amber-100 bg-amber-400/10 border border-amber-300/25 rounded-xl px-3 py-2">{error}</p>}
+      {error && <p role="status" className="text-[11px] text-amber-100 bg-amber-400/10 border border-amber-300/25 rounded-xl px-3 py-2 whitespace-pre-line">{error}</p>}
+      {preflight && (
+        <div role="status" aria-label="Relatório GLB preflight" className={`rounded-xl border px-3 py-2 text-[11px] leading-relaxed ${preflight.verdict === 'block' ? 'border-red-400/40 bg-red-500/10 text-red-100' : preflight.verdict === 'warn' ? 'border-amber-300/35 bg-amber-400/10 text-amber-100' : 'border-emerald-300/30 bg-emerald-400/10 text-emerald-100'}`}>
+          <p className="font-black">{preflight.verdict === 'block' ? '⛔ GLB preflight bloqueou' : preflight.verdict === 'warn' ? '⚠️ GLB preflight com avisos' : '✅ GLB preflight OK'} · {preflight.fileName}</p>
+          <p>{(preflight.bytes / 1048576).toFixed(2)} MB · {preflight.estimatedTriangles.toLocaleString('pt-PT')} triângulos · {preflight.estimatedVertices.toLocaleString('pt-PT')} vértices · {preflight.meshes} malha(s) · {preflight.textures} textura(s) · {preflight.animations.length} animação(ões){preflight.skins ? ` · ${preflight.skins} skin(s)` : ''}</p>
+          {!!preflight.warnings.length && <p>Avisos: {preflight.warnings.join(' ')}</p>}
+          {!!preflight.notes.length && <p>{preflight.notes.join(' ')}</p>}
+          {pendingGlb && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <button type="button" disabled={busy} onClick={() => void importGlb(pendingGlb, true)} className="min-h-[44px] px-3 rounded-xl bg-amber-300 text-amber-950 font-black disabled:opacity-50">Importar mesmo assim</button>
+              <button type="button" onClick={() => { setPendingGlb(null); onNotice('Importação GLB cancelada depois do preflight; cena intacta.'); }} className="min-h-[44px] px-3 rounded-xl bg-white/10 font-black">Cancelar</button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5" aria-label="Feedback da animação">
         <span className="text-[11px] font-bold text-zinc-300">Animação:</span>
         <button type="button" onClick={() => feedback('ok', 'animação boa')} className="min-h-[42px] px-3 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-xs font-black flex items-center gap-1"><ThumbsUp className="w-3.5 h-3.5" /> Boa</button>
@@ -98,7 +133,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         <span className="text-[11px] font-bold text-zinc-300 flex items-center gap-1"><Gamepad2 className="w-4 h-4" /> Gamepad:</span>
         {([['xbox', 'Xbox A/B/X/Y'], ['playstation', 'PlayStation ✕○□△'], ['switch-pro', 'Switch Pro']] as const).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={layout === id}
-            onClick={() => { onUpdate({ ...project, game: { ...(project.game as any), gamepadLayout: id }, updatedAt: Date.now() }); onNotice(`🎮 Gamepad ${label} aplicada — liga por Bluetooth/USB e prime um botão no preview.`); }}
+            onClick={() => { onUpdate(executeSceneCommand(project, { type: 'set-game-config', patch: { gamepadLayout: id } }, { source: 'studio', snapshotBefore: true }).project); onNotice(`🎮 Gamepad ${label} aplicada via CommandBus — liga por Bluetooth/USB e prime um botão no preview.`); }}
             className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${layout === id ? 'bg-fuchsia-400 text-fuchsia-950 border-fuchsia-300' : 'bg-white/7 border-white/12'}`}>{label}</button>
         ))}
       </div>

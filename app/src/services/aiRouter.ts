@@ -18,6 +18,7 @@ import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
 import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
 import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaImageReservation, reserveMetaImage, META_IMAGE_MODEL } from './metaImageBudget';
+import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
@@ -572,6 +573,22 @@ async function streamOpenAICompatibleChat(params: {
   };
 
   resetWatchdog(connectTimeoutMs);
+
+  // v203 guarda de créditos: reserva antes de sair; bloqueia loops de
+  // fallback/retry sem chamar o fornecedor. Rota local/própria = 0.
+  const creditKind = JSON.stringify(body).includes('image_url') ? 'vision' as const : 'chat' as const;
+  const credit = reserveCredits({
+    kind: creditKind,
+    provider: providerLabel,
+    maxTokens: typeof body.max_tokens === 'number' ? body.max_tokens : undefined,
+    label: usageModel,
+  });
+  if (!credit.ok) {
+    if (idleTimer) clearTimeout(idleTimer);
+    signal?.removeEventListener('abort', onExternalAbort);
+    return { ok: false, status: 429, errorKind: 'quota', errorDetail: credit.message };
+  }
+  commitCredits(credit.id);
 
   try {
     const res = await fetch(url, {
@@ -1361,6 +1378,9 @@ export async function sendChatMessage(params: {
 
     if (candidate === 'render' && settings.renderApiUrl.trim() && !isProviderCoolingDown('render')) {
       onStatus?.('A contactar servidor Render…');
+      const renderCredit = reserveCredits({ kind: 'chat', provider: 'API Render', maxTokens: profile.maxTokens });
+      if (!renderCredit.ok) { failureReasons.push(renderCredit.message); break; }
+      commitCredits(renderCredit.id);
       try {
         const base = settings.renderApiUrl.trim().replace(/\/$/, '');
         const res = await fetchWithTimeout(
@@ -1466,6 +1486,9 @@ export async function transcribeAudioWithGroq(audioBlob: Blob, groqKey: string):
   form.append('temperature', '0');
   form.append('response_format', 'json');
 
+  const voiceCredit = reserveCredits({ kind: 'voice', provider: 'Groq Whisper', label: 'transcrição voz' });
+  if (!voiceCredit.ok) throw new Error(voiceCredit.message);
+  commitCredits(voiceCredit.id);
   const res = await fetchWithTimeout(
     'https://api.groq.com/openai/v1/audio/transcriptions',
     {
@@ -1532,6 +1555,11 @@ async function generateRealImageFreeOnly(
   signal?: AbortSignal
 ): Promise<RealImageResult> {
   const errors: string[] = [];
+  if (settings.imagePriority.length) {
+    const imageCredit = reserveCredits({ kind: 'image-free', provider: 'Imagem real grátis', label: prompt.slice(0, 60) });
+    if (!imageCredit.ok) throw new RealImageError(imageCredit.message, ['Guarda de créditos local — ajusta em Definições → Uso hoje ou espera.']);
+    commitCredits(imageCredit.id);
+  }
   const encodedPrompt = encodeURIComponent(prompt.slice(0, 420));
   const seed = Math.floor(Math.random() * 999999);
 
@@ -1834,8 +1862,11 @@ async function generateMetaImagePaid(
     });
     if (!accepted) throw new Error('Meta paga cancelada pelo utilizador; nada foi gasto.');
   }
+  const paidCredit = reserveCredits({ kind: 'image-paid', provider: 'Meta Muse Image', label: prompt.slice(0, 60) });
+  if (!paidCredit.ok) throw new Error(paidCredit.message);
   const reserved = reserveMetaImage();
-  if (!reserved) throw new Error(getMetaImageBudget().warning || 'Limite Meta atingido; não gasto mais.');
+  if (!reserved) { releaseCredits(paidCredit.id); throw new Error(getMetaImageBudget().warning || 'Limite Meta atingido; não gasto mais.'); }
+  commitCredits(paidCredit.id);
   onProgress?.(`A gerar imagem Meta Muse Image (paga)… ${metaImageBudgetLabel(reserved)}`);
   let requestSent = false;
   try {

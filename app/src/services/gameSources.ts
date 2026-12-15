@@ -7,7 +7,7 @@
 // ficam só como fundo opcional. Sem Google/Bing, sem scraping.
 import { normText } from './chatGalleryTasks';
 import { translatePortugueseImageQuery } from './imageWebSearch';
-import { parseGlb, parseGltfData, type ParsedGlb } from './gameStudioAi';
+import { glbPreflightSummary, parseGlb, parseGltfData, preflightGlb, preflightGltfData, type GlbPreflightReport, type ParsedGlb } from './gameStudioAi'; // scene-document-commandbus-glb-preflight-credits-v203
 
 export const gameSourcesVersion = 'controles-generos-fontes-jogo-animacao-ia-v201';
 export type GameSourceKind = 'texture' | 'background' | 'asset' | 'character' | 'animation';
@@ -265,7 +265,7 @@ async function unzipEntries(buffer: ArrayBuffer): Promise<Map<string, ArrayBuffe
 
 export type GameSourceImport =
   | { type: 'image'; imageUrl: string }
-  | { type: 'model'; parsed: ParsedGlb };
+  | { type: 'model'; parsed: ParsedGlb; preflight: GlbPreflightReport; preflightSummary: string };
 
 export async function importGameSource(
   result: GameSourceResult,
@@ -291,7 +291,8 @@ export async function importGameSource(
       if (!binRes.ok) throw new Error(`Buffer glTF HTTP ${binRes.status}`);
       buffers.push(await binRes.arrayBuffer());
     }
-    return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`) };
+    const preflight = preflightGltfData(json, buffers.reduce((sum, b) => sum + b.byteLength, 0), `${result.title}.gltf`);
+    return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`), preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
   if (result.importKind === 'image' && result.downloadUrl) {
     return { type: 'image', imageUrl: result.downloadUrl };
@@ -301,7 +302,8 @@ export async function importGameSource(
     if (!res.ok) throw new Error(`GLB HTTP ${res.status}`);
     const buffer = await res.arrayBuffer();
     if (buffer.byteLength > 30 * 1024 * 1024) throw new Error('GLB demasiado grande para o telemóvel (máx. 30 MB).');
-    return { type: 'model', parsed: parseGlb(buffer, `${result.title}.glb`) };
+    const preflight = preflightGlb(buffer, `${result.title}.glb`);
+    return { type: 'model', parsed: parseGlb(buffer, `${result.title}.glb`), preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
   if (result.importKind === 'sketchfab' && result.uid) {
     const token = options.sketchfabToken?.trim();
@@ -321,7 +323,7 @@ export async function importGameSource(
     if (archive.byteLength > 40 * 1024 * 1024) throw new Error('Arquivo demasiado grande para o telemóvel (máx. 40 MB).');
     const entries = await unzipEntries(archive);
     const glbEntry = [...entries.entries()].find(([name]) => /\.glb$/i.test(name));
-    if (glbEntry) return { type: 'model', parsed: parseGlb(glbEntry[1], `${result.title}.glb`) };
+    if (glbEntry) { const preflight = preflightGlb(glbEntry[1], `${result.title}.glb`); return { type: 'model', parsed: parseGlb(glbEntry[1], `${result.title}.glb`), preflight, preflightSummary: glbPreflightSummary(preflight) }; }
     const gltfEntry = [...entries.entries()].find(([name]) => /\.gltf$/i.test(name));
     if (!gltfEntry) throw new Error('Arquivo Sketchfab sem .glb/.gltf legível.');
     const json = JSON.parse(new TextDecoder().decode(gltfEntry[1]));
@@ -333,7 +335,8 @@ export async function importGameSource(
       if (!entry) throw new Error(`Buffer ${uri} em falta no arquivo Sketchfab.`);
       buffers.push(entry);
     }
-    return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`) };
+    const preflight = preflightGltfData(json, buffers.reduce((sum, b) => sum + b.byteLength, 0), `${result.title}.gltf`);
+    return { type: 'model', parsed: parseGltfData(json, buffers, `${result.title}.gltf`), preflight, preflightSummary: glbPreflightSummary(preflight) };
   }
   throw new Error('Este resultado não tem importação direta disponível.');
 }

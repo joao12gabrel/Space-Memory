@@ -34,6 +34,7 @@ import { FREE_API_PRIORITY } from '../services/learningInbox';
 import { AUTOMATIC_LEARNING_TOOLS, FREE_IMAGE_SOURCES } from '../services/objectMemory';
 import { getMetaImageBudget, metaImageBudgetLabel, resetMetaImageBudget } from '../services/metaImageBudget';
 import { USAGE_KINDS, USAGE_META, gemmaShareToday, getUsageToday, resetUsageCounters, type UsageToday } from '../services/usageCounters';
+import { creditsBudgetLabel, getCreditsBudgetStatus, resetCreditsBudgetToday, saveCreditsBudgetSettings, type CreditsBudgetStatus } from '../services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { extractYouTubeId } from '../services/webReader';
 import type { SpaceSkill } from '../services/skills';
 import { decomposeCanvasIntoRealLayers, detectObjectsFromCanvas } from '../services/svgStudio';
@@ -129,6 +130,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [kaggleSending, setKaggleSending] = useState(false);
   const [usageToday, setUsageToday] = useState<UsageToday>(() => getUsageToday());
   const [metaBudget, setMetaBudget] = useState(() => getMetaImageBudget());
+  const [creditsBudget, setCreditsBudget] = useState<CreditsBudgetStatus>(() => getCreditsBudgetStatus());
 
   useEffect(() => {
     setDraft(settings);
@@ -139,6 +141,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setExpanded(initialSection ?? null);
       setUsageToday(getUsageToday());
       setMetaBudget(getMetaImageBudget());
+      setCreditsBudget(getCreditsBudgetStatus());
     }
   }, [open, initialSection]);
 
@@ -402,6 +405,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
     runCheck('no-canned-v81','Sem respostas enlatadas + anti-template v81',()=>{const old='```html\n<html><head><title>Snake Tático</title><style>body{background:#000;color:#0f0;border-color:#0f0}</style></head><body><h1>Snake Tático</h1><h2>Usa as setas</h2></body></html>\n```';const varied=restyleAnswer(old,'snake telemóvel');return {ok:noveltyIssues(old,old).length>=2&&noveltyIssues(old,varied).length<noveltyIssues(old,old).length,detail:'Respostas enlatadas removidas: modelo real ou erro honesto/retry. Título/paleta/textos repetidos são detetados e variados; crítico verifica novidade/contexto.'};});
     runCheck('meta-image-v94','Meta Muse Image teto duro 200/€2 v94',()=>{const b=getMetaImageBudget();return {ok:b.remainingImages<=200&&b.spentEurCents<=200,detail:`Opcional e ${draft.metaImageEnabled?'ligada':'desligada'}; ${metaImageBudgetLabel(b)}. US$0,01/imagem contabilizado como €0,01, reserva antes do pedido, avisos 150/180/190 e paragem aos 200/€2. Teste nas Definições não gera nem gasta.`};});
+    runCheck('credits-budget-v203','Guarda de créditos/orçamento v203',()=>{const b=getCreditsBudgetStatus();return {ok:b.settings.softDaily>0&&b.settings.burstPerMinute>=3,detail:`${creditsBudgetLabel(b)}. Reserva antes de IA/imagem/voz, anti-loop por minuto, aviso suave e paragem diária local configurável; Meta mantém teto duro 200/€2. Não é quota oficial.`};});
     runCheck('kaggle-image-v94','Kaggle imagem/feedback/galeria v94',()=>{const pkg=buildKagglePackage(projects,lessons,rules,gallery,draft);return {ok:pkg.imageConfigJson.includes('rejected_positive_training')&&pkg.imageNotebookIpynb.includes('RUN_LORA=False'),detail:`${gallery.length} imagens exportáveis com prompt, feedback OK/Não OK, fixadas, camadas/ajustes e píxeis quando locais. Notebook prepara captions/dedupe/split e LoRA SDXL opcional em GPU; Não OK nunca treina como positivo.`};});
     runCheck('image-learning-v95','Aprendizagem imagem externa/Meta AI + ideias 200 v95',()=>{const learned=gallery.filter(g=>g.learningStatus==='learned').length;return {ok:true,detail:`Importar/Aprender usa visão para descrição, prompt de recriação, tags, estilo, composição, cores, objetos e contexto; par imagem+prompt na galeria e caption Kaggle. ${learned} pares aprendidos; pack com 200 ideias em 20 categorias, variáveis, tags e feedback.`};});
 
@@ -479,6 +483,39 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
                 <p className="text-[11px] leading-relaxed text-zinc-400">Conta só os pedidos reais que esta app fez hoje (Lisboa) neste telemóvel, incluindo verificador, testes de ligação e voz Groq. Reinicia sozinho à meia-noite. A quota verdadeira está no painel de cada fornecedor.</p>
                 {(()=>{const bal=gemmaShareToday(usageToday);return <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/25 space-y-2"><div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">Equilíbrio Dual AI</p><span className="text-[11px] text-emerald-300">Gemma {bal.share}% · meta ~{bal.target}%</span></div><div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label={`Gemma ${bal.share} por cento do uso hoje`}><div className="h-full bg-emerald-400" style={{width:`${Math.min(100,bal.share)}%`}} /></div><p className="text-[11px] leading-relaxed text-zinc-400">{bal.gemma} de {bal.total} pedidos hoje foram Gemma. {draft.saveGemmaDualAi?'Gemini/Gemma 40–50%: cada IA faz a sua função; simples pode ir SLM/Gemini/Groq, complexo/código/Super mantém Gemini/Gemma + verificador.':'Equilíbrio desligado: Gemini Flash-Lite principal, Gemma fallback.'}</p></div>;})()}
+                <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-400/25 space-y-2" aria-label="Guarda de créditos e orçamento">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-zinc-100">🛡️ Guarda de créditos/orçamento</p>
+                    <span className="text-[11px] text-sky-300">{creditsBudgetLabel(creditsBudget)}</span>
+                  </div>
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden" aria-label="Progresso da guarda de créditos">
+                    <div className={`h-full ${creditsBudget.level==='hard'||creditsBudget.level==='burst'?'bg-red-400':creditsBudget.level==='soft'?'bg-amber-400':'bg-sky-400'}`} style={{width:`${Math.min(100,creditsBudget.settings.hardDaily?creditsBudget.used/creditsBudget.settings.hardDaily*100:creditsBudget.used/creditsBudget.settings.softDaily*100)}%`}} />
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-zinc-400">
+                    Reserva créditos internos antes de chamar chat/visão/imagem/voz e bloqueia loops de fallback/retry.
+                    {creditsBudget.warning ? ` ${creditsBudget.warning}` : ' Dentro do orçamento local.'}
+                    {' '}Não é quota oficial; Meta paga continua com teto duro separado 200 imagens/€2.
+                  </p>
+                  <label className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+                    <input type="checkbox" checked={creditsBudget.settings.enabled} onChange={(e)=>setCreditsBudget(saveCreditsBudgetSettings({enabled:e.target.checked}))} className="w-5 h-5 accent-sky-400" />
+                    Guarda ligada (recomendado)
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="text-[11px] text-zinc-400">Aviso/dia
+                      <input type="number" min={10} max={100000} value={creditsBudget.settings.softDaily} onChange={(e)=>setCreditsBudget(saveCreditsBudgetSettings({softDaily:Number(e.target.value)}))} className="mt-1 w-full min-h-[44px] px-2 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" />
+                    </label>
+                    <label className="text-[11px] text-zinc-400">Paragem/dia (0=sem)
+                      <input type="number" min={0} max={100000} value={creditsBudget.settings.hardDaily} onChange={(e)=>setCreditsBudget(saveCreditsBudgetSettings({hardDaily:Number(e.target.value)}))} className="mt-1 w-full min-h-[44px] px-2 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" />
+                    </label>
+                    <label className="text-[11px] text-zinc-400">Anti-loop/min
+                      <input type="number" min={3} max={300} value={creditsBudget.settings.burstPerMinute} onChange={(e)=>setCreditsBudget(saveCreditsBudgetSettings({burstPerMinute:Number(e.target.value)}))} className="mt-1 w-full min-h-[44px] px-2 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" />
+                    </label>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={()=>setCreditsBudget(getCreditsBudgetStatus())} className="flex-1 min-h-[44px] rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Atualizar créditos</button>
+                    <button type="button" onClick={()=>setCreditsBudget(resetCreditsBudgetToday())} className="flex-1 min-h-[44px] rounded-xl bg-white/8 text-xs font-semibold text-amber-300">Repor créditos de hoje</button>
+                  </div>
+                </div>
                 {USAGE_KINDS.map((kind)=>{const u=usageToday[kind];const meta=USAGE_META[kind];return (
                   <div key={kind} className="p-3 rounded-xl bg-black/40 border border-white/8 space-y-1.5">
                     <div className="flex items-center justify-between gap-2"><p className="text-xs font-semibold text-zinc-100">{meta.title}</p><span className="text-[11px] text-emerald-300">{meta.role}</span></div>

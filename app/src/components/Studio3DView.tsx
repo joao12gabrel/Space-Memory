@@ -8,6 +8,8 @@ import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
 import { Assets3DPanel } from './Assets3DPanel'; // assets-texturas-licenciados-v192
 import { GameStudioAiPanel } from './GameStudioAiPanel'; // glb-datasets-gamestudio-ai-v197
+import { SceneDocumentPanel } from './SceneDocumentPanel'; // scene-document-commandbus-glb-preflight-credits-v203
+import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { RealisticViewport, type RealisticStats } from './RealisticViewport'; // motor-realista-webgl-godot-v202
 import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQuality, saveRenderMode, type Quality3D, type RenderMode3D } from '../services/realistic3d'; // motor-realista-webgl-godot-v202
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
@@ -97,9 +99,10 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
       obj.glb = pending.mesh; obj.role = 'player'; obj.collection = 'Jogo · Jogador'; obj.animation = 'walk';
       const base = loadStudio3DProject();
       const objects = base.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o);
-      update({ ...base, objects: [...objects, obj] });
+      const command = executeSceneCommand(base, { type: 'replace-project', project: { ...base, objects: [...objects, obj] }, label: `Importar GLB ${obj.name} das Imagens` }, { source: 'import', snapshotBefore: true });
+      update(command.project);
       setSelectedId(obj.id);
-      setNotice(`🧍 GLB “${obj.name}” das Imagens entrou como jogador${pending.animations?.length ? ` · animações: ${pending.animations.join(', ')}` : ''}. Diz no chat “compila e testa o jogo”.`);
+      setNotice(`🧍 GLB “${obj.name}” das Imagens entrou como jogador${pending.animations?.length ? ` · animações: ${pending.animations.join(', ')}` : ''}. ${pending.preflightSummary || ''} ${command.message}`);
     } catch { /* GLB pendente inválido: ignora */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -266,7 +269,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -325,7 +328,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <p><b>🎮 Jogo</b> — regras, vidas, pontos, câmara, controlos/gamepad e pré-visualizar.</p>
             <p><b>🧱 Assets/Sprites</b> — pesquisa licenciada de texturas, objetos e personagens; importar/galeria.</p>
             <p><b>📚 Biblioteca</b> — guardar/abrir jogos em pastas com referências.</p>
-            <p><b>⬇ Exportar</b> — JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista WebGL</b> — terreno suave, sol/céu/fog e personagens suaves (motor-realista-webgl-godot-v202); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
+            <p><b>🧭 SceneDocument/CommandBus</b> — snapshot/restore/undo seguro, export/import validado e recibos auditáveis; GLB passa preflight e a guarda de créditos evita loops.</p><p><b>⬇ Exportar</b> — SceneDocument JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista WebGL</b> — terreno suave, sol/céu/fog e personagens suaves (motor-realista-webgl-godot-v202); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
           </div>
           <p className="mt-2 text-[11px] text-zinc-400">Pelo chat: “cria uma personagem bola”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “programa o jogo…”, “pré-visualizar jogo”.</p>
         </details>
@@ -745,6 +748,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           onNotice={setNotice} />
 
         <GameStudioAiPanel project={project} onUpdate={update} onPreview={onPreviewGame} onNotice={setNotice} />
+        <SceneDocumentPanel project={project} onUpdate={update} onNotice={setNotice} />
         <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
           onSaveGalleryItem={onSaveGalleryItem}
           onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item); update(added.project); setSelectedId(added.object.id); }}

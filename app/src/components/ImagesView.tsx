@@ -24,7 +24,7 @@ import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdea
 import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { downloadExactImage } from '../services/exactImage'; // antes-depois-download-exato-v182
-import { parseGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198
+import { glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 scene-document-commandbus-glb-preflight-credits-v203
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 
 interface ImagesViewProps {
@@ -297,10 +297,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             const file = e.target.files?.[0]; e.target.value = '';
             if (!file) return;
             try {
-              if (file.size > 30 * 1024 * 1024) throw new Error('GLB demasiado grande (máx. 30 MB).');
-              const parsed = parseGlb(await file.arrayBuffer(), file.name);
-              localStorage.setItem(PENDING_GLB_KEY, JSON.stringify({ name: parsed.name, animations: parsed.animations, triangleCount: parsed.triangleCount, mesh: parsed.mesh }));
-              setFolderNotice(`🧍 GLB “${parsed.name}” pronto (${parsed.triangleCount.toLocaleString('pt-PT')} triângulos) — a abrir o Game Studio…`);
+              const buffer = await file.arrayBuffer();
+              const report = preflightGlb(buffer, file.name);
+              if (report.verdict === 'block') throw new Error(glbPreflightSummary(report));
+              const parsed = parseGlb(buffer, file.name);
+              localStorage.setItem(PENDING_GLB_KEY, JSON.stringify({ name: parsed.name, animations: parsed.animations, triangleCount: parsed.triangleCount, mesh: parsed.mesh, preflightSummary: glbPreflightSummary(report) }));
+              setFolderNotice(`🧍 GLB “${parsed.name}” pronto (${parsed.triangleCount.toLocaleString('pt-PT')} triângulos). ${glbPreflightSummary(report)} A abrir o Game Studio…`);
               onOpenGameStudio?.();
             } catch (err) { setFolderNotice(`⚠️ ${err instanceof Error ? err.message : 'Não consegui importar esse GLB.'}`); }
           }} />

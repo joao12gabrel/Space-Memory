@@ -12,7 +12,7 @@ import {
 } from './studio3d';
 import { validateGamePhysics } from './physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 
-export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201';
+export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201 scene-document-commandbus-glb-preflight-credits-v203';
 export const GAME_FEEDBACK_KEY = 'sm_game_feedback_v197';
 
 export interface GameDatasetSource {
@@ -45,6 +45,9 @@ export const GAME_STUDIO_AI_HELP = [
   '• Fontes de jogo na app: `/assets personagem robo animado` · `/assets madeira` · `/assets fundo floresta` — Poly Haven/ambientCG/Gobkit CC0 + Sketchfab CC pesquisados e importados aqui dentro (controles-generos-fontes-jogo-animacao-ia-v201).',
   '• “cria uma animação de correr realista com IA” / “refaz a animação do GLB a dançar suave” — a IA afina clip, velocidade e amplitude e abre preview para feedback.',
   '• Géneros/controlos: endless runner, luta, desporto/bola, sobrevivência, furtivo, tower defense, estratégia, ritmo e simulação — diz “controlos de luta” ou “faz um jogo de futebol”.',
+  '• GLB preflight v203: antes de importar valida tamanho/triângulos/texturas/animações/extensões; bloqueia pesado/corrompido e avisa skinning/texturas não reproduzidas.',
+  '• SceneDocument/CommandBus v203: `/snapshot nome`, `/snapshots`, “restaura o último snapshot”, “desfaz o último comando”, `/scene`, `/commandbus`.',
+  '• Guarda de créditos v203: `/creditos` mostra orçamento local/anti-loop; Meta paga mantém teto duro 200/€2.',
   '• Tudo o resto continua: “faz um jogo tipo Minecraft”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “pré-visualizar jogo”.',
 ].join('\n');
 
@@ -55,6 +58,276 @@ export function gameDatasetSummary(): string {
     'Fluxo novo: pesquisa **dentro da app** — `/assets personagem robo`, `/assets madeira`, painel Assets (Poly Haven/ambientCG/Gobkit/Sketchfab CC) — e importa sem sair do site. Bancos stock de fotos (Pexels/Pixabay/Unsplash) ficam só como fundo opcional: não são fontes de jogo.',
     'Regra nossa: só entra o que a licença permite; stock/CC-BY fica com atribuição e fora de treino quando os termos exigem.',
   ].join('\n');
+}
+
+// ---------- GLB preflight (v203) ----------
+// scene-document-commandbus-glb-preflight-credits-v203: validar ANTES de
+// parsear/importar. Lê só cabeçalho/chunks/JSON e contagens dos accessors;
+// não descodifica geometria nem texturas. Bloqueia o que congelaria o
+// telemóvel ou exige extensão que o nosso render não suporta, avisa o resto.
+export type GlbPreflightVerdict = 'ok' | 'warn' | 'block';
+
+export interface GlbPreflightReport {
+  verdict: GlbPreflightVerdict;
+  fileName: string;
+  bytes: number;
+  generator: string;
+  assetVersion: string;
+  scenes: number;
+  nodes: number;
+  meshes: number;
+  primitives: number;
+  materials: number;
+  textures: number;
+  images: number;
+  animations: string[];
+  skins: number;
+  morphTargets: number;
+  estimatedTriangles: number;
+  estimatedVertices: number;
+  bounds: [number, number, number] | null;
+  extensionsUsed: string[];
+  extensionsRequired: string[];
+  externalResources: string[];
+  embeddedImageBytes: number;
+  sampledTriangles: number;
+  errors: string[];
+  warnings: string[];
+  notes: string[];
+}
+
+export const GLB_PREFLIGHT_LIMITS = {
+  maxBytes: 30 * 1024 * 1024,
+  warnBytes: 10 * 1024 * 1024,
+  warnTriangles: 150_000,
+  blockTriangles: 1_000_000,
+  warnVertices: 250_000,
+  blockVertices: 1_500_000,
+  sampledTriangles: 2200,
+} as const;
+
+const UNSUPPORTED_REQUIRED_EXTENSIONS = new Set([
+  'KHR_draco_mesh_compression',
+  'EXT_meshopt_compression',
+  'KHR_texture_basisu',
+  'MSFT_texture_dds',
+]);
+
+function preflightFromJson(
+  json: any,
+  fileName: string,
+  bytes: number,
+  initialErrors: string[] = [],
+  initialWarnings: string[] = [],
+): GlbPreflightReport {
+  const errors = [...initialErrors];
+  const warnings = [...initialWarnings];
+  const notes: string[] = [];
+  if (!json || typeof json !== 'object') {
+    errors.push('JSON glTF em falta ou ilegível.');
+    json = {};
+  }
+  const assetVersion = String(json.asset?.version || '');
+  if (assetVersion && !/^2(\.|$)/.test(assetVersion)) errors.push(`glTF ${assetVersion} não suportado; exporta em glTF 2.0/GLB.`);
+  if (!assetVersion) warnings.push('Sem asset.version no glTF; vou tentar na mesma se houver malhas.');
+
+  const accessors = Array.isArray(json.accessors) ? json.accessors : [];
+  const meshes = Array.isArray(json.meshes) ? json.meshes : [];
+  let primitives = 0;
+  let estimatedTriangles = 0;
+  let estimatedVertices = 0;
+  let morphTargets = 0;
+  let min: number[] | null = null;
+  let max: number[] | null = null;
+
+  // Quantas vezes cada malha é instanciada por nós (estimativa realista).
+  const meshInstances = new Map<number, number>();
+  for (const node of Array.isArray(json.nodes) ? json.nodes : []) {
+    if (typeof node?.mesh === 'number') meshInstances.set(node.mesh, (meshInstances.get(node.mesh) || 0) + 1);
+  }
+
+  meshes.forEach((mesh: any, meshIndex: number) => {
+    const instances = Math.max(1, meshInstances.get(meshIndex) || 0);
+    for (const prim of Array.isArray(mesh?.primitives) ? mesh.primitives : []) {
+      primitives += 1;
+      morphTargets += Array.isArray(prim?.targets) ? prim.targets.length : 0;
+      const mode = prim?.mode ?? 4;
+      if (mode !== 4) {
+        warnings.push(`Primitiva com mode ${mode} ignorada (só triângulos mode 4 entram).`);
+        continue;
+      }
+      const position = accessors[prim?.attributes?.POSITION];
+      const vertexCount = Math.max(0, Number(position?.count) || 0);
+      const indexAccessor = typeof prim?.indices === 'number' ? accessors[prim.indices] : null;
+      const indexCount = Math.max(0, Number(indexAccessor?.count) || 0);
+      estimatedVertices += vertexCount * instances;
+      estimatedTriangles += Math.floor((indexCount || vertexCount) / 3) * instances;
+      if (Array.isArray(position?.min) && Array.isArray(position?.max) && position.min.length >= 3 && position.max.length >= 3) {
+        if (!min || !max) { min = [...position.min.slice(0, 3)]; max = [...position.max.slice(0, 3)]; }
+        else for (let a = 0; a < 3; a++) {
+          min[a] = Math.min(min[a], Number(position.min[a]) || 0);
+          max[a] = Math.max(max[a], Number(position.max[a]) || 0);
+        }
+      }
+    }
+  });
+
+  if (!meshes.length || estimatedTriangles <= 0) errors.push('Sem malha triangular legível (pode ser só esqueleto/animação).');
+  if (bytes > GLB_PREFLIGHT_LIMITS.maxBytes) errors.push(`Ficheiro demasiado grande para o telemóvel (${(bytes / 1048576).toFixed(1)} MB; máx. 30 MB). Usa versão low-poly.`);
+  else if (bytes > GLB_PREFLIGHT_LIMITS.warnBytes) warnings.push(`Ficheiro pesado (${(bytes / 1048576).toFixed(1)} MB); importação pode demorar no Android.`);
+  if (estimatedTriangles > GLB_PREFLIGHT_LIMITS.blockTriangles) {
+    errors.push(`Demasiados triângulos para importar com segurança (${estimatedTriangles.toLocaleString('pt-PT')}; limite ${GLB_PREFLIGHT_LIMITS.blockTriangles.toLocaleString('pt-PT')}). Decima/low-poly no Blender ou escolhe outro modelo.`);
+  } else if (estimatedTriangles > GLB_PREFLIGHT_LIMITS.warnTriangles) {
+    warnings.push(`Modelo pesado: ${estimatedTriangles.toLocaleString('pt-PT')} triângulos originais; na cena ficam amostrados até ${GLB_PREFLIGHT_LIMITS.sampledTriangles.toLocaleString('pt-PT')}.`);
+  }
+  if (estimatedVertices > GLB_PREFLIGHT_LIMITS.blockVertices) {
+    errors.push(`Demasiados vértices para o telemóvel (${estimatedVertices.toLocaleString('pt-PT')}). Usa versão low-poly.`);
+  } else if (estimatedVertices > GLB_PREFLIGHT_LIMITS.warnVertices) {
+    warnings.push(`Muitos vértices (${estimatedVertices.toLocaleString('pt-PT')}); parse pode demorar.`);
+  }
+
+  const extensionsUsed = Array.isArray(json.extensionsUsed) ? json.extensionsUsed.map(String).slice(0, 40) : [];
+  const extensionsRequired = Array.isArray(json.extensionsRequired) ? json.extensionsRequired.map(String).slice(0, 40) : [];
+  for (const ext of extensionsRequired) {
+    if (UNSUPPORTED_REQUIRED_EXTENSIONS.has(ext)) {
+      errors.push(`Extensão obrigatória não suportada pelo nosso importador: ${ext}. Exporta sem Draco/Meshopt/Basisu ou usa GLB simples.`);
+    } else {
+      warnings.push(`Extensão obrigatória desconhecida: ${ext}; pode faltar detalhe no render.`);
+    }
+  }
+
+  const externalResources: string[] = [];
+  let embeddedImageBytes = 0;
+  const bufferViews = Array.isArray(json.bufferViews) ? json.bufferViews : [];
+  for (const buffer of Array.isArray(json.buffers) ? json.buffers : []) {
+    const uri = String(buffer?.uri || '');
+    if (uri && !uri.startsWith('data:')) externalResources.push(uri.slice(0, 120));
+  }
+  for (const image of Array.isArray(json.images) ? json.images : []) {
+    const uri = String(image?.uri || '');
+    if (uri && !uri.startsWith('data:')) externalResources.push(uri.slice(0, 120));
+    if (typeof image?.bufferView === 'number') embeddedImageBytes += Math.max(0, Number(bufferViews[image.bufferView]?.byteLength) || 0);
+    if (uri.startsWith('data:')) embeddedImageBytes += Math.round(uri.length * 0.75);
+  }
+  if (externalResources.length) {
+    warnings.push(`Recursos externos (${externalResources.slice(0, 3).join(', ')}${externalResources.length > 3 ? '…' : ''}): num GLB completo deviam vir embebidos; texturas externas podem não entrar.`);
+  }
+  const textures = Array.isArray(json.textures) ? json.textures.length : 0;
+  const images = Array.isArray(json.images) ? json.images.length : 0;
+  if (textures || images) notes.push(`${textures} textura(s)/${images} imagem(ns) detetadas; o render atual usa cor do material (texturas embebidas ainda não reproduzidas).`);
+  if (embeddedImageBytes > 12 * 1024 * 1024) warnings.push(`Texturas embebidas pesadas (${(embeddedImageBytes / 1048576).toFixed(1)} MB).`);
+
+  const animations = (Array.isArray(json.animations) ? json.animations : [])
+    .map((a: any, i: number) => String(a?.name || `animação ${i + 1}`)).slice(0, 24);
+  const skins = Array.isArray(json.skins) ? json.skins.length : 0;
+  if (skins) notes.push(`${skins} esqueleto(s)/skin detetado(s); skinning ainda não é reproduzido — movimento usa animação do estúdio afinada.`);
+  if (morphTargets) notes.push(`${morphTargets} morph target(s) detetado(s); ainda não animados no render.`);
+  if (animations.length) notes.push(`Animações internas: ${animations.join(', ')}.`);
+  else notes.push('Sem animações internas; a IA/estúdio aplica andar/correr/saltar.');
+
+  const bounds: [number, number, number] | null = min && max
+    ? [Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]), Math.abs(max[2] - min[2])]
+    : null;
+  if (bounds && Math.max(...bounds) <= 0.0001) warnings.push('Caixa envolvente quase zero; modelo pode aparecer invisível e será normalizado.');
+
+  return {
+    verdict: errors.length ? 'block' : warnings.length ? 'warn' : 'ok',
+    fileName,
+    bytes,
+    generator: String(json.asset?.generator || '').slice(0, 100),
+    assetVersion,
+    scenes: Array.isArray(json.scenes) ? json.scenes.length : 0,
+    nodes: Array.isArray(json.nodes) ? json.nodes.length : 0,
+    meshes: meshes.length,
+    primitives,
+    materials: Array.isArray(json.materials) ? json.materials.length : 0,
+    textures,
+    images,
+    animations,
+    skins,
+    morphTargets,
+    estimatedTriangles,
+    estimatedVertices,
+    bounds,
+    extensionsUsed,
+    extensionsRequired,
+    externalResources: externalResources.slice(0, 12),
+    embeddedImageBytes,
+    sampledTriangles: Math.min(GLB_PREFLIGHT_LIMITS.sampledTriangles, estimatedTriangles),
+    errors: Array.from(new Set(errors)),
+    warnings: Array.from(new Set(warnings)),
+    notes: Array.from(new Set(notes)),
+  };
+}
+
+export function preflightGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): GlbPreflightReport {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  if (!/\.glb$/i.test(fileName)) warnings.push('Nome sem extensão .glb; confirmo pela assinatura interna.');
+  if (buffer.byteLength < 20) {
+    return preflightFromJson(null, fileName, buffer.byteLength, ['Ficheiro GLB demasiado pequeno/incompleto.']);
+  }
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== 0x46546c67) {
+    return preflightFromJson(null, fileName, buffer.byteLength, ['Não é um GLB válido (falta a assinatura glTF). Exporta/descarrega em formato .glb.']);
+  }
+  const version = view.getUint32(4, true);
+  const declaredLength = view.getUint32(8, true);
+  if (version !== 2) errors.push(`GLB versão ${version} não suportada; exporta glTF 2.0 binário.`);
+  if (declaredLength !== buffer.byteLength) {
+    if (declaredLength > buffer.byteLength) errors.push(`GLB truncado: cabeçalho diz ${declaredLength.toLocaleString('pt-PT')} bytes, ficheiro tem ${buffer.byteLength.toLocaleString('pt-PT')}.`);
+    else warnings.push('Cabeçalho GLB declara menos bytes que o ficheiro; ignoro o excedente.');
+  }
+  let offset = 12;
+  let json: any = null;
+  let hasBin = false;
+  let chunkIndex = 0;
+  while (offset + 8 <= buffer.byteLength) {
+    const len = view.getUint32(offset, true);
+    const type = view.getUint32(offset + 4, true);
+    const start = offset + 8;
+    if (len < 0 || start + len > buffer.byteLength) {
+      errors.push('Chunk GLB fora dos limites do ficheiro (corrompido/truncado).');
+      break;
+    }
+    if (chunkIndex === 0 && type !== 0x4e4f534a) errors.push('Primeiro chunk GLB não é JSON (ficheiro inválido).');
+    if (type === 0x4e4f534a) {
+      try { json = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, start, len))); }
+      catch { errors.push('JSON interno do GLB ilegível.'); }
+    } else if (type === 0x004e4942) {
+      hasBin = true;
+    } else {
+      warnings.push(`Chunk GLB desconhecido ignorado (tipo 0x${type.toString(16)}).`);
+    }
+    offset = start + len;
+    chunkIndex += 1;
+    if (len === 0) break;
+  }
+  if (!json) errors.push('GLB sem bloco JSON — ficheiro incompleto.');
+  if (!hasBin) errors.push('GLB sem dados binários (pode ser .gltf com ficheiros externos — usa .glb completo).');
+  return preflightFromJson(json, fileName, buffer.byteLength, errors, warnings);
+}
+
+export function preflightGltfData(json: any, totalBytes: number, fileName = 'modelo.gltf'): GlbPreflightReport {
+  return preflightFromJson(json, fileName, totalBytes);
+}
+
+export function assertGlbPreflight(report: GlbPreflightReport): void {
+  if (report.verdict === 'block') {
+    throw new Error(`GLB preflight bloqueou a importação: ${report.errors.join(' ')}`);
+  }
+}
+
+export function glbPreflightSummary(report: GlbPreflightReport): string {
+  const icon = report.verdict === 'block' ? '⛔' : report.verdict === 'warn' ? '⚠️' : '✅';
+  const title = report.verdict === 'block' ? 'GLB preflight bloqueou' : report.verdict === 'warn' ? 'GLB preflight com avisos' : 'GLB preflight OK';
+  const parts = [
+    `${icon} ${title}: ${report.fileName} · ${(report.bytes / 1048576).toFixed(2)} MB · ${report.estimatedTriangles.toLocaleString('pt-PT')} triângulos · ${report.meshes} malha(s) · ${report.animations.length} animação(ões)`,
+  ];
+  if (report.errors.length) parts.push(`Erros: ${report.errors.join(' ')}`);
+  if (report.warnings.length) parts.push(`Avisos: ${report.warnings.join(' ')}`);
+  if (report.notes.length) parts.push(report.notes.join(' '));
+  return parts.join('\n');
 }
 
 // ---------- Parser GLB (glTF 2.0 binário) ----------
@@ -92,6 +365,7 @@ export interface ParsedGlb {
 }
 
 export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): ParsedGlb {
+  assertGlbPreflight(preflightGlb(buffer, fileName)); // v203: nunca parsear GLB bloqueado
   const view = new DataView(buffer);
   if (buffer.byteLength < 20 || view.getUint32(0, true) !== 0x46546c67) {
     throw new Error('Não é um GLB válido (falta a assinatura glTF). Exporta/descarrega em formato .glb.');
@@ -111,6 +385,8 @@ export function parseGlb(buffer: ArrayBuffer, fileName = 'personagem.glb'): Pars
 
 /** glTF JSON + buffers externos (Poly Haven/Sketchfab zip) — v201. */
 export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'modelo.gltf'): ParsedGlb {
+  const totalBytes = buffers.reduce((sum, b) => sum + b.byteLength, 0) + JSON.stringify(json || {}).length;
+  assertGlbPreflight(preflightGltfData(json, totalBytes, fileName)); // v203
   if (!json?.meshes?.length) throw new Error('glTF sem malhas legíveis.');
 
   const readAccessor = (index: number): number[] => {

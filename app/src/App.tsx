@@ -14,6 +14,12 @@ import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persist
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
+import {
+  SCENE_DOCUMENT_HELP, commandReceiptsSummary, executeSceneCommand, loadSceneSnapshots,
+  parseSceneChatCommand, restoreSceneSnapshot, sceneDocumentSummary, sceneSnapshotsSummary,
+  undoLastSceneCommand,
+} from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
+import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
@@ -958,6 +964,47 @@ export default function App() {
     }
 
 
+    // 1a000aaaa. scene-document-commandbus-glb-preflight-credits-v203:
+    // SceneDocument snapshot/restore/undo + CommandBus + guarda de créditos
+    // pelo chat, sem roubar conversa normal.
+    const creditsCmd = parseCreditsChatCommand(text);
+    const sceneCmd = creditsCmd ? null : parseSceneChatCommand(text);
+    if (creditsCmd || sceneCmd) {
+      let content = creditsBudgetSummary();
+      let providerLabel = 'Guarda de créditos';
+      if (sceneCmd) {
+        providerLabel = 'SceneDocument · CommandBus';
+        const currentScene = loadStudio3DProject();
+        if (sceneCmd.kind === 'help') content = SCENE_DOCUMENT_HELP;
+        else if (sceneCmd.kind === 'scene-info') content = sceneDocumentSummary(currentScene);
+        else if (sceneCmd.kind === 'list-snapshots') content = sceneSnapshotsSummary();
+        else if (sceneCmd.kind === 'command-history') content = commandReceiptsSummary();
+        else if (sceneCmd.kind === 'snapshot') {
+          const result = executeSceneCommand(currentScene, { type: 'snapshot', label: sceneCmd.label }, { source: 'chat' });
+          content = `${result.message}\n\n${sceneSnapshotsSummary()}`;
+        } else if (sceneCmd.kind === 'restore-latest') {
+          const latest = loadSceneSnapshots()[0];
+          if (!latest) content = '📸 Ainda não há snapshot para restaurar. Diz `/snapshot antes da alteração` primeiro.';
+          else {
+            const result = restoreSceneSnapshot(currentScene, latest.id, 'chat');
+            if (result.receipt.ok) { saveStudio3DProject(result.project); setActiveTab('studio3d'); }
+            content = result.message;
+          }
+        } else if (sceneCmd.kind === 'undo') {
+          const result = undoLastSceneCommand(currentScene, 'chat');
+          if (result.receipt.ok) { saveStudio3DProject(result.project); setActiveTab('studio3d'); }
+          content = result.message;
+        }
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel,
+        suggestions: ['/snapshot antes da alteração', '/snapshots', 'desfaz o último comando', '/creditos'],
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `SceneDocument/CommandBus/créditos pelo chat: “${text.slice(0, 120)}”`, context: 'scene-document-commandbus-glb-preflight-credits-v203: snapshot versionado, comandos auditáveis com undo seguro, GLB preflight e guarda local de créditos anti-loop.' });
+      return;
+    }
+
     // 1a000aaa. ideias-jogo-sprites-assets-chat-v199: sugestões de ideias
     // para o jogo atual, executáveis com um toque (sprites/assets/câmara…).
     const ideasCmd = parseGameIdeasCommand(text);
@@ -1157,12 +1204,14 @@ export default function App() {
                 const scene = loadStudio3DProject();
                 const added = addGlbToProject(scene, importedGame.parsed);
                 const asPlayer = assetCmd.assetKind === 'character' || assetCmd.assetKind === 'animation';
-                saveStudio3DProject(asPlayer ? added.project : {
+                const nextScene = asPlayer ? added.project : {
                   ...added.project,
                   objects: added.project.objects.map((o) => o.id === added.object.id ? { ...o, role: 'prop' as const, collection: 'Assets importados' }
                     : o.role === 'npc' && scene.objects.find((x) => x.id === o.id)?.role === 'player' ? { ...o, role: 'player' as const } : o),
-                });
-                content = `🎮 **Fontes de jogo na app** para “${assetCmd.query}”:\n${list}\n\n🧍 Importei **${importedGame.parsed.name}** (${direct.source} · ${direct.license}) ${asPlayer ? 'como jogador' : 'para a cena'} — ${importedGame.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${importedGame.parsed.animations.length ? `, animações: ${importedGame.parsed.animations.join(', ')}` : ''}. Atribuição: ${direct.attribution}\nDiz “cria uma animação de correr realista com IA” ou “pré-visualizar jogo”.`;
+                };
+                const command = executeSceneCommand(scene, { type: 'replace-project', project: nextScene, label: `Importar GLB ${importedGame.parsed.name}` }, { source: 'ai', snapshotBefore: true });
+                saveStudio3DProject(command.project);
+                content = `🎮 **Fontes de jogo na app** para “${assetCmd.query}”:\n${list}\n\n🧍 Importei **${importedGame.parsed.name}** (${direct.source} · ${direct.license}) ${asPlayer ? 'como jogador' : 'para a cena'} — ${importedGame.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${importedGame.parsed.animations.length ? `, animações: ${importedGame.parsed.animations.join(', ')}` : ''}.\n${importedGame.preflightSummary}\n${command.message}\nAtribuição: ${direct.attribution}\nDiz “cria uma animação de correr realista com IA”, “desfaz o último comando” ou “pré-visualizar jogo”.`;
               } else {
                 const item: GalleryItem = {
                   id: `img_game_${Date.now()}`, projectId: dest!.id, prompt: direct.title, name: direct.title,
@@ -2224,7 +2273,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v202
+            Space Memory · v203
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

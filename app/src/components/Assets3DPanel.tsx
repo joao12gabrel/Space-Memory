@@ -17,6 +17,7 @@ import { validateSpriteImport } from '../services/spriteStudio';
 import type { Object3D, Studio3DProject } from '../services/studio3d';
 import { importGameSource, searchGameSources, type GameSourceResult } from '../services/gameSources'; // v201
 import { addGlbToProject, type ParsedGlb } from '../services/gameStudioAi'; // v201
+import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 
 const CHIPS = ['madeira', 'pedra', 'relva', 'tijolo', 'metal', 'tecido', 'mármore', 'areia', 'couro', 'ferrugem'];
 const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos', character: 'Personagens', animation: 'Personagens' }; // v201
@@ -92,8 +93,9 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
           objects: added.project.objects.map((o) => o.id === added.object.id ? { ...o, role: 'prop' as const, collection: 'Assets importados' }
             : o.role === 'npc' && project.objects.find((x) => x.id === o.id)?.role === 'player' ? { ...o, role: 'player' as const } : o),
         };
-        onUpdateProject(next);
-        onNotice(`🧍 ${r.source} (${r.license}): “${imported.parsed.name}” importado ${asPlayer ? 'como jogador' : 'para a cena'} — ${imported.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${imported.parsed.animations.length ? `, animações: ${imported.parsed.animations.join(', ')}` : ''}. Atribuição: ${r.attribution}`);
+        const command = executeSceneCommand(project, { type: 'replace-project', project: next, label: `Importar GLB ${imported.parsed.name}` }, { source: 'studio', snapshotBefore: true });
+        onUpdateProject(command.project);
+        onNotice(`🧍 ${r.source} (${r.license}): “${imported.parsed.name}” importado ${asPlayer ? 'como jogador' : 'para a cena'} — ${imported.parsed.triangleCount.toLocaleString('pt-PT')} triângulos${imported.parsed.animations.length ? `, animações: ${imported.parsed.animations.join(', ')}` : ''}. ${imported.preflightSummary} ${command.message} Atribuição: ${r.attribution}`);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Importação falhou. Nada foi fingido.');

@@ -605,6 +605,7 @@ export const STUDIO3D_HELP = [
   '• Mundo grande/infinito: “mundo Minecraft 64” · “mundo infinito” · “endless runner tipo Subway” · “cria um mapa de floresta com rio” (mundo-infinito-loop-mapa-ia-viewport-v195)',
   '• Game Studio AI (glb-datasets-gamestudio-ai-v197): /gamestudio · /datasets jogos · Importar GLB no painel · “quero ver a animação a correr” · feedback “está artificial/mais realista” · “gamepad Xbox/PlayStation” · “evolui o jogo com as 3 IAs”',
   '• 🌄 Motor realista WebGL (motor-realista-webgl-godot-v202): “modo realista” / “modo voxel” / “qualidade ultra 3D” / “exporta para Godot” — terreno suave, sol/céu/fog, sem quadrados; qualidade Leve/Realista/Ultra telemóvel',
+  '• 🧭 SceneDocument/CommandBus (scene-document-commandbus-glb-preflight-credits-v203): `/snapshot nome` · `/snapshots` · “restaura o último snapshot” · “desfaz o último comando” · `/scene` · `/commandbus` · `/creditos`; GLB passa preflight antes de importar',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
 ].join('\n');
 
