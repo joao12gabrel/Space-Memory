@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Gamepad2, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
+import { Box, Gamepad2, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
 import { GameStudioView } from './components/GameStudioView'; // game-studio-v183
 import { addGalleryCharacter, GAME_HELP, loadGameProject, parseGameChatCommand, ROLE_LABEL, saveGameProject, triageLocal } from './services/gameStudio'; // game-studio-v183
+import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
+import { applyStudio3DChatCommand, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { Mascot } from './components/Mascot';
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
@@ -946,6 +948,29 @@ export default function App() {
       }
     }
 
+    // 1a0. studio-3d-blender-v184: /3d, personagens/objetos e animações
+    // criados pelo chat em linguagem natural, direto para o Estúdio 3D.
+    const studio3dCmd = parseStudio3DChatCommand(text);
+    if (studio3dCmd) {
+      let content = STUDIO3D_HELP;
+      if (studio3dCmd.kind === 'open') {
+        setActiveTab('studio3d');
+        content = '🧊 Abri o **Estúdio 3D** estilo Blender: outliner, viewport orbitável, propriedades e timeline. Diz no chat “cria uma personagem 3D chamada Robo azul a dançar” ou adiciona objetos no painel.';
+      } else if (studio3dCmd.kind !== 'help') {
+        const found = studio3dCmd.mention ? findGalleryItem(gallery, studio3dCmd.mention)?.item : null;
+        const applied = applyStudio3DChatCommand(loadStudio3DProject(), studio3dCmd, found);
+        saveStudio3DProject(applied.project);
+        setActiveTab('studio3d');
+        content = applied.message;
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Estúdio 3D',
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `3D pelo chat: “${text.slice(0, 120)}”`, context: 'studio-3d-blender-v184: personagens/animações criadas pelo chat; SLM API opcional nas Definições.' });
+      return;
+    }
+
     // 1a. game-studio-v183: /jogo e personagens da galeria/chat para a cena.
     const gameCmd = parseGameChatCommand(text);
     if (gameCmd) {
@@ -1797,7 +1822,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v183
+            Space Memory · v184
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1806,6 +1831,7 @@ export default function App() {
           <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
           <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
           <button type="button" role="tab" aria-selected={activeTab === 'game'} onClick={() => setActiveTab('game')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'game' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Gamepad2 className="w-4 h-4" /> Jogo</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> 3D</button>
         </div>
         <button
           type="button"
@@ -1821,7 +1847,11 @@ export default function App() {
       </header>
 
       <main className="flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'game' ? (
+        {activeTab === 'studio3d' ? (
+          <Studio3DView gallery={gallery} onOpenGallery={() => setActiveTab('images')}
+            slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
+            onOpenSettings={() => { setSettingsSection('connections'); setSettingsOpen(true); }} />
+        ) : activeTab === 'game' ? (
           <GameStudioView gallery={gallery} onOpenGallery={() => setActiveTab('images')} />
         ) : activeTab === 'chat' ? (
           <ChatView
@@ -1958,7 +1988,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
+        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-4 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
@@ -1991,6 +2021,17 @@ export default function App() {
         >
           <Gamepad2 className="w-4 h-4" />
           <span>Jogo</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('studio3d')}
+          className={`flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
+            activeTab === 'studio3d' ? 'text-orange-300' : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Box className="w-4 h-4" />
+          <span>3D</span>
         </button>
       </nav>
 

@@ -725,8 +725,8 @@ export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','samban
 
 // --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
-export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom';
-export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['groq','openrouter','gemini','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma'];
+export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // slm-api-v184
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','groq','openrouter','gemini','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // slm-api-v184: simples primeiro no SLM se ligado
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -762,7 +762,7 @@ export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
-export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom';
+export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom' | 'slm'; // slm-api-v184
 export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOverride?: string): {url:string;key:string;model:string;label:string}|null {
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
@@ -775,6 +775,14 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOver
   // v109 endpoint próprio OpenAI-compatível (ex.: FreeLLMAPI/LM Studio
   // self-hosted no PC/servidor do Joao). Só entra se ele preencher o URL;
   // nunca um proxy de terceiros por defeito. Chave só neste telemóvel.
+  // v184 SLM local/API (ex.: SLM4ALL-v1 servido pelo Joao, OpenAI-compatível):
+  // só entra ligado + com URL; chave só neste telemóvel, fora dos backups.
+  // Nenhum modelo é descarregado para o aparelho.
+  if (kind==='slm' && settings.slmEnabled && settings.slmEndpointUrl?.trim()) {
+    const raw = settings.slmEndpointUrl.trim().replace(/\/$/,'');
+    const url = /\/chat\/completions$/.test(raw) ? raw : /\/v1$/.test(raw) ? `${raw}/chat/completions` : `${raw}/v1/chat/completions`;
+    return {url,key:settings.slmApiKey?.trim()||'space-memory-slm',model:settings.slmModel?.trim()||'SLM4ALL-v1',label:'SLM local/API (triagem simples)'};
+  }
   if (kind==='custom' && settings.customEndpointUrl?.trim()) {
     const raw = settings.customEndpointUrl.trim().replace(/\/$/,'');
     const url = /\/chat\/completions$/.test(raw) ? raw : /\/v1$/.test(raw) ? `${raw}/chat/completions` : `${raw}/v1/chat/completions`;
@@ -782,7 +790,7 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOver
   }
   return null;
 }
-export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro','nvidia','custom'];
+export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro','nvidia','custom','slm'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
@@ -1319,7 +1327,7 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate)) {
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate)) {
       // v99 NVIDIA: mesma chave, vários modelos trial. Com imagem só modelos
       // de visão; se um falhar/quota, troca para o próximo automaticamente.
       const visionUrls: string[] = [];
@@ -1930,7 +1938,7 @@ export async function syncTrainingToKaggle(
 }
 
 export async function testConnection(
-  kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'kaggle',
+  kind: 'meta' | 'gemma' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm' | 'kaggle', // slm-api-v184
   settings: AppSettings
 ): Promise<{ ok: boolean; message: string }> {
   resetProviderCooldowns();
@@ -2026,9 +2034,9 @@ export async function testConnection(
       }
       return {ok:false,message:`❌ NVIDIA sem modelo a responder agora (${attempts.join(' · ')}). OpenRouter Nemotron :free continua fallback.`};
     }
-    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere' || kind === 'zro' || kind === 'custom') {
+    if (kind === 'gemini' || kind === 'sambanova' || kind === 'cohere' || kind === 'zro' || kind === 'custom' || kind === 'slm') {
       const rr = reserveRoute(settings, kind);
-      if (!rr) return { ok: false, message: kind==='custom' ? 'Sem URL do endpoint próprio. Cola o URL do teu FreeLLMAPI/LM Studio (ex.: http://localhost:3001/v1).' : `Sem chave ${kind} guardada.` };
+      if (!rr) return { ok: false, message: kind==='custom' ? 'Sem URL do endpoint próprio. Cola o URL do teu FreeLLMAPI/LM Studio (ex.: http://localhost:3001/v1).' : kind==='slm' ? 'SLM desligado ou sem URL. Liga o interruptor e cola o URL do teu SLM (OpenAI-compatível, ex.: http://localhost:8080/v1).' : `Sem chave ${kind} guardada.` };
       const res = await streamOpenAICompatibleChat({
         url: rr.url, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}` },
         body: { model: rr.model, temperature: 0, max_tokens: 16, messages: [{ role: 'user', content: 'Responde só: OK' }] },

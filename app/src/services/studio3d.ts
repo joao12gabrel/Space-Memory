@@ -1,0 +1,494 @@
+// studio-3d-blender-v184: estúdio 3D leve estilo Blender no browser.
+// Outliner/camadas, viewport orbitável (render próprio em canvas, sem
+// descarregar bibliotecas pesadas), propriedades, timeline com keyframes
+// e animações prontas. Personagens: primitivas articuladas ou imagem da
+// galeria/chat como sprite 3D. Exporta JSON, OBJ e HTML animado autónomo.
+// Honesto: não é o Blender — é um estúdio 3D simples e rápido no telemóvel.
+import type { GalleryItem } from '../types/spaceMemory';
+import { galleryItemLabel, normText } from './chatGalleryTasks';
+import { downloadTextFile } from './gameStudio';
+
+export const studio3dVersion = 'studio-3d-blender-v184';
+export const STUDIO3D_KEY = 'sm_studio3d_v184';
+
+export type Object3DKind = 'character' | 'sprite' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane';
+export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'jump' | 'dance';
+
+export interface Keyframe3D {
+  frame: number;
+  x: number; y: number; z: number;
+  rx: number; ry: number; rz: number;
+  sx: number; sy: number; sz: number;
+}
+
+export interface Object3D {
+  id: string;
+  name: string;
+  kind: Object3DKind;
+  galleryId?: string;
+  collection: string;
+  color: string;
+  roughness: number; // 0..1 (visual)
+  metallic: number; // 0..1 (visual)
+  x: number; y: number; z: number;
+  rx: number; ry: number; rz: number; // graus
+  sx: number; sy: number; sz: number;
+  visible: boolean;
+  locked: boolean;
+  animation: Animation3DKind;
+  animSpeed: number;
+  animAmp: number;
+  keyframes: Keyframe3D[];
+}
+
+export interface Studio3DProject {
+  name: string;
+  objects: Object3D[];
+  durationFrames: number;
+  fps: number;
+  shading: 'solid' | 'wireframe';
+  updatedAt: number;
+}
+
+export const KIND_LABEL: Record<Object3DKind, string> = {
+  character: 'Personagem', sprite: 'Imagem 3D', cube: 'Cubo', sphere: 'Esfera',
+  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão',
+};
+export const KIND_ICON: Record<Object3DKind, string> = {
+  character: '🧍', sprite: '🖼️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
+  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜',
+};
+export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
+  none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
+  wave: 'Acenar', walk: 'Andar no lugar', jump: 'Saltar alto', dance: 'Dançar',
+};
+
+let seq = 0;
+const oid = () => `obj3d_${Date.now()}_${seq++}`;
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981'): Object3D {
+  const base: Object3D = {
+    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'sprite' ? 'Personagens' : 'Objetos',
+    color, roughness: 0.55, metallic: 0.1,
+    x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
+    sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
+    visible: true, locked: false, animation: kind === 'character' ? 'idle' : 'none',
+    animSpeed: 1, animAmp: 1, keyframes: [],
+  };
+  if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
+  if (kind === 'sprite') { base.sx = 1.5; base.sy = 1.9; }
+  return base;
+}
+
+export function defaultStudio3DProject(): Studio3DProject {
+  const hero = makeObject3D('character', 'Personagem', '#10b981');
+  hero.animation = 'wave';
+  const ball = makeObject3D('sphere', 'Bola', '#f59e0b');
+  ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
+  const box = makeObject3D('cube', 'Caixa', '#38bdf8');
+  box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
+  const floor = makeObject3D('plane', 'Chão', '#14532d');
+  floor.locked = true; floor.collection = 'Cena';
+  return { name: 'A minha cena 3D', objects: [floor, hero, ball, box], durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
+}
+
+export function loadStudio3DProject(): Studio3DProject {
+  try {
+    const raw = localStorage.getItem(STUDIO3D_KEY);
+    if (!raw) return defaultStudio3DProject();
+    const p = JSON.parse(raw) as Studio3DProject;
+    if (!p || !Array.isArray(p.objects)) return defaultStudio3DProject();
+    return { ...defaultStudio3DProject(), ...p, objects: p.objects.slice(0, 40) };
+  } catch { return defaultStudio3DProject(); }
+}
+
+export function saveStudio3DProject(p: Studio3DProject): void {
+  try { localStorage.setItem(STUDIO3D_KEY, JSON.stringify({ ...p, updatedAt: Date.now() })); } catch { /* quota: fica em memória */ }
+}
+
+export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, animation: Animation3DKind = 'bounce'): { project: Studio3DProject; object: Object3D } {
+  const label = galleryItemLabel(item).replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 24) || 'Personagem';
+  const object = makeObject3D('sprite', label, '#ffffff');
+  object.galleryId = item.id;
+  object.animation = animation;
+  object.x = (p.objects.filter((o) => o.kind === 'sprite').length % 3 - 1) * 1.5;
+  return { project: { ...p, objects: [...p.objects, object].slice(0, 40), updatedAt: Date.now() }, object };
+}
+
+// ---- Geometria (malhas próprias, leves) ----
+type V3 = [number, number, number];
+interface Mesh { vertices: V3[]; faces: number[][]; color?: string }
+
+function boxMesh(cx = 0, cy = 0, cz = 0, sx = 1, sy = 1, sz = 1, ryDeg = 0, rzDeg = 0): Mesh {
+  const x = sx / 2, y = sy / 2, z = sz / 2;
+  let v: V3[] = [[-x,-y,-z],[x,-y,-z],[x,y,-z],[-x,y,-z],[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]];
+  const ry = ryDeg * Math.PI / 180, rz = rzDeg * Math.PI / 180;
+  v = v.map(([a,b,c]) => {
+    const x1 = a * Math.cos(ry) + c * Math.sin(ry), z1 = -a * Math.sin(ry) + c * Math.cos(ry);
+    const x2 = x1 * Math.cos(rz) - b * Math.sin(rz), y2 = x1 * Math.sin(rz) + b * Math.cos(rz);
+    return [x2 + cx, y2 + cy, z1 + cz] as V3;
+  });
+  return { vertices: v, faces: [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]] };
+}
+
+function latheMesh(profile: Array<[number, number]>, segments = 14, cx = 0, cy = 0, cz = 0): Mesh {
+  const vertices: V3[] = [];
+  for (const [r, y] of profile) {
+    for (let i = 0; i < segments; i++) {
+      const a = i / segments * Math.PI * 2;
+      vertices.push([cx + Math.cos(a) * r, cy + y, cz + Math.sin(a) * r]);
+    }
+  }
+  const faces: number[][] = [];
+  for (let ring = 0; ring < profile.length - 1; ring++) {
+    for (let i = 0; i < segments; i++) {
+      const a = ring * segments + i, b = ring * segments + (i + 1) % segments;
+      faces.push([a, b, b + segments, a + segments]);
+    }
+  }
+  return { vertices, faces };
+}
+
+function sphereMesh(r = 0.62, cx = 0, cy = 0, cz = 0): Mesh {
+  const profile: Array<[number, number]> = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8 * Math.PI;
+    profile.push([Math.max(0.001, Math.sin(t) * r), Math.cos(t) * r]);
+  }
+  return latheMesh(profile, 14, cx, cy, cz);
+}
+
+function torusMesh(): Mesh {
+  const vertices: V3[] = [], faces: number[][] = [], seg = 16, tube = 8, R = 0.48, r = 0.2;
+  for (let i = 0; i < seg; i++) for (let j = 0; j < tube; j++) {
+    const a = i / seg * Math.PI * 2, b = j / tube * Math.PI * 2;
+    vertices.push([(R + r * Math.cos(b)) * Math.cos(a), r * Math.sin(b), (R + r * Math.cos(b)) * Math.sin(a)]);
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < tube; j++) {
+    const a = i * tube + j, b = ((i + 1) % seg) * tube + j;
+    faces.push([a, b, b + (j + 1) % tube - j, a + (j + 1) % tube - j]);
+  }
+  return { vertices, faces };
+}
+
+export function characterMeshes(color: string, phase: number, animation: Animation3DKind): Mesh[] {
+  const swing = animation === 'walk' || animation === 'dance' ? Math.sin(phase * 2) * 28 : 0;
+  const wave = animation === 'wave' || animation === 'dance' ? -130 + Math.sin(phase * 3) * 28 : 18;
+  const skin = '#f2c49b', dark = '#1f2937';
+  return [
+    { ...sphereMesh(0.34, 0, 0.78, 0), color: skin },
+    { ...boxMesh(0, 0.18, 0, 0.62, 0.78, 0.38), color },
+    { ...boxMesh(-0.46, 0.28, 0, 0.18, 0.68, 0.18, 0, animation === 'walk' ? swing : 14), color },
+    { ...boxMesh(0.46, 0.42, 0, 0.18, 0.68, 0.18, 0, wave), color },
+    { ...boxMesh(-0.2, -0.62, 0, 0.22, 0.78, 0.22, 0, swing), color: dark },
+    { ...boxMesh(0.2, -0.62, 0, 0.22, 0.78, 0.22, 0, -swing), color: dark },
+    { ...boxMesh(0, 1.08, 0, 0.72, 0.14, 0.72), color: '#f59e0b' },
+  ];
+}
+
+export function objectMeshes(o: Object3D, phase: number): Mesh[] {
+  switch (o.kind) {
+    case 'character': return characterMeshes(o.color, phase, o.animation);
+    case 'cube': return [boxMesh(0, 0, 0, 1.15, 1.15, 1.15)];
+    case 'sphere': return [sphereMesh(0.68)];
+    case 'cylinder': return [latheMesh([[0.001,-0.65],[0.5,-0.65],[0.5,0.65],[0.001,0.65]], 16)];
+    case 'cone': return [latheMesh([[0.001,-0.7],[0.62,-0.7],[0.001,0.75]], 16)];
+    case 'capsule': return [latheMesh([[0.001,-0.72],[0.34,-0.62],[0.46,-0.3],[0.46,0.3],[0.34,0.62],[0.001,0.72]], 14)];
+    case 'torus': return [torusMesh()];
+    case 'plane': return [{ vertices: [[-0.5,0,-0.5],[0.5,0,-0.5],[0.5,0,0.5],[-0.5,0,0.5]], faces: [[0,1,2,3]] }];
+    case 'sprite': return [{ vertices: [[-0.5,-0.5,0],[0.5,-0.5,0],[0.5,0.5,0],[-0.5,0.5,0]], faces: [[0,1,2,3]] }];
+  }
+}
+
+// ---- Animação + keyframes ----
+export interface Transform3D { x: number; y: number; z: number; rx: number; ry: number; rz: number; sx: number; sy: number; sz: number; phase: number }
+
+export function transformAtFrame(o: Object3D, frame: number, fps: number): Transform3D {
+  let t: Transform3D = { x: o.x, y: o.y, z: o.z, rx: o.rx, ry: o.ry, rz: o.rz, sx: o.sx, sy: o.sy, sz: o.sz, phase: 0 };
+  const keys = [...o.keyframes].sort((a, b) => a.frame - b.frame);
+  if (keys.length) {
+    const before = [...keys].reverse().find((k) => k.frame <= frame) || keys[0];
+    const after = keys.find((k) => k.frame >= frame) || keys[keys.length - 1];
+    const span = Math.max(1, after.frame - before.frame);
+    const mix = clamp((frame - before.frame) / span, 0, 1);
+    const lerp = (a: number, b: number) => a + (b - a) * mix;
+    t = { ...t, x: lerp(before.x, after.x), y: lerp(before.y, after.y), z: lerp(before.z, after.z),
+      rx: lerp(before.rx, after.rx), ry: lerp(before.ry, after.ry), rz: lerp(before.rz, after.rz),
+      sx: lerp(before.sx, after.sx), sy: lerp(before.sy, after.sy), sz: lerp(before.sz, after.sz) };
+  }
+  const phase = frame / Math.max(1, fps) * Math.PI * 2 * Math.max(0.05, o.animSpeed);
+  t.phase = phase;
+  const amp = clamp(o.animAmp, 0, 3);
+  if (o.animation === 'idle') t.y += Math.sin(phase) * 0.05 * amp;
+  if (o.animation === 'bounce') t.y += Math.abs(Math.sin(phase)) * 0.55 * amp;
+  if (o.animation === 'jump') t.y += Math.pow(Math.abs(Math.sin(phase / 2)), 1.4) * 1.15 * amp;
+  if (o.animation === 'spin') t.ry += frame / Math.max(1, fps) * 120 * o.animSpeed;
+  if (o.animation === 'walk') { t.y += Math.abs(Math.sin(phase * 2)) * 0.1 * amp; t.rz += Math.sin(phase * 2) * 3 * amp; }
+  if (o.animation === 'dance') { t.y += Math.abs(Math.sin(phase * 2)) * 0.28 * amp; t.ry += Math.sin(phase) * 28 * amp; t.rz += Math.sin(phase * 2) * 8 * amp; }
+  if (o.animation === 'wave') t.rz += Math.sin(phase * 3) * 2 * amp;
+  return t;
+}
+
+export function addKeyframe(o: Object3D, frame: number): Object3D {
+  const key: Keyframe3D = { frame: Math.round(frame), x: o.x, y: o.y, z: o.z, rx: o.rx, ry: o.ry, rz: o.rz, sx: o.sx, sy: o.sy, sz: o.sz };
+  return { ...o, keyframes: [...o.keyframes.filter((k) => k.frame !== key.frame), key].sort((a, b) => a.frame - b.frame).slice(0, 60) };
+}
+
+// ---- Projeção para o viewport ----
+export interface Camera3D { yaw: number; pitch: number; zoom: number }
+export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; cx: number; cy: number; size: number }
+
+function hexRgb(hex: string): [number, number, number] {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return [16, 185, 129];
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+export function shadeColor(hex: string, light: number, metallic = 0): string {
+  const [r, g, b] = hexRgb(hex);
+  const f = clamp(0.35 + light * (0.75 + metallic * 0.45), 0.18, 1.35);
+  return `rgb(${Math.round(clamp(r * f, 0, 255))},${Math.round(clamp(g * f, 0, 255))},${Math.round(clamp(b * f, 0, 255))})`;
+}
+
+function rotate(v: V3, rx: number, ry: number, rz: number): V3 {
+  let [x, y, z] = v;
+  const ax = rx * Math.PI / 180, ay = ry * Math.PI / 180, az = rz * Math.PI / 180;
+  [y, z] = [y * Math.cos(ax) - z * Math.sin(ax), y * Math.sin(ax) + z * Math.cos(ax)];
+  [x, z] = [x * Math.cos(ay) + z * Math.sin(ay), -x * Math.sin(ay) + z * Math.cos(ay)];
+  [x, y] = [x * Math.cos(az) - y * Math.sin(az), x * Math.sin(az) + y * Math.cos(az)];
+  return [x, y, z];
+}
+
+export function projectScene(p: Studio3DProject, frame: number, camera: Camera3D, width: number, height: number): Polygon3D[] {
+  const polys: Polygon3D[] = [];
+  const focal = Math.min(width, height) * 1.15 * camera.zoom;
+  const project = (v: V3): [number, number, number] => {
+    const cam = rotate(v, camera.pitch, camera.yaw, 0);
+    const depth = cam[2] + 8;
+    const s = focal / Math.max(2.2, depth);
+    return [width / 2 + cam[0] * s, height / 2 - cam[1] * s, depth];
+  };
+  for (const o of p.objects.filter((x) => x.visible)) {
+    const t = transformAtFrame(o, frame, p.fps);
+    if (o.kind === 'sprite' && o.galleryId) {
+      const [cx, cy, depth] = project([t.x, t.y, t.z]);
+      polys.push({ points: [], fill: o.color, depth, objectId: o.id, spriteGalleryId: o.galleryId, cx, cy, size: focal / Math.max(2.2, depth) * Math.max(t.sx, t.sy) });
+      continue;
+    }
+    for (const mesh of objectMeshes(o, t.phase)) {
+      const world = mesh.vertices.map((v) => {
+        const scaled: V3 = [v[0] * t.sx, v[1] * t.sy, v[2] * t.sz];
+        const r = rotate(scaled, t.rx, t.ry, t.rz);
+        return [r[0] + t.x, r[1] + t.y, r[2] + t.z] as V3;
+      });
+      for (const face of mesh.faces) {
+        const pts3 = face.map((i) => world[i]);
+        const [a, b, c] = pts3;
+        const u: V3 = [b[0]-a[0], b[1]-a[1], b[2]-a[2]], w: V3 = [c[0]-a[0], c[1]-a[1], c[2]-a[2]];
+        const normal: V3 = [u[1]*w[2]-u[2]*w[1], u[2]*w[0]-u[0]*w[2], u[0]*w[1]-u[1]*w[0]];
+        const len = Math.hypot(...normal) || 1;
+        const light = Math.abs((normal[0] * -0.45 + normal[1] * 0.8 + normal[2] * 0.55) / len);
+        const projected = pts3.map(project);
+        const depth = projected.reduce((s, q) => s + q[2], 0) / projected.length;
+        polys.push({
+          points: projected.map((q) => [q[0], q[1]] as [number, number]),
+          fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25), o.metallic),
+          depth, objectId: o.id,
+          cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
+          cy: projected.reduce((s, q) => s + q[1], 0) / projected.length,
+          size: 0,
+        });
+      }
+    }
+  }
+  return polys.sort((a, b) => b.depth - a.depth);
+}
+
+export function projectGrid(camera: Camera3D, width: number, height: number): Array<Array<[number, number]>> {
+  const focal = Math.min(width, height) * 1.15 * camera.zoom;
+  const project = (v: V3): [number, number] => {
+    const cam = rotate(v, camera.pitch, camera.yaw, 0);
+    const s = focal / Math.max(2.2, cam[2] + 8);
+    return [width / 2 + cam[0] * s, height / 2 - cam[1] * s];
+  };
+  const lines: Array<Array<[number, number]>> = [];
+  for (let i = -4; i <= 4; i++) {
+    lines.push([project([i, -1.06, -4]), project([i, -1.06, 4])]);
+    lines.push([project([-4, -1.06, i]), project([4, -1.06, i])]);
+  }
+  return lines;
+}
+
+// ---- Chat: criar personagens/objetos e animações por linguagem natural ----
+export interface Studio3DChatCommand {
+  kind: 'open' | 'help' | 'create-character' | 'create-object' | 'add-gallery' | 'animate';
+  objectKind: Object3DKind;
+  animation: Animation3DKind;
+  name?: string;
+  color?: string;
+  mention?: string;
+  instruction: string;
+}
+
+const COLOR_WORDS: Record<string, string> = {
+  vermelho: '#ef4444', vermelha: '#ef4444', azul: '#3b82f6', verde: '#10b981', amarelo: '#facc15',
+  amarela: '#facc15', rosa: '#ec4899', roxo: '#8b5cf6', roxa: '#8b5cf6', laranja: '#f97316',
+  branco: '#f8fafc', branca: '#f8fafc', preto: '#111827', preta: '#111827', dourado: '#f59e0b', cinzento: '#94a3b8',
+};
+const KIND_WORDS: Array<[RegExp, Object3DKind]> = [
+  [/\b(cubo|caixa)\b/, 'cube'], [/\b(esfera|bola)\b/, 'sphere'], [/\bcilindro\b/, 'cylinder'],
+  [/\bcone\b/, 'cone'], [/\b(anel|torus|donut)\b/, 'torus'], [/\bcapsula\b/, 'capsule'], [/\b(plano|chao)\b/, 'plane'],
+];
+
+export function animationFromText(t: string): Animation3DKind {
+  if (/\b(danca|dancar|dancando)\b/.test(t)) return 'dance';
+  if (/\b(acena|acenar|acenando|ola)\b/.test(t)) return 'wave';
+  if (/\b(anda|andar|andando|caminha|correr|corre)\b/.test(t)) return 'walk';
+  if (/\b(salta|saltar|saltando|pula|pular)\b/.test(t)) return 'jump';
+  if (/\b(saltita|saltitar|quica|quicar)\b/.test(t)) return 'bounce';
+  if (/\b(gira|girar|girando|roda|rodar|spin)\b/.test(t)) return 'spin';
+  if (/\b(respira|idle|parado)\b/.test(t)) return 'idle';
+  return 'none';
+}
+
+export function parseStudio3DChatCommand(text: string): Studio3DChatCommand | null {
+  const raw = text.trim();
+  const t = normText(raw);
+  if (/^\/(3d|studio3d|blender|estudio3d)\b/.test(t) || /^(abre|mostra) (o )?(estudio|studio) 3d\b/.test(t)) {
+    return { kind: 'open', objectKind: 'character', animation: 'none', instruction: raw };
+  }
+  if (/como (crio|faco|uso).{0,36}(3d|blender|animacao|personagem)/.test(t) || /^\/(3d|blender) ajuda\b/.test(t)) {
+    return { kind: 'help', objectKind: 'character', animation: 'none', instruction: raw };
+  }
+  const mention = raw.match(/@"([^"]+)"|@([\p{L}\p{N}_-]+)/u)?.slice(1).find(Boolean);
+  const color = Object.entries(COLOR_WORDS).find(([word]) => new RegExp(`\\b${word}\\b`).test(t))?.[1];
+  const animation = animationFromText(t);
+  const nameMatch = raw.match(/chamad[oa]\s+["“]?([\p{L}\p{N} _-]{1,28}?)["”]?(?=\s+(?:azul|vermelh[oa]|verde|amarel[oa]|rosa|rox[oa]|laranja|branc[oa]|pret[oa]|a\s|e\s)|$)/iu);
+  const name = nameMatch?.[1]?.trim().replace(/\s+/g, ' ');
+  const wantsCreate = /\b(cria|criar|faz|fazer|adiciona|adicionar|mete|meter|coloca|por|gera|gerar|desenha|desenhar)\b/.test(t);
+  const mentions3d = /\b(3d|blender|estudio|studio|cena)\b/.test(t);
+
+  if (mention && wantsCreate && (mentions3d || /\bpersonagem\b/.test(t))) {
+    return { kind: 'add-gallery', objectKind: 'sprite', animation: animation === 'none' ? 'bounce' : animation, mention, name, color, instruction: raw };
+  }
+  if (wantsCreate && /\bpersonagem\b/.test(t) && (mentions3d || animation !== 'none' || name)) {
+    return { kind: 'create-character', objectKind: 'character', animation: animation === 'none' ? 'wave' : animation, name, color, instruction: raw };
+  }
+  const kindHit = KIND_WORDS.find(([re]) => re.test(t));
+  if (wantsCreate && kindHit && (mentions3d || animation !== 'none')) {
+    return { kind: 'create-object', objectKind: kindHit[1], animation, name, color, instruction: raw };
+  }
+  if (/\b(anima|animacao)\b/.test(t) && animation !== 'none') {
+    const target = raw.match(/(?:anima(?:r)?|animacao(?:\s+de\s+\w+)?\s+para|faz)\s+(?:o|a)?\s*["“]?([\p{L}\p{N} _-]{1,28})["”]?\s+(?:a|para|com)\b/iu)?.[1]?.trim();
+    return { kind: 'animate', objectKind: 'character', animation, name: name || target, color, mention, instruction: raw };
+  }
+  return null;
+}
+
+export function applyStudio3DChatCommand(p: Studio3DProject, cmd: Studio3DChatCommand, galleryItem?: GalleryItem | null): { project: Studio3DProject; message: string; selectedId?: string } {
+  if (cmd.kind === 'add-gallery') {
+    if (!galleryItem) return { project: p, message: `Não encontrei ${cmd.mention ? `@${cmd.mention}` : 'a imagem'} na galeria. Escreve \`/myphotos\` e escolhe com @nome.` };
+    const added = addGalleryCharacter3D(p, galleryItem, cmd.animation);
+    return { project: added.project, selectedId: added.object.id, message: `🧍 “${added.object.name}” entrou no Estúdio 3D como personagem animada (${ANIMATION_LABEL[cmd.animation]}). Arrasta no viewport para orbitar e usa a timeline para reproduzir.` };
+  }
+  if (cmd.kind === 'create-character' || cmd.kind === 'create-object') {
+    const object = makeObject3D(cmd.objectKind, cmd.name || (cmd.objectKind === 'character' ? 'Personagem' : undefined), cmd.color || '#10b981');
+    object.animation = cmd.animation;
+    object.x = (p.objects.filter((o) => o.kind !== 'plane').length % 3 - 1) * 1.4;
+    const project = { ...p, objects: [...p.objects, object].slice(0, 40), updatedAt: Date.now() };
+    return { project, selectedId: object.id, message: `${KIND_ICON[object.kind]} Criei **${object.name}** no Estúdio 3D${cmd.animation !== 'none' ? ` com animação **${ANIMATION_LABEL[cmd.animation]}**` : ''}. Podes mover/rodar/escalar nas Propriedades e adicionar keyframes na timeline.` };
+  }
+  if (cmd.kind === 'animate') {
+    const wanted = normText(cmd.name || '');
+    const target = (wanted && p.objects.find((o) => normText(o.name).includes(wanted) || wanted.includes(normText(o.name))))
+      || p.objects.find((o) => o.kind === 'character' || o.kind === 'sprite')
+      || p.objects.find((o) => o.kind !== 'plane');
+    if (!target) return { project: p, message: 'Ainda não há personagem/objeto para animar. Diz: “cria uma personagem 3D chamada Robo azul a dançar”.' };
+    const project = { ...p, objects: p.objects.map((o) => o.id === target.id ? { ...o, animation: cmd.animation } : o), updatedAt: Date.now() };
+    return { project, selectedId: target.id, message: `🎬 **${target.name}** agora tem a animação **${ANIMATION_LABEL[cmd.animation]}**. Abri o Estúdio 3D — toca ▶ na timeline.` };
+  }
+  return { project: p, message: STUDIO3D_HELP };
+}
+
+export const STUDIO3D_HELP = [
+  '🧊 **Estúdio 3D (estilo Blender, leve no telemóvel)**',
+  '• `/3d` — abre o estúdio (outliner, viewport, propriedades, timeline)',
+  '• “cria uma personagem 3D chamada Robo azul a dançar”',
+  '• “cria um cubo 3D vermelho a girar” / “cria uma esfera 3D a saltitar”',
+  '• “adiciona @gato ao 3D” — a foto da galeria vira personagem animada',
+  '• “anima o Robo a acenar” / “animação de dança para o Robo”',
+  '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
+  '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
+].join('\n');
+
+// ---- Exportações ----
+export function buildObj(p: Studio3DProject): string {
+  const lines = [`# ${p.name} — Space Memory Estúdio 3D v184`, '# OBJ simples: primitivas/personagens (sem sprites de galeria)'];
+  let offset = 1;
+  for (const o of p.objects.filter((x) => x.visible && x.kind !== 'sprite')) {
+    const t = transformAtFrame(o, 0, p.fps);
+    lines.push(`o ${o.name.replace(/\s+/g, '_')}`, `usemtl ${o.color.replace('#', 'cor_')}`);
+    for (const mesh of objectMeshes(o, 0)) {
+      for (const v of mesh.vertices) {
+        const r = rotate([v[0] * t.sx, v[1] * t.sy, v[2] * t.sz], t.rx, t.ry, t.rz);
+        lines.push(`v ${(r[0] + t.x).toFixed(4)} ${(r[1] + t.y).toFixed(4)} ${(r[2] + t.z).toFixed(4)}`);
+      }
+      for (const face of mesh.faces) lines.push(`f ${face.map((i) => i + offset).join(' ')}`);
+      offset += mesh.vertices.length;
+    }
+  }
+  return lines.join('\n');
+}
+
+export function buildStudio3DHtml(p: Studio3DProject, imageByGalleryId: Map<string, string>): string {
+  const data = JSON.stringify({
+    name: p.name, durationFrames: p.durationFrames, fps: p.fps,
+    objects: p.objects.filter((o) => o.visible).map((o) => ({ ...o, img: o.galleryId ? imageByGalleryId.get(o.galleryId) || '' : '' })),
+  }).replace(/</g, '\\u003c');
+  return `<!doctype html><html lang="pt"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>${p.name.replace(/[<>&"]/g, '')} · 3D</title>
+<style>body{margin:0;background:#111827;color:#fff;font-family:system-ui;text-align:center}canvas{display:block;margin:8px auto;max-width:96vw;background:linear-gradient(#1e293b,#0f172a);border-radius:16px;touch-action:none}button{padding:12px 18px;border:0;border-radius:12px;background:#f59e0b;font-weight:800}</style></head>
+<body><h2>🧊 ${p.name.replace(/[<>&"]/g, '')}</h2><canvas id="c" width="900" height="620"></canvas>
+<button id="play">⏸ Pausar</button><p>Arrasta para orbitar · animação da timeline Space Memory</p>
+<script>
+const DATA=${data},cv=document.getElementById('c'),x=cv.getContext('2d');let frame=0,playing=true,yaw=-24,pitch=18,drag=null;
+const imgs={};DATA.objects.forEach(o=>{if(o.img){const i=new Image();i.src=o.img;imgs[o.id]=i}});
+document.getElementById('play').onclick=e=>{playing=!playing;e.target.textContent=playing?'⏸ Pausar':'▶ Reproduzir'};
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,yaw,pitch];cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(drag){yaw=drag[2]+(e.clientX-drag[0])*.35;pitch=Math.max(-70,Math.min(70,drag[3]+(e.clientY-drag[1])*.3))}};
+cv.onpointerup=()=>drag=null;
+const rot=(v,rx,ry,rz)=>{let[a,b,c]=v;const A=rx*Math.PI/180,B=ry*Math.PI/180,C=rz*Math.PI/180;
+[b,c]=[b*Math.cos(A)-c*Math.sin(A),b*Math.sin(A)+c*Math.cos(A)];
+[a,c]=[a*Math.cos(B)+c*Math.sin(B),-a*Math.sin(B)+c*Math.cos(B)];
+[a,b]=[a*Math.cos(C)-b*Math.sin(C),a*Math.sin(C)+b*Math.cos(C)];return[a,b,c]};
+const box=(cx,cy,cz,sx,sy,sz)=>{const a=sx/2,b=sy/2,c=sz/2;return{v:[[-a,-b,-c],[a,-b,-c],[a,b,-c],[-a,b,-c],[-a,-b,c],[a,-b,c],[a,b,c],[-a,b,c]].map(v=>[v[0]+cx,v[1]+cy,v[2]+cz]),f:[[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]]}};
+const sph=(r,cx,cy,cz)=>{const v=[],f=[],S=12;for(let i=0;i<=7;i++){const t=i/7*Math.PI;for(let j=0;j<S;j++){const a=j/S*6.283;v.push([cx+Math.cos(a)*Math.sin(t)*r,cy+Math.cos(t)*r,cz+Math.sin(a)*Math.sin(t)*r])}}
+for(let i=0;i<7;i++)for(let j=0;j<S;j++){const a=i*S+j,b=i*S+(j+1)%S;f.push([a,b,b+S,a+S])}return{v,f}};
+function meshes(o,ph){const sw=o.animation==='walk'||o.animation==='dance'?Math.sin(ph*2)*.18:0;
+ if(o.kind==='character')return[{...sph(.34,0,.78,0),c:'#f2c49b'},{...box(0,.18,0,.62,.78,.38),c:o.color},
+ {...box(-.46,.28,0,.18,.68,.18),c:o.color},{...box(.46,.42,0,.18,.68,.18),c:o.color},
+ {...box(-.2+sw,-.62,0,.22,.78,.22),c:'#1f2937'},{...box(.2-sw,-.62,0,.22,.78,.22),c:'#1f2937'}];
+ if(o.kind==='sphere')return[sph(.68,0,0,0)];if(o.kind==='plane')return[{v:[[-.5,0,-.5],[.5,0,-.5],[.5,0,.5],[-.5,0,.5]],f:[[0,1,2,3]]}];
+ return[box(0,0,0,1.1,1.1,1.1)]}
+function shade(hex,l){const n=parseInt(hex.slice(1),16),f=.45+l*.75;return'rgb('+[16,8,0].map(s=>Math.min(255,((n>>s)&255)*f|0)).join(',')+')'}
+function draw(){x.clearRect(0,0,900,620);const polys=[];
+ const proj=v=>{const c=rot(v,pitch,yaw,0),d=c[2]+8,s=690/Math.max(2.2,d);return[450+c[0]*s,310-c[1]*s,d]};
+ for(const o of DATA.objects){let t={...o};const ph=frame/DATA.fps*6.283*o.animSpeed,amp=o.animAmp;
+  if(o.animation==='bounce')t.y+=Math.abs(Math.sin(ph))*.55*amp;if(o.animation==='jump')t.y+=Math.abs(Math.sin(ph/2))*1.1*amp;
+  if(o.animation==='spin')t.ry+=frame/DATA.fps*120*o.animSpeed;if(o.animation==='dance'){t.y+=Math.abs(Math.sin(ph*2))*.28*amp;t.ry+=Math.sin(ph)*28*amp}
+  if(o.animation==='idle')t.y+=Math.sin(ph)*.05*amp;if(o.animation==='walk')t.y+=Math.abs(Math.sin(ph*2))*.1*amp;
+  if(o.kind==='sprite'&&imgs[o.id]){const q=proj([t.x,t.y,t.z]);polys.push({d:q[2],img:imgs[o.id],cx:q[0],cy:q[1],s:690/Math.max(2.2,q[2])*Math.max(t.sx,t.sy)});continue}
+  for(const m of meshes(o,ph)){const w=m.v.map(v=>{const r=rot([v[0]*t.sx,v[1]*t.sy,v[2]*t.sz],t.rx,t.ry,t.rz);return[r[0]+t.x,r[1]+t.y,r[2]+t.z]});
+   for(const f of m.f){const q=f.map(i=>proj(w[i]));polys.push({d:q.reduce((s,z)=>s+z[2],0)/q.length,q,c:shade(m.c||o.color,.65)})}}}
+ polys.sort((a,b)=>b.d-a.d).forEach(p=>{if(p.img){if(p.img.complete)x.drawImage(p.img,p.cx-p.s/2,p.cy-p.s,p.s,p.s);return}
+  x.beginPath();p.q.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();x.fillStyle=p.c;x.fill();x.strokeStyle='rgba(0,0,0,.35)';x.stroke()});
+ if(playing)frame=(frame+1)%DATA.durationFrames;requestAnimationFrame(draw)}
+draw();
+</script></body></html>`;
+}
+
+export function downloadStudio3D(name: string, content: string, mime = 'text/plain'): void {
+  downloadTextFile(name, content, mime);
+}

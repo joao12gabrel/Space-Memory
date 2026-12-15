@@ -1,4 +1,4 @@
-export type AppTab = 'chat' | 'images' | 'game'; // game-studio-v183
+export type AppTab = 'chat' | 'images' | 'game' | 'studio3d'; // studio-3d-blender-v184
 
 export type RuleScope = 'general' | 'project' | 'chat';
 
@@ -284,7 +284,7 @@ export interface GalleryItem {
 
 export type ReasoningMode = 'basic' | 'medium' | 'super';
 
-export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'ollama' | 'custom' | 'local';
+export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'ollama' | 'custom' | 'slm' | 'local'; // slm-api-v184
 
 export type FreeImageEngineId = 'ovh' | 'kavel' | 'aihorde' | 'render';
 
@@ -312,6 +312,12 @@ export interface AppSettings {
   customEndpointUrl: string;
   customEndpointKey: string;
   customEndpointModel: string;
+  // v184: SLM local/API do Joao (ex.: SLM4ALL-v1 servido por ele,
+  // OpenAI-compatível). Chave só neste aparelho, fora dos backups.
+  slmEnabled: boolean;
+  slmEndpointUrl: string;
+  slmApiKey: string;
+  slmModel: string;
   githubToken: string;
   githubRepo: string;
   kaggleUsername: string;

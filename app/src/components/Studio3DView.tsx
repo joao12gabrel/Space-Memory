@@ -1,0 +1,356 @@
+// studio-3d-blender-v184: viewport/outliner/propriedades/timeline estilo
+// Blender, leve para o telemóvel. Arrastar orbita; timeline reproduz
+// animações e keyframes; personagens vêm da galeria ou do chat.
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Copy, Download, Eye, EyeOff, KeyRound, Lock, Pause, Play, Plus, RotateCcw, Trash2, Unlock } from 'lucide-react';
+import type { GalleryItem } from '../types/spaceMemory';
+import { galleryItemLabel } from '../services/chatGalleryTasks';
+import {
+  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
+  downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
+  projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  type Animation3DKind, type Camera3D, type Object3D, type Object3DKind, type Studio3DProject,
+} from '../services/studio3d';
+
+const KINDS: Object3DKind[] = ['character', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane'];
+const ANIMATIONS = Object.keys(ANIMATION_LABEL) as Animation3DKind[];
+
+export function Studio3DView({ gallery, onOpenGallery, onOpenSettings, slmConfigured }: {
+  gallery: GalleryItem[];
+  onOpenGallery: () => void;
+  onOpenSettings: () => void;
+  slmConfigured: boolean;
+}) {
+  const [project, setProject] = useState<Studio3DProject>(() => loadStudio3DProject());
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [frame, setFrame] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [camera, setCamera] = useState<Camera3D>({ yaw: -24, pitch: 18, zoom: 1 });
+  const [notice, setNotice] = useState('');
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
+  const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+
+  const selected = project.objects.find((o) => o.id === selectedId)
+    || project.objects.find((o) => o.kind === 'character' || o.kind === 'sprite')
+    || project.objects[0] || null;
+  const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
+
+  const update = (next: Studio3DProject) => { setProject(next); saveStudio3DProject(next); };
+  const patch = (id: string, p: Partial<Object3D>) =>
+    update({ ...project, objects: project.objects.map((o) => (o.id === id ? { ...o, ...p } : o)) });
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = window.setInterval(() => setFrame((f) => (f + 1) % Math.max(1, project.durationFrames)), 1000 / Math.max(1, project.fps));
+    return () => window.clearInterval(timer);
+  }, [playing, project.durationFrames, project.fps]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const W = canvas.width, H = canvas.height;
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#2b2b2b'); grad.addColorStop(0.72, '#1f2937'); grad.addColorStop(1, '#111827');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
+    for (const line of projectGrid(camera, W, H)) {
+      ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
+    }
+    const imgs = new Map<string, HTMLImageElement>();
+    for (const o of project.objects) {
+      const url = o.galleryId ? imageById.get(o.galleryId) : '';
+      if (url) { const img = new Image(); img.src = url; imgs.set(o.id, img); }
+    }
+    let raf = 0;
+    const draw = () => {
+      // Redesenha só sprites quando a imagem acaba de carregar.
+      for (const poly of projectScene(project, frame, camera, W, H)) {
+        if (poly.spriteGalleryId) {
+          const img = imgs.get(poly.objectId);
+          if (img?.complete && img.naturalWidth) {
+            const ratio = img.naturalWidth / img.naturalHeight;
+            const h = poly.size, w = h * Math.min(1.4, Math.max(0.45, ratio));
+            ctx.drawImage(img, poly.cx - w / 2, poly.cy - h, w, h);
+          } else {
+            ctx.font = `${Math.max(28, poly.size * 0.6)}px serif`; ctx.textAlign = 'center';
+            ctx.fillText('🧍', poly.cx, poly.cy);
+          }
+          if (selected?.id === poly.objectId) {
+            ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
+            ctx.strokeRect(poly.cx - poly.size / 2, poly.cy - poly.size, poly.size, poly.size);
+          }
+          continue;
+        }
+        ctx.beginPath();
+        poly.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+        ctx.closePath();
+        if (project.shading === 'solid') { ctx.fillStyle = poly.fill; ctx.fill(); }
+        ctx.strokeStyle = selected?.id === poly.objectId ? '#f59e0b' : 'rgba(0,0,0,.45)';
+        ctx.lineWidth = selected?.id === poly.objectId ? 2 : 1;
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
+      ctx.fillText(`Frame ${frame + 1}/${project.durationFrames} · arrasta para orbitar`, 12, 20);
+    };
+    draw();
+    raf = window.setTimeout(draw, 350) as unknown as number;
+    return () => window.clearTimeout(raf);
+  }, [project, frame, camera, imageById, selected?.id]);
+
+  const addKind = (kind: Object3DKind) => {
+    const object = makeObject3D(kind);
+    object.x = (project.objects.filter((o) => o.kind !== 'plane').length % 3 - 1) * 1.4;
+    update({ ...project, objects: [...project.objects, object].slice(0, 40) });
+    setSelectedId(object.id);
+    setNotice(`${KIND_ICON[kind]} ${KIND_LABEL[kind]} adicionado à cena.`);
+  };
+
+  const slider = (label: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void) => (
+    <label className="block text-[11px] text-zinc-400">{label}: <b className="text-zinc-200">{Number(value.toFixed(2))}</b>
+      <input type="range" min={min} max={max} step={step} value={value} disabled={selected?.locked}
+        onChange={(e) => onChange(Number(e.target.value))} className="w-full accent-orange-400" />
+    </label>
+  );
+
+  return (
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" data-studio3d="studio-3d-blender-v184">
+      <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio 3D</h2>
+          <span className="text-[11px] px-2 py-1 rounded-full bg-orange-400/15 text-orange-200 border border-orange-300/25">estilo Blender · leve</span>
+          <input aria-label="Nome da cena 3D" value={project.name}
+            onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
+            className="min-h-[40px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm flex-1 min-w-[140px]" />
+          <button type="button" onClick={() => setPlaying((p) => !p)}
+            className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 font-bold text-sm flex items-center gap-1.5">
+            {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />} {playing ? 'Pausar' : 'Reproduzir'}
+          </button>
+        </div>
+        {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
+
+        <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Adicionar objeto 3D">
+          {KINDS.map((kind) => (
+            <button key={kind} type="button" onClick={() => addKind(kind)}
+              className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/10 text-xs font-semibold hover:border-orange-300/50">
+              <Plus className="inline w-3.5 h-3.5" /> {KIND_ICON[kind]} {KIND_LABEL[kind]}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
+          {/* Outliner estilo Blender */}
+          <section aria-label="Outliner 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 order-2 lg:order-1">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-400">Outliner · camadas</h3>
+            {Array.from(new Set(project.objects.map((o) => o.collection))).map((collection) => (
+              <div key={collection} className="mt-2">
+                <p className="text-[11px] font-bold text-orange-200">📁 {collection}</p>
+                <ul className="mt-1 space-y-1">
+                  {project.objects.filter((o) => o.collection === collection).map((o) => (
+                    <li key={o.id} className={`flex items-center gap-1 rounded-lg ${selected?.id === o.id ? 'bg-orange-400/20' : 'hover:bg-white/5'}`}>
+                      <button type="button" onClick={() => setSelectedId(o.id)} className="flex-1 min-w-0 min-h-[40px] text-left px-2 text-sm flex items-center gap-2">
+                        <span>{KIND_ICON[o.kind]}</span><span className="truncate">{o.name}</span>
+                        {o.animation !== 'none' && <span className="text-[10px] text-orange-200 shrink-0">🎬</span>}
+                      </button>
+                      <button type="button" aria-label={`${o.visible ? 'Ocultar' : 'Mostrar'} ${o.name}`} onClick={() => patch(o.id, { visible: !o.visible })} className="min-h-[40px] min-w-[36px] text-zinc-300">
+                        {o.visible ? <Eye className="w-4 h-4 mx-auto" /> : <EyeOff className="w-4 h-4 mx-auto" />}
+                      </button>
+                      <button type="button" aria-label={`${o.locked ? 'Desbloquear' : 'Bloquear'} ${o.name}`} onClick={() => patch(o.id, { locked: !o.locked })} className="min-h-[40px] min-w-[36px] text-zinc-300">
+                        {o.locked ? <Lock className="w-4 h-4 mx-auto" /> : <Unlock className="w-4 h-4 mx-auto" />}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            <div className="mt-3 space-y-1.5">
+              <p className="text-[11px] text-zinc-400">Câmara / vista</p>
+              <div className="flex flex-wrap gap-1.5">
+                {([['Perspetiva', -24, 18], ['Frente', 0, 0], ['Lado', -90, 0], ['Topo', 0, 72]] as const).map(([label, yaw, pitch]) => (
+                  <button key={label} type="button" onClick={() => setCamera((c) => ({ ...c, yaw, pitch }))}
+                    className="min-h-[38px] px-2.5 rounded-lg bg-white/7 text-[11px] font-semibold">{label}</button>
+                ))}
+                <button type="button" onClick={() => update({ ...project, shading: project.shading === 'solid' ? 'wireframe' : 'solid' })}
+                  className="min-h-[38px] px-2.5 rounded-lg bg-white/7 text-[11px] font-semibold">
+                  {project.shading === 'solid' ? 'Wireframe' : 'Sólido'}
+                </button>
+              </div>
+              {slider('Zoom', camera.zoom, 0.55, 1.8, 0.05, (zoom) => setCamera((c) => ({ ...c, zoom })))}
+            </div>
+          </section>
+
+          {/* Viewport */}
+          <section aria-label="Viewport 3D" className="rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2">
+            <canvas ref={canvasRef} width={900} height={620} className="w-full h-auto rounded-xl touch-none cursor-grab active:cursor-grabbing"
+              onPointerDown={(e) => {
+                (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
+                pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (pointersRef.current.size === 1) dragRef.current = { x: e.clientX, y: e.clientY, yaw: camera.yaw, pitch: camera.pitch };
+                if (pointersRef.current.size === 2) {
+                  const [a, b] = Array.from(pointersRef.current.values());
+                  pinchRef.current = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: camera.zoom };
+                  dragRef.current = null;
+                }
+              }}
+              onPointerMove={(e) => {
+                if (!pointersRef.current.has(e.pointerId)) return;
+                pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (pointersRef.current.size === 2 && pinchRef.current) {
+                  const [a, b] = Array.from(pointersRef.current.values());
+                  const d = Math.hypot(a.x - b.x, a.y - b.y);
+                  setCamera((c) => ({ ...c, zoom: Math.max(0.55, Math.min(1.8, pinchRef.current!.zoom * d / Math.max(1, pinchRef.current!.d))) }));
+                } else if (dragRef.current) {
+                  setCamera((c) => ({
+                    ...c,
+                    yaw: dragRef.current!.yaw + (e.clientX - dragRef.current!.x) * 0.35,
+                    pitch: Math.max(-75, Math.min(75, dragRef.current!.pitch + (e.clientY - dragRef.current!.y) * 0.3)),
+                  }));
+                }
+              }}
+              onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
+              onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
+              onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.55, Math.min(1.8, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
+            />
+            <p className="text-[11px] text-zinc-400 text-center mt-1.5">Arrasta para orbitar · pinça para zoom · pelo chat: “cria uma personagem 3D chamada Robo azul a dançar”.</p>
+          </section>
+
+          {/* Propriedades */}
+          <section aria-label="Propriedades 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 space-y-2.5 order-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-400">Propriedades</h3>
+            {selected ? (<>
+              <label className="block text-[11px] text-zinc-400">Nome
+                <input value={selected.name} disabled={selected.locked}
+                  onChange={(e) => patch(selected.id, { name: e.target.value.slice(0, 32) })}
+                  className="mt-1 w-full min-h-[40px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" />
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {slider('X', selected.x, -4, 4, 0.1, (x) => patch(selected.id, { x }))}
+                {slider('Y', selected.y, -1.2, 3, 0.1, (y) => patch(selected.id, { y }))}
+                {slider('Z', selected.z, -4, 4, 0.1, (z) => patch(selected.id, { z }))}
+                {slider('Rot X°', selected.rx, -180, 180, 1, (rx) => patch(selected.id, { rx }))}
+                {slider('Rot Y°', selected.ry, -180, 180, 1, (ry) => patch(selected.id, { ry }))}
+                {slider('Rot Z°', selected.rz, -180, 180, 1, (rz) => patch(selected.id, { rz }))}
+                {slider('Escala X', selected.sx, 0.1, 4, 0.05, (sx) => patch(selected.id, { sx }))}
+                {slider('Escala Y', selected.sy, 0.1, 4, 0.05, (sy) => patch(selected.id, { sy }))}
+                {slider('Escala Z', selected.sz, 0.1, 4, 0.05, (sz) => patch(selected.id, { sz }))}
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-[11px] text-zinc-400 flex-1">Cor/material
+                  <input type="color" value={selected.color} disabled={selected.locked}
+                    onChange={(e) => patch(selected.id, { color: e.target.value })}
+                    className="mt-1 w-full h-[42px] rounded-lg bg-black/35 border border-white/10" />
+                </label>
+                <div className="flex-1 space-y-1">
+                  {slider('Rugosidade', selected.roughness, 0, 1, 0.05, (roughness) => patch(selected.id, { roughness }))}
+                  {slider('Metálico', selected.metallic, 0, 1, 0.05, (metallic) => patch(selected.id, { metallic }))}
+                </div>
+              </div>
+              <label className="block text-[11px] text-zinc-400">Animação pronta
+                <select value={selected.animation} disabled={selected.locked}
+                  onChange={(e) => patch(selected.id, { animation: e.target.value as Animation3DKind })}
+                  className="mt-1 w-full min-h-[42px] rounded-lg bg-zinc-900 border border-white/10 px-2 text-sm">
+                  {ANIMATIONS.map((a) => <option key={a} value={a}>{ANIMATION_LABEL[a]}</option>)}
+                </select>
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                {slider('Velocidade anim.', selected.animSpeed, 0.1, 3, 0.1, (animSpeed) => patch(selected.id, { animSpeed }))}
+                {slider('Amplitude', selected.animAmp, 0, 2.5, 0.1, (animAmp) => patch(selected.id, { animAmp }))}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" disabled={selected.locked} onClick={() => { patch(selected.id, addKeyframe(selected, frame)); setNotice(`◆ Keyframe guardado no frame ${frame + 1} para ${selected.name}.`); }}
+                  className="min-h-[42px] px-3 rounded-lg bg-orange-400/20 text-orange-100 text-xs font-bold">◆ Keyframe aqui</button>
+                <button type="button" disabled={!selected.keyframes.length} onClick={() => patch(selected.id, { keyframes: [] })}
+                  className="min-h-[42px] px-3 rounded-lg bg-white/7 text-xs font-semibold">Limpar keyframes</button>
+                <button type="button" onClick={() => {
+                  const copy = { ...selected, id: `obj3d_${Date.now()}`, name: `${selected.name} cópia`, x: selected.x + 0.7, locked: false, keyframes: [...selected.keyframes] };
+                  update({ ...project, objects: [...project.objects, copy].slice(0, 40) }); setSelectedId(copy.id);
+                }} className="min-h-[42px] px-3 rounded-lg bg-white/7 text-xs font-semibold flex items-center gap-1"><Copy className="w-3.5 h-3.5" /> Duplicar</button>
+                <button type="button" disabled={selected.locked} aria-label="Apagar objeto 3D"
+                  onClick={() => { update({ ...project, objects: project.objects.filter((o) => o.id !== selected.id) }); setSelectedId(null); }}
+                  className="min-h-[42px] px-3 rounded-lg bg-red-400/15 text-red-200"><Trash2 className="w-4 h-4" /></button>
+              </div>
+              {!!selected.keyframes.length && <p className="text-[11px] text-orange-200">◆ Keyframes: {selected.keyframes.map((k) => k.frame + 1).join(', ')}</p>}
+            </>) : <p className="text-xs text-zinc-400">Sem objetos — adiciona uma personagem ou primitiva acima.</p>}
+          </section>
+        </div>
+
+        {/* Timeline estilo Blender */}
+        <section aria-label="Timeline 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold flex-1">🎬 Timeline</h3>
+            <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[42px] px-3 rounded-lg bg-orange-400 text-orange-950 text-xs font-bold flex items-center gap-1">
+              {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />} {playing ? 'Pausar' : 'Reproduzir'}
+            </button>
+            <button type="button" onClick={() => setFrame(0)} className="min-h-[42px] px-3 rounded-lg bg-white/7 text-xs font-semibold flex items-center gap-1"><RotateCcw className="w-4 h-4" /> Início</button>
+            <label className="text-[11px] text-zinc-400">Frames
+              <input type="number" min={12} max={480} value={project.durationFrames}
+                onChange={(e) => update({ ...project, durationFrames: Math.max(12, Math.min(480, Number(e.target.value) || 96)) })}
+                className="ml-1 w-20 min-h-[38px] rounded-lg bg-black/35 border border-white/10 px-2 text-sm" />
+            </label>
+            <label className="text-[11px] text-zinc-400">FPS
+              <input type="number" min={6} max={60} value={project.fps}
+                onChange={(e) => update({ ...project, fps: Math.max(6, Math.min(60, Number(e.target.value) || 24)) })}
+                className="ml-1 w-16 min-h-[38px] rounded-lg bg-black/35 border border-white/10 px-2 text-sm" />
+            </label>
+          </div>
+          <input aria-label="Frame atual" type="range" min={0} max={Math.max(0, project.durationFrames - 1)} value={frame}
+            onChange={(e) => { setPlaying(false); setFrame(Number(e.target.value)); }} className="w-full accent-orange-400" />
+          <div className="relative h-5 text-[10px] text-zinc-500">
+            <span>Frame {frame + 1}</span>
+            {selected?.keyframes.map((k) => (
+              <button key={k.frame} type="button" title={`Keyframe ${k.frame + 1}`} onClick={() => { setPlaying(false); setFrame(k.frame); }}
+                className="absolute -translate-x-1/2 text-orange-300 text-sm" style={{ left: `${k.frame / Math.max(1, project.durationFrames - 1) * 100}%` }}>◆</button>
+            ))}
+            <span className="float-right">{project.durationFrames} frames · {(project.durationFrames / project.fps).toFixed(1)}s</span>
+          </div>
+        </section>
+
+        {/* Galeria + SLM + export */}
+        <div className="grid gap-3 md:grid-cols-2">
+          <section aria-label="Personagens da galeria 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3">
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold flex-1">Personagens da galeria / chat</h3>
+              <button type="button" onClick={onOpenGallery} className="min-h-[40px] px-3 rounded-lg bg-white/7 text-xs font-semibold">Abrir galeria</button>
+            </div>
+            <p className="text-[11px] text-zinc-400 mt-1">Toca numa imagem para entrar como personagem 3D animada. Pelo chat: “adiciona @gato ao 3D”.</p>
+            {gallery.length ? (
+              <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+                {gallery.slice(0, 40).map((g) => (
+                  <button key={g.id} type="button" title={`Adicionar ${galleryItemLabel(g)} ao 3D`}
+                    onClick={() => { const added = addGalleryCharacter3D(project, g); update(added.project); setSelectedId(added.object.id); setNotice(`🧍 “${added.object.name}” entrou na cena 3D a saltitar.`); }}
+                    className="shrink-0 w-[76px] rounded-xl border border-white/10 bg-black/30 p-1 hover:border-orange-300/50">
+                    <img src={g.imageUrl} alt={galleryItemLabel(g)} className="w-full h-[64px] object-contain rounded-lg" loading="lazy" />
+                    <span className="block text-[10px] truncate mt-1">{galleryItemLabel(g)}</span>
+                    <span className="text-[10px] text-orange-300">+ 3D</span>
+                  </button>
+                ))}
+              </div>
+            ) : <p className="text-xs text-zinc-400 mt-2">Galeria vazia — gera/importa uma personagem em Imagens.</p>}
+          </section>
+
+          <section aria-label="SLM e exportar 3D" className="rounded-2xl border border-violet-300/20 bg-violet-400/[.05] p-3 space-y-2.5">
+            <h3 className="text-sm font-bold flex items-center gap-2"><KeyRound className="w-4 h-4 text-violet-300" /> SLM local/API {slmConfigured ? '· ✓ configurado' : '· por configurar'}</h3>
+            <p className="text-[11px] leading-relaxed text-zinc-400">
+              Cola o URL, a chave e o modelo do teu SLM (ex.: SLM4ALL-v1 servido por ti em formato
+              OpenAI-compatível) em Definições → Chaves API. A chave fica só neste telemóvel e fora
+              dos backups. Sem SLM, a triagem local e os cérebros maiores continuam a funcionar —
+              nenhum modelo de ~257 MB é descarregado para o telemóvel.
+            </p>
+            <button type="button" onClick={onOpenSettings} className="min-h-[42px] px-3 rounded-lg bg-violet-400/20 text-violet-100 text-xs font-bold">Abrir Definições · SLM</button>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <button type="button" onClick={() => { downloadStudio3D('cena-3d.json', JSON.stringify(project, null, 2), 'application/json'); setNotice('✓ Cena JSON descarregada.'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-white/7 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> JSON</button>
+              <button type="button" onClick={() => { downloadStudio3D('cena-3d.obj', buildObj(project)); setNotice('✓ OBJ descarregado (primitivas/personagens; sprites ficam no JSON/HTML).'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-white/7 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> OBJ</button>
+              <button type="button" onClick={() => { downloadStudio3D('cena-3d-animada.html', buildStudio3DHtml(project, imageById), 'text/html'); setNotice('✓ HTML 3D animado descarregado — abre no telemóvel.'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-orange-400/20 text-orange-100 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> HTML animado</button>
+            </div>
+            <pre className="text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">{STUDIO3D_HELP}</pre>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
