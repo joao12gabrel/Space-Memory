@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Code2, Copy, Download, Monitor, Pencil, Play, RotateCcw, Smartphone, X } from 'lucide-react';
 
 interface CodeBlockCardProps {
@@ -15,6 +15,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
   const [previewKey, setPreviewKey] = useState(0);
   const [viewport, setViewport] = useState<'phone'|'desktop'>('phone');
   const [logs, setLogs] = useState<string[]>([]);
+  const previewFrameRef = useRef<HTMLIFrameElement | null>(null); // v239 origem das mensagens
 
   useEffect(() => {
     if (!editing) {
@@ -63,7 +64,13 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
   const consoleHook = `<script>(function(){var send=function(t,a){try{parent.postMessage({__smConsole:true,type:t,text:Array.prototype.map.call(a,function(x){try{return typeof x==='object'?JSON.stringify(x):String(x)}catch(e){return String(x)}}).join(' ')},'*')}catch(e){}};['log','warn','error','info'].forEach(function(k){var o=console[k];console[k]=function(){send(k,arguments);o.apply(console,arguments)}});window.addEventListener('error',function(e){send('error',[e.message+' @'+(e.lineno||'?')])});window.addEventListener('unhandledrejection',function(e){send('error',['Promise: '+(e.reason&&e.reason.message||e.reason)])});})();</` + `script>`;
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (e.data && e.data.__smConsole) setLogs((prev) => [...prev.slice(-29), `${e.data.type}: ${e.data.text}`]);
+      // v239: so aceita consola do nosso iframe sandbox, tipos conhecidos
+      // e texto limitado. Outras janelas/origens nao injetam logs.
+      if (e.source !== previewFrameRef.current?.contentWindow) return;
+      if (!e.data || e.data.__smConsole !== true) return;
+      const type = ['log', 'warn', 'error', 'info'].includes(e.data.type) ? e.data.type : 'log';
+      const text = String(e.data.text || '').slice(0, 1000);
+      setLogs((prev) => [...prev.slice(-29), `${type}: ${text}`]);
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
@@ -200,6 +207,7 @@ export const CodeBlockCard: React.FC<CodeBlockCardProps> = React.memo(({ languag
           </div>
           <div className="flex-1 min-h-0 flex justify-center bg-black overflow-auto">
             <iframe
+              ref={previewFrameRef}
               key={previewKey}
               title="Pré-visualização de código"
               sandbox="allow-scripts"

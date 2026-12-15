@@ -13,6 +13,7 @@ import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './serv
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
+import { sanitizeStudio3DProject } from './services/studio3d'; // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
 import {
@@ -36,6 +37,8 @@ import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingC
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
+import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
+import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
 import {
@@ -257,6 +260,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
   const [editingImage, setEditingImage] = useState<GalleryItem | null>(null);
+  // v239: boas-vindas so instalacao nova sem chaves e sem trabalho anterior.
+  const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowWelcomeOwnKeys(settings, welcomeOwnKeysDone(), projects.some((project) => (project.conversations || []).some((conversation) => conversation.messages.length > 0)) || gallery.length > 0));
+  const [pendingSharedGame, setPendingSharedGame] = useState<{ name: string; scene: unknown; world?: unknown } | null>(null);
 
   const [isThinking, setIsThinking] = useState(false);
   const [thinkingStatus, setThinkingStatus] = useState('');
@@ -307,15 +313,8 @@ export default function App() {
     let alive = true;
     void decodeSharedGameHash(window.location.hash).then((shared) => {
       if (!alive || !shared) return;
-      try {
-        const current = loadStudio3DProject();
-        persistSavedGames(saveGameToLibrary(loadSavedGames(), current, { name: `${current.name || 'Jogo'} (backup antes de link partilhado)` }).list);
-        const scene = shared.scene as typeof current;
-        saveStudio3DProject({ ...scene, name: shared.name, world: normalizeWorld3D((shared.world || scene.world) as never), updatedAt: Date.now() });
-        recordProjectMemory(shared.name, 'system', 'Jogo importado de link partilhado offline; projeto anterior guardado como backup.');
-        setActiveTab('studio3d');
-        window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      } catch { /* link invalido: nao parte a app */ }
+      // v239: link externo nunca substitui sem confirmacao da pessoa.
+      setPendingSharedGame({ name: shared.name, scene: shared.scene, world: shared.world });
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2753,7 +2752,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v238
+            Space Memory · v239
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2793,7 +2792,7 @@ export default function App() {
             onPreviewGame={() => setGamePreviewOpen(true)} />
         ) : activeTab === 'chat' ? (
           <ChatView
-            userName={settings.userName || 'João'}
+            userName={settings.userName || 'amigo'}
             groqKey={settings.groqKey}
             projects={projects}
             gallery={gallery}
@@ -3016,6 +3015,34 @@ export default function App() {
         />
       </ErrorBoundary>
 
+      <WelcomeKeysModal
+        open={welcomeOpen}
+        onConfigureKeys={() => { markWelcomeOwnKeysDone(); setWelcomeOpen(false); setSettingsSection('connections'); setSettingsOpen(true); }}
+        onContinueWithoutKeys={() => { markWelcomeOwnKeysDone(); setWelcomeOpen(false); }}
+      />
+      {pendingSharedGame && (
+        <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Confirmar jogo partilhado">
+          <section className="w-full max-w-md rounded-3xl border border-sky-400/25 bg-[#08100c] p-5 space-y-3 shadow-2xl">
+            <h2 className="text-lg font-black text-zinc-50">Abrir jogo partilhado?</h2>
+            <p className="text-sm leading-relaxed text-zinc-300">Recebeste o jogo <b className="text-zinc-50">“{pendingSharedGame.name}”</b> por link. Se abrires, o teu jogo atual fica guardado como backup na Biblioteca e este entra validado/sanitizado. Nada é enviado para servidor.</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" className="min-h-[52px] rounded-2xl bg-white/8 font-bold" onClick={() => { setPendingSharedGame(null); window.history.replaceState(null, '', window.location.pathname + window.location.search); }}>Cancelar</button>
+              <button type="button" className="min-h-[52px] rounded-2xl bg-emerald-500 text-zinc-950 font-black" onClick={() => {
+                try {
+                  const current = loadStudio3DProject();
+                  persistSavedGames(saveGameToLibrary(loadSavedGames(), current, { name: `${current.name || 'Jogo'} (backup antes de link partilhado)` }).list);
+                  const clean = sanitizeStudio3DProject({ ...(pendingSharedGame.scene as object), name: pendingSharedGame.name, world: normalizeWorld3D((pendingSharedGame.world || (pendingSharedGame.scene as { world?: unknown }).world) as never), updatedAt: Date.now() } as never);
+                  saveStudio3DProject(clean);
+                  recordProjectMemory(clean.name, 'system', 'Jogo importado de link partilhado offline apos confirmacao; projeto anterior guardado como backup.');
+                  setActiveTab('studio3d');
+                } catch { /* link invalido: nao parte a app */ }
+                setPendingSharedGame(null);
+                window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              }}>Abrir jogo</button>
+            </div>
+          </section>
+        </div>
+      )}
       <SettingsModal
         open={settingsOpen}
         initialSection={settingsSection}

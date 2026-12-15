@@ -2227,6 +2227,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
   const handleImportBgLibrary = async (files: FileList | null) => {
     const file = files?.[0]; if (!file) return;
+    if (file.size > 25 * 1024 * 1024) { setObjectStatus('Biblioteca demasiado grande (máx. 25 MB). Nada foi importado.'); return; } // v239
     try { const items = parseBackgroundLibrary(JSON.parse(await file.text()));
       if (!items.length) { setObjectStatus('Esse ficheiro não tem fundos válidos da biblioteca.'); return; }
       const merged = [...items, ...bgLibrary.filter((x) => !items.some((y) => y.dataUrl === x.dataUrl))];

@@ -25,7 +25,7 @@ const STORAGE_KEYS = {
 } as const;
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  userName: 'João',
+  userName: '', // v239: sem nome pessoal por omissao
   providerPreference: 'auto',
   groqKey: '',
   groqModel: 'openai/gpt-oss-120b', // v136 Llama saiu do Groq free (404)
@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   metaImageEnabled: false,
   metaImageMode: 'after-free',
   metaImageConfirmEach: true,
-  renderApiUrl: 'https://space-memory-api.onrender.com',
+  renderApiUrl: '', // v239: servidor pessoal nao vem ligado para outra pessoa
   ollamaUrl: 'http://localhost:11434',
   ollamaModel: 'llama3.2',
   customEndpointUrl: '',
@@ -53,7 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   slmApiKey: '',
   slmModel: 'SLM4ALL-v1',
   githubToken: '',
-  githubRepo: 'joao12gabrel/Space-Memory',
+  githubRepo: '', // v239: repo de outra pessoa nao vem por omissao
   kaggleUsername: '',
   kaggleKey: '',
   kaggleDatasetSlug: 'space-memory-training',
@@ -720,7 +720,7 @@ export function sanitizeSettings(input: unknown): AppSettings {
   const groqModel = str('groqModel', 160);
   const openRouterModel = str('openRouterModel', 200);
   return {
-    userName: str('userName', 80).trim() || DEFAULT_SETTINGS.userName,
+    userName: str('userName', 80).trim(),
     providerPreference: (PROVIDER_PREFS.includes(String(p.providerPreference)) ? p.providerPreference : 'auto') as AppSettings['providerPreference'],
     groqKey: str('groqKey'), groqModel: !groqModel || /^llama-3\.[13]-/.test(groqModel) ? DEFAULT_SETTINGS.groqModel : groqModel,
     openRouterKey: str('openRouterKey'),
@@ -731,14 +731,14 @@ export function sanitizeSettings(input: unknown): AppSettings {
     metaImageKey: str('metaImageKey'), metaImageEnabled: p.metaImageEnabled === true,
     metaImageMode: p.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
     metaImageConfirmEach: p.metaImageConfirmEach !== false,
-    renderApiUrl: safeEndpoint(p.renderApiUrl, DEFAULT_SETTINGS.renderApiUrl),
+    renderApiUrl: safeEndpoint(p.renderApiUrl, ''),
     ollamaUrl: safeEndpoint(p.ollamaUrl, DEFAULT_SETTINGS.ollamaUrl),
     ollamaModel: str('ollamaModel', 160) || DEFAULT_SETTINGS.ollamaModel,
     customEndpointUrl: safeEndpoint(p.customEndpointUrl, ''), customEndpointKey: str('customEndpointKey'),
     customEndpointModel: str('customEndpointModel', 200) || 'auto',
     slmEnabled: p.slmEnabled === true, slmEndpointUrl: safeEndpoint(p.slmEndpointUrl, ''),
     slmApiKey: str('slmApiKey'), slmModel: str('slmModel', 160) || DEFAULT_SETTINGS.slmModel,
-    githubToken: str('githubToken'), githubRepo: /^[\w.-]+\/[\w.-]+$/.test(str('githubRepo', 200)) ? str('githubRepo', 200) : DEFAULT_SETTINGS.githubRepo,
+    githubToken: str('githubToken'), githubRepo: /^[\w.-]+\/[\w.-]+$/.test(str('githubRepo', 200)) ? str('githubRepo', 200) : '',
     kaggleUsername: str('kaggleUsername', 120), kaggleKey: str('kaggleKey'),
     kaggleDatasetSlug: /^[\w-]+$/.test(str('kaggleDatasetSlug', 120)) ? str('kaggleDatasetSlug', 120) : DEFAULT_SETTINGS.kaggleDatasetSlug,
     kaggleLastTestAt: str('kaggleLastTestAt', 80) || undefined,

@@ -55,8 +55,12 @@ async function gzip(bytes: Uint8Array): Promise<Uint8Array | null> {
 }
 async function gunzip(bytes: Uint8Array): Promise<Uint8Array | null> {
   try {
+    // v239 anti zip-bomb: le por bocados e para acima de 2 MB descomprimidos.
     const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = stream.getReader(); const chunks: Uint8Array[] = []; let total = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > 2_000_000) { await reader.cancel(); return null; } chunks.push(value); }
+    const out = new Uint8Array(total); let offset = 0; for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+    return out;
   } catch { return null; }
 }
 export interface ShareLinkResult { ok: boolean; url: string; length: number; reason?: string }
@@ -82,14 +86,16 @@ export async function decodeSharedGameHash(hash: string): Promise<SharedGamePayl
   try {
     if (!hash.startsWith(SHARE_HASH_PREFIX)) return null;
     const encoded = hash.slice(SHARE_HASH_PREFIX.length);
+    if (encoded.length > 20000) return null; // v239 link abusivo fora
     const [kind, body] = [encoded.slice(0, 2), encoded.slice(2)];
     if (!body || (kind !== 'g.' && kind !== 'j.')) return null;
     const bytes = base64UrlToBytes(body);
     const jsonBytes = kind === 'g.' ? await gunzip(bytes) : bytes;
     if (!jsonBytes) return null;
     const parsed = JSON.parse(new TextDecoder().decode(jsonBytes));
-    if (!parsed || parsed.v !== 238 || !parsed.scene) return null;
-    return { ...parsed, name: String(parsed.name || 'Jogo partilhado').slice(0, 80) } as SharedGamePayload;
+    if (!parsed || parsed.v !== 238 || !parsed.scene || typeof parsed.scene !== 'object' || Array.isArray(parsed.scene)) return null;
+    // v239: nunca confiar no payload recebido; volta a sanitizar tudo.
+    return { v: 238, name: String(parsed.name || 'Jogo partilhado').slice(0, 80), scene: sanitizeForShare(parsed.scene), world: sanitizeForShare(parsed.world), rules: sanitizeForShare(parsed.rules), music: sanitizeForShare(parsed.music), missions: sanitizeForShare(parsed.missions), sharedAt: Number.isFinite(parsed.sharedAt) ? parsed.sharedAt : Date.now() };
   } catch { return null; }
 }
 export function isShareGameRequest(text: string): boolean {

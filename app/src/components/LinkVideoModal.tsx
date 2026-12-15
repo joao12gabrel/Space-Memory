@@ -128,7 +128,7 @@ export const LinkVideoModal: React.FC<LinkVideoModalProps> = ({
               <iframe
                 title={item.title}
                 src={item.url}
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                sandbox="allow-scripts allow-same-origin"
                 referrerPolicy="no-referrer"
                 className="flex-1 w-full bg-white border-0"
               />

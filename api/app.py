@@ -29,6 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path(os.environ.get("API_STORE", ROOT / "data" / "api_store.json"))
 TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
+# v239 CORS restrito: so a app publicada e desenvolvimento local.
+_ALLOWED_ORIGINS={"https://joao12gabrel.github.io","http://localhost:3000","http://127.0.0.1:3000","http://localhost:5173","http://127.0.0.1:5173"} | {o.strip().rstrip("/") for o in os.environ.get("SPACE_MEMORY_ALLOWED_ORIGINS","").split(",") if o.strip()}
 LOCK = threading.Lock()
 PROVIDERS = [
     ("groq", "https://api.groq.com/openai/v1/chat/completions",
@@ -488,16 +490,32 @@ def search_web(query):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def _cors_origin(self):
+        origin=(self.headers.get("Origin") or "").rstrip("/")
+        return origin if origin in _ALLOWED_ORIGINS else ""
+    def _origin_allowed(self):
+        # Pedidos sem Origin (curl/servidor) nao sao CORS; o browser de
+        # outro site traz Origin e fica bloqueado antes de gastar quota.
+        origin=(self.headers.get("Origin") or "").rstrip("/")
+        return not origin or origin in _ALLOWED_ORIGINS
     def send_json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, Authorization")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        origin=self._cors_origin()
+        if origin:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, Authorization")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body))); self.end_headers()
         self.wfile.write(body)
-    def do_OPTIONS(self): self.send_json(200, {"ok": True})
+    def do_OPTIONS(self):
+        if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
+        return self.send_json(200, {"ok": True})
     def authorized(self):
         return not TOKEN or hmac.compare_digest(self.headers.get("X-Space-Token") or "", TOKEN)
     def body_json(self, limit=200_000):
@@ -510,8 +528,11 @@ class Handler(BaseHTTPRequestHandler):
         return data
     def do_GET(self):
         p = self.path.split("?")[0]
+        if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
+        if p not in ("/", "/health") and not _rate_ok(self.client_address[0], p, 60):
+            return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 207,
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 239,
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync"]})
         if p == "/search":
@@ -526,6 +547,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"error": "endpoint não existe"})
     def do_POST(self):
         p = self.path.split("?")[0]
+        if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         if not _rate_ok(self.client_address[0], p, 30 if p in ("/chat","/image","/nvidia/chat","/meta-image") else 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if not self.authorized(): return self.send_json(401, {"error": "token inválido"})

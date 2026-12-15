@@ -80,6 +80,17 @@ class TestApi(unittest.TestCase):
         finally:
             api._req_json=old
 
+    def test_cors_v239_origem_estranha_bloqueada(self):
+        r=urllib.request.Request(self.base+"/health",headers={"Origin":"https://site-mau.example"})
+        try:
+            urllib.request.urlopen(r,timeout=10); self.fail("devia dar 403")
+        except urllib.error.HTTPError as e:
+            self.assertEqual(e.code,403)
+            self.assertNotEqual(e.headers.get("Access-Control-Allow-Origin"),"*")
+        r=urllib.request.Request(self.base+"/health",headers={"Origin":"https://joao12gabrel.github.io"})
+        with urllib.request.urlopen(r,timeout=10) as resp:
+            self.assertEqual(resp.headers.get("Access-Control-Allow-Origin"),"https://joao12gabrel.github.io")
+            self.assertEqual(resp.headers.get("X-Content-Type-Options"),"nosniff")
     def test_chat_vazio_400(self):
         try: self.req("/chat", {"message": ""}); self.fail("devia dar 400")
         except urllib.error.HTTPError as e: self.assertEqual(e.code, 400)

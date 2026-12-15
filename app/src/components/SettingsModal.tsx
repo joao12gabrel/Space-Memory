@@ -40,6 +40,7 @@ import { extractYouTubeId } from '../services/webReader';
 import { parseSkinVehicleChat, SKINS, VEHICLES, gripForWeapon } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { appearanceFromImage, findCoverSpot, nameplate, parseViewChat, REPO_RESEARCH } from '../services/gameView'; // v235
 import { searchExtraGlbCatalog } from '../services/gameSources';
+import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
 import type { SpaceSkill } from '../services/skills';
@@ -404,6 +405,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       };
     });
 
+    runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('reasoning', 'Raciocínio Básico / Médio / Super', () => {
       const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;
       const ok=b.deadlineMs<m.deadlineMs && m.deadlineMs<x.deadlineMs && x.maxTokens>m.maxTokens && x.instruction.includes('pensamento crítico');
@@ -705,7 +707,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="url"
                       value={draft.renderApiUrl}
                       onChange={(e) => updateDraft({ renderApiUrl: e.target.value })}
-                      placeholder="https://space-memory-api.onrender.com"
+                      placeholder="URL do teu servidor Render (opcional)"
                       className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                     />
                     <button

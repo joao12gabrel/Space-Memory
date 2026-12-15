@@ -500,7 +500,7 @@ function buildSystemInstruction(
       : '';
 
   return [
-    `És a Space Memory, assistente pessoal do ${userName}.`,
+    userName.trim() ? `És a Space Memory, assistente pessoal do ${userName.trim()}.` : 'És a Space Memory, assistente pessoal desta pessoa.',
     'Responde sempre em português de Portugal (pt-PT), claro, direto e profissional. NÃO repitas nem reformules a pergunta, NÃO comeces com «Claro!»/«Como respondi…» e não faças texto longo sem necessidade. Primeira frase = resposta. Tabelas Markdown só com poucas linhas e células curtas.',
     'FERRAMENTAS: a pesquisa já foi executada pela app antes de te chamar. NUNCA devolvas JSON de ferramenta/função (ex.: {"tool":"search"...}), nunca simules uma chamada; responde diretamente com o que sabes e com as fontes fornecidas.',
     'CONTEXTO/FOLLOW-UP: pedidos como «mais detalhes», «continua» ou uma citação referem-se à mensagem citada/última resposta — desenvolve esse tema com informação NOVA, sem repetir a resposta anterior nem pedir o contexto outra vez.',
@@ -1733,7 +1733,8 @@ async function generateRealImageFreeOnly(
       // Nunca cai para Cloudflare/Hugging Face/Meta nem rotas removidas.
       onProgress?.('A tentar reserva grátis Kavel/AI Horde…');
       try {
-        const base = (settings.renderApiUrl || 'https://space-memory-api.onrender.com').replace(/\/$/, '');
+        const base = (settings.renderApiUrl || '').replace(/\/$/, ''); // v239 sem servidor pessoal por omissao
+        if (!base) throw new Error('Sem servidor Render teu definido: reserva Kavel via servidor nao usada.');
         const res = await fetchWithTimeout(`${base}/image`, {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt, quality: 'eco', ovh: false, kavel: true, freeOnly: true }),
