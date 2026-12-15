@@ -285,7 +285,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   return (
     <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
       <div className="px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
-        <div className="flex-1 min-w-0"><h2 className="text-[15px] font-black leading-tight bg-gradient-to-r from-emerald-300 via-sky-300 to-violet-300 bg-clip-text text-transparent">Estúdio</h2><p className="hidden min-[430px]:block text-[11px] text-zinc-400 truncate">{ordered.length} imagem(ns) · ✓ {gallery.filter((g) => g.feedback === 'ok').length} aprovadas · 📁 {projects.length} pastas · 📚 {gallery.filter((g) => g.learningStatus === 'learned').length} aprendidas · ★ {gallery.filter((g) => g.pinned).length}</p></div>
+        {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
         <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         <label className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
           🧍 GLB → Jogo

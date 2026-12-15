@@ -7,7 +7,7 @@ import { ImagesView } from './components/ImagesView';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
-import { detectProjectSuggestion, dismissSuggestion, isSuggestionDismissed } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208
+import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggestionDismissed, parseProjectIconCommand } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
 import { importGameSource, searchGameSources } from './services/gameSources'; // controles-generos-fontes-jogo-animacao-ia-v201
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
@@ -470,6 +470,12 @@ export default function App() {
     if (!projectSuggestion) return;
     dismissSuggestion(projectSuggestion.topic, activeConversation.id);
     setSuggestionTick((v) => v + 1);
+  };
+
+  const handleUpdateProjectIcon = (id: string, icon: string) => {
+    const clean = icon.trim().slice(0, 8);
+    if (!clean) return;
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, icon: clean, updatedAt: Date.now() } : p)));
   };
 
   const handleRenameProject = (id: string, newName: string) => {
@@ -1063,6 +1069,24 @@ export default function App() {
       }
     }
 
+
+    // projetos-so-quando-existem-icone-v210: ícone do projeto pelo chat.
+    const iconCmd = localCmdsEnabled ? parseProjectIconCommand(text) : null;
+    if (iconCmd) {
+      if (isDefaultProject(currentProject)) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Projetos',
+          content: 'Ainda não há um projeto criado — quando estivermos a trabalhar num tema eu proponho criá-lo, e aí escolhes o ícone (ex.: “muda o ícone do projeto para 🚀”).',
+        }]);
+      } else {
+        handleUpdateProjectIcon(projectId, iconCmd);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Projetos',
+          content: `${iconCmd} Ícone do projeto **${currentProject.name}** atualizado. Também podes tocar no ícone no menu para escolher outro.`,
+        }]);
+      }
+      return;
+    }
 
     // 1a000aaaa. scene-document-commandbus-glb-preflight-credits-v203:
     // SceneDocument snapshot/restore/undo + CommandBus + guarda de créditos
@@ -2455,7 +2479,7 @@ export default function App() {
       : 'Pronto';
 
   return (
-    <div className="w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
+    <div className="no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
       <header className="h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
@@ -2469,7 +2493,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v209
+            Space Memory · v210
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2532,6 +2556,7 @@ export default function App() {
             onSelectProject={setActiveProjectId}
             onCreateProject={handleCreateProject}
             onRenameProject={handleRenameProject}
+            onUpdateProjectIcon={handleUpdateProjectIcon}
             onSelectConversation={handleSelectConversation}
             onCreateConversation={handleCreateConversation}
             onRenameConversation={handleRenameConversation}
@@ -2708,6 +2733,7 @@ export default function App() {
         }}
         onCreateProject={handleCreateProject}
         onRenameProject={handleRenameProject}
+        onUpdateProjectIcon={handleUpdateProjectIcon}
         onDeleteProject={handleDeleteProject}
         onOpenSettingsSection={(sec) => {
           setSettingsSection(sec === 'all' ? null : sec);

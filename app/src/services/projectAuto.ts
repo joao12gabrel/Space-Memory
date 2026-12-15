@@ -63,4 +63,21 @@ export function dismissSuggestion(topic: string, conversationId: string): void {
     localStorage.setItem(DISMISSED_KEY, JSON.stringify([...list, `${topic}:${conversationId}`].slice(-80)));
   } catch { /* sem storage: só esconde agora */ }
 }
-export const projectAutoVersion = 'chat-limpo-projeto-automatico-v208';
+export const projectAutoVersion = 'chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210';
+// projetos-so-quando-existem-icone-v210: o projeto base "Geral" é só o
+// recipiente interno da conversa — não aparece como projeto até existir
+// um projeto a sério criado/aceite pelo utilizador.
+export function isDefaultProject(p: { id: string; name: string; topic?: string }): boolean {
+  return !p.topic && (p.id === 'geral' || /^(geral|conversa geral|projeto|novo projeto)$/i.test(p.name.trim()));
+}
+export const PROJECT_ICON_CHOICES = ['🎮','📷','🖼️','💻','🎬','🎵','🔎','🚀','🏰','⚽','🐱','🌿','🔥','⭐','❤️','📁'];
+/** "muda o ícone do projeto para 🚀" / "ícone do projeto: 🎮" — só imperativo claro. */
+export function parseProjectIconCommand(text: string): string | null {
+  const t = (text || '').trim();
+  if (!/(ícone|icone|icon)/i.test(t) || !/projeto/i.test(t)) return null;
+  if (/^(como|o que|qual|porqu)/i.test(t)) return null;
+  const m = t.match(/(?:para|por|:|=)\s*(\S{1,8})\s*$/u) || t.match(/^(?:muda|troca|define|coloca|põe|poe)\b[^\p{Extended_Pictographic}]{0,40}(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/u);
+  const icon = m?.[1]?.replace(/[.!?]+$/u, '').trim();
+  if (!icon || icon.length > 8 || /^(o|a|um|uma|este|esse|projeto)$/i.test(icon)) return null;
+  return icon;
+}

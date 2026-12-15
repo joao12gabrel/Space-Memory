@@ -41,7 +41,7 @@ import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { appendLiveStep, type LiveTaskStep } from '../services/taskSteps'; // passos-vivos-chat-v193
-import type { ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208
+import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
 
 interface ChatViewProps {
   userName: string;
@@ -65,6 +65,7 @@ interface ChatViewProps {
   onSelectProject: (id: string) => void;
   onCreateProject: (name: string) => void;
   onRenameProject: (id: string, name: string) => void;
+  onUpdateProjectIcon?: (id: string, icon: string) => void;
   onSelectConversation: (convId: string) => void;
   onCreateConversation: (title?: string) => void;
   onRenameConversation: (convId: string, title: string) => void;
@@ -1045,6 +1046,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSelectProject,
   onCreateProject,
   onRenameProject,
+  onUpdateProjectIcon,
   onSelectConversation,
   onCreateConversation,
   onRenameConversation,
@@ -1578,6 +1580,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* chat-limpo-projeto-automatico-v208: cabeçalho profissional sem
           chips/duplicados — projeto ativo, nova conversa, pesquisa. */}
       <div className="w-full max-w-[768px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
+        {isDefaultProject(activeProject) ? <span className="flex-1 min-w-0" aria-hidden="true" /> : (
         <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); }}
           aria-label="Renomear projeto atual" title="Toca para renomear o projeto"
           className="flex-1 min-w-0 min-h-[36px] px-2 rounded-[10px] flex items-center gap-2 text-left hover:bg-white/6">
@@ -1587,6 +1590,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <span className="block truncate text-[10px] text-zinc-500">{activeConversation.title}</span>
           </span>
         </button>
+        )}
         <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
         <button type="button" onClick={() => { setSearchOpen((v) => !v); setSearchQuery(''); }} aria-label="Pesquisar na conversa"
           className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 hover:text-white flex items-center justify-center shrink-0">
@@ -1613,8 +1617,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </form>
       )}
 
-      {renameOpen && (
-        <form onSubmit={handleRenameProjectSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">
+      {renameOpen && !isDefaultProject(activeProject) && (
+        <div className="w-full max-w-[768px] mx-auto px-3 py-2 space-y-2">
+        <form onSubmit={handleRenameProjectSubmit} className="flex items-center gap-2">
           <input
             type="text"
             value={renameText}
@@ -1630,6 +1635,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
             Renomear
           </button>
         </form>
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Ícone do projeto">
+          <span className="text-[11px] text-zinc-500 mr-1">Ícone:</span>
+          {PROJECT_ICON_CHOICES.map((ic) => (
+            <button key={ic} type="button" aria-label={`Usar ícone ${ic}`} onClick={() => onUpdateProjectIcon?.(activeProject.id, ic)} className={`min-h-[40px] min-w-[40px] rounded-lg text-base ${activeProject.icon === ic ? 'bg-emerald-500/25 border border-emerald-400/50' : 'bg-white/6'}`}>{ic}</button>
+          ))}
+          <span className="text-[11px] text-zinc-500">ou diz “muda o ícone do projeto para 🚀”</span>
+        </div>
+        </div>
       )}
 
 
@@ -1658,7 +1671,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   Olá, {userName}
                 </h1>
                 <p className="mt-0.5 text-[11px] leading-snug text-zinc-400 truncate">
-                  {activeProject.name} · {activeRulesCount}{' '}
+                  {!isDefaultProject(activeProject) && <>{activeProject.icon || '📁'} {activeProject.name} · </>}{activeRulesCount}{' '}
                   {activeRulesCount === 1 ? 'regra ativa' : 'regras ativas'} · {memoryFactsCount}{' '}
                   {memoryFactsCount === 1 ? 'memória' : 'memórias'} · {lessonsCount}{' '}
                   {lessonsCount === 1 ? 'lição' : 'lições'}

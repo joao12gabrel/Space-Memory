@@ -21,7 +21,7 @@
     height: 100%;
     background-color: var(--bg-oled);
     font-family: var(--font-sans);
-    overscroll-behavior-y: contain;
+    overscroll-behavior: none; /* sem-swipe-paginas-v210 */
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -149,3 +149,9 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
   /* Ecrã baixo: folha mais curta para a imagem respirar; Recolher dá o resto. */
   .editor-sheet-scroll { max-height: 24dvh; }
 }
+
+/* sem-swipe-paginas-v210: deslizar nunca muda de página/aba — só os
+   botões Conversa/Imagens/Jogo 3D mudam. Scroll vertical normal; listas
+   horizontais mantêm pan-x próprio. */
+.no-swipe-paginas-v210 { touch-action: pan-y; overscroll-behavior-x: none; }
+.no-swipe-paginas-v210 .overflow-x-auto { touch-action: pan-x pan-y; overscroll-behavior-x: contain; }

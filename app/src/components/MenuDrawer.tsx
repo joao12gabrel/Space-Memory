@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { Project } from '../types/spaceMemory';
+import { isDefaultProject, PROJECT_ICON_CHOICES } from '../services/projectAuto'; // projetos-so-quando-existem-icone-v210
 
 interface MenuDrawerProps {
   open: boolean;
@@ -33,6 +34,7 @@ interface MenuDrawerProps {
   onSelectProject: (id: string) => void;
   onCreateProject: (name: string) => void;
   onRenameProject: (id: string, name: string) => void;
+  onUpdateProjectIcon?: (id: string, icon: string) => void;
   onDeleteProject: (id: string) => void;
   onOpenSettingsSection: (section: 'connections' | 'rules' | 'memory' | 'all') => void;
   onDeleteCurrentConversation: () => void;
@@ -52,16 +54,16 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onRenameConversation,
   onDeleteConversation,
   onSelectProject,
-  onCreateProject,
   onRenameProject,
+  onUpdateProjectIcon,
   onDeleteProject,
   onOpenSettingsSection,
   onDeleteCurrentConversation,
   onSelectProjectConversation,
 }) => {
-  const [creatingProj, setCreatingProj] = useState(false);
-  const [projName, setProjName] = useState('');
   const [renamingProjId, setRenamingProjId] = useState<string | null>(null);
+  const [iconProjId, setIconProjId] = useState<string | null>(null);
+  const [customIcon, setCustomIcon] = useState('');
   const [renameProjValue, setRenameProjValue] = useState('');
 
   const [query, setQuery] = useState('');
@@ -96,23 +98,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       const pb = validPinnedIds.includes(b.id) ? 0 : 1;
       return pa - pb || (b.updatedAt || 0) - (a.updatedAt || 0);
     });
-  const visibleProjects = projects.filter((pr) => !q || pr.name.toLowerCase().includes(q));
+  // projetos-so-quando-existem-icone-v210: "Geral" nunca aparece como projeto;
+  // a secção só nasce quando há um projeto criado/aceite.
+  const visibleProjects = projects.filter((pr) => !isDefaultProject(pr) && (!q || pr.name.toLowerCase().includes(q)));
   const globalResults = q
     ? projects.flatMap((pr) => (pr.conversations || [])
         .filter((c) => c.title.toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q)))
         .map((c) => ({ project: pr, conv: c })))
         .slice(0, 30)
     : [];
-
-  const handleCreateProj = (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = projName.trim();
-    if (!clean) return;
-    onCreateProject(clean);
-    setProjName('');
-    setCreatingProj(false);
-    onClose();
-  };
 
   const handleRenameProjSubmit = (e: React.FormEvent, id: string) => {
     e.preventDefault();
@@ -150,7 +144,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
       <aside className="relative z-10 w-[86vw] max-w-[340px] h-full bg-[#090d0b] border-r border-white/10 flex flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-emerald-400/70">
         <div className="flex items-center justify-between pb-3 border-b border-white/8">
-          <div className="min-w-0"><p className="font-display text-base font-semibold text-zinc-100 leading-tight">Menu</p><p className="text-[11px] text-zinc-500 truncate mt-0.5">Projeto ativo · {activeProject.name}</p></div>
+          <div className="min-w-0"><p className="font-display text-base font-semibold text-zinc-100 leading-tight">Menu</p>{!isDefaultProject(activeProject) && <p className="text-[11px] text-zinc-500 truncate mt-0.5">{activeProject.icon || '📁'} {activeProject.name}</p>}</div>
           <button
             type="button"
             onClick={onClose}
@@ -360,7 +354,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             </div>
           </div>
 
-          {/* Gestão de Projetos */}
+          {/* Gestão de Projetos — só quando existem (v210) */}
+          {visibleProjects.length > 0 && (
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 flex items-center gap-1.5">
@@ -368,34 +363,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 Projetos
                 <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{visibleProjects.length}</span>
               </span>
-              <button
-                type="button"
-                onClick={() => setCreatingProj((v) => !v)}
-                className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-emerald-400 hover:bg-emerald-500/10 flex items-center gap-1"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Novo
-              </button>
             </div>
 
-            {creatingProj && (
-              <form onSubmit={handleCreateProj} className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={projName}
-                  onChange={(e) => setProjName(e.target.value)}
-                  placeholder="Nome do projeto…"
-                  autoFocus
-                  className="flex-1 min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-emerald-500"
-                />
-                <button
-                  type="submit"
-                  className="min-h-[40px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold"
-                >
-                  Criar
-                </button>
-              </form>
-            )}
 
             <div className="space-y-1.5">
               {visibleProjects.map((proj) => {
@@ -406,6 +375,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   0
                 ) || proj.messages.length;
                 return (
+                  <>
                   <div
                     key={proj.id}
                     aria-current={active ? 'true' : undefined}
@@ -458,6 +428,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                             {totalMsgs}
                           </span>
                         </button>
+                        <button type="button" onClick={() => { setIconProjId(iconProjId === proj.id ? null : proj.id); setCustomIcon(''); }} aria-label={`Mudar ícone do projeto ${proj.name}`} title="Mudar ícone" className="min-h-[44px] min-w-[40px] text-base flex items-center justify-center">{proj.icon || '📁'}</button>
                         <button
                           type="button"
                           onClick={() => {
@@ -481,10 +452,26 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       </>
                     )}
                   </div>
+                  {iconProjId === proj.id && (
+                    <div className="rounded-xl border border-white/10 bg-black/40 p-2 space-y-2" aria-label={`Ícone do projeto ${proj.name}`}>
+                      <div className="flex flex-wrap gap-1.5">
+                        {PROJECT_ICON_CHOICES.map((ic) => (
+                          <button key={ic} type="button" aria-label={`Usar ícone ${ic}`} onClick={() => { onUpdateProjectIcon?.(proj.id, ic); setIconProjId(null); }} className="min-h-[44px] min-w-[44px] rounded-lg bg-white/6 text-lg">{ic}</button>
+                        ))}
+                      </div>
+                      <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); const v = customIcon.trim().slice(0, 8); if (v) { onUpdateProjectIcon?.(proj.id, v); setIconProjId(null); } }}>
+                        <input value={customIcon} onChange={(e) => setCustomIcon(e.target.value)} placeholder="O teu ícone… ex.: 🚀" aria-label="Ícone personalizado" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-black/60 border border-white/10 text-base text-zinc-100" />
+                        <button type="submit" className="min-h-[44px] px-3 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold">Usar</button>
+                      </form>
+                      <p className="text-[11px] text-zinc-500">Ou diz no chat: “muda o ícone do projeto para 🚀”.</p>
+                    </div>
+                  )}
+                  </>
                 );
               })}
             </div>
           </div>
+          )}
 
           <section aria-label="Sistema" className="space-y-2 pt-4 border-t border-white/8">
             <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Sistema</p>
