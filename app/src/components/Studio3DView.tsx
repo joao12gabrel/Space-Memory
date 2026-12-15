@@ -10,7 +10,7 @@ import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
-  projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  normalizeCamera, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
@@ -30,12 +30,18 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [camera, setCamera] = useState<Camera3D>({ yaw: -24, pitch: 18, zoom: 1 });
+  const [camera, setCameraState] = useState<Camera3D>(() => normalizeCamera({ yaw: -24, pitch: 18, zoom: 1 }));
+  const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
+    setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const [notice, setNotice] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const imageCacheRef = useRef(new Map<string, HTMLImageElement>());
+  const [imageTick, setImageTick] = useState(0);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const scrollToSection = (id: string) => rootRef.current?.querySelector(`#${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const selected = project.objects.find((o) => o.id === selectedId)
     || project.objects.find((o) => o.kind === 'character' || o.kind === 'sprite')
@@ -64,10 +70,21 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     for (const line of projectGrid(camera, W, H)) {
       ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
     }
+    // yaw-null-personagem-real-menus-v186: cache de imagens reais — não
+    // recriar Image a cada frame (flicker/personagem que nunca aparece).
     const imgs = new Map<string, HTMLImageElement>();
     for (const o of project.objects) {
-      const url = o.galleryId ? imageById.get(o.galleryId) : '';
-      if (url) { const img = new Image(); img.src = url; imgs.set(o.id, img); }
+      const url = (o.galleryId ? imageById.get(o.galleryId) : '') || o.imageUrl || '';
+      if (!url) continue;
+      let img = imageCacheRef.current.get(url);
+      if (!img) {
+        img = new Image();
+        img.onload = () => setImageTick((t) => t + 1);
+        img.onerror = () => setImageTick((t) => t + 1);
+        img.src = url;
+        imageCacheRef.current.set(url, img);
+      }
+      imgs.set(o.id, img);
     }
     let raf = 0;
     const draw = () => {
@@ -75,13 +92,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
       for (const poly of projectScene(project, frame, camera, W, H)) {
         if (poly.spriteGalleryId) {
           const img = imgs.get(poly.objectId);
+          // Sombra de contacto: a imagem real assenta no chão da cena.
+          ctx.beginPath();
+          ctx.ellipse(poly.cx, poly.cy + 4, Math.max(18, poly.size * 0.34), Math.max(5, poly.size * 0.07), 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0,0,0,.38)'; ctx.fill();
           if (img?.complete && img.naturalWidth) {
             const ratio = img.naturalWidth / img.naturalHeight;
-            const h = poly.size, w = h * Math.min(1.4, Math.max(0.45, ratio));
+            const h = poly.size, w = h * Math.min(1.5, Math.max(0.4, ratio));
             ctx.drawImage(img, poly.cx - w / 2, poly.cy - h, w, h);
           } else {
             ctx.font = `${Math.max(28, poly.size * 0.6)}px serif`; ctx.textAlign = 'center';
-            ctx.fillText('🧍', poly.cx, poly.cy);
+            ctx.fillText('🧍', poly.cx, poly.cy - poly.size * 0.35);
+            ctx.font = '12px system-ui'; ctx.fillStyle = 'rgba(255,255,255,.8)';
+            ctx.fillText(img ? 'A carregar imagem…' : 'Imagem em falta na galeria', poly.cx, poly.cy - 8);
+          }
+          if (poly.spriteName) {
+            ctx.font = 'bold 12px system-ui'; ctx.textAlign = 'center';
+            ctx.fillStyle = 'rgba(255,255,255,.92)';
+            ctx.fillText(poly.spriteName.slice(0, 24), poly.cx, poly.cy + 22);
           }
           if (selected?.id === poly.objectId) {
             ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 3;
@@ -103,7 +131,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     draw();
     raf = window.setTimeout(draw, 350) as unknown as number;
     return () => window.clearTimeout(raf);
-  }, [project, frame, camera, imageById, selected?.id]);
+  }, [project, frame, camera, imageById, selected?.id, imageTick]);
 
   const addKind = (kind: Object3DKind) => {
     const object = makeObject3D(kind);
@@ -121,7 +149,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio 3D</h2>
@@ -134,7 +162,20 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />} {playing ? 'Pausar' : 'Reproduzir'}
           </button>
         </div>
-        {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
+{notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
+
+        {/* yaw-null-personagem-real-menus-v186: menu fácil em 3 passos */}
+        <nav aria-label="Menu fácil do Estúdio 3D" className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-[#1b1b1b]/95 backdrop-blur rounded-2xl">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+            {([['studio3d-cena','1 · 🎬 Cena'],['studio3d-personagem','2 · 🧍 Personagem real'],['studio3d-sprites','🎨 Sprites'],['studio3d-animacao','3 · ▶ Animação'],['studio3d-exportar','⬇ Exportar']] as const).map(([id,label]) => (
+              <button key={id} type="button" onClick={() => scrollToSection(id)}
+                className="shrink-0 min-h-[46px] px-3.5 rounded-xl bg-orange-400/15 border border-orange-300/30 text-orange-100 text-[13px] font-bold">
+                {label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-zinc-400 px-1 pt-1">Fácil: <b>1</b> vê a cena · <b>2</b> toca numa imagem real para virar personagem · <b>3</b> reproduz/exporta. Sem precisares dos painéis avançados.</p>
+        </nav>
 
         <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Adicionar objeto 3D">
           {KINDS.map((kind) => (
@@ -187,7 +228,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </section>
 
           {/* Viewport */}
-          <section aria-label="Viewport 3D" className="rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2">
+          <section id="studio3d-cena" aria-label="Viewport 3D" className="rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2">
             <canvas ref={canvasRef} width={900} height={620} className="w-full h-auto rounded-xl touch-none cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => {
                 (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
@@ -202,16 +243,20 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               onPointerMove={(e) => {
                 if (!pointersRef.current.has(e.pointerId)) return;
                 pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-                if (pointersRef.current.size === 2 && pinchRef.current) {
+                // yaw-null-personagem-real-menus-v186: capturar já os valores;
+                // o updater do React pode correr depois de soltar o dedo,
+                // quando dragRef/pinchRef já são null (crash reading 'yaw').
+                const pinch = pinchRef.current;
+                const drag = dragRef.current;
+                if (pointersRef.current.size === 2 && pinch) {
                   const [a, b] = Array.from(pointersRef.current.values());
                   const d = Math.hypot(a.x - b.x, a.y - b.y);
-                  setCamera((c) => ({ ...c, zoom: Math.max(0.55, Math.min(1.8, pinchRef.current!.zoom * d / Math.max(1, pinchRef.current!.d))) }));
-                } else if (dragRef.current) {
-                  setCamera((c) => ({
-                    ...c,
-                    yaw: dragRef.current!.yaw + (e.clientX - dragRef.current!.x) * 0.35,
-                    pitch: Math.max(-75, Math.min(75, dragRef.current!.pitch + (e.clientY - dragRef.current!.y) * 0.3)),
-                  }));
+                  const zoom = Math.max(0.55, Math.min(1.8, pinch.zoom * d / Math.max(1, pinch.d)));
+                  setCamera((c) => ({ ...c, zoom }));
+                } else if (drag) {
+                  const yaw = drag.yaw + (e.clientX - drag.x) * 0.35;
+                  const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3));
+                  setCamera((c) => ({ ...c, yaw, pitch }));
                 }
               }}
               onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
@@ -282,7 +327,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         </div>
 
         {/* Timeline estilo Blender */}
-        <section aria-label="Timeline 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3 space-y-2">
+        <section id="studio3d-animacao" aria-label="Timeline 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold flex-1">🎬 Timeline</h3>
             <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[42px] px-3 rounded-lg bg-orange-400 text-orange-950 text-xs font-bold flex items-center gap-1">
@@ -312,24 +357,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </div>
         </section>
 
-        <SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
+        <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
           onSaveGalleryItem={onSaveGalleryItem}
           onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item); update(added.project); setSelectedId(added.object.id); }}
-          onNotice={setNotice} />
+          onNotice={setNotice} /></div>
 
         {/* Galeria + SLM + export */}
         <div className="grid gap-3 md:grid-cols-2">
-          <section aria-label="Personagens da galeria 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3">
+          <section id="studio3d-personagem" aria-label="Personagens da galeria 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-bold flex-1">Personagens da galeria / chat</h3>
+              <h3 className="text-sm font-bold flex-1">🧍 Personagem real da galeria</h3>
               <button type="button" onClick={onOpenGallery} className="min-h-[40px] px-3 rounded-lg bg-white/7 text-xs font-semibold">Abrir galeria</button>
             </div>
-            <p className="text-[11px] text-zinc-400 mt-1">Toca numa imagem para entrar como personagem 3D animada. Pelo chat: “adiciona @gato ao 3D”.</p>
+            <p className="text-[11px] text-zinc-400 mt-1">Toca numa imagem real e ela entra já na cena como personagem 3D animada, com o nome por baixo. Pelo chat: “adiciona @gato ao 3D”. Para recorte limpo, remove o fundo no editor antes.</p>
             {gallery.length ? (
               <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
                 {gallery.slice(0, 40).map((g) => (
                   <button key={g.id} type="button" title={`Adicionar ${galleryItemLabel(g)} ao 3D`}
-                    onClick={() => { const added = addGalleryCharacter3D(project, g); update(added.project); setSelectedId(added.object.id); setNotice(`🧍 “${added.object.name}” entrou na cena 3D a saltitar.`); }}
+                    onClick={() => { const added = addGalleryCharacter3D(project, g); update(added.project); setSelectedId(added.object.id); setNotice(`🧍 Imagem real “${added.object.name}” virou personagem 3D a saltitar — vê na cena (passo 1).`); scrollToSection('studio3d-cena'); }}
                     className="shrink-0 w-[76px] rounded-xl border border-white/10 bg-black/30 p-1 hover:border-orange-300/50">
                     <img src={g.imageUrl} alt={galleryItemLabel(g)} className="w-full h-[64px] object-contain rounded-lg" loading="lazy" />
                     <span className="block text-[10px] truncate mt-1">{galleryItemLabel(g)}</span>
@@ -340,7 +385,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             ) : <p className="text-xs text-zinc-400 mt-2">Galeria vazia — gera/importa uma personagem em Imagens.</p>}
           </section>
 
-          <section aria-label="SLM e exportar 3D" className="rounded-2xl border border-violet-300/20 bg-violet-400/[.05] p-3 space-y-2.5">
+          <section id="studio3d-exportar" aria-label="SLM e exportar 3D" className="rounded-2xl border border-violet-300/20 bg-violet-400/[.05] p-3 space-y-2.5">
             <h3 className="text-sm font-bold flex items-center gap-2"><KeyRound className="w-4 h-4 text-violet-300" /> SLM local/API {slmConfigured ? '· ✓ configurado' : '· por configurar'}</h3>
             <p className="text-[11px] leading-relaxed text-zinc-400">
               Cola o URL, a chave e o modelo do teu SLM (ex.: SLM4ALL-v1 servido por ti em formato

@@ -1,4 +1,4 @@
-// studio-3d-blender-v184: estúdio 3D leve estilo Blender no browser.
+// studio-3d-blender-v184 + yaw-null-personagem-real-menus-v186: estúdio 3D leve estilo Blender no browser.
 // Outliner/camadas, viewport orbitável (render próprio em canvas, sem
 // descarregar bibliotecas pesadas), propriedades, timeline com keyframes
 // e animações prontas. Personagens: primitivas articuladas ou imagem da
@@ -26,6 +26,7 @@ export interface Object3D {
   name: string;
   kind: Object3DKind;
   galleryId?: string;
+  imageUrl?: string; // yaw-null-personagem-real-menus-v186: URL remota da imagem real (data URLs ficam na galeria)
   collection: string;
   color: string;
   roughness: number; // 0..1 (visual)
@@ -51,7 +52,7 @@ export interface Studio3DProject {
 }
 
 export const KIND_LABEL: Record<Object3DKind, string> = {
-  character: 'Personagem', sprite: 'Imagem 3D', cube: 'Cubo', sphere: 'Esfera',
+  character: 'Personagem', sprite: 'Personagem real 3D', cube: 'Cubo', sphere: 'Esfera',
   cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão',
 };
 export const KIND_ICON: Record<Object3DKind, string> = {
@@ -93,6 +94,17 @@ export function defaultStudio3DProject(): Studio3DProject {
   return { name: 'A minha cena 3D', objects: [floor, hero, ball, box], durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
 }
 
+export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): Camera3D {
+  // yaw-null-personagem-real-menus-v186: nunca deixar yaw/pitch/zoom null/NaN
+  // chegarem à projeção (crash ao orbitar/soltar o dedo).
+  const finite = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
+  return {
+    yaw: finite(camera?.yaw, -24),
+    pitch: clamp(finite(camera?.pitch, 18), -75, 75),
+    zoom: clamp(finite(camera?.zoom, 1), 0.55, 1.8),
+  };
+}
+
 export function loadStudio3DProject(): Studio3DProject {
   try {
     const raw = localStorage.getItem(STUDIO3D_KEY);
@@ -111,6 +123,8 @@ export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, ani
   const label = galleryItemLabel(item).replace(/[^\p{L}\p{N} ]/gu, '').trim().slice(0, 24) || 'Personagem';
   const object = makeObject3D('sprite', label, '#ffffff');
   object.galleryId = item.id;
+  if (/^https?:\/\//i.test(item.imageUrl)) object.imageUrl = item.imageUrl;
+  object.collection = 'Personagens reais';
   object.animation = animation;
   object.x = (p.objects.filter((o) => o.kind === 'sprite').length % 3 - 1) * 1.5;
   return { project: { ...p, objects: [...p.objects, object].slice(0, 40), updatedAt: Date.now() }, object };
@@ -237,7 +251,7 @@ export function addKeyframe(o: Object3D, frame: number): Object3D {
 
 // ---- Projeção para o viewport ----
 export interface Camera3D { yaw: number; pitch: number; zoom: number }
-export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; cx: number; cy: number; size: number }
+export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number }
 
 function hexRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -260,7 +274,8 @@ function rotate(v: V3, rx: number, ry: number, rz: number): V3 {
   return [x, y, z];
 }
 
-export function projectScene(p: Studio3DProject, frame: number, camera: Camera3D, width: number, height: number): Polygon3D[] {
+export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number): Polygon3D[] {
+  const camera = normalizeCamera(cameraInput);
   const polys: Polygon3D[] = [];
   const focal = Math.min(width, height) * 1.15 * camera.zoom;
   const project = (v: V3): [number, number, number] => {
@@ -271,9 +286,9 @@ export function projectScene(p: Studio3DProject, frame: number, camera: Camera3D
   };
   for (const o of p.objects.filter((x) => x.visible)) {
     const t = transformAtFrame(o, frame, p.fps);
-    if (o.kind === 'sprite' && o.galleryId) {
+    if (o.kind === 'sprite' && (o.galleryId || o.imageUrl)) {
       const [cx, cy, depth] = project([t.x, t.y, t.z]);
-      polys.push({ points: [], fill: o.color, depth, objectId: o.id, spriteGalleryId: o.galleryId, cx, cy, size: focal / Math.max(2.2, depth) * Math.max(t.sx, t.sy) });
+      polys.push({ points: [], fill: o.color, depth, objectId: o.id, spriteGalleryId: o.galleryId, spriteImageUrl: o.imageUrl, spriteName: o.name, cx, cy, size: focal / Math.max(2.2, depth) * Math.max(t.sx, t.sy) });
       continue;
     }
     for (const mesh of objectMeshes(o, t.phase)) {
@@ -305,7 +320,8 @@ export function projectScene(p: Studio3DProject, frame: number, camera: Camera3D
   return polys.sort((a, b) => b.depth - a.depth);
 }
 
-export function projectGrid(camera: Camera3D, width: number, height: number): Array<Array<[number, number]>> {
+export function projectGrid(cameraInput: Camera3D, width: number, height: number): Array<Array<[number, number]>> {
+  const camera = normalizeCamera(cameraInput);
   const focal = Math.min(width, height) * 1.15 * camera.zoom;
   const project = (v: V3): [number, number] => {
     const cam = rotate(v, camera.pitch, camera.yaw, 0);
@@ -444,7 +460,7 @@ export function buildObj(p: Studio3DProject): string {
 export function buildStudio3DHtml(p: Studio3DProject, imageByGalleryId: Map<string, string>): string {
   const data = JSON.stringify({
     name: p.name, durationFrames: p.durationFrames, fps: p.fps,
-    objects: p.objects.filter((o) => o.visible).map((o) => ({ ...o, img: o.galleryId ? imageByGalleryId.get(o.galleryId) || '' : '' })),
+    objects: p.objects.filter((o) => o.visible).map((o) => ({ ...o, img: (o.galleryId ? imageByGalleryId.get(o.galleryId) || '' : '') || o.imageUrl || '' })),
   }).replace(/</g, '\\u003c');
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">

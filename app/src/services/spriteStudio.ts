@@ -185,7 +185,7 @@ export function buildJs3DCode(project: Studio3DProject, imageByGalleryId: Map<st
     name: o.name, kind: o.kind, color: o.color, x: o.x, y: o.y, z: o.z,
     rx: o.rx, ry: o.ry, rz: o.rz, sx: o.sx, sy: o.sy, sz: o.sz,
     animation: o.animation, animSpeed: o.animSpeed, animAmp: o.animAmp,
-    img: o.galleryId ? (imageByGalleryId.get(o.galleryId) || '') : '',
+    img: (o.galleryId ? (imageByGalleryId.get(o.galleryId) || '') : '') || o.imageUrl || '',
   }));
   const data = JSON.stringify({ name: project.name, fps: project.fps, durationFrames: project.durationFrames, objects }, null, 2)
     .replace(/</g, '\\u003c');
