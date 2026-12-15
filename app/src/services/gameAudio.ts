@@ -8,7 +8,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Studio3DProject } from './studio3d';
 
-export const gameAudioVersion = 'glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameAudioVersion = 'musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
 export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience';
 export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
@@ -408,7 +408,7 @@ export const GAME_AUDIO_HELP = [
 ].join('\n');
 
 export interface AudioChatCommand {
-  kind: 'help' | 'summary' | 'search' | 'toggle' | 'volume' | 'test';
+  kind: 'help' | 'summary' | 'search' | 'toggle' | 'volume' | 'test' | 'sources';
   query?: string; soundKind?: 'sound' | 'music'; event?: AudioEvent;
   bus?: AudioBus; volume?: number; enabled?: boolean; instruction: string;
 }
@@ -421,6 +421,9 @@ export function parseAudioChatCommand(raw: string): AudioChatCommand | null {
     const kind = /musica|music/.test(normText(rest)) || /^\/musica/.test(t) ? 'music' : 'sound';
     const query = rest.replace(/^(musica|music|som|sons|audio|ambiente)\s+(de\s+)?/i, '').trim() || rest;
     return { kind: 'search', query, soundKind: kind, event: guessAudioEvent(rest, kind), instruction: text };
+  }
+  if (/^\/(fontes-musica|fontesmusica|musica-livre)\b/.test(t) || /\b(fontes?|sites?)\b.{0,30}\b(musica|sons)\b.{0,30}\b(gratis|livre|comercial|jogo)/.test(t) || /\bmusica\b.{0,24}\b(gratis|livre)\b.{0,24}\b(comercial|jogo)/.test(t) || /\bbandlab\b/.test(t)) {
+    return { kind: 'sources', instruction: text };
   }
   if (/\b(mostra|ver|lista|resumo)\b.{0,24}\b(sons|audio|musica)\b.{0,20}\bjogo\b/.test(t) || /\bskill de audio\b/.test(t)) {
     return { kind: 'summary', instruction: text };
@@ -442,3 +445,40 @@ export function parseAudioChatCommand(raw: string): AudioChatCommand | null {
   }
   return null;
 }
+
+// ---------- musica-livre-comercial-fontes-v209 ----------
+// Fontes de música/sons gratuitas para uso comercial e jogos. Regra da app:
+// só entra automaticamente o que é CC0/CC BY (comercial permitido; CC BY
+// exige atribuição, que guardamos/exportamos). NC/ND/SA ficam fora da
+// pesquisa automática. BandLab é para CRIAR música (não é biblioteca livre
+// com API): exporta de lá e importa o ficheiro no painel Áudio.
+export interface CommercialMusicSource { name: string; url: string; license: string; kind: string; note: string; inApp: boolean }
+export const COMMERCIAL_MUSIC_SOURCES: CommercialMusicSource[] = [
+  { name: 'Openverse áudio', url: 'https://openverse.org/audio', license: 'CC0/CC BY (filtrado na app)', kind: 'música + efeitos', inApp: true,
+    note: 'Pesquisa/importação dentro da app sem chave (Freesound/Jamendo/Wikimedia). É a fonte principal: “mete música de aventura no jogo”.' },
+  { name: 'Kevin MacLeod / Incompetech', url: 'https://incompetech.com/music/royalty-free/', license: 'CC BY 4.0', kind: 'música de jogo/filme', inApp: false,
+    note: 'Clássico dos jogos indie: uso comercial com atribuição “Kevin MacLeod (incompetech.com)”. Descarrega e importa no painel Áudio.' },
+  { name: 'Free Music Archive', url: 'https://freemusicarchive.org/', license: 'CC por faixa (ver cada uma)', kind: 'música', inApp: false,
+    note: 'Filtra por CC0/CC BY para comercial; evita NC/ND. Confirma a licença da faixa antes de publicar.' },
+  { name: 'Pixabay Music', url: 'https://pixabay.com/music/', license: 'Pixabay Content License', kind: 'música + efeitos', inApp: false,
+    note: 'Uso comercial sem atribuição obrigatória, mas não redistribuir o ficheiro sozinho como stock. Importa o download no painel.' },
+  { name: 'Uppbeat (free tier)', url: 'https://uppbeat.io/', license: 'Grátis com atribuição/créditos', kind: 'música', inApp: false,
+    note: 'Plano grátis com limites e atribuição; confirma os termos da faixa. Bom para loops de jogo.' },
+  { name: 'Kenney Audio', url: 'https://kenney.nl/assets/category:Audio', license: 'CC0', kind: 'efeitos/UI de jogo', inApp: false,
+    note: 'Packs de sons de jogo CC0 (UI, impactos, jingles). Descarrega o pack e importa os ficheiros.' },
+  { name: 'OpenGameArt', url: 'https://opengameart.org/', license: 'CC0/CC-BY/GPL por item', kind: 'música + efeitos', inApp: false,
+    note: 'Feito para jogos; confirma a licença de cada item (GPL tem obrigações próprias).' },
+  { name: 'BandLab', url: 'https://www.bandlab.com/', license: 'A tua criação', kind: 'criar música', inApp: false,
+    note: 'Estúdio online grátis para compores a tua música (loops/instrumentos). Não é biblioteca livre pesquisável na app: exporta MP3/WAV e importa em Jogo 3D → Áudio.' },
+];
+export function isCommercialSafeLicense(license: string): boolean {
+  const l = String(license || '').toUpperCase().replace(/[^A-Z0-9 ]/g, ' ');
+  if (/\bNC\b|NONCOMMERCIAL|NON COMMERCIAL|\bND\b|NODERIV/.test(l)) return false;
+  return /CC0|PUBLIC DOMAIN|PDM|CC BY(?!\s*NC)|PIXABAY/.test(l);
+}
+export const commercialMusicSourcesText = () => [
+  '🎵 **Música grátis para uso comercial/jogos** (musica-livre-comercial-fontes-v209)',
+  'Dentro da app, já: **Openverse CC0/CC BY** — diz “mete música de aventura no jogo” ou /musica batalha; importa, liga à cena e guarda atribuição/créditos. CC0 = sem atribuição; CC BY = comercial com crédito (exportamos os créditos). NC/ND ficam fora.',
+  ...COMMERCIAL_MUSIC_SOURCES.filter((s) => !s.inApp).map((s) => `• **${s.name}** (${s.license}) — ${s.note} ${s.url}`),
+  'Depois de descarregar de fora: Jogo 3D → 🔊 Áudio → importar ficheiro/URL e ligar ao evento. Nunca uses música comercial conhecida sem licença — mesmo “só para testar” publicado pode dar strike.',
+].join('\n');

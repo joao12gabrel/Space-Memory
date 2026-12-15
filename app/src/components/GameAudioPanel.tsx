@@ -6,7 +6,7 @@ import { Download, Music, Play, Search, Square, Volume2, VolumeX } from 'lucide-
 import type { Studio3DProject } from '../services/studio3d';
 import { downloadStudio3D } from '../services/studio3d';
 import {
-  AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, AUDIO_SEARCH_SUGGESTIONS, audioCreditsManifest, audioProfileSummary, type AudioSearchSuggestion,
+  AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, AUDIO_SEARCH_SUGGESTIONS, COMMERCIAL_MUSIC_SOURCES, audioCreditsManifest, audioProfileSummary, type AudioSearchSuggestion,
   guessAudioEvent, learnAudioPreference, loadAudioProfile, playGameAudio,
   saveAudioProfile, searchExternalSounds, startSceneAudio, stopSceneAudio,
   type AudioBus, type AudioEvent, type ExternalSound, type ProjectAudioProfile,
@@ -186,6 +186,18 @@ export function GameAudioPanel({ project, onNotice }: { project: Studio3DProject
           </button>
         </div>
       )}
+      <details className="rounded-lg bg-black/25 border border-white/8 p-2" aria-label="Fontes de música livre comercial">
+        <summary className="text-[11px] font-bold cursor-pointer">🎵 Fontes de música grátis comercial/jogos</summary>
+        <ul className="mt-2 space-y-1.5">
+          {COMMERCIAL_MUSIC_SOURCES.map((src) => (
+            <li key={src.name} className="text-[11px] leading-relaxed text-zinc-400">
+              <a href={src.url} target="_blank" rel="noreferrer" className="font-black text-emerald-200 underline">{src.name}</a>
+              {' '}· {src.kind} · <b className="text-zinc-200">{src.license}</b>{src.inApp ? ' · dentro da app' : ''}<br />{src.note}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[10px] text-zinc-500">Regra: só CC0/CC BY entra automaticamente (comercial; CC BY com crédito guardado). NC/ND fora. BandLab = criar a tua música e importar o export.</p>
+      </details>
       <details className="rounded-lg bg-black/25 border border-white/8 p-2">
         <summary className="text-[11px] font-bold cursor-pointer">O que a skill de áudio aprendeu deste projeto</summary>
         <pre className="mt-2 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap">{audioProfileSummary(current)}</pre>

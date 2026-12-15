@@ -21,7 +21,8 @@ import {
   undoLastSceneCommand,
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
-import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
+import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
+import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
@@ -1114,7 +1115,8 @@ export default function App() {
       let profile = loadAudioProfile(scene);
       let content = GAME_AUDIO_HELP;
       try {
-        if (audioCmd.kind === 'summary') content = audioProfileSummary(profile);
+        if (audioCmd.kind === 'sources') content = commercialMusicSourcesText(); // musica-livre-comercial-fontes-v209
+        else if (audioCmd.kind === 'summary') content = audioProfileSummary(profile);
         else if (audioCmd.kind === 'toggle') {
           profile = saveAudioProfile({ ...profile, enabled: audioCmd.enabled ?? true });
           content = profile.enabled ? '🔊 Som do jogo **ligado** neste projeto (música/ambiente/efeitos/UI). Toca Jogar — começa ao primeiro toque.' : '🔇 Som do jogo **desligado** neste projeto. Diz “liga o som do jogo” para voltar.';
@@ -1149,7 +1151,7 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
         createdAt: Date.now(), providerLabel: 'Áudio do jogo · skill adaptativa',
-        suggestions: ['/sons', 'procura som de moeda para o jogo', 'mete música de aventura no jogo', 'testa os sons do jogo'],
+        suggestions: ['/sons', '/fontes-musica', 'mete música de aventura no jogo', 'modela um foguete por código'],
       }]);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Áudio do jogo pelo chat: “${text.slice(0, 120)}”`, context: 'audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205: skill de áudio por projeto, buses/ducking, Openverse CC0/CC BY dentro da app, síntese própria, céu/sol realista.' });
       return;
@@ -1185,6 +1187,27 @@ export default function App() {
         }]);
         addLessonSilently({ category: 'style', sentiment: result.ok ? 'positive' : 'neutral', summary: `Sandbox compilar/testar pelo chat: ${result.ok ? 'passou e atualizou o jogo' : 'falhou, jogo intacto'}`, context: 'ai-sandbox-compilar-testar-v198: compilar->executar isolado->simular->atualizar painel; add folder/pasta; GLB imagens->jogo.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // 1a000ab. modelacao-codigo-sculta-v209: modelar 3D por código no chat.
+    const modelingCmd = parseModelingChatCommand(text);
+    if (localCmdsEnabled && modelingCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      let content = MODELING_HELP;
+      if (modelingCmd.kind !== 'help') {
+        const code = modelingCmd.kind === 'preset' && modelingCmd.preset
+          ? MODELING_PRESETS[modelingCmd.preset].code : (modelingCmd.code || '');
+        const applied = applyModelingToProject(loadStudio3DProject(), code);
+        if (applied.result.objects.length) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
+        content = applied.message;
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Modelação por código',
+        suggestions: ['modela um foguete por código', 'modela um castelo por código', '/modela ajuda', 'pré-visualizar jogo'],
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Modelação por código pelo chat: “${text.slice(0, 120)}”`, context: 'modelacao-codigo-sculta-v209: DSL cubo/esfera/cilindro/cone com size/pos/cor/repeat, presets foguete/casa/árvore/carro/castelo; efeitos explosão/queda/partículas; música livre comercial CC0/CC BY.' });
       return;
     }
 
@@ -2446,7 +2469,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v208
+            Space Memory · v209
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

@@ -701,6 +701,18 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
   return polys.sort((a, b) => b.depth - a.depth);
 }
 
+/** efeitos-explosao-queda-particulas-v209: projeta um ponto 3D com a mesma
+ *  câmara da cena (partículas do preview alinhadas com o mundo). */
+export function projectPoint3D(v: [number, number, number], cameraInput: Camera3D, width: number, height: number,
+  focus: [number, number, number] = [0, 0, 0]): [number, number, number] {
+  const camera = normalizeCamera(cameraInput);
+  const focal = focalForViewport(width, height, camera.zoom);
+  const cam = rotate([v[0] - focus[0], v[1] - focus[1], v[2] - focus[2]], camera.pitch, camera.yaw, 0);
+  const depth = cam[2] + 8;
+  const sc = focal / Math.max(2.2, depth);
+  return [width / 2 + cam[0] * sc, height * (width < height ? 0.54 : 0.56) - cam[1] * sc, sc];
+}
+
 export function projectGrid(cameraInput: Camera3D, width: number, height: number, worldInput?: Partial<World3DConfig> | null, offset: { x?: number; z?: number } = {}): Array<Array<[number, number]>> {
   const camera = normalizeCamera(cameraInput);
   const focal = focalForViewport(width, height, camera.zoom);

@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { DEFAULT_GAME3D, projectGrid, projectScene, type Studio3DProject } from '../services/studio3d';
+import { DEFAULT_GAME3D, projectGrid, projectPoint3D, projectScene, type Studio3DProject } from '../services/studio3d';
+import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
@@ -15,6 +16,7 @@ interface Runtime {
   collected:Set<string>;enemyDir:number;enemyOffset:number;enemyKnock:number;
   invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
   cameraYaw:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
+  particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
 }
 
 export function Game3DPreview({ project, gallery, onClose }: {
@@ -97,11 +99,16 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-18,state:'playing',distance:0,lane:0,hitIds:new Set()};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-18,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0};
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
     const say=(message:string,now:number)=>{rt.message=message;rt.messageUntil=now+2200;};
+    // efeitos-explosao-queda-particulas-v209: explosão/queda/faíscas/confete
+    const fx=(kind:EffectKind,x:number,y:number,z:number,intensity=1,dirX=rt.dir)=>{
+      rt.particles=[...rt.particles,...spawnEffect(kind,x,y,z,{intensity,floorY:groundAt(x,z),dirX,seed:Math.floor(performance.now())+rt.particles.length})].slice(-420);
+    };
+    const shake=(power:number)=>{rt.shakeAt=performance.now();rt.shakePower=power;};
 
     const loop=(now:number)=>{
       const dt=Math.min(0.05,(now-last)/1000);last=now;frame+=1;
@@ -134,10 +141,10 @@ export function Game3DPreview({ project, gallery, onClose }: {
             rt.hitIds.add(ob.id);
             if(ob.lane!==rt.lane)continue;
             const groundNow=groundAt(rt.body.x,rt.body.z);
-            if(ob.kind==='coin'){rt.score+=10;say('🪙 +10',now);playGameAudio(audioProfileRef.current,'coin');}
+            if(ob.kind==='coin'){rt.score+=10;say('🪙 +10',now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.6,rt.body.z,0.7);}
             else if(ob.kind==='jump'&&feetY(rt.body)>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
             else if(ob.kind==='duck'&&active.has('crouch')){rt.score+=5;say('✨ Passaste por baixo +5',now);}
-            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
+            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.4,rt.body.z,1.15);fx('shockwave',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,1);shake(1.4);navigator.vibrate?.([60,40,60]);if(rt.lives<=0)rt.state='lost';}
           }
         }else{
           if(active.has('left')){desiredVx-=speed;rt.dir=-1;}
@@ -156,7 +163,10 @@ export function Game3DPreview({ project, gallery, onClose }: {
           {gravity:game.gravity,jumpPower:game.jumpPower,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
         if(endless)rt.body.z=-rt.distance;
+        if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
         if(phys.landed&&phys.impact>2.2)playGameAudio(audioProfileRef.current,'land');
+        if(!rt.body.grounded&&rt.body.vy<-4&&now-rt.trailAt>70){rt.trailAt=now;fx('fall-dust',rt.body.x,rt.body.y-0.7,rt.body.z,0.45);}
+        if(active.has('run')&&rt.body.grounded&&now-rt.trailAt>110){rt.trailAt=now;fx('trail',rt.body.x-rt.dir*0.35,groundAt(rt.body.x,rt.body.z)+0.15,rt.body.z,0.8); }
         if(pressed.has('jump')&&phys.body.vy>2)playGameAudio(audioProfileRef.current,'jump');
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
@@ -165,14 +175,14 @@ export function Game3DPreview({ project, gallery, onClose }: {
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
           const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
           if(enemy&&Math.abs(rt.body.x-(enemy.x+rt.enemyOffset))<1.15&&Math.abs(rt.body.z-(enemy.z||0))<1){
-            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');
-          }else{say('⚔️ Ataque',now);playGameAudio(audioProfileRef.current,'attack');}
+            rt.enemyKnock=rt.dir*1.4;rt.score+=5;say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',enemy.x+rt.enemyOffset,rt.body.y+0.5,enemy.z||0,1.25);fx('explosion',enemy.x+rt.enemyOffset,rt.body.y+0.35,enemy.z||0,0.55);
+          }else{say('⚔️ Ataque',now);playGameAudio(audioProfileRef.current,'attack');fx('sparks',rt.body.x+rt.dir*0.7,rt.body.y+0.45,rt.body.z,0.7);}
         }
         if(pressed.has('interact')){
           const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.body.x-o.x)<1.15&&Math.abs(rt.body.z-(o.z||0))<1.15);
           const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.body.x-o.x)<1);
           if(npc){say(`💬 ${npc.name}: “Boa sorte!”`,now);playGameAudio(audioProfileRef.current,'interact');}
-          else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');}
+          else if(item){rt.collected.add(item.id);rt.score+=10;say(`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);}
           else say('👋 Interagir: aproxima-te de um NPC/item',now);
         }
         rt.enemyOffset+=rt.enemyDir*game.enemySpeed*dt+rt.enemyKnock*dt;
@@ -180,7 +190,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
         for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
           if(Math.abs(rt.body.x-item.x)<0.6&&Math.abs(rt.body.z-(item.z||0))<0.85&&Math.abs(feetY(rt.body)-groundAt(item.x,item.z||0))<1.25){
-            rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');
+            rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);
           }
         }
         if(world.mode!=='endless'&&rt.score>=game.scoreTarget)rt.state='won';
@@ -189,11 +199,11 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-(enemy.z||0))<0.85&&feetY(rt.body)<groundAt(ex,enemy.z||0)+0.75){
             rt.lives-=1;rt.invincibleUntil=now+1400;
             rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<(enemy.z||0)?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
-            say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');
+            say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
             if(rt.lives<=0)rt.state='lost';
           }
         }
-        if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');}
+        if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
         const message=now<rt.messageUntil?rt.message:'';
         const dist=Math.floor(rt.distance);setHud(prev=>prev.score===rt.score&&prev.lives===rt.lives&&prev.state===rt.state&&prev.message===message&&prev.distance===dist?prev:{score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist});
       }
@@ -240,6 +250,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       // graficos-3d-limpos-fullscreen-bola-v196: sem grelha sobre o terreno
       if(!world.enabled){ctx.strokeStyle='rgba(255,255,255,.12)';
       for(const line of projectGrid(cam,W,H,world)){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}}
+      const [shakeX,shakeY]=screenShake(rt.shakePower,(now-rt.shakeAt)/1000);ctx.save();ctx.translate(shakeX,shakeY); // v209 tremor da cena
       for(const poly of projectScene(runtimeProject,frame,cam,W,H,{focusX:game.cameraFollow===false?player.x:rt.camX,focusY:rt.camY,focusZ:game.cameraFollow===false?(player.z||0):rt.camZ})){ // v200 foco no jogador
         if(poly.spriteGalleryId||poly.spriteImageUrl){
           const url=(poly.spriteGalleryId?imageById.get(poly.spriteGalleryId):'')||poly.spriteImageUrl||'';
@@ -255,6 +266,18 @@ export function Game3DPreview({ project, gallery, onClose }: {
         }
         const textureUrl=(poly.textureGalleryId?imageById.get(poly.textureGalleryId):'')||poly.textureImageUrl||'';drawTexturedPolygon(ctx,poly,textureUrl?imageFor(textureUrl):null); // assets-texturas-licenciados-v192ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));ctx.closePath();if(poly.objectId!=='__terrain__'&&poly.objectId!=='__water__'){ctx.strokeStyle='rgba(0,0,0,.16)';ctx.lineWidth=1;ctx.stroke();}
       }
+      // v209 partículas por cima da cena, projetadas com a mesma câmara
+      if(!pausedRef.current)rt.particles=stepParticles(rt.particles,dt);
+      for(const pt of rt.particles){
+        const [px,py,ps]=projectPoint3D([pt.x,pt.y,pt.z],cam,W,H,[game.cameraFollow===false?player.x:rt.camX,rt.camY,game.cameraFollow===false?(player.z||0):rt.camZ]);
+        const r=Math.max(1.2,pt.size*ps*particleGrow(pt));
+        ctx.globalAlpha=Math.max(0,Math.min(1,particleAlpha(pt)));
+        ctx.fillStyle=pt.color;
+        if(pt.kind==='confetti'){ctx.save();ctx.translate(px,py);ctx.rotate(pt.life*pt.spin);ctx.fillRect(-r,-r*0.45,r*2,r*0.9);ctx.restore();}
+        else{ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();
+          if(pt.kind==='explosion'||pt.kind==='sparks'){ctx.globalAlpha*=0.35;ctx.beginPath();ctx.arc(px,py,r*2.1,0,Math.PI*2);ctx.fill();}}
+      }
+      ctx.restore();ctx.globalAlpha=1;
       if(pausedRef.current||rt.state!=='playing'){
         ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';
         ctx.font=`bold ${Math.max(30,W*0.045)}px system-ui`;

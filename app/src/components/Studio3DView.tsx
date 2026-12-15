@@ -1,7 +1,7 @@
 // studio-3d-blender-v184: viewport/outliner/propriedades/timeline estilo
 // Blender, leve para o telemóvel. Arrastar orbita; timeline reproduz
 // animações e keyframes; personagens vêm da galeria ou do chat.
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Menu, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Unlock, Video, Wrench, X } from 'lucide-react'; // vida-camara-reorganizado-v193
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
@@ -12,7 +12,7 @@ import { SceneDocumentPanel } from './SceneDocumentPanel';
 import { GameAudioPanel } from './GameAudioPanel'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 // scene-document-commandbus-glb-preflight-credits-v203
 import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { RealisticViewport, type RealisticStats } from './RealisticViewport'; // motor-realista-webgl-godot-v202 (reserva)
-const ThreeViewport = lazy(() => import('./ThreeViewport').then((m) => ({ default: m.ThreeViewport }))); // threejs-glb-texturas-skinning-v208
+import { ThreeViewport } from './ThreeViewport'; // react-321-duplicado-v209: sem lazy chunk React (query ?v duplicava React); Three.js continua import dinamico dentro do viewport
 import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQuality, saveRenderMode, type Quality3D, type RenderMode3D } from '../services/realistic3d'; // motor-realista-webgl-godot-v202
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
@@ -530,13 +530,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
                 onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
                 onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}>
-                <Suspense fallback={<div className="rounded-xl bg-[#79b8ec] h-[min(62dvh,128vw)] grid place-items-center text-sm font-bold text-slate-800">A carregar motor Three.js HD…</div>}>
-                  {threeFailed ? (
+                {threeFailed ? (
                     <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
                   ) : (
                     <ThreeViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} onError={() => setThreeFailed(true)} />
-                  )}
-                </Suspense>
+                )}
               </div>
             ) : (
             <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"

@@ -12,6 +12,8 @@ import { ANIMATION_LABEL, downloadStudio3D, repairGlbMesh, type GlbRepairRotatio
 import { buildGameIdeas } from '../services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { validateGamePhysics } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 import { aiAnimationRecipe } from '../services/gameStudioAi'; // controles-generos-fontes-jogo-animacao-ia-v201
+import { MODELING_PRESETS, applyModelingToProject, sceneToModelingCode } from '../services/codeModeling'; // modelacao-codigo-sculta-v209
+import { GAME_EFFECTS_HELP } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 
 export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFocusPlayer }: {
   project: Studio3DProject;
@@ -26,6 +28,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFo
   const [feedbackCount, setFeedbackCount] = useState(() => loadGameFeedback().length);
   const [preflight, setPreflight] = useState<GlbPreflightReport | null>(null);
   const [pendingGlb, setPendingGlb] = useState<File | null>(null);
+  const [modelCode, setModelCode] = useState(MODELING_PRESETS.foguete.code); // v209
   const player = project.objects.find((o) => o.role === 'player');
   const layout = project.game?.gamepadLayout || 'xbox';
 
@@ -176,6 +179,36 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFo
           ))}
         </ul>
         <p className="mt-1.5 text-[10px] text-zinc-500">Ou diz <b>/ideias</b> no chat e toca numa sugestão para executar já.</p>
+      </div>
+      <div className="rounded-xl bg-cyan-400/[.06] border border-cyan-300/25 p-2.5" aria-label="Modelação por código estilo Sculta">
+        <p className="text-[11px] font-black text-cyan-100">🧱 Modelação por código (estilo Sculta)</p>
+        <p className="mt-1 text-[10px] leading-relaxed text-zinc-400">Escreve comandos curtos e a cena constrói-se já — sem GPU. Formas: cubo, esfera, cilindro, cone, torus, capsula, plano. Ex.: <code>cubo Caixa size=2,1,1 pos=0,1,0 cor=azul repeat=3 step=2.2,0,0</code>. No chat: “modela um foguete por código”.</p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {Object.entries(MODELING_PRESETS).map(([id, preset]) => (
+            <button key={id} type="button" onClick={() => setModelCode(preset.code)}
+              className="min-h-[40px] px-3 rounded-full bg-white/7 border border-white/12 text-[11px] font-black">{preset.label}</button>
+          ))}
+        </div>
+        <textarea value={modelCode} onChange={(e) => setModelCode(e.target.value)} rows={5} spellCheck={false}
+          aria-label="Código de modelação 3D"
+          className="mt-2 w-full rounded-xl bg-black/40 border border-white/12 px-3 py-2 text-[11px] font-mono leading-relaxed outline-none focus:border-cyan-300/60" />
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button type="button" className="min-h-[44px] px-3 rounded-xl bg-cyan-300 text-cyan-950 text-xs font-black"
+            onClick={() => {
+              const applied = applyModelingToProject(project, modelCode);
+              if (applied.result.objects.length) onUpdate(executeSceneCommand(project, { type: 'replace-project', project: applied.project, label: 'Modelação por código' }, { source: 'studio', snapshotBefore: true }).project);
+              onNotice(applied.message.replace(/\n/g, ' · '));
+            }}>▶ Executar código na cena</button>
+          <button type="button" className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black"
+            onClick={() => { setModelCode(sceneToModelingCode(project) || MODELING_PRESETS.casa.code); onNotice('🧱 Código da cena atual carregado no editor — edita e executa para reconstruir.'); }}>↩ Código da cena</button>
+          <button type="button" className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black"
+            onClick={() => { downloadStudio3D('space-memory-modelacao.txt', modelCode, 'text/plain'); onNotice('🧱 Código de modelação exportado (.txt reutilizável).'); }}>⬇ Exportar código</button>
+        </div>
+        <details className="mt-2">
+          <summary className="text-[11px] font-black cursor-pointer text-zinc-300">💥 Efeitos especiais + 🎵 música livre comercial</summary>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-line">{GAME_EFFECTS_HELP}</p>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-zinc-400">🎵 Música grátis comercial/jogos: Openverse CC0/CC BY dentro da app (chat “mete música de aventura no jogo”, /fontes-musica para Kevin MacLeod CC BY, Pixabay, Uppbeat, Kenney CC0, BandLab para criar e importar).</p>
+        </details>
       </div>
       <p className="text-[10px] leading-relaxed text-zinc-500">Motor Three.js HD (v208): GLB original com texturas PBR, skinning e clips de animação reais no viewport; a malha leve fica só como reserva para preview/export. Modelos antigos sem original guardado precisam de reimportar uma vez.</p>
     </section>
