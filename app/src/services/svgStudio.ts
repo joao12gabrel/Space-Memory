@@ -1,5 +1,6 @@
 import { EditorLayer } from '../types/spaceMemory';
 import { isSafeSubjectCoverage } from './maskObject'; // ocultar-fundo-seguro-v163
+import { filterUsefulContourComponents } from './contourLayers'; // contornos-camadas-v168
 
 // v139 sem-imagem-programada: este módulo só trabalha sobre imagens reais
 // (decompor/detetar objetos e importar SVG do utilizador). A geração de
@@ -572,19 +573,12 @@ export function detectObjectsFromCanvas(
     components.push(comp);
   }
 
-  let kept = components
-    .filter((c) => c.count >= Math.round(gw * gh * 0.008))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 8);
+  // contornos-camadas-v168: fora o componente gigante (imagem quase inteira
+  // = camada inútil que parecia "não fazer nada") e o ruído. Sem componente
+  // útil, tenta fundo/frente guardado; se também não der, devolve vazio com
+  // explicação honesta e o editor ativa Marcar à volta.
+  const kept = filterUsefulContourComponents(components, gw, gh, 8);
 
-  if (kept.length === 0) {
-    kept = components
-      .filter((c) => c.count >= 80)
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 6);
-  }
-
-  // Fallback para sujeito único caso toda a grelha tenha falhado
   if (kept.length === 0) {
     const basic = decomposeCanvasIntoRealLayers(sourceCanvas, 'subject-bg', sensitivity);
     return {
@@ -592,8 +586,8 @@ export function detectObjectsFromCanvas(
       objectCount: Math.max(0, basic.length - 1),
       summary:
         basic.length > 1
-          ? 'Separação base concluída (Fundo + Sujeito principal).'
-          : 'Não foi possível isolar objetos separados nesta imagem.',
+          ? 'Contornos: criei 2 camadas — Fundo da foto + Sujeito principal (frente). Vê em Camadas ou toca nos objetos abaixo.'
+          : 'Contornos: nesta foto o fundo mistura-se com o objeto e não consegui separar sem inventar. Ativei “Marcar à volta”: desenha o contorno do objeto e toca Criar camada.',
     };
   }
 

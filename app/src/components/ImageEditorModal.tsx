@@ -42,6 +42,7 @@ import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NET
 import { loadSettings } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
+import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
@@ -117,6 +118,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [showObjectOutline, setShowObjectOutline] = useState(true);
   const [lassoMode, setLassoMode] = useState(false);
   const [lassoPoints, setLassoPoints] = useState<Array<{ x: number; y: number }>>([]);
+  const [lassoName, setLassoName] = useState(''); // contornos-camadas-v168: nome da camada marcada à mão (ex.: carro, copo, roda)
   const [bgColorBusy, setBgColorBusy] = useState(false); // fundo-por-cor-v142
   const [objectBusy, setObjectBusy] = useState(false); // objetos-visao-camadas-v143
   // feedback-fundo-v144: depois de remover, perguntar bom/mau e guardar lição.
@@ -142,7 +144,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // Texto
   const [newTextValue, setNewTextValue] = useState('Space Memory');
   const [newTextColor, setNewTextColor] = useState('#ffffff');
-  const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9'>('1:1');
+  const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
 
   // Linha do tempo / histórico
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
@@ -394,6 +396,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           `saturate(${Math.max(0, ls)}%)`,
         ];
         if (lHue !== 0) layerFilterParts.push(`hue-rotate(${lHue}deg)`);
+        const temp = adjustments.temperature ?? 0; // auditoria-abas-v168
+        if (temp > 0) layerFilterParts.push(`sepia(${Math.min(45, temp)}%)`);
+        else if (temp < 0) layerFilterParts.push(`hue-rotate(${Math.max(-18, temp * 0.36)}deg) saturate(104%)`);
         if (lBlur > 0) layerFilterParts.push(`blur(${lBlur}px)`);
         if (effectFilter) layerFilterParts.push(effectFilter);
         ctx.filter = layerFilterParts.join(' ');
@@ -431,11 +436,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           }
         } else if (layer.type === 'text' && layer.text) {
           const size = layer.fontSize ?? 32;
-          ctx.font = `700 ${size}px "Plus Jakarta Sans", sans-serif`;
+          ctx.font = `700 ${size}px ${layer.fontFamily || '"Plus Jakarta Sans", sans-serif'}`; // auditoria-abas-v168
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.lineWidth = Math.max(3, size * 0.14);
           ctx.strokeStyle = 'rgba(0,0,0,0.78)';
+          const drawOutline = layer.textOutline !== false;
           const tx = layer.x ?? w / 2;
           const ty = layer.y ?? h / 2;
           const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
@@ -443,11 +449,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           if (rot !== 0) {
             ctx.translate(tx, ty);
             ctx.rotate(rot);
-            ctx.strokeText(layer.text, 0, 0);
+            if (drawOutline) ctx.strokeText(layer.text, 0, 0);
             ctx.fillStyle = layer.color || '#ffffff';
             ctx.fillText(layer.text, 0, 0);
           } else {
-            ctx.strokeText(layer.text, tx, ty);
+            if (drawOutline) ctx.strokeText(layer.text, tx, ty);
             ctx.fillStyle = layer.color || '#ffffff';
             ctx.fillText(layer.text, tx, ty);
           }
@@ -1274,7 +1280,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const computeDetectedObjectsLayers = async (
     sourceLayers: EditorLayer[]
   ): Promise<{ nextLayers: EditorLayer[]; objectCount: number; summary: string }> => {
-    const off = await composeRasterLayersToCanvas(sourceLayers);
+    // contornos-camadas-v168: trabalhar a ≤1024px (antes: resolução total +
+    // inpainting de 34 passagens = parecia travado/morto no telemóvel) e
+    // escalar as coordenadas das camadas de volta para a tela.
+    const off = await composeRasterLayersToCanvas(sourceLayers, { maxSide: 1024 });
     if (!off) {
       const existingObjs = sourceLayers.filter((l) => l.type === 'object');
       return {
@@ -1291,9 +1300,18 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (res.layers.length === 0) {
       return { nextLayers: sourceLayers, objectCount: 0, summary: res.summary };
     }
+    const sx = canvasSize.width / off.width;
+    const sy = canvasSize.height / off.height;
+    const scaled = res.layers.map((l) => ({
+      ...l,
+      x: Math.round((l.x ?? off.width / 2) * sx),
+      y: Math.round((l.y ?? off.height / 2) * sy),
+      width: Math.round((l.width ?? off.width) * sx),
+      height: Math.round((l.height ?? off.height) * sy),
+    }));
 
     const nonImageLayers = sourceLayers.filter((l) => l.type !== 'image');
-    const nextLayers = [...res.layers, ...nonImageLayers];
+    const nextLayers = [...scaled, ...nonImageLayers];
     return {
       nextLayers,
       objectCount: res.objectCount,
@@ -1386,22 +1404,40 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handleDetectObjects = async () => {
+    // contornos-camadas-v168: Detetar contornos = separar objetos em CAMADAS.
+    // Se a visão já identificou os objetos (carro/copo/roda), usa esses nomes;
+    // senão deteção local por contorno/cor. Nunca fica sem resultado visível:
+    // ou cria camadas, ou explica e ativa Marcar à volta.
     if (objectBusy || bgColorBusy) return;
+    const visionBoxes = safeObjectBoxes.filter((ob) => ob.box.w > 0.03 && ob.box.h > 0.03);
+    const hasVisionLayers = layers.some((l) => l.type === 'object' && visionBoxes.some((ob) => l.name === `Objeto: ${ob.labelPt || ob.label}`));
+    if (visionBoxes.length > 0 && !hasVisionLayers) {
+      setSheetCollapsed(false);
+      await handleSeparateVisionObjects();
+      return;
+    }
     setObjectBusy(true);
-    setObjectStatus('A detetar contornos…');
+    setSheetCollapsed(false);
+    setObjectStatus('A detetar contornos e a criar camadas…');
     await yieldToPaint();
     try {
     const res = await computeDetectedObjectsLayers(layers);
     if (res.nextLayers === layers) {
       setObjectStatus(res.summary);
+      if (res.objectCount === 0) {
+        setLassoMode(true); setLassoPoints([]); setPanMode(false); setSheetCollapsed(true);
+      }
       return;
     }
-    const firstObj = res.nextLayers.find((l) => l.type === 'object') || res.nextLayers[0];
+    const firstObj = res.nextLayers.find((l) => l.type === 'object') || res.nextLayers[res.nextLayers.length - 1];
     setLayers(res.nextLayers);
     if (firstObj) setActiveLayerId(firstObj.id);
-    setObjectStatus(res.summary);
+    setShowObjectOutline(true);
+    setSheetCollapsed(false);
+    const names = res.nextLayers.filter((l) => l.type === 'object' || /sujeito|frente/i.test(l.name)).map((l) => l.name).slice(0, 4).join(' · ');
+    setObjectStatus(`${res.summary}${names ? ` Camadas: ${names}.` : ''} Toca num objeto abaixo ou abre Camadas para renomear/pintar só ele.`);
     setActiveTool('objects');
-    pushHistory(res.nextLayers, adjustments, `Detetar ${res.objectCount} objetos`);
+    pushHistory(res.nextLayers, adjustments, `Detetar contornos → ${res.objectCount} camada(s)`);
     } catch (err) { failStatus('Detetar contornos falhou', err); } finally { setObjectBusy(false); }
   };
 
@@ -1694,6 +1730,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setObjectStatus('Marca primeiro uma volta fechada à volta do objeto.');
       return;
     }
+    const verdict = lassoVerdict(lassoPoints, canvasSize.width, canvasSize.height); // contornos-camadas-v168
+    if (verdict !== 'ok') {
+      setObjectStatus(verdict === 'pequena'
+        ? 'A volta ficou muito pequena. Desenha à volta do objeto inteiro (ex.: à volta do carro) e depois toca Criar camada.'
+        : 'A volta apanhou quase a imagem toda. Marca só à volta do objeto, sem o fundo à volta.');
+      return;
+    }
     setObjectStatus('A recortar a seleção manual…');
     await yieldToPaint();
     try {
@@ -1702,12 +1745,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setObjectStatus('Sem imagem base para recortar a seleção.');
       return;
     }
-    const minX = Math.max(0, Math.floor(Math.min(...lassoPoints.map((pt) => pt.x))));
-    const maxX = Math.min(canvasSize.width - 1, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.x))));
-    const minY = Math.max(0, Math.floor(Math.min(...lassoPoints.map((pt) => pt.y))));
-    const maxY = Math.min(canvasSize.height - 1, Math.ceil(Math.max(...lassoPoints.map((pt) => pt.y))));
-    const width = Math.max(8, maxX - minX + 1);
-    const height = Math.max(8, maxY - minY + 1);
+    const { minX, minY, width, height } = lassoBounds(lassoPoints, canvasSize.width, canvasSize.height); // contornos-camadas-v168
+    const maxX = minX + width - 1;
+    const maxY = minY + height - 1;
     const crop = document.createElement('canvas');
     crop.width = width;
     crop.height = height;
@@ -1728,7 +1768,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const label = known?.labelPt || known?.label || 'objeto marcado';
     const layer: EditorLayer = {
       id: `object_lasso_${Date.now()}`,
-      name: `Objeto: ${label}`,
+      name: lassoLayerName(lassoName, known ? label : undefined), // contornos-camadas-v168: nome do João manda
       type: 'object',
       visible: true,
       opacity: 1,
@@ -1753,8 +1793,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setActiveLayerId(layer.id);
     setLassoPoints([]);
     setLassoMode(false);
+    setLassoName('');
     setShowObjectOutline(true);
-    setObjectStatus(keepOnly ? `Só ficou ${label}; o resto foi apagado.` : `${label} criado como camada separada com o contorno que marcaste.`);
+    setSheetCollapsed(false); // contornos-camadas-v168: resultado visível, não escondido na folha recolhida
+    setObjectStatus(keepOnly ? `Só ficou “${layer.name}”; o resto foi apagado.` : `✓ Camada “${layer.name}” criada com o contorno que marcaste (${Math.round(lassoAreaRatio(lassoPoints, canvasSize.width, canvasSize.height) * 100)}% da imagem). Arrasta-a, ou em Camadas renomeia/pinta só ela.`);
     pushHistory(next, adjustments, keepOnly ? 'Só objeto marcado' : 'Objeto marcado à volta');
     } catch (err) { failStatus('Recortar seleção manual falhou', err); }
   };
@@ -1765,7 +1807,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     await renderSceneToCanvas(canvas, false);
     const w = canvas.width;
     const h = canvas.height;
-    const target = cropAspect === '1:1' ? 1 : cropAspect === '4:3' ? 4 / 3 : 16 / 9;
+    const [aw, ah] = cropAspect.split(':').map(Number); const target = aw / ah; // auditoria-abas-v168
     let cw = w;
     let ch = Math.round(cw / target);
     if (ch > h) { ch = h; cw = Math.round(ch * target); }
@@ -2057,6 +2099,30 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           )}
       </div>
 
+      {/* contornos-camadas-v168: barra do Marcar à volta SEMPRE visível fora
+          da folha recolhida — antes os botões Criar camada ficavam escondidos
+          dentro da folha e parecia que marcar não fazia nada. */}
+      {activeTool === 'objects' && (lassoMode || lassoPoints.length >= 3) && (
+        <div className="editor-lasso-bar shrink-0 px-2 py-1.5 bg-sky-500/12 border-t border-sky-400/30 space-y-1.5" aria-label="Marcar à volta do objeto">
+          {lassoPoints.length >= 3 ? (
+            <>
+              <div className="flex items-center gap-1.5">
+                <input type="text" value={lassoName} onChange={(e) => setLassoName(e.target.value)} placeholder="Nome da camada (ex.: carro, copo, roda)" aria-label="Nome da camada marcada" className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-zinc-100" />
+                <button type="button" onClick={() => { setLassoPoints([]); setLassoMode(false); setLassoName(''); }} className="min-h-[44px] px-2.5 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">Cancelar</button>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button type="button" onClick={() => void handleCreateLassoObject(false)} className="min-h-[48px] px-1 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">✓ Criar camada do objeto</button>
+                <button type="button" onClick={() => void handleCreateLassoObject(true)} className="min-h-[48px] px-1 rounded-xl bg-sky-400 text-zinc-950 text-xs font-black">Só isto · apagar resto</button>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <p className="flex-1 min-w-0 text-[11px] font-semibold text-sky-100">✏️ Desenha com o dedo uma volta fechada à volta do objeto (ex.: à volta do carro). Depois dá-lhe um nome e toca Criar camada.</p>
+              <button type="button" onClick={() => { setLassoMode(false); setLassoPoints([]); setSheetCollapsed(false); }} className="min-h-[44px] px-2.5 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">Cancelar</button>
+            </div>
+          )}
+        </div>
+      )}
       {objectStatus && (sheetCollapsed || activeTool !== 'objects') && (
         <p role="status" className="editor-status shrink-0 px-3 py-1.5 bg-sky-500/12 border-t border-sky-400/25 text-[11px] font-semibold text-sky-100">{objectStatus}</p>
       )}
@@ -2145,13 +2211,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               </div>
             </div>
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-1.5">
-              <button type="button" onClick={() => void handleDetectObjects()} className="min-h-[44px] px-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"><ScanSearch className="w-4 h-4" /> Detetar contornos</button>
-              <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setSheetCollapsed(true); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do objeto. Folha recolhida para veres a imagem maior.'); }} aria-pressed={lassoMode} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta</button>
+              <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleDetectObjects()} className="min-h-[48px] px-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><ScanSearch className="w-4 h-4" /> {objectBusy ? 'A detetar…' : 'Detetar contornos → camadas'}</button>
+              <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setSheetCollapsed(true); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do objeto. Depois dá-lhe um nome na barra azul e toca Criar camada.'); }} aria-pressed={lassoMode} className={`min-h-[48px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta → camada</button>
             </div>
+            <p className="text-[11px] text-zinc-400 rounded-xl border border-white/10 bg-white/4 px-2.5 py-2"><b className="text-zinc-200">Para que serve:</b> <b className="text-zinc-200">Detetar contornos</b> separa os objetos em camadas automaticamente (com os nomes da visão: carro, copo, roda…). <b className="text-zinc-200">Marcar à volta</b> és tu a desenhar o contorno e a criar a camada com o nome que deres. Depois cada camada move-se, pinta-se e apaga-se sozinha em <b className="text-zinc-200">Camadas</b>. <b className="text-zinc-200">Contorno ligado</b> é só a silhueta verde de prévia da camada selecionada — não apaga nada.</p>
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Mais ações de objetos">
               <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0"><Layers className="w-3.5 h-3.5" /> Fundo / frente</button>
               <button type="button" disabled={objectBusy || bgColorBusy} onClick={() => void handleToggleBackgroundLayer()} aria-pressed={layers.some((l) => /fundo/i.test(l.name) && !l.visible)} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0 disabled:opacity-50">{layers.some((l) => /fundo/i.test(l.name) && !l.visible) ? <><Eye className="w-3.5 h-3.5" /> Mostrar fundo</> : <><EyeOff className="w-3.5 h-3.5" /> {objectBusy ? 'A separar…' : 'Ocultar fundo'}</>}</button>
-              <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[40px] px-3 rounded-full border text-[11px] font-bold shrink-0 ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado' : 'desligado'}</button>
+              <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[40px] px-3 rounded-full border text-[11px] font-bold shrink-0 ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado · só prévia' : 'desligado'}</button>
             </div>
             {lassoPoints.length >= 3 && (
               <div className="grid grid-cols-3 gap-1.5" aria-label="Ações da seleção manual">
@@ -2555,6 +2622,17 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               />
               <span className="w-10 text-right font-mono">{adjustments.saturation}</span>
             </label>
+            {/* auditoria-abas-v168: temperatura + repor (faltava face a Canva/Photoshop) */}
+            <label className="flex items-center justify-between gap-3 text-xs text-zinc-300">
+              <span className="w-20">Temperatura</span>
+              <input type="range" min={-50} max={50} value={adjustments.temperature ?? 0} aria-label="Temperatura frio quente"
+                onChange={(e) => setAdjustments((a) => ({ ...a, temperature: Number(e.target.value) }))}
+                onMouseUp={(e) => pushHistory(layers, { ...adjustments, temperature: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste temperatura')}
+                onTouchEnd={(e) => pushHistory(layers, { ...adjustments, temperature: Number((e.currentTarget as HTMLInputElement).value) }, 'Ajuste temperatura')}
+                className="flex-1 accent-amber-400" />
+              <span className="w-10 text-right font-mono">{adjustments.temperature ?? 0}</span>
+            </label>
+            <button type="button" onClick={() => { const next = { ...DEFAULT_ADJUSTMENTS, rotation: adjustments.rotation, flipH: adjustments.flipH }; setAdjustments(next); pushHistory(layers, next, 'Repor luz/cor'); setNaturalStatus('Luz/cor reposta ao original.'); }} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">↺ Repor luz/cor</button>
           </div>
         )}
 
@@ -2953,6 +3031,26 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             </div>
 
             {selectedLayer?.type === 'text' && (
+              <div className="space-y-2">
+              {/* auditoria-abas-v168: editar texto existente, fonte e contorno */}
+              <div className="flex items-center gap-2">
+                <input type="text" value={selectedLayer.text || ''} aria-label="Editar texto selecionado"
+                  onChange={(e) => { const text = e.target.value; setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, text, name: `Texto: ${text.slice(0, 12)}` } : l))); }}
+                  className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" />
+                <input type="color" value={selectedLayer.color || '#ffffff'} aria-label="Cor do texto selecionado"
+                  onChange={(e) => { const color = e.target.value; setLayers((prev) => prev.map((l) => (l.id === selectedLayer.id ? { ...l, color } : l))); }}
+                  className="w-11 h-11 rounded-xl bg-transparent border border-white/15 shrink-0" />
+              </div>
+              <div className="flex flex-wrap gap-1.5" aria-label="Fonte do texto">
+                {[{ label: 'Moderna', value: '"Plus Jakarta Sans", sans-serif' }, { label: 'Clássica', value: 'Georgia, serif' }, { label: 'Impacto', value: 'Impact, "Arial Black", sans-serif' }, { label: 'Manuscrita', value: '"Comic Sans MS", cursive' }].map((f) => (
+                  <button key={f.label} type="button" aria-pressed={(selectedLayer.fontFamily || '"Plus Jakarta Sans", sans-serif') === f.value}
+                    onClick={() => { const next = layers.map((l) => (l.id === selectedLayer.id ? { ...l, fontFamily: f.value } : l)); setLayers(next); pushHistory(next, adjustments, `Fonte ${f.label}`); }}
+                    className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${(selectedLayer.fontFamily || '"Plus Jakarta Sans", sans-serif') === f.value ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>{f.label}</button>
+                ))}
+                <button type="button" aria-pressed={selectedLayer.textOutline !== false}
+                  onClick={() => { const next = layers.map((l) => (l.id === selectedLayer.id ? { ...l, textOutline: l.textOutline === false } : l)); setLayers(next); pushHistory(next, adjustments, 'Contorno do texto'); }}
+                  className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">Contorno {selectedLayer.textOutline !== false ? 'ligado' : 'desligado'}</button>
+              </div>
               <div className="grid grid-cols-1 min-[430px]:grid-cols-2 gap-2 text-xs text-zinc-300">
                 <label className="flex items-center gap-2">
                   <span>Posição Y</span>
@@ -2987,6 +3085,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   />
                 </label>
               </div>
+              </div>
             )}
           </div>
         )}
@@ -3018,12 +3117,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               </button>
               <select
                 value={cropAspect}
-                onChange={(e) => setCropAspect(e.target.value as '1:1' | '4:3' | '16:9')}
-                className="min-h-[40px] px-2.5 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
+                onChange={(e) => setCropAspect(e.target.value as typeof cropAspect)}
+                aria-label="Formato do recorte"
+                className="min-h-[44px] px-2.5 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100"
               >
-                <option value="1:1">Recorte 1:1</option>
+                <option value="1:1">Recorte 1:1 (quadrado)</option>
+                <option value="4:5">Recorte 4:5 (Instagram)</option>
+                <option value="3:4">Recorte 3:4 (retrato)</option>
+                <option value="9:16">Recorte 9:16 (Reels/Stories)</option>
                 <option value="4:3">Recorte 4:3</option>
-                <option value="16:9">Recorte 16:9</option>
+                <option value="16:9">Recorte 16:9 (vídeo)</option>
               </select>
               <button
                 type="button"
@@ -3033,7 +3136,17 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 <Crop className="w-3.5 h-3.5" /> Aplicar recorte
               </button>
             </div>
-
+            {/* auditoria-abas-v168: endireitar fino, como Canva/Photoshop */}
+            <label className="flex items-center justify-between gap-3 text-xs text-zinc-300">
+              <span className="w-20">Endireitar</span>
+              <input type="range" min={-15} max={15} step={0.5} aria-label="Endireitar graus"
+                value={adjustments.rotation - Math.round(adjustments.rotation / 90) * 90}
+                onChange={(e) => { const fine = Number(e.target.value); setAdjustments((a) => ({ ...a, rotation: Math.round(a.rotation / 90) * 90 + fine })); }}
+                onMouseUp={(e) => pushHistory(layers, { ...adjustments, rotation: Math.round(adjustments.rotation / 90) * 90 + Number((e.currentTarget as HTMLInputElement).value) }, 'Endireitar')}
+                onTouchEnd={(e) => pushHistory(layers, { ...adjustments, rotation: Math.round(adjustments.rotation / 90) * 90 + Number((e.currentTarget as HTMLInputElement).value) }, 'Endireitar')}
+                className="flex-1 accent-sky-400" />
+              <span className="w-12 text-right font-mono">{(adjustments.rotation - Math.round(adjustments.rotation / 90) * 90).toFixed(1)}°</span>
+            </label>
           </div>
         )}
         </>)}

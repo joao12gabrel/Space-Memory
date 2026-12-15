@@ -187,6 +187,8 @@ export interface EditorLayer {
   tintStrength?: number; // 0..1 intensidade da pintura
   shadow?: number; // contorno/brilho da camada (px)
   flipH?: boolean;
+  fontFamily?: string; // auditoria-abas-v168: fonte do texto
+  textOutline?: boolean; // auditoria-abas-v168: contorno do texto liga/desliga
 }
 
 export interface ImageAdjustments {
@@ -196,6 +198,7 @@ export interface ImageAdjustments {
   effect: 'none' | 'grayscale' | 'sepia' | 'invert' | 'blur' | 'vignette' | 'vivid' | 'warm' | 'cool' | 'noir' | 'pastel' | 'dramatic' | 'fade' | 'neon'; // filtros-v160
   rotation: number;
   flipH: boolean;
+  temperature?: number; // auditoria-abas-v168: -50 frio .. +50 quente
 }
 
 export interface ObjectBox { label:string; labelPt?:string; parts?:string[]; colors?:string[]; confidence?:number; layerRole?:string; box:{x:number;y:number;w:number;h:number}; }
