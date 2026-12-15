@@ -4,11 +4,11 @@ const read=p=>fs.existsSync(path.join(root,p))?fs.readFileSync(path.join(root,p)
 const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/components/ImagesView.tsx','app/src/components/ImageEditorModal.tsx','app/src/components/SettingsModal.tsx','app/src/components/MenuDrawer.tsx','app/src/components/CodeBlockCard.tsx','app/src/services/aiRouter.ts','app/src/services/codeVerifier.ts','app/src/services/correctionLoop.ts','app/src/services/learningInbox.ts','app/src/services/memoryEngine.ts','app/src/services/svgStudio.ts','app/src/services/webReader.ts','app/src/services/usageCounters.ts','app/src/services/metaImageBudget.ts','app/src/services/imageLearning.ts','app/src/services/objectMemory.ts','app/src/services/promptIdeas.ts','app/src/services/storage.ts','app/src/services/seededLessons.ts','app/src/services/answerQuality.ts','app/src/services/productivityTools.ts','app/src/services/promptSuggestions.ts','app/src/services/distillation.ts','app/src/components/ProductivityPanel.tsx','app/src/components/DrawingStudio.tsx','app/src/services/sketchAssist.ts','app/src/services/studioTemplates.ts','app/src/services/naturalEdit.ts','app/src/services/projectIdeas.ts','app/src/services/skills.ts','app/src/services/imageWebSearch.ts','app/src/services/datasetStudy.ts','app/src/services/evolutionPanel.ts','app/src/services/chatSanitize.ts','app/src/services/removeBackgroundAi.ts'].map(read).join('\n');
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
-c('Versão v143 visível',src.includes('Space Memory · v143'));
+c('Versão v144 visível',src.includes('Space Memory · v144'));
 c('Resposta sem clutter v117',has('hasCode','extrasRelevant','Confiança {quality.level} · {quality.confidence}%','quality.confidence < 45'));
 c('Compositor largura total botões abaixo v114',has('w-full max-h-36 min-h-[40px]','Escreve, cola um link/YouTube ou dita','flex flex-col gap-0.5 p-2 rounded-[26px]'));
 c('Página principal compacta v113',has('grid grid-cols-2 gap-2','text-[22px]','Escreve, cola um link/YouTube ou dita','Começar','min-h-[62px]'));
-c('Index React v121',index.includes('.js?v=143')&&index.includes('.css?v=143'));
+c('Index React v121',index.includes('.js?v=144')&&index.includes('.css?v=144'));
 c('Chat estilo ChatGPT v117',has('max-w-[768px]','rounded-[22px]','Space Memory pode errar','Modo de raciocínio'));
 c('Teclado visualViewport v117',has('visualViewport','--kb','kb-open','kb-nav','sm-composer-input'));
 c('Chat Básico/Médio/Super',has('Básico','Médio','Super'));
@@ -43,7 +43,7 @@ c('Lição diária jogos mobile seed-merge v103',has('seed_daily_2026_12_14_mobi
 c('Agente web snapshot Obscura/GitHub/consola v103',has('buildAgentSnapshot','Snapshot do agente','readGitHubRepo','api.github.com/repos','__smConsole','Consola / erros','Telemóvel','Desktop','obscura-agent-v103'));
 c('Qualidade resposta v104',has('buildAnswerQuality','Confiança','Factos vs suposições','Fontes e citações','Pesquisar e verificar','followUps','researchPrompt','answer-quality-v104','cita inline [1], [2]'));
 c('Produtividade tutoriais/tarefas/gráfico/PDF v108',has('buildTutorialSuggestions','youtube.com/results','tiktok.com/search','instagram.com/explore/search','extractAnswerTasks','sm_task_checks_v105','createTasksIcs','extractAnswerChart','createAnswerPdfBlob','Pré-visualizar PDF','Descarregar PDF','productivity-v106'));
-c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=143')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','reserva rápida — Llama saiu'));
+c('Anti-cache versão/tabela/memória longa/Dual claro v108',index.includes('version.json')&&index.includes('CURRENT=144')&&has('isTableSeparator','splitTableRow','history:24','history:36','RESUMO PERSISTENTE','NÃO repitas nem reformules','Dual AI ativa','reserva rápida — Llama saiu'));
 c('Pesquisa internet automática sem negação v108',has('stripInternetDenial','INTERNET/FONTES','explicitResearch','pesquisa foi executada'));
 c('Lâmpada sugestões contextuais v109',has('buildPromptSuggestions','improvePrompt','recentTopics','Melhorar o meu pedido','Próximos pedidos neste tema','Completar o que estás a escrever','prompt-suggestions-v109'));
 c('Endpoint próprio FreeLLMAPI/local v109',has('customEndpointUrl','customEndpointKey','Endpoint próprio (FreeLLMAPI/local)','customEndpointKey: _ce'));
@@ -97,7 +97,8 @@ c('Editor espaçoso + ideias + fundo refinado + Fixar/OK + desenho vertical v140
 c('Editor responsivo qualquer ecrã v141',has('editor-responsivo-v141','editor-shell','editor-stage','editor-sheet','editor-nav','data-editor-responsive="v141"','--canvas-ratio')&&read('app/src/index.css').includes('100cqw')&&read('app/src/index.css').includes('grid-template-areas')&&read('app/src/index.css').includes('orientation: landscape')&&read('app/src/index.css').includes('min-width: 1024px')&&!src.includes('100dvh - 315px'));
 c('Remover fundo por cor/objeto protegido v142',has('fundo-por-cor-v142','Remover fundo por cor','Remover branco','Tocar cor na imagem','Detetar cor das bordas','Tolerância','removeConnectedColorBackground','detectBorderColor','rmbg-leve-sem-encravar-v142'));
 c('Fundo leve visão+cor + objetos em camadas v143',has('fundo-leve-v143','Remover fundo leve','handleRemoveBackgroundLight','objetos-visao-camadas-v143','Separar objetos da visão em camadas','handleSeparateVisionObjects','handleToggleVisionObject','Fundo (sem objetos)','IA pesada grátis (~45MB, opcional)','rmbg-opcional-leve-v143','historico-leve-v143'));
+c('Feedback fundo bom/mau lição v144',has('feedback-fundo-v144','Fundo removido — ficou bom?','Ficou bom','Ficou mau','cortou o sujeito','sobrou fundo','bordas más','saveBgRemovalFeedback','bgRemovalFeedback','Guardado como lição'));
 const pass=R.filter(x=>x.ok).length,fail=R.length-pass;
-fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v143',pass,fail,results:R},null,2));
-fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v143\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v144',pass,fail,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v144\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

@@ -24,3 +24,11 @@ até 1536px e histórico de 24 snapshots com dataUrls grandes.
   rota leve; aí a IA pesada opcional ou "Marcar à volta" são o caminho.
 - Tapagem do objeto no fundo é aproximação por faixa vizinha, não inpainting IA.
 - Sem browser Android neste ambiente: prova final é no telemóvel do João.
+
+## v144 — Feedback bom/mau após remover fundo
+Depois de remover (leve-cor ou IA pesada) aparece "Fundo removido — ficou
+bom?" com 👍/👎 e razões (cortou o sujeito / sobrou fundo / bordas más).
+Guarda `bgRemovalFeedback` na imagem (método, sujeito, cor, tolerância,
+cobertura) e uma lição: bom = repetir método/tolerância; mau = subir
+tolerância (sobrou fundo) ou baixar/proteger mais (cortou). Ao reabrir a
+imagem, a tolerância inicial já vem ajustada pelo feedback anterior.

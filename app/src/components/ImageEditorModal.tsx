@@ -118,6 +118,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [bgAiBusy, setBgAiBusy] = useState(false);
   const [bgColorBusy, setBgColorBusy] = useState(false); // fundo-por-cor-v142
   const [objectBusy, setObjectBusy] = useState(false); // objetos-visao-camadas-v143
+  // feedback-fundo-v144: depois de remover, perguntar bom/mau e guardar lição.
+  const [pendingBgFeedback, setPendingBgFeedback] = useState<{ method: 'leve-cor' | 'ia-pesada'; color?: string; tolerance?: number; coverage?: number } | null>(null);
+  const [bgFeedbackSaved, setBgFeedbackSaved] = useState(item?.bgRemovalFeedback);
   const [bgPickMode, setBgPickMode] = useState(false);
   const [pickedBgColor, setPickedBgColor] = useState('#ffffff');
   const [pickedBgPoint, setPickedBgPoint] = useState<{ x: number; y: number } | undefined>(undefined);
@@ -133,7 +136,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // Limpeza: remover textos/logos (inpainting) & remover fundo
   const [cleanMode, setCleanMode] = useState<'inpaint' | 'bg-auto' | 'bg-pick'>('inpaint');
   const [cleanBrushSize, setCleanBrushSize] = useState(18);
-  const [bgTolerance, setBgTolerance] = useState(46);
+  const [bgTolerance, setBgTolerance] = useState(() => { const prev = item?.bgRemovalFeedback; if (prev?.vote === 'nok' && prev.note?.includes('sobrou')) return Math.min(110, (prev.tolerance || 46) + 18); if (prev?.vote === 'nok' && prev.note?.includes('cortou')) return Math.max(12, (prev.tolerance || 46) - 16); return prev?.tolerance || 46; }); // feedback-fundo-v144
 
   // Desenho e texto
   const [drawMode, setDrawMode] = useState<'brush' | 'eraser'>('brush');
@@ -728,6 +731,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
       setLayers(nextLayers);
       pushHistory(nextLayers, adjustments, `Remover fundo por cor (${subjectLabel})`);
+      setPendingBgFeedback({ method: 'leve-cor', color: colorHex || pickedBgColor, tolerance: bgTolerance, coverage });
       setObjectStatus(`Fundo por cor removido (${Math.round(coverage * 100)}% da imagem). ${identifiedSubject ? `${subjectLabel} identificado ficou protegido.` : 'Brancos/cores dentro do sujeito foram preservados por não estarem ligados às bordas.'}`);
     } finally { setBgColorBusy(false); }
   };
@@ -1473,13 +1477,24 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       };
       const next = [layer, ...layers.filter((l) => l.type !== 'image')];
       setLayers(next); setActiveLayerId(layer.id);
-      setObjectStatus('Fundo removido com IA grátis no telemóvel (RMBG-1.4, uso pessoal). Guarda ou exporta PNG transparente.');
+      setPendingBgFeedback({ method: 'ia-pesada' });
+      setObjectStatus('Fundo removido com IA pesada no telemóvel (RMBG-1.4, uso pessoal). Guarda ou exporta PNG transparente.');
       pushHistory(next, adjustments, 'Remover fundo IA');
     } catch {
       setObjectStatus('IA de fundo não carregou (rede/memória). A usar a cor detetada nas bordas…');
       setBgAiBusy(false);
       await removeBackgroundFromLayer(undefined, detectedBg?.hex || pickedBgColor);
     } finally { setBgAiBusy(false); }
+  };
+
+  const saveBgRemovalFeedback = (vote: 'ok' | 'nok', note?: string) => {
+    if (!pendingBgFeedback) return;
+    const record = { vote, method: pendingBgFeedback.method, subject: subjectLabel, color: pendingBgFeedback.color, tolerance: pendingBgFeedback.tolerance, coverage: pendingBgFeedback.coverage, note, at: Date.now() };
+    setBgFeedbackSaved(record); setFeedback(vote); setPendingBgFeedback(null);
+    onSave({ ...item, pinned, feedback: vote, feedbackNote: `Remoção de fundo ${vote === 'ok' ? 'boa' : 'má'} (${record.method})${note ? `: ${note}` : ''}`, bgRemovalFeedback: record });
+    setObjectStatus(vote === 'ok'
+      ? '👍 Guardado como lição: repetir este método/tolerância em imagens parecidas.'
+      : `👎 Guardado como lição: ${note?.includes('sobrou') ? 'da próxima subo a tolerância' : note?.includes('cortou') ? 'da próxima baixo a tolerância e protejo mais o sujeito' : 'melhorar bordas da próxima'}.`);
   };
 
   const handleKeepOnlySelectedObject = () => {
@@ -1654,6 +1669,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       ...item,
       pinned,
       feedback,
+      bgRemovalFeedback: bgFeedbackSaved,
       imageUrl: finalUrl,
       width: canvasSize.width,
       height: canvasSize.height,
@@ -1896,6 +1912,22 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         {activeTool === 'objects' && (
           <div className="max-w-lg mx-auto space-y-2.5">
             {objectStatus && <p role="status" className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-2.5 py-2 text-[11px] font-semibold text-sky-200">{objectStatus}</p>}
+            {pendingBgFeedback && (
+              <div className="rounded-2xl border border-amber-300/35 bg-amber-300/10 p-2.5 space-y-2" aria-label="Feedback da remoção de fundo">
+                <p className="text-xs font-black text-amber-100">Fundo removido — ficou bom?</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button type="button" onClick={() => saveBgRemovalFeedback('ok')} className="min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">👍 Ficou bom</button>
+                  <button type="button" onClick={() => saveBgRemovalFeedback('nok', 'ficou mau')} className="min-h-[44px] rounded-xl bg-red-500 text-white text-xs font-black">👎 Ficou mau</button>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {['cortou o sujeito', 'sobrou fundo', 'bordas más'].map((reason) => (
+                    <button key={reason} type="button" onClick={() => saveBgRemovalFeedback('nok', reason)} className="min-h-[36px] px-2.5 rounded-full bg-white/8 border border-white/15 text-[11px] font-bold text-zinc-200">👎 {reason}</button>
+                  ))}
+                  <button type="button" onClick={() => setPendingBgFeedback(null)} className="min-h-[36px] px-2.5 rounded-full text-[11px] font-bold text-zinc-400">Agora não</button>
+                </div>
+                <p className="text-[10px] text-zinc-400">O feedback fica guardado como lição (método, sujeito, cor, tolerância) para a próxima remoção sair melhor.</p>
+              </div>
+            )}
             <button type="button" disabled={bgAiBusy || bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundLight()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgColorBusy ? 'A remover o fundo…' : `Remover fundo leve${identifiedSubject ? ` · manter ${subjectLabel}` : ''}`}</button>
             <p className="text-[11px] text-zinc-400">Rota leve: usa o título/caixa da visão e a cor das bordas — sem descarregar modelo, não encrava. <button type="button" disabled={bgAiBusy || bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundAi()} className="underline font-bold text-zinc-300 disabled:opacity-50">{bgAiBusy ? 'IA pesada a recortar…' : 'IA pesada grátis (~45MB, opcional)'}</button></p>
             {(item.objectBoxes || []).length > 0 && <button type="button" disabled={objectBusy || bgAiBusy || bgColorBusy} onClick={() => void handleSeparateVisionObjects()} className="w-full min-h-[48px] px-3 rounded-2xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-xs font-black disabled:opacity-50">{objectBusy ? 'A separar objetos…' : `🧩 Separar objetos da visão em camadas (${(item.objectBoxes || []).length})`}</button>}

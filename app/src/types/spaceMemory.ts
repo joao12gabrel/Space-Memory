@@ -216,6 +216,9 @@ export interface GalleryItem {
   adjustments?: ImageAdjustments;
   feedback?: 'ok' | 'nok';
   feedbackNote?: string;
+  // v144: feedback específico da remoção de fundo (método/sujeito/tolerância)
+  // guardado como lição para melhorar a próxima remoção.
+  bgRemovalFeedback?: { vote: 'ok' | 'nok'; method: 'leve-cor' | 'ia-pesada'; subject?: string; color?: string; tolerance?: number; coverage?: number; note?: string; at: number };
   pinned?: boolean;
   // v95: aprendizagem por imagem externa (ex.: gerada no Meta AI e importada).
   sourceKind?: 'generated' | 'external' | 'meta-ai' | 'imported';
