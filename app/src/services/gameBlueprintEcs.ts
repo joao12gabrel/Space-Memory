@@ -9,7 +9,7 @@ import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D,
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { validateGamePlan } from './gameGenreBases'; // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
 
-export const gameBlueprintEcsVersion = 'pesca-cabecalho-fontes-v285+blueprint-sem-heranca-genero-v284+futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'kart-plataformas-futebol-camara-hud-v286+pesca-cabecalho-fontes-v285+blueprint-sem-heranca-genero-v284+futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -66,7 +66,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     sceneKind, layout: 'Mapa do género com objetivo, obstáculos e recompensas próprios.',
     camera: { mode: 'behind', yaw: 0, pitch: 24, zoom: 1.35 },
     palette: { sky: night ? '#0b1026' : '#79b8ec', ground: '#334155', accent: '#10b981', menu: '#10b981' },
-    relevant: { coins:false, health:true, ammo:false, weapons:false, inventory:false, shop:false, settings:true, minimap:false, gps:false, chat:false, spectator:false, teams:false, killFeed:false, powerups:false, missions:false, stamina:false, cover:false, nameplates:true, score:true } as Record<string, boolean>,
+    relevant: { coins:false, health:true, ammo:false, weapons:false, inventory:false, shop:false, settings:true, minimap:false, gps:false, chat:false, spectator:false, teams:false, killFeed:false, powerups:false, missions:false, stamina:false, cover:false, nameplates:true, score:true, checkpoint:false } as Record<string, boolean>,
   };
   if (sceneKind === 'endless-metro-shooter') return { ...base,
     layout: 'MAPA FECHADO híbrido Subway + tiros: só 3 lugares (esquerda/meio/direita), paredes laterais e arcos de túnel dos dois lados, carris/comboios/moedas E inimigos nas faixas; sem mapa aberto/cidade à volta, sem inventário/GPS/espectador.',
@@ -87,12 +87,17 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     layout: 'Pista urbana fechada com cones, meta, semáforos e carro; sem armas/inventário.',
     camera: { mode:'behind', yaw:0, pitch:20, zoom:1.5 },
     palette: { sky:night?'#0b1026':'#79b8ec', ground:'#1f2937', accent:'#fb923c', menu:'#ea580c' },
-    relevant: { ...base.relevant, health:false, coins:/moeda/.test(t), nameplates:false } };
+    relevant: { ...base.relevant, health:false, coins:/moeda/.test(t), nameplates:false, minimap:true, checkpoint:true } };
   if (genre === 'sports') return { ...base,
     layout: 'Campo de futebol completo: relva com linhas/círculo central/áreas, duas balizas com postes, travessão e redes, bola no centro, companheiros, adversários e guarda-redes; placar+tempo ligados, sem armas/munições/inventário/GPS.',
-    camera: { mode:'behind', yaw:-10, pitch:26, zoom:1.55 },
+    camera: { mode:'behind', yaw:0, pitch:32, zoom:2.05 }, // v286 ve jogador+bola+baliza
     palette: { sky:'#79b8ec', ground:'#22c55e', accent:'#f8fafc', menu:'#16a34a' },
-    relevant: { ...base.relevant, health:false, teams:true, nameplates:true, score:true, coins:false, ammo:false, weapons:false, inventory:false, gps:false, killFeed:false, spectator:false } };
+    relevant: { ...base.relevant, health:false, teams:true, nameplates:false, score:false, coins:false, ammo:false, weapons:false, inventory:false, gps:false, killFeed:false, spectator:false } };
+  if (genre === 'platform') return { ...base,
+    layout: 'Plataformas 3D com vãos para saltar, escadas/rampas, moedas/estrelas, checkpoint a meio e bandeira/meta no fim; sem armas/equipas/GPS.',
+    camera: { mode:'behind', yaw:-12, pitch:24, zoom:1.7 },
+    palette: { sky:'#8fd3f4', ground:'#65a30d', accent:'#facc15', menu:'#65a30d' },
+    relevant: { ...base.relevant, health:true, coins:true, checkpoint:true, nameplates:false, score:true } };
   if (genre === 'fps' || genre === 'survival') return { ...base,
     layout: 'Arena com cobertura, inimigos e pontos de respawn; armas/munições só aqui.',
     camera: { mode:genre==='fps'?'first':'behind', yaw:0, pitch:genre==='fps'?0:18, zoom:genre==='fps'?1:1.15 }, // v264 shooter 1a pessoa coerente
@@ -117,6 +122,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const previous = readAttempts().filter((a) => a.sig === sig);
   const learned = Array.from(new Set(previous.flatMap((a) => a.missing))).slice(0, 12);
   const fishing = /pesca|peixe|anzol|mergulho/.test(promptT);
+  if (/\bkart\b|corrida de karts?/.test(promptT)) genre = 'racing'; // v286 kart nunca adventure/generico
+  if (/plataforma|platformer|saltar entre plataformas/.test(promptT)) genre = 'platform'; // v286 plataformas com cena propria
   const endless = genre === 'endless' || /subway|endless|comboio|metro/.test(promptT);
   // v261 híbrido: Subway/endless E tiros no mesmo pedido não se anulam.
   // «sem armas/tiros» continua a ser Subway puro.
@@ -148,6 +155,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     systems.push({ id:'tiros-hibrido', name:'Tiros enquanto corres', trigger:'interact', variable:'inimigos_abatidos', delta:1, created:false, description:'X/J dispara para a frente na faixa; munições/recarregar ligados, sem inventário.' });
     variables.inimigos_abatidos = 0; variables.municoes = 12;
   }
+  if (genre === 'racing') { variables.voltas = 0; variables.checkpoints = 0; }
+  if (genre === 'platform') { variables.checkpoints = 0; variables.estrelas = 0; }
   const custom = promptT.match(/\b(?:sistema|mecanica|regra) de ([a-z0-9 ]{3,28})/);
   const customName = custom?.[1].trim().split(/\b(?:com|e|para|endless|runner|jogo)\b/)[0].trim();
   if (custom && customName && !systems.some((s) => normText(s.name).includes(customName) || s.variable.includes(slug(customName).replace(/-/g, '_')))) {
@@ -161,6 +170,10 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
        ...(hybrid?[{id:'inimigos',name:'Inimigos nas faixas',components:['position','health','obstacle']},{id:'arma',name:'Pistola e munições',components:['custom']}]:[])]
     : fishing
       ? [{id:'jogador',name:'Pescador',components:['position','velocity','input']},{id:'cais',name:'Cais',components:['position','obstacle']},{id:'barco',name:'Barco',components:['position']},{id:'peixes',name:'Peixes',components:['position','collectible']},{id:'cana',name:'Cana e bóia',components:['position','custom']}]
+      : genre === 'racing'
+        ? [{id:'jogador',name:'Piloto kart',components:['position','velocity','input']},{id:'pista',name:'Pista fechada',components:['position','obstacle']},{id:'karts',name:'Karts rivais',components:['position','velocity']},{id:'checkpoints',name:'Checkpoints e voltas',components:['position','custom']},{id:'meta',name:'Meta',components:['position','collectible']}]
+      : genre === 'platform'
+        ? [{id:'jogador',name:'Saltador',components:['position','velocity','health','input']},{id:'plataformas',name:'Plataformas e vãos',components:['position','obstacle']},{id:'checkpoint',name:'Checkpoint',components:['position','custom']},{id:'estrelas',name:'Moedas/estrelas',components:['position','collectible']},{id:'meta',name:'Bandeira/meta',components:['position','collectible']}]
       : [{ id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
          { id: 'objetivo', name: 'Objetivo', components: ['position','collectible'] },
          { id: 'obstaculo', name: 'Obstáculo/desafio', components: ['position','obstacle','health'] },
@@ -168,11 +181,13 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const pres = presentationFor(sceneKind, genre, env, promptT);
   return {
     version: gameBlueprintEcsVersion,
-    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing ? 'Pesca na margem' : genre === 'sports' ? 'Futebol 3D' : `Jogo ${genre || 'aventura'}`,
+    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing ? 'Pesca na margem' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'platform' ? 'Plataformas 3D' : `Jogo ${genre || 'aventura'}`,
     genre: endless ? 'endless' : fishing ? 'fishing' : genre || 'adventure', environment: env, // v274 pesca nao herda adventure
     objective: hybrid ? 'Corre nas 3 vias entre comboios, apanha moedas e dispara (X/J) nos inimigos das faixas; recarrega quando precisares.' : endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
       : fishing ? 'Pesca no cais: aproxima-te da água, interage para lançar/apanhar peixes e vigia o oxigénio se mergulhares.'
       : genre === 'sports' ? 'Futebol: corre com a bola, passa aos companheiros (Y), remata à baliza (X) e marca golos antes do fim do tempo; guarda-redes e adversários defendem.'
+      : genre === 'racing' ? 'Kart/corrida: acelera, curva sem sair da pista, passa checkpoints e completa as voltas no melhor tempo.'
+      : genre === 'platform' ? 'Plataformas: corre, salta os vãos, apanha moedas/estrelas, ativa o checkpoint e chega à bandeira.'
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
@@ -275,9 +290,25 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return out;
   }
   if (bp.genre === 'racing') {
-    out.push(obj('vehicle', 'Carro de corrida', '#dc2626', { x:2.6, y:-0.55, z:1.8, ry:180, vehicleKind:'car' }));
-    out.push(obj('cube', 'Meta', '#f8fafc', { x:0, y:-0.92, z:-13, sx:6, sy:0.16, sz:0.7, material:'stone' }));
-    for (let i = 0; i < 6; i++) out.push(obj('cone', `Cone ${i + 1}`, '#f97316', { x:i % 2 ? 2.6 : -2.6, y:-0.65, z:-3 - i * 2.2, sx:0.45, sy:0.8, sz:0.45 }));
+    // v286 pista kart fechada legivel: asfalto, zebras, grelha, rivais, checkpoints
+    out.push(obj('cube','Pista de kart','#1f2937',{x:0,y:-0.98,z:-8,sx:7,sy:0.12,sz:24,material:'stone',objective:'Pista fechada: acelera e curva dentro dos limites'}));
+    for(const side of[-3.6,3.6]) for(let i=0;i<8;i++) out.push(obj('cube',`Zebra ${side<0?'E':'D'}${i+1}`,i%2?'#f8fafc':'#dc2626',{x:side,y:-0.9,z:2-i*3,sx:0.45,sy:0.14,sz:2.6,material:'stone'}));
+    out.push(obj('vehicle', 'Kart do jogador', '#dc2626', { x:1.6, y:-0.55, z:1.8, ry:180, vehicleKind:'car', objective:'Kart para conduzir: acelerar/travar/virar/turbo' }));
+    out.push(obj('vehicle', 'Kart rival azul', '#2563eb', { x:-1.6, y:-0.55, z:-1.5, ry:180, vehicleKind:'car', objective:'Rival na grelha de partida' }));
+    out.push(obj('vehicle', 'Kart rival verde', '#16a34a', { x:1.6, y:-0.55, z:-4.5, ry:180, vehicleKind:'car', objective:'Rival a ultrapassar' }));
+    out.push(obj('cube', 'Meta quadriculada', '#f8fafc', { x:0, y:-0.88, z:-13, sx:7, sy:0.16, sz:0.8, material:'stone', objective:'Meta: completa voltas' }));
+    for(let i=0;i<4;i++) out.push(obj('cube',`Checkpoint kart ${i+1}`,'#facc15',{x:0,y:-0.86,z:-5-i*4,sx:6.4,sy:0.1,sz:0.35,emissive:0.5,objective:'Checkpoint da volta'}));
+    for (let i = 0; i < 6; i++) out.push(obj('cone', `Cone ${i + 1}`, '#f97316', { x:i % 2 ? 2.9 : -2.9, y:-0.65, z:-3 - i * 2.2, sx:0.45, sy:0.8, sz:0.45 }));
+    return out;
+  }
+  if (bp.genre === 'platform') {
+    // v286 plataformas reais com vaos/checkpoint/meta (antes caia no objetivo generico)
+    const plat=(name:string,x:number,y:number,z:number,sx=3,sz=3)=>out.push(obj('cube',name,'#65a30d',{x,y,z,sx,sy:0.45,sz,material:'stone',objective:'Plataforma: salta os vãos sem cair'}));
+    plat('Plataforma inicial',0,-0.95,1,4,4); plat('Plataforma 2',0,-0.55,-4); plat('Plataforma 3',-2.6,-0.1,-8); plat('Plataforma 4',1.8,0.35,-12); plat('Plataforma checkpoint',0,0.8,-16,4,3.4); plat('Plataforma final',0,1.25,-21,4.4,4);
+    out.push(obj('cube','Escada plataformas','#a16207',{x:-1.2,y:-0.35,z:-6,sx:1.2,sy:0.3,sz:2.4,rx:-18,material:'wood',objective:'Rampa/escada entre plataformas'}));
+    out.push(obj('cylinder','Checkpoint plataformas','#38bdf8',{x:0,y:1.45,z:-16,sx:0.18,sy:1.5,sz:0.18,emissive:0.7,objective:'Checkpoint: cair volta aqui'}));
+    out.push(obj('cone','Bandeira meta plataformas','#facc15',{x:0,y:2.1,z:-21,sx:0.7,sy:1.4,sz:0.7,emissive:0.6,animation:'bounce',objective:'Meta das plataformas'}));
+    [[0,-4],[-2.6,-8],[1.8,-12],[0,-16]].forEach(([x,z],i)=>out.push(obj('sphere',`Estrela plataforma ${i+1}`,'#facc15',{role:'item',collection:'Blueprint · Plataformas',x,y:0.45+i*0.45,z,sx:0.42,sy:0.42,sz:0.42,emissive:0.8,animation:'spin',objective:'Moeda/estrela da plataforma'})));
     return out;
   }
   if (bp.genre === 'sports') {
@@ -368,7 +399,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     systems:{ ...DEFAULT_GAME_LOGIC.systems,
       spectatorEnabled:!!rel.spectator, spectatorOnDeath:!!rel.spectator,
       respawnEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind.startsWith('endless-metro'),
-      checkpointEnabled:!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
+      checkpointEnabled:!!rel.checkpoint||!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
       killFeedEnabled:!!rel.killFeed, scoreboardEnabled:!!rel.teams, teamsEnabled:!!rel.teams,
       roundTimerSeconds:bp.genre === 'sports' ? 180 : bp.genre === 'racing' ? 120 : 0, // v284 sem timer herdado
       powerupsEnabled:!!rel.powerups,
@@ -397,7 +428,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
   const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => k).join(', ');
   const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => k).join(', ');
   return [
-    `🧩 **${bp.title} · ${bp.genre} em ${bp.environment}** — Blueprint manda na cena (v285) · tentativa ${bp.attempt}: ${sim.detail}`, // v285 cabecalho do genero real
+    `🧩 **${bp.title} · ${bp.genre} em ${bp.environment}** — Blueprint manda na cena (v286) · tentativa ${bp.attempt}: ${sim.detail}`, // v285 cabecalho do genero real
     `• Mapa/layout: ${bp.layout}`,
     `• Câmara ${bp.camera.mode} (yaw ${bp.camera.yaw}°, pitch ${bp.camera.pitch}°) · paleta ${bp.palette.accent}/${bp.palette.menu}`,
     `• Só sistemas deste jogo ligados: ${on}. Desligados: ${off}.`,
@@ -435,5 +466,8 @@ export function validateBlueprintEcs(): boolean {
     && buildGameBlueprint('cria jogo de tiros sem metro nem comboios','fps','city',[]).sceneKind==='fps'
     && (()=>{const f2=applyBlueprintToProject(applyBlueprintToProject(base,buildGameBlueprint('shooter fps arena tiros','fps','city',[])),buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));return f2.game?.logic?.hud.ammoEnabled===false&&f2.game?.logic?.systems.ammoEnabled===false&&f2.game?.logic?.systems.magazineSize===0;})() // v275 sem heranca HUD/municoes
     && (()=>{const polluted=applyBlueprintToProject(base,buildGameBlueprint('shooter fps arena tiros missoes','fps','city',[]));const dirty={...polluted,game:{...polluted.game!,scoreTarget:999,lives:9,logic:{...polluted.game!.logic!,rules:[{id:'velha',name:'regra shooter',trigger:'attack' as const,action:'ammo' as const,value:5,enabled:true}],variables:{municoes:99,golos:7},missions:[{id:'m1',title:'missao velha',kind:'defeat',target:3,reward:10,enabled:true}] as never,cheats:{...polluted.game!.logic!.cheats,enabled:true} as never}}};const foot=applyBlueprintToProject(dirty as never,buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));const fl=foot.game!.logic!;const fish2=applyBlueprintToProject(foot,buildGameBlueprint('jogo de pesca no lago','fishing','island',[]));return fl.rules.every(r=>String(r.id).startsWith('ecs_'))&&fl.variables.municoes===undefined&&fl.variables.golos===0&&(fl.missions||[]).length===0&&fl.cheats?.enabled===false&&foot.game!.scoreTarget===30&&foot.game!.lives===3&&fish2.game!.logic!.variables.golos===undefined&&fish2.game!.logic!.variables.peixes===0&&fish2.game!.logic!.systems.teamsEnabled===false;})() // v284 sem heranca regras/variaveis/missoes/cheats/scoreTarget
+    && (()=>{const kart=applyBlueprintToProject(base,buildGameBlueprint('cria jogo de kart com pista voltas checkpoints','adventure','forest',[]));const kn=kart.objects.map(o=>o.name).join(' ');return kart.game?.controlProfile==='racing'&&/Pista de kart/.test(kn)&&/Kart rival/.test(kn)&&/Checkpoint kart/.test(kn)&&kart.game?.logic?.systems.checkpointEnabled===true&&kart.game?.logic?.variables.voltas===0;})() // v286 kart
+    && (()=>{const plat=applyBlueprintToProject(base,buildGameBlueprint('cria jogo de plataformas saltar entre plataformas checkpoint','adventure','forest',[]));const pn=plat.objects.map(o=>o.name).join(' ');return plat.game?.controlProfile==='platform'&&/Plataforma inicial/.test(pn)&&/Checkpoint plataformas/.test(pn)&&/Bandeira meta/.test(pn)&&plat.game?.logic?.systems.checkpointEnabled===true&&plat.game?.logic?.systems.ammoEnabled===false;})() // v286 plataformas
+    && (()=>{const foot=applyBlueprintToProject(base,buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));return foot.game?.cameraZoom===2.05&&foot.game?.cameraPitch===32&&foot.game?.logic?.hud.scoreEnabled===false&&foot.game?.logic?.nameplates===false&&foot.game?.logic?.variables.golos===0;})() // v286 futebol camara/HUD limpo
     && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>Math.hypot(o.x||0,o.z||0)>10)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
 }

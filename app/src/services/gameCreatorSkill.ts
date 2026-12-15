@@ -53,9 +53,9 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
   const genre = /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
     : /pesca|peixe|fishing|cana|anzol/.test(t) ? 'pesca' // v285 nunca aventura/floresta
     : /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
-    : /corrida|carro/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
+    : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
-    : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura/plataformas';
+    : /plataforma|platformer/.test(t) ? 'plataformas' : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura';
   const environment = genre === 'pesca' ? 'lago/cais' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';

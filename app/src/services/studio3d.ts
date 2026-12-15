@@ -631,7 +631,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v284` : ''; // v284 ressincroniza e poda variaveis de outro genero
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v286` : ''; // v286 ressincroniza kart/plataformas/futebol e poda variaveis de outro genero
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
@@ -667,7 +667,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       systems: { ...game0.logic!.systems,
         spectatorEnabled: !!rel.spectator, spectatorOnDeath: !!rel.spectator,
         respawnEnabled: genre === 'fps' || genre === 'survival' || scene.startsWith('endless-metro'),
-        checkpointEnabled: !!rel.gps, ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory,
+        checkpointEnabled: !!rel.checkpoint || !!rel.gps, // v286 kart/plataformas ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory,
         killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams, teamsEnabled: !!rel.teams,
         // v283 futebol so acaba no apito 180s; pesca sem timer herdado que
         // terminava cedo; municoes nao herdam fora do shooter.
@@ -677,7 +677,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
         powerupsEnabled: !!rel.powerups },
       hud: { ...game0.logic!.hud, scoreEnabled: rel.score !== false, coinsEnabled: !!rel.coins,
         healthEnabled: !!rel.health, ammoEnabled: !!rel.ammo } });
-    game = { ...game0, controlProfile, referenceId: ref?.[0], referenceName: ref?.[1],
+    game = { ...game0, controlProfile, cameraYaw: bp.camera?.yaw ?? game0.cameraYaw, cameraPitch: bp.camera?.pitch ?? game0.cameraPitch, cameraZoom: bp.camera?.zoom ?? game0.cameraZoom, referenceId: ref?.[0], referenceName: ref?.[1],
       objective: bp.objective || game0.objective, logic };
     // v270: painel Mundo nao fica dessincronizado (pesca com Cidade voxel/
     // endless ligado, Subway com mundo aberto desligado). Blueprint manda
