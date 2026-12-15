@@ -5,6 +5,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Code2, Download, FolderPlus, ImagePlus, Paintbrush, Search, Trash2, Upload } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult, type LicensedImageSource, type StockImageKeys } from '../services/imageWebSearch';
 import {
   addSpriteAsset, buildJs3DCode, buildJs3DHtml, buildPixelSpriteSvg, floodFillPixels,
@@ -133,6 +134,7 @@ export function SpriteStudioPanel({ gallery, activeProjectId, stockKeys, scene, 
 
   const importFile = async (file: File | undefined) => {
     if (!file) return;
+    const scan = await inspectUpload(file, 'image'); if (!scan.ok) { onNotice(scan.reason); return; }
     const problem = validateSpriteImport(file);
     if (problem) { onNotice(problem); return; }
     try {

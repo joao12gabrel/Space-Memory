@@ -10,6 +10,7 @@ import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes }
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 import { ConfirmDialog } from './ConfirmDialog';
 import { loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle, type FavoriteStyle } from '../services/favoriteStyles'; // estilos-favoritos-v181
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 type ActiveTool = Tool | 'none'; // trace-desfazer-topo-pintura-desativada-v178
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'paint' | 'clone' | 'recolor' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand'; // trace-pintura-clone-v161
@@ -1375,7 +1376,7 @@ export const DrawingStudio: React.FC<{
           <p className="text-xs font-bold text-sky-100">🖼️ Trace: copiar uma foto linha a linha</p>
           <div className="flex flex-wrap gap-1.5">
             <label className="min-h-[44px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
-              <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
+              <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value=''; if (!f || !(await inspectUpload(f, 'image')).ok) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
             <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[44px] px-3 rounded-xl bg-violet-500/25 border border-violet-400/30 text-violet-50 text-xs font-bold disabled:opacity-40">✒️ Extrair linhas da foto</button>
             {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
             {traceUrl && <button type="button" onClick={() => setShowCompare((v) => !v)} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${showCompare ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>◐ Antes / Depois</button>}

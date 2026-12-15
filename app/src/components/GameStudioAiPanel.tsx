@@ -14,6 +14,7 @@ import { validateGamePhysics } from '../services/physics3d'; // fisicas-terreno-
 import { aiAnimationRecipe } from '../services/gameStudioAi'; // controles-generos-fontes-jogo-animacao-ia-v201
 import { MODELING_PRESETS, applyModelingToProject, sceneToModelingCode } from '../services/codeModeling'; // modelacao-codigo-sculta-v209
 import { GAME_EFFECTS_HELP } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFocusPlayer }: {
   project: Studio3DProject;
@@ -34,6 +35,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFo
 
   const importGlb = async (file: File, force = false) => {
     setError('');
+    const scan = await inspectUpload(file, 'glb'); if (!scan.ok) { setError(scan.reason); return; }
     if (!/\.glb$/i.test(file.name)) { setError('Escolhe um ficheiro .glb (glTF binário). Se tiveres .gltf + .bin/texturas, exporta como GLB no Blender/site de origem.'); return; }
     setBusy(true);
     try {

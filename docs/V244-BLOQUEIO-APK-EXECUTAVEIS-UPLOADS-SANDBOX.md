@@ -1,0 +1,5 @@
+# v244 — Bloqueio APK/executáveis + scan uploads JS/Python
+
+Nenhum APK/AAB/EXE/DLL/ELF/Mach-O/DEX/JAR/arquivo entra por upload, por extensão (inclui dupla) e por assinatura real (magic bytes): APK renomeado para .png/.txt é detetado por ZIP+AndroidManifest/DEX no início/fim do ficheiro. Imagens PNG/JPG/GIF/WebP, áudio, GLB e JSON validam assinatura; SVG com script/on*/links externos é recusado. Guarda aplicada em chat, galeria, referência, trace, camadas/fundos/biblioteca, sprites/assets, GLB (Imagens e Game Studio), SceneDocument, backup JSON e áudio.
+
+JavaScript/Python/HTML anexados passam scan anti-malicioso: reverse shell, download+exec, roubo/exfiltração de credenciais, mineração, ransomware, persistência e apagar sistema bloqueiam antes de anexar/executar; rede/sistema/ficheiros geram aviso. Código aceite fica texto inerte para a IA e só executa na sandbox isolada (Worker/iframe sem chaves nem contexto da app); Python nunca executa na app/servidor, só análise estática/sandbox. Honesto: scan estático não é antivírus perfeito contra toda a ofuscação — por isso executáveis não entram e código nunca corre fora da sandbox.

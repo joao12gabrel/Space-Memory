@@ -53,6 +53,7 @@ import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCa
 import { improveSvgWithAi } from '../services/svgAi'; // efeitos-ia-v173
 import { ADVANCED_DEFAULTS, applyToneAndSharpness, buildToneLut, freeCropRect, isAdvancedActive, scaleCssFilter } from '../services/advancedAdjust'; // editor-avancado-v180
 import { downloadBlobExact } from '../services/exactImage';
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { ConfirmDialog } from './ConfirmDialog';
 import { favoriteStyleLesson, loadFavoriteStyles, recordFavoriteUse, removeFavoriteStyle, saveFavoriteStyles, upsertFavoriteStyle, type FavoriteStyle } from '../services/favoriteStyles'; // estilos-favoritos-v181
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
@@ -2227,6 +2228,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
   const handleImportBgLibrary = async (files: FileList | null) => {
     const file = files?.[0]; if (!file) return;
+    const scan = await inspectUpload(file, 'json'); if (!scan.ok) { setObjectStatus(scan.reason); return; }
     if (file.size > 25 * 1024 * 1024) { setObjectStatus('Biblioteca demasiado grande (máx. 25 MB). Nada foi importado.'); return; } // v239
     try { const items = parseBackgroundLibrary(JSON.parse(await file.text()));
       if (!items.length) { setObjectStatus('Esse ficheiro não tem fundos válidos da biblioteca.'); return; }

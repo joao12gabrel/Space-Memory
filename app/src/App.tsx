@@ -50,6 +50,7 @@ import {
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v243
+import { inspectUpload } from './services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { traceFeedbackLesson } from './services/traceTools'; // feedback-trace-v157
@@ -2444,6 +2445,8 @@ export default function App() {
     setImageProgress('A importar imagem externa e a aprender com ela…');
     try {
     for (const file of files.slice(0, 8)) {
+      const scan = await inspectUpload(file, 'image'); // v244
+      if (!scan.ok) { setImageProgress('⚠️ '+scan.reason); continue; }
       if (file.name.toLowerCase().endsWith('.svg') || file.type === 'image/svg+xml') {
         const svgText = await file.text().catch(() => '');
         if (!svgText.includes('<svg')) continue;
@@ -2762,7 +2765,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v243
+            Space Memory · v244
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

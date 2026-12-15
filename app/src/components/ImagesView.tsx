@@ -26,6 +26,7 @@ import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare';
 import { downloadExactImage, downloadSvgExact } from '../services/exactImage'; // antes-depois-download-exato-v182
 import { attachGlbSource, glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 threejs-glb-texturas-skinning-v208
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
   projects: Project[];
@@ -191,6 +192,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const handleAttachRef = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !file.type.startsWith('image/')) return;
+    const scan = await inspectUpload(file, 'image'); if (!scan.ok) { setFolderNotice(`⚠️ ${scan.reason}`); e.target.value=''; return; }
     const dataUrl = await new Promise<string>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -292,6 +294,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <input type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar GLB das imagens para o jogo" onChange={async (e) => {
             const file = e.target.files?.[0]; e.target.value = '';
             if (!file) return;
+            const scan = await inspectUpload(file, 'glb'); if (!scan.ok) { setFolderNotice(`⚠️ ${scan.reason}`); return; }
             try {
               const buffer = await file.arrayBuffer();
               const report = preflightGlb(buffer, file.name);

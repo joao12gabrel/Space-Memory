@@ -3,6 +3,7 @@
 // à app, sem rede da página, sem localStorage). HTML/JS executam de verdade;
 // CSS é validado; outras linguagens têm verificação estática honesta.
 
+import { scanUploadedCode } from './uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 export interface CodeBlock {
   language: string;
   code: string;
@@ -136,6 +137,10 @@ export interface VerifyOptions { requireTouchControls?: boolean }
 
 export async function verifyCodeBlock(block: CodeBlock, options: VerifyOptions = {}): Promise<CodeCheckResult> {
   const lang = block.language;
+  if (['javascript','js','mjs','typescript','ts','tsx','jsx','python','py','html','htm'].includes(lang)) {
+    const scan = scanUploadedCode(`codigo.${lang}`, block.code); // v244 scan antes da sandbox
+    if (!scan.ok) return { language: lang, status: 'error', detail: scan.reason + ' Sandbox nem arrancou.' };
+  }
   const balance = staticBalanceCheck(block.code);
   if (lang === 'css') {
     if (balance) return { language: lang, status: 'static-error', detail: balance };
@@ -167,7 +172,7 @@ export async function verifyCodeBlock(block: CodeBlock, options: VerifyOptions =
   if (STATIC_ONLY.has(lang)) {
     return balance
       ? { language: lang, status: 'static-error', detail: balance }
-      : { language: lang, status: 'static-ok', detail: 'estrutura OK (não executável no browser)' };
+      : { language: lang, status: 'static-ok', detail: 'estrutura OK; Python não executa na app/servidor — só análise/sandbox isolada' };
   }
   return { language: lang, status: 'skipped', detail: 'sem verificador para esta linguagem' };
 }

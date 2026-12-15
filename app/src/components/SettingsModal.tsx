@@ -44,6 +44,7 @@ import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-
 import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
 import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
+import { inspectUpload, validateUploadGuard } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
@@ -302,6 +303,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const file = e.target.files?.[0];
     try {
       if (!file) return;
+      const scan = await inspectUpload(file, 'json'); if (!scan.ok) { setImportStatus(scan.reason); return; }
       if (file.size > 25 * 1024 * 1024) { setImportStatus('Ficheiro demasiado grande (máx. 25 MB).'); return; }
       const parsed = JSON.parse(await file.text()) as unknown;
       const clean = sanitizeBackup(parsed);
@@ -418,6 +420,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
 
     runCheck('key-vault-v242','Cofre cifrado + token Render por pessoa v242',()=>{const v=validateKeyVault();return {ok:v.ok&&validateRenderAuth(),detail:v.detail+' · token mascarado/revogavel'};});
+    runCheck('upload-guard-v244','Bloqueio APK/executaveis + scan JS/Python sandbox v244',()=>({ok:validateUploadGuard(),detail:'APK renomeado, MZ/ELF, SVG ativo e reverse shell bloqueados; JS/Python limpos so sandbox isolada.'}));
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});

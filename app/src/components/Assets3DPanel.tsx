@@ -5,6 +5,7 @@ import React, { useRef, useState } from 'react';
 import { Download, ImagePlus, Search, Shapes } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import {
   searchLicensedImages, triggerUnsplashDownload,
   type LicensedImageResult, type LicensedImageSource, type StockImageKeys,
@@ -125,7 +126,8 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, p
     onApplyTexture({ galleryId: item.id, imageUrl: r.imageUrl, name: r.title, attribution: r.attribution, license: r.license, sourceUrl: r.sourceUrl });
   };
 
-  const importFile = (file: File) => {
+  const importFile = async (file: File) => {
+    const scan = await inspectUpload(file, 'image'); if (!scan.ok) { setError(scan.reason); return; }
     const invalid = validateSpriteImport(file);
     if (invalid) { setError(invalid); return; }
     const reader = new FileReader();

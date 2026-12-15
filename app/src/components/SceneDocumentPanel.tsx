@@ -11,6 +11,7 @@ import {
   undoLastSceneCommand,
 } from '../services/sceneDocument';
 import { creditsBudgetLabel, getCreditsBudgetStatus } from '../services/creditsBudget';
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 export function SceneDocumentPanel({ project, onUpdate, onNotice }: {
   project: Studio3DProject;
@@ -38,6 +39,7 @@ export function SceneDocumentPanel({ project, onUpdate, onNotice }: {
   const importDocument = async (file: File) => {
     setError('');
     try {
+      const scan = await inspectUpload(file, 'json'); if (!scan.ok) throw new Error(scan.reason);
       if (file.size > 8 * 1024 * 1024) throw new Error('SceneDocument demasiado grande (máx. 8 MB).');
       const parsed = parseSceneDocument(await file.text());
       if (!parsed.ok || !parsed.document) throw new Error(parsed.errors.join(' ') || 'SceneDocument inválido.');

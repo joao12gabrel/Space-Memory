@@ -11,6 +11,7 @@ import {
   saveAudioProfile, searchExternalSounds, startSceneAudio, stopSceneAudio,
   type AudioBus, type AudioEvent, type ExternalSound, type ProjectAudioProfile,
 } from '../services/gameAudio';
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 const EVENTS = Object.keys(AUDIO_EVENT_LABEL) as AudioEvent[];
 const BUSES = Object.keys(AUDIO_BUS_LABEL) as AudioBus[];
@@ -52,7 +53,8 @@ export function GameAudioPanel({ project, onNotice }: { project: Studio3DProject
     playGameAudio(learned, targetEvent === 'music' || targetEvent === 'ambience' ? 'interact' : targetEvent);
     onNotice(`🔊 “${snd.title}” (${snd.source} · ${snd.license}) ligado a ${AUDIO_EVENT_LABEL[targetEvent]} neste projeto — a skill de áudio aprendeu e reutiliza.`);
   };
-  const importFile = (file: File) => {
+  const importFile = async (file: File) => {
+    const scan = await inspectUpload(file, 'audio'); if (!scan.ok) { setError(scan.reason); return; }
     if (!/^audio\//.test(file.type) && !/\.(mp3|ogg|wav|m4a)$/i.test(file.name)) { setError('Escolhe um ficheiro de áudio (mp3/ogg/wav/m4a).'); return; }
     if (file.size > 12 * 1024 * 1024) { setError('Áudio demasiado grande para guardar no telemóvel (máx. 12 MB).'); return; }
     const reader = new FileReader();

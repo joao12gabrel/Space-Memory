@@ -43,6 +43,7 @@ import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare';
 import { appendLiveStep, type LiveTaskStep } from '../services/taskSteps'; // passos-vivos-chat-v193
 import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMessageText, trimUrlPunctuation } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
+import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ChatViewProps {
   userName: string;
@@ -1254,6 +1255,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
       const loaded: ChatAttachment[] = [];
       let totalChars = attachments.reduce((n, a) => n + (a.dataUrl?.length || 0) + (a.textContent?.length || 0), 0);
       for (const file of files.slice(0, slots)) {
+        const scan = await inspectUpload(file, 'chat'); // v244 APK/executavel nunca entra
+        if (!scan.ok) { errors.push(scan.reason); continue; }
+        if (scan.warnings.length) errors.push(scan.reason);
         const isImage = file.type.startsWith('image/');
         const isVideo = file.type.startsWith('video/');
         const limit = isImage ? 8 * 1024 * 1024 : isVideo ? 60 * 1024 * 1024 : 1024 * 1024;

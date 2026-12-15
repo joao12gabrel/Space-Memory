@@ -1,9 +1,11 @@
 // camadas-imagem-multiplas-v154: importar imagens como camadas sem rebentar
 // o armazenamento do telemóvel (reduz para 1024px, WebP com alfa se der).
+import { inspectUpload } from './uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 export interface ImportedImageLayer { dataUrl: string; width: number; height: number; name: string }
 
 export async function fileToImageLayer(file: File, maxSide = 1024): Promise<ImportedImageLayer | null> {
   if (!file.type.startsWith('image/')) return null;
+  if (!(await inspectUpload(file, 'image')).ok) return null; // v244 assinatura real
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
