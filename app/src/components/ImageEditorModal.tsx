@@ -166,6 +166,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const pinchRef = useRef<{ distance: number; zoom: number; pan: { x: number; y: number }; center: { x: number; y: number } } | null>(null);
   const panDragRef = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
   const detectedForRef = useRef<string>(''); // fundo-por-cor-v142
+  const detectBorderRef = useRef<() => Promise<void>>(async () => undefined); // editor-ecra-preto-v145
 
   const pushHistory = useCallback(
     (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size = canvasSize) => {
@@ -188,7 +189,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const isLegacyProgrammed = (l: EditorLayer) =>
       !!l.dataUrl?.startsWith('data:image/svg+xml') &&
       (l.type === 'object' || /fundo e cen[aá]rio/i.test(l.name));
-    const savedLayers = (item.layers || []).filter((l) => !isLegacyProgrammed(l));
+    const savedLayers = (Array.isArray(item.layers) ? item.layers : []).filter((l) => l && typeof l === 'object' && !isLegacyProgrammed(l)); // editor-ecra-preto-v145 dados antigos
     const baseLayers: EditorLayer[] =
       savedLayers.length > 0
         ? savedLayers.map((l) => ({ ...l }))
@@ -589,6 +590,18 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     void renderCanvas();
   }, [renderCanvas]);
 
+  // editor-ecra-preto-v145: este efeito TEM de ficar antes do return null —
+  // um hook depois de um return condicional fazia o React rebentar ao abrir
+  // o editor ("rendered more hooks") e a app inteira ficava em ecrã preto.
+  // fundo-por-cor-v142: deteta automaticamente a cor das bordas ao abrir.
+  useEffect(() => {
+    if (!item || detectedForRef.current === item.id || !layers.some((l) => l.type === 'image' && l.dataUrl)) return;
+    detectedForRef.current = item.id;
+    const timer = setTimeout(() => { void detectBorderRef.current(); }, 450);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id, layers.length]);
+
   if (!item) return null;
 
   const canUndo = historyIndex > 0;
@@ -671,8 +684,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
 
   // fundo-por-cor-v142: sujeito conhecido pelo título/visão protege-se ao remover a cor.
-  const identifiedSubject = [...(item.objectBoxes || [])].sort((a, b) => (b.confidence || 0) - (a.confidence || 0))[0];
-  const subjectLabel = identifiedSubject?.labelPt || identifiedSubject?.label || item.objects?.[0] || item.name || item.visionTitle || 'sujeito';
+  const safeObjectBoxes = (Array.isArray(item.objectBoxes) ? item.objectBoxes : []).filter((ob) => ob && ob.box && Number.isFinite(ob.box.x) && Number.isFinite(ob.box.y) && Number.isFinite(ob.box.w) && Number.isFinite(ob.box.h)); // editor-ecra-preto-v145
+  const identifiedSubject = [...safeObjectBoxes].sort((a, b) => (b.confidence || 0) - (a.confidence || 0))[0];
+  const subjectLabel = identifiedSubject?.labelPt || identifiedSubject?.label || (Array.isArray(item.objects) ? item.objects[0] : undefined) || item.name || item.visionTitle || 'sujeito';
   const yieldToPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 
   /**
@@ -1297,7 +1311,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // tapados por cor vizinha + uma camada por objeto, para selecionar,
   // ocultar/remover ou ficar só com um — sem modelo pesado.
   const handleSeparateVisionObjects = async () => {
-    const boxes = (item.objectBoxes || []).filter((ob) => ob.box.w > 0.03 && ob.box.h > 0.03).slice(0, 8);
+    const boxes = safeObjectBoxes.filter((ob) => ob.box.w > 0.03 && ob.box.h > 0.03).slice(0, 8);
     if (!boxes.length) { setObjectStatus('Ainda sem objetos identificados pela visão. Na galeria toca 📚 Aprender nesta imagem primeiro.'); return; }
     if (objectBusy || bgAiBusy || bgColorBusy) return;
     setObjectBusy(true);
@@ -1429,7 +1443,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
 
-  const handleDetectBorderColor = async () => {
+  const handleDetectBorderColor = async () => { // editor-ecra-preto-v145
     if (bgAiBusy || bgColorBusy) return;
     setBgColorBusy(true);
     await yieldToPaint();
@@ -1539,7 +1553,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     cctx.clip();
     cctx.drawImage(off, minX, minY, width, height, 0, 0, width, height);
     cctx.restore();
-    const known = (item.objectBoxes || []).find((ob) => {
+    const known = safeObjectBoxes.find((ob) => {
       const cx = (ob.box.x + ob.box.w / 2) * canvasSize.width;
       const cy = (ob.box.y + ob.box.h / 2) * canvasSize.height;
       return cx >= minX && cx <= maxX && cy >= minY && cy <= maxY;
@@ -1682,15 +1696,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
 
-  // fundo-por-cor-v142: deteta automaticamente a cor das bordas ao abrir.
-  useEffect(() => {
-    if (!item || detectedForRef.current === item.id || !layers.some((l) => l.type === 'image' && l.dataUrl)) return;
-    detectedForRef.current = item.id;
-    const timer = setTimeout(() => { void handleDetectBorderColor(); }, 450);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [item?.id, layers.length]);
-
+  detectBorderRef.current = handleDetectBorderColor; // editor-ecra-preto-v145
   const selectedLayer = layers.find((l) => l.id === activeLayerId);
   const objectLayers = layers.filter((l) => l.type === 'object');
 
@@ -1891,7 +1897,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5">
               <button type="button" disabled={bgAiBusy || bgColorBusy} onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleRemoveBackgroundLight(); }} className="min-h-[48px] px-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">✂️ Remover fundo</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('melhorar automaticamente com mais luz e contraste'); applyNaturalAdjustment('melhorar automaticamente com mais luz e contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✨ Melhorar luz/cor</button>
-              {(item.objectBoxes || []).slice(0, 2).map((ob) => { const label = ob.labelPt || ob.label; return (
+              {safeObjectBoxes.slice(0, 2).map((ob) => { const label = ob.labelPt || ob.label; return (
                 <button key={label} type="button" onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleSemanticObjectLayer(ob); }} className="min-h-[48px] px-2 rounded-xl bg-violet-500/20 border border-violet-400/35 text-violet-100 text-xs font-bold truncate">🎯 Destacar {label}</button>
               ); })}
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('cores vivas e vinheta suave'); applyNaturalAdjustment('cores vivas e vinheta suave'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🎨 Cores + vinheta</button>
@@ -1930,7 +1936,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             )}
             <button type="button" disabled={bgAiBusy || bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundLight()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgColorBusy ? 'A remover o fundo…' : `Remover fundo leve${identifiedSubject ? ` · manter ${subjectLabel}` : ''}`}</button>
             <p className="text-[11px] text-zinc-400">Rota leve: usa o título/caixa da visão e a cor das bordas — sem descarregar modelo, não encrava. <button type="button" disabled={bgAiBusy || bgColorBusy || objectBusy} onClick={() => void handleRemoveBackgroundAi()} className="underline font-bold text-zinc-300 disabled:opacity-50">{bgAiBusy ? 'IA pesada a recortar…' : 'IA pesada grátis (~45MB, opcional)'}</button></p>
-            {(item.objectBoxes || []).length > 0 && <button type="button" disabled={objectBusy || bgAiBusy || bgColorBusy} onClick={() => void handleSeparateVisionObjects()} className="w-full min-h-[48px] px-3 rounded-2xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-xs font-black disabled:opacity-50">{objectBusy ? 'A separar objetos…' : `🧩 Separar objetos da visão em camadas (${(item.objectBoxes || []).length})`}</button>}
+            {safeObjectBoxes.length > 0 && <button type="button" disabled={objectBusy || bgAiBusy || bgColorBusy} onClick={() => void handleSeparateVisionObjects()} className="w-full min-h-[48px] px-3 rounded-2xl bg-violet-500/25 border border-violet-400/45 text-violet-100 text-xs font-black disabled:opacity-50">{objectBusy ? 'A separar objetos…' : `🧩 Separar objetos da visão em camadas (${safeObjectBoxes.length})`}</button>}
 
             <div className="rounded-2xl border border-sky-400/25 bg-sky-500/8 p-2.5 space-y-2" aria-label="Remover fundo por cor">
               <div className="flex items-start justify-between gap-2">
@@ -1978,10 +1984,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
             <div className="space-y-1.5" aria-label="Objetos identificados">
               <span className="text-[11px] font-bold text-zinc-300 block">Objetos identificados nesta imagem{item.visionTitle || item.name ? ` · “${item.visionTitle || item.name}”` : ''}</span>
-              {(item.objectBoxes || []).length === 0 && (
+              {safeObjectBoxes.length === 0 && (
                 <p className="text-[11px] text-zinc-400">Ainda sem identificação por visão. Na galeria toca 📚 Aprender nesta imagem, ou aqui usa “Detetar contornos” / “Marcar à volta”.</p>
               )}
-              {(item.objectBoxes || []).map((ob, i) => {
+              {safeObjectBoxes.map((ob, i) => {
                 const label = ob.labelPt || ob.label;
                 const isSelected = selectedLayer?.type === 'object' && selectedLayer.name === `Objeto: ${label}`;
                 return (
