@@ -413,7 +413,7 @@ export const DrawingStudio: React.FC<{
       return true;
     } catch { return false; }
   };
-  const exportPng = async (save: boolean) => {
+  const exportImage = async (save: boolean, format: 'png' | 'jpg' = 'png') => { // desenho-zoom-jpg-final-v152
     exportingRef.current = true;
     try {
       const loaded = await ensureTraceLoaded();
@@ -423,11 +423,11 @@ export const DrawingStudio: React.FC<{
       if (hasContent && canvasLooksBlank()) { render(true); }
       if (hasContent && canvasLooksBlank()) { setNotice('O desenho saiu em branco na exportação — não guardei. Toca Guardar outra vez; se repetir, baixa a opacidade da foto para 100% e tenta de novo.'); return; }
       let url = '';
-      try { url = canvasRef.current?.toDataURL('image/png') || ''; }
+      try { url = canvasRef.current?.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92) || ''; }
       catch { setNotice('O navegador bloqueou exportar esta foto (CORS). Importa a foto para a galeria e abre o trace a partir dela — não guardei imagem branca.'); return; }
       if (!url || url.length < 100) { setNotice('Exportação vazia — não guardei nada. Tenta outra vez.'); return; }
       if (save) { onSave({ dataUrl: url, guess: guess.guess, originalUrl: traceUrl || undefined, traced: !!traceUrl, width: W, height: H }); }
-      else { const a = document.createElement('a'); a.href = url; a.download = 'space-memory-desenho.png'; a.click(); setNotice(includeTrace && traceUrl ? 'PNG descarregado com a foto + desenho, como se vê na folha.' : 'PNG descarregado só com o desenho.'); }
+      else { const a = document.createElement('a'); a.href = url; a.download = `space-memory-desenho-final.${format}`; a.click(); setNotice(includeTrace && traceUrl ? `${format.toUpperCase()} final descarregado com a foto + desenho, exatamente como se vê na folha.` : `${format.toUpperCase()} final descarregado só com o desenho, exatamente como se vê na folha.`); }
     } finally { exportingRef.current = false; render(); }
   };
 
@@ -441,16 +441,17 @@ export const DrawingStudio: React.FC<{
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
         <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = includeTrace && traceUrl ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
-        <button type="button" onClick={() => void exportPng(false)} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />PNG</button>
-        <button type="button" onClick={() => void exportPng(true)} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0"><Save className="w-4 h-4" />Guardar</button>
+        <button type="button" onClick={() => void exportImage(false, 'png')} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />PNG</button>
+        <button type="button" onClick={() => void exportImage(false, 'jpg')} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0"><Download className="w-4 h-4" />JPG</button>
+        <button type="button" onClick={() => void exportImage(true, 'png')} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0"><Save className="w-4 h-4" />Guardar</button>
         <button type="button" onClick={onClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
       </div>
 
       <div className={`relative z-0 flex-1 min-h-0 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto w-full flex flex-col gap-2.5 [&>*]:shrink-0 ${wide ? 'overflow-hidden max-w-none [&>section]:hidden [&>.assist]:hidden' : 'overflow-y-auto overscroll-contain scroll-pt-3 max-w-7xl landscape:grid landscape:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_330px] landscape:items-start'}`}>
         <div className={`relative mx-auto w-full ${wide ? 'flex-1 min-h-0 flex flex-col' : 'max-w-[560px] landscape:max-w-[min(100%,calc(100dvh-110px))] lg:max-w-[min(74dvh,760px)] landscape:col-start-1 landscape:row-start-1 landscape:row-span-8 landscape:sticky landscape:top-0'}`}>
-          <div className="mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar" aria-label="Zoom e auto-correção do desenho">
+          <div className="sticky top-0 z-20 mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl bg-[#050706]/95 backdrop-blur px-1 py-1" aria-label="Zoom do trace e auto-correção do desenho">
             <button type="button" onClick={() => zoomBy(0.8)} aria-label="Afastar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomOut className="w-5 h-5" /></button>
-            <span className="text-xs font-bold text-zinc-200 min-w-[52px] text-center shrink-0">{Math.round(view.scale * 100)}%</span>
+            <span className="text-xs font-bold text-zinc-200 min-w-[74px] text-center shrink-0">Zoom {Math.round(view.scale * 100)}%</span>
             <button type="button" onClick={() => zoomBy(1.25)} aria-label="Aproximar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomIn className="w-5 h-5" /></button>
             <button type="button" onClick={() => setView({ scale: 1, x: 0, y: 0 })} className="min-h-[44px] px-2.5 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold shrink-0">Repor</button>
             <button type="button" onClick={() => setTool(tool === 'hand' ? 'pen' : 'hand')} aria-pressed={tool === 'hand'} className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${tool === 'hand' ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 border border-white/10 text-zinc-100'}`}><Hand className="w-4 h-4" />Mover</button>
@@ -633,4 +634,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152';

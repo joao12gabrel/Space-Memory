@@ -1743,19 +1743,25 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     pushHistory(nextLayers, adjustments, 'Adicionar texto');
   };
 
-  const renderCleanSnapshotDataUrl = async (): Promise<string> => {
+  const renderCleanSnapshotDataUrl = async (format: 'png' | 'jpg' = 'png'): Promise<string> => {
     const cleanCanvas = document.createElement('canvas');
     cleanCanvas.width = canvasSize.width;
     cleanCanvas.height = canvasSize.height;
     await renderSceneToCanvas(cleanCanvas, false);
+    // editor-jpg-final-v152: JPG final exatamente da cena editada (fundo branco só onde há transparência, limitação do JPG).
+    if (format === 'jpg') {
+      const flat = document.createElement('canvas'); flat.width = cleanCanvas.width; flat.height = cleanCanvas.height;
+      const fctx = flat.getContext('2d'); if (fctx) { fctx.fillStyle = '#ffffff'; fctx.fillRect(0, 0, flat.width, flat.height); fctx.drawImage(cleanCanvas, 0, 0); }
+      return flat.toDataURL('image/jpeg', 0.92);
+    }
     return cleanCanvas.toDataURL('image/png');
   };
 
-  const handleExportPng = async () => {
-    const url = await renderCleanSnapshotDataUrl();
+  const handleExportImage = async (format: 'png' | 'jpg') => {
+    const url = await renderCleanSnapshotDataUrl(format);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `space-memory-${item.id}.png`;
+    a.download = `space-memory-final-${item.id}.${format}`;
     a.click();
   };
 
@@ -1868,12 +1874,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </>)}
           <button
             type="button"
-            onClick={() => void handleExportPng()}
-            aria-label="Exportar PNG"
+            onClick={() => void handleExportImage('png')}
+            aria-label="Descarregar imagem final PNG"
             className="min-h-[44px] px-2.5 rounded-xl bg-sky-500/20 text-sky-300 text-[11px] font-semibold flex items-center gap-1"
           >
             <Download className="w-3 h-3" />
             PNG
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExportImage('jpg')}
+            aria-label="Descarregar imagem final JPG"
+            className="min-h-[44px] px-2.5 rounded-xl bg-sky-500/20 text-sky-300 text-[11px] font-semibold flex items-center gap-1"
+          >
+            <Download className="w-3 h-3" />
+            JPG
           </button>
           <button
             type="button"
