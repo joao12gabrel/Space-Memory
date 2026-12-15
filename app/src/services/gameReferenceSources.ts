@@ -3,7 +3,7 @@
 // RAWG só com chave própria da pessoa (atribuição), Openverse CC para
 // imagens licenciadas. Screenshots são referência visual: nunca copiar
 // assets/nome/arte para dentro do jogo criado.
-export const gameReferenceSourcesVersion = 'fontes-jogos-retorno-assets-v258';
+export const gameReferenceSourcesVersion = 'hibrido-subway-tiros-fontes-v261+fontes-jogos-retorno-assets-v258';
 // v258: query curta EN + detalhe FreeToGame + fallback Wikimedia; assets nunca somem no routing.
 
 export interface GameReferenceSource {
@@ -20,6 +20,7 @@ export function isGameReferenceQuery(query: string): boolean {
 }
 export function freeToGameCategory(query: string): string {
   const t = norm(query);
+  if (/(subway|endless|metro|comboio)/.test(t) && /(tiros|shooter|fps|dispar)/.test(t)) return ''; // v261 híbrido: categoria shooter só trazia arena FPS
   if (/shooter|tiros|fps|disparar/.test(t)) return 'shooter';
   if (/corrida|racing|carro|carros/.test(t)) return 'racing';
   if (/futebol|soccer|desporto|esporte|sports/.test(t)) return 'sports';
@@ -31,6 +32,7 @@ export function freeToGameCategory(query: string): string {
 }
 export function gameReferenceEnglishQuery(query: string): string {
   const t = norm(query);
+  if (/(subway|metro|comboio|endless)/.test(t) && /(tiros|shooter|fps|dispar|pistola)/.test(t)) return 'endless runner shooter metro train game'; // v261 híbrido
   if (/subway|metro|comboio|endless/.test(t)) return 'metro train endless runner game';
   if (/shooter|tiros|fps|disparar/.test(t)) return 'first person shooter arena game';
   if (/pesca|peixe|fishing/.test(t)) return 'fishing game lake boat';
@@ -153,10 +155,16 @@ export async function searchGameReferenceSources(
   const settled = await Promise.allSettled(tasks);
   const out: GameReferenceSource[] = []; const seen = new Set<string>();
   for (const s of settled) if (s.status === 'fulfilled') for (const r of s.value) {
-    if (!seen.has(r.url)) { seen.add(r.url); out.push(r); }
+    // v261 sem duplicados: mesma URL, mesmo título+origem ou mesma imagem.
+    const keys = [r.url.replace(/\/$/, ''), `${norm(r.title)}|${r.origin}`, r.imageUrl || ''].filter(Boolean);
+    if (keys.some((k) => seen.has(k))) continue;
+    keys.forEach((k) => seen.add(k)); out.push(r);
   }
-  // Fontes de jogo primeiro; Wikipédia (quando vier do aiRouter) fica depois.
-  return out.slice(0, 5);
+  // Relevância do pedido manda; imagem só desempata. Fontes de jogo primeiro.
+  const terms = norm(`${query} ${gameReferenceEnglishQuery(query)}`).split(/[^a-z0-9]+/).filter((x) => x.length >= 4);
+  const score = (r: GameReferenceSource) => terms.reduce((a, term) => a + (norm(`${r.title} ${r.snippet}`).includes(term) ? 2 : 0), 0)
+    + (r.imageUrl ? 0.5 : 0) + (['FreeToGame','RAWG'].includes(r.origin) ? 0.25 : 0);
+  return out.sort((a, b) => score(b) - score(a)).slice(0, 5);
 }
 export const GAME_REFERENCE_SOURCES_CATALOG = [
   { name: 'FreeToGame', key: 'sem chave', use: 'catálogo free-to-play: género, plataforma, descrição, thumbnail e screenshots no detalhe', terms: 'atribuição com link; máx. ~10 pedidos/s; screenshots só referência' },
@@ -176,5 +184,5 @@ export function validateGameReferenceSources(): boolean {
   return isGameReferenceQuery('cria jogo tipo Subway') && freeToGameCategory('jogo de tiros') === 'shooter'
     && ftg[0]?.origin === 'FreeToGame' && !!ftg[0]?.imageUrl && /FreeToGame/.test(ftg[0]?.attribution || '')
     && rawg[0]?.origin === 'RAWG' && !!rawg[0]?.imageUrl && ov[0]?.origin === 'Openverse'
-    && GAME_REFERENCE_SOURCES_CATALOG.length >= 6 && gameReferenceEnglishQuery('cria jogo tipo Subway com comboios') === 'metro train endless runner game' && parseWikimediaImages({query:{pages:{1:{title:'File:Metro.jpg',imageinfo:[{descriptionurl:'https://commons.wikimedia.org/wiki/File:Metro.jpg',thumburl:'https://upload.wikimedia.org/m.jpg',extmetadata:{LicenseShortName:{value:'CC BY 4.0'},Artist:{value:'Ana'}}}]}}}})[0]?.imageUrl?.includes('upload.wikimedia.org') === true;
+    && GAME_REFERENCE_SOURCES_CATALOG.length >= 6 && gameReferenceEnglishQuery('cria jogo tipo Subway com comboios') === 'metro train endless runner game' && gameReferenceEnglishQuery('Subway com tiros e pistola') === 'endless runner shooter metro train game' && freeToGameCategory('Subway com tiros') === '' && parseWikimediaImages({query:{pages:{1:{title:'File:Metro.jpg',imageinfo:[{descriptionurl:'https://commons.wikimedia.org/wiki/File:Metro.jpg',thumburl:'https://upload.wikimedia.org/m.jpg',extmetadata:{LicenseShortName:{value:'CC BY 4.0'},Artist:{value:'Ana'}}}]}}}})[0]?.imageUrl?.includes('upload.wikimedia.org') === true;
 }

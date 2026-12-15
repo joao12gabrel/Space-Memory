@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -137,7 +137,8 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
     const profile = genre; // endless/racing/sports/fps/fighting/survival/puzzle/platform/adventure = ids de controlos
-    const objective = endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
+    const hybrid = endless && /tiros?|dispar\w*|shooter|fps|pistola|inimigos? armados?/.test(normText(cmd.instruction)) && !/sem (armas|tiros|disparos)/.test(normText(cmd.instruction)); // v261
+    const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
       : genre === 'sports' ? 'Chuta a bola e marca pontos'
       : genre === 'fps' ? 'Mira, dispara e sobrevive'
@@ -177,12 +178,12 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
         logic: sanitizeGameLogic({ ...prevLogic,
           coinsEnabled: endless || /moeda/.test(normText(cmd.instruction)),
           coinValue: 10, coinTarget: endless ? 30 : prevLogic.coinTarget,
-          menuEnabled: true, menuTitle: endless ? 'Metro Infinito' : racing ? (timeOfDay === 'night' ? 'Corrida Noturna' : 'Corrida') : prevLogic.menuTitle,
+          menuEnabled: true, menuTitle: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : racing ? (timeOfDay === 'night' ? 'Corrida Noturna' : 'Corrida') : prevLogic.menuTitle,
           menuStyle: racing ? 'racing' : prevLogic.menuStyle,
           minimapEnabled: endless ? false : prevLogic.minimapEnabled,
           gpsEnabled: endless ? false : prevLogic.gpsEnabled,
           hud: { ...prevLogic.hud, scoreEnabled: true, coinsEnabled: endless || /moeda/.test(normText(cmd.instruction)),
-            healthEnabled: genre !== 'racing' && genre !== 'puzzle', ammoEnabled: genre === 'fps' || genre === 'survival' } }) }) };
+            healthEnabled: genre !== 'racing' && genre !== 'puzzle', ammoEnabled: genre === 'fps' || genre === 'survival' || hybrid } }) }) };
     const player = next.objects.find((o) => o.role === 'player');
     if (player) { player.animation = endless || racing ? 'run' : 'idle'; player.x = 0; player.z = 0; }
     void GENRE_ANIM;
@@ -199,7 +200,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
   }
   const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
-    : cmd.kind === 'game' ? (cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
+    : cmd.kind === 'game' ? (cmd.genre === 'endless' && /tiros?|dispar|shooter|pistola/.test(normText(cmd.instruction)) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
   return { project: next, code, ok: true, message: [
     `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,

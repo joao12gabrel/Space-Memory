@@ -58,7 +58,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
   const bpRel = logic.blueprint?.relevant || {}; // v253 so sistemas deste jogo
   const weaponsOn = bpRel.weapons===true || logic.systems.ammoEnabled || logic.systems.inventoryEnabled;
-  const perspectiveOn = !logic.blueprint || ['fps','survival','adventure','platform'].includes(logic.blueprint.genre);
+  const perspectiveOn = !logic.blueprint || ['fps','survival','adventure','platform'].includes(logic.blueprint.genre); const coverOn = logic.coverEnabled!==false && (!logic.blueprint || bpRel.cover===true); // v261 sem Encostar em Subway/pesca
   const rainOnRelevant = !logic.blueprint || (logic.blueprint.systems||[]).some((x:any)=>x.id==='clima');
   const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb')
     || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // v228 GLB nunca jogador
@@ -97,7 +97,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
   const candidates=project.objects.filter(isPlayableCharacter); // v228 trocaveis sem GLB (GLB so NPC/inimigo)
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
-  const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?3:0); // v227 punho/soco por omissao
+  const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'||logic.systems.ammoEnabled?3:0); // v261 híbrido começa de pistola, não punho
   const [perspective,setPerspective]=useState<Perspective>(logic.perspective||defaultPerspectiveFor(profileId)); const perspectiveRef=useRef(perspective); perspectiveRef.current=perspective; const coverRequestRef=useRef(false); const [inCover,setInCover]=useState(false); const inCoverRef=useRef(false); // v235
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const cheatRequestRef=useRef<CheatId|''>(''); const cheatBufferRef=useRef<CheatToken[]>([]); const cheatBufferAtRef=useRef(0); // v246 sequencia
@@ -148,8 +148,13 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables}});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
+  const restart=useCallback(()=>{feedbackPausedRef.current=false;setFeedbackOpen(false);setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables}});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
+  const feedbackPausedRef=useRef(false); // v261 feedback pausa o jogo
+  const toggleFeedback=useCallback((open?:boolean)=>{setFeedbackOpen(prev=>{const next=open??!prev;
+    if(next&&!prev&&!pausedRef.current&&!menuOpenRef.current){feedbackPausedRef.current=true;pausedRef.current=true;setPaused(true);}
+    if(!next&&prev&&feedbackPausedRef.current){feedbackPausedRef.current=false;pausedRef.current=false;setPaused(false);}
+    return next;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
       if(!document.fullscreenElement) await rootRef.current?.requestFullscreen();
@@ -207,7 +212,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -896,12 +901,12 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {Object.entries(hud.vars||{}).filter(([k])=>['peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k}>{k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':'🧩'} {k} {Math.round(Number(v)||0)}</span>)}
         <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
-        <button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>
-        <button type="button" aria-label={audioOn?'Desligar som':'Ligar som'} aria-pressed={audioOn}
+        {!menuOpen&&<button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>}
+        {!menuOpen&&<button type="button" aria-label={audioOn?'Desligar som':'Ligar som'} aria-pressed={audioOn}
           onClick={()=>{const next=saveAudioProfile({...audioProfileRef.current,enabled:!audioOn});audioProfileRef.current=next;setAudioOn(next.enabled);if(next.enabled){audioStartedRef.current=false;startAudio();playGameAudio(next,'ui');}else{stopSceneAudio();audioStartedRef.current=false;}}}
           className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
-          {audioOn?<Volume2 className="w-5 h-5"/>:<VolumeX className="w-5 h-5"/>}</button>
-        <button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>
+          {audioOn?<Volume2 className="w-5 h-5"/>:<VolumeX className="w-5 h-5"/>}</button>}
+        {!menuOpen&&<button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>}
       </header>
 
       {logic.hud.healthEnabled&&logic.hud.healthStyle==='bar'&&<div className="absolute z-20 left-3 top-[64px] w-[min(46vw,220px)]" role="meter" aria-label="Barra de vida" aria-valuemin={0} aria-valuemax={logic.hud.healthMax} aria-valuenow={Math.round(hud.health)}>
@@ -921,14 +926,14 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <p className="text-[11px] font-black drop-shadow">😮‍💨 Fôlego {hud.stamina}%{hud.stamina<=1?' · cansado':''}</p>
         <div className="h-2.5 rounded-full bg-black/70 border border-white/40 overflow-hidden"><div className="h-full transition-[width] duration-150" style={{width:`${hud.stamina}%`,background:hud.stamina<25?'#f97316':'#38bdf8'}}/></div>
       </div>}
-      <div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw] pointer-events-none [&_button]:pointer-events-auto">
+      {!menuOpen&&<div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw] pointer-events-none [&_button]:pointer-events-auto">
         {candidates.length>1&&<div className="flex gap-1.5 overflow-x-auto max-w-[72vw] pb-1" aria-label="Trocar personagem">
           {candidates.map(c=><button key={c.id} type="button" aria-pressed={c.id===activeId}
             onClick={()=>{startAudio();switchRequestRef.current=c.id;}}
             className={`min-h-[44px] px-2.5 rounded-full backdrop-blur border text-xs font-black ${c.id===activeId?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>🧍 {c.name.slice(0,14)}</button>)}
         </div>}
         <div className="flex gap-1.5">
-          {weaponsOn&&<button type="button" onClick={()=>{startAudio();weaponRequestRef.current=true;}} aria-label="Trocar arma"
+          {weaponsOn&&!logic.systems.inventoryEnabled&&<button type="button" onClick={()=>{startAudio();weaponRequestRef.current=true;}} aria-label="Trocar arma"
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🔄 {weaponAt(weaponIndex).icon} {weaponAt(weaponIndex).name}</button>}
           {logic.systems.spectatorEnabled&&<button type="button" onClick={()=>{startAudio();spectatorRequestRef.current=9;}} aria-pressed={hud.spectator} aria-label="Modo espectador"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${hud.spectator?'bg-cyan-300 text-cyan-950 border-cyan-100':'bg-black/55 text-white border-white/25'}`}>👁️ Espectador</button>}
@@ -944,10 +949,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${rainOn?'bg-sky-400 text-sky-950 border-sky-200':'bg-black/55 text-white border-white/25'}`}>🌧️ Chuva</button>}
           {perspectiveOn&&<button type="button" onClick={()=>setPerspective(v=>v==='first'?'third':'first')} aria-pressed={perspective==='first'} aria-label="Primeira ou terceira pessoa"
             className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">{perspectiveLabel(perspective)}</button>}
-          {logic.coverEnabled!==false&&<button type="button" onClick={()=>{startAudio();coverRequestRef.current=true;}} aria-pressed={inCover} aria-label="Encostar à parede"
+          {coverOn&&<button type="button" onClick={()=>{startAudio();coverRequestRef.current=true;}} aria-pressed={inCover} aria-label="Encostar à parede"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${inCover?'bg-amber-300 text-amber-950 border-amber-100':'bg-black/55 text-white border-white/25'}`}>🧱 Encostar</button>}
         </div>
-      </div>
+      </div>}
       {/* v226 chat OPCIONAL: so existe se logic.chatEnabled (pedido da pessoa) */}
       {sanitizeCheats(logic.cheats).enabled&&cheatsOpen&&<section className="absolute z-40 right-2 bottom-[min(58vw,236px)] w-[min(88vw,340px)] max-h-[62dvh] overflow-y-auto rounded-2xl bg-zinc-950/94 backdrop-blur border border-amber-300/40 p-2.5 space-y-2" aria-label="Cheats deste jogo">
           <p className="text-xs font-black">🎮 Cheats deste jogo <span className="font-semibold text-zinc-400">(só porque pediste)</span></p>
@@ -1132,10 +1137,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <p className="text-[11px] font-black text-white bg-black/55 rounded-full px-2 py-0.5 inline-block">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>
         </div>
       </div>}
-      <button type="button" onClick={()=>setFeedbackOpen(v=>!v)} aria-expanded={feedbackOpen} aria-label="Feedback deste teste"
-        className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[52px] px-3 rounded-full bg-black/60 backdrop-blur border border-white/25 text-xs font-black">💬 Feedback</button>
+      {!menuOpen&&<button type="button" onClick={()=>toggleFeedback()} aria-expanded={feedbackOpen} aria-label="Feedback deste teste (pausa o jogo)"
+        className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[52px] px-3 rounded-full bg-black/60 backdrop-blur border border-white/25 text-xs font-black">⭐ Feedback{feedbackOpen?' · ⏸ pausa':''}</button>}
       {feedbackOpen&&<section className="absolute z-40 left-2 bottom-[min(64vw,252px)] w-[min(88vw,320px)] rounded-2xl bg-zinc-950/95 backdrop-blur border border-emerald-300/40 p-3 space-y-2" aria-label="Feedback deste teste de jogo">
-        <p className="text-sm font-black">Como correu este teste?</p>
+        <p className="text-sm font-black">Como correu este teste? <span className="text-emerald-300">⏸ jogo em pausa</span></p>
         <input value={feedbackNote} onChange={e=>setFeedbackNote(e.target.value.slice(0,300))} placeholder="Ex.: câmara dentro da parede, arma invisível…" aria-label="Nota do feedback"
           className="w-full min-h-[48px] rounded-xl bg-black/50 border border-white/15 px-3 text-base" />
         <div className="flex gap-2">
@@ -1144,9 +1149,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
               setFeedbackDone(fb.saved?(vote==='ok'?'Guardado 👍 Obrigado!':'Guardado 👎 Vamos corrigir.'):'Feedback registado nesta sessão; armazenamento cheio/privado não deixou guardar.');setFeedbackNote('');}}>{label}</button>)}
         </div>
         {!!feedbackDone&&<p className="text-xs font-bold text-emerald-200" aria-live="polite">{feedbackDone}</p>}
-        <button type="button" onClick={()=>setFeedbackOpen(false)} className="w-full min-h-[44px] rounded-xl bg-white/10 font-bold">Fechar</button>
+        <button type="button" onClick={()=>toggleFeedback(false)} className="w-full min-h-[44px] rounded-xl bg-white/10 font-bold">Fechar e continuar ▶</button>
       </section>}
-      <button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-3 bottom-[min(52vw,196px)] min-w-[52px] min-h-[52px] px-1 flex-col`} aria-label="Câmara: alternar atrás, frente, lado e topo" title="Câmara"><span className="text-lg leading-none">📷</span><span className="text-[9px] font-black leading-none">Câmara</span></button> {/* v255 etiqueta visivel */}
+      {!menuOpen&&<button type="button" {...hold('camera')} className={`${btn} absolute z-20 right-3 bottom-[min(52vw,196px)] min-w-[52px] min-h-[52px] px-1 flex-col`} aria-label="Câmara: alternar atrás, frente, lado e topo" title="Câmara"><span className="text-lg leading-none">📷</span><span className="text-[9px] font-black leading-none">Câmara</span></button>} {/* v255 etiqueta visivel · v261 sem duplicar no menu */}
       {!isFullscreen&&<p className="absolute z-10 bottom-1 left-1/2 -translate-x-1/2 text-[10px] text-white/70 whitespace-nowrap">Toca ⛶ para tela cheia horizontal</p>}
     </div>
   );
