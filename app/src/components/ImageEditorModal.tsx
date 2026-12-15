@@ -21,6 +21,8 @@ import {
   ScanSearch,
   Scissors,
   Shapes,
+  Lightbulb,
+  MoreHorizontal,
   SlidersHorizontal,
   Sparkles,
   Trash2,
@@ -101,8 +103,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [activeTool, setActiveTool] = useState<EditorTool>('objects');
   const [canvasSize, setCanvasSize] = useState({ width: 512, height: 512 });
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
+  const [headerMore, setHeaderMore] = useState(false); // editor-espacoso-v140
+  const [showIdeas, setShowIdeas] = useState(false); // sugestoes-edicao-v140
+  const [pinned, setPinned] = useState(false); // fixar-ok-x-v140
+  const [feedback, setFeedback] = useState<'ok' | 'nok' | undefined>(undefined);
+  const [metaStatus, setMetaStatus] = useState('');
 
-  // editor-sem-programados-v139 · editor-proporcao-original-v138 · editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
+  // editor-espacoso-v140 · editor-sem-programados-v139 · editor-proporcao-original-v138 · editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
   const [objectStatus, setObjectStatus] = useState('');
   const [showObjectOutline, setShowObjectOutline] = useState(true);
   const [lassoMode, setLassoMode] = useState(false);
@@ -132,7 +139,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // Linha do tempo / histórico
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [timelineOpen, setTimelineOpen] = useState(true);
+  const [timelineOpen, setTimelineOpen] = useState(false); // editor-espacoso-v140: fechada por defeito
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const paintBufferRef = useRef<HTMLCanvasElement | null>(null);
@@ -163,6 +170,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   useEffect(() => {
     if (!item) return;
+    setPinned(!!item.pinned); setFeedback(item.feedback); setMetaStatus('');
     let cancelled = false;
     // v139: camadas antigas de stickers/objetos programados (SVG gerado por
     // código, ex.: cão dourado) não voltam a aparecer no editor.
@@ -1548,6 +1556,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const finalUrl = await renderCleanSnapshotDataUrl();
     onSave({
       ...item,
+      pinned,
+      feedback,
       imageUrl: finalUrl,
       width: canvasSize.width,
       height: canvasSize.height,
@@ -1565,12 +1575,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#050706] flex flex-col pt-safe pb-safe">
       {/* Cabeçalho do Editor */}
-      <header className="h-auto min-h-[56px] px-3 py-2 border-b border-white/10 bg-[#0a0f0d] flex flex-wrap items-center justify-between gap-2 shrink-0"><p className="hidden md:block text-sm font-bold text-zinc-100 mr-1">Editor</p>
+      <header className="px-2 py-1.5 border-b border-white/10 bg-[#0a0f0d] flex items-center justify-between gap-1 shrink-0"><p className="hidden md:block text-sm font-bold text-zinc-100 mr-1">Editor</p>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-3 rounded-xl bg-white/8 hover:bg-white/14 text-zinc-100 text-xs font-semibold flex items-center gap-1"
+            aria-label="Fechar editor" className="min-h-[44px] px-2.5 rounded-xl bg-white/8 hover:bg-white/14 text-zinc-100 text-xs font-semibold flex items-center gap-1"
           >
             <X className="w-3.5 h-3.5" />
             Fechar
@@ -1606,54 +1616,50 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => setHeaderMore((v) => !v)} aria-expanded={headerMore} aria-label="Fixar, avaliar OK ou não OK" className={`min-h-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-[11px] font-black ${headerMore ? 'bg-amber-300 text-zinc-950' : pinned || feedback ? 'bg-amber-300/20 text-amber-200 border border-amber-300/40' : 'bg-white/6 text-zinc-200'}`}>{pinned ? '★' : '☆'} Fixar/OK</button>
+          {headerMore && (<>
           <button
             type="button"
-            onClick={() => {
-              if (!item) return;
-              const updated: GalleryItem = { ...item, pinned: !item.pinned };
-              onSave(updated);
-            }}
-            title={item.pinned ? 'Estética fixada' : 'Fixar estética'}
+            aria-pressed={pinned}
+            onClick={() => { const next = !pinned; setPinned(next); setMetaStatus(next ? '★ Fixado: fica guardado ao tocar Guardar.' : 'Fixar desligado.'); onSave({ ...item, pinned: next, feedback }); }}
+            title={pinned ? 'Estética fixada' : 'Fixar estética'}
             className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold border flex items-center gap-1 ${
-              item.pinned
+              pinned
                 ? 'bg-amber-400 text-zinc-950 border-amber-300'
                 : 'bg-white/6 text-zinc-300 border-white/10'
             }`}
           >
-            {item.pinned ? '★ Fixado' : '☆ Fixar'}
+            {pinned ? '★ Fixado' : '☆ Fixar'}
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (!item) return;
-              const updated: GalleryItem = { ...item, feedback: item.feedback === 'ok' ? undefined : 'ok' };
-              onSave(updated);
-            }}
+            aria-pressed={feedback === 'ok'}
+            onClick={() => { const next = feedback === 'ok' ? undefined : 'ok'; setFeedback(next); setMetaStatus(next ? '✓ Marcado OK.' : 'Avaliação OK removida.'); onSave({ ...item, pinned, feedback: next }); }}
             title="Avaliar edição como OK"
             className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-semibold ${
-              item.feedback === 'ok' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300'
+              feedback === 'ok' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300'
             }`}
           >
             ✓ OK
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (!item) return;
-              const updated: GalleryItem = { ...item, feedback: item.feedback === 'nok' ? undefined : 'nok' };
-              onSave(updated);
-            }}
+            aria-pressed={feedback === 'nok'}
+            aria-label="Avaliar edição como não OK"
+            onClick={() => { const next = feedback === 'nok' ? undefined : 'nok'; setFeedback(next); setMetaStatus(next ? '✗ Marcado não OK: a IA aprende com isto.' : 'Avaliação removida.'); onSave({ ...item, pinned, feedback: next }); }}
             title="Avaliar edição como Não OK"
             className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-semibold ${
-              item.feedback === 'nok' ? 'bg-red-500 text-white' : 'bg-white/6 text-zinc-300'
+              feedback === 'nok' ? 'bg-red-500 text-white' : 'bg-white/6 text-zinc-300'
             }`}
           >
             ✗
           </button>
+          </>)}
           <button
             type="button"
             onClick={() => void handleExportPng()}
+            aria-label="Exportar PNG"
             className="min-h-[44px] px-2.5 rounded-xl bg-sky-500/20 text-sky-300 text-[11px] font-semibold flex items-center gap-1"
           >
             <Download className="w-3 h-3" />
@@ -1670,11 +1676,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         </div>
       </header>
 
+      {headerMore && metaStatus && <p role="status" className="shrink-0 px-3 py-1.5 bg-amber-300/10 border-b border-amber-300/20 text-[11px] font-semibold text-amber-100">{metaStatus}</p>}
       {/* Linha do tempo visual da imagem */}
       {timelineOpen && (
-        <div className="px-3 py-1.5 border-b border-white/8 bg-[#070b09] flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+        <div className="px-2 py-1 border-b border-white/8 bg-[#070b09] flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0">
           <span className="text-[11px] font-mono text-zinc-500 whitespace-nowrap mr-1">
-            Linha do tempo:
+            Histórico:
           </span>
           {history.map((snap, idx) => {
             const current = idx === historyIndex;
@@ -1697,14 +1704,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       )}
 
       {/* Canvas central responsivo com seleção e arrasto direto em tempo real */}
-      <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 bg-[#040605] overflow-hidden relative">
-        <div className="absolute right-2 top-2 z-10 flex items-center gap-1 rounded-2xl border border-white/12 bg-black/75 p-1 backdrop-blur" aria-label="Zoom e mover imagem">
-          <button type="button" onClick={() => applyZoom(zoom - 0.25)} disabled={zoom <= 1} aria-label="Diminuir zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-100 disabled:opacity-35 flex items-center justify-center"><ZoomOut className="w-4 h-4" /></button>
-          <button type="button" onClick={resetZoom} aria-label="Repor zoom" className="min-h-[44px] min-w-[52px] px-1 rounded-xl bg-white/8 text-[11px] font-bold text-zinc-100">{Math.round(zoom * 100)}%</button>
-          <button type="button" onClick={() => applyZoom(zoom + 0.25)} disabled={zoom >= 4} aria-label="Aumentar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-100 disabled:opacity-35 flex items-center justify-center"><ZoomIn className="w-4 h-4" /></button>
-          <button type="button" onClick={() => { if (zoom <= 1) applyZoom(2); setPanMode((v) => !v); }} aria-pressed={panMode} aria-label="Mover imagem ampliada" className={`min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center ${panMode ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}><Hand className="w-4 h-4" /></button>
-        </div>
-        {panMode && <p className="absolute left-2 top-2 z-10 max-w-[150px] rounded-xl border border-emerald-400/30 bg-black/75 px-2.5 py-2 text-[11px] font-semibold text-emerald-200">Arrasta para mover · pinça para zoom</p>}
+      {/* editor-espacoso-v140: zoom em barra própria, nunca por cima da imagem */}
+      <div className="shrink-0 px-2 py-1 bg-[#040605] flex items-center gap-1" aria-label="Zoom e mover imagem">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-zinc-400">{panMode ? 'Arrasta para mover · pinça para zoom' : selectedLayer?.type === 'object' ? selectedLayer.name : 'Imagem'}</span>
+        <button type="button" onClick={() => applyZoom(zoom - 0.25)} disabled={zoom <= 1} aria-label="Diminuir zoom" className="min-h-[40px] min-w-[40px] rounded-xl bg-white/8 text-zinc-100 disabled:opacity-35 flex items-center justify-center"><ZoomOut className="w-4 h-4" /></button>
+        <button type="button" onClick={resetZoom} aria-label="Repor zoom" className="min-h-[40px] min-w-[50px] px-1 rounded-xl bg-white/8 text-[11px] font-bold text-zinc-100">{Math.round(zoom * 100)}%</button>
+        <button type="button" onClick={() => applyZoom(zoom + 0.25)} disabled={zoom >= 4} aria-label="Aumentar zoom" className="min-h-[40px] min-w-[40px] rounded-xl bg-white/8 text-zinc-100 disabled:opacity-35 flex items-center justify-center"><ZoomIn className="w-4 h-4" /></button>
+        <button type="button" onClick={() => { if (zoom <= 1) applyZoom(2); setPanMode((v) => !v); }} aria-pressed={panMode} aria-label="Mover imagem ampliada" className={`min-h-[40px] min-w-[40px] rounded-xl flex items-center justify-center ${panMode ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}><Hand className="w-4 h-4" /></button>
+      </div>
+      <div className="flex-1 min-h-0 flex flex-col items-center justify-center px-2 pb-1 bg-[#040605] overflow-hidden relative">
         <canvas
           ref={canvasRef}
           width={canvasSize.width}
@@ -1715,7 +1723,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           onPointerCancel={handlePointerUp}
           onWheel={(e) => { e.preventDefault(); applyZoom(zoom + (e.deltaY < 0 ? 0.2 : -0.2)); }}
           onDoubleClick={() => (zoom > 1 ? resetZoom() : applyZoom(2.5))}
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center', aspectRatio: `${canvasSize.width} / ${canvasSize.height}`, width: `min(100%, calc((100dvh - 390px) * ${canvasSize.width / Math.max(1, canvasSize.height)}))`, height: 'auto', flex: 'none' }}
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center', aspectRatio: `${canvasSize.width} / ${canvasSize.height}`, width: `min(100%, calc((100dvh - 315px) * ${canvasSize.width / Math.max(1, canvasSize.height)}))`, height: 'auto', flex: 'none' }}
           className={`max-h-full max-w-full w-auto h-auto rounded-2xl border border-white/12 shadow-2xl touch-none ${
             panMode ? 'cursor-grab active:cursor-grabbing' : activeTool === 'draw' || lassoMode || (activeTool === 'clean' && cleanMode !== 'bg-auto')
               ? 'cursor-crosshair'
@@ -1726,7 +1734,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           (selectedLayer.type === 'object' || selectedLayer.type === 'text') &&
           activeTool !== 'draw' &&
           activeTool !== 'clean' && (
-            <div className="relative z-10 mt-1.5 px-2.5 py-1 rounded-full bg-black/75 border border-emerald-500/35 flex items-center gap-2 text-[11px] text-zinc-200 max-w-full">
+            <div className="relative z-10 mt-1 px-2.5 py-0.5 rounded-full bg-black/75 border border-emerald-500/35 flex items-center gap-2 text-[11px] text-zinc-200 max-w-full">
               <Move className="w-3 h-3 text-emerald-400 shrink-0" />
               <span className="truncate max-w-[170px] font-medium">{selectedLayer.name}</span>
               <button
@@ -1744,27 +1752,51 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       </div>
 
       {/* Folha de ferramentas reais do editor */}
-      <div className="rounded-t-3xl border-t border-white/15 bg-[#0a0f0d]/95 backdrop-blur-md shadow-[0_-14px_36px_rgba(0,0,0,0.72)] px-3 pt-2 pb-2.5 shrink-0 w-full max-w-3xl mx-auto">
-        <button
-          type="button"
-          onClick={() => setSheetCollapsed((v) => !v)}
-          aria-label={sheetCollapsed ? 'Expandir folha do editor' : 'Recolher folha do editor'}
-          className="w-full flex flex-col items-center pb-1.5"
-        >
-          <span className="w-10 h-1.5 rounded-full bg-white/20" />
-        </button>
+      <div className="rounded-t-3xl border-t border-white/15 bg-[#0a0f0d]/95 backdrop-blur-md shadow-[0_-14px_36px_rgba(0,0,0,0.72)] px-3 pt-1.5 pb-2 shrink-0 w-full max-w-3xl mx-auto">
+        <div className="flex items-center gap-2 pb-1">
+          <button type="button" onClick={() => { setShowIdeas((v) => !v); setSheetCollapsed(false); }} aria-expanded={showIdeas} className={`min-h-[40px] px-3 rounded-full text-[11px] font-black flex items-center gap-1.5 ${showIdeas ? 'bg-amber-300 text-zinc-950' : 'bg-amber-300/15 border border-amber-300/35 text-amber-200'}`}><Lightbulb className="w-3.5 h-3.5" /> Ideias</button>
+          <button type="button" onClick={() => setSheetCollapsed((v) => !v)} aria-label={sheetCollapsed ? 'Expandir folha do editor' : 'Recolher folha do editor para ver a imagem maior'} className="flex-1 min-h-[40px] flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold text-zinc-400"><span className="w-10 h-1.5 rounded-full bg-white/20" />{sheetCollapsed ? 'Mostrar ferramentas' : 'Recolher'}</button>
+          <span className="w-[76px] text-right text-[10px] font-semibold text-zinc-500">{canvasSize.width}×{canvasSize.height}</span>
+        </div>
 
         {!sheetCollapsed && (
-          <div className="max-h-[38dvh] md:max-h-[300px] overflow-y-auto">
+          <div className="max-h-[31dvh] md:max-h-[280px] overflow-y-auto overscroll-contain pr-0.5">
+        {showIdeas && (
+          <div className="max-w-lg mx-auto space-y-2" aria-label="Sugestões de edição">
+            <p className="text-[11px] text-zinc-400">Ideias para esta imagem — toca para aplicar ou abrir a ferramenta. Nada muda sem tocares.</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" disabled={bgAiBusy} onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleRemoveBackgroundAi(); }} className="min-h-[48px] px-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black disabled:opacity-50">✂️ Remover fundo</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('melhorar automaticamente com mais luz e contraste'); applyNaturalAdjustment('melhorar automaticamente com mais luz e contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✨ Melhorar luz/cor</button>
+              {(item.objectBoxes || []).slice(0, 2).map((ob) => { const label = ob.labelPt || ob.label; return (
+                <button key={label} type="button" onClick={() => { setShowIdeas(false); setActiveTool('objects'); void handleSemanticObjectLayer(ob); }} className="min-h-[48px] px-2 rounded-xl bg-violet-500/20 border border-violet-400/35 text-violet-100 text-xs font-bold truncate">🎯 Destacar {label}</button>
+              ); })}
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('cores vivas e vinheta suave'); applyNaturalAdjustment('cores vivas e vinheta suave'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🎨 Cores + vinheta</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('preto e branco com mais contraste'); applyNaturalAdjustment('preto e branco com mais contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">◐ Preto e branco</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('transform'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✂️ Cortar / rodar</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('text'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">T Adicionar texto</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('draw'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🖌️ Desenhar por cima</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('clean'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🧹 Limpar texto/logo</button>
+            </div>
+            <div className="flex flex-wrap gap-1.5" aria-label="Prompts de ajuste sugeridos">
+              {['mais luz e contraste', 'tom quente dourado', 'mais suave e delicado', 'cores vivas', 'vinheta suave'].map((chip) => (
+                <button key={chip} type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText(chip); applyNaturalAdjustment(chip); }} className="min-h-[40px] px-2.5 rounded-full bg-amber-300/12 border border-amber-300/30 text-[11px] font-semibold text-amber-100">“{chip}”</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!showIdeas && (<>
         {activeTool === 'objects' && (
           <div className="max-w-lg mx-auto space-y-2.5">
+            {objectStatus && <p role="status" className="rounded-xl border border-sky-400/25 bg-sky-500/10 px-2.5 py-2 text-[11px] font-semibold text-sky-200">{objectStatus}</p>}
+            <button type="button" disabled={bgAiBusy} onClick={() => void handleRemoveBackgroundAi()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black flex items-center justify-center gap-2 disabled:opacity-60"><Scissors className="w-4 h-4" /> {bgAiBusy ? 'IA a recortar o sujeito…' : 'Remover fundo IA grátis'}</button>
             <div className="grid grid-cols-2 gap-1.5">
               <button type="button" onClick={() => void handleDetectObjects()} className="min-h-[44px] px-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-xs font-bold flex items-center justify-center gap-1.5"><ScanSearch className="w-4 h-4" /> Detetar contornos</button>
-              <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do gato/objeto na imagem.'); }} aria-pressed={lassoMode} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta</button>
-              <button type="button" onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><Layers className="w-4 h-4" /> Fundo / frente</button>
-              <button type="button" disabled={bgAiBusy} onClick={() => void handleRemoveBackgroundAi()} className="min-h-[44px] px-2 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-100 text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"><Scissors className="w-4 h-4" /> {bgAiBusy ? 'IA a recortar…' : 'Remover fundo IA grátis'}</button>
-              <button type="button" onClick={() => void handleToggleBackgroundLayer()} className="min-h-[44px] px-2 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold flex items-center justify-center gap-1.5"><EyeOff className="w-4 h-4" /> Ocultar / mostrar fundo</button>
-              <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado' : 'desligado'}</button>
+              <button type="button" onClick={() => { setLassoMode((v) => !v); setLassoPoints([]); setPanMode(false); setSheetCollapsed(true); setObjectStatus(lassoMode ? 'Seleção manual desligada.' : 'Desenha uma volta fechada à volta do objeto. Folha recolhida para veres a imagem maior.'); }} aria-pressed={lassoMode} className={`min-h-[44px] px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 ${lassoMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}><Lasso className="w-4 h-4" /> Marcar à volta</button>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Mais ações de objetos">
+              <button type="button" onClick={() => void handleDecomposeRealLayers('subject-bg')} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0"><Layers className="w-3.5 h-3.5" /> Fundo / frente</button>
+              <button type="button" onClick={() => void handleToggleBackgroundLayer()} className="min-h-[40px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold flex items-center gap-1.5 shrink-0"><EyeOff className="w-3.5 h-3.5" /> Ocultar fundo</button>
+              <button type="button" onClick={() => setShowObjectOutline((v) => !v)} aria-pressed={showObjectOutline} className={`min-h-[40px] px-3 rounded-full border text-[11px] font-bold shrink-0 ${showObjectOutline ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200' : 'bg-white/6 border-white/12 text-zinc-100'}`}>Contorno {showObjectOutline ? 'ligado' : 'desligado'}</button>
             </div>
             {lassoPoints.length >= 3 && (
               <div className="grid grid-cols-3 gap-1.5" aria-label="Ações da seleção manual">
@@ -1791,8 +1823,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                       <p className="text-xs font-bold text-zinc-100 truncate">{label}{ob.confidence ? ` · ${Math.round(ob.confidence * 100)}%` : ''}</p>
                       <p className="text-[10px] text-zinc-400 truncate">{[...(ob.parts || []).slice(0, 3), ...(ob.colors || []).slice(0, 2)].join(' · ') || 'toca Selecionar para separar em camada'}</p>
                     </div>
-                    <button type="button" onClick={() => void handleSemanticObjectLayer(ob)} className={`min-h-[44px] px-2.5 rounded-lg text-[11px] font-black shrink-0 ${isSelected ? 'bg-emerald-500 text-zinc-950' : 'bg-violet-500/25 text-violet-100 border border-violet-400/40'}`}>{isSelected ? '✓ Selecionado' : 'Selecionar'}</button>
-                    <button type="button" onClick={() => void handleSemanticObjectLayer(ob, true)} className="min-h-[44px] px-2.5 rounded-lg bg-sky-400 text-zinc-950 text-[11px] font-black shrink-0">Só este</button>
+                    <button type="button" onClick={() => void handleSemanticObjectLayer(ob)} className={`min-h-[40px] px-2 rounded-lg text-[11px] font-black shrink-0 ${isSelected ? 'bg-emerald-500 text-zinc-950' : 'bg-violet-500/25 text-violet-100 border border-violet-400/40'}`}>{isSelected ? '✓ Selecionado' : 'Selecionar'}</button>
+                    <button type="button" onClick={() => void handleSemanticObjectLayer(ob, true)} className="min-h-[40px] px-2 rounded-lg bg-sky-400 text-zinc-950 text-[11px] font-black shrink-0">Só este</button>
                   </div>
                 );
               })}
@@ -2012,7 +2044,6 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 </div>
               </div>
             )}
-            {objectStatus && <p className="text-[11px] text-sky-300">{objectStatus}</p>}
           </div>
         )}
 
@@ -2114,7 +2145,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 <button type="button" onClick={() => applyNaturalAdjustment(naturalText)} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black shrink-0">Aplicar</button>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {['Melhorar automático', 'Mais luz', 'Mais contraste', 'Cores vivas', 'Mais suave', 'Preto e branco'].map((chip) => (
+                {['Melhorar automático', 'Mais luz e contraste', 'Cores vivas', 'Tom quente dourado', 'Vinheta suave', 'Mais suave', 'Preto e branco com mais contraste', 'Sépia vintage'].map((chip) => (
                   <button key={chip} type="button" onClick={() => { setNaturalText(chip); applyNaturalAdjustment(chip); }} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/12 text-[11px] font-semibold text-zinc-100">{chip}</button>
                 ))}
               </div>
@@ -2634,6 +2665,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
           </div>
         )}
+        </>)}
           </div>
         )}
       </div>
@@ -2660,9 +2692,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               type="button"
               onClick={() => {
                 setActiveTool(tab.id);
+                setShowIdeas(false);
                 setSheetCollapsed(false);
               }}
-              className={`min-h-[48px] min-w-[64px] px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium shrink-0 transition-colors ${
+              className={`min-h-[46px] min-w-[62px] px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium shrink-0 transition-colors ${
                 active ? 'bg-emerald-500/18 text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >

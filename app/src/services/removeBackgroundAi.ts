@@ -5,7 +5,7 @@
 // sem upload da foto. Se falhar (sem rede/memória), quem chama usa o método
 // local por cor e diz isso honestamente.
 
-export const REMOVE_BG_AI_VERSION = 'remove-bg-rmbg14-v138 rmbg-mascara-validada-v139';
+export const REMOVE_BG_AI_VERSION = 'remove-bg-rmbg14-v138 rmbg-mascara-validada-v139 rmbg-mascara-refinada-v140';
 
 let modelPromise: Promise<{ model: any; processor: any; RawImage: any }> | null = null;
 
@@ -67,6 +67,49 @@ export function keepLargestMaskComponent(alpha: Uint8ClampedArray, width: number
   return out;
 }
 
+/** v140: limpa a máscara — remove regiões soltas pequenas, preenche buracos
+ * dentro do sujeito, suaviza a borda (feather) e reforça o alfa fraco. */
+export function refineMaskAlpha(alpha: Uint8ClampedArray, width: number, height: number): Uint8ClampedArray {
+  const n = width * height;
+  // Componentes ligados acima do limiar
+  const labels = new Int32Array(n).fill(-1); const sizes: number[] = []; const stack: number[] = [];
+  for (let start = 0; start < n; start++) {
+    if (alpha[start] <= 32 || labels[start] !== -1) continue;
+    const id = sizes.length; let size = 0; stack.length = 0; stack.push(start); labels[start] = id;
+    while (stack.length) { const cur = stack.pop() as number; size++; const x = cur % width; const y = (cur / width) | 0;
+      const nb = [x > 0 ? cur - 1 : -1, x < width - 1 ? cur + 1 : -1, y > 0 ? cur - width : -1, y < height - 1 ? cur + width : -1];
+      for (const m of nb) if (m >= 0 && labels[m] === -1 && alpha[m] > 32) { labels[m] = id; stack.push(m); } }
+    sizes.push(size);
+  }
+  if (!sizes.length) return alpha;
+  const largest = Math.max(...sizes);
+  // Mantém o sujeito e partes reais ligadas por pouco (ex.: cauda/orelha),
+  // descarta ruído solto do fundo.
+  const keep = new Set(sizes.map((sz, i) => (sz >= Math.max(24, largest * 0.02) ? i : -1)).filter((i) => i >= 0));
+  const solid = new Uint8Array(n);
+  for (let i = 0; i < n; i++) solid[i] = labels[i] >= 0 && keep.has(labels[i]) ? 1 : 0;
+  // Preenche buracos: fundo alcançável a partir das bordas fica fora; o resto é sujeito.
+  const outside = new Uint8Array(n); stack.length = 0;
+  const seed = (i: number) => { if (!solid[i] && !outside[i]) { outside[i] = 1; stack.push(i); } };
+  for (let x = 0; x < width; x++) { seed(x); seed((height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { seed(y * width); seed(y * width + width - 1); }
+  while (stack.length) { const cur = stack.pop() as number; const x = cur % width; const y = (cur / width) | 0;
+    const nb = [x > 0 ? cur - 1 : -1, x < width - 1 ? cur + 1 : -1, y > 0 ? cur - width : -1, y < height - 1 ? cur + width : -1];
+    for (const m of nb) if (m >= 0 && !solid[m] && !outside[m]) { outside[m] = 1; stack.push(m); } }
+  const filled = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) filled[i] = outside[i] ? 0 : Math.max(alpha[i], 235);
+  // Feather 3x3 só na transição, para a borda não ficar serrilhada.
+  const out = new Uint8ClampedArray(n);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x; const v = filled[i];
+    if (v === 0 || v >= 250) { out[i] = v; continue; }
+    let sum = 0; let cnt = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; const yy = y + dy; if (xx >= 0 && yy >= 0 && xx < width && yy < height) { sum += filled[yy * width + xx]; cnt++; } }
+    out[i] = Math.round(sum / Math.max(1, cnt));
+  }
+  return out;
+}
+
 /** Devolve PNG transparente com o sujeito recortado, nas mesmas dimensões. */
 export async function removeBackgroundWithAi(
   sourceCanvas: HTMLCanvasElement,
@@ -74,14 +117,28 @@ export async function removeBackgroundWithAi(
 ): Promise<string> {
   const { model, processor, RawImage } = await loadModel(onStatus);
   onStatus?.('IA a recortar o sujeito… pode demorar alguns segundos no telemóvel.');
-  const url = sourceCanvas.toDataURL('image/png');
-  const image = await RawImage.fromURL(url);
+  // v140: o modelo recebe quadrado; preencher com as bordas em vez de
+  // esticar a foto (proporção real ajuda a identificar o sujeito).
+  const side = Math.max(sourceCanvas.width, sourceCanvas.height);
+  const padX = Math.floor((side - sourceCanvas.width) / 2);
+  const padY = Math.floor((side - sourceCanvas.height) / 2);
+  const padded = document.createElement('canvas'); padded.width = side; padded.height = side;
+  const pctx = padded.getContext('2d')!;
+  pctx.drawImage(sourceCanvas, 0, 0, sourceCanvas.width, sourceCanvas.height, 0, 0, side, side);
+  pctx.globalAlpha = 0.35; pctx.drawImage(sourceCanvas, padX, padY); pctx.globalAlpha = 1;
+  const image = await RawImage.fromURL(padded.toDataURL('image/png'));
   const { pixel_values } = await processor(image);
   const { output } = await model({ input: pixel_values });
-  const mask = await RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(
-    sourceCanvas.width,
-    sourceCanvas.height,
-  );
+  const squareMask = await RawImage.fromTensor(output[0].mul(255).to('uint8')).resize(side, side);
+  const maskCanvas = document.createElement('canvas'); maskCanvas.width = side; maskCanvas.height = side;
+  const mctx = maskCanvas.getContext('2d')!;
+  const mData = mctx.createImageData(side, side);
+  const mChannels = squareMask.channels || 1;
+  for (let i = 0; i < side * side; i++) { const v = squareMask.data[i * mChannels]; mData.data[i * 4] = v; mData.data[i * 4 + 1] = v; mData.data[i * 4 + 2] = v; mData.data[i * 4 + 3] = 255; }
+  mctx.putImageData(mData, 0, 0);
+  const cropCanvas = document.createElement('canvas'); cropCanvas.width = sourceCanvas.width; cropCanvas.height = sourceCanvas.height;
+  cropCanvas.getContext('2d')!.drawImage(maskCanvas, padX, padY, sourceCanvas.width, sourceCanvas.height, 0, 0, sourceCanvas.width, sourceCanvas.height);
+  const mask = { data: cropCanvas.getContext('2d')!.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height).data, channels: 4 };
 
   const out = document.createElement('canvas');
   out.width = sourceCanvas.width;
@@ -93,7 +150,7 @@ export async function removeBackgroundWithAi(
   const channels = mask.channels || 1;
   const rawAlpha = new Uint8ClampedArray(out.width * out.height);
   for (let i = 0; i < rawAlpha.length; i++) rawAlpha[i] = mask.data[i * channels];
-  const cleanAlpha = keepLargestMaskComponent(rawAlpha, out.width, out.height);
+  const cleanAlpha = refineMaskAlpha(rawAlpha, out.width, out.height);
   let covered = 0;
   for (let i = 0; i < cleanAlpha.length; i++) {
     px[i * 4 + 3] = cleanAlpha[i];
@@ -103,7 +160,7 @@ export async function removeBackgroundWithAi(
   if (coverage < 0.01 || coverage > 0.99) {
     throw new Error(`Máscara RMBG inválida (${Math.round(coverage * 100)}% da imagem).`);
   }
-  onStatus?.(`Sujeito identificado pela IA (${Math.round(coverage * 100)}% da imagem); fundo transparente.`);
+  onStatus?.(`Sujeito recortado (${Math.round(coverage * 100)}% da imagem), bordas limpas e fundo transparente. Se faltar uma parte, usa Marcar à volta.`);
   ctx.putImageData(imgData, 0, 0);
   return out.toDataURL('image/png');
 }

@@ -29,6 +29,7 @@ export function parseNaturalEdit(prompt: string): NaturalEditPlan {
 
   if (has('mais luz', 'mais clar', 'clarear', 'iluminar', 'brilho', 'exposicao')) { plan.brightness *= 1 + 0.16 * strong; plan.actions.push('mais luz'); }
   if (has('mais escur', 'escurecer', 'menos luz', 'sombra')) { plan.brightness *= 1 - 0.16 * strong; plan.actions.push('mais escuro'); }
+  if (has('destacar', 'realcar', 'realçar')) { plan.contrast *= 1.16; plan.saturation *= 1.18; plan.actions.push('destacar o sujeito (contraste+cor)'); }
   if (has('contraste', 'nitid', 'definid', 'detalhe', 'foco')) { plan.contrast *= 1 + 0.18 * strong; plan.actions.push('mais contraste/nitidez aparente'); }
   if (has('suave', 'suavizar', 'pastel', 'delicad')) { plan.contrast *= 0.9; plan.saturation *= 0.85; plan.brightness *= 1.05; plan.actions.push('mais suave/pastel'); }
   if (has('cores vivas', 'cor viva', 'satur', 'colorid', 'vibrante', 'cores fortes')) { plan.saturation *= 1 + 0.35 * strong; plan.actions.push('cores mais vivas'); }
@@ -101,4 +102,4 @@ export async function applyNaturalEdit(imageUrl: string, plan: NaturalEditPlan):
   }
   return canvas.toDataURL('image/png');
 }
-export const naturalEditVersion = 'natural-edit-v121 ajuste-natural-editor-v139';
+export const naturalEditVersion = 'natural-edit-v121 ajuste-natural-editor-v139 sugestoes-edicao-v140';

@@ -317,8 +317,8 @@ export const DrawingStudio: React.FC<{
       if (next) {
         await rootRef.current?.requestFullscreen?.();
         const orient = (screen as unknown as { orientation?: { lock?: (o: string) => Promise<void> } }).orientation;
-        await orient?.lock?.('landscape').catch(() => undefined);
-      } else if (document.fullscreenElement) await document.exitFullscreen();
+        await orient?.lock?.('portrait').catch(() => undefined); // desenho-tela-cheia-vertical-v140
+      } else { const orient = (screen as unknown as { orientation?: { unlock?: () => void } }).orientation; orient?.unlock?.(); if (document.fullscreenElement) await document.exitFullscreen(); }
     } catch { /* sem fullscreen: fica o modo largo dentro da página */ }
   };
   useEffect(() => {
@@ -441,9 +441,9 @@ export const DrawingStudio: React.FC<{
             {(Object.keys(FORMATS) as FormatKey[]).map((f) => (
               <button key={f} type="button" aria-pressed={format === f} onClick={() => changeFormat(f)} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-bold ${format === f ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{FORMATS[f].label}</button>
             ))}
-            <button type="button" onClick={() => void toggleWide()} className="min-h-[44px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-50 text-[11px] font-bold">⛶ Tela cheia / horizontal</button>
+            <button type="button" onClick={() => void toggleWide()} className="min-h-[44px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-50 text-[11px] font-bold">⛶ Tela cheia / vertical</button>
           </div>
-          <p className="mt-1.5 text-[11px] text-zinc-400">Paisagem + tela cheia roda o telemóvel (se o navegador deixar) e esconde os painéis: só folha e ferramentas essenciais. Mudar de formato adapta o desenho, não apaga.</p>
+          <p className="mt-1.5 text-[11px] text-zinc-400">Tela cheia fica em vertical/retrato (se o navegador deixar bloquear a orientação) e esconde os painéis: só folha e ferramentas essenciais. Mudar de formato adapta o desenho, não apaga.</p>
         </section>
 
         <section aria-label="Templates de canvas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2">
@@ -532,4 +532,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140';
