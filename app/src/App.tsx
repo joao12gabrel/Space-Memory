@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
+import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -961,18 +962,54 @@ export default function App() {
         setActiveTab('studio3d');
         content = '🎮 Abri o **Estúdio Jogo 3D** — é aqui que o jogo vive (a aba 2D saiu). Diz “cria um jogo 3D com @personagem”, “programa o jogo: salto alto e 5 vidas” ou “pré-visualizar jogo”.';
       } else if (game3dCmd.kind !== 'help') {
+        // biblioteca-jogos-guardados-v189: loading com passos numerados —
+        // o Joao vê cada passo da tarefa a acontecer, depois fica no 3D.
         setIsThinking(true);
         try {
-          for (const stage of ['🎮 A criar a tarefa do jogo 3D…', '🧍 A programar jogador, inimigo e animações…', '✓ A verificar controlos, gravidade e câmara…']) {
-            setThinkingStatus(stage);
-            await new Promise((resolve) => setTimeout(resolve, 220));
+          const stepKind = game3dCmd.kind === 'save-game' ? 'save' : game3dCmd.kind === 'open-game' ? 'open'
+            : game3dCmd.kind === 'save-reference' ? 'save' : game3dCmd.kind;
+          const steps = gameTaskSteps(stepKind);
+          for (let i = 0; i < steps.length; i++) {
+            setThinkingStatus(`🎮 Passo ${i + 1}/${steps.length} · ${steps[i]}…`);
+            await new Promise((resolve) => setTimeout(resolve, 260));
           }
-          const found = game3dCmd.mention ? findGalleryItem(gallery, game3dCmd.mention)?.item : null;
-          const applied = applyGame3DChatCommand(loadStudio3DProject(), game3dCmd, found);
-          saveStudio3DProject(applied.project);
-          content = applied.message;
-          if (applied.preview) setGamePreviewOpen(true);
-          else setActiveTab('studio3d');
+          if (game3dCmd.kind === 'list-games') {
+            content = savedGamesSummary(loadSavedGames());
+          } else if (game3dCmd.kind === 'save-game') {
+            const scene = loadStudio3DProject();
+            const { list, game, created } = saveGameToLibrary(loadSavedGames(), scene, { name: game3dCmd.name, folder: game3dCmd.folder });
+            persistSavedGames(list);
+            setActiveTab('studio3d');
+            content = `📚 Jogo **${game.name}** ${created ? 'guardado' : 'atualizado'} na pasta **${game.folder}** (${game.objects} objetos, regras e câmara incluídas).\n${stepsChecklist(steps)}\nDiz \`/jogos\` para ver a biblioteca ou “abre o jogo ${game.name}” quando quiseres continuar.`;
+          } else if (game3dCmd.kind === 'open-game') {
+            const game = findSavedGame(loadSavedGames(), game3dCmd.name || '');
+            if (!game) {
+              content = `Não encontrei esse jogo guardado.\n${savedGamesSummary(loadSavedGames())}`;
+            } else {
+              saveStudio3DProject(game.project);
+              setActiveTab('studio3d');
+              content = `📚 Abri **${game.name}** (pasta ${game.folder}) no Estúdio 3D${game.reference ? ` — referência guardada: ${game.reference}` : ''}.\n${stepsChecklist(steps)}\nDiz “pré-visualizar jogo” para jogar ou pede alterações em linguagem natural.`;
+            }
+          } else if (game3dCmd.kind === 'save-reference') {
+            const label = game3dCmd.instruction.replace(/^.*?refer[êe]ncia\s*[:\-]?\s*/i, '').trim() || game3dCmd.instruction;
+            const url = game3dCmd.instruction.match(/https?:\/\/\S+/)?.[0];
+            let list = loadSavedGames();
+            if (!list.length) {
+              const saved = saveGameToLibrary(list, loadStudio3DProject(), { reference: label });
+              list = saved.list;
+            } else {
+              list = addGameReference(list, list[0].id, label, url);
+            }
+            persistSavedGames(list);
+            content = `⭐ Referência guardada no jogo **${list[0].name}**: “${label}”. Fica na biblioteca para reutilizarmos (câmara, regras, estilo) nos próximos jogos.\n${stepsChecklist(steps)}`;
+          } else {
+            const found = game3dCmd.mention ? findGalleryItem(gallery, game3dCmd.mention)?.item : null;
+            const applied = applyGame3DChatCommand(loadStudio3DProject(), game3dCmd, found);
+            saveStudio3DProject(applied.project);
+            content = `${applied.message}\n\n${stepsChecklist(steps)}`;
+            if (applied.preview) setGamePreviewOpen(true);
+            else setActiveTab('studio3d');
+          }
         } finally {
           setIsThinking(false);
           setThinkingStatus('');
@@ -1103,11 +1140,19 @@ export default function App() {
         setActiveTab('studio3d');
         content = '🧊 Abri o **Estúdio 3D** estilo Blender: outliner, viewport orbitável, propriedades e timeline. Diz no chat “cria uma personagem 3D chamada Robo azul a dançar” ou adiciona objetos no painel.';
       } else if (studio3dCmd.kind !== 'help') {
-        const found = studio3dCmd.mention ? findGalleryItem(gallery, studio3dCmd.mention)?.item : null;
-        const applied = applyStudio3DChatCommand(loadStudio3DProject(), studio3dCmd, found);
-        saveStudio3DProject(applied.project);
-        setActiveTab('studio3d');
-        content = applied.message;
+        setIsThinking(true);
+        try {
+          const steps = gameTaskSteps('studio');
+          for (let i = 0; i < steps.length; i++) {
+            setThinkingStatus(`🧊 Passo ${i + 1}/${steps.length} · ${steps[i]}…`);
+            await new Promise((resolve) => setTimeout(resolve, 240));
+          }
+          const found = studio3dCmd.mention ? findGalleryItem(gallery, studio3dCmd.mention)?.item : null;
+          const applied = applyStudio3DChatCommand(loadStudio3DProject(), studio3dCmd, found);
+          saveStudio3DProject(applied.project);
+          setActiveTab('studio3d');
+          content = `${applied.message}\n\n${stepsChecklist(steps)}`;
+        } finally { setIsThinking(false); setThinkingStatus(''); }
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
@@ -1940,7 +1985,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v188
+            Space Memory · v189
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1970,7 +2015,7 @@ export default function App() {
             onSaveGalleryItem={(item) => setGallery((prev) => [item, ...prev])}
             onOpenGallery={() => setActiveTab('images')}
             slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
-            onOpenSettings={() => { setSettingsSection('connections'); setSettingsOpen(true); }}
+            onOpenSettings={() => { setSettingsSection('slm'); setSettingsOpen(true); }} // slm-api-v189: abre direto na secção SLM
             onPreviewGame={() => setGamePreviewOpen(true)} />
         ) : activeTab === 'chat' ? (
           <ChatView

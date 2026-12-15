@@ -7,7 +7,8 @@ import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
-import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188 // jogo-3d-chat-preview-v187
+import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
+import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
@@ -37,6 +38,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const [notice, setNotice] = useState('');
+  const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
+  const [saveFolder, setSaveFolder] = useState('Os meus jogos');
+  const [saveReference, setSaveReference] = useState('');
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
@@ -152,7 +156,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio Jogo 3D</h2>
@@ -170,11 +174,19 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </button>
         </div>
         {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
+        {/* biblioteca-jogos-guardados-v189: barra de workspaces profissional */}
+        <div className="flex items-center gap-2 overflow-x-auto rounded-xl border border-white/10 bg-[#242424] px-2 py-1.5" aria-label="Workspaces do estúdio">
+          {([['Layout','studio3d-cena'],['Modelação','studio3d-cena'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Sprites','studio3d-sprites'],['📚 Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id],i) => (
+            <button key={label} type="button" onClick={() => scrollToSection(id)}
+              className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-bold ${i===0?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
+          ))}
+          <span className="shrink-0 text-[11px] text-zinc-400 ml-auto">{project.objects.length} objetos · {project.objects.filter(o=>o.visible).length} visíveis · frame {frame+1}/{project.durationFrames} · {project.shading}</span>
+        </div>
 
         {/* yaw-null-personagem-real-menus-v186: menu fácil em 3 passos */}
         <nav aria-label="Menu fácil do Estúdio 3D" className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-[#1b1b1b]/95 backdrop-blur rounded-2xl">
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {([['studio3d-cena','1 · 🎬 Cena'],['studio3d-personagem','2 · 🧍 Personagem real'],['studio3d-sprites','🎨 Sprites'],['studio3d-animacao','3 · ▶ Animação'],['studio3d-jogo','🎮 Regras do jogo'],['studio3d-exportar','⬇ Exportar']] as const).map(([id,label]) => (
+            {([['studio3d-cena','1 · 🎬 Cena'],['studio3d-personagem','2 · 🧍 Personagem real'],['studio3d-sprites','🎨 Sprites'],['studio3d-animacao','3 · ▶ Animação'],['studio3d-jogo','🎮 Regras do jogo'],['studio3d-biblioteca','📚 Biblioteca'],['studio3d-exportar','⬇ Exportar']] as const).map(([id,label]) => (
               <button key={id} type="button" onClick={() => scrollToSection(id)}
                 className="shrink-0 min-h-[46px] px-3.5 rounded-xl bg-orange-400/15 border border-orange-300/30 text-orange-100 text-[13px] font-bold">
                 {label}
@@ -430,6 +442,37 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item); update(added.project); setSelectedId(added.object.id); }}
           onNotice={setNotice} /></div>
 
+
+        {/* biblioteca-jogos-guardados-v189 */}
+        <section id="studio3d-biblioteca" aria-label="Biblioteca de jogos guardados" className="rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
+          <h3 className="text-sm font-black">📚 Biblioteca de jogos guardados</h3>
+          <p className="text-[11px] text-zinc-400">Guarda este jogo numa pasta com as referências que gostaste (câmara, regras, estilo). Depois abre pelo chat: “abre o jogo {project.name}” ou toca Abrir.</p>
+          <div className="flex flex-wrap gap-1.5">
+            <input aria-label="Pasta do jogo" value={saveFolder} onChange={(e)=>setSaveFolder(e.target.value.slice(0,36))} placeholder="Pasta (ex.: Favoritos)"
+              className="min-h-[44px] flex-1 min-w-[130px] rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
+            <input aria-label="Referência do jogo" value={saveReference} onChange={(e)=>setSaveReference(e.target.value.slice(0,90))} placeholder="Referência: gostei da câmara 45°…"
+              className="min-h-[44px] flex-[2] min-w-[180px] rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
+            <button type="button" onClick={() => { const r = saveGameToLibrary(savedGames, project, { folder: saveFolder, reference: saveReference }); setSavedGames(r.list); persistSavedGames(r.list); setNotice(`📚 Jogo “${r.game.name}” ${r.created?'guardado':'atualizado'} na pasta “${r.game.folder}”.`); }}
+              className="min-h-[44px] px-4 rounded-xl bg-amber-400 text-amber-950 text-sm font-black">Guardar jogo</button>
+          </div>
+          {savedGames.length ? (
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {savedGames.map((g) => (
+                <div key={g.id} className="flex items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-2.5 py-2">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-bold truncate">🎮 {g.name}</p>
+                    <p className="text-[11px] text-zinc-400 truncate">📁 {g.folder} · {g.objects} objetos{g.reference?` · ⭐ ${g.reference}`:''}</p>
+                  </div>
+                  <button type="button" onClick={() => { update(g.project); setSelectedId(null); setNotice(`📚 Jogo “${g.name}” aberto no Estúdio.`); scrollToSection('studio3d-cena'); }}
+                    className="min-h-[42px] px-3 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">Abrir</button>
+                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { const next=savedGames.filter(x=>x.id!==g.id); setSavedGames(next); persistSavedGames(next); setNotice(`🗑 Jogo guardado “${g.name}” apagado da biblioteca (cena atual intacta).`); }}
+                    className="min-h-[42px] min-w-[40px] rounded-lg bg-red-400/15 text-red-200"><Trash2 className="w-4 h-4 mx-auto" /></button>
+                </div>
+              ))}
+            </div>
+          ) : <p className="text-xs text-zinc-400">Ainda sem jogos guardados — toca Guardar jogo ou diz no chat “guarda o jogo chamado Aventura na pasta Favoritos”.</p>}
+        </section>
+
         {/* Galeria + SLM + export */}
         <div className="grid gap-3 md:grid-cols-2">
           <section id="studio3d-personagem" aria-label="Personagens da galeria 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3">
@@ -457,7 +500,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <h3 className="text-sm font-bold flex items-center gap-2"><KeyRound className="w-4 h-4 text-violet-300" /> SLM local/API {slmConfigured ? '· ✓ configurado' : '· por configurar'}</h3>
             <p className="text-[11px] leading-relaxed text-zinc-400">
               Cola o URL, a chave e o modelo do teu SLM (ex.: SLM4ALL-v1 servido por ti em formato
-              OpenAI-compatível) em Definições → Chaves API. A chave fica só neste telemóvel e fora
+              OpenAI-compatível) em Definições → ⚡ SLM local/API (secção própria no topo). A chave fica só neste telemóvel e fora
               dos backups. Sem SLM, a triagem local e os cérebros maiores continuam a funcionar —
               nenhum modelo de ~257 MB é descarregado para o telemóvel.
             </p>

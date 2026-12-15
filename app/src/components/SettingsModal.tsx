@@ -54,6 +54,7 @@ import {
 
 export type SettingsSectionId =
   | 'usage'
+  | 'slm'
   | 'connections'
   | 'models'
   | 'rules'
@@ -497,6 +498,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
+          {/* SLM v189: secção própria visível no topo — não enterrado nas chaves */}
+          <section className="rounded-2xl border border-violet-300/35 bg-violet-400/[.06] overflow-hidden" data-slm-section="slm-api-v189">
+            {renderHeader('slm','⚡ SLM local/API — cola aqui a tua API', draft.slmEnabled && draft.slmEndpointUrl?.trim() ? '✓ ligado · pedidos simples vão primeiro ao SLM' : 'URL + chave + modelo (ex.: SLM4ALL-v1) · toca para abrir')}
+            {expanded === 'slm' && (
+              <div className="px-4 pb-4 pt-2 border-t border-violet-300/20 space-y-2">
+                <div className="space-y-2" data-slm-api="slm-api-v184">
+                  <label className="flex items-center gap-2 text-xs font-medium text-zinc-200">
+                    <input type="checkbox" checked={!!draft.slmEnabled} onChange={(e)=>updateDraft({slmEnabled:e.target.checked})} className="w-5 h-5 accent-violet-400" />
+                    SLM local/API — triagem e pedidos simples (ex.: SLM4ALL-v1)
+                  </label>
+                  <p className="text-[11px] leading-relaxed text-zinc-500">Cola aqui o URL, a chave API e o modelo do teu SLM servido em formato OpenAI-compatível (PC/servidor teu). Ligado, os pedidos simples vão primeiro ao SLM e os complexos continuam nos cérebros maiores. Chave só neste telemóvel, fora dos backups; nunca a mandes no chat. Nenhum modelo (~257 MB) é descarregado para o telemóvel.</p>
+                  <input type="url" value={draft.slmEndpointUrl || ''} onChange={(e)=>updateDraft({slmEndpointUrl:e.target.value})} placeholder="URL do SLM (ex.: http://localhost:8080/v1)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
+                  <div className="flex gap-2">
+                    <input type="password" value={draft.slmApiKey || ''} onChange={(e)=>updateDraft({slmApiKey:e.target.value})} placeholder="Chave API do SLM (cola só aqui)" autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
+                    <input type="text" value={draft.slmModel || ''} onChange={(e)=>updateDraft({slmModel:e.target.value})} placeholder="SLM4ALL-v1" className="w-32 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                    <button type="button" onClick={()=>handleTest('slm')} className="min-h-[44px] px-3.5 rounded-xl bg-violet-400/20 text-violet-100 text-xs font-bold">Testar SLM</button>
+                  </div>
+                  {draft.slmApiKey?.trim() ? <p className="text-[11px] text-emerald-300">✓ Chave SLM guardada neste telemóvel</p> : null}
+                  {testStatuses.slm && (<p className={`text-xs ${testStatuses.slm.ok ? 'text-emerald-400' : 'text-zinc-400'}`}>{testStatuses.slm.message}</p>)}
+                </div>
+              </div>
+            )}
+          </section>
+
           {/* 1. Chaves API e Ligações (inclui Kaggle) */}
           <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
@@ -796,21 +821,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <button type="button" onClick={()=>handleTest('custom')} className="min-h-[44px] px-3.5 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Testar</button>
                   </div>
                   {testStatuses.custom && (<p className={`text-xs ${testStatuses.custom.ok ? 'text-emerald-400' : 'text-zinc-400'}`}>{testStatuses.custom.message}</p>)}
-                </div>
-                <div className="space-y-1.5 pt-2 border-t border-violet-300/20" data-slm-api="slm-api-v184">
-                  <label className="flex items-center gap-2 text-xs font-medium text-zinc-200">
-                    <input type="checkbox" checked={!!draft.slmEnabled} onChange={(e)=>updateDraft({slmEnabled:e.target.checked})} className="w-5 h-5 accent-violet-400" />
-                    SLM local/API — triagem e pedidos simples (ex.: SLM4ALL-v1)
-                  </label>
-                  <p className="text-[11px] leading-relaxed text-zinc-500">Cola aqui o URL, a chave API e o modelo do teu SLM servido em formato OpenAI-compatível (PC/servidor teu). Ligado, os pedidos simples vão primeiro ao SLM e os complexos continuam nos cérebros maiores. Chave só neste telemóvel, fora dos backups; nunca a mandes no chat. Nenhum modelo (~257 MB) é descarregado para o telemóvel.</p>
-                  <input type="url" value={draft.slmEndpointUrl || ''} onChange={(e)=>updateDraft({slmEndpointUrl:e.target.value})} placeholder="URL do SLM (ex.: http://localhost:8080/v1)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
-                  <div className="flex gap-2">
-                    <input type="password" value={draft.slmApiKey || ''} onChange={(e)=>updateDraft({slmApiKey:e.target.value})} placeholder="Chave API do SLM (cola só aqui)" autoComplete="off" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-violet-300/30 text-xs font-mono text-zinc-100" />
-                    <input type="text" value={draft.slmModel || ''} onChange={(e)=>updateDraft({slmModel:e.target.value})} placeholder="SLM4ALL-v1" className="w-32 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
-                    <button type="button" onClick={()=>handleTest('slm')} className="min-h-[44px] px-3.5 rounded-xl bg-violet-400/20 text-violet-100 text-xs font-bold">Testar SLM</button>
-                  </div>
-                  {draft.slmApiKey?.trim() ? <p className="text-[11px] text-emerald-300">✓ Chave SLM guardada neste telemóvel</p> : null}
-                  {testStatuses.slm && (<p className={`text-xs ${testStatuses.slm.ok ? 'text-emerald-400' : 'text-zinc-400'}`}>{testStatuses.slm.message}</p>)}
                 </div>
               </div>
             )}

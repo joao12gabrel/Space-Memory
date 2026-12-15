@@ -18,7 +18,8 @@ export const GAME3D_ROLE_LABEL: Record<Game3DRole, string> = {
 };
 
 export interface Game3DChatCommand {
-  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery' | 'reference' | 'camera' | 'rule' | 'skill';
+  kind: 'open' | 'help' | 'preview' | 'create' | 'program' | 'repair' | 'add-gallery' | 'reference' | 'camera' | 'rule' | 'skill' | 'save-game' | 'list-games' | 'open-game' | 'save-reference';
+  folder?: string;
   role: Game3DRole;
   mention?: string;
   name?: string;
@@ -50,6 +51,18 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
   }
   if (/^\/(jogo|jogo3d|game|game3d)\b/.test(t) || /^(abre|mostra) (o )?(estudio )?(do )?jogo( 3d)?\b/.test(t)) {
     return { kind: 'open', role, mention, name, animation, instruction: raw };
+  }
+
+  // biblioteca-jogos-guardados-v189
+  if (/^\/(jogos|biblioteca|meus-jogos)\b/.test(t) || /\b(mostra|lista|ver)\b.{0,24}\b(jogos guardados|meus jogos|biblioteca de jogos)\b/.test(t)) return { kind:'list-games', role, mention, name, animation, instruction: raw };
+  if (/\bguarda(r)?\b.{0,30}\breferencia\b/.test(t) || /^referencia\s*:/.test(t)) return { kind:'save-reference', role, mention, name, animation, instruction: raw };
+  if (/\bguarda(r)?\b.{0,36}\bjogo\b/.test(t) || /^\/guardar-jogo\b/.test(t)) {
+    const folder = raw.match(/pasta\s+["“]?([\p{L}\p{N} _-]{1,30}?)["”]?(?=\s+(?:com|e\s)|$)/iu)?.[1]?.trim();
+    return { kind:'save-game', role, mention, name, folder, animation, instruction: raw };
+  }
+  if (/\b(abre|abrir|carrega|carregar|continua|continuar)\b.{0,20}\bjogo\b/.test(t) && !/estudio/.test(t)) {
+    const gameName = raw.match(/jogo\s+(?:chamado\s+)?["“]?([\p{L}\p{N} _-]{1,32}?)["”]?$/iu)?.[1]?.trim();
+    return { kind:'open-game', role, mention, name: gameName || name, animation, instruction: raw };
   }
   if (/^\/(skill3d|skill-3d|referencias|referencias-jogo)\b/.test(t) || /skill (3d|do jogo|inteligente)/.test(t)) return { kind:'skill', role, mention, name, animation, instruction: raw };
   if (/\bregra (do jogo|nova|minha regra)\b\s*[:\-]?/.test(t) || /^regra\s*:/.test(t)) return { kind:'rule', role, mention, name, animation, instruction: raw };
@@ -237,6 +250,8 @@ export const GAME3D_HELP = [
   '• “corrige o jogo, o personagem não mexe” — auto-correção de jogador/controlos/gravidade/câmara',
   '• “pré-visualizar jogo” — abre o jogo jogável numa página à parte',
   '• Skill 3D: “tipo Minecraft”, “câmara 45 graus”, “regra do jogo: …”, `/skill3d`',
+  '• 📚 “guarda o jogo chamado Aventura na pasta Favoritos” · `/jogos` lista guardados · “abre o jogo Aventura”',
+  '• “guarda referência: gostei da câmara 45 graus do jogo X” — fica ligada ao jogo guardado',
 ].join('\n');
 
 export function game3dChecklist(p: Studio3DProject): Array<{ label: string; ok: boolean }> {
