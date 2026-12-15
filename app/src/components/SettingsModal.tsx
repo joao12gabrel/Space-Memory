@@ -56,7 +56,8 @@ import { validateBlueprintEcs } from '../services/gameBlueprintEcs'; // v252
 import { validateGalleryTitle } from '../services/galleryTitle'; // v253
 import { validateCustomEffects } from '../services/customEffects'; // v254
 import { parseChatGalleryTask, validateImageRoutePrecedence } from '../services/chatGalleryTasks'; // v255
-import { validateGalleryStorageCompaction } from '../services/storage'; // v255
+import { validateGalleryMergeStorage, validateGalleryStorageCompaction } from '../services/storage'; // v260
+import { validateLicensedImageRanking } from '../services/imageWebSearch'; // v260
 import { validateGameCamera } from '../services/gameCamera'; // v256
 import { validateOptimizationFlow } from '../services/optimizationFlow'; // v259
 import { validateGameReferenceSources } from '../services/gameReferenceSources'; // v257
@@ -443,6 +444,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('video-referencia-captura-v247','Video referencia fotogramas + captura erro v247',()=>({ok:validateVideoReference(),detail:'YouTube metadados/legendas/3 fotogramas URL sem guardar video; video local fotogramas no aparelho; captura de erro ligada ao contexto.'}));
     runCheck('mediabunny-webcodecs-v248','Video local Mediabunny+WebCodecs leve v248',()=>({ok:validateMediabunnyFrames(),detail:'Mediabunny lazy + WebCodecs do aparelho extrai ate 4 fotogramas JPEG pequenos sem enviar/guardar video; sem WebCodecs/codec cai para fallback video+seek+canvas.'}));
     runCheck('subway-endless-v250','Subway/endless: loop, comboios, 3 faixas, moedas, controlos v250',()=>({ok:validateSubwayEndless(),detail:'Prompt Subway ativa endless cidade, loop 48, faixas/moedas/controlos e passos.'}));
+        runCheck('imagem-chat-pasta-storage-fontes-v260','Imagem chat/intenção/pasta/storage/fontes v260',()=>({ok:validateImageRoutePrecedence()&&validateGalleryMergeStorage()&&validateLicensedImageRanking()&&validateOptimizationFlow(),detail:'Gerar imagem em linguagem natural sem roubar jogo/edição; pasta exata sem substring ambígua; cópia editada nasce na pasta sem mover original; merge IndexedDB preserva camadas/original; fontes/imagens por relevância real.'}));
         runCheck('ai-studio-otimizacao-v259','AI Studio React/Three/Miniplex: câmara/fontes/tokens/galeria/chat v259',()=>({ok:validateOptimizationFlow()&&validateGameCamera(),detail:'Câmara suave independente FPS+colisão; fontes deduplicadas/ordenadas; contexto/fontes com orçamento total; galeria lazy/async; ids idempotentes.'}));
         runCheck('fontes-assets-feedback-camara-v258','Fontes/assets + feedback storage + câmara voxel/shooter v258',()=>({ok:validateGameReferenceSources()&&validateGameCamera(),detail:'FreeToGame detalhe/screenshots + Openverse query EN/fallback Wikimedia + RAWG opcional; assets primeiro no routing. Feedback encolhe em quota e diz se guardou. Voxel 1ª pessoa pitch/zoom certos; cabeçalho/cache v258.'}));
         runCheck('camara-shooter-feedback-v256','Câmara sem túnel/inclinação + shooter arma/inimigos + feedback teste v256',()=>({ok:validateGameCamera()&&validateBlueprintEcs(),detail:'Câmara pára antes de parede/túnel/comboio, horizonte direito; shooter 1ª pessoa com pistola visível+mira e 3 inimigos à frente; botão Feedback no preview guarda 👍/👎+nota como lição.'}));

@@ -280,6 +280,39 @@ export async function triggerUnsplashDownload(url: string, accessKey: string, fe
   try { await doFetch(url, { headers: { Authorization: `Client-ID ${accessKey.trim()}`, 'Accept-Version': 'v1' } }); } catch { /* não bloquear importação */ }
 }
 
+const normRank=(v:string)=>v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+/** v260: relevância das imagens licenciadas. Título/tags e cobertura dos
+ * termos (original + traduzido) mandam; fonte/licença/resolução só desempatam.
+ * Dedupe por imagem, página de origem e título+autor normalizados. */
+export function rankLicensedImageResults(results:LicensedImageResult[],originalQuery:string,translatedQuery:string):LicensedImageResult[]{
+  const stop=new Set(['para','com','uma','imagem','imagens','foto','fotos','the','and','for','with']);
+  const terms=[...new Set(normRank(`${originalQuery} ${translatedQuery}`).match(/[a-z0-9]{3,}/g)||[])].filter(t=>!stop.has(t));
+  const seen=new Set<string>();
+  return results.map((r,i)=>{
+    const title=normRank(r.title); const tags=normRank(r.tags.join(' ')); const creator=normRank(r.creator);
+    let score=0; let hits=0;
+    for(const t of terms){const ht=new RegExp(`\\b${t}`).test(title);const hg=tags.includes(t);if(ht||hg)hits++;score+=(ht?9:0)+(hg?7:0);}
+    if(terms.length)score+=Math.round(14*hits/terms.length);
+    if(/cc0|public domain/i.test(r.license))score+=3; else if(/cc by/i.test(r.license))score+=2;
+    if(r.source==='Openverse'||r.source==='Wikimedia Commons')score+=2;
+    const px=(r.width||0)*(r.height||0); if(px>=1200*800)score+=2; else if(px>=640*480)score+=1;
+    if(r.width&&r.height&&Math.min(r.width,r.height)<240)score-=3;
+    const keys=[r.imageUrl.toLowerCase().replace(/[?#].*$/,''),r.sourceUrl.toLowerCase().replace(/[?#].*$/,''),`${title}|${creator}`];
+    return {r,i,score,hits,keys};
+  }).sort((a,b)=>b.score-a.score||b.hits-a.hits||a.i-b.i)
+   .filter(x=>{if(x.keys.some(k=>k&&seen.has(k)))return false;x.keys.forEach(k=>k&&seen.add(k));return true;})
+   .map(x=>x.r);
+}
+export function validateLicensedImageRanking():boolean{
+  const base={thumbUrl:'x',creator:'Ana',license:'CC BY 4.0',attribution:'Ana',tags:[] as string[],width:1200,height:900} as const;
+  const rows: LicensedImageResult[]=[
+    {...base,id:'1',source:'Wikimedia Commons',title:'Mountain lake',imageUrl:'https://e/1.jpg',sourceUrl:'https://e/1'},
+    {...base,id:'2',source:'Openverse',title:'Red automobile city',imageUrl:'https://e/2.jpg',sourceUrl:'https://e/2',tags:['automobile','red','city']},
+    {...base,id:'3',source:'Openverse',title:'Red automobile city',imageUrl:'https://e/2.jpg?x=1',sourceUrl:'https://e/2b',tags:['automobile']}];
+  const ranked=rankLicensedImageResults(rows,'carro vermelho cidade','red automobile city');
+  return ranked.length===2&&ranked[0].id==='2';
+}
+
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
 export async function searchLicensedImages(
@@ -357,18 +390,7 @@ export async function searchLicensedImages(
       results.push(item);
     }
   }
-  // Intercala as fontes para não esconder uma atrás da outra.
-  results.sort((a, b) => a.source.localeCompare(b.source));
-  const interleaved: LicensedImageResult[] = [];
-  const bySource = new Map<string, LicensedImageResult[]>();
-  for (const r of results) bySource.set(r.source, [...(bySource.get(r.source) || []), r]);
-  let added = true;
-  while (added) {
-    added = false;
-    for (const list of bySource.values()) {
-      const next = list.shift();
-      if (next) { interleaved.push(next); added = true; }
-    }
-  }
-  return { results: interleaved.slice(0, limit * Math.max(2, sources.length)), errors, originalQuery, translatedQuery: q };
+  // v260: relevância primeiro (não intercalar por ordem alfabética da fonte).
+  const ranked = rankLicensedImageResults(results, originalQuery, q);
+  return { results: ranked.slice(0, limit * Math.max(2, sources.length)), errors, originalQuery, translatedQuery: q };
 }

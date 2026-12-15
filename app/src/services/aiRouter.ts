@@ -220,7 +220,7 @@ export async function searchWebWithSources(
   }
   const urlsForCache = extractUrlsFromText(query);
   const minimized = urlsForCache.length ? query : minimizeWebSearchQuery(query);
-  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::v259`; // v259 fontes ordenadas/deduplicadas
+  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::v260`; // v260 relevância real/fontes
   const cached = webSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { sources: cached.sources, previews: cached.previews, note: cached.note };

@@ -98,7 +98,7 @@ import {
 import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
   buildTaskSuggestions, CHAT_GALLERY_HELP, findGalleryItem, findProjectByName,
-  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, scoreGalleryMatch,
+  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, parseImageGenerationIntent, scoreGalleryMatch,
   type ChatGalleryTask,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
@@ -807,9 +807,11 @@ export default function App() {
           const savedFav = upsertFavoriteStyle(loadFavoriteStyles(), { name:recipe.name, effectId:recipe.steps[0], effectLabel:recipe.name, kind:'code', intensity:88, opts:recipe.opts, recipe:recipe.steps, source:'chat', rating:'ok' });
           if (savedFav.saved) saveFavoriteStyles(savedFav.list);
           const dims = await loadCanvasImage(url).then((img)=>({width:img.naturalWidth,height:img.naturalHeight})).catch(()=>({width:source.width,height:source.height}));
-          resultItem = { ...source, id:`img_chat_custom_${Date.now()}`, name:`${galleryItemLabel(source)} · ✨ ${recipe.name}`.slice(0,60), imageUrl:url, originalUrl:source.originalUrl||source.imageUrl, layers:undefined, adjustments:undefined, svgCode:undefined, createdAt:Date.now(), width:dims.width, height:dims.height, provider:'Chat · efeito novo criado', feedbackNote:`Efeito novo criado pelo chat: ${recipe.name} = ${recipe.description}; receita ${recipe.steps.join('>')}. Reutilizar: aplica o meu favorito ${recipe.name} a @foto.`, learningStatus:source.trainingExcluded?undefined:'pending' };
+          const moveStep = task.steps.find((x) => x.kind === 'move');
+          const dest = moveStep?.folderName ? ensureFolder(moveStep.folderName) : undefined;
+          resultItem = { ...source, id:`img_chat_custom_${Date.now()}`, projectId: dest?.id || source.projectId || projectId, name:`${galleryItemLabel(source)} · ✨ ${recipe.name}`.slice(0,60), imageUrl:url, originalUrl:source.originalUrl||source.imageUrl, layers:undefined, adjustments:undefined, svgCode:undefined, createdAt:Date.now(), width:dims.width, height:dims.height, provider:'Chat · efeito novo criado', feedbackNote:`Efeito novo criado pelo chat: ${recipe.name} = ${recipe.description}; receita ${recipe.steps.join('>')}. Reutilizar: aplica o meu favorito ${recipe.name} a @foto.`, learningStatus:source.trainingExcluded?undefined:'pending' };
           nextGallery=[resultItem,...nextGallery]; focusItem=resultItem;
-          done.push(`✨ **Efeito novo criado: “${recipe.name}”** (${recipe.description}). Apliquei nesta foto, guardei cópia nova na galeria e guardei a receita nos favoritos — reutiliza com “aplica o meu favorito ${recipe.name} a @foto”. Original intacto. Ficou bom? Diz 👍/👎 para eu aprender.`);
+          done.push(`✨ **Efeito novo criado: “${recipe.name}”** (${recipe.description}). Apliquei nesta foto, guardei cópia nova na galeria${dest ? `, na pasta “${dest.name}”` : ''} e guardei a receita nos favoritos — reutiliza com “aplica o meu favorito ${recipe.name} a @foto”. Original intacto. Ficou bom? Diz 👍/👎 para eu aprender.`);
           continue;
         }
         // estilos-favoritos-v181: ⭐ favoritos/receitas pelo chat
@@ -858,8 +860,10 @@ export default function App() {
           const url = fav.recipe?.length ? await applyCustomEffectRecipe(await ensureImageDataUrl(source.imageUrl), {steps:fav.recipe,opts:fav.opts}) : await applyEffectToDataUrl(await ensureImageDataUrl(source.imageUrl), codeId, { intensity: fav.intensity / 100, ...fav.opts }, 1536); // v254 receita nova
           saveFavoriteStyles(recordFavoriteUse(favs, fav.id));
           const dims = await loadCanvasImage(url).then((img) => ({ width: img.naturalWidth, height: img.naturalHeight })).catch(() => ({ width: source.width, height: source.height }));
+          const moveStep = task.steps.find((x) => x.kind === 'move');
+          const dest = moveStep?.folderName ? ensureFolder(moveStep.folderName) : undefined;
           resultItem = {
-            ...source, id: `img_chat_fav_${Date.now()}`,
+            ...source, id: `img_chat_fav_${Date.now()}`, projectId: dest?.id || source.projectId || projectId,
             name: `${galleryItemLabel(source)} · ⭐ ${fav.name}`.slice(0, 60),
             imageUrl: url, originalUrl: source.originalUrl || source.imageUrl,
             layers: undefined, adjustments: fav.adjustments ? { ...(source.adjustments || {}), ...fav.adjustments } as GalleryItem['adjustments'] : undefined,
@@ -870,12 +874,12 @@ export default function App() {
           };
           nextGallery = [resultItem, ...nextGallery];
           focusItem = resultItem;
-          done.push(`⭐ Favorito “${fav.name}” aplicado (${fav.effectLabel}, ${fav.intensity}%) e guardado como cópia nova — o original fica intacto. Ficou bom? Diz “ficou bom, guarda este estilo” para reforçar o teu gosto.`);
+          done.push(`⭐ Favorito “${fav.name}” aplicado (${fav.effectLabel}, ${fav.intensity}%) e guardado como cópia nova${dest ? ` na pasta “${dest.name}”` : ''} — o original fica intacto. Ficou bom? Diz “ficou bom, guarda este estilo” para reforçar o teu gosto.`);
           continue;
         }
         if (!focusItem) continue;
         if (step.kind === 'move' && step.folderName) {
-          if (task.steps.some((s) => s.kind === 'web-search' || s.kind === 'environment')) continue; // resultado já nasce na pasta
+          if (task.steps.some((s) => ['web-search','environment','edit','custom-effect','favorite-apply'].includes(s.kind))) continue; // v260 resultado nasce na pasta; original não é deslocado
           const folder = ensureFolder(step.folderName);
           const moved = { ...focusItem, projectId: folder.id };
           nextGallery = nextGallery.map((g) => (g.id === focusItem!.id ? moved : g));
@@ -2166,18 +2170,11 @@ export default function App() {
     };
 
     try {
-      const chatImageMatch = text.match(
-        /^(?:gera|cria|faz|desenha|produz|quero)\s+(?:uma\s+|um\s+)?(?:imagem|foto|ilustra[çc][ãa]o|desenho|cen[áa]rio|avatar|log[óo]tipo)\b[\s:,]*(.*)$/i
-      );
-
-      if (localCmdsEnabled && chatImageMatch) {
-        const lower = text.toLowerCase();
-        // chat-galeria-tarefas-v175: "gera imagem de X e mete na pasta Y"
-        const genFolderName = folderNameFrom(text);
+      const imageIntent = parseImageGenerationIntent(text); // v260 linguagem natural
+      if (localCmdsEnabled && imageIntent) {
+        const genFolderName = imageIntent.folderName;
         const genFolder = genFolderName ? findProjectByName(projects, genFolderName) : undefined;
-        const imgPrompt = ((chatImageMatch[1] || text)
-          .replace(/\s+(?:e\s+)?(?:mete|guarda|poe|coloca)\b[^.?!]*pasta[^.?!]*$/i, '')
-          .trim()) || text.trim();
+        const imgPrompt = imageIntent.prompt;
         try {
           const realResult = await generateRealImageFree(
             imgPrompt,
@@ -2837,7 +2834,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v259
+            Space Memory · v260
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

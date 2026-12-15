@@ -628,11 +628,40 @@ export function capGalleryItems(items: GalleryItem[], warn = false): GalleryItem
   }
   return kept;
 }
+function mergeGalleryItem(primary: GalleryItem, secondary: GalleryItem): GalleryItem {
+  // v260: a cópia rápida localStorage é compacta (sem camadas/original e às
+  // vezes sem píxeis grandes). Ela NÃO pode apagar a cópia completa do
+  // IndexedDB ao hidratar. Campos recentes do primary vencem; campos pesados
+  // ausentes são recuperados do secondary.
+  const fullerUrl = (a?: string, b?: string) => (a && (!b || a.length >= b.length) ? a : b);
+  return {
+    ...secondary, ...primary,
+    imageUrl: fullerUrl(primary.imageUrl, secondary.imageUrl) || primary.imageUrl,
+    originalUrl: primary.originalUrl || secondary.originalUrl,
+    layers: primary.layers?.length ? primary.layers : secondary.layers,
+    adjustments: primary.adjustments || secondary.adjustments,
+    svgCode: primary.svgCode || secondary.svgCode,
+    description: (primary.description?.length || 0) >= (secondary.description?.length || 0) ? primary.description : secondary.description,
+    recreationPrompt: (primary.recreationPrompt?.length || 0) >= (secondary.recreationPrompt?.length || 0) ? primary.recreationPrompt : secondary.recreationPrompt,
+    tags: primary.tags?.length ? primary.tags : secondary.tags,
+    objects: primary.objects?.length ? primary.objects : secondary.objects,
+    objectBoxes: primary.objectBoxes?.length ? primary.objectBoxes : secondary.objectBoxes,
+  };
+}
 export function mergeGalleryItems(primary: GalleryItem[], secondary: GalleryItem[]): GalleryItem[] {
   const byId = new Map<string, GalleryItem>();
-  // secondary primeiro, primary vence (estado mais recente em memória).
-  [...validateGallery(secondary), ...validateGallery(primary)].forEach((item) => byId.set(item.id, item));
+  validateGallery(secondary).forEach((item) => byId.set(item.id, item));
+  validateGallery(primary).forEach((item) => {
+    const old = byId.get(item.id);
+    byId.set(item.id, old ? mergeGalleryItem(item, old) : item);
+  });
   return capGalleryItems(Array.from(byId.values()));
+}
+export function validateGalleryMergeStorage(): boolean {
+  const full = { id:'x', projectId:'editadas', prompt:'foto', imageUrl:'data:image/png;base64,'+'A'.repeat(5000), originalUrl:'data:image/png;base64,orig', layers:[{id:'l',name:'carro',type:'image',visible:true,opacity:1,blendMode:'source-over',dataUrl:'data:image/png;base64,layer'}], createdAt:2 } as unknown as GalleryItem;
+  const compact = { ...full, name:'Foto nova', imageUrl:'https://example.com/thumb.jpg', originalUrl:undefined, layers:undefined } as GalleryItem;
+  const merged = mergeGalleryItems([compact],[full])[0];
+  return merged?.name==='Foto nova' && merged.imageUrl.length>4000 && !!merged.originalUrl && merged.layers?.[0]?.name==='carro';
 }
 /** Aprendizagem por visão só pode tocar campos de aprendizagem — nunca
  * nome/prompt/píxeis/projeto/fixada/feedback/fonte da imagem atual. */
@@ -682,7 +711,7 @@ async function saveGalleryIndexedDb(items: GalleryItem[]): Promise<boolean> {
     } catch { resolve(false); }
   });
 }
-export const galleryStorageVersion = 'galeria-indexeddb-sem-aviso-falso-v255';
+export const galleryStorageVersion = 'galeria-indexeddb-merge-fila-v260';
 function compactGalleryForLocalCopy(items: GalleryItem[], maxDataUrl = 450_000): GalleryItem[] {
   return items.map((item) => ({
     ...item,
@@ -697,11 +726,18 @@ export function validateGalleryStorageCompaction(): boolean {
   const out = compactGalleryForLocalCopy([{ id: 'x', projectId: 'geral', prompt: 'x', imageUrl: huge, originalUrl: huge, createdAt: 1 } as GalleryItem]);
   return out.length === 0;
 }
+let gallerySaveQueue: Promise<unknown> = Promise.resolve();
+let gallerySaveGeneration = 0;
 export function saveGallery(items: GalleryItem[]): void {
   const capped = capGalleryItems(items, true);
-  // v255: IndexedDB é a galeria completa. A cópia localStorage é só arranque
-  // rápido; se ela não couber mas o IndexedDB guardar, NÃO avisar "cheio".
-  void saveGalleryIndexedDb(capped).then((idbOk) => {
+  const generation = ++gallerySaveGeneration;
+  // v260: gravações IndexedDB serializadas. Sem isto, duas gravações rápidas
+  // (editar -> mover -> feedback) podiam terminar fora de ordem e a antiga
+  // apagar a nova. Só a geração mais recente escreve a cópia rápida.
+  gallerySaveQueue = gallerySaveQueue.catch(() => undefined).then(async () => {
+  const idbOk = await saveGalleryIndexedDb(capped);
+  if (generation !== gallerySaveGeneration) return;
+  {
     scheduleWrite(STORAGE_KEYS.GALLERY, () => {
       for (const [n, maxDataUrl] of [[capped.length, 450_000], [40, 300_000], [24, 180_000], [12, 90_000], [0, 0]] as const) {
         try {
@@ -713,6 +749,7 @@ export function saveGallery(items: GalleryItem[]): void {
       }
       if (!idbOk) warnStorage('Não consegui guardar a galeria (armazenamento cheio). Exporta um backup.');
     });
+  }
   });
 }
 
