@@ -56,9 +56,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [camera, setCameraState] = useState<Camera3D>(() => normalizeCamera({ yaw: -18, pitch: 20, zoom: 1.55 })) // glb-endireitar-camara-closeup-audio-v205 close-up
+  const [camera, setCameraState] = useState<Camera3D>(() => { const bp:any=(project.game?.logic as any)?.blueprint; return normalizeCamera(bp?.camera?{yaw:bp.camera.yaw,pitch:bp.camera.pitch,zoom:bp.camera.zoom}:{ yaw: project.game?.cameraYaw ?? -18, pitch: project.game?.cameraPitch ?? 20, zoom: project.game?.cameraZoom ?? 1.55 }); }) // v253 camara do blueprint
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
+  const bpCamKeyRef = useRef('');
+  useEffect(() => { const bp:any=(project.game?.logic as any)?.blueprint; const key=bp?`${bp.sceneKind}:${bp.title}:${bp.camera?.yaw}:${bp.camera?.pitch}`:''; if(key&&key!==bpCamKeyRef.current){bpCamKeyRef.current=key;setCameraState(normalizeCamera({yaw:bp.camera.yaw,pitch:bp.camera.pitch,zoom:bp.camera.zoom}));} }, [project.game?.logic]); // v253 novo jogo = nova camara
   const [notice, setNotice] = useState('');
   useEffect(() => { // v215 aviso desaparece sozinho (ecrã limpo)
     if (!notice) return; const id = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(id);

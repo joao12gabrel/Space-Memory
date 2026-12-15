@@ -1,13 +1,14 @@
-// ecs-blueprint-fontes-sistemas-em-falta-v252: prompt + fontes da internet
-// -> blueprint verificavel (entidades/componentes/sistemas/variaveis) em
-// Miniplex (MIT). Se a aba Jogo 3D nao tiver uma mecanica, cria-se uma
-// variavel/sistema generico seguro em vez de fingir ou bloquear. Segunda
-// tentativa reutiliza o que falhou/faltou na primeira (memoria local).
+// ecs-blueprint-fontes-sistemas-em-falta-v252 + blueprint-manda-cena-v253:
+// prompt + fontes -> blueprint verificavel (Miniplex ECS). Na v253 o
+// blueprint MANDA na cena: reconstrói objetos/mapa/câmara/paleta e liga só
+// os sistemas daquele jogo (Subway sem armas/inventário; pesca sem comboios
+// nem floresta antiga). Mecânica em falta vira variável/sistema seguro.
 import { World } from 'miniplex';
 import { normText } from './chatGalleryTasks';
-import { sanitizeGameLogic, type Studio3DProject } from './studio3d';
+import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
+import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'ecs-blueprint-fontes-sistemas-em-falta-v252';
+export const gameBlueprintEcsVersion = 'blueprint-manda-cena-v253+ecs-blueprint-fontes-sistemas-em-falta-v252';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string }
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -15,12 +16,16 @@ export interface GameBlueprint {
   version: string; title: string; genre: string; environment: string; objective: string;
   entities: BlueprintEntity[]; systems: BlueprintSystem[]; variables: Record<string, number>;
   missingSystems: string[]; sources: BlueprintSource[]; attempt: number; learnedFromPrevious: string[];
+  sceneKind: string; layout: string;
+  camera: { mode: string; yaw: number; pitch: number; zoom: number };
+  palette: { sky: string; ground: string; accent: string; menu: string };
+  relevant: Record<string, boolean>;
 }
 type EcsEntity = { id: string; name: string; position: { x: number; z: number }; velocity?: { x: number; z: number }; health?: { current: number }; collectible?: true; obstacle?: true; custom?: Record<string, number> };
 const LEARN_KEY = 'sm_blueprint_attempts_v252';
 const KNOWN = new Set(['movimento','salto','moedas','inimigos','npc','missoes','menu','hud','audio','fisica','camera','veiculos','semaforos','casas','animais','armas','cheats','gps','minimapa','espectador','inventario','comboios-faixas','voltas-cronometro']);
 const MECHANICS: Array<[RegExp,string,string,string,number]> = [
-  [/comboio|metro|faixas|subway|endless/, 'comboios-faixas', 'Comboios e 3 faixas', 'distancia_m', 1],
+  [/comboio|metro|faixas|subway|endless/, 'comboios-faixas', 'Comboios e 3 faixas', 'distancia_m', 0],
   [/volta|circuito|pista|corrida|carro/, 'voltas-cronometro', 'Voltas e cronómetro', 'voltas', 0],
   [/porta(l|is)|teleport/, 'portais', 'Portais de teletransporte', 'portais_usados', 0],
   [/gravidade|planeta|lua|espaco/, 'gravidade-variavel', 'Gravidade variável', 'gravidade_extra', 0],
@@ -52,28 +57,83 @@ export function recordBlueprintAttempt(prompt: string, genre: string, missing: s
     return attempt;
   } catch { return 1; }
 }
+const ENVS: WorldEnvironment[] = ['plains','forest','mountains','desert','snow','island','city','canyon'];
+function presentationFor(sceneKind: string, genre: string, env: string, t: string) {
+  const night = /\b(noite|noturno|noturna|madrugada)\b/.test(t);
+  const base = {
+    sceneKind, layout: 'Mapa do género com objetivo, obstáculos e recompensas próprios.',
+    camera: { mode: 'behind', yaw: 0, pitch: 24, zoom: 1.35 },
+    palette: { sky: night ? '#0b1026' : '#79b8ec', ground: '#334155', accent: '#10b981', menu: '#10b981' },
+    relevant: { coins:false, health:true, ammo:false, weapons:false, inventory:false, shop:false, settings:true, minimap:false, gps:false, chat:false, spectator:false, teams:false, killFeed:false, powerups:false, missions:false, stamina:false, cover:false, nameplates:true, score:true } as Record<string, boolean>,
+  };
+  if (sceneKind === 'endless-metro') return { ...base,
+    layout: 'Corredor fechado de metro: 3 vias com carris e travessas, comboios compridos numa faixa, barreiras, barras baixas, linhas de moedas pequenas; prédios só fora das vias.',
+    camera: { mode:'behind', yaw:0, pitch:22, zoom:1.28 },
+    palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#2563eb' },
+    relevant: { ...base.relevant, coins:true, health:true, score:true, nameplates:false } };
+  if (sceneKind === 'fishing') return { ...base,
+    layout: 'Margem/cais sobre água: cana e bóia, barco, peixes visíveis a saltar, balde de captura; sem comboios, sem armas, sem floresta do jogo anterior.',
+    camera: { mode:'behind', yaw:-14, pitch:20, zoom:1.45 },
+    palette: { sky:'#8fd3f4', ground:'#ecd28a', accent:'#0ea5e9', menu:'#0284c7' },
+    relevant: { ...base.relevant, health:false, score:true, nameplates:false } };
+  if (genre === 'racing') return { ...base,
+    layout: 'Pista urbana fechada com cones, meta, semáforos e carro; sem armas/inventário.',
+    camera: { mode:'behind', yaw:0, pitch:20, zoom:1.5 },
+    palette: { sky:night?'#0b1026':'#79b8ec', ground:'#1f2937', accent:'#fb923c', menu:'#ea580c' },
+    relevant: { ...base.relevant, health:false, coins:/moeda/.test(t), nameplates:false } };
+  if (genre === 'sports') return { ...base,
+    layout: 'Campo aberto com bola e baliza; sem armas/munições.',
+    camera: { mode:'behind', yaw:-10, pitch:26, zoom:1.55 },
+    palette: { sky:'#79b8ec', ground:'#22c55e', accent:'#f8fafc', menu:'#16a34a' },
+    relevant: { ...base.relevant, health:false, teams:true, nameplates:true } };
+  if (genre === 'fps' || genre === 'survival') return { ...base,
+    layout: 'Arena com cobertura, inimigos e pontos de respawn; armas/munições só aqui.',
+    camera: { mode:'behind', yaw:0, pitch:18, zoom:1.15 },
+    palette: { sky:night?'#0b1026':'#9db8d2', ground:'#475569', accent:'#ef4444', menu:'#dc2626' },
+    relevant: { ...base.relevant, ammo:true, weapons:true, inventory:true, spectator:true, teams:genre==='fps', killFeed:true, powerups:true, cover:true, stamina:true, minimap:true } };
+  if (genre === 'fighting') return { ...base,
+    layout: 'Arena de luta fechada frente a frente; sem armas de fogo nem GPS.',
+    camera: { mode:'side', yaw:90, pitch:16, zoom:1.5 },
+    palette: { sky:'#312e81', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' },
+    relevant: { ...base.relevant, weapons:false, stamina:true } };
+  if (genre === 'puzzle') return { ...base,
+    layout: 'Labirinto visto de topo com meta; sem vida/armas/HUD de combate.',
+    camera: { mode:'top', yaw:0, pitch:64, zoom:1.9 },
+    palette: { sky:'#c7d2fe', ground:'#64748b', accent:'#38bdf8', menu:'#4f46e5' },
+    relevant: { ...base.relevant, health:false, nameplates:false } };
+  return { ...base, layout: `Exploração em ${env} com objetivo e recompensas do pedido; sistemas de combate só se o pedido os trouxer.`,
+    relevant: { ...base.relevant, coins:/moeda|tesouro|loja/.test(t), missions:/missao|objetivo/.test(t), stamina:/correr|folego|subir/.test(t), minimap:/minimapa|mapa/.test(t), gps:/gps|objetivo/.test(t) } };
+}
 export function buildGameBlueprint(prompt: string, genre: string, environment: string, sources: BlueprintSource[] = []): GameBlueprint {
-  const sourceText = sources.map((s) => `${s.title} ${s.snippet || ''}`).join(' ');
-  const t = normText(`${prompt} ${sourceText}`);
+  const promptT = normText(prompt);
   const sig = blueprintSignature(prompt, genre);
   const previous = readAttempts().filter((a) => a.sig === sig);
   const learned = Array.from(new Set(previous.flatMap((a) => a.missing))).slice(0, 12);
+  const fishing = /pesca|peixe|anzol|mergulho/.test(promptT);
+  const endless = genre === 'endless' || /subway|endless|comboio|metro/.test(promptT);
+  const sceneKind = endless ? 'endless-metro' : fishing ? 'fishing' : genre || 'adventure';
+  const env: WorldEnvironment = endless ? 'city' : fishing ? 'island'
+    : ENVS.includes(environment as WorldEnvironment) ? environment as WorldEnvironment : 'plains';
   const systems: BlueprintSystem[] = [
-    { id: 'movimento', name: 'Movimento e câmara', trigger: 'input', variable: 'distancia_m', delta: 0, created: false, description: 'Controlos do género + câmara que segue sem ir debaixo do terreno.' },
+    { id: 'movimento', name: 'Movimento e câmara', trigger: 'input', variable: 'distancia_m', delta: 0, created: false, description: 'Controlos do género + câmara do blueprint, sem ir debaixo do terreno.' },
     { id: 'objetivo', name: 'Objetivo e vitória', trigger: 'score', variable: 'objetivo_progresso', delta: 0, created: false, description: 'Progresso do objetivo principal do blueprint.' },
   ];
   const variables: Record<string, number> = { objetivo_progresso: 0, distancia_m: 0 };
   const missing: string[] = [];
   for (const [re, id, name, variable, initial] of MECHANICS) {
-    if (!re.test(t) || systems.some((s) => s.id === id)) continue;
+    if (!re.test(promptT) || systems.some((s) => s.id === id)) continue;
     const created = !KNOWN.has(id);
-    systems.push({ id, name, trigger: id.includes('comboio') ? 'timer' : 'interact', variable, delta: id.includes('comboio') ? 6 : 1, created, description: created ? `Sistema criado do zero para este jogo: variável ${variable}, entidade própria e regra segura.` : 'Sistema já existente na aba Jogo 3D.' });
+    const trigger = id === 'comboios-faixas' || id === 'oxigenio' || id === 'ciclo-dia-noite' ? 'timer' : 'interact';
+    const delta = id === 'comboios-faixas' ? 6 : id === 'oxigenio' ? -2 : id === 'magia-mana' || id === 'combustivel' ? -1 : 1;
+    systems.push({ id, name, trigger, variable, delta, created, description: created ? `Sistema criado do zero para este jogo: variável ${variable}, entidade própria e regra segura.` : 'Sistema já existente na aba Jogo 3D.' });
     variables[variable] = initial;
     if (created) missing.push(name);
   }
-  // Mecanica nomeada mas desconhecida: cria variavel generica a partir das
-  // palavras do pedido/fontes, sem executar codigo arbitrario.
-  const custom = t.match(/\b(?:sistema|mecanica|mecânica|regra) de ([a-z0-9 ]{3,28})/);
+  if (fishing && !systems.some((s) => s.id === 'pesca')) {
+    systems.push({ id:'pesca', name:'Pesca e captura', trigger:'interact', variable:'peixes', delta:1, created:true, description:'Interagir junto à água/cais apanha peixe e soma peixes.' });
+    variables.peixes = 0; missing.push('Pesca e captura');
+  }
+  const custom = promptT.match(/\b(?:sistema|mecanica|regra) de ([a-z0-9 ]{3,28})/);
   const customName = custom?.[1].trim().split(/\b(?:com|e|para|endless|runner|jogo)\b/)[0].trim();
   if (custom && customName && !systems.some((s) => normText(s.name).includes(customName) || s.variable.includes(slug(customName).replace(/-/g, '_')))) {
     const name = customName; const variable = slug(name).replace(/-/g, '_');
@@ -81,21 +141,27 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     variables[variable] = 0; missing.push(`Sistema de ${name}`);
   }
   for (const name of learned) if (!missing.includes(name)) missing.push(name);
-  const entities: BlueprintEntity[] = [
-    { id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
-    { id: 'objetivo', name: 'Objetivo', components: ['position','collectible'] },
-    { id: 'obstaculo', name: 'Obstáculo/desafio', components: ['position','obstacle','health'] },
-    ...systems.filter((s) => s.created).map((s) => ({ id: `sistema-${s.id}`, name: s.name, components: ['position','custom'] })),
-  ];
+  const entities: BlueprintEntity[] = endless
+    ? [{id:'jogador',name:'Corredor',components:['position','velocity','input']},{id:'comboios',name:'Comboios',components:['position','obstacle']},{id:'carris',name:'Carris e travessas',components:['position']},{id:'moedas',name:'Moedas',components:['position','collectible']},{id:'barreiras',name:'Barreiras/barras',components:['position','obstacle']}]
+    : fishing
+      ? [{id:'jogador',name:'Pescador',components:['position','velocity','input']},{id:'cais',name:'Cais',components:['position','obstacle']},{id:'barco',name:'Barco',components:['position']},{id:'peixes',name:'Peixes',components:['position','collectible']},{id:'cana',name:'Cana e bóia',components:['position','custom']}]
+      : [{ id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
+         { id: 'objetivo', name: 'Objetivo', components: ['position','collectible'] },
+         { id: 'obstaculo', name: 'Obstáculo/desafio', components: ['position','obstacle','health'] },
+         ...systems.filter((s) => s.created).map((s) => ({ id: `sistema-${s.id}`, name: s.name, components: ['position','custom'] }))];
+  const pres = presentationFor(sceneKind, genre, env, promptT);
   return {
     version: gameBlueprintEcsVersion,
-    title: genre === 'endless' ? 'Metro Infinito (blueprint)' : `Jogo ${genre || 'aventura'} (blueprint)`,
-    genre: genre || 'adventure', environment: environment || 'plains',
-    objective: genre === 'endless' ? 'Correr nas 3 faixas, desviar de comboios/barreiras e apanhar moedas.' : 'Cumprir o objetivo do blueprint e avançar os sistemas do jogo.',
+    title: endless ? 'Metro Infinito' : fishing ? 'Pesca na margem' : `Jogo ${genre || 'aventura'}`,
+    genre: endless ? 'endless' : genre || 'adventure', environment: env,
+    objective: endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
+      : fishing ? 'Pesca no cais: aproxima-te da água, interage para lançar/apanhar peixes e vigia o oxigénio se mergulhares.'
+      : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
     sources: sources.filter((s) => /^https?:\/\//.test(s.url)).slice(0, 6),
     attempt: previous.length + 1, learnedFromPrevious: learned,
+    ...pres,
   };
 }
 export function simulateBlueprintEcs(bp: GameBlueprint): { ok: boolean; entities: number; variables: Record<string, number>; detail: string } {
@@ -112,31 +178,144 @@ export function simulateBlueprintEcs(bp: GameBlueprint): { ok: boolean; entities
   for (let tick = 0; tick < 30; tick++) for (const e of moving) { e.position.x += e.velocity.x / 30; e.position.z += e.velocity.z / 30; }
   const variables = { ...bp.variables };
   for (const s of bp.systems) variables[s.variable] = (variables[s.variable] || 0) + s.delta;
-  const ok = world.entities.length >= 3 && moving.entities.length >= 1 && Object.values(variables).every(Number.isFinite);
-  return { ok, entities: world.entities.length, variables, detail: `Miniplex ECS: ${world.entities.length} entidades, ${bp.systems.length} sistemas, ${Object.keys(variables).length} variáveis simuladas.` };
+  const ok = world.entities.length >= 3 && moving.entities.length >= 1 && Object.values(variables).every(Number.isFinite)
+    && !!bp.camera && !!bp.palette && !!bp.relevant;
+  return { ok, entities: world.entities.length, variables, detail: `Miniplex ECS: ${world.entities.length} entidades, ${bp.systems.length} sistemas, ${Object.keys(variables).length} variáveis; cena ${bp.sceneKind}, câmara ${bp.camera.mode}.` };
+}
+function obj(kind: Object3D['kind'], name: string, color: string, p: Partial<Object3D>): Object3D {
+  const o = makeObject3D(kind, name, color);
+  return { ...o, collection: 'Blueprint · Cena', role: 'prop', animation: 'none', ...p };
+}
+function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
+  const out: Object3D[] = [{ ...player, x:0, z:0, y:0, rx:0, rz:0, visible:true,
+    animation: bp.sceneKind === 'endless-metro' ? 'run' : 'idle',
+    accessory: bp.sceneKind === 'fishing' ? 'hat' : player.accessory,
+    objective: bp.objective }];
+  if (bp.sceneKind === 'endless-metro') {
+    for (const lane of [-1, 0, 1]) {
+      const x = lane * 1.7;
+      out.push(obj('cube', `Via ${lane + 2} · balastro`, '#2f3742', { x, y:-1.0, z:-20, sx:1.5, sy:0.1, sz:52, material:'stone' }));
+      for (const side of [-0.45, 0.45]) out.push(obj('cube', `Carril ${lane + 2}${side < 0 ? 'E' : 'D'}`, '#cbd5e1', { x:x + side, y:-0.9, z:-20, sx:0.09, sy:0.09, sz:52, material:'metal', metallic:0.85 }));
+      for (let i = 0; i < 11; i++) out.push(obj('cube', `Travessa ${lane + 2}.${i + 1}`, '#6b4423', { x, y:-0.95, z:3 - i * 4.6, sx:1.35, sy:0.07, sz:0.3, material:'wood' }));
+    }
+    const train = (lane: number, z: number, color: string, name: string) => {
+      out.push(obj('cube', name, color, { x:lane * 1.7, y:-0.08, z, sx:1.45, sy:1.95, sz:7.6, material:'metal', metallic:0.55, objective:'Comboio comprido numa faixa — muda de faixa' }));
+      out.push(obj('cube', `${name} · frente`, '#e2e8f0', { x:lane * 1.7, y:0.18, z:z + 3.86, sx:1.2, sy:0.85, sz:0.12, material:'metal', metallic:0.4 }));
+      out.push(obj('cube', `${name} · janelas`, '#bae6fd', { x:lane * 1.7, y:0.42, z:z + 1.2, sx:1.5, sy:0.42, sz:4.6, material:'smooth', emissive:0.25 }));
+    };
+    train(-1, -17, '#2563eb', 'Comboio azul');
+    train(1, -31, '#dc2626', 'Comboio vermelho');
+    out.push(obj('cube', 'Barreira para saltar', '#ef4444', { x:0, y:-0.62, z:-9, sx:1.3, sy:0.85, sz:0.42, material:'stone', objective:'Salta (A/Espaço)' }));
+    out.push(obj('cube', 'Barra baixa para agachar', '#f97316', { x:1.7, y:0.55, z:-13, sx:1.35, sy:0.42, sz:0.42, material:'metal', objective:'Agacha/desliza (C/▼)' }));
+    for (let i = 0; i < 6; i++) out.push(obj('sphere', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:-0.05, z:-4.5 - i * 1.25, sx:0.34, sy:0.34, sz:0.1, emissive:0.8, animation:'spin', objective:'Moeda pequena da linha central' }));
+    return out;
+  }
+  if (bp.sceneKind === 'fishing') {
+    out.push(obj('cube', 'Cais de madeira', '#8b5a2b', { x:0, y:-0.72, z:-4.2, sx:3.2, sy:0.2, sz:7, material:'wood', objective:'Cais para pescar sobre a água' }));
+    for (const [x, z] of [[-1.4,-1.2],[1.4,-1.2],[-1.4,-7],[1.4,-7]] as const)
+      out.push(obj('cylinder', 'Estaca do cais', '#6b4423', { x, y:-1.05, z, sx:0.22, sy:1.1, sz:0.22, material:'wood' }));
+    out.push(obj('vehicle', 'Barco de pesca', '#f59e0b', { x:4.2, y:-0.72, z:-7.5, ry:-24, vehicleKind:'boat', objective:'Barco ancorado junto ao cais' }));
+    out.push(obj('cylinder', 'Cana de pesca', '#334155', { x:0.55, y:0.55, z:-1.15, sx:0.05, sy:2.4, sz:0.05, rx:52, rz:-18, material:'wood', objective:'Interage (Y) para pescar' }));
+    out.push(obj('sphere', 'Bóia', '#ef4444', { x:0.9, y:-0.62, z:-3.4, sx:0.22, sy:0.22, sz:0.22, emissive:0.35, animation:'bounce' }));
+    out.push(obj('cylinder', 'Balde de peixes', '#0ea5e9', { x:-1.15, y:-0.72, z:0.7, sx:0.55, sy:0.65, sz:0.55, material:'metal', objective:'Peixes apanhados' }));
+    const fishAt: Array<[number, number, string]> = [[-2.6,-5.5,'#38bdf8'],[2.4,-4.6,'#fb923c'],[-1.8,-9,'#a78bfa'],[3.2,-10.5,'#34d399'],[0.6,-12,'#f472b6']];
+    fishAt.forEach(([x, z, color], i) => {
+      out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.72, z, sx:0.75, sy:0.34, sz:0.34, rz:90, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe visível — pesca com Y/interagir' }));
+    });
+    return out;
+  }
+  if (bp.genre === 'racing') {
+    out.push(obj('vehicle', 'Carro de corrida', '#dc2626', { x:2.6, y:-0.55, z:1.8, ry:180, vehicleKind:'car' }));
+    out.push(obj('cube', 'Meta', '#f8fafc', { x:0, y:-0.92, z:-13, sx:6, sy:0.16, sz:0.7, material:'stone' }));
+    for (let i = 0; i < 6; i++) out.push(obj('cone', `Cone ${i + 1}`, '#f97316', { x:i % 2 ? 2.6 : -2.6, y:-0.65, z:-3 - i * 2.2, sx:0.45, sy:0.8, sz:0.45 }));
+    return out;
+  }
+  if (bp.genre === 'sports') {
+    out.push(obj('ball', 'Bola', '#f8fafc', { role:'item', x:1.6, y:-0.5, z:-2, sx:0.62, sy:0.62, sz:0.62, animation:'bounce' }));
+    out.push(obj('cube', 'Baliza', '#e2e8f0', { x:0, y:0.1, z:-11, sx:5, sy:2.2, sz:0.25, opacity:0.35, material:'metal' }));
+    return out;
+  }
+  if (bp.genre === 'fps' || bp.genre === 'survival') {
+    out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:4, y:0, z:-6, animation:'walk', behavior:'patrol', objective:'Patrulha e persegue' }));
+    out.push(obj('cube', 'Cobertura', '#64748b', { x:-2.6, y:-0.35, z:-4, sx:3, sy:1.4, sz:0.7, material:'stone' }));
+    out.push(obj('cube', 'Cobertura 2', '#64748b', { x:2.8, y:-0.35, z:-9, sx:3, sy:1.4, sz:0.7, material:'stone' }));
+    return out;
+  }
+  if (bp.genre === 'fighting') {
+    out.push(obj('character', 'Rival', '#7c3aed', { role:'enemy', x:0, y:0, z:-4.5, animation:'idle', behavior:'chase', objective:'Rival da arena' }));
+    out.push(obj('cylinder', 'Ringue', '#44403c', { x:0, y:-1.0, z:-2.2, sx:7, sy:0.16, sz:7, material:'stone' }));
+    return out;
+  }
+  if (bp.genre === 'puzzle') {
+    for (let i = 0; i < 8; i++) out.push(obj('cube', `Parede labirinto ${i + 1}`, '#64748b', { x:-6 + (i % 4) * 4, y:-0.3, z:-4 - Math.floor(i / 4) * 5, sx:3, sy:1.5, sz:0.6, material:'stone' }));
+    out.push(obj('sphere', 'Meta do labirinto', '#38bdf8', { role:'item', x:6, y:-0.2, z:-13, sx:0.55, sy:0.55, sz:0.55, emissive:0.8, animation:'spin' }));
+    return out;
+  }
+  out.push(obj('sphere', 'Objetivo', '#facc15', { role:'item', x:3, y:-0.1, z:-5, sx:0.5, sy:0.5, sz:0.5, emissive:0.7, animation:'bounce' }));
+  return out;
 }
 export function applyBlueprintToProject(project: Studio3DProject, bp: GameBlueprint): Studio3DProject {
   const sim = simulateBlueprintEcs(bp);
+  if (!sim.ok) return project;
   const logic = sanitizeGameLogic(project.game?.logic);
-  const rules = [...logic.rules];
+  const rel = bp.relevant || {};
+  const rules = logic.rules.filter((r) => !String(r.id).startsWith('ecs_'));
   for (const s of bp.systems.filter((x) => x.created).slice(0, 8)) {
-    const id = `ecs_${s.id}`.slice(0, 60);
-    if (!rules.some((r) => r.id === id)) rules.push({ id, name: `${s.name}: ${s.variable} avança`, trigger: s.trigger === 'timer' ? 'timer' : 'interact', threshold: s.trigger === 'timer' ? 5 : undefined, action: 'message', value: s.delta, message: `${s.name} ativo · ${s.variable}`, enabled: true });
+    rules.push({ id:`ecs_${s.id}`.slice(0, 60), name:`${s.name}: ${s.variable}`, trigger:s.trigger === 'timer' ? 'timer' : 'interact',
+      threshold:s.trigger === 'timer' ? 5 : undefined, action:'message', value:s.delta,
+      message:`${s.name} · ${s.variable}`, enabled:true });
   }
-  return {
-    ...project,
-    game: {
-      ...(project.game || {}), enabled: true, objective: bp.objective,
-      customRules: Array.from(new Set([...(project.game?.customRules || []), `Blueprint ECS: ${bp.systems.map((s) => s.name).join(', ')}`])).slice(-12),
-      logic: sanitizeGameLogic({ ...logic, rules: rules.slice(-96), variables: { ...logic.variables, ...bp.variables }, blueprint: bp }),
-    } as Studio3DProject['game'],
-    updatedAt: Date.now(),
-  };
+  const player = project.objects.find((o) => o.role === 'player') || makeObject3D('character', 'Jogador', '#38bdf8');
+  const world = normalizeWorld3D({ ...project.world, enabled:true, environment:bp.environment as WorldEnvironment,
+    biomes:[], mode:bp.sceneKind === 'endless-metro' ? 'endless' : 'finite',
+    size:bp.sceneKind === 'endless-metro' ? 64 : 48, loopLength:48, lanes:3,
+    autoRunSpeed:bp.sceneKind === 'endless-metro' ? 6.5 : project.world?.autoRunSpeed,
+    obstacleDensity:bp.sceneKind === 'endless-metro' ? 0.62 : project.world?.obstacleDensity,
+    volcano:false, weather:'clear', mapName:bp.title, mapDescription:bp.layout,
+    seed:project.world?.seed || 19415 });
+  const nextLogic = sanitizeGameLogic({ ...logic,
+    coinsEnabled: !!rel.coins, coinValue:10, coinTarget:bp.sceneKind === 'endless-metro' ? 30 : logic.coinTarget,
+    menuEnabled:true, menuTitle:bp.title, menuSubtitle:bp.objective,
+    menuStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
+    menuColor:bp.palette.menu, shopEnabled:!!rel.shop, settingsEnabled:rel.settings !== false,
+    minimapEnabled:!!rel.minimap, gpsEnabled:!!rel.gps, chatEnabled:!!rel.chat,
+    perspective:bp.genre === 'fps' ? 'first' : 'third', nameplates:rel.nameplates !== false,
+    coverEnabled:!!rel.cover, staminaEnabled:!!rel.stamina, enemyAlertEnabled:bp.genre === 'fps' || bp.genre === 'survival',
+    missions:rel.missions ? logic.missions : [], cheats:{ ...(logic.cheats || {}), enabled:false, active:[] } as typeof logic.cheats,
+    rules:rules.slice(-96), variables:{ ...bp.variables }, blueprint:bp,
+    systems:{ ...logic.systems,
+      spectatorEnabled:!!rel.spectator, spectatorOnDeath:!!rel.spectator,
+      respawnEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind === 'endless-metro',
+      checkpointEnabled:!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
+      killFeedEnabled:!!rel.killFeed, scoreboardEnabled:!!rel.teams, teamsEnabled:!!rel.teams,
+      roundTimerSeconds:bp.genre === 'racing' ? logic.systems.roundTimerSeconds : 0,
+      powerupsEnabled:!!rel.powerups },
+    hud:{ ...logic.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
+      healthEnabled:!!rel.health, ammoEnabled:!!rel.ammo },
+    presentation:{ ...logic.presentation,
+      deathStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
+      countdown:bp.genre === 'racing' || bp.genre === 'fighting' || bp.genre === 'sports',
+      crowdSounds:bp.genre === 'sports' || bp.genre === 'fighting' },
+  });
+  return sanitizeStudio3DProject({ ...project, name:bp.title, world,
+    objects:sceneObjects(bp, { ...player, role:'player' }),
+    game:sanitizeGame3DConfig({ ...project.game, enabled:true, objective:bp.objective,
+      controlProfile:bp.genre, cameraFollow:true, cameraFollowMode:bp.camera.mode as 'behind'|'front'|'side'|'top',
+      cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
+      cameraMode:`blueprint ${bp.sceneKind}: ${bp.camera.mode}`,
+      moveSpeed:bp.sceneKind === 'endless-metro' ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
+      customRules:[`Blueprint v253 manda: ${bp.layout}`], logic:nextLogic }),
+    updatedAt:Date.now() });
 }
 export function blueprintMessage(bp: GameBlueprint): string {
   const sim = simulateBlueprintEcs(bp);
+  const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => k).join(', ');
+  const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => k).join(', ');
   return [
-    `🧩 **Blueprint ECS (Miniplex)** · tentativa ${bp.attempt}: ${sim.detail}`,
+    `🧩 **Blueprint manda na cena (v253)** · tentativa ${bp.attempt}: ${sim.detail}`,
+    `• Mapa/layout: ${bp.layout}`,
+    `• Câmara ${bp.camera.mode} (yaw ${bp.camera.yaw}°, pitch ${bp.camera.pitch}°) · paleta ${bp.palette.accent}/${bp.palette.menu}`,
+    `• Só sistemas deste jogo ligados: ${on}. Desligados: ${off}.`,
     `• Entidades: ${bp.entities.map((e) => e.name).join(' · ')}`,
     `• Sistemas: ${bp.systems.map((s) => `${s.name}${s.created ? ' (criado do zero)' : ''}`).join(' · ')}`,
     bp.missingSystems.length ? `• Não existia na aba e foi criado: ${bp.missingSystems.join(' · ')} (variáveis ${Object.keys(bp.variables).join(', ')}).` : '• Todos os sistemas já existiam na aba Jogo 3D.',
@@ -144,9 +323,23 @@ export function blueprintMessage(bp: GameBlueprint): string {
     bp.sources.length ? `• Fontes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}`).join(' · ')}` : '• Fontes: nenhuma fonte pública voltou desta vez; blueprint pelo prompt/género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
-export const BLUEPRINT_ECS_KNOWLEDGE = 'ECS BLUEPRINT FONTES v252 (ecs-blueprint-fontes-sistemas-em-falta-v252): criar jogo pesquisa referencias/fontes da internet (Wikipedia/GitHub/Render, sem copiar assets), monta blueprint Miniplex ECS entidades/componentes/sistemas/variaveis, simula na sandbox e aplica direto na aba. Mecanica que nao existe no Estudio e criada do zero como variavel/sistema generico seguro (portais, pesca, cultivo, ritmo, crafting, mana, oxigenio, etc.), visivel no Estudio e a avancar no preview por interagir/tempo. Tentativas guardadas localmente: segunda vez reutiliza sistemas em falta aprendidos.';
+export const BLUEPRINT_ECS_KNOWLEDGE = 'BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
 export function validateBlueprintEcs(): boolean {
-  const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', [{ title: 'Endless runner', url: 'https://en.wikipedia.org/wiki/Endless_runner', origin: 'Wikipedia EN', snippet: 'lanes trains coins' }]);
+  const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];
+  const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', src);
   const sim = simulateBlueprintEcs(bp);
-  return sim.ok && bp.systems.some((s) => s.id === 'comboios-faixas') && bp.missingSystems.some((x) => /porta(l|is)/i.test(x)) && bp.variables.portais_usados === 0;
+  const base = sanitizeStudio3DProject({ name:'teste', objects:[], durationFrames:96, fps:24, shading:'solid', updatedAt:0 } as Studio3DProject);
+  const subway = applyBlueprintToProject(base, bp);
+  const names = subway.objects.map((o) => o.name).join(' ');
+  const fishBp = buildGameBlueprint('cria um jogo de pesca com oxigénio', 'adventure', 'forest', []);
+  const fish = applyBlueprintToProject(subway, fishBp);
+  const fishNames = fish.objects.map((o) => o.name).join(' ');
+  return sim.ok && bp.systems.some((s) => s.id === 'comboios-faixas')
+    && bp.missingSystems.some((x) => /porta(l|is)/i.test(x)) && bp.variables.portais_usados === 0
+    && /Comboio/.test(names) && /Carril/.test(names) && subway.objects.filter((o) => /^Moeda/.test(o.name)).every((o) => o.sx <= 0.4)
+    && subway.game?.logic?.systems.ammoEnabled === false && subway.game?.logic?.systems.inventoryEnabled === false
+    && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
+    && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)
+    && fish.game?.logic?.variables.peixes === 0 && fish.game?.logic?.variables.oxigenio === 100
+    && fish.game?.logic?.systems.ammoEnabled === false;
 }

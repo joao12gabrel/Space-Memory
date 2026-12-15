@@ -24,6 +24,7 @@ import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdea
 import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { downloadExactImage, downloadSvgExact } from '../services/exactImage'; // antes-depois-download-exato-v182
+import { displayGalleryTitle } from '../services/galleryTitle'; // v253 titulo PT
 import { attachGlbSource, glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 threejs-glb-texturas-skinning-v208
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
@@ -212,15 +213,19 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
   const handleExportItem = (item: GalleryItem) => {
     if (item.svgCode) {
-      try { downloadSvgExact(item.svgCode, item.name || item.visionTitle || item.id); } catch { /* SVG inválido: nada descarregado */ }
+      try { const f = downloadSvgExact(item.svgCode, item.name || item.visionTitle || item.id); setFolderNotice(`⬇️ Exportado exatamente: ${f}`); }
+      catch (e) { setFolderNotice(`⚠️ Exportação falhou: ${e instanceof Error ? e.message : 'SVG inválido — nada descarregado.'}`); }
       return;
     }
-    void downloadExactImage(item.imageUrl, item.name || item.visionTitle || item.prompt || item.id, 'png').catch(() => { const a = document.createElement('a'); a.href = item.imageUrl; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); }); // antes-depois-download-exato-v182
+    // v253 falha de exportacao visivel (nunca abrir separador em silencio)
+    void downloadExactImage(item.imageUrl, displayGalleryTitle(item.name || item.visionTitle || item.prompt, item.provider), 'png')
+      .then((f) => setFolderNotice(`⬇️ Exportado exatamente como guardado: ${f}`))
+      .catch((e) => setFolderNotice(`⚠️ Exportação falhou: ${e instanceof Error ? e.message : 'não consegui ler a imagem.'} Tenta Guardar no editor ou exporta um backup.`));
   };
 
   const webResultToGalleryItem = (r: LicensedImageResult): GalleryItem => ({
     id: `img_web_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-    projectId: activeProject.id, prompt: r.title, name: r.title, mode: 'real',
+    projectId: activeProject.id, prompt: r.title, name: displayGalleryTitle(r.title, r.source || 'web'), mode: 'real',
     provider: `${r.source} · ${r.license}`, imageUrl: r.imageUrl, createdAt: Date.now(),
     width: r.width || 512, height: r.height || 512, sourceKind: 'imported', tags: r.tags,
     description: r.attribution, context: r.trainingExcluded ? `Banco de imagens ${r.source} (uso pessoal/edição; fora de dataset/treino IA): ${r.attribution}` : `Pesquisa web licenciada (${r.source}): ${r.attribution}`,
@@ -560,7 +565,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Importa 4 imagens Openverse CC por conceito, com autor/licença/atribuição guardados; depois a visão aprende objetos/tags/prompt para galeria e Kaggle. Sem raspar Google/Bing.</p>
-          <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,name:x.title,mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
+          <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,name:displayGalleryTitle(x.title,'Openverse'),mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
           {datasetNotice && <p className="mt-2 text-xs text-emerald-200">{datasetNotice}</p>}
           <div className="mt-2 grid gap-1.5">{FREE_DATASET_CATALOG.map((d)=><a key={d.name} href={d.url} target="_blank" rel="noopener noreferrer" className="rounded-xl bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300"><b className="text-zinc-100">{d.name}</b> · {d.use} · <span className="text-emerald-300">{d.license}</span></a>)}</div>
         </section>
@@ -645,7 +650,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                     <div>
                       <div className="flex items-center justify-between gap-1">
                         <p className="text-xs font-medium text-zinc-100 line-clamp-2 leading-snug" title={item.name || item.visionTitle || item.prompt}>
-                          {item.name || item.visionTitle || item.prompt}
+                          {displayGalleryTitle(item.name || item.visionTitle || item.prompt, item.provider)}
                         </p>
                         <button
                           type="button"
@@ -974,7 +979,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   {dragX > 24 && <span className="absolute top-4 left-4 text-2xl font-black text-emerald-400 border-4 border-emerald-400 rounded-xl px-3 py-1 -rotate-12 bg-black/40">BOM ✓</span>}
                   {dragX < -24 && <span className="absolute top-4 right-4 text-2xl font-black text-red-400 border-4 border-red-400 rounded-xl px-3 py-1 rotate-12 bg-black/40">MAU ✗</span>}
                 </div>
-                <p className="text-xs text-zinc-300 line-clamp-2">{item.prompt}</p>
+                <p className="text-xs text-zinc-300 line-clamp-2">{displayGalleryTitle(item.name || item.prompt, item.provider)}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button type="button" onClick={() => setWhyFor(item)} className="min-h-[56px] rounded-2xl bg-red-500/15 border border-red-400/40 text-red-200 text-lg font-black">✗ Mau</button>
                   <button type="button" onClick={() => finish(true, 'aprovada no swipe')} className="min-h-[56px] rounded-2xl bg-emerald-500 text-zinc-950 text-lg font-black">✓ Bom</button>

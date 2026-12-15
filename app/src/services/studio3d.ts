@@ -182,13 +182,17 @@ export interface GameLogicConfig {
   hud: HudConfig; // v227
   presentation: PresentationConfig; // v232 morte/mensagens/contagem/publico HUD opcional por jogo + vida 0..100 personalizavel
 }
-export interface StoredGameBlueprint { // v252
+export interface StoredGameBlueprint { // v252 + v253 apresentação manda na cena
   version: string; title: string; genre: string; environment: string; objective: string;
   entities: Array<{ id: string; name: string; components: string[] }>;
   systems: Array<{ id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }>;
   variables: Record<string, number>; missingSystems: string[];
   sources: Array<{ title: string; url: string; origin: string; snippet?: string }>;
   attempt: number; learnedFromPrevious: string[];
+  sceneKind?: string; layout?: string;
+  camera?: { mode: string; yaw: number; pitch: number; zoom: number };
+  palette?: { sky: string; ground: string; accent: string; menu: string };
+  relevant?: Record<string, boolean>;
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
@@ -252,6 +256,21 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
       sources: Array.isArray(g.blueprint.sources) ? g.blueprint.sources.filter((x) => /^https?:\/\//.test(String(x?.url || ''))).slice(0, 6).map((x) => ({ title: String(x.title || '').slice(0, 120), url: String(x.url).slice(0, 300), origin: String(x.origin || '').slice(0, 60), snippet: x.snippet ? String(x.snippet).slice(0, 240) : undefined })) : [],
       attempt: Math.max(1, Math.round(clamp(finiteOr(g.blueprint.attempt, 1), 1, 999))),
       learnedFromPrevious: Array.isArray(g.blueprint.learnedFromPrevious) ? g.blueprint.learnedFromPrevious.map(String).slice(0, 12) : [],
+      sceneKind: String(g.blueprint.sceneKind || '').slice(0, 40), layout: String(g.blueprint.layout || '').slice(0, 180),
+      camera: g.blueprint.camera && typeof g.blueprint.camera === 'object' ? {
+        mode: ['behind','front','side','top'].includes(String(g.blueprint.camera.mode)) ? String(g.blueprint.camera.mode) : 'behind',
+        yaw: clamp(finiteOr(g.blueprint.camera.yaw, 0), -180, 180),
+        pitch: clamp(finiteOr(g.blueprint.camera.pitch, 24), 12, 72),
+        zoom: clamp(finiteOr(g.blueprint.camera.zoom, 1.35), 0.16, 2.6),
+      } : undefined,
+      palette: g.blueprint.palette && typeof g.blueprint.palette === 'object' ? {
+        sky: /^#[0-9a-f]{6}$/i.test(String(g.blueprint.palette.sky)) ? String(g.blueprint.palette.sky) : '#79b8ec',
+        ground: /^#[0-9a-f]{6}$/i.test(String(g.blueprint.palette.ground)) ? String(g.blueprint.palette.ground) : '#334155',
+        accent: /^#[0-9a-f]{6}$/i.test(String(g.blueprint.palette.accent)) ? String(g.blueprint.palette.accent) : '#10b981',
+        menu: /^#[0-9a-f]{6}$/i.test(String(g.blueprint.palette.menu)) ? String(g.blueprint.palette.menu) : '#10b981',
+      } : undefined,
+      relevant: g.blueprint.relevant && typeof g.blueprint.relevant === 'object'
+        ? Object.fromEntries(Object.entries(g.blueprint.relevant).slice(0, 32).map(([k, v]) => [String(k).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 32), v === true])) : undefined,
     } : undefined,
   };
 }

@@ -237,6 +237,10 @@ export function decorSpots(worldInput: Partial<World3DConfig> | null | undefined
   for (let i = 0; i < count * 3 && spots.length < count; i++) {
     const x = (hash2(w.seed + 31, i, 3) - 0.5) * (view - 3), z = (hash2(w.seed + 37, i, 5) - 0.5) * (view - 3);
     if (Math.hypot(x, z) < (w.environment === 'city' ? 6.4 : 4.6)) continue;
+    // blueprint-manda-cena-v253: no metro endless as 3 vias ficam livres;
+    // predios/decoracao so fora do corredor (|x|>5.2), nunca sobre carris.
+    if (w.mode === 'endless' && Math.abs(x) < 5.2) continue;
+    if (w.environment === 'city' && Math.abs(x) < 4.4 && z < 6 && z > -30) continue;
     const y = terrainHeightAt(w, x, z);
     if (y < waterY(w) + 0.06 || hash2(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
     const env = biomeAt(w, x, z);

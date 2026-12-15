@@ -55,6 +55,10 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const project = ensureAnimatedPlayer(projectIn); // v220 jogador animado por omissão
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
+  const bpRel = logic.blueprint?.relevant || {}; // v253 so sistemas deste jogo
+  const weaponsOn = bpRel.weapons===true || logic.systems.ammoEnabled || logic.systems.inventoryEnabled;
+  const perspectiveOn = !logic.blueprint || ['fps','survival','adventure','platform'].includes(logic.blueprint.genre);
+  const rainOnRelevant = !logic.blueprint || (logic.blueprint.systems||[]).some((x:any)=>x.id==='clima');
   const player = project.objects.find((o) => o.role === 'player' && o.visible && o.kind !== 'glb')
     || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // v228 GLB nunca jogador
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
@@ -64,7 +68,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const pressedRef = useRef(new Set<GameAction>());
   const imageCacheRef = useRef(new Map<string,HTMLImageElement>());
   const pausedRef = useRef(false);
-  const [profileId,setProfileId]=useState(()=>{try{return localStorage.getItem('sm_control_profile_v190')||game.controlProfile||'platform';}catch{return game.controlProfile||'platform';}});
+  const [profileId,setProfileId]=useState(()=>game.controlProfile||'platform'); // v253 perfil do projeto/blueprint manda, nao localStorage antigo
   const profile=controlProfile(profileId);
   const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v236 ligado em TODOS os jogos, so desliga a pedido
   const profileRef=useRef(profile); profileRef.current=profile;
@@ -72,7 +76,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0,stamina:100,missionLabel:''});
+  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables} as Record<string,number>});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
@@ -142,7 +146,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0,stamina:100,missionLabel:''});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:0,camPitch:27,camZoom:1.38,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables}});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -665,7 +669,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?10:Math.max(22,game.cameraPitch??27),camZoom:perspectiveRef.current==='first'?0.22:Math.max(1.3,game.cameraZoom??1.38),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
+            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?10:(logic.blueprint?.camera?.pitch??Math.max(22,game.cameraPitch??27)),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??Math.max(1.3,game.cameraZoom??1.38)),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
@@ -707,7 +711,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           runtimeProject.objects.push({...player,id:ob.id,name:ob.kind==='coin'?'Moeda':train?'Comboio':ob.kind==='duck'?'Barra baixa':ob.kind==='jump'?'Barreira':'Bloco',
             kind:ob.kind==='coin'?'sphere':'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
             x:ob.lane*1.7,z:-ob.distance-(train?3.2:0),y:groundAt(ob.lane*1.7,-ob.distance)+(ob.kind==='duck'?1.55:ob.kind==='coin'?1.15:train?1.05:0.75),
-            sx:ob.kind==='coin'?0.55:train?1.45:1.25,sy:ob.kind==='duck'?0.5:ob.kind==='coin'?0.55:train?1.9:1.1,sz:train?7.5:0.6,
+            sx:ob.kind==='coin'?0.34:train?1.45:1.25,sy:ob.kind==='duck'?0.5:ob.kind==='coin'?0.34:train?1.9:1.1,sz:train?7.5:0.6,
             color:ob.kind==='coin'?'#facc15':train?'#2563eb':ob.kind==='duck'?'#f97316':ob.kind==='jump'?'#ef4444':'#64748b',material:train?'metal':'smooth',metallic:train?0.55:0.1,animation:'none',visible:true} as typeof player);
           if(train)runtimeProject.objects.push({...player,id:`${ob.id}-frente`,name:'Frente do comboio',kind:'cube',role:'prop',galleryId:undefined,imageUrl:undefined,textureGalleryId:undefined,textureImageUrl:undefined,glb:undefined,
             x:ob.lane*1.7,z:-ob.distance+0.62,y:groundAt(ob.lane*1.7,-ob.distance)+1.35,sx:1.18,sy:0.72,sz:0.12,color:'#bae6fd',material:'metal',emissive:0.35,animation:'none',visible:true} as typeof player);
@@ -860,7 +864,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
         quality={loadQuality()} imageById={imageById} focusId={hud.spectator?(hud.freeCam?'__spectator_cam__':hud.spectatorId||activeId||player.id):activeId||player.id} onError={()=>setThreeFailed(true)}
-        projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponAt(weaponIndex).id}
+        projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponsOn?weaponAt(weaponIndex).id:'punho'}
         className="absolute inset-0 block w-full h-full touch-none" />}
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
@@ -886,6 +890,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {logic.hud.coinsEnabled&&logic.coinsEnabled&&<span className="font-black" aria-label="Moedas">🪙 {hud.coins}/{logic.coinTarget}</span>}
         {logic.systems.roundTimerSeconds>0&&<span className="font-black" aria-label="Tempo de ronda">⏱️ {hud.roundLeft}s</span>}
         {logic.hud.ammoEnabled&&logic.systems.ammoEnabled&&<span className="font-black" aria-label="Munições">🧨 {hud.reloading?'…':hud.ammo}/{hud.reserve}</span>}
+        {Object.entries(hud.vars||{}).filter(([k])=>['peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k}>{k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':'🧩'} {k} {Math.round(Number(v)||0)}</span>)}
         <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         <button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>
@@ -920,8 +925,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className={`min-h-[44px] px-2.5 rounded-full backdrop-blur border text-xs font-black ${c.id===activeId?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>🧍 {c.name.slice(0,14)}</button>)}
         </div>}
         <div className="flex gap-1.5">
-          <button type="button" onClick={()=>{startAudio();weaponRequestRef.current=true;}} aria-label="Trocar arma"
-            className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🔄 {weaponAt(weaponIndex).icon} {weaponAt(weaponIndex).name}</button>
+          {weaponsOn&&<button type="button" onClick={()=>{startAudio();weaponRequestRef.current=true;}} aria-label="Trocar arma"
+            className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">🔄 {weaponAt(weaponIndex).icon} {weaponAt(weaponIndex).name}</button>}
           {logic.systems.spectatorEnabled&&<button type="button" onClick={()=>{startAudio();spectatorRequestRef.current=9;}} aria-pressed={hud.spectator} aria-label="Modo espectador"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${hud.spectator?'bg-cyan-300 text-cyan-950 border-cyan-100':'bg-black/55 text-white border-white/25'}`}>👁️ Espectador</button>}
           {logic.systems.ammoEnabled&&<button type="button" onClick={()=>{reloadRequestRef.current=true;}} aria-label="Recarregar"
@@ -932,10 +937,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${cheatsOpen?'bg-amber-400 text-amber-950 border-amber-200':'bg-black/55 text-white border-white/25'}`}>🎮 Cheats{cheatsOnUi.length?` ${cheatsOnUi.length}`:''}</button>}
           {logic.chatEnabled&&<button type="button" onClick={()=>setChatOpen(v=>!v)} aria-pressed={chatOpen} aria-label="Chat do jogo"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${chatOpen?'bg-emerald-400 text-emerald-950 border-emerald-200':'bg-black/55 text-white border-white/25'}`}>💬 Chat{chatMessages.length?` ${chatMessages.length}`:''}</button>}
-          <button type="button" onClick={()=>setRainOn(v=>!v)} aria-pressed={rainOn} aria-label="Chuva"
-            className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${rainOn?'bg-sky-400 text-sky-950 border-sky-200':'bg-black/55 text-white border-white/25'}`}>🌧️ Chuva</button>
-          <button type="button" onClick={()=>setPerspective(v=>v==='first'?'third':'first')} aria-pressed={perspective==='first'} aria-label="Primeira ou terceira pessoa"
-            className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">{perspectiveLabel(perspective)}</button>
+          {rainOnRelevant&&<button type="button" onClick={()=>setRainOn(v=>!v)} aria-pressed={rainOn} aria-label="Chuva"
+            className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${rainOn?'bg-sky-400 text-sky-950 border-sky-200':'bg-black/55 text-white border-white/25'}`}>🌧️ Chuva</button>}
+          {perspectiveOn&&<button type="button" onClick={()=>setPerspective(v=>v==='first'?'third':'first')} aria-pressed={perspective==='first'} aria-label="Primeira ou terceira pessoa"
+            className="min-h-[44px] px-3 rounded-full bg-black/55 backdrop-blur border border-white/25 text-xs font-black">{perspectiveLabel(perspective)}</button>}
           {logic.coverEnabled!==false&&<button type="button" onClick={()=>{startAudio();coverRequestRef.current=true;}} aria-pressed={inCover} aria-label="Encostar à parede"
             className={`min-h-[44px] px-3 rounded-full backdrop-blur border text-xs font-black ${inCover?'bg-amber-300 text-amber-950 border-amber-100':'bg-black/55 text-white border-white/25'}`}>🧱 Encostar</button>}
         </div>

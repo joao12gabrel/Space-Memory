@@ -1588,7 +1588,7 @@ export async function sendChatMessage(params: {
 
   }
   if (hasVisionAttachments) failureReasons.unshift('nenhuma rota de visão respondeu (a imagem não foi enviada a modelos só-texto)');
-  throw new Error(redactSecrets(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada: verifica as chaves/ligação e envia outra vez.`, knownSecrets));
+  throw new Error(redactSecrets(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada nem fingir um modelo. Passo: abre ⚙️ Definições, cola uma chave grátis tua (Groq/OpenRouter/Google) só aí no telemóvel, guarda e envia outra vez. Comandos locais claros (criar jogo, galeria) continuam a funcionar sem chave.`, knownSecrets));
 }
 /**
  * Transcrição de voz de alta precisão em português usando Groq Whisper gratuito (whisper-large-v3-turbo).

@@ -302,7 +302,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           ];
 
 
-    const rawAdj = item.adjustments ? { ...item.adjustments } : { ...DEFAULT_ADJUSTMENTS };
+    const clampAdj=(v:any,min:number,max:number,d:number)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):d;};
+    const rawAdj0 = item.adjustments ? { ...item.adjustments } : { ...DEFAULT_ADJUSTMENTS };
+    // v253 editor nao abre preto: ajustes guardados extremos sao limitados
+    const rawAdj = { ...rawAdj0, brightness:clampAdj(rawAdj0.brightness,-70,90,0), contrast:clampAdj(rawAdj0.contrast,-70,90,0), saturation:clampAdj(rawAdj0.saturation,-90,120,0) };
     // Rotação guardada em quartos de volta entra na geometria/tela ao abrir
     // (antes rodava dentro da mesma tela e cortava imagens não-quadradas).
     const { quarter: initQuarter, fine: initFine } = splitRotation(rawAdj.rotation || 0);
@@ -342,6 +345,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         const firstRaster = scaled.find((l) => l.dataUrl && l.type !== 'paint');
         if (firstRaster) firstRaster.visible = true;
       }
+      // v253 base visivel: primeira camada raster nunca invisivel/transparente/multiply
+      const baseRaster = scaled.find((l) => l.dataUrl && l.type !== 'paint');
+      if (baseRaster) { baseRaster.visible = true; if (!(baseRaster.opacity > 0.05)) baseRaster.opacity = 1; if (baseRaster.blendMode === 'multiply') baseRaster.blendMode = 'source-over' as BlendMode; }
+      else scaled.unshift({ id:`layer_base_${item.id}`, name:'Imagem base', type:'image', visible:true, opacity:1, blendMode:'source-over' as BlendMode, dataUrl:item.imageUrl, x:Math.round(size.width/2), y:Math.round(size.height/2), width:size.width, height:size.height });
       const rotated = rotateSceneLayers(scaled, size, initQuarter);
       setCanvasSize(rotated.size);
       setLayers(rotated.layers);
@@ -490,6 +497,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
       ctx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%) ${effectFilter}`.trim();
 
+      let drawnLayers = 0; // v253
       for (const layer of layers) {
         if (!layer.visible) continue;
         ctx.save();
@@ -527,7 +535,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             const cy = layer.type === 'paint' ? h / 2 : layer.y ?? h / 2;
             const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
             ctx.translate(cx, cy); ctx.rotate(rot); if (layer.flipH) ctx.scale(-1, 1);
-            ctx.drawImage(img, -lw / 2, -lh / 2, lw, lh);
+            ctx.drawImage(img, -lw / 2, -lh / 2, lw, lh); drawnLayers++;
           } catch {
             // Ignora falha individual de camada
           }
@@ -541,7 +549,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             const cy = layer.y ?? h / 2;
             const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
             ctx.translate(cx, cy); ctx.rotate(rot); if (layer.flipH) ctx.scale(-1, 1);
-            ctx.drawImage(img, -ow / 2, -oh / 2, ow, oh);
+            ctx.drawImage(img, -ow / 2, -oh / 2, ow, oh); drawnLayers++;
           } catch {
             // Ignora falha
           }
@@ -596,6 +604,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
 
       ctx.restore();
+      if (drawnLayers === 0 && item?.imageUrl) { // v253 fallback visivel, nunca preto silencioso
+        try { const img = await loadImage(item!.imageUrl); const fit = Math.min(w / Math.max(1, img.naturalWidth), h / Math.max(1, img.naturalHeight));
+          ctx.drawImage(img, (w - img.naturalWidth * fit) / 2, (h - img.naturalHeight * fit) / 2, img.naturalWidth * fit, img.naturalHeight * fit);
+        } catch { ctx.fillStyle = '#f8fafc'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#991b1b'; ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText('Não consegui carregar esta imagem.', w / 2, h / 2 - 12); ctx.font = '16px sans-serif'; ctx.fillText('Fecha e volta a abrir, ou importa outra vez.', w / 2, h / 2 + 18); }
+      }
 
       // editor-avancado-v180: curvas/níveis + nitidez real sobre a cena
       // composta (prévia e Guardar/PNG/JPG saem iguais).
@@ -613,7 +627,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         const tile = 16;
         for (let y = 0; y < h; y += tile) {
           for (let x = 0; x < w; x += tile) {
-            ctx.fillStyle = (x / tile + y / tile) % 2 === 0 ? '#0b100e' : '#111815';
+            ctx.fillStyle = (x / tile + y / tile) % 2 === 0 ? '#e5e7eb' : '#cbd5e1'; // v253 xadrez claro: transparente nao parece preto
             ctx.fillRect(x, y, tile, tile);
           }
         }
