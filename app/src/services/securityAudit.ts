@@ -51,13 +51,16 @@ export function safeExternalUrl(raw: unknown): string {
 
 const SECRET_PATTERNS: RegExp[] = [
   /\b(?:gsk_|sk-or-v1-|sk-|AIza|hf_|nvapi-|ghp_|github_pat_|xai-)[A-Za-z0-9_-]{12,}\b/g,
-  /\bBearer\s+[A-Za-z0-9._-]{12,}\b/gi,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{8,}=*/gi,
+  /([?&](?:key|api_key|apikey|token|access_token|auth)=)[^&\s"']+/gi,
+  /\b(api[_-]?key|apikey|access[_-]?token|token|secret|password|palavra-passe|authorization)(\s*[:=]\s*)[^\s&,;"']+/gi,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
 ];
 
 /** Ultima linha de defesa para logs/erros/exportacoes de texto. */
 export function redactSecrets(text: string): string {
   let out = String(text || '');
-  for (const pattern of SECRET_PATTERNS) out = out.replace(pattern, '[chave removida]');
+  for (const pattern of SECRET_PATTERNS) out = out.replace(pattern, (_m, a, b) => (typeof b === 'string' && b.includes('=') || typeof b === 'string' && b.includes(':')) ? `${a}${b}[chave removida]` : (typeof a === 'string' && a.endsWith('=')) ? `${a}[chave removida]` : '[chave removida]');
   return out;
 }
 

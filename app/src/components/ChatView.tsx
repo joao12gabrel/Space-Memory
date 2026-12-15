@@ -41,6 +41,7 @@ import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { appendLiveStep, type LiveTaskStep } from '../services/taskSteps'; // passos-vivos-chat-v193
+import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMessageText, trimUrlPunctuation } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
 
 interface ChatViewProps {
@@ -151,16 +152,19 @@ function parseMessageSegments(content: string, allowUnclosedCode = false): Parse
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`|https?:\/\/[^\s)]+|\[\d+\])/g);
+  const tokens = safeMessageText(text).split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|\*[^*]+\*|_[^_]+_|`[^`]+`|https?:\/\/[^\s)]+|\[\d+\])/g); // v240
   return tokens.map((tok, i) => {
-    if (tok.startsWith('**') && tok.endsWith('**') && tok.length > 4) {
+    const mdLink = parseMarkdownLink(tok);
+    if (mdLink) return <a key={i} href={mdLink.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="text-sky-300 underline underline-offset-2 decoration-sky-400/50 break-words">{mdLink.label}</a>;
+    if ((tok.startsWith('**') || tok.startsWith('__')) && tok.length > 4) {
       return (
         <strong key={i} className="font-semibold text-white">
           {tok.slice(2, -2)}
         </strong>
       );
     }
-    if (tok.startsWith('*') && !tok.startsWith('**') && tok.endsWith('*') && tok.length > 2) {
+    if (tok.startsWith('~~') && tok.endsWith('~~') && tok.length > 4) return <s key={i} className="text-zinc-400">{tok.slice(2,-2)}</s>;
+    if (((tok.startsWith('*') && !tok.startsWith('**')) || (tok.startsWith('_') && !tok.startsWith('__'))) && tok.length > 2) {
       return <em key={i} className="text-zinc-200">{tok.slice(1, -1)}</em>;
     }
     if (tok.startsWith('`') && tok.endsWith('`') && tok.length > 2) {
@@ -177,17 +181,8 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
       return <sup key={i} className="ml-0.5 px-1 py-px rounded bg-sky-500/15 text-sky-300 text-[10px] font-bold align-super">{tok.slice(1,-1)}</sup>;
     }
     if (/^https?:\/\//.test(tok)) {
-      return (
-        <a
-          key={i}
-          href={tok}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sky-400 underline underline-offset-2 break-all"
-        >
-          {tok}
-        </a>
-      );
+      const { url, tail } = trimUrlPunctuation(tok);
+      return <React.Fragment key={i}><a href={url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="text-sky-400 underline underline-offset-2 break-all">{url}</a>{tail}</React.Fragment>;
     }
     return <React.Fragment key={i}>{tok}</React.Fragment>;
   });
@@ -224,8 +219,8 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
         <ul key={`${keyPrefix}_ul`} className="space-y-1.5 my-2">
           {listBuffer.items.map((item, idx) => (
             <li key={idx} className="flex gap-2.5 leading-relaxed text-[15px] text-zinc-100">
-              <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold flex items-center justify-center">{idx + 1}</span>
-              <span className="min-w-0">{renderInlineMarkdown(item)}</span>
+              <span className="mt-0.5 shrink-0 w-5 h-5 rounded-full bg-emerald-500/15 text-emerald-300 text-[11px] font-bold flex items-center justify-center">{/^\[[xX]\]\s/.test(item) ? '✓' : /^\[ \]\s/.test(item) ? '○' : '•'}</span>
+              <span className={`min-w-0 ${/^\[[xX]\]\s/.test(item) ? 'text-zinc-400 line-through' : ''}`}>{renderInlineMarkdown(item.replace(/^\[[ xX]\]\s/, ''))}</span>
             </li>
           ))}
         </ul>
@@ -263,7 +258,7 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
     }
     if (/^(---+|___+|\*\*\*+)$/.test(line)) { flushList(`hr_${idx}`); nodes.push(<hr key={`hr_${idx}`} className="my-2 border-white/10" />); continue; }
 
-    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/); // v240
     if (headingMatch) {
       flushList(`h_${idx}`);
       const level = headingMatch[1].length;
@@ -625,7 +620,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
 
         {isUser ? (
           <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {msg.content}
+            {safeMessageText(msg.content)}
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -1086,6 +1081,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }, [patchDraft]);
   const [attachError, setAttachError] = useState('');
   const [liveSteps, setLiveSteps] = useState<LiveTaskStep[]>([]); // passos-vivos-chat-v193
+  const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -1160,6 +1156,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     [onSubmitFeedback]
   );
 
+  useEffect(() => { // v240 tempo real do fluxo, sem percentagem inventada
+    if (!isThinking) { setThinkingSeconds(0); return; }
+    const started = Date.now(); setThinkingSeconds(0);
+    const timer = window.setInterval(() => setThinkingSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [isThinking]);
   useEffect(() => { // passos-vivos-chat-v193: checklist viva por IA/ferramenta
     if (!isThinking) { setLiveSteps([]); return; }
     setLiveSteps((prev) => appendLiveStep(prev, thinkingStatus || 'A perceber o pedido'));
@@ -1684,7 +1686,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
             </div>
 
-            <p className="mt-4 mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Começar</p>
+            <div className="mt-4 mb-2 rounded-2xl border border-white/8 bg-[#0c120f] px-3 py-2.5 text-left" data-message-flow="fluxo-mensagem-formatacao-sem-fugas-v240">
+              <p className="text-[11px] font-bold text-zinc-100">Como funciona: escreves → vês cada passo → recebes e fica guardado</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">As tuas chaves ficam só neste aparelho e nunca aparecem nas mensagens.</p>
+            </div>
+            <p className="mt-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Começar</p>
             <div className="grid grid-cols-2 gap-2">
               {STARTER_CARDS.map((card) => {
                 const Icon = card.icon;
@@ -1777,7 +1783,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           <div className="flex flex-col items-start">
             <div className="max-w-[94%] sm:max-w-[84%] w-full sm:w-auto rounded-2xl px-4 py-3 bg-[#0c120f] border border-emerald-500/30 text-zinc-100 space-y-2.5">
               <div className="space-y-2.5">
-                {parseMessageSegments(streamingMessage.content, true).map((seg, idx) =>
+                {parseMessageSegments(safeMessageText(streamingMessage.content), true).map((seg, idx) =>
                   seg.type === 'code' ? (
                     <CodeBlockCard
                       key={`stream_code_${idx}`}
@@ -1806,7 +1812,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         ) : (
           isThinking && (
             <div className="flex items-start">
-              <div className="rounded-2xl px-4 py-3 bg-[#0c120f] border border-emerald-400/25 w-[92%] sm:w-96 max-w-full space-y-2" data-task-steps="passos-vivos-chat-v193">
+              <div className="rounded-2xl px-4 py-3 bg-[#0c120f] border border-emerald-400/25 w-[92%] sm:w-96 max-w-full space-y-2" data-task-steps="passos-vivos-chat-v193 fluxo-mensagem-formatacao-sem-fugas-v240">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-black text-emerald-200">⚙️ A trabalhar por passos</p>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1819,6 +1825,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     </button>
                   </div>
                 </div>
+                <div className="grid grid-cols-5 gap-1" aria-label="Fase atual da mensagem">
+                  {MESSAGE_PHASES.map((phase, i) => { const current = phaseIndex(phaseForStatus(thinkingStatus || '')); return <div key={phase.id} className="min-w-0"><div className={`h-1 rounded-full ${i < current ? 'bg-emerald-400' : i === current ? 'bg-sky-400 animate-pulse' : 'bg-white/10'}`} /><p className={`mt-1 truncate text-[9px] font-semibold ${i === current ? 'text-sky-200' : 'text-zinc-500'}`}>{phase.label}</p></div>; })}
+                </div>
+                <p className="text-[11px] text-zinc-400">Tempo: {thinkingSeconds}s · podes parar quando quiseres</p>
                 <ol className="space-y-1.5" aria-live="polite" aria-label="Passos da tarefa">
                   {(liveSteps.length ? liveSteps : [{ label: 'A perceber o pedido', tool: 'Memória' }]).map((step, i, arr) => (
                     <li key={`${step.label}-${i}`} className={`flex items-start gap-2 text-[12px] leading-snug ${i === arr.length - 1 ? 'text-zinc-50' : 'text-zinc-400'}`}>

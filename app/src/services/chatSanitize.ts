@@ -1,3 +1,4 @@
+import { redactSecrets } from './securityAudit'; // fluxo-mensagem-formatacao-sem-fugas-v240
 // v136: saneamento do chat. Modelos por vezes devolvem a chamada interna
 // de ferramenta como texto ({"tool":"search",...}), mensagens de erro
 // antigas poluíam o histórico/contexto e o wrapper de citação fazia a
@@ -16,7 +17,7 @@ export function extractToolSearchQuery(text: string): string | null {
 }
 
 export function stripToolCallLeaks(text: string): string {
-  return (text || '')
+  return redactSecrets(text || '')
     .replace(/```(?:json)?\s*\{\s*"(?:tool|function|name)"[\s\S]*?```/gi, ' ')
     .replace(TOOL_JSON_RE, ' ')
     .replace(/\n{3,}/g, '\n\n')
@@ -53,7 +54,7 @@ export function isFollowUpPrompt(prompt: string): boolean {
 
 /** Limpa uma mensagem do histórico antes de a enviar a qualquer modelo. */
 export function cleanHistoryContent(content: string): string {
-  let c = stripToolCallLeaks(content || '');
+  let c = redactSecrets(stripToolCallLeaks(content || '')); // v240 segredos nunca voltam ao modelo
   // Notas internas Dual/sandbox no fim não são contexto útil e faziam o
   // modelo repetir o formato/notas da resposta anterior.
   c = c.split(/\n---\n(?=.*(?:Dual|sandbox|Código testado|Versão fundida))/i)[0];

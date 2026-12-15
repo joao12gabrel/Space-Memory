@@ -41,6 +41,7 @@ import { parseSkinVehicleChat, SKINS, VEHICLES, gripForWeapon } from '../service
 import { appearanceFromImage, findCoverSpot, nameplate, parseViewChat, REPO_RESEARCH } from '../services/gameView'; // v235
 import { searchExtraGlbCatalog } from '../services/gameSources';
 import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
+import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
 import type { SpaceSkill } from '../services/skills';
@@ -406,6 +407,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     });
 
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
+    runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
     runCheck('reasoning', 'Raciocínio Básico / Médio / Super', () => {
       const b=REASONING_PROFILES.basic,m=REASONING_PROFILES.medium,x=REASONING_PROFILES.super;
       const ok=b.deadlineMs<m.deadlineMs && m.deadlineMs<x.deadlineMs && x.maxTokens>m.maxTokens && x.instruction.includes('pensamento crítico');
