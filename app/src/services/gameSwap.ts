@@ -1,7 +1,7 @@
 // comandos-ecra-troca-arma-personagem-chuva-v223: lógica pura testável.
 // Comandos relativos à câmara (ecrã), armas trocáveis, troca de personagem
 // estilo GTA (zoom out -> troca -> zoom in) e chuva com impactos na água.
-export const gameSwapVersion = 'comandos-ecra-troca-arma-personagem-chuva-v223 npc-ia-local-menus-agua-controlos-v225';
+export const gameSwapVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 comandos-ecra-troca-arma-personagem-chuva-v223';
 
 /** Velocidade desejada a partir do D-pad, relativa à câmara.
  *  Convenção ThreeViewport: câmara em (sin yaw, cos yaw) a olhar p/ o alvo.
@@ -62,9 +62,10 @@ export const rainEnabledFor = (weather: string | undefined, environment: string)
   weather === 'rain' ? true : weather === 'clear' ? false
     : ['forest', 'island', 'plains', 'mountains'].includes(environment);
 
-/** v225: ▲ é sempre a frente do personagem no ecrã. Na câmara à frente
- *  (a ver a cara) a frente aponta para o observador, por isso o eixo
- *  vertical inverte — era isto que parecia "para a frente anda para trás". */
-export function screenInputVelocity(cameraYawDeg:number,inputX:number,inputZ:number,speed:number,cameraMode='behind'){
-  return cameraRelativeVelocity(cameraYawDeg,inputX,cameraMode==='front'?-inputZ:inputZ,speed);
+/** v231: frente e frente, tras e tras, direita/esquerda do ecra em TODOS
+ * os modos de camara. A inversao da camara a frente (v225) fazia o teclado
+ * parecer trocado ao Joao — removida. Salto e botao separado (A/Espaco). */
+export function screenInputVelocity(cameraYawDeg:number,inputX:number,inputZ:number,speed:number,_cameraMode='behind'){
+  void _cameraMode;
+  return cameraRelativeVelocity(cameraYawDeg,inputX,inputZ,speed);
 }

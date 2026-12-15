@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+swipe-opcional-lava-mortal-agua-aviso-v230';
+export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [

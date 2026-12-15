@@ -3,7 +3,7 @@
 // testáveis sem browser. O ThreeViewport desenha; o preview aplica a física.
 import type { WorldEnvironment } from './terrain3d';
 
-export const environmentFxVersion = 'swipe-opcional-lava-mortal-agua-aviso-v230 agua-fisica-lava-vulcao-gelo-poeiras-v222+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
+export const environmentFxVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 agua-fisica-lava-vulcao-gelo-poeiras-v222+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
 
 export type AmbientFxKind = 'auto' | 'heat' | 'cold' | 'embers' | 'pollen' | 'off';
 
@@ -31,6 +31,8 @@ export interface WaterInteraction {
   depth: number;      // profundidade da água no chão (0 = seco)
   inWater: boolean;   // pés dentro da água
   deep: boolean;      // fundo o bastante para nadar
+  zone: 'dry'|'shallow'|'waist'|'chest'|'deep'; // v231 pes/cintura/peito
+  chest: boolean;     // agua ao peito: afoga-se, nao nada
   buoyancy: number;   // aceleração para cima (flutuar)
   drag: number;       // 0..1 travão horizontal por segundo
   speedFactor: number;// multiplicador da velocidade desejada
@@ -46,14 +48,16 @@ export function waterInteraction(input: {
   // v226 agua REAL: areia/margem seca nunca conta. So com profundidade
   // visivel e pes bem submersos (ondas da margem nao disparam entrada).
   const inWater = depth > 0.14 && feetDepth > 0.09;
-  const deep = depth > 0.85 && feetDepth > 0.45;
-  if (!inWater) return { depth, inWater: false, deep: false, buoyancy: 0, drag: 0, speedFactor: 1, splash: 0 };
+  const chest = depth > 1.02 && feetDepth > 0.78;
+  const deep = depth > 1.38 && feetDepth > 1.05;
+  const zone = !inWater ? 'dry' : deep ? 'deep' : chest ? 'chest' : depth > 0.55 ? 'waist' : 'shallow';
+  if (!inWater) return { depth, inWater: false, deep: false, zone, chest: false, buoyancy: 0, drag: 0, speedFactor: 1, splash: 0 };
   const sub = Math.min(1, feetDepth / 1.1);
   return {
-    depth, inWater: true, deep,
-    buoyancy: 7.5 * sub + (deep ? 4.5 : 0),
-    drag: Math.min(0.92, 0.35 + sub * 0.6),
-    speedFactor: deep ? 0.52 : 0.68,
+    depth, inWater: true, deep, zone, chest,
+    buoyancy: chest ? 2.2 : zone === 'waist' ? 4.2 : 2.6,
+    drag: Math.min(0.94, 0.28 + sub * 0.62),
+    speedFactor: chest ? 0.27 : zone === 'waist' ? 0.56 : 0.82,
     splash: Math.min(2.4, 0.55 + Math.abs(input.vy || 0) * 0.16 + (input.speed || 0) * 0.1 + sub * 0.5),
   };
 }
@@ -112,14 +116,14 @@ export function lavaDangerAt(input: {
 
 /** v230 agua: aviso/perda de vida SO dentro de agua funda e so depois de
  * tempo submerso — na margem/areia seca nunca avisa nem tira vida. */
-export const DROWN_GRACE_SECONDS = 6;
+export const DROWN_GRACE_SECONDS = 3.5; // v231 ao peito comeca a afogar-se
 export function drowningDamage(deepSeconds: number, dt: number): number {
   if (!(deepSeconds > DROWN_GRACE_SECONDS) || !(dt > 0)) return 0;
-  return Math.min(20, 5 * dt); // ~5 vida/s depois da graca
+  return Math.min(24, 7 * dt); // v231 ~7 vida/s ao peito/fundo
 }
 export function waterWarning(deep: boolean, deepSeconds: number): string {
   if (!deep) return '';
-  if (deepSeconds > DROWN_GRACE_SECONDS) return '🫧 Estás a perder vida na água funda — sai já!';
-  if (deepSeconds > 3) return '💦 Água funda — sai ou sobe, senão perdes vida';
+  if (deepSeconds > DROWN_GRACE_SECONDS) return '🫧 Estás a afogar-te — sai da água já!';
+  if (deepSeconds > 1.2) return '💦 Água ao peito — estás a afogar-te, volta para a margem!';
   return '';
 }

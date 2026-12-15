@@ -422,7 +422,14 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const skinDef = skinById(o.skinId); // v229 skin veste o heroi
             const skin = new THREE.MeshStandardMaterial({ color: skinDef.skin, roughness: 0.65 });
             const pants = new THREE.MeshStandardMaterial({ color: skinDef.pants, roughness: 0.8 });
-            const torso = add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0); torso.scale.set(0.92, 1, 0.86); // v228 tronco mais estreito: bracos fora do corpo
+            // v231 roupa com forma: casaco curto/tapered, peito, fecho e gola —
+            // nao um tubo comprido. Bracos/pernas com proporcao humana.
+            const torso = add(new THREE.CylinderGeometry(0.24, 0.19, 0.62, 20), 0, 0.12, 0); torso.scale.set(1, 1, 0.82);
+            const chest = add(new THREE.SphereGeometry(0.25, 24, 16), 0, 0.34, 0.01); chest.scale.set(1.02, 0.72, 0.82);
+            const trim = new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.65 });
+            add(new THREE.BoxGeometry(0.045, 0.52, 0.025), 0, 0.12, 0.205, trim); // fecho
+            add(new THREE.TorusGeometry(0.13, 0.035, 10, 24), 0, 0.47, 0, trim).rotation.x = Math.PI / 2; // gola
+            for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.13, 0.1, 0.025), side * 0.13, -0.02, 0.175, trim); // bolsos
             // v226 cara do heroi: olhos/sobrancelhas/nariz/boca/orelhas/
             // bochechas (frente = +Z, como os sapatos). Cabelo atras/cima,
             // nunca a tapar os olhos.
@@ -452,7 +459,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const mouth = add(new THREE.TorusGeometry(0.055, 0.012, 8, 18, Math.PI), 0, 0.645, 0.215,
               new THREE.MeshStandardMaterial({ color: '#8a4638', roughness: 0.6 }));
             mouth.rotation.z = Math.PI; // sorriso
-            add(new THREE.BoxGeometry(0.34, 0.07, 0.3), 0, -0.16, 0, pants); // cinto/cintura
+            add(new THREE.BoxGeometry(0.4, 0.09, 0.32), 0, -0.17, 0, pants); add(new THREE.BoxGeometry(0.12, 0.055, 0.03), 0, -0.17, 0.175, trim); // cinto + fivela
             // v214: braços/pernas em pivôs no ombro/anca — mexem de verdade
             const pivot = (role: string, x: number, y: number, geo: AnyObj, material: AnyObj, drop: number) => {
               const g = new THREE.Group(); g.position.set(x, y, 0);
@@ -467,11 +474,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               const em=new THREE.Mesh(endGeo,endMat); em.position.set(0,-0.03,endForward); em.castShadow=true; en.add(em);
             };
             const shoe=new THREE.MeshStandardMaterial({color:skinDef.shoes,roughness:0.55});
-            for (const side of [-1, 1]) { const sh = add(new THREE.SphereGeometry(0.115, 16, 12), side * 0.32, 0.4, 0); sh.scale.set(1, 0.9, 0.95); } // v228 ombros visiveis fora do tronco
-            limb('armL','foreL','handL',-HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.068,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
-            limb('armR','foreR','handR',HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.068,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
-            limb('legL','shinL','footL',-0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
-            limb('legR','shinR','footR',0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
+            for (const side of [-1, 1]) { const sh = add(new THREE.SphereGeometry(0.105, 16, 12), side * 0.36, 0.4, 0); sh.scale.set(1, 0.9, 0.95); } // v231 ombros fora, manga curta
+            limb('armL','foreL','handL',-HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.062,0.28,5,10),mat,skin,0.20,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
+            limb('armR','foreR','handR',HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.062,0.28,5,10),mat,skin,0.20,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
+            limb('legL','shinL','footL',-0.155,-0.18,new THREE.CapsuleGeometry(0.125,0.32,5,12),new THREE.CapsuleGeometry(0.102,0.3,5,12),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.18,0.1,0.36),shoe,0.09); // v231 calcas/sapatos com volume
+            limb('legR','shinR','footR',0.155,-0.18,new THREE.CapsuleGeometry(0.125,0.32,5,12),new THREE.CapsuleGeometry(0.102,0.3,5,12),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.18,0.1,0.36),shoe,0.09);
             // v229 acessorio da skin/escolhido (nunca tapa os olhos)
             const acc = o.accessory || skinDef.accessory;
             const accMat = new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.6 });

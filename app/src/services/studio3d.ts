@@ -17,7 +17,7 @@ import { sanitizeAccessory, sanitizeSkinId, sanitizeVehicleKind, skinById, vehic
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
@@ -28,7 +28,7 @@ export const ACTOR_BEHAVIOR_LABEL: Record<ActorBehavior3D, string> = {
   idle: 'Parado', talk: 'Falar / missão', patrol: 'Patrulhar', chase: 'Perseguir jogador',
   guard: 'Guardar ponto', wander: ' vaguear'.trim(), fly: 'Voar em círculo',
 };
-export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim' | 'aim' | 'kick' | 'punch';
+export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim' | 'drown' | 'aim' | 'kick' | 'punch';
 
 export interface Keyframe3D {
   frame: number;
@@ -265,7 +265,7 @@ export const KIND_ICON: Record<Object3DKind, string> = {
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
-  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar (espada)', crouch: 'Agachar', swim: 'Nadar', aim: '🎯 Mirar arma (FPS)', kick: '⚽ Chutar bola', punch: '🥊 Murro (luta)', // v214
+  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar (espada)', crouch: 'Agachar', swim: 'Nadar', drown: '🫧 Afogar-se (água ao peito)', aim: '🎯 Mirar arma (FPS)', kick: '⚽ Chutar bola', punch: '🥊 Murro (luta)', // v214
 };
 
 let seq = 0;
@@ -367,7 +367,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
 const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
 const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','vehicle','cube','sphere','cylinder','cone','torus','capsule','plane']);
 const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
-const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','aim','kick','punch']);
+const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','drown','aim','kick','punch']);
 
 /** Sanea config do jogo vinda de storage/import/chat: nunca NaN/strings. */
 export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefined): Game3DConfig {
@@ -815,6 +815,7 @@ export function transformAtFrame(o: Object3D, frame: number, fps: number): Trans
   if (o.animation === 'kick') { const kp = Math.pow(Math.max(0, Math.sin(phase * 1.7)), 1.4); t.y += kp * 0.1 * amp; t.ry += -kp * 18 * amp; t.rx -= kp * 7 * amp; }
   if (o.animation === 'punch') { t.ry += Math.sin(phase * 2.6) * 16 * amp; t.z += Math.abs(Math.sin(phase * 2.6)) * 0.14 * amp; }
   if (o.animation === 'swim') { t.y += Math.sin(phase * 1.6) * 0.12 * amp; t.rx += 10 * amp; }
+  if (o.animation === 'drown') { t.y += Math.sin(phase * 3.4) * 0.09 * amp; t.rx += Math.sin(phase * 2.7) * 9 * amp; t.rz += Math.sin(phase * 3.1) * 8 * amp; } // v231 luta na agua ao peito
   return t;
 }
 

@@ -14,7 +14,7 @@ import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../ser
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
 import { loadQuality, qualityProfile } from '../services/realistic3d';
 import { DAMAGE, damageHealth, healHealth, healthPercent, heartsFilled } from '../services/gameHud'; // v227 vida/HUD
-import { drowningDamage, lavaDangerAt, volcanoSpot, waterInteraction, waterWarning } from '../services/environmentFx'; // swipe-opcional-lava-mortal-agua-aviso-v230 // agua-fisica-lava-vulcao-gelo-poeiras-v222
+import { drowningDamage, lavaDangerAt, volcanoSpot, waterInteraction, waterWarning } from '../services/environmentFx'; // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 // agua-fisica-lava-vulcao-gelo-poeiras-v222
 import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponIndex, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // comandos-ecra-troca-arma-personagem-chuva-v223
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
@@ -391,14 +391,14 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           const gyW=groundAt(rt.body.x,rt.body.z); const wyW=waterY(world);
           const wi=waterInteraction({groundY:gyW,waterY:wyW,feetY:feetY(rt.body),vy:rt.body.vy,speed:Math.hypot(rt.body.vx,rt.body.vz)});
           const activeWater=world.enabled&&world.environment!=='city'&&wi.inWater;
-          if(activeWater&&!rt.inWater){fx('splash',rt.body.x,wyW+0.06,rt.body.z,wi.splash);playGameAudio(audioProfileRef.current,'splash');say(wi.deep?'💦 Água funda — nadas! Salta para subir':'💦 Entraste na água',now);}
-          rt.inWater=activeWater; rt.deepWater=activeWater&&wi.deep;
+          if(activeWater&&!rt.inWater){fx('splash',rt.body.x,wyW+0.06,rt.body.z,wi.splash);playGameAudio(audioProfileRef.current,'splash');if(wi.chest)say('💦 Água ao peito — estás a afogar-te, volta para a margem!',now);} // v231 rasa/cintura anda sem mensagem
+          rt.inWater=activeWater; rt.deepWater=activeWater&&wi.chest; // v231 peito/fundo = afogar, nao nadar
           // v230 aviso/perda de vida SO dentro de agua funda (margem seca: nada)
           rt.deepSeconds=rt.deepWater?rt.deepSeconds+dt:0;
           {const warn=waterWarning(rt.deepWater,rt.deepSeconds);
            if(warn&&now-rt.waterWarnAt>3500){rt.waterWarnAt=now;say(warn,now);}
            const dmg=drowningDamage(rt.deepSeconds,dt);
-           if(dmg>0&&!rt.dead&&!rt.spectator)hurt(dmg,now,'Afogaste-te na água funda');}
+           if(dmg>0&&!rt.dead&&!rt.spectator)hurt(dmg,now,'Afogaste-te com água ao peito');}
           // v230 lava do vulcao mata na hora; perto so avisa; longe nada
           if(world.enabled&&world.volcano&&!rt.dead&&!rt.spectator){
             const spot=volcanoSpot(world.size,world.seed);
@@ -411,7 +411,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             desiredVx*=wi.speedFactor; desiredVz*=wi.speedFactor;
             const dragF=Math.max(0,1-wi.drag*dt); rt.body.vx*=dragF; rt.body.vz*=dragF;
             rt.body.vy+=wi.buoyancy*dt; rt.body.vy*=Math.max(0,1-2.6*dt);
-            if(active.has('jump'))rt.body.vy=Math.min(3.2,rt.body.vy+16*dt); // nadar para cima
+            if(active.has('jump'))rt.body.vy=Math.min(wi.chest?1.15:2.2,rt.body.vy+(wi.chest?7:12)*dt); // v231 ao peito so luta/bob, nao nada para cima
+            if(wi.chest){const maxFeet=wyW-0.92; if(feetY(rt.body)>maxFeet){rt.body.y=maxFeet+rt.body.halfHeight;rt.body.vy=Math.min(rt.body.vy,0);}}
             if(Math.hypot(rt.body.vx,rt.body.vz)>1.2&&frame%9===0)fx('splash',rt.body.x,wyW+0.05,rt.body.z,0.65);
           }
         }
@@ -444,7 +445,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         }
         if(pressed.has('jump')&&phys.body.vy>2){playGameAudio(audioProfileRef.current,'jump');fireLogic('jump',now);}
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
-        if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
+        // v231 sem mensagem de obstaculo: para/sobe rampa em silencio
         if(pressed.has('camera')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB alterna atrás/frente/lado/topo
         if(pressed.has('attack')&&!rt.spectator&&now>=rt.attackReadyAt){
           const weapon=weaponAt(rt.weaponIndex);
@@ -465,7 +466,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           const blockHit=firstSegmentHit(origin,end,collidersRef.current.filter(c=>c.id!==enemy?.id&&c.id!==rt.activeId));
           const enemyDist=enemy&&est?Math.hypot(rt.body.x-est.x,rt.body.z-est.z):Infinity;
           const blocked=!!blockHit&&blockHit.distance<Math.min(weapon.range,enemyDist-0.25);
-          if(blocked&&blockHit){say(`🧱 ${weapon.name} bateu em ${blockHit.collider.name} — não atravessa`,now);playGameAudio(audioProfileRef.current,'hit');
+          if(blocked&&blockHit){playGameAudio(audioProfileRef.current,'hit');
             fx('sparks',blockHit.x,blockHit.y,blockHit.z,1);navigator.vibrate?.(20);fireLogic('attack',now);}
           else if(enemy&&est&&enemyDist<weapon.range){
             est.health-=weapon.damage;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
@@ -530,7 +531,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(Math.hypot(rt.body.vx,rt.body.vz)>0.35)rt.faceRy=Math.atan2(rt.body.vx,rt.body.vz)*180/Math.PI;
       const runtimeProject:Studio3DProject={...project,world:{...normalizeWorld3D(project.world),weather:rainOnRef.current?'rain':'clear'},objects:project.objects.map(o=>{
         if(o.id===rt.activeId)return{...o,visible:o.visible&&!rt.dead,x:rt.body.x,y:rt.body.y+(rt.vehicleId?0.55:0)-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,rx:0,rz:0,ry:rt.faceRy, // personagem-em-pe-v216
-          sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'swim' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
+          sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'drown' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
         if(o.kind==='vehicle'){const vs=rt.vehicles.get(o.id);const driving=rt.vehicleId===o.id;
           if(driving&&vs){vs.x=rt.body.x;vs.z=rt.body.z;vs.ry=rt.faceRy;}
           const vx=vs?.x??o.x,vz=vs?.z??(o.z||0);const def=vehicleById(o.vehicleKind);
@@ -703,7 +704,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}

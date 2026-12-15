@@ -13,7 +13,7 @@ export interface SkinDef {
   accessory: AccessoryKind; accessoryColor: string;
 }
 export const SKINS: SkinDef[] = [
-  { id: 'heroi', name: 'Herói', icon: '🦸', desc: 'Camisola verde, calças azuis', shirt: '#10b981', pants: '#26324a', skin: '#e8b58c', hair: '#3b2a20', shoes: '#f8fafc', accessory: 'backpack', accessoryColor: '#f59e0b' },
+  { id: 'heroi', name: 'Herói', icon: '🦸', desc: 'Casaco verde-azulado, calças azuis', shirt: '#0f766e', pants: '#1e3a5f', skin: '#e8b58c', hair: '#3b2a20', shoes: '#f8fafc', accessory: 'backpack', accessoryColor: '#f59e0b' },
   { id: 'ninja', name: 'Ninja', icon: '🥷', desc: 'Preto furtivo com faixa vermelha', shirt: '#1f2430', pants: '#151923', skin: '#d9a066', hair: '#0b0d12', shoes: '#111827', accessory: 'cape', accessoryColor: '#b91c1c' },
   { id: 'policia', name: 'Polícia', icon: '👮', desc: 'Uniforme azul e boné', shirt: '#1d4ed8', pants: '#172554', skin: '#c98a5a', hair: '#201612', shoes: '#0f172a', accessory: 'cap', accessoryColor: '#172554' },
   { id: 'futebol', name: 'Futebolista', icon: '⚽', desc: 'Equipamento vermelho e branco', shirt: '#dc2626', pants: '#f8fafc', skin: '#8a5a3b', hair: '#120d0a', shoes: '#16a34a', accessory: 'none', accessoryColor: '#ffffff' },

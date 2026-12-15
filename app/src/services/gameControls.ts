@@ -1,4 +1,4 @@
-// preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
+// sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v223 troca arma/personagem · v224 espectador/recarregar/placar
 export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation';
@@ -32,9 +32,9 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({jump:['Enter',' '],attack:['Backspace'],interact:['e','Enter'],camera:['q']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Confirmar','Cancelar','Usar','Câmara')},
  // controles-generos-fontes-jogo-animacao-ia-v201: mais géneros jogáveis.
  {id:'endless',name:'Endless Runner',icon:'♾️',description:'Corre sozinho: ◀ ▶ faixas, saltar barreiras, agachar por baixo, apanhar moedas.',
-  keyboard:keys({jump:[' ','ArrowUp','w'],crouch:['ArrowDown','s','c']}),gamepad:pad(),touch:touch('Saltar','Moeda/ataque','Interagir','Câmara')},
+  keyboard:keys({jump:[' '],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','Moeda/ataque','Interagir','Câmara')},
  {id:'fighting',name:'Luta / Fighting',icon:'🥊',description:'Aproximar/afastar, saltar, murro, especial, bloquear/agachar e rondas.',
-  keyboard:keys({attack:['j'],interact:['k'],crouch:['s','c']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Murro','Especial','Câmara')},
+  keyboard:keys({attack:['j'],interact:['k'],crouch:['c','Control']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Murro','Especial','Câmara')},
  {id:'sports',name:'Desporto / Bola',icon:'⚽',description:'Mover, sprint, chutar/rematar, passe/interagir e câmara do campo.',
   keyboard:keys({attack:['j'],interact:['e'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Chutar','Passe','Câmara')},
  {id:'survival',name:'Sobrevivência / Horror',icon:'🌲',description:'Explorar devagar, recolher, atacar/defender, agachar/furtivo e gerir vida.',
@@ -46,7 +46,7 @@ export const CONTROL_PROFILES: ControlProfile[]=[
  {id:'strategy',name:'Estratégia / RTS',icon:'♟️',description:'Cursor, selecionar, ordenar mover/atacar, construir e câmara do mapa.',
   keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Selecionar','Atacar','Construir','Mapa')},
  {id:'rhythm',name:'Ritmo / Música',icon:'🎵',description:'Setas no tempo, confirmar notas, especial e pausa; precisão conta pontos.',
-  keyboard:keys({jump:[' ','ArrowUp'],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Nota','Especial','Confirmar','Câmara')},
+  keyboard:keys({jump:[' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Nota','Especial','Confirmar','Câmara')},
  {id:'simulation',name:'Simulação / Construção',icon:'🏗️',description:'Mover câmara/personagem, colocar, remover, interagir e guardar.',
   keyboard:keys({jump:[' '],attack:['Backspace'],interact:['e','Enter']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Colocar','Remover','Usar','Câmara')},
 ];

@@ -58,9 +58,9 @@ export const LOCOMOTION_VERSION='glb-npc-inimigo-heroi-bracos-swipe-camara-v228 
  * largura 0.23) e a rotacao z tinha o sinal trocado (rodava para dentro),
  * por isso os bracos ficavam dentro do corpo. */
 export const HERO_TORSO_HALF_WIDTH = 0.21;
-export const HERO_SHOULDER_X = 0.37;
-export const HERO_ARM_RADIUS = 0.082;
-export const HERO_ARM_OUTWARD_RAD = 0.30; // ~17 graus para fora, solto/natural
+export const HERO_SHOULDER_X = 0.40;
+export const HERO_ARM_RADIUS = 0.075;
+export const HERO_ARM_OUTWARD_RAD = 0.24; // ~14 graus para fora, solto/natural
 export const heroArmInnerEdge = () => HERO_SHOULDER_X - HERO_ARM_RADIUS; // > tronco
 /** Sinal z que afasta o braco do corpo (esquerdo negativo, direito positivo). */
 export const heroArmOutwardZ = (role: string): number =>
@@ -128,6 +128,7 @@ export function poseAngles(animation: Animation3DKind, t: number, phaseOverride?
     case 'attack': { const a = s(t * 4.6); return { armR: [-40 - Math.max(0, a) * 95, 0, -18], foreR: [-30 + Math.max(0, a) * 24, 0, 0], armL: [a * 26, 0, 20], chest: [8, -a * 26, 0], legL: [-18, 0, 5], legR: [16, 0, -5], shinL: [22, 0, 0], shinR: [16, 0, 0], head: [4, a * 8, 0] }; }
     case 'wave': return { armR: [-155, 0, -18 + s(t * 6) * 26], foreR: [-14 + s(t * 6) * 18, 0, 0], armL: [6, 0, 10], head: [0, s(t * 1.4) * 6, s(t * 6) * 2], chest: [2, 0, s(t * 2) * 2] };
     case 'dance': { const g = t * 5; return { armL: [-90 + s(g) * 55, 0, 34], armR: [-90 + c(g) * 55, 0, -34], foreL: [-40 + s(g * 2) * 30, 0, 0], foreR: [-40 + c(g * 2) * 30, 0, 0], legL: [s(g) * 26, 0, 8], legR: [c(g) * 26, 0, -8], shinL: [Math.max(0, s(g)) * 40, 0, 0], shinR: [Math.max(0, c(g)) * 40, 0, 0], hips: [0, s(g) * 18, s(g * 2) * 6], chest: [6, -s(g) * 14, 0], head: [0, s(g) * 12, s(g) * 5] }; }
+    case 'drown': { const g=t*7.2; return { armL:[-128+s(g)*58,0,42],armR:[-128+s(g+Math.PI)*58,0,-42],foreL:[-34+Math.max(0,s(g))*42,0,0],foreR:[-34+Math.max(0,-s(g))*42,0,0],legL:[s(g*1.35)*34,0,7],legR:[s(g*1.35+Math.PI)*34,0,-7],shinL:[42+Math.max(0,s(g))*38,0,0],shinR:[42+Math.max(0,-s(g))*38,0,0],chest:[s(g*.7)*10,s(g)*14,s(g*.9)*8],head:[-18+s(g*1.2)*8,s(g*.8)*12,0] }; } // v231 bracos a bater, cabeca a lutar
     case 'swim': { const g = t * 4.2; return { armL: [s(g) * 120 - 40, 0, 18], armR: [s(g + Math.PI) * 120 - 40, 0, -18], legL: [s(g * 1.6) * 26, 0, 3], legR: [s(g * 1.6 + Math.PI) * 26, 0, -3], shinL: [Math.max(0, s(g * 1.6)) * 34, 0, 0], shinR: [Math.max(0, -s(g * 1.6)) * 34, 0, 0], chest: [10, s(g) * 10, 0] }; }
     case 'idle': default: { // respirar: peito/ombros sobem, cabeça olha, peso muda de pé
       const b = s(t * 1.7);
@@ -150,6 +151,7 @@ export function bodyLife(animation: Animation3DKind, t: number): { rx: number; r
     case 'attack': return { rx: 6, ry: s(t * 4.6) * 16, rz: s(t * 4.6) * 4, bob: Math.abs(s(t * 4.6)) * 0.04 };
     case 'dance': return { rx: s(t * 5) * 5, ry: s(t * 2.5) * 24, rz: s(t * 5) * 8, bob: Math.abs(s(t * 5)) * 0.12 };
     case 'wave': return { rx: 0, ry: s(t * 1.4) * 5, rz: s(t * 6) * 2.5, bob: s(t * 1.7) * 0.015 };
+    case 'drown': return { rx:s(t*4.6)*8,ry:s(t*3.8)*14,rz:s(t*5.1)*10,bob:s(t*6.4)*0.09 };
     default: return { rx: s(t * 1.7) * 1.4, ry: s(t * 0.42) * 4, rz: s(t * 0.85) * 1.6, bob: s(t * 1.7) * 0.018 }; // idle respirar
   }
 }

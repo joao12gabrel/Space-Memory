@@ -4,7 +4,7 @@
 import type { Object3D, Studio3DProject } from './studio3d';
 import { decorSpots, normalizeWorld3D, terrainHeightAt, type World3DConfig } from './terrain3d'; // v227 decoracao com colisao
 
-export const physics3dVersion = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227 fisicas-terreno-camara-sprites-3ias-v200';
+export const physics3dVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 soco-fisica-sem-atravessar-vida-hud-opcional-v227 fisicas-terreno-camara-sprites-3ias-v200';
 
 export interface Collider3D {
   id: string; name: string;
@@ -93,6 +93,18 @@ function moveAxis(body: PhysicsBody, axis: 'x' | 'z', delta: number, colliders: 
  * teto, paredes sólidas, degraus pequenos e chão que nunca é atravessado.
  */
 const fin = (v: number, fb: number) => (Number.isFinite(v) ? v : fb);
+/** v231 rampas: subir e possivel mas custa; descer desliza um pouco.
+ * grade = subida por metro na direcao desejada. >~52 graus e parede. */
+export function slopeSpeedFactor(grade:number):number{
+ if(!Number.isFinite(grade))return 1;
+ if(grade>1.3)return 0;
+ if(grade>0)return Math.max(0.34,1-grade*0.48);
+ return Math.min(1.18,1-grade*0.12);
+}
+export function slopeGradeAt(x:number,z:number,vx:number,vz:number,groundAt:(x:number,z:number)=>number):number{
+ const len=Math.hypot(vx,vz); if(len<0.01)return 0;
+ const d=0.55; return (groundAt(x+vx/len*d,z+vz/len*d)-groundAt(x,z))/d;
+}
 export function stepPhysics(input: PhysicsBody, desired: { vx: number; vz: number; jumpPressed: boolean; now: number }, dtRaw: number, optsIn: PhysicsOptions): PhysicsStepResult {
   // v207: NaN em corpo/desejado/opções nunca propaga (personagem desaparecia).
   const body: PhysicsBody = { ...input,
@@ -118,6 +130,13 @@ export function stepPhysics(input: PhysicsBody, desired: { vx: number; vz: numbe
   }
 
   // Aceleração/fricção: chão responde já; no ar mantém momento (controlável).
+  // v231: rampa sobe-se a andar/correr (mais lento), sem precisar saltar;
+  // encosta quase vertical trava e faz deslizar para baixo.
+  if(body.grounded&&(desired.vx||desired.vz)){
+    const grade=slopeGradeAt(body.x,body.z,desired.vx,desired.vz,opts.groundAt);
+    const f=slopeSpeedFactor(grade); desired={...desired,vx:desired.vx*f,vz:desired.vz*f};
+    if(grade>1.3){const len=Math.hypot(desired.vx,desired.vz)||1;body.vx-=desired.vx/len*dt*2.2;body.vz-=desired.vz/len*dt*2.2;}
+  }
   const accel = body.grounded ? 18 : 7;
   const blend = Math.min(1, accel * dt);
   body.vx += (desired.vx - body.vx) * blend;
