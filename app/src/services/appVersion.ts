@@ -1,7 +1,7 @@
 // v263: versão central — cabeçalho, banner de atualização e testes leem daqui.
 // Antes o número vivia solto no JSX e o telemóvel ficava em cache antiga
 // sem aviso (v255/v259/v261 vistos com ?v= novo).
-export const APP_VERSION = 287;
+export const APP_VERSION = 288;
 export const APP_VERSION_LABEL = `v${APP_VERSION}`;
 export async function fetchLatestVersion(): Promise<number | null> {
   try {

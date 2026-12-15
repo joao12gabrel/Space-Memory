@@ -4,7 +4,7 @@
 // audio/efeitos/fontes/datasets) -> codigo DSL -> sandbox valida -> aplica
 // no Estudio 3D. Feedback fica registado (auto-evolucao local honesta:
 // memoria/licoes, nao retreino de pesos).
-import { normText } from './chatGalleryTasks';
+import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v288 negações
 import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
@@ -49,22 +49,23 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
   return null;
 }
 export function buildBlueprint(instruction: string, fromImage = false, imageHint = ''): GameBlueprint {
-  const t = normText(`${instruction} ${imageHint}`);
+  const t = stripNegatedTerms(`${instruction} ${imageHint}`); // v288 «sem futebol»/«sem Minecraft» nunca escolhe género
+  const mcFirst = /minecraft|voxel|sandbox|blocos/.test(t) && (!/futebol|penalti/.test(t) || t.search(/minecraft|voxel|sandbox|blocos/) < t.search(/futebol|penalti/));
   const genre = /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
     : /pesca|peixe|fishing|cana|anzol/.test(t) ? 'pesca' // v285 nunca aventura/floresta
-    : /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
+    : mcFirst ? 'sandbox voxel' : /futebol|penalti|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
     : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
-    : /plataforma|platformer/.test(t) ? 'plataformas' : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura';
-  const environment = genre === 'pesca' ? 'lago/cais' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
+    : /plataforma|platformer/.test(t) ? 'plataformas' : 'aventura';
+  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'sandbox voxel' || genre === 'desporto/bola' ? 'planície' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';
   const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
     : /bola/.test(t) ? 'personagem bola' : fromImage ? 'personagem inspirada na imagem (articulada; GLB rigado opcional nos Assets)' : 'heroi articulado';
   return {
     title: `Jogo ${genre} — ${environment}`, genre, environment, character, fromImage,
-    objective: genre === 'pesca' ? 'Lanca a cana, espera a boia morder, recolhe e conta peixes' : genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas' : genre.includes('bola') ? 'Chuta e marca pontos' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
-    controls: genre === 'pesca' ? 'Pesca: X lanca cana, Y recolhe na mordida; analogico/teclado/gamepad do genero' : genre.includes('endless') ? 'Endless: ◀ ▶ muda faixa, A/Espaco salta, C/▼ agacha, gamepad D-pad/A/B' : 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
+    objective: genre === 'pesca' ? 'Lanca a cana, espera a boia morder, recolhe e conta peixes' : genre === 'sandbox voxel' ? 'Explora o mundo de blocos, recolhe recursos e constrói a base (sem futebol/equipas)' : genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas' : genre.includes('bola') ? 'Chuta a bola, marca golos e defende a baliza (sem blocos/mineração)' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
+    controls: genre === 'sandbox voxel' ? 'Sandbox: analógico move, X coloca bloco, ○ remove, □ inventário, △ saltar' : genre === 'desporto/bola' ? 'Futebol: analógico move, X chutar, ○ passe, □ sprint, △ câmara' : genre === 'pesca' ? 'Pesca: X lanca cana, Y recolhe na mordida; analogico/teclado/gamepad do genero' : genre.includes('endless') ? 'Endless: ◀ ▶ muda faixa, A/Espaco salta, C/▼ agacha, gamepad D-pad/A/B' : 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
     camera: 'Segue atras do jogador (📷 alterna frente/lado/topo), nunca debaixo do terreno',
     audio: 'Musica/ambiente do tema + sons salto/moeda/dano (Openverse CC0/CC BY ou sintese propria)',
     effects: 'Particulas explosao/queda/aterragem/confete conforme eventos',
@@ -89,10 +90,10 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
     genre: original?.genre || cmd.genre, environment: original?.environment || cmd.environment,
     timeOfDay: original?.timeOfDay || cmd.timeOfDay });
   // v218: jogo do zero ja nasce com moedas/menu/GPS/minimapa + regra de vitoria
-  const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(normText(instruction)) || /aventura|plataformas|endless/.test(bp.genre); // v250 moedas endless
+  const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(stripNegatedTerms(instruction)) || /aventura|plataformas|endless/.test(bp.genre); // v250+v288 sandbox/futebol sem moedas genéricas
   // v251: endless não leva GPS/minimapa por cima (loop/faixas/moedas já
   // estão aplicados); outros géneros ganham menu/moedas sem perder perfil.
-  const enriched = baseApplied.ok && !bp.genre.includes('endless') && bp.genre !== 'pesca' // v285 pesca sem menu/GPS/minimapa/inimigo genericos
+  const enriched = baseApplied.ok && !bp.genre.includes('endless') && bp.genre !== 'pesca' && bp.genre !== 'sandbox voxel' && bp.genre !== 'desporto/bola' // v285+v288 sem menu/GPS/minimapa genéricos nestes géneros
     ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;
   const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n${wantsCoins ? '🪙 Moedas + ' : ''}Menu inicial + minimapa/GPS + HUD só com o que este jogo pede (taça/moedas/vida/munições conforme a ideia) ligados (v227).` } : baseApplied;

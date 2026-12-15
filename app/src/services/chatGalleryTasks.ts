@@ -43,7 +43,7 @@ export const slashAliasesVersion = 'slash-aliases-camada-v176'; // /search /myph
 export const environmentChatVersion = 'fundo-ambiente-v177'; // -fundo/-ambiente//background + explicação no chat
 export const favoriteStylesChatVersion = 'estilos-favoritos-v181'; // ⭐ favoritos/receitas pelo chat
 export const imageRoutePrecedenceVersion = 'imagem-chat-intencao-pasta-v260';
-export const negationRouteVersion = 'hud-limpo-controlos-genero-negacoes-v273 mapa-subway-fechado-combinado-negacoes-v266';
+export const negationRouteVersion = 'minecraft-futebol-negacoes-v288 hud-limpo-controlos-genero-negacoes-v273 mapa-subway-fechado-combinado-negacoes-v266';
 
 export const normText = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -51,9 +51,38 @@ export const normText = (s: string) =>
 /** v266: remove termos NEGADOS («sem pistola», «não quero tiros», «sem mapa
  * aberto», «nem comboios») antes de detetar género/sistemas — antes a palavra
  * negada ativava exatamente o que a pessoa tinha recusado. */
-const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais|hud|placar|kill feed|equipas?|loja|chat|cheats|feedback|alvos?|futebol|bola|corrida|carros?|armas de fogo';
+const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas de fogo|guarda-redes|jogo de futebol|futebol|penaltis?|balizas?|golos?|equipas?|adversarios?|companheiros?|jogadores?|minecraft|voxel|sandbox|blocos?|monstros?|zombies?|zumbis?|creepers?|construcao|crafting|sobrevivencia|aventura|rpg|plataformas?|karts?|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais|hud|placar|kill feed|loja|chat|cheats|feedback|alvos?|bola|corrida|carros?';
 export function stripNegatedTerms(text: string): string {
-  return normText(String(text || '')).replace(new RegExp(`\\b(?:sem|nao|nunca|nem|tira(?:r)?|remove(?:r)?|desliga(?:r)?|evita(?:r)?)\\s+(?:(?:quero|metas?|coloques?|ponhas?|mostres?|cries?|geres?|seja|ser|ter|haja|quero ver)\\s+)?(?:(?:um|uma|o|a|os|as|de|do|da|dos|das)\\s+)?(?:jogo\\s+de\\s+)?(?:${NEGATED_TERMS})\\b`, 'g'), ' ');
+  // v288: negações encadeadas e com género nomeado — «sem futebol nem
+  // Minecraft», «não é futebol, é Minecraft», «nada de monstros»,
+  // «futebol sem Minecraft nem tiros». O termo negado nunca ativa o
+  // género/sistema que a pessoa recusou; o positivo a seguir fica.
+  let t = normText(String(text || ''));
+  const term = `(?:${NEGATED_TERMS})`;
+  const article = `(?:(?:um|uma|o|a|os|as|de|do|da|dos|das)\\s+)?(?:jogo\\s+(?:de\\s+)?)?`;
+  // «futebol não, Minecraft sim» / «Minecraft não quero» — termo antes do não
+  t = t.replace(new RegExp(`\\b${term}\\s+nao\\b(?=\\s*(?:,|;|quero|prefiro|sim\\b|$))`, 'g'), ' ');
+  const neg = new RegExp(`\\b(?:sem|nao|nunca|nem|nada de|tira(?:r)?|remove(?:r)?|desliga(?:r)?|evita(?:r)?|dispensa(?:r)?)\\s+(?:(?:quero|metas?|coloques?|ponhas?|mostres?|cries?|geres?|seja|ser|ter|haja|quero ver|e|eh|era|vai ser)\\s+)?${article}${term}\\b(?:\\s+(?:nem|e|ou)\\s+${article}${term}\\b)*`, 'g');
+  t = t.replace(neg, ' ');
+  return t.replace(/\s+/g, ' ').trim();
+}
+export function validateNegationRouting(): boolean {
+  const pos = (x: string) => stripNegatedTerms(x);
+  return !/futebol/.test(pos('cria jogo estilo Minecraft sem futebol'))
+    && /minecraft/.test(pos('cria jogo estilo Minecraft sem futebol'))
+    && !/minecraft/.test(pos('cria futebol sem Minecraft nem monstros'))
+    && /futebol/.test(pos('cria futebol sem Minecraft nem monstros'))
+    && !/minecraft|futebol/.test(pos('quero pesca, sem futebol nem Minecraft'))
+    && /pesca/.test(pos('quero pesca, sem futebol nem Minecraft'))
+    && !/futebol/.test(pos('não é futebol, é Minecraft sem monstros nem zombies'))
+    && /minecraft/.test(pos('não é futebol, é Minecraft sem monstros nem zombies'))
+    && !/monstro|zombie/.test(pos('não é futebol, é Minecraft sem monstros nem zombies'))
+    && !/minecraft/.test(pos('não quero um jogo de Minecraft, quero futebol 11 contra 11'))
+    && /futebol/.test(pos('não quero um jogo de Minecraft, quero futebol 11 contra 11'))
+    && !/futebol/.test(pos('futebol não, Minecraft sim'))
+    && /minecraft/.test(pos('futebol não, Minecraft sim'))
+    && !/tiro|arma/.test(pos('futebol sem tiros e sem armas'))
+    && !/comboio|metro/.test(pos('pesca sem comboios nem metro'));
 }
 export function hasPositiveTerm(text: string, re: RegExp): boolean { return re.test(stripNegatedTerms(text)); }
 

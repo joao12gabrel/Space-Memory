@@ -3,7 +3,7 @@
 // reconhecer o género/referência, pergunta o essencial e constrói já uma
 // primeira versão jogável no Estúdio 3D. Fontes = wikis/documentação para
 // consultar; o utilizador pode juntar regras próprias.
-import { normText } from './chatGalleryTasks';
+import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v288 negacoes
 import { DEFAULT_GAME_LOGIC, makeObject3D, sanitizeGameLogic, sanitizeStudio3DProject, type CameraFollowMode, type Object3D, type Studio3DProject } from './studio3d'; // v215+v267
 import { controlProfileFromText } from './gameControls'; // preview-fullscreen-controlos-v190
 import { normalizeWorld3D } from './terrain3d'; // mundo-grande-terreno-ambientes-v194
@@ -83,7 +83,7 @@ export const GAME_REFERENCES: GameReference[] = [
     questions:['Arena rua, dojo ou espaço?','Especial de fogo, gelo ou raio?','Melhor de 3 rondas?'],
     sources:['https://en.wikipedia.org/wiki/Fighting_game'],
     props:[{kind:'capsule',name:'Adversário',color:'#ef4444',x:2.6,y:-0.25,scale:.85,role:'enemy'},{kind:'cube',name:'Arena',color:'#334155',x:0,y:-0.95,scale:1.4}] },
-  { id:'sports-ball', name:'Desporto / Bola', aliases:['futebol','desporto','esporte','jogo de bola','basquetebol'], genre:'desporto/bola',
+  { id:'sports-ball', name:'Desporto / Bola', aliases:['futebol','penalti','penaltis','guarda-redes','desporto','esporte','jogo de bola','basquetebol'], genre:'desporto/bola',
     rules:['Mover com sprint e controlar a bola','Chutar/rematar marca pontos/golo','Adversários pressionam e tiram espaço','Tempo ou golos definem vitória'],
     controls:'Mover · Shift sprint · X chutar · Y passe', camera:{yaw:-25,pitch:30,zoom:1,mode:'campo elevado'},
     objective:'Marca golos/pontos e vence o jogo', lives:3, scoreTarget:30, gravity:13, moveSpeed:4.4, jumpPower:5.5, enemySpeed:1.7,
@@ -128,8 +128,24 @@ export const GAME_REFERENCES: GameReference[] = [
 ];
 
 export function findGameReference(text: string): GameReference | null {
-  const t = normText(text);
-  return GAME_REFERENCES.find((r) => r.aliases.some((a) => t.includes(normText(a)))) || null;
+  // v288: alias negado não conta («não quero Minecraft, quero futebol»
+  // era voxel porque vinha primeiro na lista) e a primeira menção
+  // positiva manda («futebol estilo Minecraft» = desporto).
+  const t = stripNegatedTerms(text);
+  let best: GameReference | null = null; let bestAt = Infinity; let bestLen = -1;
+  for (const r of GAME_REFERENCES) for (const a of r.aliases) {
+    const at = t.indexOf(normText(a));
+    if (at >= 0 && (at < bestAt || (at === bestAt && a.length > bestLen))) { best = r; bestAt = at; bestLen = a.length; }
+  }
+  return best;
+}
+export function validateGameReferenceRouting(): boolean {
+  return findGameReference('cria jogo estilo Minecraft sem futebol')?.id === 'voxel-sandbox'
+    && findGameReference('não quero Minecraft, quero futebol')?.id === 'sports-ball'
+    && findGameReference('futebol estilo Minecraft')?.id === 'sports-ball'
+    && findGameReference('Minecraft com campo de futebol')?.id === 'voxel-sandbox'
+    && findGameReference('jogo de penáltis sem Minecraft')?.id === 'sports-ball'
+    && findGameReference('pesca sem comboios nem metro') === null;
 }
 
 export function cameraFromText(text: string): { yaw: number; pitch: number; zoom: number; mode: string; followMode: CameraFollowMode } | null {

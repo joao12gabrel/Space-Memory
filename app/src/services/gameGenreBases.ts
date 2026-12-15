@@ -2,7 +2,7 @@
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
-export const gameGenreBasesVersion = 'hud-limpo-controlos-genero-default-limpo-negacoes-imagem-licenciada-v273';
+export const gameGenreBasesVersion = 'minecraft-futebol-negacoes-v288 hud-limpo-controlos-genero-default-limpo-negacoes-imagem-licenciada-v273';
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['armas/tiros/mira','inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Subway puro: sem disparar alvos nem armas — tiros só se a pessoa pedir explicitamente (aí vira híbrido)','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Túnel fechado ou estação aberta?'] },
@@ -10,8 +10,9 @@ export const GENRE_BASES: GenreBase[] = [
   { id:'fishing', label:'Pesca', match:/pesca|peixe|fishing|cana/i, map:'Lago/cais com água, barco, peixes visíveis, cana e bóia', camera:'Atrás/lado do pescador, vê a água e a bóia', controls:'Mover no cais · lançar cana (interagir) · recolher quando o peixe morde', systemsOn:['cana e bóia','lançar/recolher','contador de peixes','pontos','oxigénio só se mergulhar'], systemsOff:['munições','comboios','kill feed','equipas','inventário','GPS'], rules:['Lançar a cana para a água e esperar a bóia mexer','Peixe morde com tempo de reação: recolher a tempo apanha e soma no contador','Cada peixe vale pontos; sem peixe, lança outra vez'], questions:['No cais, no barco ou a mergulhar?'] },
   { id:'racing', label:'Corrida', match:/corrida|racing|carro|moto|kart/i, map:'Pista fechada com curvas, limites e meta', camera:'Atrás do veículo', controls:'Acelerar · travar · virar · turbo', systemsOn:['velocidade','voltas/tempo','minimapa'], systemsOff:['munições','inventário','faixas endless'], rules:['Voltas e tempo contam','Bater abranda'], questions:['Carro ou moto? Pista cidade ou campo?'] },
   { id:'platform', label:'Plataformas 3D', match:/plataforma|platformer|saltar entre/i, map:'Plataformas com vãos, escadas e checkpoints', camera:'Atrás/lado, segue o jogador', controls:'Mover · saltar · agachar', systemsOn:['vida','moedas/estrelas','checkpoint'], systemsOff:['munições','equipas','GPS'], rules:['Cair volta ao checkpoint'], questions:['Fácil ou difícil?'] },
+  { id:'sandbox-voxel', label:'Sandbox voxel (estilo Minecraft)', match:/minecraft|voxel|sandbox|blocos|construir mundo|construcao livre/i, map:'Mundo voxel de blocos (terra/relva/pedra/madeira), árvores, base/casa e mesa de crafting; estilo próprio, sem assets copiados', camera:'3ª pessoa atrás, vê o jogador e os blocos à volta', controls:'Mover · saltar · colocar bloco (A) · remover bloco (X) · usar/abrir (Y) · deslizar câmara', systemsOn:['blocos colocáveis/removíveis','inventário de blocos','vida','base/casa','crafting simples'], systemsOff:['futebol/equipas/placar','armas/tiros','munições','kill feed','moedas endless','GPS'], rules:['Partir, recolher e colocar blocos constrói a base','Monstros só se a pessoa pedir (sem monstros = pacífico/criativo)','Sem futebol nem sistemas de outro jogo — extras só se a pessoa pedir','Objetivo aberto: construir e explorar'], questions:['Criativo pacífico ou sobrevivência com monstros?','Base casa, castelo ou cidade?'] },
   { id:'adventure', label:'Aventura / RPG', match:/aventura|rpg|missao|missão|aldeia|castelo/i, map:'Mundo aberto com casas, NPCs e missões', camera:'3ª pessoa atrás', controls:'Mover · interagir · saltar', systemsOn:['missões','NPCs','vida','inventário'], systemsOff:['kill feed','faixas endless'], rules:['Falar com NPC dá missão','Completar missão dá recompensa'], questions:['Aldeia, floresta ou castelo?'] },
-  { id:'sports', label:'Futebol / desporto de bola', match:/futebol|bola|desporto|basquete|soccer/i, map:'Campo de relva fechado com linhas, círculo central, áreas, duas balizas com postes/travessão/redes e bandeiras de canto', camera:'Atrás/lado elevado, vê jogador, bola e baliza', controls:'Correr · sprint · passar (Y) · chutar/rematar (X) · deslizar câmara', systemsOn:['placar','tempo de jogo','equipas (companheiros e adversários)','guarda-redes','passe e remate','contagem decrescente e público'], systemsOff:['armas/tiros','munições','inventário','GPS','kill feed','espectador','moedas endless'], rules:['Bola com física: rola, ressalta e entra na baliza = golo no placar','Companheiros apoiam e adversários pressionam; guarda-redes guarda a baliza','Depois do golo volta ao centro; no fim do tempo o placar decide','Sem tiros nem sistemas de outros jogos — extras só se a pessoa pedir'], questions:['Contra IA ou treino livre?','Jogo curto (2 min) ou sem tempo?'] },
+  { id:'sports', label:'Futebol / desporto de bola', match:/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11|bola|desporto|basquete|soccer/i, map:'Campo de relva fechado com linhas, círculo central, áreas, duas balizas com postes/travessão/redes e bandeiras de canto', camera:'Atrás/lado elevado, vê jogador, bola e baliza', controls:'Correr · sprint · passar (Y) · chutar/rematar (X) · deslizar câmara', systemsOn:['placar','tempo de jogo','equipas (companheiros e adversários)','guarda-redes','passe e remate','contagem decrescente e público'], systemsOff:['armas/tiros','munições','inventário','GPS','kill feed','espectador','moedas endless'], rules:['Bola com física: rola, ressalta e entra na baliza = golo no placar','Companheiros apoiam e adversários pressionam; guarda-redes guarda a baliza','Depois do golo volta ao centro; no fim do tempo o placar decide','Sem tiros nem sistemas de outros jogos — extras só se a pessoa pedir'], questions:['Contra IA ou treino livre?','Jogo curto (2 min) ou sem tempo?'] },
   { id:'puzzle', label:'Puzzle / labirinto', match:/puzzle|labirinto|quebra/i, map:'Labirinto fechado com saída e chaves', camera:'Topo/atrás', controls:'Mover · interagir', systemsOn:['chaves','tempo','pontos'], systemsOff:['munições','equipas','kill feed'], rules:['Apanhar chave abre porta'], questions:['Com tempo ou sem pressa?'] },
 ];
 const norm = (s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -21,7 +22,12 @@ export function genreBaseFor(prompt:string): GenreBase {
   const t=stripNegatedTerms(prompt); // v273 «pesca sem comboios» não vira Subway; «não quero um jogo de tiros» não vira FPS
   const endless=/subway|endless|metro|comboio/.test(t), shooter=/shooter|fps|tiros|pistola|dispar/.test(t);
   if(endless&&shooter) return {...GENRE_BASES[0],id:'endless-metro-shooter',label:'Híbrido Subway + tiros',systemsOn:[...GENRE_BASES[0].systemsOn,'pistola/munições','inimigos nas faixas','mira central'],systemsOff:['inventário','GPS','espectador','kill feed','equipas'],rules:[...GENRE_BASES[0].rules,'Disparar enquanto corre gasta munições']};
-  return GENRE_BASES.find(b=>b.match.test(t)) || GENRE_BASES[5];
+  // v288: a primeira menção positiva manda — «futebol estilo Minecraft»
+  // é futebol voxel; «Minecraft com campo de futebol» é sandbox;
+  // «Minecraft sem futebol»/«futebol sem Minecraft» já vêm sem o negado.
+  let best: GenreBase | null = null; let bestAt = Infinity;
+  for (const b of GENRE_BASES) { const m = b.match.exec(t); if (m && m.index < bestAt) { best = b; bestAt = m.index; } }
+  return best || GENRE_BASES.find(b=>b.id==='adventure')!;
 }
 export interface PlanSource { title:string; url:string; origin:string; snippet?:string }
 export interface GamePlan { prompt:string; baseId:string; label:string; sources:PlanSource[]; confidence:number; validation:string[]; createdAt:number; template?:number }
@@ -41,7 +47,8 @@ const SOURCE_TERMS: Record<string,string[]> = {
   racing:['racing','corrida','car','carro','kart','track','pista'],
   platform:['platform','plataforma','jump','saltar','platformer'],
   adventure:['adventure','aventura','rpg','quest','missao','village','aldeia'],
-  sports:['soccer','futebol','football','ball','bola','stadium','campo'],
+  sports:['soccer','futebol','football','ball','bola','stadium','campo','penalty','penalti'],
+  'sandbox-voxel':['minecraft','voxel','sandbox','block','bloco','crafting','build','construir'],
   puzzle:['puzzle','labirinto','maze','quebra'],
 };
 export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
@@ -73,6 +80,7 @@ export const CORE_LOOP: Record<string,{verb:string;loop:string;objective:string;
   racing:{verb:'acelerar e curvar',loop:'acelerar → curvar → ultrapassar → completar voltas',objective:'terminar as voltas no melhor tempo',winLose:'bater abranda; tempo/voltas decidem'},
   platform:{verb:'saltar e explorar',loop:'mover → saltar vãos → apanhar itens → checkpoint',objective:'chegar ao fim da plataforma',winLose:'cair volta ao checkpoint; sem vida recomeça'},
   adventure:{verb:'explorar e cumprir missões',loop:'explorar → falar com NPC → missão → recompensa',objective:'completar missões e avançar a história',winLose:'vida a zero volta ao ponto seguro'},
+  'sandbox-voxel':{verb:'explorar, recolher e construir',loop:'explorar → recolher blocos → colocar/construir → melhorar a base',objective:'construir a base e explorar o mundo voxel',winLose:'criativo sem derrota; sobrevivência perde vida e volta à base'},
   sports:{verb:'correr, passar e chutar',loop:'correr com a bola → passar → chutar → golo',objective:'marcar mais golos que o adversário',winLose:'placar no fim do tempo decide'},
   puzzle:{verb:'pensar e abrir caminho',loop:'explorar → apanhar chave → abrir porta → saída',objective:'sair do labirinto',winLose:'tempo a acabar (se ligado) recomeça o nível'},
 };
@@ -87,6 +95,10 @@ export function openQuestions(plan:GamePlan):string[]{
     if(/1a ou 3a|primeira|terceira/.test(nq)&&/(1a pessoa|primeira pessoa|3a pessoa|terceira pessoa|fps)/.test(t)) return false;
     if(/arena fechada|mapa aberto/.test(nq)&&/(arena|fechad|aberto)/.test(t)) return false;
     if(/cais|barco|mergulhar/.test(nq)&&/(cais|barco|mergulh|lago)/.test(t)) return false;
+    if(/criativo|sobrevivencia|monstros/.test(nq)&&/(criativo|pacifico|sem monstros|sobrevivencia|com monstros|zombie)/.test(t)) return false;
+    if(/base casa|castelo ou cidade/.test(nq)&&/(casa|castelo|cidade|base)/.test(t)) return false;
+    if(/contra ia|treino livre/.test(nq)&&/(penalti|livre direto|11 contra 11|11v11|equipas|contra ia|treino)/.test(t)) return false;
+    if(/jogo curto|sem tempo/.test(nq)&&/(penalti|livre direto|11 contra 11|11v11|180|3 min|sem tempo)/.test(t)) return false;
     return true;
   });
 }
@@ -95,7 +107,7 @@ export function isGamePlanCommand(text:string):boolean{
 }
 export function looksLikeGameUpdate(text:string):boolean{
   const t=norm(text);
-  return /(atualiza|muda|transforma|converte|passa)/.test(t)&&/(subway|endless|metro|shooter|fps|tiros|pesca|corrida|futebol|plataforma|aventura|puzzle|tunel)/.test(t);
+  return /(atualiza|muda|transforma|converte|passa)/.test(t)&&/(subway|endless|metro|shooter|fps|tiros|pesca|corrida|futebol|penalti|minecraft|voxel|sandbox|plataforma|aventura|puzzle|tunel)/.test(t);
 }
 
 // v269: 3 templates de pré-visualização para escolher antes de gerar final.
@@ -142,5 +154,15 @@ export function validateGameGenreBases():boolean{
     {title:'Farm Valley simulation',url:'https://example.com/farm',origin:'FreeToGame',snippet:'farm crops simulation'}]);
   return p.baseId==='endless-metro-shooter'&&p.confidence>60&&genreBaseFor('jogo de pesca no lago').id==='fishing'
     &&fish.baseId==='fishing'&&fish.sources.length===1&&fish.sources[0].title.includes('Fishing')
-    &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&gamePlanMessage(p).includes('Verbo central')&&gamePlanMessage(p).includes('Ajustes deste jogo')&&openQuestions(validateGamePlan('Subway shooter no túnel fechado com tiros',[])).length===0&&isGamePlanCommand('/templates')&&isGamePlanCommand('game plan')&&looksLikeGameUpdate('atualiza o jogo para Subway shooter no túnel fechado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2&&genreBaseFor('cria Subway Surfers sem disparar alvos').id==='endless-metro'&&genreBaseFor('Subway, não quero tiros').id==='endless-metro'&&genreBaseFor('jogo de futebol com equipas e balizas').id==='sports'&&gamePlanMessage(validateGamePlan('jogo de futebol completo',[])).includes('guarda-redes')&&!gamePlanMessage(validateGamePlan('cria Subway no túnel fechado',[])).includes('Com tiros ou sem tiros')&&genreBaseFor('jogo de pesca sem comboios nem metro').id==='fishing'&&genreBaseFor('não quero um jogo de tiros, quero futebol').id==='sports'&&genreBaseFor('futebol sem tiros nem armas').id==='sports'&&genreBaseFor('jogo de tiros sem metro nem comboios').id==='fps';
+    &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&gamePlanMessage(p).includes('Verbo central')&&gamePlanMessage(p).includes('Ajustes deste jogo')&&openQuestions(validateGamePlan('Subway shooter no túnel fechado com tiros',[])).length===0&&isGamePlanCommand('/templates')&&isGamePlanCommand('game plan')&&looksLikeGameUpdate('atualiza o jogo para Subway shooter no túnel fechado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2&&genreBaseFor('cria Subway Surfers sem disparar alvos').id==='endless-metro'&&genreBaseFor('Subway, não quero tiros').id==='endless-metro'&&genreBaseFor('jogo de futebol com equipas e balizas').id==='sports'&&gamePlanMessage(validateGamePlan('jogo de futebol completo',[])).includes('guarda-redes')&&!gamePlanMessage(validateGamePlan('cria Subway no túnel fechado',[])).includes('Com tiros ou sem tiros')&&genreBaseFor('jogo de pesca sem comboios nem metro').id==='fishing'&&genreBaseFor('não quero um jogo de tiros, quero futebol').id==='sports'&&genreBaseFor('futebol sem tiros nem armas').id==='sports'&&genreBaseFor('jogo de tiros sem metro nem comboios').id==='fps'
+    &&genreBaseFor('cria jogo estilo Minecraft sem futebol nem monstros').id==='sandbox-voxel'
+    &&genreBaseFor('cria futebol sem Minecraft').id==='sports'
+    &&genreBaseFor('não quero Minecraft, quero futebol 11 contra 11').id==='sports'
+    &&genreBaseFor('não é futebol, é Minecraft').id==='sandbox-voxel'
+    &&genreBaseFor('futebol estilo Minecraft com balizas').id==='sports'
+    &&genreBaseFor('Minecraft com campo de futebol').id==='sandbox-voxel'
+    &&genreBaseFor('jogo de penáltis com guarda-redes sem Minecraft').id==='sports'
+    &&genreBaseFor('futebol na aldeia com equipas').id==='sports'
+    &&openQuestions(validateGamePlan('Minecraft criativo sem monstros com casa',[])).length===0
+    &&openQuestions(validateGamePlan('futebol 11 contra 11 equipas completas',[])).length===0;
 }

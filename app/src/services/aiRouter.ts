@@ -24,6 +24,7 @@ import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSe
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
+import { searchSerpApiSources } from './serpApiResearch'; // v289 SerpApi opcional
 import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
@@ -222,7 +223,7 @@ export async function searchWebWithSources(
   }
   const urlsForCache = extractUrlsFromText(query);
   const minimized = urlsForCache.length ? query : minimizeWebSearchQuery(query);
-  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::v260`; // v260 relevância real/fontes
+  const cacheKey = `${minimized.trim().toLowerCase()}::${settings.renderApiUrl.trim()}::rawg:${settings.rawgKey?.trim() ? 'on' : 'off'}::serpapi:${settings.serpApiKey?.trim() ? 'on' : 'off'}::v289`; // v289 SerpApi entra na cache sem guardar a chave
   const cached = webSearchCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return { sources: cached.sources, previews: cached.previews, note: cached.note };
@@ -301,6 +302,12 @@ export async function searchWebWithSources(
     tasks.push(searchGameReferenceSources(cleanQuery, { rawgKey: settings.rawgKey, signal })
       .then((rows) => rows.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, date: today, origin: r.origin, imageUrl: r.imageUrl, license: r.license, attribution: r.attribution })))
       .catch(() => []));
+    // 2c. v289 SerpApi opcional (250 pesquisas/mês no plano grátis atual):
+    // fontes web amplas para validar regras/géneros. Só com chave da pessoa;
+    // query minimizada, direto do aparelho, sem chave em fontes/logs/backups.
+    if (settings.serpApiKey?.trim()) {
+      tasks.push(searchSerpApiSources(cleanQuery, settings.serpApiKey, today, { signal }).catch(() => []));
+    }
     // 3. Wikipedia PT + fallback EN (complemento, nunca fonte única de jogo)
     tasks.push(
       (async () => {

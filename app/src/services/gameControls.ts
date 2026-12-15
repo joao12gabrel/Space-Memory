@@ -59,7 +59,9 @@ export function controlProfileFromText(text:string):ControlProfileId|null{
  if(/\b(pesca|peixe|fishing|cana de pesca)\b/.test(t))return'fishing';
  if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
  if(/\b(luta|fighting|combate|murro|versus|1v1)\b/.test(t))return'fighting';
- if(/\b(desporto|esporte|futebol|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
+ const mcAt=t.search(/\b(minecraft|voxel|sandbox|blocos)\b/), footAt=t.search(/\b(futebol|penaltis?|baliza|golo|guarda-redes)\b/); // v288 primeira mencao
+ if(mcAt>=0&&(footAt<0||mcAt<footAt))return'simulation'; // colocar/remover blocos
+ if(/\b(desporto|esporte|futebol|penaltis?|baliza|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
  if(/\b(sobrevivencia|survival|horror|terror|zumbis|zombies)\b/.test(t))return'survival';
  if(/\b(furtivo|stealth|ninja|escondido|silencioso)\b/.test(t))return'stealth';
  if(/\b(tower defense|defesa da torre|defender base|ondas)\b/.test(t))return'tower';
@@ -69,7 +71,7 @@ export function controlProfileFromText(text:string):ControlProfileId|null{
  if(/\b(fps|arena|tiros?|disparos?|disparar|atirador|shooter)\b/.test(t))return'fps'; // v254 tiros plural
  if(/\b(corrida|carro|racing|kart)\b/.test(t))return'racing';
  if(/\b(puzzle|labirinto|quebra cabeca)\b/.test(t))return'puzzle';
- if(/\b(rpg|aventura|minecraft|sandbox)\b/.test(t))return'adventure';
+ if(/\b(rpg|aventura)\b/.test(t))return'adventure'; // v288 minecraft=sandbox/simulation acima
  if(/\b(plataforma|platformer|saltar)\b/.test(t))return'platform';
  return null;
 }
@@ -105,5 +107,9 @@ export function validateGameControls():boolean{
   &&endless.touch[1].hint===''&&endless.crouchHint==='Deslizar'
   &&controlProfileFromText('jogo de pesca sem comboios')==='fishing'
   &&controlProfileFromText('não quero um jogo de tiros, quero futebol')==='sports'
+  &&controlProfileFromText('jogo estilo Minecraft sem futebol')==='simulation'
+  &&controlProfileFromText('futebol sem Minecraft')==='sports'
+  &&controlProfileFromText('não é futebol, é Minecraft')==='simulation'
+  &&controlProfileFromText('penáltis com guarda-redes')==='sports'
   &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar');
 }

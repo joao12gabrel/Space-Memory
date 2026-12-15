@@ -345,6 +345,7 @@ export interface AppSettings {
   // v148: Poof opcional (100 créditos grátis/mês), só neste aparelho.
   poofKey: string;
   rawgKey: string; // v257 RAWG opcional, so neste aparelho/cofre
+  serpApiKey: string; // v289 SerpApi opcional, so neste aparelho/cofre
   webSearchEnabled: boolean;
   reasoningMode: ReasoningMode;
   saveGemmaDualAi: boolean;

@@ -29,7 +29,7 @@ export interface HybridFixSuggestion {
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const genreOf = (p: Studio3DProject) => {
   const bp = sanitizeGameLogic(p.game?.logic).blueprint;
-  return { genre: norm(bp?.genre || ''), sceneKind: norm(bp?.sceneKind || ''), title: bp?.title || p.name };
+  return { genre: norm(bp?.genre || ''), sceneKind: norm(bp?.sceneKind || ''), variant: norm(bp?.variant || ''), title: bp?.title || p.name };
 };
 const isShooter = (g: string, sk: string) => g === 'fps' || g === 'survival' || sk === 'endless-metro-shooter';
 const isEndless = (sk: string) => sk.startsWith('endless-metro');
@@ -38,7 +38,7 @@ const isEndless = (sk: string) => sk.startsWith('endless-metro');
 export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSuggestion[] {
   const p = sanitizeStudio3DProject(projectIn);
   const logic = sanitizeGameLogic(p.game?.logic);
-  const { genre, sceneKind } = genreOf(p);
+  const { genre, sceneKind, variant } = genreOf(p);
   const out: HybridFixSuggestion[] = [];
   const player = p.objects.find((o) => o.role === 'player');
   const push = (s: HybridFixSuggestion) => { if (!out.some((x) => x.id === s.id)) out.push(s); };
@@ -47,11 +47,13 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   if (genre && !isShooter(genre, sceneKind)) {
     const bad: string[] = [];
     if (logic.systems.ammoEnabled) bad.push('munições');
-    if (logic.systems.inventoryEnabled) bad.push('inventário/hotbar');
+    if (logic.systems.inventoryEnabled && !['sandbox','adventure','simulation','survival'].includes(genre)) bad.push('inventário/hotbar'); // v288 blocos tem inventario
     if (logic.systems.killFeedEnabled) bad.push('kill feed');
     if (logic.systems.spectatorEnabled) bad.push('espectador');
     if (logic.hud.ammoEnabled) bad.push('munições no HUD');
     if (logic.coverEnabled) bad.push('cobertura FPS');
+    if (genre === 'sandbox' && logic.systems.teamsEnabled) bad.push('equipas de futebol');
+    if (genre === 'sandbox' && logic.systems.scoreboardEnabled) bad.push('placar de futebol');
     if (bad.length) push({
       id: 'sistemas-outro-genero', severity: 'erro',
       title: `Sistemas de shooter num jogo ${genre}`,
@@ -105,7 +107,7 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   }
 
   // 4) Futebol: tempo/equipas/placar têm de bater com o género.
-  if (genre === 'sports') {
+  if (genre === 'sports' && variant !== 'penalty') { // v288 penaltis sem equipas/apito
     const issues: string[] = [];
     if (logic.systems.roundTimerSeconds !== 180) issues.push(`tempo ${logic.systems.roundTimerSeconds}s (futebol decide por golos aos 180s)`);
     if (!logic.systems.teamsEnabled) issues.push('equipas desligadas');
@@ -229,11 +231,11 @@ function withLogic(p: Studio3DProject, patch: (logic: ReturnType<typeof sanitize
 /** Aplica UMA sugestão (o clique). Devolve projeto novo já saneado. */
 export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3DProject {
   const p = sanitizeStudio3DProject(projectIn);
-  const { genre, sceneKind } = genreOf(p);
+  const { genre, sceneKind, variant } = genreOf(p);
   switch (id) {
     case 'sistemas-outro-genero':
       return withLogic(p, (l) => ({ ...l, coverEnabled: false, hud: { ...l.hud, ammoEnabled: false },
-        systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false } }));
+        systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' ? false : l.systems.scoreboardEnabled } })); // v288
     case 'gps-minimapa-fora-genero':
       return withLogic(p, (l) => ({ ...l, gpsEnabled: false, minimapEnabled: false }));
     case 'bola-redonda': {

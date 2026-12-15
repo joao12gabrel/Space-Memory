@@ -87,9 +87,13 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     return { kind: 'effects', instruction: text, theme: /explos/.test(t) ? 'explosão' : /chuva/.test(t) ? 'chuva' : /confete/.test(t) ? 'confete' : /fogo|chama/.test(t) ? 'fogo' : 'partículas' };
   }
   if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
-    const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(tPos) ? 'endless' // v250 antes de corrida; v266 termos negados fora
+    // v288 Minecraft×futebol: primeira menção positiva manda; negado fora.
+    const mcAt = tPos.search(/minecraft|voxel|sandbox|blocos|construir mundo/);
+    const footAt = tPos.search(/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11/);
+    const genre = mcAt >= 0 && (footAt < 0 || mcAt < footAt) ? 'sandbox'
+      : /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(tPos) ? 'endless' // v250 antes de corrida; v266 termos negados fora
       : /pesca|peixe|fishing|cana de pesca|anzol/.test(tPos) ? 'fishing' // v285 pesca nunca adventure/forest
-      : /futebol|bola|desporto|esporte/.test(tPos) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(tPos) ? 'fps'
+      : /futebol|penaltis?|baliza|golo|guarda-redes|bola|desporto|esporte/.test(tPos) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(tPos) ? 'fps'
       : /corrida|carro|kart|racing|velocidade/.test(tPos) ? 'racing' : /luta|boxe|murro/.test(tPos) ? 'fighting'
       : /terror|horror|sobrevivencia/.test(tPos) ? 'survival'
       : /puzzle|quebra|labirinto/.test(tPos) ? 'puzzle'
@@ -97,9 +101,9 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     const timeOfDay = /\b(noite|noturno|noturna|meia noite|madrugada)\b/.test(tPos) ? 'night' as const
       : /por do sol|entardecer|sunset/.test(tPos) ? 'sunset' as const : 'day' as const; // v251+v266
     const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
-      : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : 'forest'; // v285
+      : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'sandbox' ? 'plains' : 'forest'; // v285+v288
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: genre === 'fishing' ? 'lago/cais' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv) , timeOfDay }; // v251 ambiente/género/noite do prompt mandam
+      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' ? 'mundo voxel de blocos' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv) , timeOfDay }; // v251 ambiente/género/noite do prompt mandam
   }
   return null;
 }
@@ -146,15 +150,15 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     // de verdade; criar um jogo substitui a cena anterior (backup/aviso),
     // em vez de deixar mapa/controlos de Plataformas por cima do pedido.
     const genre = cmd.genre || 'adventure';
-    const env = genre === 'fishing' ? 'island' : cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : 'forest'); // v285
+    const env = genre === 'fishing' ? 'island' : cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : genre === 'sandbox' || genre === 'sports' ? 'plains' : 'forest'); // v285+v288
     const endless = genre === 'endless';
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
-    const profile = genre; // endless/racing/sports/fps/fighting/survival/puzzle/platform/adventure = ids de controlos
+    const profile = genre === 'sandbox' ? 'simulation' : genre; // v288 blocos colocar/remover; resto = ids de controlos
     const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
-      : genre === 'fishing' ? 'Lanca a cana, espera a boia morder e recolhe peixes' : genre === 'sports' ? 'Chuta a bola e marca pontos' // v285
+      : genre === 'fishing' ? 'Lanca a cana, espera a boia morder e recolhe peixes' : genre === 'sandbox' ? 'Explora, recolhe blocos e constroi a tua base' : genre === 'sports' ? 'Chuta a bola e marca golos' // v285+v288
       : genre === 'fps' ? 'Mira, dispara e sobrevive'
       : genre === 'fighting' ? 'Vence as rondas de luta'
       : genre === 'survival' ? 'Explora, recolhe e sobrevive'
@@ -169,9 +173,14 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
         : endless
           ? ['esfera MoedaGuia size=0.5 pos=0,1.1,-4 cor=amarelo brilho=1.2 anim=spin',
              'cubo Barreira size=1.8,0.8,0.4 pos=-2.2,0.4,-7 cor=vermelho material=stone']
-          : ['esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
-             'esfera Estrela2 size=0.5 pos=-3,1.2,-2 cor=amarelo brilho=1.2 anim=bounce',
-             'cubo Plataforma size=2.4,0.35,2.4 pos=4.5,0.6,-3 cor=cinzento material=stone'])].join('\n');
+          : genre === 'sandbox'
+            ? ['cubo BlocoRelva size=1,1,1 pos=-2.5,0.5,-4 cor=verde', 'cubo BlocoTerra size=1,1,1 pos=-1.5,0.5,-4 cor=castanho',
+               'cubo BlocoPedra size=1,1,1 pos=2.5,0.5,-4 cor=cinzento material=stone', 'cubo MesaCrafting size=0.9,0.7,0.9 pos=1.8,0.35,-1.8 cor=castanho material=wood']
+            : genre === 'sports'
+              ? ['esfera Bola size=0.62 pos=0,0.35,-6 cor=branco anim=bounce', 'cubo Baliza size=5.2,2.2,0.15 pos=0,1.1,-18 cor=branco']
+              : ['esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
+                 'esfera Estrela2 size=0.5 pos=-3,1.2,-2 cor=amarelo brilho=1.2 anim=bounce',
+                 'cubo Plataforma size=2.4,0.35,2.4 pos=4.5,0.6,-3 cor=cinzento material=stone'])].join('\n');
     const parsed = runModelingCode(code);
     const replaceScene = isExplicitNewGame(cmd.instruction) || isGameCreationPrompt(cmd.instruction);
     const kept = next.objects.filter((o) => o.kind === 'plane'
@@ -260,7 +269,13 @@ export function parseMultiPartGameRequest(raw: string): { parts: MultiPartGamePa
   if (fishing) add('Pesca na margem', 'cria um jogo de pesca com oxigénio', 'adventure', 'island', 'fishing');
   if (shooter && !metro) add('Arena FPS', 'cria um jogo shooter primeira pessoa arena cidade mira disparar inimigos', 'fps', 'city', 'fps');
   if (/\b(corrida|carro|kart|racing)\b/.test(t)) add('Corrida', 'cria um jogo de corrida na cidade', 'racing', 'city', 'racing');
-  if (/\b(futebol|desporto|bola)\b/.test(t)) add('Desporto / Bola', 'cria um jogo de futebol', 'sports', 'plains', 'sports');
+  // v288: Minecraft+futebol no mesmo pedido é UM jogo (primeira menção
+  // manda: estilo/campo), só vira duas partes com «e um jogo de …».
+  const mcAt = t.search(/\b(minecraft|voxel|sandbox|blocos)\b/), footAt = t.search(/\b(futebol|penalti)\b/);
+  const twoGames = /\b(e|mais|tambem)\s+(um\s+)?jogo\s+de\s+(futebol|minecraft|penalti)\b/.test(t);
+  if (mcAt >= 0 && (twoGames || footAt < 0 || mcAt < footAt)) add('Sandbox voxel', 'cria um jogo estilo Minecraft sem futebol', 'sandbox', 'plains', 'simulation');
+  if (footAt >= 0 && (twoGames || mcAt < 0 || footAt < mcAt)) add('Desporto / Bola', 'cria um jogo de futebol', 'sports', 'plains', 'sports');
+  else if (/\b(desporto|bola)\b/.test(t) && mcAt < 0) add('Desporto / Bola', 'cria um jogo de futebol', 'sports', 'plains', 'sports');
   if (/\b(tower defense|defesa da torre|defender base)\b/.test(t)) add('Tower defense', 'cria um jogo tower defense defender base ondas', 'tower', 'plains', 'tower');
   if (parts.length < 2) return null;
   return { parts, wantsImage: /\b(imagem|foto|capa|poster|cartaz)\b/.test(t) };
@@ -271,7 +286,10 @@ export function validateMultiPartRouting(): boolean {
   const single = parseMultiPartGameRequest('cria um jogo de pesca e uma imagem');
   return !!m && m.parts.length === 2 && m.parts[0].sceneKind === 'endless-metro'
     && m.parts[1].sceneKind === 'fishing' && m.wantsImage
-    && hybrid === null && single === null; // híbrido/single continuam rota normal
+    && hybrid === null && single === null
+    && parseMultiPartGameRequest('cria um jogo Minecraft com campo de futebol') === null
+    && parseMultiPartGameRequest('cria um jogo de futebol estilo Minecraft') === null
+    && parseMultiPartGameRequest('cria um jogo estilo Minecraft sem futebol') === null; // v288 híbrido/single continuam rota normal
 }
 export const SUBWAY_ENDLESS_KNOWLEDGE = 'SUBWAY ENDLESS v250 (subway-endless-comboios-faixas-moedas-v250): prompt «cria/quero jogo tipo Subway Surfers/endless/metro/comboios» ativa genero endless ANTES de corrida, cidade/metro, loop reciclado, 3 faixas, comboios/barreiras/barras, moedas/pontos/distancia, perfil controlos endless (◀▶ faixas, A/Espaco salta, C/▼ agacha, gamepad), passos visiveis no chat e sandbox antes de aplicar; versao propria sem copiar assets/nome comercial.';
 export function validateSubwayEndless(): boolean {
@@ -299,6 +317,11 @@ export function validateGameRoutePrecedence(): boolean {
     || parseCreatorCommand('cria um jogo de tiros sem metro nem comboios')?.genre !== 'fps'
     || hasPositiveShooterAsk('cria jogo Subway sem pistola') || hasPositiveShooterAsk('não quero tiros, só correr')
     || !hasPositiveShooterAsk('Subway com tiros e pistola')) return false; // v266
+  if (parseCreatorCommand('cria um jogo estilo Minecraft sem futebol nem monstros')?.genre !== 'sandbox'
+    || parseCreatorCommand('cria um jogo de futebol sem Minecraft')?.genre !== 'sports'
+    || parseCreatorCommand('cria um jogo de penáltis com guarda-redes')?.genre !== 'sports'
+    || parseCreatorCommand('cria um jogo de futebol estilo Minecraft')?.genre !== 'sports'
+    || parseCreatorCommand('cria um jogo Minecraft com campo de futebol')?.genre !== 'sandbox') return false; // v288
   const old = sanitizeStudio3DProject({ name: 'antigo', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
     objects: [{ ...makeObject3D('character', 'Guarda antigo'), role: 'enemy' }],
     world: normalizeWorld3D({ environment: 'plains', mode: 'finite' }),

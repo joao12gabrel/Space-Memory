@@ -203,7 +203,7 @@ export interface StoredGameBlueprint { // v252 + v253 apresentação manda na ce
   variables: Record<string, number>; missingSystems: string[];
   sources: Array<{ title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string }>; // v257
   attempt: number; learnedFromPrevious: string[];
-  sceneKind?: string; layout?: string;
+  sceneKind?: string; layout?: string; variant?: string; // v288 penalty|full11|sandbox-voxel
   camera?: { mode: string; yaw: number; pitch: number; zoom: number };
   palette?: { sky: string; ground: string; accent: string; menu: string };
   relevant?: Record<string, boolean>;
@@ -274,7 +274,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
       sources: Array.isArray(g.blueprint.sources) ? g.blueprint.sources.filter((x) => /^https?:\/\//.test(String(x?.url || ''))).slice(0, 6).map((x) => ({ title: String(x.title || '').slice(0, 120), url: String(x.url).slice(0, 300), origin: String(x.origin || '').slice(0, 60), snippet: x.snippet ? String(x.snippet).slice(0, 240) : undefined, imageUrl: /^https:\/\//.test(String(x.imageUrl || '')) ? String(x.imageUrl).slice(0, 500) : undefined, license: x.license ? String(x.license).slice(0, 80) : undefined, attribution: x.attribution ? String(x.attribution).slice(0, 240) : undefined })) : [],
       attempt: Math.max(1, Math.round(clamp(finiteOr(g.blueprint.attempt, 1), 1, 999))),
       learnedFromPrevious: Array.isArray(g.blueprint.learnedFromPrevious) ? g.blueprint.learnedFromPrevious.map(String).slice(0, 12) : [],
-      sceneKind: String(g.blueprint.sceneKind || '').slice(0, 40), layout: String(g.blueprint.layout || '').slice(0, 180),
+      sceneKind: String(g.blueprint.sceneKind || '').slice(0, 40), layout: String(g.blueprint.layout || '').slice(0, 180), variant: String(g.blueprint.variant || '').slice(0, 40) || undefined, // v288
       camera: g.blueprint.camera && typeof g.blueprint.camera === 'object' ? {
         mode: ['behind','front','side','top','first'].includes(String(g.blueprint.camera.mode)) ? String(g.blueprint.camera.mode) : 'behind',
         yaw: clamp(finiteOr(g.blueprint.camera.yaw, 0), -180, 180),
@@ -631,7 +631,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v286` : ''; // v286 ressincroniza kart/plataformas/futebol e poda variaveis de outro genero
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v288` : ''; // v288 ressincroniza minecraft/futebol/penaltis e poda variaveis de outro genero
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
@@ -639,6 +639,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     const scene = String(bp.sceneKind || '');
     const controlProfile = scene.startsWith('endless-metro') ? 'endless'
       : scene === 'fishing' ? 'fishing' // v273 controlos de pesca
+      : genre === 'sandbox' || scene === 'sandbox-voxel' ? 'simulation' // v288 blocos colocar/remover
       : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth'].includes(genre) ? genre : 'adventure';
     const refMap: Record<string, [string, string]> = {
       fps: ['fps-arena', 'Arena FPS / tiro'], endless: ['endless-runner', 'Endless Runner'],
@@ -649,7 +650,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       strategy: ['strategy-rts', 'Estratégia / RTS'], rhythm: ['rhythm', 'Ritmo / Música'],
       simulation: ['simulation-build', 'Simulação / Construção'], stealth: ['stealth', 'Furtivo / Stealth'],
     };
-    const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : refMap[controlProfile]; // v270 etiqueta pesca, nunca skill de outro genero
+    const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : genre === 'sandbox' || scene === 'sandbox-voxel' ? ['voxel-sandbox', 'Sandbox voxel (estilo Minecraft)'] : refMap[controlProfile]; // v270+v288 etiqueta do genero real
     const logic = sanitizeGameLogic({ ...game0.logic,
       coinsEnabled: !!rel.coins, shopEnabled: !!rel.shop, minimapEnabled: !!rel.minimap,
       gpsEnabled: !!rel.gps, chatEnabled: !!rel.chat, coverEnabled: !!rel.cover,
@@ -668,10 +669,10 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
         spectatorEnabled: !!rel.spectator, spectatorOnDeath: !!rel.spectator,
         respawnEnabled: genre === 'fps' || genre === 'survival' || scene.startsWith('endless-metro'),
         checkpointEnabled: !!rel.checkpoint || !!rel.gps, // v286 kart/plataformas ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory,
-        killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams, teamsEnabled: !!rel.teams,
+        killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams && bp.variant !== 'penalty', teamsEnabled: !!rel.teams && bp.variant !== 'penalty', // v288 penaltis sem equipas
         // v283 futebol so acaba no apito 180s; pesca sem timer herdado que
         // terminava cedo; municoes nao herdam fora do shooter.
-        roundTimerSeconds: genre === 'sports' ? 180 : scene === 'fishing' ? 0 : game0.logic!.systems.roundTimerSeconds,
+        roundTimerSeconds: genre === 'sports' && bp.variant !== 'penalty' ? 180 : scene === 'fishing' || bp.variant === 'penalty' ? 0 : game0.logic!.systems.roundTimerSeconds, // v288
         magazineSize: rel.ammo ? (game0.logic!.systems.magazineSize || 12) : 0,
         reserveAmmo: rel.ammo ? (game0.logic!.systems.reserveAmmo || 48) : 0,
         powerupsEnabled: !!rel.powerups },
