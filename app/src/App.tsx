@@ -315,7 +315,7 @@ export default function App() {
   const imageBusyRef = useRef(false);
   const [storageWarning, setStorageWarning] = useState('');
   const [updateVersion, setUpdateVersion] = useState<number | null>(null); // v263
-  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (v && v > APP_VERSION && sessionStorage.getItem(`sm-update-dismissed-${v}`) !== '1') setUpdateVersion(v); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado)
+  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (v && v > APP_VERSION && localStorage.getItem(`sm-update-dismissed-${v}`) !== '1') setUpdateVersion(v); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado)
   useEffect(() => {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
     window.addEventListener(STORAGE_WARNING_EVENT, onWarning);
@@ -3012,11 +3012,11 @@ export default function App() {
 
       {updateVersion && (
         <div className="shrink-0 mx-3 mt-2 flex items-stretch gap-1.5">
-          <button type="button" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('v', String(updateVersion)); u.searchParams.set('r', String(Date.now())); window.location.replace(u.toString()); }}
+          <button type="button" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('v', String(updateVersion)); u.searchParams.set('r', String(Date.now())); void (async () => { try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map((r) => r.unregister())); const ks = await caches?.keys?.() || []; await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* sem SW */ } window.location.replace(u.toString()); })(); }}
             className="flex-1 min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 px-3 py-2 text-xs font-black text-left">
             🔄 Nova versão v{updateVersion} pronta — toca para atualizar (estás na {APP_VERSION_LABEL}; dados/chaves ficam)
           </button>
-          <button type="button" aria-label="Dispensar aviso de atualização" onClick={() => { try { sessionStorage.setItem(`sm-update-dismissed-${updateVersion}`, '1'); } catch { /* privado */ } setUpdateVersion(null); }}
+          <button type="button" aria-label="Dispensar aviso de atualização" onClick={() => { try { localStorage.setItem(`sm-update-dismissed-${updateVersion}`, '1'); } catch { /* privado */ } setUpdateVersion(null); }}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-zinc-100 text-sm font-black">✕</button>
         </div>
       )}

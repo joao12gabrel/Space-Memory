@@ -207,7 +207,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);
     const groundAt=(x:number,z:number)=>terrainHeightAt(world,x,z)+structureGroundOffset(project.objects,x,z); // v237 escadas/buraco: chao desce degrau/rampa, pes seguem
     const groundY=groundAt(player.x,player.z||0);
-    const decorColliders:Collider3D[]=world.mode==='endless'?[]:collidersFromDecor(world,qualityProfile(loadQuality()).trees); // v227 arvores/predios/rochas solidos
+    const decorColliders:Collider3D[]=world.mode==='endless'?[]:collidersFromDecor(world,qualityProfile(loadQuality()).trees,String(logic.blueprint?.sceneKind||'')); // v227 arvores/predios/rochas solidos
     const collidersRef={current:decorColliders};
     const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
@@ -356,8 +356,11 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         { const before=rt.ammo; rt.ammo=finishReload(rt.ammo,logic.systems,now);
           if(before.reloadingUntil&&!rt.ammo.reloadingUntil){say(`🧨 Recarregado ${rt.ammo.magazine}/${rt.ammo.reserve}`,now);fireLogic('reload',now);} }
         if(!rt.roundEnded&&roundExpired(rt.elapsed,logic.systems)){rt.roundEnded=true;
-          if(rt.score>=game.scoreTarget){rt.state='won';say('⏱️ Ronda terminou — ganhaste!',now);}else{say('⏱️ Ronda terminou',now);rt.health=0;rt.lives=0;handleDeath(now,'Ronda terminou');}
-          feed('⏱️ Ronda terminou',now);}
+          // v277 futebol: apito final decide pelo placar/golos, nunca mata o
+          // jogador nem acaba cedo por scoreTarget herdado de outro genero.
+          if(profileId==='sports'){const golos=rt.blueprintVars.golos||0;rt.state=golos>0?'won':'lost';say(golos>0?`🏁 Apito final — ganhaste ${golos} golo(s)!`:'🏁 Apito final — sem golos desta vez',now);feed('🏁 Apito final',now);}
+          else if(rt.score>=game.scoreTarget){rt.state='won';say('⏱️ Ronda terminou — ganhaste!',now);feed('⏱️ Ronda terminou',now);}
+          else{say('⏱️ Ronda terminou',now);rt.health=0;rt.lives=0;handleDeath(now,'Ronda terminou');feed('⏱️ Ronda terminou',now);}}
         if(pressed.has('scoreboard'))setShowScoreboard(v=>!v);
         if((pressed.has('spectator')||spectatorRequestRef.current===9)&&logic.systems.spectatorEnabled){
           spectatorRequestRef.current=0;
@@ -1079,7 +1082,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       </section>}
 
       {/* npc-ia-local-menus-agua-controlos-v225: menu personalizado Start/Loja/Configurações */}
-      {(menuOpen||paused)&&logic.menuEnabled&&(
+      {(menuOpen||(paused&&!feedbackOpen))&&logic.menuEnabled&&(
         <section className="absolute z-40 inset-x-0 bottom-0 grid place-items-center p-3 overflow-y-auto pointer-events-none" aria-label="Menu do jogo"> {/* v254 popup nao bloqueia camara */}
           <div className={`pointer-events-auto w-full max-w-md rounded-3xl border p-4 text-center space-y-3 shadow-2xl ${logic.menuStyle==='neon'?'bg-zinc-950/95':logic.menuStyle==='fantasy'?'bg-[#1c1207]/95':logic.menuStyle==='racing'?'bg-[#160b0b]/95':'bg-zinc-950/92'}`}
             style={{borderColor:logic.menuColor,boxShadow:`0 0 34px ${logic.menuColor}55`}}>
@@ -1178,7 +1181,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       </div>}
       {!menuOpen&&<button type="button" onClick={()=>toggleFeedback()} aria-expanded={feedbackOpen} aria-label="Feedback deste teste (pausa o jogo)"
         className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[44px] min-w-[44px] px-2 rounded-full bg-black/60 backdrop-blur border border-white/25 text-sm font-black">⭐{feedbackOpen?' ⏸':''}</button>}
-      {feedbackOpen&&<section className="absolute z-40 left-2 bottom-[min(64vw,252px)] w-[min(88vw,320px)] rounded-2xl bg-zinc-950/95 backdrop-blur border border-emerald-300/40 p-3 space-y-2" aria-label="Feedback deste teste de jogo">
+      {feedbackOpen&&<section className="absolute z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(92vw,340px)] max-h-[92%] overflow-y-auto rounded-2xl bg-zinc-950/95 backdrop-blur border border-emerald-300/40 p-3 space-y-2 shadow-2xl" aria-label="Feedback deste teste de jogo">
         <p className="text-sm font-black">Como correu este teste? <span className="text-emerald-300">⏸ jogo em pausa</span></p>
         <input value={feedbackNote} onChange={e=>setFeedbackNote(e.target.value.slice(0,300))} placeholder="Ex.: câmara dentro da parede, arma invisível…" aria-label="Nota do feedback"
           className="w-full min-h-[48px] rounded-xl bg-black/50 border border-white/15 px-3 text-base" />

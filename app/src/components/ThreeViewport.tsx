@@ -244,7 +244,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
-          const closedMetro = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || '').startsWith('endless-metro'); const spots = closedMetro ? [] : decorSpots(w, prof.trees); // v265 mapa fechado Subway: sem prédios/cidade aberta à volta do túnel
+          const sceneKind277 = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); const closedMetro = sceneKind277.startsWith('endless-metro'); const allSpots = closedMetro ? [] : decorSpots(w, prof.trees); const spots = sceneKind277==='sports' ? allSpots.filter((sp:any)=>!(Math.abs(sp.x)<=9.5&&sp.z>=-19.5&&sp.z<=7.5)) : allSpots; // v265 Subway fechado sem cidade; v277 campo de futebol sem arvores dentro das linhas
           treeCount = spots.length;
           const dummy = new THREE.Object3D();
           const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void, subset: typeof spots = spots) => {

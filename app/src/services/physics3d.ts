@@ -286,9 +286,10 @@ export function validateGamePhysics(project: Studio3DProject): PhysicsValidation
 /** v227: arvores/cactos/palmeiras/predios/rochas da decoracao sao SOLIDOS.
  * Mesmos pontos que o ThreeViewport desenha (decorSpots) — tronco fino mas
  * impassavel, predio caixa inteira, rocha baixa que da para subir. */
-export function collidersFromDecor(world: Partial<World3DConfig> | null | undefined, count = 260): Collider3D[] {
+export function collidersFromDecor(world: Partial<World3DConfig> | null | undefined, count = 260, sceneKind = ''): Collider3D[] {
   const w = normalizeWorld3D(world);
-  const spots = decorSpots(w, count);
+  const allSpots = decorSpots(w, count);
+  const spots = sceneKind==='sports' ? allSpots.filter(sp=>!(Math.abs(sp.x)<=9.5&&sp.z>=-19.5&&sp.z<=7.5)) : allSpots; // v277 sem colisores de arvore dentro do campo
   const out: Collider3D[] = spots.map((sp, i) => {
     if (sp.kind === 'city') {
       const h = sp.h;

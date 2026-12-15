@@ -85,7 +85,8 @@ export interface RealisticStats { triangles: number; vertices: number; trees: nu
 const staticCache = new Map<string, { buf: Buf; trees: number }>();
 function buildStatic(p: Studio3DProject, quality: Quality3D): { buf: Buf; trees: number } {
   const w0 = normalizeWorld3D(p.world);
-  const cacheKey = quality + JSON.stringify(w0);
+  const sceneKind277 = String((p as any).game?.logic?.blueprint?.sceneKind || '');
+  const cacheKey = quality + sceneKind277 + JSON.stringify(w0);
   const hit = staticCache.get(cacheKey); if (hit) return hit;
   const b = newBuf(); const prof = qualityProfile(quality); const w = w0;
   const pal = PAL[w.environment] || PAL.plains; let trees = 0;
@@ -119,6 +120,7 @@ function buildStatic(p: Studio3DProject, quality: Quality3D): { buf: Buf; trees:
       const gx = Math.floor(hash(w.seed + 31, i, 3) * 60) - 30, gz = Math.floor(hash(w.seed + 37, i, 5) * 60) - 30;
       const x = gx * 0.72 + hash(w.seed, i, 1) * 0.4, z = gz * 0.72 + hash(w.seed, i, 2) * 0.4;
       if (Math.hypot(x, z) < 4.4 || Math.abs(x) > half - 1 || Math.abs(z) > half - 1) continue;
+      if (sceneKind277==='sports' && Math.abs(x)<=9.5 && z>=-19.5 && z<=7.5) continue; // v277 campo sem arvores
       const y = terrainHeightAt(w, x, z); if (y < wy + 0.05) continue;
       if (hash(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
       trees++;
