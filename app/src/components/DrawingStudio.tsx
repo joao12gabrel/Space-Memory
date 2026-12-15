@@ -9,6 +9,7 @@ import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-
 import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes } from '../services/tracePaint'; // trace-pintura-clone-v161
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 
+type ActiveTool = Tool | 'none'; // trace-desfazer-topo-pintura-desativada-v178
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'paint' | 'clone' | 'recolor' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand'; // trace-pintura-clone-v161
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string; cloneFrom?: SketchPoint }
 type TraceBlend = 'source-over' | 'multiply' | 'screen' | 'overlay' | 'darken' | 'lighten' | 'soft-light' | 'difference';
@@ -45,12 +46,12 @@ export const DrawingStudio: React.FC<{
   const W = FORMATS[format].w; const H = FORMATS[format].h;
   const [wide, setWide] = useState(false);
   const drawingRef = useRef<Stroke | null>(null);
-  const [tool, setTool] = useState<Tool>('pen');
+  const [tool, setTool] = useState<ActiveTool>('none'); // trace-desfazer-topo-pintura-desativada-v178: abre desativado, só ativa ao tocar numa ferramenta (pintar incluído) — scroll não desenha por engano
   const [color, setColor] = useState('#111827');
   const [sizes, setSizes] = useState<Record<'pencil'|'pen'|'brush'|'marker'|'spray'|'fill'|'paint'|'clone'|'shape'|'text'|'eraser', number>>({ pencil: 6, pen: 8, brush: 14, marker: 16, spray: 34, fill: 8, paint: 8, clone: 42, shape: 8, text: 44, eraser: 24 });
-  const size = tool === 'picker' || tool === 'hand' || tool === 'recolor' ? sizes.pen : sizes[tool];
-  const setSize = (v: number) => setSizes((p) => ({ ...p, [tool === 'picker' || tool === 'hand' || tool === 'recolor' ? 'pen' : tool]: v }));
-  const toolLabel = tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'marker' ? 'Marcador' : tool === 'spray' ? 'Spray' : tool === 'fill' ? 'Balde de tinta' : tool === 'paint' ? 'Pintura realista' : tool === 'clone' ? 'Clone stamp' : tool === 'recolor' ? 'Recolorir traço' : tool === 'shape' ? 'Forma' : tool === 'text' ? 'Texto' : tool === 'eraser' ? 'Borracha' : tool === 'hand' ? 'Mover' : 'Caneta';
+  const size = tool === 'none' || tool === 'picker' || tool === 'hand' || tool === 'recolor' ? sizes.pen : sizes[tool];
+  const setSize = (v: number) => setSizes((p) => ({ ...p, [tool === 'none' || tool === 'picker' || tool === 'hand' || tool === 'recolor' ? 'pen' : tool]: v }));
+  const toolLabel = tool === 'none' ? 'Nenhuma ferramenta ativa' : tool === 'pencil' ? 'Lápis' : tool === 'brush' ? 'Pincel' : tool === 'marker' ? 'Marcador' : tool === 'spray' ? 'Spray' : tool === 'fill' ? 'Balde de tinta' : tool === 'paint' ? 'Pintura realista' : tool === 'clone' ? 'Clone stamp' : tool === 'recolor' ? 'Recolorir traço' : tool === 'shape' ? 'Forma' : tool === 'text' ? 'Texto' : tool === 'eraser' ? 'Borracha' : tool === 'hand' ? 'Mover' : 'Caneta';
   const [shapeKind, setShapeKind] = useState<ShapeKind>('rect'); // trace-ferramentas-v157
   const [shapeFilled, setShapeFilled] = useState(false);
   const [textValue, setTextValue] = useState('');
@@ -416,10 +417,11 @@ export const DrawingStudio: React.FC<{
       return;
     }
     if (suppressDrawRef.current) return;
+    if (tool === 'none') return; // v178: sem ferramenta ativa o toque na folha não pinta/desenha (scroll livre)
     if (tool === 'hand') { panRef.current = { x: e.clientX, y: e.clientY }; return; }
     if (tool === 'picker') {
       const p = pos(e); const ctx = canvasRef.current?.getContext('2d');
-      if (ctx) { try { const d = ctx.getImageData(Math.min(W - 1, Math.max(0, Math.floor(p.x))), Math.min(H - 1, Math.max(0, Math.floor(p.y))), 1, 1).data; setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')); setTool('pen'); setNotice('Cor apanhada com o conta-gotas.'); } catch { setNotice('Conta-gotas bloqueado nesta foto (CORS). Importa a foto para a galeria e usa Trace a partir dela.'); } }
+      if (ctx) { try { const d = ctx.getImageData(Math.min(W - 1, Math.max(0, Math.floor(p.x))), Math.min(H - 1, Math.max(0, Math.floor(p.y))), 1, 1).data; setColor('#' + [d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')); setTool('none'); setNotice('Cor apanhada com o conta-gotas. Ferramenta desativada — toca em Pintura/Caneta para usar a cor.'); } catch { setNotice('Conta-gotas bloqueado nesta foto (CORS). Importa a foto para a galeria e usa Trace a partir dela.'); } }
       return;
     }
     setDrawingNow(true); setIdle(false); if (idleTimer.current) window.clearTimeout(idleTimer.current);
@@ -912,21 +914,26 @@ export const DrawingStudio: React.FC<{
   // no telemóvel parecia que nada acontecia. Agora: aviso visível no topo,
   // estado ativo no botão e scroll suave até à folha para tocar/arrastar.
   const scrollToCanvas = () => { window.setTimeout(() => canvasRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); };
+  const deactivateTool = () => { setTool('none'); setCloneArming(false); setNotice('Ferramenta desativada — tocar/arrastar na folha já não pinta nem desenha. Toca numa ferramenta (ex.: 🎨 Pintura local) para ativar. Desfazer/Refazer estão no topo.'); };
   const activateTool = (t: Tool, scroll = true) => {
+    if (tool === t) { deactivateTool(); return; } // v178: tocar outra vez desativa
     setTool(t);
     if (t === 'paint') setNotice('🎨 Pintura local ATIVA — toca dentro de uma região com contorno fechado na folha (ex.: dentro do carro). Pinta com a cor atual, com luz/textura da foto. Sem contorno fechado, fecha primeiro com Caneta/Forma.');
     else if (t === 'clone') { if (!cloneSource) setCloneArming(true); setNotice(traceUrl ? (cloneSource && !cloneArming ? '🧬 Clone stamp ATIVO — origem já definida (mira azul na folha). Arrasta noutra zona para copiar a textura real da foto.' : '🧬 Clone stamp ATIVO — 1) toca na zona da foto que queres copiar (origem, mira azul) 2) arrasta onde queres colar.') : '🧬 Clone stamp ATIVO, mas copia da foto de referência — carrega primeiro uma foto para trace.'); }
     else if (t === 'fill') setNotice('🪣 Balde ATIVO — toca dentro de uma forma com contorno fechado para encher com a cor atual.');
+    else setNotice(`Ferramenta ativa: ${t === 'hand' ? 'Mover' : t === 'eraser' ? 'Borracha' : t === 'shape' ? 'Forma' : t === 'text' ? 'Texto' : t === 'picker' ? 'Conta-gotas' : t === 'recolor' ? 'Recolorir traço' : t === 'pencil' ? 'Lápis' : t === 'brush' ? 'Pincel' : t === 'marker' ? 'Marcador' : t === 'spray' ? 'Spray' : 'Caneta'} — toca outra vez no botão para desativar.`);
     if (scroll) scrollToCanvas();
   };
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
-    <button type="button" onClick={() => (t === 'paint' || t === 'clone' || t === 'fill' ? activateTool(t) : setTool(t))} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
+    <button type="button" onClick={() => activateTool(t, t === 'paint' || t === 'clone' || t === 'fill')} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
   );
 
   return (
     <div ref={rootRef} role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] h-[100dvh] max-h-[100dvh] bg-[#050706] flex flex-col min-h-0 overflow-hidden">
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
+        <button type="button" onClick={undo} disabled={!layers[activeLayer]?.strokes?.filter(validStroke).length} aria-label="Desfazer último traço" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Undo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Desfazer</span></button>
+        <button type="button" onClick={redo} disabled={!redoStack.length} aria-label="Refazer traço desfeito" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Refazer</span></button>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
         <button type="button" onClick={downloadLocalSvg} aria-label="Descarregar SVG local vetorizado e suavizado" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
         <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
@@ -943,15 +950,16 @@ export const DrawingStudio: React.FC<{
             <span className="text-xs font-bold text-zinc-200 min-w-[74px] text-center shrink-0">Zoom {Math.round(view.scale * 100)}%</span>
             <button type="button" onClick={() => zoomBy(1.25)} aria-label="Aproximar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomIn className="w-5 h-5" /></button>
             <button type="button" onClick={() => setView({ scale: 1, x: 0, y: 0 })} className="min-h-[44px] px-2.5 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold shrink-0">Repor</button>
-            <button type="button" onClick={() => setTool(tool === 'hand' ? 'pen' : 'hand')} aria-pressed={tool === 'hand'} className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${tool === 'hand' ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 border border-white/10 text-zinc-100'}`}><Hand className="w-4 h-4" />Mover</button>
+            <button type="button" onClick={() => (tool === 'hand' ? deactivateTool() : activateTool('hand', false))} aria-pressed={tool === 'hand'} className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${tool === 'hand' ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 border border-white/10 text-zinc-100'}`}><Hand className="w-4 h-4" />Mover</button>
             <button type="button" onClick={autoCorrectLast} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold shrink-0">✨ Auto-corrigir forma</button>
+            <span className={`text-[11px] font-bold shrink-0 rounded-full px-2 py-1 ${tool === 'none' ? 'bg-white/8 text-zinc-300' : 'bg-emerald-500/20 text-emerald-100'}`}>{tool === 'none' ? '○ Nenhuma ferramenta ativa — toca numa para pintar/desenhar' : `● ${toolLabel} ativa — toca no botão outra vez para desativar`}</span>
             <span className="text-[11px] text-zinc-400 shrink-0">2 dedos: zoom/mover</span>
           </div>
           <div className={`relative overflow-hidden rounded-2xl ${wide ? 'flex-1 min-h-0 flex items-center justify-center' : ''}`}>
             <div className="relative w-full" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: 'center center', width: wide ? `min(100%, calc((100dvh - 205px) * ${W} / ${H}))` : undefined, marginInline: wide ? 'auto' : undefined }}>
               <canvas ref={canvasRef} width={W} height={H} aria-label="Folha de desenho: desenha com o dedo, dois dedos fazem zoom e movem"
                 style={{ aspectRatio: `${W} / ${H}` }}
-                className="block w-full max-w-full rounded-2xl border border-white/15 touch-none select-none"
+                className={`block w-full max-w-full rounded-2xl border border-white/15 select-none ${tool === 'none' ? 'touch-pan-y' : 'touch-none'}`}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp} />
               {grid && <div aria-hidden className="pointer-events-none absolute inset-0 rounded-2xl" style={{ backgroundImage: 'linear-gradient(to right, rgba(16,185,129,.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(16,185,129,.18) 1px, transparent 1px)', backgroundSize: '10% 10%' }} />}
             </div>
@@ -965,6 +973,7 @@ export const DrawingStudio: React.FC<{
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
             {traceUrl && <label className="flex items-center gap-1.5 text-[11px] text-sky-100 shrink-0">Foto {Math.round(traceOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da foto de referência" className="w-24 accent-sky-400" /></label>}
             <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0"><Undo2 className="w-4 h-4" />Desfazer</button>
+            <button type="button" onClick={redo} disabled={!redoStack.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
           </div>
         )}
         <div className="assist rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 landscape:col-start-2">
@@ -1192,8 +1201,8 @@ export const DrawingStudio: React.FC<{
           <p className="text-[11px] leading-relaxed text-zinc-300">A visão (OpenRouter → NVIDIA → Gemini/Gemma) pinta por cima do teu trace/foto com cor, gradientes, luz, sombra e textura — como uma pintura acabada, mantendo sujeito e composição. Local e sem quota: 🎨 Pintura realista (toca na região) e 🧬 Clone stamp (copia textura real da foto). Depois vota 👍/👎: se ficar irrealista, o motivo vira lição.</p>
           <div className="flex flex-wrap gap-1.5">
             <button type="button" onClick={() => void paintWithAi()} disabled={aiPaintBusy} aria-busy={aiPaintBusy} className="min-h-[44px] px-3 rounded-xl bg-pink-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiPaintBusy ? '⏳ A pintar com IA…' : '🎨 Pintar com IA (realista)'}</button>
-            <button type="button" onClick={() => activateTool('paint')} aria-pressed={tool === 'paint'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'paint' ? 'bg-pink-400 text-zinc-950 ring-2 ring-pink-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'paint' ? '✓ Pintura local ativa — toca na folha' : '🎨 Pintura local'}</button>
-            <button type="button" onClick={() => activateTool('clone')} aria-pressed={tool === 'clone'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'clone' ? 'bg-sky-400 text-zinc-950 ring-2 ring-sky-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'clone' ? '✓ Clone ativo — toca/arrasta na folha' : '🧬 Clone stamp'}</button>
+            <button type="button" onClick={() => activateTool('paint')} aria-pressed={tool === 'paint'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'paint' ? 'bg-pink-400 text-zinc-950 ring-2 ring-pink-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'paint' ? '✓ Pintura local ativa — toca na folha (toca aqui para desativar)' : '🎨 Pintura local (desativada)'}</button>
+            <button type="button" onClick={() => activateTool('clone')} aria-pressed={tool === 'clone'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'clone' ? 'bg-sky-400 text-zinc-950 ring-2 ring-sky-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'clone' ? '✓ Clone ativo — toca/arrasta na folha (toca aqui para desativar)' : '🧬 Clone stamp (desativado)'}</button>
             <button type="button" onClick={() => activateTool('fill')} aria-pressed={tool === 'fill'} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${tool === 'fill' ? 'bg-emerald-400 text-zinc-950' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>🪣 Balde</button>
             <button type="button" onClick={undo} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">↩ Desfazer</button>
             {aiPaint && <button type="button" onClick={() => downloadSvgText(aiPaint, 'space-memory-pintura-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Pintura IA outra vez</button>}
