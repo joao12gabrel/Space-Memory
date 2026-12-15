@@ -69,6 +69,7 @@ export const DrawingStudio: React.FC<{
   const zoomBy = (f: number) => setView((v) => clampView({ ...v, scale: v.scale * f }));
   const idleTimer = useRef<number | null>(null);
   const traceImgRef = useRef<HTMLImageElement | null>(null);
+  const traceSrcRef = useRef(''); // desenho-guardar-final-v153: foto certa, nunca uma antiga
   const exportingRef = useRef(false);
   const linesImgRef = useRef<HTMLImageElement | null>(null);
   const [, force] = useState(0);
@@ -76,8 +77,8 @@ export const DrawingStudio: React.FC<{
   const allStrokes = useMemo(() => layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).filter((s) => s.tool !== 'eraser')), [layers]);
   const guess = useMemo(() => recognizeSketch(allStrokes.map((s) => ({ points: s.points.map((p) => ({ x: p.x / W, y: p.y / H })) }))), [allStrokes]);
 
-  const render = useCallback((forExport = false) => {
-    const canvas = canvasRef.current; if (!canvas) return;
+  const render = useCallback((forExport = false, target?: HTMLCanvasElement | null) => {
+    const canvas = target || canvasRef.current; if (!canvas) return;
     const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
     ctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
@@ -140,10 +141,10 @@ export const DrawingStudio: React.FC<{
 
   useEffect(() => { render(); }, [render]);
   useEffect(() => {
-    if (!traceUrl) { traceImgRef.current = null; return; }
+    if (!traceUrl) { traceImgRef.current = null; traceSrcRef.current = ''; return; }
     const img = new Image(); img.crossOrigin = 'anonymous';
-    img.onload = () => { traceImgRef.current = img; render(); };
-    img.onerror = () => { const img2 = new Image(); img2.onload = () => { traceImgRef.current = img2; render(); }; img2.src = traceUrl; };
+    img.onload = () => { traceImgRef.current = img; traceSrcRef.current = traceUrl; render(); };
+    img.onerror = () => { const img2 = new Image(); img2.onload = () => { traceImgRef.current = img2; traceSrcRef.current = traceUrl; render(); }; img2.src = traceUrl; };
     img.src = traceUrl;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [traceUrl]);
@@ -387,47 +388,89 @@ export const DrawingStudio: React.FC<{
     catch { setNotice('Não consegui extrair linhas desta imagem (proteção do navegador). Usa a foto com opacidade baixa.'); }
   };
 
-  // v151: exportar exatamente o que se vê. Espera a foto carregar, inclui-a
-  // por defeito e nunca guarda papel branco quando há foto/traços.
-  const ensureTraceLoaded = (): Promise<boolean> => new Promise((resolve) => {
-    if (!traceUrl || !includeTrace) { resolve(true); return; }
-    const cur = traceImgRef.current;
-    if (cur && cur.complete && cur.naturalWidth) { resolve(true); return; }
-    const img = new Image(); img.crossOrigin = 'anonymous';
-    const done = (ok: boolean) => { if (ok) traceImgRef.current = img; resolve(ok); };
-    img.onload = () => done(true); img.onerror = () => done(false);
-    img.src = traceUrl;
-    window.setTimeout(() => done(!!(img.complete && img.naturalWidth)), 8000);
-  });
-  const canvasLooksBlank = (): boolean => {
-    const canvas = canvasRef.current; if (!canvas) return true;
+  // desenho-guardar-final-v153: exportação exata e verificada.
+  // Canvas próprio (nunca o da folha, que pode estar a meio de um render),
+  // foto certa confirmada pela origem, prova anti-CORS e verificação do
+  // ficheiro final descodificado antes de guardar/descarregar. Se sair
+  // branco/original, não guarda nada e diz porquê.
+  const probeClean = (img: HTMLImageElement): boolean => {
     try {
-      const ctx = canvas.getContext('2d'); if (!ctx) return true;
-      const stepX = Math.max(1, Math.floor(W / 48)), stepY = Math.max(1, Math.floor(H / 48));
-      let first = '';
-      for (let y = stepY; y < H; y += stepY) for (let x = stepX; x < W; x += stepX) {
-        const d = ctx.getImageData(x, y, 1, 1).data;
-        const key = `${d[0] >> 4},${d[1] >> 4},${d[2] >> 4}`;
-        if (!first) first = key; else if (key !== first) return false;
-      }
+      const c = document.createElement('canvas'); c.width = 4; c.height = 4;
+      const x = c.getContext('2d'); if (!x) return false;
+      x.drawImage(img, 0, 0, 4, 4); x.getImageData(0, 0, 1, 1); c.toDataURL('image/png');
       return true;
     } catch { return false; }
   };
-  const exportImage = async (save: boolean, format: 'png' | 'jpg' = 'png') => { // desenho-zoom-jpg-final-v152
+  const loadTraceClean = async (): Promise<boolean> => {
+    if (!traceUrl || !includeTrace) return true;
+    const cur = traceImgRef.current;
+    if (cur && traceSrcRef.current === traceUrl && cur.complete && cur.naturalWidth && probeClean(cur)) return true;
+    const tryImg = (src: string, cors: boolean) => new Promise<HTMLImageElement | null>((resolve) => {
+      const img = new Image(); if (cors) img.crossOrigin = 'anonymous';
+      const t = window.setTimeout(() => resolve(null), 10000);
+      img.onload = () => { window.clearTimeout(t); resolve(img.naturalWidth ? img : null); };
+      img.onerror = () => { window.clearTimeout(t); resolve(null); };
+      img.src = src;
+    });
+    let img = await tryImg(traceUrl, true);
+    if (!img || !probeClean(img)) {
+      // Foto remota sem CORS no <img>: buscar os bytes e usar blob local.
+      try {
+        const res = await fetch(traceUrl);
+        if (res.ok) { const obj = URL.createObjectURL(await res.blob()); img = await tryImg(obj, false); }
+      } catch { /* cai para o aviso honesto */ }
+    }
+    if (img && probeClean(img)) { traceImgRef.current = img; traceSrcRef.current = traceUrl; render(); return true; }
+    return false;
+  };
+  const paperRgb = (): [number, number, number] => bg === 'dark' ? [16, 22, 19] : bg === 'white' ? [255, 255, 255] : [247, 243, 232];
+  const nonPaperRatio = (canvas: HTMLCanvasElement): number => {
+    try {
+      const ctx = canvas.getContext('2d'); if (!ctx) return 0;
+      const [pr, pg, pb] = paperRgb();
+      const stepX = Math.max(1, Math.floor(canvas.width / 64)), stepY = Math.max(1, Math.floor(canvas.height / 64));
+      let total = 0, diff = 0;
+      for (let y = stepY; y < canvas.height; y += stepY) for (let x = stepX; x < canvas.width; x += stepX) {
+        const d = ctx.getImageData(x, y, 1, 1).data; total += 1;
+        if (Math.abs(d[0] - pr) + Math.abs(d[1] - pg) + Math.abs(d[2] - pb) > 36) diff += 1;
+      }
+      return total ? diff / total : 0;
+    } catch { return 0; }
+  };
+  const verifyFinalUrl = (url: string): Promise<boolean> => new Promise((resolve) => {
+    const img = new Image();
+    const t = window.setTimeout(() => resolve(false), 8000);
+    img.onload = () => {
+      window.clearTimeout(t);
+      if (img.naturalWidth !== W || img.naturalHeight !== H) { resolve(false); return; }
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d'); if (!x) { resolve(false); return; }
+      x.drawImage(img, 0, 0);
+      resolve(nonPaperRatio(c) > 0.001);
+    };
+    img.onerror = () => { window.clearTimeout(t); resolve(false); };
+    img.src = url;
+  });
+  const exportImage = async (save: boolean, format: 'png' | 'jpg' = 'png') => { // desenho-zoom-jpg-final-v152 desenho-guardar-final-v153
     exportingRef.current = true;
     try {
-      const loaded = await ensureTraceLoaded();
-      if (traceUrl && includeTrace && !loaded) { setNotice('A foto de referência ainda não carregou — espera um segundo e guarda outra vez. Não guardei imagem branca.'); return; }
-      render(true);
-      const hasContent = (!!traceUrl && includeTrace) || allStrokes.length > 0;
-      if (hasContent && canvasLooksBlank()) { render(true); }
-      if (hasContent && canvasLooksBlank()) { setNotice('O desenho saiu em branco na exportação — não guardei. Toca Guardar outra vez; se repetir, baixa a opacidade da foto para 100% e tenta de novo.'); return; }
+      const loaded = await loadTraceClean();
+      if (traceUrl && includeTrace && !loaded) { setNotice('Não consegui usar esta foto na exportação (o site da foto bloqueia, CORS). Importa a foto para a galeria e abre o Trace a partir dela. Não guardei imagem branca nem a original.'); return; }
+      const hasContent = (!!traceUrl && includeTrace && traceOpacity > 0) || allStrokes.length > 0;
+      if (!hasContent) { setNotice('A folha está vazia (sem foto visível nem traços) — desenha alguma coisa ou sobe a opacidade da foto antes de guardar.'); return; }
+      const off = document.createElement('canvas'); off.width = W; off.height = H;
+      render(true, off);
+      if (nonPaperRatio(off) <= 0.001) { setNotice('A exportação saiu em branco — não guardei nada. Sobe a opacidade da foto para 100% e toca Guardar outra vez.'); return; }
+      // Guardar na galeria em JPG leve (fundo opaco): PNG de foto era tão
+      // pesado que o armazenamento do telemóvel recusava e o painel ficava
+      // branco/antigo. Descarregar continua PNG ou JPG, como escolhido.
+      const effective = save ? 'jpg' : format;
       let url = '';
-      try { url = canvasRef.current?.toDataURL(format === 'jpg' ? 'image/jpeg' : 'image/png', 0.92) || ''; }
+      try { url = off.toDataURL(effective === 'jpg' ? 'image/jpeg' : 'image/png', 0.92); }
       catch { setNotice('O navegador bloqueou exportar esta foto (CORS). Importa a foto para a galeria e abre o trace a partir dela — não guardei imagem branca.'); return; }
-      if (!url || url.length < 100) { setNotice('Exportação vazia — não guardei nada. Tenta outra vez.'); return; }
-      if (save) { onSave({ dataUrl: url, guess: guess.guess, originalUrl: traceUrl || undefined, traced: !!traceUrl, width: W, height: H }); }
-      else { const a = document.createElement('a'); a.href = url; a.download = `space-memory-desenho-final.${format}`; a.click(); setNotice(includeTrace && traceUrl ? `${format.toUpperCase()} final descarregado com a foto + desenho, exatamente como se vê na folha.` : `${format.toUpperCase()} final descarregado só com o desenho, exatamente como se vê na folha.`); }
+      if (!url || url.length < 1000 || !(await verifyFinalUrl(url))) { setNotice('Verifiquei o ficheiro final e não vinha como a folha — não guardei nada. Toca Guardar outra vez.'); return; }
+      if (save) { onSave({ dataUrl: url, guess: guess.guess, originalUrl: undefined, traced: !!traceUrl, width: W, height: H }); }
+      else { const a = document.createElement('a'); a.href = url; a.download = `space-memory-desenho-final.${format}`; a.click(); setNotice(includeTrace && traceUrl ? `${format.toUpperCase()} final descarregado e verificado: foto + desenho, exatamente como se vê na folha.` : `${format.toUpperCase()} final descarregado e verificado: só o desenho, exatamente como se vê na folha.`); }
     } finally { exportingRef.current = false; render(); }
   };
 
@@ -634,4 +677,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153';
