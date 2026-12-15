@@ -40,7 +40,7 @@ interface ImagesViewProps {
   onGenerate: (prompt: string, mode: ImageGenerationMode, referenceDataUrl?: string) => void;
   onCancelGenerate?: () => void;
   onEditItem: (item: GalleryItem) => void;
-  onLearnItem?: (item: GalleryItem) => void;
+  onLearnItem?: (item: GalleryItem) => void | Promise<void>;
   onDeleteItem: (id: string) => void;
   onClearError: () => void;
   onUpdateFeedback?: (id: string, feedback: 'ok' | 'nok') => void;
@@ -137,6 +137,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [dragItemId, setDragItemId] = useState<string | null>(null);
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const [folderNotice, setFolderNotice] = useState('');
+  const [learningIds, setLearningIds] = useState<string[]>([]); // aprender-v155 estado do botão
   const [editPrompt, setEditPrompt] = useState<Record<string, string>>({});
   const [editBusy, setEditBusy] = useState<string | null>(null);
   const [editNotice, setEditNotice] = useState<Record<string, string>>({});
@@ -750,14 +751,21 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         </button>
 
                         <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[44px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Trace</button>
-                        {item.mode === 'real' && onLearnItem && (
+                        {!item.svgCode && onLearnItem && (
                           <button
                             type="button"
-                            onClick={() => onLearnItem(item)}
+                            disabled={learningIds.includes(item.id)}
+                            onClick={() => {
+                              if (learningIds.includes(item.id)) return;
+                              setLearningIds((prev) => [...prev, item.id]);
+                              void Promise.resolve(onLearnItem(item)).finally(() =>
+                                setLearningIds((prev) => prev.filter((x) => x !== item.id)),
+                              );
+                            }}
                             title="Visão descreve contexto, estilo, tags e prompt; guarda par imagem+prompt para Kaggle"
-                            className="min-h-[44px] px-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-[11px] font-semibold flex items-center justify-center gap-1"
+                            className="min-h-[44px] px-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-[11px] font-semibold flex items-center justify-center gap-1 disabled:opacity-60"
                           >
-                            📚 Aprender
+                            {learningIds.includes(item.id) ? '⏳ A aprender…' : item.learningStatus === 'learned' ? '📚 Reaprender' : '📚 Aprender'}
                           </button>
                         )}
 

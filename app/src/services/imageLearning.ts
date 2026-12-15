@@ -1,4 +1,4 @@
-// v95: aprender com imagens geradas fora da app (Meta AI ou outra fonte).
+// aprender-v155 (botão Aprender corrigido) · v95: aprender com imagens geradas fora da app (Meta AI ou outra fonte).
 // A visão descreve a imagem e devolve um par imagem+prompt reutilizável para
 // galeria, lições de estilo e dataset Kaggle. Sem modelo de visão a responder,
 // o erro é honesto e a imagem fica guardada como pendente, nunca como aprendida.
@@ -78,6 +78,34 @@ export function parseImageLearningResponse(text: string, visionProvider = ''): I
   };
 }
 
+// v155 Aprender: foto original do telemóvel pode ter vários MB; enviar isso
+// cru à visão estourava payload/timeout. Reduz cópia para <=1024px JPEG
+// (a imagem guardada na galeria não muda).
+export async function prepareVisionDataUrl(dataUrl: string, maxSide = 1024): Promise<string> {
+  if (typeof document === 'undefined' || !dataUrl.startsWith('data:image/')) return dataUrl;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('imagem ilegível'));
+      el.src = dataUrl;
+    });
+    const w = img.naturalWidth || 0; const h = img.naturalHeight || 0;
+    if (!w || !h) return dataUrl;
+    if (Math.max(w, h) <= maxSide && dataUrl.length < 900_000) return dataUrl;
+    const scale = Math.min(1, maxSide / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return dataUrl;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const out = canvas.toDataURL('image/jpeg', 0.85);
+    return out.length < dataUrl.length ? out : dataUrl;
+  } catch { return dataUrl; }
+}
+
 export async function analyzeExternalImage(params: {
   settings: AppSettings;
   dataUrl: string;
@@ -86,10 +114,11 @@ export async function analyzeExternalImage(params: {
   signal?: AbortSignal;
   onStatus?: (status: string) => void;
 }): Promise<ImageLearningResult> {
-  const { settings, dataUrl, fileName, userNote, signal, onStatus } = params;
-  onStatus?.('A ver a imagem externa e a aprender contexto, estilo e prompt…');
-  const response = await sendChatMessage({
-    prompt: [
+  const { settings, fileName, userNote, signal, onStatus } = params;
+  const dataUrl = await prepareVisionDataUrl(params.dataUrl);
+  onStatus?.('A ver a imagem e a aprender contexto, estilo e prompt…');
+  const askVision = (promptText: string) => sendChatMessage({
+    prompt: promptText || [
       'Analisa esta imagem externa para aprendizagem visual da Space Memory.',
       'Responde APENAS com JSON válido, sem markdown e sem texto fora do JSON, neste formato:',
       '{"title":"título curto e claro em pt-PT, ex.: Gato cinzento a olhar para um aquário","meaning":"o que a imagem significa/mostra: sujeito principal, ação, relação entre elementos, emoção e leitura da cena, sem inventar","objectBoxes":[{"label":"cat","labelPt":"gato","parts":["olhos","orelhas","pelo","cauda"],"colors":["laranja"],"confidence":0.9,"layerRole":"foreground_object","box":{"x":100,"y":200,"w":400,"h":500}}],"description":"descrição fiel e MUITO detalhada em pt-PT: sujeito, cores exatas (pelo/olhos/roupa), pose, expressão, objetos, fundo, luz e enquadramento","recreationPrompt":"prompt COMPLETO e autónomo para recriar esta imagem: sujeito com cores/olhos/detalhes, ação/pose, objetos e posição, cenário/fundo, luz, câmara/enquadramento, estilo, qualidade e o que evitar","tags":["tag1","tag2"],"style":"estilo visual","composition":"composição e enquadramento","colors":["cor principal"],"objects":["objeto ou elemento visível"],"context":"contexto, ambiente, emoção e uso provável da imagem"}',
@@ -109,12 +138,29 @@ export async function analyzeExternalImage(params: {
     }],
     rules: [],
     lessons: [],
-    // Visão primeiro: Gemma/OpenRouter com imagem; nunca uma rota só-texto a fingir que viu.
+    // v155: só rotas com visão + JSON cru (sem crítico Dual a partir o parse).
     settings: { ...settings, providerPreference: 'auto', reasoningMode: 'medium', webSearchEnabled: false },
     signal,
     onStatus,
+    visionJsonOnly: true,
   });
-  return parseImageLearningResponse(response.content, response.providerLabel);
+  const first = await askVision('');
+  try {
+    return parseImageLearningResponse(first.content, first.providerLabel);
+  } catch (firstErr) {
+    // Uma segunda tentativa curta: modelos free às vezes respondem prosa.
+    onStatus?.('A visão respondeu sem JSON válido: a tentar outra vez, mais direto…');
+    const second = await askVision([
+      'Analisa a imagem anexada e responde APENAS com JSON válido, sem markdown:',
+      '{"title":"título pt-PT","meaning":"significado da cena","description":"descrição detalhada pt-PT","recreationPrompt":"prompt completo para recriar","tags":["tag"],"style":"estilo","composition":"enquadramento","colors":["cor"],"objects":["objeto visível"],"objectBoxes":[],"context":"contexto"}',
+      userNote ? `Origem: ${userNote}` : '',
+    ].filter(Boolean).join('\n'));
+    try {
+      return parseImageLearningResponse(second.content, second.providerLabel);
+    } catch {
+      throw firstErr instanceof Error ? firstErr : new Error('A visão não devolveu JSON válido para aprender com a imagem.');
+    }
+  }
 }
 
 export function applyImageLearning(item: GalleryItem, result: ImageLearningResult): GalleryItem {

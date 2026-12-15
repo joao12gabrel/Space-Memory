@@ -829,13 +829,30 @@ export default function App() {
     if (item.trainingExcluded) {
       return { ...item, learningStatus: undefined, learningError: 'Banco de imagens stock: uso pessoal/edição; fora de aprendizagem/dataset pelos termos da fonte.' };
     }
-    if (!item.imageUrl.startsWith('data:image/')) {
-      return { ...item, learningStatus: 'error', learningError: 'Só imagens locais/importadas podem ser analisadas por visão.' };
+    // v155 Aprender: imagem da galeria pode ser URL remota (Wikimedia/OVH)
+    // ou blob: — antes o Aprender recusava logo. Busca e converte; a
+    // redução para a visão acontece em prepareVisionDataUrl.
+    let visionDataUrl = item.imageUrl;
+    if (!visionDataUrl.startsWith('data:image/')) {
+      try {
+        const res = await fetch(visionDataUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        if (!blob.type.startsWith('image/') || blob.type.includes('svg')) throw new Error('formato não analisável por visão');
+        visionDataUrl = await new Promise<string>((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result));
+          r.onerror = () => reject(new Error('leitura falhou'));
+          r.readAsDataURL(blob);
+        });
+      } catch (err) {
+        return { ...item, learningStatus: 'error', learningError: `Não consegui obter esta imagem para a visão (${err instanceof Error ? err.message : 'rede/CORS'}). Importa-a com “Aprender imagem” ou guarda-a primeiro no editor.` };
+      }
     }
     try {
       const result = await analyzeExternalImage({
         settings,
-        dataUrl: item.imageUrl,
+        dataUrl: visionDataUrl,
         fileName: item.originalFileName || `${item.id}.jpg`,
         userNote: [item.sourceKind === 'meta-ai' ? 'Imagem gerada externamente no Meta AI e importada pelo utilizador.' : 'Imagem importada pelo utilizador.', item.name ? `Nome dado pelo João: ${item.name}.` : '', item.prompt ? `Título/prompt original da fonte: ${item.prompt}.` : '', item.attribution ? `Fonte/licença: ${item.attribution}.` : ''].filter(Boolean).join(' '),
         onStatus: setImageProgress,
@@ -860,6 +877,9 @@ export default function App() {
   const handleLearnGalleryItem = async (item: GalleryItem) => {
     setImageError(null);
     setIsGeneratingImage(true);
+    // v155: estado visível imediato no cartão (antes parecia que o botão
+    // não fazia nada enquanto a visão demorava/falhava em silêncio).
+    setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, learningStatus: 'pending' as const, learningError: undefined } : g)));
     setImageProgress('A aprender com esta imagem: contexto, estilo, tags e prompt…');
     try {
       const learned = await learnGalleryImage(item);
@@ -868,14 +888,17 @@ export default function App() {
       if (learned.learningStatus === 'error') {
         setImageError({
           message: 'A imagem ficou na galeria, mas ainda não foi aprendida.',
-          details: [learned.learningError || 'Sem modelo de visão a responder. Verifica a chave Gemma/OpenRouter e toca em Aprender outra vez.'],
+          details: [learned.learningError || 'Sem modelo de visão a responder. Verifica a chave Google/OpenRouter nas Definições e toca em Aprender outra vez.'],
           prompt: item.prompt,
           mode: item.mode,
         });
+        setImageProgress('');
+      } else {
+        setImageProgress(`✓ Aprendida por visão: ${learned.visionTitle || learned.name || 'imagem'} — descrição, objetos e prompt guardados.`);
+        window.setTimeout(() => setImageProgress(''), 5000);
       }
     } finally {
       setIsGeneratingImage(false);
-      setImageProgress('');
     }
   };
 
@@ -1199,7 +1222,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v154
+            Space Memory · v155
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

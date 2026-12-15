@@ -856,6 +856,9 @@ export async function sendChatMessage(params: {
   signal?: AbortSignal;
   onStatus?: (status: string) => void;
   onPartialText?: (partial: string, providerLabel: string) => void;
+  // v155 Aprender: só rotas COM visão, sistema mínimo e JSON cru sem
+  // crítico Dual/notas a partir o parse. Nunca rota só-texto a fingir ver.
+  visionJsonOnly?: boolean;
 }): Promise<ChatResponseResult> {
   const {
     prompt: rawPrompt,
@@ -872,6 +875,7 @@ export async function sendChatMessage(params: {
     signal,
     onStatus,
     onPartialText,
+    visionJsonOnly = false,
   } = params;
 
   // v136: prompt real separado do wrapper de citação; classificação,
@@ -879,7 +883,11 @@ export async function sendChatMessage(params: {
   const prompt = cleanQuotedPrompt(rawPrompt);
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const reasoningMode = settings.reasoningMode || 'medium';
-  const profile = REASONING_PROFILES[reasoningMode];
+  // v155: JSON de visão detalhado precisa de mais tokens/tempo que o Médio
+  // (1250 truncava descrição+prompt+caixas e o Aprender falhava no parse).
+  const profile = visionJsonOnly
+    ? { ...REASONING_PROFILES.medium, deadlineMs: 90000, maxTokens: 2400, temperature: 0.2 }
+    : REASONING_PROFILES[reasoningMode];
   if (isOffline) throw new Error('Sem ligação à internet. Não vou inventar uma resposta local: volta a ligar e toca em enviar outra vez.');
 
   const cleanedHistory = history
@@ -924,6 +932,9 @@ export async function sendChatMessage(params: {
     prompt,
     skills
   );
+  if (visionJsonOnly) {
+    systemPrompt = 'És o módulo de visão da Space Memory. Vês a imagem anexada e respondes APENAS com JSON válido em português de Portugal, sem markdown, sem notas e sem texto fora do JSON. Não inventes objetos que não estejam visíveis.';
+  }
 
   const previousCodeMessage = [...cleanedHistory].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);
   const quotedCode = extractCodeBlocks(prompt).length>0 ? prompt : '';
@@ -964,13 +975,19 @@ export async function sendChatMessage(params: {
   const startedAt = Date.now();
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
   const remainingBudget = (capMs: number) =>
-    Math.max(2500, Math.min(capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
+    Math.max(2500, Math.min(visionJsonOnly ? Math.max(capMs, 20000) : capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
   const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
   const likelyCode = correctionRequest || /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
   const bufferedPartial = (likelyCode || reasoningMode === 'super' || !onPartialText) ? undefined
     : (partial: string, providerLabel: string) => { if (!isToolCallOnly(partial)) onPartialText(stripToolCallLeaks(partial), providerLabel); };
 
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
+    // v155 Aprender: JSON cru da visão. Sem crítico Dual (só-texto, não viu a
+    // imagem), sem notas/anti-repetição a colar texto ao JSON.
+    if (visionJsonOnly) {
+      const content = rawContent.replace(/```(?:json)?/gi, '').trim();
+      return { content, providerLabel: label, sources: [], previews: [], quality: buildAnswerQuality({ prompt, content, sources: [], providerLabel: label, reasoningMode }) };
+    }
     let content = stripInternetDenial(rawContent).replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
     const notes: string[] = [];
     const collaborators: string[] = [];
@@ -1109,8 +1126,9 @@ export async function sendChatMessage(params: {
   const dualDecision = classifyDualAiRoute({ prompt, reasoningMode, correctionRequest, hasAttachments: attachments.length > 0, hasSources: sources.length > 0, saveGemma: settings.saveGemmaDualAi !== false, gemmaShare: balance.share, totalRequests: balance.total });
   if (settings.providerPreference === 'auto' || settings.providerPreference === 'local') onStatus?.(`Dual AI: ${dualDecision.reason}`);
   const autoOrder: ProviderSlot[] = dualDecision.order;
-  const order: ProviderSlot[] =
-    settings.providerPreference === 'auto' || settings.providerPreference === 'local'
+  const order: ProviderSlot[] = visionJsonOnly
+    ? (['gemini', 'gemma', 'openrouter', 'nvidia', 'ollama'] as ProviderSlot[])
+    : settings.providerPreference === 'auto' || settings.providerPreference === 'local'
       ? autoOrder
       : [settings.providerPreference, ...autoOrder.filter((x) => x !== settings.providerPreference)];
 
@@ -1293,7 +1311,8 @@ export async function sendChatMessage(params: {
       // v99 NVIDIA: mesma chave, vários modelos trial. Com imagem só modelos
       // de visão; se um falhar/quota, troca para o próximo automaticamente.
       const visionUrls: string[] = [];
-      if (candidate==='nvidia') for (const a of attachments) {
+      // v155: Gemini também recebe a imagem (antes só NVIDIA; a rota principal via só texto e o Aprender falhava).
+      if (candidate==='nvidia' || candidate==='gemini') for (const a of attachments) {
         if (a.kind==='image' && a.dataUrl) visionUrls.push(a.dataUrl);
         if (a.kind==='video' && a.videoFrames?.length) a.videoFrames.slice(0,4).forEach((f)=>visionUrls.push(f.dataUrl));
       }
