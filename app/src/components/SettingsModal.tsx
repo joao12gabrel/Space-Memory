@@ -864,14 +864,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-[11px] text-zinc-500">OpenRouter sem chave Google: google/gemma-4-31b-it:free → google/gemma-4-26b-a4b-it:free. Crítico Nemotron 3 Ultra 550B: direto NVIDIA trial se houver chave, senão OpenRouter :free (text-only, 1M contexto); Groq é a terceira rota.</p>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-medium text-zinc-300">Modelo Groq/Llama (só reserva rápida — não é o principal)</label>
+                  <label className="text-xs font-medium text-zinc-300">Modelo Groq GPT-OSS (reserva rápida — Llama saiu do plano grátis)</label>
                   <select
                     value={draft.groqModel}
                     onChange={(e) => updateDraft({ groqModel: e.target.value })}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   >
-                    <option value="llama-3.3-70b-versatile">Llama 3.3 70B via Groq (reserva)</option>
-                    <option value="llama-3.1-8b-instant">llama-3.1-8b-instant (ultra rápido)</option>
+                    <option value="openai/gpt-oss-120b">GPT-OSS 120B via Groq (reserva)</option>
+                    <option value="openai/gpt-oss-20b">GPT-OSS 20B via Groq (ultra rápido)</option>
                   </select>
                 </div>
 

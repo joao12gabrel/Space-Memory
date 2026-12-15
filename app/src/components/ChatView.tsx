@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
 import { buildAnswerQuality } from '../services/answerQuality';
+import { isChatErrorContent, stripToolCallLeaks } from '../services/chatSanitize';
 import { buildPromptSuggestions } from '../services/promptSuggestions';
 import { analyzeLocalVideoFile, getSessionVideoUrl } from '../services/webReader';
 import { ChatAttachment, ChatMessage, Conversation, Project, ReasoningMode, WebPreviewItem } from '../types/spaceMemory';
@@ -499,19 +500,22 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   followUpDisabled,
 }) => {
   const isUser = msg.role === 'user';
-  const meta = useMemo(() => (isUser ? { clean: msg.content, notes: [] as AnswerMetaNote[] } : extractAnswerMeta(msg.content)), [isUser, msg.content]);
+  const meta = useMemo(() => (isUser ? { clean: msg.content, notes: [] as AnswerMetaNote[] } : extractAnswerMeta(stripToolCallLeaks(msg.content))), [isUser, msg.content]);
   const segments = useMemo(
     () => (isUser ? null : parseMessageSegments(meta.clean)),
     [isUser, meta.clean]
   );
-  const showTools = !isUser && msg.content.trim().length >= 80 && !/^(Erro|Space Memory)$/.test(msg.providerLabel || '');
+  const showTools = !isUser && msg.content.trim().length >= 80 && !isChatErrorContent(msg.content, msg.providerLabel) && msg.providerLabel !== 'Space Memory'; // v136 erro nunca tem confiança/esclarecimento
   const hasCode = !!segments?.some((seg) => seg.type === 'code');
   const quality = useMemo(() => {
     if (!showTools) return null;
     // v118: código recalcula qualidade (sandbox/Dual) e ignora extras
     // guardados de versões antigas (gráfico de CSS, tarefas, PDF, tutoriais).
     if (hasCode) return buildAnswerQuality({ prompt: 'código', content: msg.content, sources: msg.sources, providerLabel: msg.providerLabel });
-    return msg.quality || buildAnswerQuality({ prompt: msg.content.slice(0, 240), content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel });
+    const stored = msg.quality;
+    if (!stored) return buildAnswerQuality({ prompt: '', content: msg.content, sources: msg.sources, searchNote: msg.searchNote, providerLabel: msg.providerLabel });
+    const bogusClarification = stored.needsClarification && /utilizador está a responder|não consegui obter resposta|antes de eu afirmar/i.test(stored.clarificationQuestion || '');
+    return bogusClarification ? { ...stored, needsClarification: false, clarificationQuestion: undefined, confidence: Math.max(stored.confidence, 58), level: stored.confidence >= 78 ? stored.level : 'média' as const } : stored;
   }, [showTools, msg, hasCode]);
   const extrasRelevant = !hasCode && !!quality && (!!quality.tasks?.length || !!quality.chart?.points?.length);
 

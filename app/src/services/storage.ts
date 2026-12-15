@@ -28,9 +28,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   userName: 'João',
   providerPreference: 'auto',
   groqKey: '',
-  groqModel: 'llama-3.3-70b-versatile',
+  groqModel: 'openai/gpt-oss-120b', // v136 Llama saiu do Groq free (404)
   openRouterKey: '',
-  openRouterModel: 'meta/muse-ember-1.1:free',
+  openRouterModel: 'nvidia/nemotron-3-ultra-550b-a55b:free',
   geminiKey: '',
   gemmaModel: 'gemma-4-31b-it',
   sambaNovaKey: '',
@@ -493,6 +493,9 @@ export function loadSettings(): AppSettings {
     metaImageEnabled: parsed.metaImageEnabled === true,
     metaImageMode: parsed.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
     metaImageConfirmEach: parsed.metaImageConfirmEach !== false,
+    // v136 migração automática de modelos mortos guardados no telemóvel
+    groqModel: !parsed.groqModel || /^llama-3\.[13]-/.test(parsed.groqModel) ? DEFAULT_SETTINGS.groqModel : parsed.groqModel,
+    openRouterModel: !parsed.openRouterModel || /muse-ember/i.test(parsed.openRouterModel) ? DEFAULT_SETTINGS.openRouterModel : parsed.openRouterModel,
     imagePriority: upgradedPriority,
   };
 }

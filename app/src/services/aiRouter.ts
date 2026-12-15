@@ -18,6 +18,7 @@ import { extractUrlsFromText, readLinkOrVideo } from './webReader';
 import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier';
 import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
 import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaImageReservation, reserveMetaImage, META_IMAGE_MODEL } from './metaImageBudget';
+import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -360,8 +361,8 @@ export async function searchWebWithSources(
 }
 
 export const REASONING_PROFILES: Record<ReasoningMode,{label:string;deadlineMs:number;history:number;lessons:number;sourceChars:number;maxTokens:number;temperature:number;instruction:string}> = {
-  basic:{label:'Básico',deadlineMs:9000,history:12,lessons:4,sourceChars:2200,maxTokens:650,temperature:0.35,instruction:'MODO BÁSICO: responde direto e curto. Uma ideia principal, sem rodeios. Só pesquisa/verifica se o pedido exigir factos atuais ou fontes.'},
-  medium:{label:'Médio',deadlineMs:18000,history:24,lessons:8,sourceChars:3800,maxTokens:1250,temperature:0.5,instruction:'MODO MÉDIO: responde direto e profissional, normalmente 120-280 palavras salvo pedido detalhado/código. Começa pela resposta, sem repetir a pergunta nem dizer «como respondi antes». Usa títulos curtos/listas/tabela só quando clarifica; termina com próximo passo se útil.'},
+  basic:{label:'Básico',deadlineMs:20000,history:16,lessons:4,sourceChars:2200,maxTokens:900,temperature:0.35,instruction:'MODO BÁSICO: responde direto e curto. Uma ideia principal, sem rodeios. Só pesquisa/verifica se o pedido exigir factos atuais ou fontes.'},
+  medium:{label:'Médio',deadlineMs:32000,history:24,lessons:8,sourceChars:3800,maxTokens:1250,temperature:0.5,instruction:'MODO MÉDIO: responde direto e profissional, normalmente 120-280 palavras salvo pedido detalhado/código. Começa pela resposta, sem repetir a pergunta nem dizer «como respondi antes». Usa títulos curtos/listas/tabela só quando clarifica; termina com próximo passo se útil.'},
   super:{label:'Super raciocínio',deadlineMs:45000,history:36,lessons:14,sourceChars:6500,maxTokens:2400,temperature:0.25,instruction:'MODO SUPER RACIOCÍNIO — pensamento crítico avançado: 1) define o problema e o objetivo real; 2) separa factos, pressupostos e incertezas; 3) procura contra-argumentos e alternativas; 4) compara fontes quando existirem e assinala conflitos; 5) avalia riscos, custos, limites e consequências; 6) faz auto-verificação de lógica, números, código e coerência antes de concluir; 7) apresenta conclusão, grau de confiança e próximo passo. Não inventes fontes nem certeza. Não mostres raciocínio interno bruto; mostra a análise útil e verificável.'},
 };
 
@@ -435,6 +436,8 @@ function buildSystemInstruction(
   return [
     `És a Space Memory, assistente pessoal do ${userName}.`,
     'Responde sempre em português de Portugal (pt-PT), claro, direto e profissional. NÃO repitas nem reformules a pergunta, NÃO comeces com «Claro!»/«Como respondi…» e não faças texto longo sem necessidade. Primeira frase = resposta. Tabelas Markdown só com poucas linhas e células curtas.',
+    'FERRAMENTAS: a pesquisa já foi executada pela app antes de te chamar. NUNCA devolvas JSON de ferramenta/função (ex.: {"tool":"search"...}), nunca simules uma chamada; responde diretamente com o que sabes e com as fontes fornecidas.',
+    'CONTEXTO/FOLLOW-UP: pedidos como «mais detalhes», «continua» ou uma citação referem-se à mensagem citada/última resposta — desenvolve esse tema com informação NOVA, sem repetir a resposta anterior nem pedir o contexto outra vez.',
     'MEMÓRIA PERSISTENTE: usa histórico, factos, regras, lições e resumos de projetos/conversas antigas mesmo após mudança de assunto; quando o utilizador voltar a um tema de 20+ mensagens/chats atrás, retoma esse contexto sem pedir para repetir. Se houver conflito, a instrução mais recente vence.',
     'Usa a memória persistente abaixo para nunca fazeres perguntas repetidas sobre como o utilizador trabalha ou sobre o projeto atual.',
     'Quando forem fornecidos links, páginas web, vídeos do YouTube ou transcrições de vídeo abaixo, explica claramente o conteúdo completo do início ao fim com base nos factos extraídos.',
@@ -523,6 +526,22 @@ export function describeGoogleAiError(label: string, status: number, detail = ''
 }
 const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+function extractMessageText(message: any): string {
+  if (!message) return '';
+  const c = message.content;
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map((part:any)=> typeof part==='string'?part:(part?.text||part?.content||'')).join('');
+  if (typeof message.refusal === 'string') return message.refusal;
+  return '';
+}
+function extractToolCallText(message: any): string {
+  const calls = message?.tool_calls;
+  if (!Array.isArray(calls) || !calls.length) return '';
+  const fn = calls[0]?.function || calls[0];
+  const name = fn?.name || 'search';
+  const args = typeof fn?.arguments === 'string' ? fn.arguments : JSON.stringify(fn?.arguments || {});
+  return `{"tool":"${name}","args":${args.startsWith('{')?args:JSON.stringify(args)}}`;
+}
 async function streamOpenAICompatibleChat(params: {
   url: string;
   headers: Record<string, string>;
@@ -573,14 +592,18 @@ async function streamOpenAICompatibleChat(params: {
     const ctype = res.headers.get('content-type') || '';
     if (!res.body || !ctype.includes('text/event-stream')) {
       if (idleTimer) clearTimeout(idleTimer);
-      const data = (await res.json().catch(() => null)) as {
-        choices?: Array<{ message?: { content?: string } }>;
-      } | null;
-      const content = data?.choices?.[0]?.message?.content;
+      const data = (await res.json().catch(() => null)) as any;
+      if (data?.error) {
+        const parsed = parseProviderError(res.status, JSON.stringify(data));
+        record(false, `HTTP ${res.status} ${parsed.detail}`.trim());
+        return { ok:false, status:res.status, errorKind:parsed.kind, errorDetail:parsed.detail || 'erro devolvido no corpo da resposta' };
+      }
+      const message = data?.choices?.[0]?.message;
+      const content = extractMessageText(message) || extractToolCallText(message);
       if (content && content.trim()) {
         record(true); return { ok: true, status: res.status, content: content.trim() };
       }
-      record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
+      record(false, 'resposta vazia HTTP 200'); return { ok: false, status: res.status, errorKind: 'http', errorDetail: 'resposta vazia (HTTP 200 sem texto) — a tentar outro modelo' };
     }
 
     const reader = res.body.getReader();
@@ -605,10 +628,10 @@ async function streamOpenAICompatibleChat(params: {
         const payload = line.slice(5).trim();
         if (!payload || payload === '[DONE]') continue;
         try {
-          const parsed = JSON.parse(payload) as {
-            choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }>;
-          };
-          const chunk = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content;
+          const parsed = JSON.parse(payload) as any;
+          if (parsed?.error) throw new Error(`provider_error:${sanitizeProviderError(JSON.stringify(parsed.error))}`);
+          const choice = parsed.choices?.[0];
+          const chunk = extractMessageText(choice?.delta) || extractMessageText(choice?.message) || extractToolCallText(choice?.delta) || extractToolCallText(choice?.message);
           if (chunk) {
             accumulated += chunk; accumulatedText = accumulated;
             const now = Date.now();
@@ -627,8 +650,9 @@ async function streamOpenAICompatibleChat(params: {
     const tail = buffer.trim();
     if (tail.startsWith('data:')) {
       try {
-        const parsed = JSON.parse(tail.slice(5).trim()) as { choices?: Array<{ delta?: { content?: string }; message?: { content?: string } }> };
-        const chunk = parsed.choices?.[0]?.delta?.content ?? parsed.choices?.[0]?.message?.content;
+        const parsed = JSON.parse(tail.slice(5).trim()) as any;
+        const choice = parsed.choices?.[0];
+        const chunk = extractMessageText(choice?.delta) || extractMessageText(choice?.message) || extractToolCallText(choice?.delta) || extractToolCallText(choice?.message);
         if (chunk) { accumulated += chunk; accumulatedText = accumulated; }
       } catch { /* linha parcial */ }
     }
@@ -637,11 +661,15 @@ async function streamOpenAICompatibleChat(params: {
       onPartialText?.(accumulated.trim(), providerLabel);
       record(true); return { ok: true, status: res.status, content: accumulated.trim() };
     }
-    record(false, 'resposta vazia'); return { ok: false, status: res.status, errorKind: 'http' };
+    record(false, 'resposta vazia HTTP 200'); return { ok: false, status: res.status, errorKind: 'http', errorDetail: 'resposta vazia (HTTP 200 sem texto) — a tentar outro modelo' };
   } catch (err) {
     if (idleTimer) clearTimeout(idleTimer);
     if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
       throw err;
+    }
+    if (err instanceof Error && err.message.startsWith('provider_error:') && !accumulatedText.trim()) {
+      const detail = err.message.slice('provider_error:'.length);
+      record(false, detail); return { ok:false, status:200, errorKind:'http', errorDetail:detail || 'erro devolvido no stream' };
     }
     // v100: watchdog/idle depois de texto recebido não deita fora o rascunho
     // nem deixa o chat preso a tentar outra rota do zero.
@@ -685,6 +713,14 @@ export function nvidiaModelOrder(settings: AppSettings, hasVision=false): typeof
   return ids.map((id)=>compatible.find((m)=>m.id===id)).filter(Boolean) as typeof NVIDIA_DIRECT_MODELS[number][];
 }
 export function openRouterModelLabel(model:string):string{return model===NEMOTRON_OPENROUTER_FREE_MODEL?'OpenRouter Nemotron 3 Ultra 550B (free)':model.includes('gemma-4')?`OpenRouter Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (free)`:'OpenRouter';}
+// v136: Llama 3.3/3.1 saíram do Groq free/developer (404 nas capturas);
+// substitutos self-serve atuais são GPT-OSS 120B/20B.
+export const GROQ_MODELS = ['openai/gpt-oss-120b','openai/gpt-oss-20b'] as const;
+export function groqModelOrder(settings: AppSettings): string[] {
+  const selected = settings.groqModel?.trim();
+  const legacy = !selected || /^llama-3\.[13]-/.test(selected);
+  return Array.from(new Set([...(legacy ? [] : [selected]), ...GROQ_MODELS]));
+}
 export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const;
 
 // --- v88: Dual AI / Economizar Gemma (~30% no complexo, resto nas outras IAs) ---
@@ -779,7 +815,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     if (got) return got;
   }
   if (!primaryIsGroq && settings.groqKey.trim() && left() >= 2000) {
-    const got = await tryRoute('https://api.groq.com/openai/v1/chat/completions',settings.groqKey.trim(),'llama-3.1-8b-instant','Groq Llama 8B crítico','groq');
+    const got = await tryRoute('https://api.groq.com/openai/v1/chat/completions',settings.groqKey.trim(),'openai/gpt-oss-20b','Groq GPT-OSS 20B crítico','groq');
     if (got) return got;
   }
   if (!primaryIsNemotron && left() >= 2000) {
@@ -807,6 +843,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
 
 export async function sendChatMessage(params: {
   prompt: string;
+  quotedContext?: { role: 'user' | 'assistant'; content: string };
   history: ChatMessage[];
   attachments: ChatAttachment[];
   rules: UserRule[];
@@ -821,7 +858,8 @@ export async function sendChatMessage(params: {
   onPartialText?: (partial: string, providerLabel: string) => void;
 }): Promise<ChatResponseResult> {
   const {
-    prompt,
+    prompt: rawPrompt,
+    quotedContext,
     history,
     attachments,
     rules,
@@ -836,11 +874,19 @@ export async function sendChatMessage(params: {
     onPartialText,
   } = params;
 
+  // v136: prompt real separado do wrapper de citação; classificação,
+  // pesquisa e qualidade usam só o texto do utilizador.
+  const prompt = cleanQuotedPrompt(rawPrompt);
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const reasoningMode = settings.reasoningMode || 'medium';
   const profile = REASONING_PROFILES[reasoningMode];
   if (isOffline) throw new Error('Sem ligação à internet. Não vou inventar uma resposta local: volta a ligar e toca em enviar outra vez.');
 
+  const cleanedHistory = history
+    .filter((m) => !isChatErrorContent(m.content, m.providerLabel))
+    .map((m) => ({ role: m.role, content: cleanHistoryContent(m.content).slice(0, 6000) }))
+    .filter((m) => m.content.trim().length > 0)
+    .filter((m, i, arr) => i === 0 || !(m.role === arr[i-1].role && m.content === arr[i-1].content));
   let sources: WebSource[] = [];
   let previews: WebPreviewItem[] = [];
   let searchNote: string | undefined;
@@ -853,7 +899,11 @@ export async function sendChatMessage(params: {
         ? 'A ler o conteúdo completo do link / vídeo…'
         : reasoningMode === 'super' ? 'Super raciocínio: a pesquisar e comparar fontes…' : 'A pesquisar referências na internet…'
     );
-    const searchResult = await searchWebWithSources(prompt, settings, signal);
+    const followUpContext = quotedContext?.content || [...cleanedHistory].reverse().find((m)=>m.role==='assistant')?.content || '';
+    const searchQuery = (isFollowUpPrompt(prompt) || prompt.trim().length < 32) && followUpContext
+      ? `${followUpContext.replace(/\s+/g,' ').slice(0, 220)} ${prompt}`
+      : prompt;
+    const searchResult = await searchWebWithSources(searchQuery, settings, signal);
     sources = searchResult.sources;
     previews = searchResult.previews;
     searchNote = searchResult.note;
@@ -864,7 +914,7 @@ export async function sendChatMessage(params: {
       ? buildMemoryPromptBlock(memoryProfile, activeProject, allProjects)
       : '';
 
-  const systemPrompt = buildSystemInstruction(
+  let systemPrompt = buildSystemInstruction(
     settings.userName,
     rules,
     lessons,
@@ -875,18 +925,17 @@ export async function sendChatMessage(params: {
     skills
   );
 
-  const previousCodeMessage = [...history].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);
+  const previousCodeMessage = [...cleanedHistory].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);
   const quotedCode = extractCodeBlocks(prompt).length>0 ? prompt : '';
   const previousAnswer = previousCodeMessage?.content || quotedCode;
   const correctionRequest = isCodeCorrectionRequest(prompt, Boolean(previousAnswer));
   const touchRequired = correctionRequest && needsTouchControls(prompt, previousAnswer);
-  const olderHistory = history.slice(0, Math.max(0, history.length - profile.history));
+  const olderHistory = cleanedHistory.slice(0, Math.max(0, cleanedHistory.length - profile.history));
   const olderSummary = olderHistory.length ? `\n\n[RESUMO PERSISTENTE DE ${olderHistory.length} MENSAGENS ANTIGAS — usa se o tema voltar]\n${olderHistory.slice(-40).map((m)=>`${m.role==='user'?'Utilizador':'Space Memory'}: ${m.content.replace(/\s+/g,' ').slice(0,220)}`).join('\n')}` : '';
-  const formattedHistory = history.slice(-profile.history).map((msg) => ({
-    role: msg.role,
-    content: msg.content.slice(0, 6000),
-  }));
+  const formattedHistory = cleanedHistory.slice(-profile.history);
+  const lastAssistantAnswer = [...cleanedHistory].reverse().find((m)=>m.role==='assistant')?.content || '';
 
+  if (olderSummary) systemPrompt += `\n${olderSummary}`;
   const attachmentContext = attachments
     .map((a) => {
       if (a.kind === 'file' && a.textContent) {
@@ -907,20 +956,54 @@ export async function sendChatMessage(params: {
 
   const correctionContract = correctionRequest ? `\n\n[CORREÇÃO OBRIGATÓRIA — NÃO REPETIR A RESPOSTA ANTERIOR]\nProblema reportado pelo utilizador: ${prompt.slice(0,1200)}\nCódigo/resposta anterior completa:\n${previousAnswer.slice(0,12000)}\nDevolve código COMPLETO e materialmente diferente que corrige exatamente esse problema. Não devolvas o mesmo código, não digas apenas para usar teclado e não ignores o erro reportado.${touchRequired ? ' Como é para telemóvel, inclui obrigatoriamente botões táteis no ecrã e/ou swipe, além das setas do teclado; os botões têm de controlar o jogo.' : ''}` : '';
   const noveltyContract = previousAnswer && /c[óo]digo|html|jogo|site|app|design|snake|cobra/i.test(prompt) ? `\n\n[ANTI-TEMPLATE] Não repitas nome, título, textos, paleta, tipografia nem layout da versão anterior. Varia estilo/design conforme este pedido e contexto; mantém só a funcionalidade pedida.` : '';
-  const finalUserText = `${prompt}${olderSummary}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
+  const quotedBlock = quotedContext?.content
+    ? `[Mensagem citada (${quotedContext.role === 'user' ? 'do utilizador' : 'da Space Memory'}) — é a isto que o pedido se refere:\n«${cleanHistoryContent(quotedContext.content).slice(0, 3000)}»]\n\n`
+    : '';
+  const finalUserText = `${quotedBlock}${prompt}${correctionContract}${noveltyContract}${attachmentContext}`.trim();
   const failureReasons: string[] = [];
   const startedAt = Date.now();
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
   const remainingBudget = (capMs: number) =>
-    Math.max(1800, Math.min(capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
+    Math.max(2500, Math.min(capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
   const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
   const likelyCode = correctionRequest || /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
-  const bufferedPartial = (likelyCode || reasoningMode === 'super') ? undefined : onPartialText;
+  const bufferedPartial = (likelyCode || reasoningMode === 'super' || !onPartialText) ? undefined
+    : (partial: string, providerLabel: string) => { if (!isToolCallOnly(partial)) onPartialText(stripToolCallLeaks(partial), providerLabel); };
 
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
     let content = stripInternetDenial(rawContent).replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
     const notes: string[] = [];
     const collaborators: string[] = [];
+    // v136: JSON de ferramenta nunca chega ao utilizador. Se foi só isso,
+    // executa a pesquisa pedida e pede a resposta real a outro modelo.
+    if (isToolCallOnly(content)) {
+      const query = extractToolSearchQuery(content) || prompt;
+      onStatus?.('A pesquisar e a responder com fontes…');
+      try {
+        const found = await searchWebWithSources(query, settings, signal);
+        if (found.sources.length) { sources = found.sources; previews = found.previews; searchNote = undefined; }
+        else if (!sources.length) searchNote = found.note;
+      } catch { /* mantém fontes existentes */ }
+      const answered = await callVerifierModel(settings, label,
+        'Responde diretamente em português de Portugal ao pedido, usando o histórico e as fontes indicadas. NUNCA devolvas JSON de ferramenta/função. Primeira frase = resposta, sem repetir a resposta anterior.',
+        `Pedido: ${prompt}\n\nContexto citado: ${quotedContext?.content?.slice(0,2000) || 'nenhum'}\n\nÚltima resposta (não repetir): ${lastAssistantAnswer.slice(0,3000)}\n\nFontes: ${sources.map((x,i)=>`[${i+1}] ${x.title} — ${x.url}: ${x.snippet}`).join('\n') || 'nenhuma fonte devolvida; assinala incerteza sem inventar.'}`,
+        VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.35, VERIFIER_BUDGET[reasoningMode].maxTokens);
+      if (answered && !isToolCallOnly(answered.text)) { content = stripToolCallLeaks(answered.text); collaborators.push(answered.label); }
+      else content = 'A pesquisa foi executada, mas nenhum modelo devolveu uma resposta legível agora. Toca em enviar outra vez — o contexto desta conversa está guardado.';
+    } else {
+      content = stripToolCallLeaks(content);
+    }
+    // v136 anti-repetição em follow-ups («mais detalhes» ≠ mesma resposta)
+    if (lastAssistantAnswer && (isFollowUpPrompt(prompt) || quotedContext) && answerSimilarity(lastAssistantAnswer, content) > 0.72) {
+      onStatus?.('Resposta repetida detetada: a desenvolver com detalhes novos…');
+      const developed = await callVerifierModel(settings, label,
+        'Desenvolve o tema em português de Portugal com detalhes NOVOS e concretos que não estavam na resposta anterior. Não repitas frases nem a estrutura anterior. NUNCA devolvas JSON de ferramenta.',
+        `Pedido: ${prompt}\n\nMensagem citada: ${quotedContext?.content?.slice(0,2000) || 'nenhuma'}\n\nResposta anterior (não repetir):\n${lastAssistantAnswer.slice(0,5000)}\n\nRascunho repetido rejeitado:\n${content.slice(0,4000)}`,
+        VERIFIER_BUDGET[reasoningMode].timeoutMs, signal, 0.5, VERIFIER_BUDGET[reasoningMode].maxTokens);
+      if (developed && !isToolCallOnly(developed.text) && answerSimilarity(lastAssistantAnswer, developed.text) <= 0.72) {
+        content = stripToolCallLeaks(developed.text); collaborators.push(developed.label);
+      }
+    }
     const dualCollab = shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});
     const verifyOpts = { requireTouchControls: touchRequired };
     try {
@@ -1090,13 +1173,12 @@ export async function sendChatMessage(params: {
 
     if (candidate === 'groq' && settings.groqKey.trim() && !isProviderCoolingDown('groq')) {
       onStatus?.('A ligar a Groq (streaming)…');
-      const primaryModel = settings.groqModel || 'llama-3.3-70b-versatile';
-      const modelsToTry = Array.from(new Set([primaryModel, 'llama-3.1-8b-instant']));
+      const modelsToTry = groqModelOrder(settings);
 
       for (let mIdx = 0; mIdx < modelsToTry.length; mIdx++) {
         const model = modelsToTry[mIdx];
         if (mIdx > 0 && isOutOfBudget()) break;
-        const label = `Groq (${model.split('-')[0]})`;
+        const label = `Groq (${model.includes('120b') ? 'GPT-OSS 120B' : model.includes('20b') ? 'GPT-OSS 20B' : model})`;
         const res = await streamOpenAICompatibleChat({
           url: 'https://api.groq.com/openai/v1/chat/completions',
           headers: {
@@ -1115,7 +1197,7 @@ export async function sendChatMessage(params: {
           },
           providerLabel: label,
           usageKind: 'groq',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText: bufferedPartial,
         });
@@ -1124,15 +1206,12 @@ export async function sendChatMessage(params: {
           markProviderHealthy('groq');
           return finalizeAnswer(res.content, label);
         }
-        failureReasons.push(res.status ? `Groq HTTP ${res.status}` : 'Groq timeout');
+        failureReasons.push(res.status ? `Groq HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : 'Groq timeout');
         if (res.errorKind === 'auth') {
           markProviderFailed('groq', 180_000);
           break;
         }
-        if (res.errorKind === 'timeout') {
-          markProviderFailed('groq', 60_000);
-          break;
-        }
+        if (res.errorKind === 'timeout' && mIdx === modelsToTry.length - 1) markProviderFailed('groq', 30_000);
       }
     }
 
@@ -1140,9 +1219,10 @@ export async function sendChatMessage(params: {
       onStatus?.('A ligar a OpenRouter (streaming)…');
       const primaryOr = settings.openRouterModel || GEMMA_OPENROUTER_FREE_MODELS[0];
       const economyOpenRouter = !dualDecision.useGemmaFirst && settings.saveGemmaDualAi !== false;
+      const legacyOr = /muse-ember/i.test(primaryOr);
       const orModels = economyOpenRouter
-        ? Array.from(new Set([/gemma-4/i.test(primaryOr) ? NEMOTRON_OPENROUTER_FREE_MODEL : primaryOr, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']))
-        : Array.from(new Set([primaryOr, ...GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']));
+        ? Array.from(new Set([NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free', ...(legacyOr ? [] : [primaryOr])]))
+        : Array.from(new Set([...(legacyOr ? [] : [primaryOr]), ...GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']));
 
       for (let mIdx = 0; mIdx < orModels.length; mIdx++) {
         const model = orModels[mIdx];
@@ -1191,7 +1271,7 @@ export async function sendChatMessage(params: {
           },
           providerLabel: openRouterModelLabel(model),
           usageKind: 'openrouter',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600) : (reasoningMode==='super'?12000:5000)),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)),
           signal,
           onPartialText: bufferedPartial,
         });
@@ -1205,10 +1285,7 @@ export async function sendChatMessage(params: {
           markProviderFailed('openrouter', 180_000);
           break;
         }
-        if (res.errorKind === 'timeout') {
-          markProviderFailed('openrouter', 60_000);
-          break;
-        }
+        if (res.errorKind === 'timeout' && mIdx === orModels.length - 1) markProviderFailed('openrouter', 30_000);
       }
     }
 
@@ -1232,7 +1309,7 @@ export async function sendChatMessage(params: {
           body: { model: rr.model, temperature: profile.temperature, max_tokens: profile.maxTokens,
             messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory, { role: 'user', content: userPayload }] },
           providerLabel: rr.label,
-          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?7000:3600),
+          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500),
           signal, onPartialText: bufferedPartial,
         });
         if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
@@ -1240,7 +1317,7 @@ export async function sendChatMessage(params: {
         failureReasons.push(candidate === 'gemini' ? describeGoogleAiError(rr.label, res.status, res.errorDetail) : res.status ? `${rr.label} HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : `${rr.label} sem resposta/CORS`);
         if (res.errorKind==='auth' || isOutOfBudget()) break;
       }
-      if (routes.length) markProviderFailed(candidate, 60_000);
+      if (routes.length) markProviderFailed(candidate, 30_000);
     }
 
     if (candidate === 'render' && settings.renderApiUrl.trim() && !isProviderCoolingDown('render')) {

@@ -1,5 +1,6 @@
 import type { AnswerQuality, ReasoningMode, WebSource } from '../types/spaceMemory';
 import { buildTutorialSuggestions, extractAnswerChart, extractAnswerTasks } from './productivityTools';
+import { cleanQuotedPrompt, isChatErrorContent, isFollowUpPrompt, stripToolCallLeaks } from './chatSanitize';
 
 // v104: qualidade da resposta visível e honesta. Não inventa certeza:
 // confiança deriva de fontes reais, citações, verificação dual/sandbox e
@@ -28,7 +29,8 @@ export function buildAnswerQuality(params: {
   reasoningMode?: ReasoningMode;
 }): AnswerQuality {
   const sources = params.sources || [];
-  const content = params.content || '';
+  const content = stripToolCallLeaks(params.content || '');
+  const userPrompt = cleanQuotedPrompt(params.prompt || '');
   const lines = sentences(content);
   const cited = lines.filter((s) => /\[\d+\]/.test(s));
   const factual = lines.filter((s) =>
@@ -41,7 +43,7 @@ export function buildAnswerQuality(params: {
   // v118: em código, a confiança vem do sandbox + Dual, NUNCA de pesquisa
   // web (código simples não precisa de fontes). Sem fontes não baixa código.
   const isCodeAnswer = /```|<!doctype html|<html[\s>]|c[óo]digo (testado|verificado) em sandbox/i.test(content)
-    || (/c[óo]digo|html|css|javascript|script|python|jogo|programa|fun[çc][ãa]o/i.test(params.prompt)
+    || (/c[óo]digo|html|css|javascript|script|python|jogo|programa|fun[çc][ãa]o/i.test(userPrompt)
       && /[{};]|function|const |def |<div|<button/i.test(content));
   const sandboxOk = /sandbox[^.\n]*(sem erros|executou sem erros)/i.test(content) || /versão fundida testada em sandbox: sem erros/i.test(content);
   const sandboxError = /sandbox e ainda com erro/i.test(content);
@@ -65,12 +67,12 @@ export function buildAnswerQuality(params: {
          dualOk ? 'verificado por segundo modelo (Dual)' : ''].filter(Boolean).join(' · ')
         || 'Código sem verificação sandbox/Dual registada';
   } else {
-    score = sources.length ? 58 + Math.min(24, sources.length * 6) : 42;
+    score = sources.length ? 58 + Math.min(24, sources.length * 6) : 58; // v136 conhecimento geral = média, não alarmista
     if (cited.length) score += Math.min(8, cited.length * 3);
     if (dualOk) score += 6;
-    if (params.searchNote) score -= 14;
+    if (params.searchNote) score -= 8;
     if (assumptions.length >= 2) score -= 6;
-    if (/não sei|não consegui confirmar|sem fontes/i.test(content)) score -= 10;
+    if (/não sei|não consegui confirmar/i.test(content)) score -= 10;
     if (params.reasoningMode === 'super' && sources.length) score += 3;
     basis = sources.length
       ? `${sources.length} fonte(s) consultada(s)${cited.length ? ` · ${cited.length} afirmação(ões) citada(s)` : ' · citações inline limitadas'}`
@@ -117,14 +119,15 @@ export function buildAnswerQuality(params: {
           'Resume isto num plano passo a passo.',
         ];
 
-  const ambiguous = /\b(isto|isso|aquilo|ele|ela|lá|aí)\b/i.test(params.prompt) && params.prompt.trim().length < 42;
-  const factualWithoutSources = !sources.length && factual.length > 0;
-  // v118: código nunca pede esclarecimento de fontes — ou funciona no
-  // sandbox/Dual ou o erro fica assinalado; tarefas/PDF/gráfico/tutoriais
-  // também não nascem de uma resposta de código simples.
-  const needsClarification = !isCodeAnswer && (score < 55 || factualWithoutSources || ambiguous || Boolean(params.searchNote));
+  // v136: esclarecimento só quando falta mesmo contexto. NUNCA sobre
+  // erros, citações/wrappers, follow-ups nem só porque não houve fontes.
+  const isError = isChatErrorContent(content, params.providerLabel);
+  const quotedOrFollowUp = userPrompt !== (params.prompt || '').trim() || isFollowUpPrompt(userPrompt);
+  const ambiguous = !quotedOrFollowUp && userPrompt.trim().length < 28 && /^\s*(isto|isso|aquilo|ele|ela|lá|aí|esse|essa)\b[^?]*\??\s*$/i.test(userPrompt);
+  const currentFactWithoutSources = !sources.length && Boolean(params.searchNote) && /(hoje|agora|atual|not[íi]cia|pre[çc]o|quanto custa|últim[oa])/i.test(userPrompt) && factual.length > 0 && score < 55;
+  const needsClarification = !isCodeAnswer && !isError && (ambiguous || currentFactWithoutSources);
   const clarificationQuestion = needsClarification
-    ? `Antes de eu afirmar isto: queres que eu pesquise fontes atuais sobre “${clip(clean(params.prompt), 140)}” ou podes dar-me o detalhe/contexto que falta? Não vou inventar o que não confirmei.`
+    ? (ambiguous ? 'Para não responder ao lado: a que é que te referes exatamente?' : `A pesquisa não devolveu fontes sobre “${clip(clean(userPrompt), 100)}”. Queres que tente outra vez com outros termos?`)
     : undefined;
   return {
     confidence: score,
@@ -135,9 +138,9 @@ export function buildAnswerQuality(params: {
     followUps,
     needsClarification,
     clarificationQuestion,
-    researchPrompt: `Pesquisa com fontes atuais, cita [1], [2] nas afirmações e verifica esta resposta anterior sobre: ${clip(clean(params.prompt), 240)}`,
-    tutorials: isCodeAnswer ? [] : buildTutorialSuggestions(params.prompt, content),
-    tasks: isCodeAnswer ? [] : extractAnswerTasks(params.prompt, content),
-    chart: extractAnswerChart(content, params.prompt),
+    researchPrompt: `Pesquisa com fontes atuais, cita [1], [2] nas afirmações e verifica esta resposta anterior sobre: ${clip(clean(userPrompt), 240)}`,
+    tutorials: isCodeAnswer ? [] : buildTutorialSuggestions(userPrompt, content),
+    tasks: isCodeAnswer ? [] : extractAnswerTasks(userPrompt, content),
+    chart: extractAnswerChart(content, userPrompt),
   };
 }
