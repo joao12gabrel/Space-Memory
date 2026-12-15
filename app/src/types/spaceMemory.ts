@@ -212,6 +212,15 @@ export interface ImageAdjustments {
   rotation: number;
   flipH: boolean;
   temperature?: number; // auditoria-abas-v168: -50 frio .. +50 quente
+  // editor-avancado-v180: curvas/níveis/nitidez/intensidade do filtro rápido
+  effectIntensity?: number; // 0..100 (100 = filtro rápido a sério)
+  sharpness?: number; // 0..100 nitidez real (unsharp)
+  levelsBlack?: number; // 0..200 ponto preto
+  levelsWhite?: number; // 55..255 ponto branco
+  levelsGamma?: number; // % meios-tons (100 = neutro)
+  curveShadows?: number; // -50..50
+  curveMidtones?: number; // -50..50
+  curveHighlights?: number; // -50..50
 }
 
 export interface ObjectBox { label:string; labelPt?:string; parts?:string[]; colors?:string[]; confidence?:number; layerRole?:string; box:{x:number;y:number;w:number;h:number}; }

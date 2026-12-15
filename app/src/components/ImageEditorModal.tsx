@@ -51,6 +51,7 @@ import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult
 import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, type DetectedMark } from '../services/textLogoDetect'; // detetar-texto-logo-v170
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 import { improveSvgWithAi } from '../services/svgAi'; // efeitos-ia-v173
+import { ADVANCED_DEFAULTS, applyToneAndSharpness, buildToneLut, freeCropRect, isAdvancedActive, scaleCssFilter } from '../services/advancedAdjust'; // editor-avancado-v180
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
@@ -77,6 +78,7 @@ const DEFAULT_ADJUSTMENTS: ImageAdjustments = {
   effect: 'none',
   rotation: 0,
   flipH: false,
+  ...ADVANCED_DEFAULTS, // editor-avancado-v180
 };
 
 const BLEND_OPTIONS: { value: BlendMode; label: string }[] = [
@@ -175,6 +177,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [effectBusy, setEffectBusy] = useState('');
   const [aiEffectSvg, setAiEffectSvg] = useState('');
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
+  // editor-avancado-v180: recorte livre (cortar % de cada lado, prévia na imagem)
+  const [cropMode, setCropMode] = useState<'aspect' | 'free'>('aspect');
+  const [freeCrop, setFreeCrop] = useState({ left: 10, top: 10, right: 10, bottom: 10 });
 
   // Linha do tempo / histórico
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
@@ -373,16 +378,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const h = targetCanvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Padrão discreto só na prévia (nunca no PNG guardado/exportado)
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      const tile = showSelectionOverlay ? 16 : Math.max(w, h);
-      for (let y = 0; y < h; y += tile) {
-        for (let x = 0; x < w; x += tile) {
-          ctx.fillStyle = !showSelectionOverlay ? 'rgba(0,0,0,0)' : (x / tile + y / tile) % 2 === 0 ? '#0b100e' : '#111815';
-          ctx.fillRect(x, y, tile, tile);
-        }
-      }
+      // editor-avancado-v180: o xadrez da prévia entra DEPOIS, por trás
+      // (destination-over), para curvas/nitidez só mexerem na imagem.
 
       const b = 100 + adjustments.brightness;
       const c = 100 + adjustments.contrast;
@@ -400,6 +399,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       else if (adjustments.effect === 'dramatic') effectFilter = 'contrast(132%) saturate(118%) brightness(94%)';
       else if (adjustments.effect === 'fade') effectFilter = 'contrast(82%) saturate(76%) brightness(110%) sepia(16%)';
       else if (adjustments.effect === 'neon') effectFilter = 'saturate(190%) contrast(122%) hue-rotate(-12deg)';
+      // editor-avancado-v180: intensidade do filtro rápido (0..100%)
+      effectFilter = scaleCssFilter(effectFilter, adjustments.effectIntensity ?? 100);
 
       ctx.save();
       ctx.translate(w / 2, h / 2);
@@ -516,10 +517,33 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
       ctx.restore();
 
+      // editor-avancado-v180: curvas/níveis + nitidez real sobre a cena
+      // composta (prévia e Guardar/PNG/JPG saem iguais).
+      if (isAdvancedActive(adjustments)) {
+        try {
+          const imgData = ctx.getImageData(0, 0, w, h);
+          applyToneAndSharpness(imgData.data, w, h, adjustments);
+          ctx.putImageData(imgData, 0, 0);
+        } catch { /* sem leitura de píxeis (CORS): mantém a cena como está */ }
+      }
+      // Padrão discreto só na prévia, por trás da imagem (nunca no exportado)
+      if (showSelectionOverlay) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'destination-over';
+        const tile = 16;
+        for (let y = 0; y < h; y += tile) {
+          for (let x = 0; x < w; x += tile) {
+            ctx.fillStyle = (x / tile + y / tile) % 2 === 0 ? '#0b100e' : '#111815';
+            ctx.fillRect(x, y, tile, tile);
+          }
+        }
+        ctx.restore();
+      }
+
       if (adjustments.effect === 'vignette') {
         const grad = ctx.createRadialGradient(w / 2, h / 2, w * 0.25, w / 2, h / 2, w * 0.72);
         grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, 'rgba(0,0,0,0.68)');
+        grad.addColorStop(1, `rgba(0,0,0,${(0.68 * (adjustments.effectIntensity ?? 100)) / 100})`);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
       }
@@ -629,6 +653,21 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
 
 
+      // editor-avancado-v180: prévia do recorte livre (retângulo + fora escuro)
+      if (showSelectionOverlay && activeTool === 'transform' && cropMode === 'free') {
+        const r = freeCropRect(w, h, freeCrop.left, freeCrop.top, freeCrop.right, freeCrop.bottom);
+        ctx.save();
+        ctx.fillStyle = 'rgba(0,0,0,0.62)';
+        ctx.fillRect(0, 0, w, r.sy); ctx.fillRect(0, r.sy + r.ch, w, h - r.sy - r.ch);
+        ctx.fillRect(0, r.sy, r.sx, r.ch); ctx.fillRect(r.sx + r.cw, r.sy, w - r.sx - r.cw, r.ch);
+        ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = Math.max(2, w / 320);
+        ctx.strokeRect(r.sx, r.sy, r.cw, r.ch);
+        ctx.fillStyle = '#38bdf8';
+        const hs = Math.max(7, w / 90);
+        for (const [hx, hy] of [[r.sx, r.sy], [r.sx + r.cw, r.sy], [r.sx, r.sy + r.ch], [r.sx + r.cw, r.sy + r.ch]]) ctx.fillRect(hx - hs / 2, hy - hs / 2, hs, hs);
+        ctx.restore();
+      }
+
       // detetar-texto-logo-v170: caixas das marcas detetadas (só prévia;
       // verde = selecionada para apagar, âmbar = candidata por confirmar)
       if (showSelectionOverlay && activeTool === 'clean' && detectedMarks.length) {
@@ -670,7 +709,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds, cropMode, freeCrop]
   );
 
   // editor-render-sem-travar-v164: sliders (contraste/intensidade) disparam
@@ -2012,12 +2051,18 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     await renderSceneToCanvas(canvas, false);
     const w = canvas.width;
     const h = canvas.height;
-    const [aw, ah] = cropAspect.split(':').map(Number); const target = aw / ah; // auditoria-abas-v168
-    let cw = w;
-    let ch = Math.round(cw / target);
-    if (ch > h) { ch = h; cw = Math.round(ch * target); }
-    const sx = Math.round((w - cw) / 2);
-    const sy = Math.round((h - ch) / 2);
+    let cw: number; let ch: number; let sx: number; let sy: number;
+    if (cropMode === 'free') { // editor-avancado-v180: recorte livre
+      ({ sx, sy, cw, ch } = freeCropRect(w, h, freeCrop.left, freeCrop.top, freeCrop.right, freeCrop.bottom));
+    } else {
+      const [aw, ah] = cropAspect.split(':').map(Number); const target = aw / ah; // auditoria-abas-v168
+      cw = w;
+      ch = Math.round(cw / target);
+      if (ch > h) { ch = h; cw = Math.round(ch * target); }
+      sx = Math.round((w - cw) / 2);
+      sy = Math.round((h - ch) / 2);
+    }
+    const cropLabel = cropMode === 'free' ? 'livre' : cropAspect;
 
     const out = document.createElement('canvas');
     out.width = cw;
@@ -2028,7 +2073,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
     const croppedLayer: EditorLayer = {
       id: `layer_crop_${Date.now()}`,
-      name: `Recorte ${cropAspect}`,
+      name: `Recorte ${cropLabel}`,
       type: 'image',
       visible: true,
       opacity: 1,
@@ -2041,7 +2086,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setCanvasSize(nextSize);
     setLayers(nextLayers);
     setAdjustments({ ...DEFAULT_ADJUSTMENTS });
-    pushHistory(nextLayers, DEFAULT_ADJUSTMENTS, `Recorte ${cropAspect}`, nextSize);
+    pushHistory(nextLayers, DEFAULT_ADJUSTMENTS, `Recorte ${cropLabel}`, nextSize);
+    setObjectStatus(`✓ Recorte ${cropLabel} aplicado (${cw}×${ch}). Desfazer volta atrás.`);
   };
 
   const handleAddTextLayer = () => {
@@ -2902,6 +2948,39 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 className="flex-1 accent-amber-400" />
               <span className="w-10 text-right font-mono">{adjustments.temperature ?? 0}</span>
             </label>
+            {/* editor-avancado-v180: curvas, níveis e nitidez real */}
+            <div className="rounded-2xl border border-white/12 bg-black/25 p-2.5 space-y-2" aria-label="Avançado curvas níveis nitidez">
+              <div className="flex items-center gap-2.5">
+                <svg viewBox="0 0 100 64" className="w-24 h-16 shrink-0 rounded-lg bg-black/50 border border-white/10" role="img" aria-label="Prévia da curva tonal">
+                  <line x1="0" y1="64" x2="100" y2="0" stroke="#3f3f46" strokeDasharray="3 3" />
+                  <polyline fill="none" stroke="#34d399" strokeWidth="2" points={Array.from({ length: 17 }, (_, i) => { const x = i * 16; const lut = buildToneLut(adjustments); return `${(x / 255) * 100},${64 - (lut[Math.min(255, x)] / 255) * 64}`; }).join(' ')} />
+                </svg>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-black text-zinc-100">📈 Curvas · Níveis · Nitidez</p>
+                  <p className="text-[10px] leading-tight text-zinc-400">Sombras/meios/luzes como no Photoshop, ponto preto/branco, gama e nitidez real. Sai igual no Guardar/PNG/JPG.</p>
+                </div>
+              </div>
+              {([
+                ['curveShadows', 'Curva sombras', -50, 50, 0],
+                ['curveMidtones', 'Curva meios', -50, 50, 0],
+                ['curveHighlights', 'Curva luzes', -50, 50, 0],
+                ['levelsBlack', 'Nível preto', 0, 120, 0],
+                ['levelsWhite', 'Nível branco', 135, 255, 255],
+                ['levelsGamma', 'Gama (meios)', 40, 220, 100],
+                ['sharpness', 'Nitidez', 0, 100, 0],
+              ] as const).map(([key, label, mn, mx, def]) => (
+                <label key={key} className="flex items-center justify-between gap-3 text-xs text-zinc-300">
+                  <span className="w-24 shrink-0">{label}</span>
+                  <input type="range" min={mn} max={mx} value={adjustments[key] ?? def} aria-label={label}
+                    onChange={(e) => setAdjustments((a) => ({ ...a, [key]: Number(e.target.value) }))}
+                    onMouseUp={(e) => pushHistory(layers, { ...adjustments, [key]: Number((e.currentTarget as HTMLInputElement).value) }, label)}
+                    onTouchEnd={(e) => pushHistory(layers, { ...adjustments, [key]: Number((e.currentTarget as HTMLInputElement).value) }, label)}
+                    className="flex-1 accent-emerald-400" />
+                  <span className="w-10 text-right font-mono">{adjustments[key] ?? def}</span>
+                </label>
+              ))}
+              <button type="button" onClick={() => { const next = { ...adjustments, ...ADVANCED_DEFAULTS, effectIntensity: adjustments.effectIntensity ?? 100 }; setAdjustments(next); pushHistory(layers, next, 'Repor curvas/níveis/nitidez'); }} className="min-h-[40px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-[11px] font-bold">↺ Repor curvas/níveis/nitidez</button>
+            </div>
             <button type="button" onClick={() => { const next = { ...DEFAULT_ADJUSTMENTS, rotation: adjustments.rotation, flipH: adjustments.flipH }; setAdjustments(next); pushHistory(layers, next, 'Repor luz/cor'); setNaturalStatus('Luz/cor reposta ao original.'); }} className="min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold">↺ Repor luz/cor</button>
           </div>
         )}
@@ -2955,6 +3034,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             )}
             <div>
               <p className="text-[11px] font-black text-zinc-300 mb-1.5">Filtros rápidos (sem camada nova)</p>
+              {/* editor-avancado-v180: intensidade também nos filtros rápidos */}
+              <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300 mb-1.5">Intensidade do filtro rápido
+                <input type="range" min={0} max={100} value={adjustments.effectIntensity ?? 100} aria-label="Intensidade do filtro rápido"
+                  onChange={(e) => setAdjustments((a) => ({ ...a, effectIntensity: Number(e.target.value) }))}
+                  onMouseUp={(e) => pushHistory(layers, { ...adjustments, effectIntensity: Number((e.currentTarget as HTMLInputElement).value) }, 'Intensidade do filtro')}
+                  onTouchEnd={(e) => pushHistory(layers, { ...adjustments, effectIntensity: Number((e.currentTarget as HTMLInputElement).value) }, 'Intensidade do filtro')}
+                  className="flex-1 accent-fuchsia-400" />{adjustments.effectIntensity ?? 100}%
+              </label>
               <div className="flex flex-wrap gap-2">
             {(
               [
@@ -3564,6 +3651,26 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               >
                 <Crop className="w-3.5 h-3.5" /> Aplicar recorte
               </button>
+            </div>
+            {/* editor-avancado-v180: recorte livre com prévia na imagem */}
+            <div className="rounded-2xl border border-sky-400/25 bg-sky-500/8 p-2.5 space-y-2" aria-label="Recorte livre">
+              <div className="flex gap-1.5" role="tablist" aria-label="Modo de recorte">
+                <button type="button" role="tab" aria-selected={cropMode === 'aspect'} onClick={() => setCropMode('aspect')} className={`min-h-[40px] px-3 rounded-xl text-[11px] font-black ${cropMode === 'aspect' ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>Proporção (centro)</button>
+                <button type="button" role="tab" aria-selected={cropMode === 'free'} onClick={() => setCropMode('free')} className={`min-h-[40px] px-3 rounded-xl text-[11px] font-black ${cropMode === 'free' ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>✂️ Recorte livre</button>
+              </div>
+              {cropMode === 'free' && (<>
+                <p className="text-[10px] text-zinc-400">Corta a percentagem que quiseres de cada lado — o retângulo azul na imagem mostra exatamente o que fica. Depois toca <b>Aplicar recorte</b>.</p>
+                {([['left', 'Cortar esquerda'], ['right', 'Cortar direita'], ['top', 'Cortar cima'], ['bottom', 'Cortar baixo']] as const).map(([key, label]) => (
+                  <label key={key} className="flex items-center justify-between gap-3 text-xs text-zinc-300">
+                    <span className="w-28 shrink-0">{label}</span>
+                    <input type="range" min={0} max={60} value={freeCrop[key]} aria-label={label}
+                      onChange={(e) => setFreeCrop((c) => ({ ...c, [key]: Number(e.target.value) }))}
+                      className="flex-1 accent-sky-400" />
+                    <span className="w-10 text-right font-mono">{freeCrop[key]}%</span>
+                  </label>
+                ))}
+                <p className="text-[10px] font-semibold text-sky-200">Fica: {freeCropRect(canvasSize.width, canvasSize.height, freeCrop.left, freeCrop.top, freeCrop.right, freeCrop.bottom).cw}×{freeCropRect(canvasSize.width, canvasSize.height, freeCrop.left, freeCrop.top, freeCrop.right, freeCrop.bottom).ch}px</p>
+              </>)}
             </div>
             {/* auditoria-abas-v168: endireitar fino, como Canva/Photoshop */}
             <label className="flex items-center justify-between gap-3 text-xs text-zinc-300">
