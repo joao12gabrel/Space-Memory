@@ -44,6 +44,7 @@ import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NET
 import { loadSettings } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
+import { recolorMaskedPixels, rgbHex, selectConnectedColorRegion, smallestBoxAt } from '../services/objectPaint'; // editor-objeto-pintar-v162
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -141,7 +142,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [bgTolerance, setBgTolerance] = useState(() => { const prev = item?.bgRemovalFeedback; if (prev?.vote === 'nok' && prev.note?.includes('sobrou')) return Math.min(110, (prev.tolerance || 46) + 18); if (prev?.vote === 'nok' && prev.note?.includes('cortou')) return Math.max(12, (prev.tolerance || 46) - 16); return prev?.tolerance || 46; }); // feedback-fundo-v144
 
   // Desenho e texto
-  const [drawMode, setDrawMode] = useState<'brush' | 'eraser'>('brush');
+  const [drawMode, setDrawMode] = useState<'brush' | 'eraser' | 'object'>('brush'); // editor-objeto-pintar-v162
+  const [objectPaintTolerance, setObjectPaintTolerance] = useState(42); // editor-objeto-pintar-v162
+  const [objectPaintStrength, setObjectPaintStrength] = useState(0.85); // editor-objeto-pintar-v162
+  const [objectSelInfo, setObjectSelInfo] = useState<{ label: string; coverage: number; sampleHex: string } | null>(null); // editor-objeto-pintar-v162
+  const [objectPaintBusy, setObjectPaintBusy] = useState(false); // editor-objeto-pintar-v162
   const [brushColor, setBrushColor] = useState('#10b981');
   const [brushSize, setBrushSize] = useState(8);
   const [newTextValue, setNewTextValue] = useState('Space Memory');
@@ -169,6 +174,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const panDragRef = useRef<{ x: number; y: number; pan: { x: number; y: number } } | null>(null);
   const detectedForRef = useRef<string>(''); // fundo-por-cor-v142
   const detectBorderRef = useRef<() => Promise<void>>(async () => undefined); // editor-ecra-preto-v145
+  const objectMaskRef = useRef<{ mask: Uint8Array; width: number; height: number } | null>(null); // editor-objeto-pintar-v162
+  const objectOverlayRef = useRef<HTMLCanvasElement | null>(null); // editor-objeto-pintar-v162
 
   const pushHistory = useCallback(
     (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size = canvasSize) => {
@@ -573,6 +580,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
 
+      // editor-objeto-pintar-v162: seleção do objeto a rosa (só prévia)
+      if (showSelectionOverlay && activeTool === 'draw' && objectOverlayRef.current) {
+        ctx.save();
+        ctx.globalAlpha = 0.45;
+        ctx.drawImage(objectOverlayRef.current, 0, 0, w, h);
+        ctx.restore();
+      }
+
       // Mostra máscara de borracha mágica enquanto o utilizador passa o dedo
       if (
         showSelectionOverlay &&
@@ -587,7 +602,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, objectSelInfo]
   );
 
   const renderCanvas = useCallback(async () => {
@@ -759,6 +774,103 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setPendingBgFeedback({ method: 'leve-cor', color: colorHex || pickedBgColor, tolerance: bgTolerance, coverage });
       setObjectStatus(`Fundo por cor removido (${Math.round(coverage * 100)}% da imagem${residualRemoved ? `, manchas residuais limpas` : ''}). Contorno desligado para veres limpo — liga em “Contorno” se quiseres.  ${identifiedSubject ? `${subjectLabel} identificado ficou protegido.` : 'Brancos/cores dentro do sujeito foram preservados por não estarem ligados às bordas.'}`);
     } finally { setBgColorBusy(false); }
+  };
+
+
+  // editor-objeto-pintar-v162: tocar num objeto seleciona a região ligada
+  // daquela cor (limitada à caixa da visão); pintar muda só a seleção.
+  const objectWorkCanvas = async () => {
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl) return null;
+    const img = await loadImage(target.dataUrl);
+    const scale = Math.min(1, 1024 / Math.max(canvasSize.width, canvasSize.height));
+    const off = document.createElement('canvas');
+    off.width = Math.max(8, Math.round(canvasSize.width * scale));
+    off.height = Math.max(8, Math.round(canvasSize.height * scale));
+    const octx = off.getContext('2d')!;
+    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+    octx.drawImage(img, 0, 0, off.width, off.height);
+    return { target, off, octx, scale };
+  };
+
+  const refreshObjectOverlay = () => {
+    const sel = objectMaskRef.current;
+    if (!sel) { objectOverlayRef.current = null; return; }
+    const c = document.createElement('canvas');
+    c.width = sel.width; c.height = sel.height;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(sel.width, sel.height);
+    for (let i = 0; i < sel.mask.length; i++) {
+      if (!sel.mask[i]) continue;
+      img.data[i * 4] = 236; img.data[i * 4 + 1] = 72; img.data[i * 4 + 2] = 153; img.data[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    objectOverlayRef.current = c;
+  };
+
+  const handleSelectObjectAtPoint = async (pt: { x: number; y: number }) => {
+    if (objectPaintBusy) return;
+    setObjectPaintBusy(true);
+    try {
+      const work = await objectWorkCanvas();
+      if (!work) { setObjectStatus('Sem imagem base para selecionar o objeto.'); return; }
+      const { off, octx, scale } = work;
+      const imgData = octx.getImageData(0, 0, off.width, off.height);
+      const hit = smallestBoxAt(safeObjectBoxes, pt.x / canvasSize.width, pt.y / canvasSize.height);
+      const { mask, count, sample } = selectConnectedColorRegion(
+        imgData.data, off.width, off.height,
+        { x: pt.x * scale, y: pt.y * scale }, objectPaintTolerance, hit?.box,
+      );
+      if (!count) { setObjectStatus('Não consegui selecionar aí (zona transparente?). Toca dentro do objeto.'); return; }
+      // Pincel automático: cada toque SOMA a região à seleção atual.
+      const prev = objectMaskRef.current;
+      let total = count;
+      if (prev && prev.width === off.width && prev.height === off.height) {
+        total = 0;
+        for (let i = 0; i < mask.length; i++) { if (prev.mask[i]) mask[i] = 1; if (mask[i]) total++; }
+      }
+      objectMaskRef.current = { mask, width: off.width, height: off.height };
+      refreshObjectOverlay();
+      const label = hit?.labelPt || hit?.label || 'objeto tocado';
+      const coverage = total / (off.width * off.height);
+      setObjectSelInfo({ label, coverage, sampleHex: rgbHex(sample.r, sample.g, sample.b) });
+      setObjectStatus(coverage > 0.85
+        ? `Seleção muito grande (${Math.round(coverage * 100)}% — ${label}). Baixa a tolerância se apanhou o fundo; toca noutras partes para somar.`
+        : `Selecionado: ${label} (${Math.round(coverage * 100)}% da imagem, cor ${rgbHex(sample.r, sample.g, sample.b)}). Toca noutras partes para somar, escolhe a cor e pinta só isto.`);
+      void renderCanvas();
+    } finally { setObjectPaintBusy(false); }
+  };
+
+  const handlePaintSelectedObject = async (hex: string) => {
+    const sel = objectMaskRef.current;
+    if (!sel || objectPaintBusy) { setObjectStatus('Primeiro toca no objeto para o selecionar.'); return; }
+    setObjectPaintBusy(true);
+    setObjectStatus('A pintar só o objeto selecionado…');
+    await yieldToPaint();
+    try {
+      const work = await objectWorkCanvas();
+      if (!work) return;
+      const { target, off, octx } = work;
+      if (off.width !== sel.width || off.height !== sel.height) { setObjectStatus('A imagem mudou de tamanho — seleciona o objeto outra vez.'); return; }
+      const imgData = octx.getImageData(0, 0, off.width, off.height);
+      const changed = recolorMaskedPixels(imgData.data, sel.mask, hex, objectPaintStrength);
+      if (!changed) { setObjectStatus('Nada pintado — seleciona o objeto outra vez.'); return; }
+      octx.putImageData(imgData, 0, 0);
+      const nextLayers = layers.map((l) => l.id === target.id
+        ? { ...l, dataUrl: off.toDataURL('image/png'), x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height }
+        : l);
+      setLayers(nextLayers);
+      pushHistory(nextLayers, adjustments, `Pintar objeto ${objectSelInfo?.label || ''} ${hex}`);
+      setObjectStatus(`Objeto pintado de ${hex} — luz, sombra e textura mantidas. Podes pintar outra cor ou limpar a seleção.`);
+    } finally { setObjectPaintBusy(false); }
+  };
+
+  const clearObjectSelection = () => {
+    objectMaskRef.current = null;
+    objectOverlayRef.current = null;
+    setObjectSelInfo(null);
+    setObjectStatus('Seleção limpa. Toca num objeto para selecionar outra vez.');
+    void renderCanvas();
   };
 
   /**
@@ -1028,6 +1140,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       }
       return;
     }
+
+    if (drawMode === 'object') { await handleSelectObjectAtPoint(pt); return; } // editor-objeto-pintar-v162
 
     e.currentTarget.setPointerCapture(e.pointerId);
     const paintLayer = getActivePaintLayer();
@@ -2950,47 +3064,80 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
         {activeTool === 'draw' && (
           <div className="max-w-lg mx-auto space-y-2.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setDrawMode('brush')}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
-                  drawMode === 'brush' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200'
-                }`}
-              >
-                <Paintbrush className="w-3.5 h-3.5" /> Pincel
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setDrawMode('brush')} aria-pressed={drawMode === 'brush'}
+                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${drawMode === 'brush' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200'}`}>
+                <Paintbrush className="w-3.5 h-3.5" /> Pincel livre
               </button>
-              <button
-                type="button"
-                onClick={() => setDrawMode('eraser')}
-                className={`min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${
-                  drawMode === 'eraser' ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200'
-                }`}
-              >
+              <button type="button" onClick={() => setDrawMode('object')} aria-pressed={drawMode === 'object'}
+                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-black flex items-center gap-1.5 ${drawMode === 'object' ? 'bg-pink-400 text-zinc-950' : 'bg-pink-500/20 text-pink-100 border border-pink-400/40'}`}>
+                🎯 Objeto auto
+              </button>
+              <button type="button" onClick={() => setDrawMode('eraser')} aria-pressed={drawMode === 'eraser'}
+                className={`min-h-[44px] px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 ${drawMode === 'eraser' ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200'}`}>
                 <Eraser className="w-3.5 h-3.5" /> Borracha
               </button>
-              <input
-                type="color"
-                value={brushColor}
-                onChange={(e) => setBrushColor(e.target.value)}
-                aria-label="Cor do pincel"
-                className="w-10 h-10 rounded-xl bg-transparent border border-white/15 cursor-pointer"
-              />
+              <input type="color" value={brushColor} onChange={(e) => setBrushColor(e.target.value)}
+                aria-label="Cor do pincel" className="w-11 h-11 rounded-xl bg-transparent border border-white/15 cursor-pointer" />
             </div>
 
-            <p className="text-[11px] text-zinc-400">Amplia com + ou pinça; usa a mão para mover e desliga a mão para pintar com precisão.</p>
-            <label className="flex items-center gap-3 text-xs text-zinc-300">
-              <span>Espessura</span>
-              <input
-                type="range"
-                min={2}
-                max={32}
-                value={brushSize}
-                onChange={(e) => setBrushSize(Number(e.target.value))}
-                className="flex-1 accent-emerald-500"
-              />
-              <span className="font-mono w-10 text-right">{brushSize}px</span>
-            </label>
+            {drawMode === 'object' ? (
+              <div className="rounded-2xl border border-pink-400/35 bg-pink-500/10 p-3 space-y-2.5">
+                <p className="text-[11px] leading-relaxed text-pink-50">
+                  <b>Pincel automático por objeto/cor:</b> toca no copo, carro, pele ou outro objeto — ele
+                  seleciona a região daquela cor{safeObjectBoxes.length ? ' dentro do objeto identificado pela visão' : ''} (rosa).
+                  Toca noutras partes para somar. Depois pinta só a seleção, com luz e sombra mantidas.
+                </p>
+                {objectSelInfo ? (
+                  <p className="text-[11px] font-bold text-pink-100">
+                    🎯 {objectSelInfo.label} · {Math.round(objectSelInfo.coverage * 100)}% da imagem · cor tocada {objectSelInfo.sampleHex}
+                  </p>
+                ) : <p className="text-[11px] text-zinc-300">Ainda sem seleção — toca dentro do objeto.</p>}
+                <div className="flex flex-wrap gap-1.5">
+                  {RECOLOR_PRESETS.map((c) => (
+                    <button key={c.hex} type="button" disabled={!objectSelInfo || objectPaintBusy}
+                      onClick={() => void handlePaintSelectedObject(c.hex)}
+                      className="min-h-[40px] px-2.5 rounded-full text-[11px] font-bold border bg-white/6 text-zinc-100 border-white/12 disabled:opacity-40">
+                      {c.label}
+                    </button>
+                  ))}
+                  <button type="button" disabled={!objectSelInfo || objectPaintBusy}
+                    onClick={() => void handlePaintSelectedObject(brushColor)}
+                    className="min-h-[40px] px-3 rounded-full text-[11px] font-black bg-pink-400 text-zinc-950 disabled:opacity-40">
+                    {objectPaintBusy ? 'A pintar…' : `Pintar com a minha cor ${brushColor}`}
+                  </button>
+                  {objectSelInfo && (
+                    <button type="button" onClick={clearObjectSelection}
+                      className="min-h-[40px] px-3 rounded-full text-[11px] font-bold bg-white/6 text-zinc-200 border border-white/12">
+                      Limpar seleção
+                    </button>
+                  )}
+                </div>
+                <label className="flex items-center gap-3 text-xs text-zinc-200">
+                  <span className="shrink-0">Tolerância da cor</span>
+                  <input type="range" min={10} max={90} value={objectPaintTolerance}
+                    onChange={(e) => setObjectPaintTolerance(Number(e.target.value))} className="flex-1 accent-pink-400" />
+                  <span className="font-mono w-8 text-right">{objectPaintTolerance}</span>
+                </label>
+                <label className="flex items-center gap-3 text-xs text-zinc-200">
+                  <span className="shrink-0">Intensidade</span>
+                  <input type="range" min={15} max={100} value={Math.round(objectPaintStrength * 100)}
+                    onChange={(e) => setObjectPaintStrength(Number(e.target.value) / 100)} className="flex-1 accent-pink-400" />
+                  <span className="font-mono w-10 text-right">{Math.round(objectPaintStrength * 100)}%</span>
+                </label>
+                <p className="text-[10px] text-zinc-400">Pouca seleção? Sobe a tolerância e toca outra vez. Apanhou o fundo? Baixa a tolerância, limpa e toca de novo. Desfazer volta atrás.</p>
+              </div>
+            ) : (
+              <>
+                <p className="text-[11px] text-zinc-400">Amplia com + ou pinça; usa a mão para mover e desliga a mão para pintar com precisão.</p>
+                <label className="flex items-center gap-3 text-xs text-zinc-300">
+                  <span>Espessura</span>
+                  <input type="range" min={2} max={32} value={brushSize}
+                    onChange={(e) => setBrushSize(Number(e.target.value))} className="flex-1 accent-emerald-500" />
+                  <span className="font-mono w-10 text-right">{brushSize}px</span>
+                </label>
+              </>
+            )}
           </div>
         )}
 
