@@ -642,6 +642,8 @@ function rotate(v: V3, rx: number, ry: number, rz: number): V3 {
   return [x, y, z];
 }
 
+// near-plane-v212: sem corte de plano próximo, terreno/prédios entre a
+// câmara e o jogador eram ampliados em placas gigantes que tapavam tudo.
 export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number, offset: { x?: number; z?: number; focusX?: number; focusY?: number; focusZ?: number } = {}): Polygon3D[] { // mundo-grande-terreno-ambientes-v194 fisicas-terreno-camara-sprites-3ias-v200
   const camera = normalizeCamera(cameraInput);
   const polys: Polygon3D[] = [];
@@ -686,6 +688,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         const light = Math.abs((normal[0] * -0.45 + normal[1] * 0.8 + normal[2] * 0.55) / len);
         const projected = pts3.map(project);
         const depth = projected.reduce((s, q) => s + q[2], 0) / projected.length;
+        if (depth < 3.6) continue; // near-plane-v212
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
           fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
@@ -698,7 +701,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
       }
     }
   }
-  return polys.sort((a, b) => b.depth - a.depth);
+  return polys.filter((poly) => poly.depth >= 3.4).sort((a, b) => b.depth - a.depth); // near-plane-v212
 }
 
 /** efeitos-explosao-queda-particulas-v209: projeta um ponto 3D com a mesma

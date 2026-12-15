@@ -9,6 +9,8 @@ import { drawTexturedPolygon } from '../services/materials3d'; // texturas-mater
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
+import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
+import { loadQuality } from '../services/realistic3d';
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
@@ -42,6 +44,11 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0});
   const [runId,setRunId]=useState(0);
   const [audioOn,setAudioOn]=useState(()=>loadAudioProfile(project).enabled); // v204
+  const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
+  const runtimeProjectRef=useRef<Studio3DProject|null>(project);
+  const runtimeCameraRef=useRef<{yaw:number;pitch:number;zoom:number}|null>(null);
+  const runtimeFrameRef=useRef(0);
+  const threeActive=!threeFailed; const threeActiveRef=useRef(true); threeActiveRef.current=threeActive;
   const audioProfileRef=useRef(loadAudioProfile(project));
   const audioStartedRef=useRef(false);
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
@@ -234,9 +241,11 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const camBlend=Math.min(1,dt*5.5);
       rt.camX+=(rt.body.x-rt.camX)*camBlend;rt.camY+=(rt.body.y-rt.camY)*Math.min(1,dt*4);rt.camZ+=(rt.body.z-rt.camZ)*(endlessWorld?1:camBlend);
       const cam={yaw:endlessWorld?0:rt.cameraYaw,pitch:endlessWorld?24:Math.max(22,game.cameraPitch??27),zoom:endlessWorld?1.28:Math.max(1.3,game.cameraZoom??1.38)};
+      runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
+      if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
       const skyTop=world.environment==='desert'?'#2f7fd0':world.environment==='snow'?'#7fb6e8':world.environment==='city'?'#3b6ea5':'#1d6fd1';
-      const grad=ctx.createLinearGradient(0,0,0,H);
+      if(!threeActiveRef.current){const grad=ctx.createLinearGradient(0,0,0,H);
       grad.addColorStop(0,skyTop);grad.addColorStop(0.55,'#9fd3f2');grad.addColorStop(0.78,'#e8f6ff');grad.addColorStop(1,'#cfe8d8');
       ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
       const sunX=W*0.82,sunY=H*0.14,sunR=Math.min(W,H)*0.045;
@@ -246,12 +255,12 @@ export function Game3DPreview({ project, gallery, onClose }: {
       ctx.beginPath();ctx.arc(sunX,sunY,sunR,0,Math.PI*2);ctx.fillStyle='#fff3c4';ctx.fill();
       ctx.fillStyle='rgba(255,255,255,.88)';
       for(let ci=0;ci<7;ci++){const cx=((ci*0.173+frame*0.00006)%1.15-0.07)*W,cy=H*(0.07+(ci%3)*0.055),cw=W*0.055;
-        ctx.beginPath();ctx.ellipse(cx,cy,cw,cw*0.32,0,0,Math.PI*2);ctx.ellipse(cx+cw*0.55,cy+cw*0.08,cw*0.7,cw*0.26,0,0,Math.PI*2);ctx.fill();}
+        ctx.beginPath();ctx.ellipse(cx,cy,cw,cw*0.32,0,0,Math.PI*2);ctx.ellipse(cx+cw*0.55,cy+cw*0.08,cw*0.7,cw*0.26,0,0,Math.PI*2);ctx.fill();}}
       // graficos-3d-limpos-fullscreen-bola-v196: sem grelha sobre o terreno
       if(!world.enabled){ctx.strokeStyle='rgba(255,255,255,.12)';
       for(const line of projectGrid(cam,W,H,world)){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}}
       const [shakeX,shakeY]=screenShake(rt.shakePower,(now-rt.shakeAt)/1000);ctx.save();ctx.translate(shakeX,shakeY); // v209 tremor da cena
-      for(const poly of projectScene(runtimeProject,frame,cam,W,H,{focusX:game.cameraFollow===false?player.x:rt.camX,focusY:rt.camY,focusZ:game.cameraFollow===false?(player.z||0):rt.camZ})){ // v200 foco no jogador
+      for(const poly of (threeActiveRef.current?[]:projectScene(runtimeProject,frame,cam,W,H,{focusX:game.cameraFollow===false?player.x:rt.camX,focusY:rt.camY,focusZ:game.cameraFollow===false?(player.z||0):rt.camZ}))){ // v200 foco no jogador
         if(poly.spriteGalleryId||poly.spriteImageUrl){
           const url=(poly.spriteGalleryId?imageById.get(poly.spriteGalleryId):'')||poly.spriteImageUrl||'';
           const img=url?imageFor(url):null;
@@ -357,9 +366,13 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
+      {player&&threeActive&&<ThreeViewport project={project} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
+        quality={loadQuality()} imageById={imageById} focusId={player.id} onError={()=>setThreeFailed(true)}
+        projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef}
+        className="absolute inset-0 block w-full h-full touch-none" />}
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
         : <div className="absolute inset-0 grid place-items-center p-6 text-center">Ainda não há jogador visível. Volta ao estúdio e diz no chat: “corrige o jogo”.</div>}

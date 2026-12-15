@@ -1,4 +1,4 @@
-// botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
@@ -18,19 +18,26 @@ const PAL: Record<string, [string, string, string, string]> = {
   city: ['#4b5563', '#6b7280', '#9ca3af', '#2e7d32'], canyon: ['#a85b24', '#c47a35', '#e0a458', '#6b8e3a'],
 };
 
-export function ThreeViewport({ project, frame, camera, quality, imageById, onStats, focusId, onError }: {
+export function ThreeViewport({ project, frame, camera, quality, imageById, onStats, focusId, onError, projectRef, cameraRef, frameRef, className }: {
   project: Studio3DProject; frame: number; camera: Camera3D; quality: Quality3D; focusId?: string | null;
   imageById: Map<string, string>; onStats?: (s: RealisticStats) => void; onError?: () => void;
+  // v212: preview jogável alimenta projeto/câmara/frame por refs (sem
+  // re-render React a 60fps); o tick lê sempre o estado físico atual.
+  projectRef?: React.MutableRefObject<Studio3DProject | null>;
+  cameraRef?: React.MutableRefObject<Camera3D | null>;
+  frameRef?: React.MutableRefObject<number>;
+  className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const propsRef = useRef({ project, frame, camera, quality, imageById, focusId });
-  propsRef.current = { project, frame, camera, quality, imageById, focusId };
+  const propsRef = useRef({ project, frame, camera, quality, imageById, focusId, projectRef, cameraRef, frameRef });
+  propsRef.current = { project, frame, camera, quality, imageById, focusId, projectRef, cameraRef, frameRef };
   const statsRef = useRef(onStats); statsRef.current = onStats;
   const errorRef = useRef(onError); errorRef.current = onError;
 
   useEffect(() => {
     const canvas = ref.current; if (!canvas) return;
     let disposed = false; let raf = 0; let cleanup: (() => void) | null = null;
+    const liveProject = () => propsRef.current.projectRef?.current || propsRef.current.project;
     (async () => {
       try {
         const THREE: AnyObj = await import('three');
@@ -120,6 +127,9 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
 
         const worldGroup = new THREE.Group(); scene.add(worldGroup);
         const objectGroup = new THREE.Group(); scene.add(objectGroup);
+        const playerRing = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.68, 40),
+          new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+        playerRing.rotation.x = -Math.PI / 2;
         let water: AnyObj = null; let worldKey = ''; let treeCount = 0;
         const disposeGroup = (group: AnyObj) => {
           group.traverse((node: AnyObj) => {
@@ -130,7 +140,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           group.clear();
         };
         const buildWorld = () => {
-          const { project: p, quality: q } = propsRef.current;
+          const p = liveProject(); const { quality: q } = propsRef.current;
           const w = normalizeWorld3D(p.world);
           const key = q + JSON.stringify(w);
           if (key === worldKey) return;
@@ -158,6 +168,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             let col = y < -0.45 ? pal[0].clone().lerp(pal[1], Math.max(0, (y + 1.7) / 1.25))
               : pal[1].clone().lerp(pal[2], Math.min(1, (y + 0.45) / 2.3));
             if (y < waterY(w) + 0.22 && w.environment !== 'city') col.lerp(sand, 0.72);
+            if (w.environment === 'city') { // v212 ruas/passeios legíveis, sem placas escuras gigantes
+              const rx = Math.abs(((x % 6) + 6) % 6), rz = Math.abs(((z % 6) + 6) % 6);
+              const road = Math.min(rx, 6 - rx) < 0.62 || Math.min(rz, 6 - rz) < 0.62;
+              const walk = Math.min(rx, 6 - rx) < 0.95 || Math.min(rz, 6 - rz) < 0.95;
+              col = road ? new THREE.Color('#3f4756') : walk ? new THREE.Color('#9aa5b1') : new THREE.Color('#6f7d6a');
+            }
             col.lerp(rock, Math.min(0.82, slope * 1.15));
             const vary = 0.93 + hash(w.seed + 7, Math.round(x * 3), Math.round(z * 3)) * 0.14;
             colors.set([col.r * vary, col.g * vary, col.b * vary], i * 3);
@@ -174,12 +190,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const waterTex = detailTexture('#2b8fc4', '#bfe9ff', false); waterTex.repeat.set(9, 9);
           water = new THREE.Mesh(new THREE.PlaneGeometry(view, view, 1, 1),
             new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.56, depthWrite: false, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
-          water.rotation.x = -Math.PI / 2; water.position.y = waterY(w); water.receiveShadow = true; worldGroup.add(water);
+          water.rotation.x = -Math.PI / 2; water.visible = w.environment !== 'city'; water.position.y = waterY(w); // v212 cidade sem folha de água sobre as ruas water.receiveShadow = true; worldGroup.add(water);
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
           const spots: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
           for (let i = 0; i < prof.trees * 3 && spots.length < prof.trees; i++) {
             const x = (hash(w.seed + 31, i, 3) - 0.5) * (view - 3), z = (hash(w.seed + 37, i, 5) - 0.5) * (view - 3);
-            if (Math.hypot(x, z) < 4.6) continue;
+            if (Math.hypot(x, z) < (w.environment === 'city' ? 6.4 : 4.6)) continue; // v212 prédio nunca entre câmara e jogador no spawn
             const y = terrainHeightAt(w, x, z);
             if (y < waterY(w) + 0.06 || hash(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
             spots.push({ x, y, z, s: 0.8 + hash(w.seed, i, 6) * 0.85, r: hash(w.seed, i, 8) * Math.PI * 2 });
@@ -194,7 +210,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           };
           if (w.environment === 'city') {
             addInstanced(new THREE.BoxGeometry(1.25, 1, 1.25),
-              new THREE.MeshStandardMaterial({ map: detailTexture('#8fa3b8', '#334155', false), roughness: 0.55, metalness: 0.18 }),
+              new THREE.MeshStandardMaterial({ map: spriteTexture((g) => { g.fillStyle = '#93a7bd'; g.fillRect(0,0,256,256); for (let wy=14; wy<240; wy+=30) for (let wx=14; wx<240; wx+=30) { g.fillStyle = hash(w.seed, wx, wy) > 0.35 ? '#cfe9ff' : '#42566e'; g.fillRect(wx, wy, 18, 20); } }), roughness: 0.5, metalness: 0.15 }),
               (spot) => { const h = 1.8 + hash(w.seed, Math.round(spot.x * 10), Math.round(spot.z * 10)) * 4.6; dummy.position.set(spot.x, spot.y + h / 2, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(1, h, 1); });
           } else if (w.environment === 'desert' || w.environment === 'canyon') {
             addInstanced(new THREE.CapsuleGeometry(0.17, 0.95, 5, 10),
@@ -314,6 +330,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
             geo.setIndex(o.glb.indices); geo.computeVertexNormals();
             add(geo, 0, 0, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide, emissive: new THREE.Color('#1a1a1a'), emissiveIntensity: 0.35 }));
+            // v212: malha antiga esparsa (pontinhos verdes) ganha corpo sólido
+            // por baixo — o personagem está lá e vê-se, nunca um fantasma.
+            if (o.glb.indices.length < 9000) {
+              const bodyMat = new THREE.MeshStandardMaterial({ color: o.color || '#10b981', roughness: 0.65 });
+              add(new THREE.CapsuleGeometry(0.3, 0.72, 6, 14), 0, -0.08, -0.03, bodyMat);
+              add(new THREE.SphereGeometry(0.27, 20, 14), 0, 0.72, 0, new THREE.MeshStandardMaterial({ color: '#e8b58c', roughness: 0.65 }));
+            }
           } else add(new THREE.BoxGeometry(0.95, 0.95, 0.95));
           if (o.textureImageUrl && o.kind !== 'sprite' && o.kind !== 'glb') {
             const tex = new THREE.TextureLoader().load(o.textureImageUrl);
@@ -324,7 +347,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           return group;
         };
         const syncObjects = () => {
-          const p = propsRef.current.project;
+          const p = liveProject();
           const w = normalizeWorld3D(p.world);
           const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
           const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
@@ -395,7 +418,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const tick = () => {
           if (disposed) return;
           raf = requestAnimationFrame(tick);
-          const { project: p, frame: fr, camera: c, quality: q, focusId: fid } = propsRef.current; const w = normalizeWorld3D(p.world);
+          const p = liveProject(); const fr = propsRef.current.frameRef?.current ?? propsRef.current.frame; const c = propsRef.current.cameraRef?.current || propsRef.current.camera; const { quality: q, focusId: fid } = propsRef.current; const w = normalizeWorld3D(p.world);
           buildWorld(); syncObjects(); resize();
           const dt = Math.min(0.05, clock.getDelta());
           const t = clock.elapsedTime;
@@ -434,6 +457,14 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             target.z + Math.cos(yaw) * Math.cos(pitch) * dist,
           );
           cam.lookAt(target);
+          // v212: mundo acompanha o jogador no endless (por múltiplos do
+          // loop, altura idêntica) e anel luminoso marca o personagem.
+          worldGroup.position.z = w.mode === 'endless' ? Math.round(target.z / Math.max(1, w.loopLength)) * w.loopLength : 0;
+          sun.position.set(target.x - 14, 22, target.z + 9); sun.target.position.copy(target); sun.target.updateMatrixWorld();
+          if (!playerRing.parent) scene.add(playerRing);
+          playerRing.position.set(target.x, (w.enabled ? terrainHeightAt(w, target.x, target.z) : -1.05) + 0.07, target.z);
+          const pulse = 1 + Math.sin(t * 4) * 0.08; playerRing.scale.set(pulse, pulse, 1);
+          playerRing.visible = !!player;
           scene.fog.near = qualityProfile(q).fog * 0.55;
           scene.fog.far = qualityProfile(q).fog * 1.75;
           renderer.render(scene, cam);
@@ -457,5 +488,5 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
   }, []);
 
   return <canvas ref={ref} aria-label="Viewport Three.js HD: GLB com texturas e animação por ossos, arrasta para orbitar, pinça para zoom"
-    className="block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing" />;
+    className={className || "block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"} />;
 }
