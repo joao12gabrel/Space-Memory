@@ -214,7 +214,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:(profileId==='fps'||profileId==='survival'||hybridShooter)?performance.now()+3500:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...(profileId==='sports'?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...((profileId==='sports'||profileId==='sandbox-sports')?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -488,7 +488,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             chatAlertAtRef.current.set(o.id,now);
             pushChat(o.name,chatAlert({name:o.name,role:'enemy',objective:o.objective},'spotted'),'enemy'); // v226 policia/inimigo avisa
           }
-          if(profileId!=='sports'&&profileId!=='fishing'&&brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>2200
+          if(profileId!=='sports'&&profileId!=='sandbox-sports'&&profileId!=='fishing'&&brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>2200
             &&hasLineOfSight({x:st.x,y:groundAt(st.x,st.z)+1.3,z:st.z},{x:rt.body.x,y:rt.body.y+0.3,z:rt.body.z},collidersRef.current.filter(c=>c.id!==o.id))){ // v227 nao dispara atraves de parede/arvore
             rt.brainAttackAt.set(o.id,now);hurt(DAMAGE.enemyShot,now,`Jogador morreu (${o.name})`);rt.invincibleUntil=now+1400;
             say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
@@ -622,7 +622,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           } else if(rt.fishState==='cast'){rt.fishState='idle';say('🎣 Recolheste cedo — o peixe assustou-se. Lança com X',now);}
           else say('🎣 Lança a cana com X primeiro',now);
         }
-        if(profileId==='sports'&&!rt.spectator&&(pressed.has('attack')||pressed.has('interact'))&&now>=rt.attackReadyAt){
+        if((profileId==='sports'||profileId==='sandbox-sports')&&!rt.spectator&&(pressed.has('attack')||pressed.has('interact'))&&now>=rt.attackReadyAt){
           const ball=project.objects.find(o=>o.kind==='ball'&&o.visible);
           const pose=ball?rapierPoses.get(ball.id):undefined;
           const bx=pose?.x??ball?.x??0,bz=pose?.z??ball?.z??0;
@@ -639,7 +639,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.(25);
           } else say('⚽ Aproxima-te da bola para chutar (X) ou passar (Y)',now);
         }
-        if(pressed.has('attack')&&profileId!=='fishing'&&profileId!=='sports'&&!rt.spectator&&now>=rt.attackReadyAt){
+        if(pressed.has('attack')&&profileId!=='fishing'&&profileId!=='sports'&&profileId!=='sandbox-sports'&&!rt.spectator&&now>=rt.attackReadyAt){
           const weapon=weaponAt(rt.weaponIndex);
           const ranged=weapon.range>2;
           const shot=ranged?fireAmmo(rt.ammo,logic.systems,now):{ammo:rt.ammo,fired:true,needsReload:false};
@@ -667,7 +667,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
           }else{say(`${weapon.icon} ${weapon.name}`,now);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*0.9,rt.body.y+0.45,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*0.9,0.85);}}
         }
-        if(pressed.has('interact')&&profileId!=='fishing'&&profileId!=='sports'&&!rt.spectator){
+        if(pressed.has('interact')&&profileId!=='fishing'&&profileId!=='sports'&&profileId!=='sandbox-sports'&&!rt.spectator){
           const nearHouse=project.objects.find(o=>o.visible&&o.kind==='house'&&nearDoor(o,rt.body.x,rt.body.z,2.4));
           if(nearHouse){const open=!rt.doors.get(nearHouse.id);rt.doors.set(nearHouse.id,open);say(open?`🚪 Abriste a porta da ${nearHouse.name} — entra!`:`🚪 Fechaste a porta da ${nearHouse.name}`,now);playGameAudio(audioProfileRef.current,'door');fireLogic('interact',now);}
           else {

@@ -1,7 +1,7 @@
 // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v223 troca arma/personagem · v224 espectador/recarregar/placar
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'; // v273 pesca tem controlos próprios
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'; // v273 pesca tem controlos próprios
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
@@ -50,6 +50,8 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({jump:[' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Nota','Especial','Confirmar','Câmara'),runHint:'—',crouchHint:'—'},
  {id:'simulation',name:'Simulação / Construção',icon:'🏗️',description:'Mover câmara/personagem, colocar, remover, interagir e guardar.',
   keyboard:keys({jump:[' '],attack:['Backspace'],interact:['e','Enter']}),gamepad:pad('A / ✕','B / ○','Y / △'),touch:touch('Colocar','Remover','Usar','Câmara'),runHint:'—',crouchHint:'—'},
+ {id:'sandbox-sports',name:'Híbrido Minecraft + Futebol',icon:'🧱⚽',description:'Construir com blocos e jogar futebol: colocar, chutar, passar, remover.',
+  keyboard:keys({jump:[' '],attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
  {id:'fishing',name:'Pesca',icon:'🎣',description:'Mover no cais, lançar a cana, recolher quando o peixe morde.',
   keyboard:keys({attack:['j'],interact:['e']}),gamepad:pad(),touch:touch('Saltar','Lançar cana','Recolher','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
 ];
@@ -60,7 +62,8 @@ export function controlProfileFromText(text:string):ControlProfileId|null{
  if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
  if(/\b(luta|fighting|combate|murro|versus|1v1)\b/.test(t))return'fighting';
  const mcAt=t.search(/\b(minecraft|voxel|sandbox|blocos)\b/), footAt=t.search(/\b(futebol|penaltis?|baliza|golo|guarda-redes)\b/); // v288 primeira mencao
- if(mcAt>=0&&(footAt<0||mcAt<footAt))return'simulation'; // colocar/remover blocos
+ if(mcAt>=0&&footAt>=0)return'sandbox-sports'; // v291 híbrido: blocos + chutar/passar
+ if(mcAt>=0)return'simulation'; // colocar/remover blocos
  if(/\b(desporto|esporte|futebol|penaltis?|baliza|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
  if(/\b(sobrevivencia|survival|horror|terror|zumbis|zombies)\b/.test(t))return'survival';
  if(/\b(furtivo|stealth|ninja|escondido|silencioso)\b/.test(t))return'stealth';
@@ -111,5 +114,7 @@ export function validateGameControls():boolean{
   &&controlProfileFromText('futebol sem Minecraft')==='sports'
   &&controlProfileFromText('não é futebol, é Minecraft')==='simulation'
   &&controlProfileFromText('penáltis com guarda-redes')==='sports'
+  &&controlProfileFromText('Minecraft + futebol com blocos e balizas')==='sandbox-sports'
+  &&controlProfile('sandbox-sports').touch[0].hint==='Colocar bloco'&&controlProfile('sandbox-sports').touch[1].hint==='Chutar'&&controlProfile('sandbox-sports').crouchHint==='Remover bloco'
   &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar');
 }

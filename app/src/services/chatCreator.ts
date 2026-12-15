@@ -95,7 +95,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     // v288 Minecraft×futebol: primeira menção positiva manda; negado fora.
     const mcAt = tPos.search(/minecraft|voxel|sandbox|blocos|construir mundo/);
     const footAt = tPos.search(/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11/);
-    const genre = mcAt >= 0 && (footAt < 0 || mcAt < footAt) ? 'sandbox'
+    const genre = mcAt >= 0 ? 'sandbox' // v291 híbrido se futebol também positivo
       : /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(tPos) ? 'endless' // v250 antes de corrida; v266 termos negados fora
       : /pesca|peixe|fishing|cana de pesca|anzol/.test(tPos) ? 'fishing' // v285 pesca nunca adventure/forest
       : /futebol|penaltis?|baliza|golo|guarda-redes|bola|desporto|esporte/.test(tPos) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(tPos) ? 'fps'
@@ -108,7 +108,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
       : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'sandbox' ? 'plains' : 'forest'; // v285+v288
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : 'floresta'), timeOfDay }; // v290 tema PT, nunca plains/city crus
+      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : 'floresta'), timeOfDay }; // v290 tema PT, nunca plains/city crus
   }
   return null;
 }
@@ -159,11 +159,11 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const endless = genre === 'endless';
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
-    const profile = genre === 'sandbox' ? 'simulation' : genre; // v288 blocos colocar/remover; resto = ids de controlos
+    const mcFoot = genre === 'sandbox' && /futebol|baliza|golo/.test(normText(cmd.instruction)) && !/sem futebol|nao.*futebol/.test(normText(cmd.instruction)); const profile = mcFoot ? 'sandbox-sports' : genre === 'sandbox' ? 'simulation' : genre; // v291 híbrido blocos colocar/remover; resto = ids de controlos
     const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env === 'plains' ? 'campo' : env === 'forest' ? 'floresta' : 'pista'}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
-      : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'
+      : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : mcFoot ? 'Constrói com blocos e joga futebol no campo voxel: passa (Y), chuta (X)' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'
       : genre === 'fps' ? 'Mira, dispara e sobrevive'
       : genre === 'fighting' ? 'Vence as rondas de luta'
       : genre === 'survival' ? 'Explora, recolhe e sobrevive'
@@ -180,7 +180,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
              'cubo Barreira size=1.8,0.8,0.4 pos=-2.2,0.4,-7 cor=vermelho material=stone']
           : genre === 'sandbox'
             ? ['cubo BlocoRelva size=1,1,1 pos=-2.5,0.5,-4 cor=verde', 'cubo BlocoTerra size=1,1,1 pos=-1.5,0.5,-4 cor=castanho',
-               'cubo BlocoPedra size=1,1,1 pos=2.5,0.5,-4 cor=cinzento material=stone', 'cubo MesaCrafting size=0.9,0.7,0.9 pos=1.8,0.35,-1.8 cor=castanho material=wood']
+               'cubo BlocoPedra size=1,1,1 pos=2.5,0.5,-4 cor=cinzento material=stone', 'cubo MesaCrafting size=0.9,0.7,0.9 pos=1.8,0.35,-1.8 cor=castanho material=wood', ...(mcFoot ? ['esfera BolaFutebol size=0.62 pos=11,0.35,-6 cor=branco anim=bounce','cubo BalizaVoxel size=5,2.2,0.15 pos=11,1.1,-16 cor=branco'] : [])]
             : genre === 'sports'
               ? ['esfera Bola size=0.62 pos=0,0.35,-6 cor=branco anim=bounce', 'cubo Baliza size=5.2,2.2,0.15 pos=0,1.1,-18 cor=branco']
               : ['esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
@@ -213,7 +213,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
           hud: { ...prevLogic.hud, scoreEnabled: true, coinsEnabled: endless || /moeda/.test(normText(cmd.instruction)),
             healthEnabled: genre !== 'racing' && genre !== 'puzzle', ammoEnabled: genre === 'fps' || genre === 'survival' || hybrid } }) }) };
     const player = next.objects.find((o) => o.role === 'player');
-    if (player) { player.animation = endless || racing ? 'run' : 'idle'; const pen = /penalti/.test(normText(cmd.instruction)); player.x = genre === 'sports' && !pen ? -0.9 : 0; player.z = pen ? -13.1 : genre === 'sports' ? -4.7 : 0; } // v290 junto da bola
+    if (player) { player.animation = endless || racing ? 'run' : 'idle'; const pen = /penalti/.test(normText(cmd.instruction)); player.x = mcFoot ? 9.6 : genre === 'sports' && !pen ? -0.9 : 0; player.z = pen ? -13.1 : mcFoot ? -3.4 : genre === 'sports' ? -4.7 : 0; } // v290 junto da bola
     void GENRE_ANIM;
   } else if (cmd.kind === 'effects') {
     code = ['esfera FocoEfeito size=0.4 pos=0,1.6,2 cor=laranja brilho=1.6 anim=bounce',

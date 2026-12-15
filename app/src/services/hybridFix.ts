@@ -52,8 +52,8 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
     if (logic.systems.spectatorEnabled) bad.push('espectador');
     if (logic.hud.ammoEnabled) bad.push('munições no HUD');
     if (logic.coverEnabled) bad.push('cobertura FPS');
-    if (genre === 'sandbox' && logic.systems.teamsEnabled) bad.push('equipas de futebol');
-    if (genre === 'sandbox' && logic.systems.scoreboardEnabled) bad.push('placar de futebol');
+    if (genre === 'sandbox' && variant !== 'sandbox-football' && logic.systems.teamsEnabled) // v291 híbrido tem equipas bad.push('equipas de futebol');
+    if (genre === 'sandbox' && variant !== 'sandbox-football' && logic.systems.scoreboardEnabled) bad.push('placar de futebol');
     if (bad.length) push({
       id: 'sistemas-outro-genero', severity: 'erro',
       title: `Sistemas de shooter num jogo ${genre}`,
@@ -235,7 +235,7 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
   switch (id) {
     case 'sistemas-outro-genero':
       return withLogic(p, (l) => ({ ...l, coverEnabled: false, hud: { ...l.hud, ammoEnabled: false },
-        systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' ? false : l.systems.scoreboardEnabled } })); // v288
+        systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' ? false : l.systems.scoreboardEnabled } })); // v288
     case 'gps-minimapa-fora-genero':
       return withLogic(p, (l) => ({ ...l, gpsEnabled: false, minimapEnabled: false }));
     case 'bola-redonda': {
