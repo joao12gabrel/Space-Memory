@@ -22,10 +22,10 @@ export interface RapierPropWorld {
   free: () => void;
 }
 
-const DYNAMIC_KINDS = new Set(['cube', 'sphere', 'cylinder', 'cone', 'capsule', 'torus']);
+const DYNAMIC_KINDS = new Set(['cube', 'sphere', 'ball', 'cylinder', 'cone', 'capsule', 'torus']);
 export const isRapierDynamicProp = (o: Object3D): boolean =>
   o.visible && !o.locked && DYNAMIC_KINDS.has(o.kind)
-  && (o.role === 'prop' || o.role === undefined);
+  && (o.role === 'prop' || o.role === undefined || o.kind === 'ball'); // v278 bola futebol Rapier
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, Number.isFinite(v) ? v : a));
 const half = (v: number) => clamp(Math.abs(v) / 2, 0.08, 2.2);
@@ -84,14 +84,14 @@ export async function createRapierPropWorld(
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic()
       .setTranslation(o.x, startY, o.z || 0)
       .setLinearDamping(0.08).setAngularDamping(0.25).setCcdEnabled(true));
-    const desc = o.kind === 'sphere' || o.kind === 'ball' as never
+    const desc = o.kind === 'sphere' || o.kind === 'ball'
       ? RAPIER.ColliderDesc.ball(Math.max(hx, hy, hz))
       : o.kind === 'cylinder' || o.kind === 'cone'
         ? RAPIER.ColliderDesc.cylinder(hy, Math.max(hx, hz))
         : o.kind === 'capsule'
           ? RAPIER.ColliderDesc.capsule(Math.max(0.05, hy - hx), hx)
           : RAPIER.ColliderDesc.cuboid(hx, hy, hz);
-    world.createCollider(desc.setFriction(0.75).setRestitution(o.kind === 'sphere' ? 0.45 : 0.12).setDensity(1), body);
+    world.createCollider(desc.setFriction(0.75).setRestitution(o.kind === 'sphere' || o.kind === 'ball' ? 0.55 : 0.12).setDensity(1), body);
     bodies.set(o.id, body);
   }
   let acc = 0;

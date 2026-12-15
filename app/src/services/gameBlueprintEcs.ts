@@ -261,6 +261,12 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(obj('cylinder', 'Cana de pesca', '#334155', { x:0.55, y:0.55, z:-1.15, sx:0.05, sy:2.4, sz:0.05, rx:52, rz:-18, material:'wood', objective:'Interage (Y) para pescar' }));
     out.push(obj('sphere', 'Bóia', '#ef4444', { x:0.9, y:-0.62, z:-3.4, sx:0.22, sy:0.22, sz:0.22, emissive:0.35, animation:'bounce' }));
     out.push(obj('cylinder', 'Balde de peixes', '#0ea5e9', { x:-1.15, y:-0.72, z:0.7, sx:0.55, sy:0.65, sz:0.55, material:'metal', objective:'Peixes apanhados' }));
+    // v278 cais com vida: tabuas, juncos, pedras, nenufares, lanternas
+    for(let i=0;i<6;i++) out.push(obj('cube',`Tabua do cais ${i+1}`,'#a06a35',{x:0,y:-0.6,z:-1.4-i*1.05,sx:3.2,sy:0.06,sz:0.12,material:'wood'}));
+    for(const [x,z] of [[-2.2,-3],[-2.5,-6],[2.3,-8.5],[-2,-10],[2.6,-2.2]] as const) out.push(obj('cone','Junco da margem','#22c55e',{x,y:-0.45,z,sx:0.5,sy:1.3,sz:0.5,animation:'bounce'}));
+    for(const [x,z] of [[-3,-4.5],[3.4,-6],[-2.8,-8]] as const) out.push(obj('sphere','Pedra da margem','#94a3b8',{x,y:-0.8,z,sx:0.9,sy:0.55,sz:0.8,material:'stone'}));
+    for(const [x,z] of [[-1.6,-5],[1.8,-7],[-1.2,-11]] as const) out.push(obj('cylinder','Nenufar','#16a34a',{x,y:-0.66,z,sx:0.7,sy:0.05,sz:0.7,animation:'bounce'}));
+    for(const x of [-1.45,1.45]){out.push(obj('cylinder','Poste lanterna','#5b3a1e',{x,y:0.1,z:-6.8,sx:0.12,sy:1.7,sz:0.12,material:'wood'}));out.push(obj('sphere','Lanterna do cais','#fde68a',{x,y:1.05,z:-6.8,sx:0.3,sy:0.3,sz:0.3,emissive:0.9,animation:'bounce'}));}
     const fishAt: Array<[number, number, string]> = [[-2.6,-5.5,'#38bdf8'],[2.4,-4.6,'#fb923c'],[-1.8,-9,'#a78bfa'],[3.2,-10.5,'#34d399'],[0.6,-12,'#f472b6']];
     fishAt.forEach(([x, z, color], i) => {
       out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.72, z, sx:0.75, sy:0.34, sz:0.34, rz:90, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe visível — pesca com Y/interagir' }));

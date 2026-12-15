@@ -15,7 +15,7 @@ export interface Particle {
   life: number; maxLife: number; size: number; color: string;
   gravity: number; drag: number; bounce: number; floorY: number; spin: number;
 }
-export const MAX_PARTICLES = 420;
+export const MAX_PARTICLES = 140;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 // RNG determinístico (seed) — testes reproduzíveis, sem Math.random solto.
 export function effectRng(seed = 1) {
@@ -47,20 +47,20 @@ export function spawnEffect(kind: EffectKind, x: number, y: number, z: number, o
     gravity: -9.8, drag: 0.6, bounce: 0.35, floorY, spin: (rnd() - 0.5) * 12, ...p,
   });
   if (kind === 'explosion') {
-    const n = Math.round(70 * intensity);
+    const n = Math.round(34 * intensity);
     for (let i = 0; i < n; i++) {
       const a = rnd() * Math.PI * 2, up = rnd() * 1.5 - 0.15, sp = (2.2 + rnd() * 5.2) * intensity;
       push({ vx: Math.cos(a) * sp, vy: up * sp * 0.85, vz: Math.sin(a) * sp,
         maxLife: 0.55 + rnd() * 0.9, size: 0.07 + rnd() * 0.16 * intensity, drag: 1.6, bounce: 0.45 });
     }
     // Núcleo de fumo que sobe devagar depois do clarão.
-    for (let i = 0; i < Math.round(16 * intensity); i++) {
+    for (let i = 0; i < Math.round(6 * intensity); i++) {
       const a = rnd() * Math.PI * 2;
       push({ kind: 'smoke', vx: Math.cos(a) * (0.4 + rnd()), vy: 1.1 + rnd() * 1.6, vz: Math.sin(a) * (0.4 + rnd()),
         maxLife: 1.1 + rnd() * 1.2, size: 0.22 + rnd() * 0.3, gravity: 1.4, drag: 1.1, bounce: 0 });
     }
   } else if (kind === 'fall-dust' || kind === 'land-ring') {
-    const n = Math.round((kind === 'land-ring' ? 42 : 26) * intensity);
+    const n = Math.round((kind === 'land-ring' ? 20 : 12) * intensity);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rnd() * 0.35, sp = (1.4 + rnd() * 2.6) * intensity;
       push({ x: x + Math.cos(a) * 0.25, y: floorY + 0.06, z: z + Math.sin(a) * 0.25,
@@ -69,37 +69,37 @@ export function spawnEffect(kind: EffectKind, x: number, y: number, z: number, o
     }
   } else if (kind === 'sparks') {
     const dir = opts.dirX ?? 1;
-    for (let i = 0; i < Math.round(30 * intensity); i++) {
+    for (let i = 0; i < Math.round(14 * intensity); i++) {
       push({ vx: dir * (1.5 + rnd() * 4), vy: 1 + rnd() * 3.4, vz: (rnd() - 0.5) * 3.4,
         maxLife: 0.3 + rnd() * 0.55, size: 0.035 + rnd() * 0.05, drag: 0.9, bounce: 0.55 });
     }
   } else if (kind === 'confetti') {
-    for (let i = 0; i < Math.round(54 * intensity); i++) {
+    for (let i = 0; i < Math.round(26 * intensity); i++) {
       const a = rnd() * Math.PI * 2;
       push({ vx: Math.cos(a) * (0.6 + rnd() * 2), vy: 3 + rnd() * 3.6, vz: Math.sin(a) * (0.6 + rnd() * 2),
         maxLife: 1 + rnd() * 1.1, size: 0.06 + rnd() * 0.07, gravity: -5.4, drag: 1.8, bounce: 0.2 });
     }
   } else if (kind === 'smoke') {
-    for (let i = 0; i < Math.round(18 * intensity); i++) {
+    for (let i = 0; i < Math.round(2 * intensity); i++) {
       push({ vx: (rnd() - 0.5) * 0.9, vy: 0.9 + rnd() * 1.4, vz: (rnd() - 0.5) * 0.9,
         maxLife: 0.9 + rnd() * 1.1, size: 0.18 + rnd() * 0.26, gravity: 1.2, drag: 1, bounce: 0 });
     }
   } else if (kind === 'shockwave') {
-    const n = 36;
+    const n = 18;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, sp = 5.2 * intensity;
       push({ y: floorY + 0.12, vx: Math.cos(a) * sp, vy: 0.15, vz: Math.sin(a) * sp,
         maxLife: 0.42, size: 0.11, gravity: 0, drag: 3.4, bounce: 0 });
     }
   } else if (kind === 'foot-dust' || kind === 'splash') {
-    const splash=kind==='splash'; const n=Math.round((splash?22:12)*intensity);
+    const splash=kind==='splash'; const n=Math.round((splash?12:4)*intensity);
     for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,sp=(splash?0.7:0.35)+rnd()*(splash?1.8:1.1)*intensity;
       push({x:x+Math.cos(a)*0.16,y:floorY+0.05,z:z+Math.sin(a)*0.16,
       vx:Math.cos(a)*sp-(opts.dirX??0)*0.35,vy:(splash?1.4:0.35)+rnd()*(splash?2.2:0.8)*intensity,vz:Math.sin(a)*sp,
       maxLife:splash?0.45+rnd()*0.5:0.5+rnd()*0.65,size:splash?0.035+rnd()*0.06:0.08+rnd()*0.14,
       gravity:splash?-9.8:-2.4,drag:splash?0.7:2.6,bounce:splash?0.25:0});}
   } else { // trail
-    for (let i = 0; i < Math.round(7 * intensity); i++) {
+    for (let i = 0; i < Math.round(2 * intensity); i++) {
       push({ vx: -(opts.dirX ?? 1) * (0.5 + rnd()), vy: 0.25 + rnd() * 0.7, vz: (rnd() - 0.5) * 0.8,
         maxLife: 0.35 + rnd() * 0.4, size: 0.07 + rnd() * 0.1, gravity: -1.6, drag: 2.4, bounce: 0 });
     }

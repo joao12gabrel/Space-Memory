@@ -243,7 +243,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const say=(message:string,now:number)=>{rt.message=message;rt.messageUntil=now+2200;};
     // efeitos-explosao-queda-particulas-v209: explosão/queda/faíscas/confete
     const fx=(kind:EffectKind,x:number,y:number,z:number,intensity=1,dirX=rt.dir)=>{
-      rt.particles=[...rt.particles,...spawnEffect(kind,x,y,z,{intensity,floorY:groundAt(x,z),dirX,seed:Math.floor(performance.now())+rt.particles.length})].slice(-420);
+      rt.particles=[...rt.particles,...spawnEffect(kind,x,y,z,{intensity,floorY:groundAt(x,z),dirX,seed:Math.floor(performance.now())+rt.particles.length})].slice(-140);
     };
     const shake=(power:number)=>{rt.shakeAt=performance.now();rt.shakePower=power;};
 
@@ -567,8 +567,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
               const fxZ=rt.body.z+(Math.abs(rt.body.vz)>Math.abs(rt.body.vx)?0:side);
               const gy=groundAt(fxX,fxZ); const inWater=world.enabled&&world.environment!=='city'&&gy<waterY(world)-0.14; // v226 margem seca = poeira
               if(inWater){fx('splash',fxX,waterY(world)+0.04,fxZ,running?1.25:0.85);playGameAudio(audioProfileRef.current,'splash');}
-              else{fx('foot-dust',fxX,gy+0.04,fxZ,running?1.35:0.75);playGameAudio(audioProfileRef.current,running?'run':'step');}
-              if(running)fx('trail',rt.body.x-rt.dir*0.4,gy+0.16,rt.body.z,0.9);
+              else{playGameAudio(audioProfileRef.current,running?'run':'step');} // v278 sem fumo/rasto constante
             }
           }
         }
@@ -841,6 +840,12 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   },[runId]);
 
   const holdPointersRef=useRef(new Map<GameAction,Set<number>>());
+  const [touchUI]=useState(()=>typeof window!=='undefined'&&(window.matchMedia?.('(pointer:coarse)').matches||'ontouchstart' in window)); // v278 PC sem pad no ecra
+  const [stick,setStick]=useState({x:0,y:0}); const stickRef=useRef(-1);
+  const stickMove=(e:React.PointerEvent)=>{const r=(e.currentTarget as HTMLElement).getBoundingClientRect();let dx=(e.clientX-(r.left+r.width/2))/(r.width/2);let dy=(e.clientY-(r.top+r.height/2))/(r.height/2);const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m;}setStick({x:dx,y:dy});
+    const set=(a:GameAction,on:boolean)=>{if(on){if(!actionsRef.current.has(a))pressedRef.current.add(a);actionsRef.current.add(a);}else actionsRef.current.delete(a);};
+    set('left',dx<-0.35);set('right',dx>0.35);if(profileId!=='endless'){set('up',dy<-0.35);set('down',dy>0.35);}};
+  const stickEnd=()=>{stickRef.current=-1;setStick({x:0,y:0});for(const a of ['left','right','up','down'] as GameAction[])actionsRef.current.delete(a);};
   const hold=(action:GameAction)=>({
     onPointerDown:(e:React.PointerEvent)=>{e.preventDefault();startAudio();
       try{(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);}catch{/* ok */}
@@ -1148,22 +1153,26 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           </div>
         </section>)}
 
-      {/* D-pad completo: esquerda/direita + profundidade cima/baixo */}
-      <div className="absolute z-20 left-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-3 grid-rows-3 gap-1 w-[min(42vw,168px)] aspect-square" aria-label="Direções">
-        <span/>{profileId==='endless'?<span/>:<button type="button" {...hold('up')} className={`${btn} text-2xl`} aria-label="Para longe">▲</button>}<span/>
-        <button type="button" {...hold('left')} className={`${btn} text-2xl`} aria-label="Esquerda">◀</button>
-        {profileId==='endless'?<span/>:<button type="button" {...hold('down')} className={`${btn} text-2xl`} aria-label="Para perto">▼</button>}
-        <button type="button" {...hold('right')} className={`${btn} text-2xl`} aria-label="Direita">▶</button>
-        <span/>{profile.crouchHint!=='—'?<button type="button" {...hold('crouch')} className={`${btn} text-[11px]`}>{profile.crouchHint.toUpperCase()}</button>:<span/>}<span/>
-      </div>
+      {/* v278 analogico PSP (telemovel) · PC nao mostra pad */}
+      {touchUI&&<div className="absolute z-20 left-3 bottom-[max(16px,env(safe-area-inset-bottom))] w-[min(38vw,150px)] aspect-square rounded-full bg-white/10 backdrop-blur border border-white/25 touch-none select-none" aria-label="Analogico de movimento"
+        onPointerDown={(e)=>{e.preventDefault();startAudio();stickRef.current=e.pointerId;try{(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);}catch{/*ok*/}stickMove(e);}}
+        onPointerMove={(e)=>{if(stickRef.current===e.pointerId)stickMove(e);}}
+        onPointerUp={stickEnd} onPointerCancel={stickEnd} onLostPointerCapture={stickEnd} onContextMenu={(e)=>e.preventDefault()}>
+        <span className="absolute left-1/2 top-1 text-white/60 text-xs">▲</span><span className="absolute left-1/2 bottom-1 text-white/60 text-xs">▼</span>
+        <span className="absolute left-1.5 top-1/2 text-white/60 text-xs">◀</span><span className="absolute right-1.5 top-1/2 text-white/60 text-xs">▶</span>
+        <span className="absolute left-1/2 top-1/2 w-[44%] aspect-square rounded-full bg-white/25 border border-white/40 shadow-xl" style={{transform:`translate(calc(-50% + ${stick.x*34}px),calc(-50% + ${stick.y*34}px))`}} />
+      </div>}
+      {profile.crouchHint!=='—'&&touchUI&&<button type="button" {...hold('crouch')} className={`${btn} absolute z-20 left-[min(42vw,170px)] bottom-[max(16px,env(safe-area-inset-bottom))] min-w-[56px] min-h-[44px] px-2 text-[10px]`}>{profile.crouchHint.toUpperCase()}</button>}
+      {!touchUI&&<p className="absolute z-20 bottom-2 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/85 bg-black/55 rounded-full px-3 py-1.5 whitespace-nowrap">⌨️ WASD/setas mover · Espaço {profile.touch[0].hint} · J {profile.touch[1].hint||'ação'} · K {profile.touch[2].hint||'interagir'} · arrasta o rato: câmara</p>}
 
-      {/* Botões de ação estilo gamepad */}
-      <div className="absolute z-20 right-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 w-[min(38vw,142px)]" aria-label="Ações">
-        {profile.touch[1].hint?<button type="button" {...hold('attack')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">X</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>:<span/>}
-        {profile.touch[2].hint?<button type="button" {...hold('interact')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">Y</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>:<span/>}
-        {profile.runHint!=='—'?<button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-base leading-none">LT</span><span className="text-[9px]">{profile.runHint}</span></button>:<span/>}
-        <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">A</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
-      </div>
+      {/* Botões de ação estilo PSP */}
+
+      {touchUI&&<div className="absolute z-20 right-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 w-[min(38vw,142px)]" aria-label="Ações PSP">
+        {profile.touch[1].hint?<button type="button" {...hold('attack')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">□</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>:<span/>}
+        {profile.touch[2].hint?<button type="button" {...hold('interact')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">△</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>:<span/>}
+        {profile.runHint!=='—'?<button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">○</span><span className="text-[9px]">{profile.runHint}</span></button>:<span/>}
+        <button type="button" {...hold('jump')} className={`${btn} w-full aspect-square flex-col !bg-emerald-400 !text-emerald-950`}><span className="text-xl leading-none">✕</span><span className="text-[9px]">{profile.touch[0].hint}</span></button>
+      </div>}
       {weaponsOn&&!menuOpen&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label={perspective==='first'?'Mira e arma em primeira pessoa':'Mira central e arma'} data-crosshair="mira-hibrido-v262">
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-3xl font-black drop-shadow-[0_1px_5px_rgba(0,0,0,.95)]" aria-hidden>+</div>
         {perspective!=='first'&&<p className="absolute right-[8%] bottom-[18%] text-[11px] font-black text-white bg-black/60 rounded-full px-2.5 py-1">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>}
