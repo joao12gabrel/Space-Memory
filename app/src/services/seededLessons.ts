@@ -24,6 +24,16 @@ export const SEEDED_LESSONS: LearnedLesson[] = [
     sentiment: 'positive',
     createdAt: 1797323100000,
   },
+  {
+    id: 'seed_daily_2026_12_15_remover_fundo_contorno',
+    category: 'style',
+    summary:
+      'Remover fundo / completar contorno: a franja clara ou colorida à volta do objeto vem de píxeis semitransparentes (alfa 10-60%) que ainda guardam a cor do fundo antigo (C_obs = alfa*F + (1-alfa)*B). Correção leve em 3 passagens só no canal alfa/RGB da borda, sem inventar objeto: (1) encolher a máscara 1-2px (choke proporcional: max(1, round(0,002*min(largura,altura))), teto 4px) para cortar o anel mais contaminado; (2) suavizar a borda (feather gaussiano ~0,75x o choke) só no alfa, nunca desfocar o RGB do objeto; (3) descontaminar a cor da franja com F = clamp((C_obs - (1-alfa)*B_local)/alfa, 0, 255), estimando B_local dos píxeis vizinhos transparentes e protegendo alfa<0,05; onde faltarem píxeis junto ao objeto, propagar a cor dos píxeis opacos vizinhos do objeto para a banda semitransparente. Fechar pequenas falhas/buracos encostados ao objeto antes do feather. Diagnosticar: franja só em fundo escuro = contaminação de cor; borda serrilhada = máscara dura sem feather; franja só após reduzir = premultiplicação. Exportar PNG com alfa reto (straight), redimensionar só depois de descontaminar. Registar método/sujeito/cobertura/modo de falha e pares original+máscara+resultado+feedback para treino futuro, sem afirmar aprendizagem antes de treino real.',
+    context:
+      'Lição diária 2026-12-15 (backlog do Joao: Completar contorno). Fontes: artaimis.com/guides/ai-transparent-png-white-halo-2px-matte-choke-edge-math; nandai.org/blog/alpha-matting-luminance-trimap-edge-decontamination-browser; comfy.icu/node/1hew_ImageAlphaEdge.',
+    sentiment: 'positive',
+    createdAt: 1797357120000,
+  }
 ];
 
 export function mergeSeededLessons(existing: LearnedLesson[]): LearnedLesson[] {

@@ -478,6 +478,12 @@ export function selectLessonsForPrompt(
       ) {
         score += 100;
       }
+      if (
+        /(remover fundo|tirar fundo|fundo transparente|contorno|franja|mascara|recorte|background)/.test(promptText) &&
+        lesson.id === 'seed_daily_2026_12_15_remover_fundo_contorno'
+      ) {
+        score += 100;
+      }
       return { lesson, index, score };
     })
     .sort((a, b) => b.score - a.score || a.index - b.index)
