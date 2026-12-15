@@ -1,12 +1,12 @@
 # Teste Space Memory v166
 
-✅ 142 · ❌ 0
+✅ 147 · ❌ 0
 
-- ✅ Versão v191 visível
+- ✅ Versão v196 visível
 - ✅ Resposta sem clutter v117
 - ✅ Compositor largura total botões abaixo v114
 - ✅ Página principal compacta v113
-- ✅ Index React v191
+- ✅ Index React v196
 - ✅ Chat estilo ChatGPT v117
 - ✅ Teclado visualViewport v117
 - ✅ Chat Básico/Médio/Super
@@ -144,3 +144,8 @@
 - ✅ Skill 3D inteligente v188 dataset/câmara/nova aba
 - ✅ SLM secção própria topo + biblioteca jogos + passos chat v189
 - ✅ Texturas materiais animação realista 3D v191
+- ✅ Assets texturas licenciados v192
+- ✅ Vida câmara reorganizado + passos vivos + Gemini 40-50 v193
+- ✅ Mundo grande terreno ambientes sandbox codigo v194
+- ✅ Mundo infinito loop mapa IA viewport maior v195
+- ✅ Gráficos 3D limpos fullscreen bola custom v196

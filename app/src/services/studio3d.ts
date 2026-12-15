@@ -14,7 +14,7 @@ export type { Material3DKind } from './materials3d';
 export const studio3dVersion = 'studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
-export type Object3DKind = 'character' | 'sprite' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane';
+export type Object3DKind = 'character' | 'ball' | 'sprite' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
 export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim';
 
@@ -86,11 +86,11 @@ export interface Studio3DProject {
 }
 
 export const KIND_LABEL: Record<Object3DKind, string> = {
-  character: 'Personagem', sprite: 'Personagem real 3D', cube: 'Cubo', sphere: 'Esfera',
+  character: 'Personagem', ball: 'Personagem bola', sprite: 'Personagem real 3D', cube: 'Cubo', sphere: 'Esfera',
   cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão',
 };
 export const KIND_ICON: Record<Object3DKind, string> = {
-  character: '🧍', sprite: '🖼️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
+  character: '🧍', ball: '⚽', sprite: '🖼️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
   cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜',
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
@@ -104,16 +104,17 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981'): Object3D {
   const base: Object3D = {
-    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'sprite' ? 'Personagens' : 'Objetos',
+    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' ? 'Personagens' : 'Objetos',
     color, role: kind === 'plane' ? 'background' : 'prop', roughness: 0.55, metallic: 0.1,
-    material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : 'smooth', textureScale: 1, textureStrength: 0.75, emissive: 0, opacity: 1,
+    material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : kind === 'ball' ? 'checker' : 'smooth', textureScale: 1, textureStrength: kind === 'ball' ? 0.45 : 0.75, emissive: 0, opacity: 1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
     sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
-    visible: true, locked: false, animation: kind === 'character' ? 'idle' : 'none',
+    visible: true, locked: false, animation: kind === 'character' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
     animSpeed: 1, animAmp: 1, keyframes: [],
   };
   if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
   if (kind === 'sprite') { base.sx = 1.5; base.sy = 1.9; }
+  if (kind === 'ball') { base.sx = base.sy = base.sz = 1.05; base.y = -0.25; }
   return base;
 }
 
@@ -150,7 +151,7 @@ export function loadStudio3DProject(): Studio3DProject {
     const objects = p.objects.slice(0, 40).map((o) => ({
       ...o,
       material: o.material || (o.kind === 'plane' ? 'grass' as const : 'smooth' as const), textureScale: o.textureScale ?? 1, textureStrength: o.textureStrength ?? 0.75, emissive: o.emissive ?? 0, opacity: o.opacity ?? 1,
-      role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'sprite' ? 'player' as const : 'prop' as const),
+      role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' ? 'player' as const : 'prop' as const),
     }));
     // Só um jogador principal: os restantes personagens passam a NPC.
     let playerSeen = false;
@@ -279,9 +280,32 @@ export function characterMeshes(color: string, phase: number, animation: Animati
   ];
 }
 
+export function ballCharacterMeshes(color: string, phase: number, animation: Animation3DKind): Mesh[] {
+  // graficos-3d-limpos-fullscreen-bola-v196: personagem bola com cara,
+  // bochechas, bracinhos e pezinhos; rola/saltita conforme a animacao.
+  const roll = animation === 'walk' || animation === 'run' ? Math.sin(phase * (animation === 'run' ? 3.2 : 2)) * 14 : 0;
+  const squash = animation === 'bounce' || animation === 'jump' ? Math.abs(Math.sin(phase)) * 0.12 : 0;
+  const dark = '#1f2937';
+  return [
+    { ...sphereMesh(0.68, 0, 0, 0), color },
+    { ...sphereMesh(0.1, -0.24, 0.16, 0.6), color: '#ffffff' },
+    { ...sphereMesh(0.1, 0.24, 0.16, 0.6), color: '#ffffff' },
+    { ...sphereMesh(0.05, -0.24, 0.16, 0.69), color: dark },
+    { ...sphereMesh(0.05, 0.24, 0.16, 0.69), color: dark },
+    { ...boxMesh(0, -0.16, 0.64, 0.3, 0.06, 0.04, 0, 0, roll * 0.2), color: dark },
+    { ...sphereMesh(0.11, -0.42, -0.05, 0.5), color: '#fda4af' },
+    { ...sphereMesh(0.11, 0.42, -0.05, 0.5), color: '#fda4af' },
+    { ...boxMesh(-0.72, -0.05 + Math.sin(phase * 2) * 0.08, 0, 0.34, 0.16, 0.16, 0, 24, 0), color },
+    { ...boxMesh(0.72, -0.05 - Math.sin(phase * 2) * 0.08, 0, 0.34, 0.16, 0.16, 0, -24, 0), color },
+    { ...boxMesh(-0.28, -0.72 + squash, 0.1, 0.3, 0.14, 0.42), color: '#f8fafc' },
+    { ...boxMesh(0.28, -0.72 + squash, 0.1, 0.3, 0.14, 0.42), color: '#f8fafc' },
+  ];
+}
+
 export function objectMeshes(o: Object3D, phase: number): Mesh[] {
   switch (o.kind) {
     case 'character': return characterMeshes(o.color, phase, o.animation);
+    case 'ball': return ballCharacterMeshes(o.color, phase, o.animation);
     case 'cube': return [boxMesh(0, 0, 0, 1.15, 1.15, 1.15)];
     case 'sphere': return [sphereMesh(0.68)];
     case 'cylinder': return [latheMesh([[0.001,-0.65],[0.5,-0.65],[0.5,0.65],[0.001,0.65]], 16)];
@@ -393,7 +417,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
           fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
-          material: mesh.color && o.kind === 'character' ? 'fabric' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
+          material: mesh.color && o.kind === 'character' ? 'fabric' : mesh.color && o.kind === 'ball' ? 'smooth' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
           depth, objectId: o.id,
           cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
           cy: projected.reduce((s, q) => s + q[1], 0) / projected.length,
@@ -441,6 +465,7 @@ const COLOR_WORDS: Record<string, string> = {
   branco: '#f8fafc', branca: '#f8fafc', preto: '#111827', preta: '#111827', dourado: '#f59e0b', cinzento: '#94a3b8',
 };
 const KIND_WORDS: Array<[RegExp, Object3DKind]> = [
+  [/\b(personagem bola|bola personagem|boneco bola|bola com cara)\b/, 'ball'],
   [/\b(cubo|caixa)\b/, 'cube'], [/\b(esfera|bola)\b/, 'sphere'], [/\bcilindro\b/, 'cylinder'],
   [/\bcone\b/, 'cone'], [/\b(anel|torus|donut)\b/, 'torus'], [/\bcapsula\b/, 'capsule'], [/\b(plano|chao)\b/, 'plane'],
 ];
@@ -485,6 +510,9 @@ export function parseStudio3DChatCommand(text: string): Studio3DChatCommand | nu
   if (mention && wantsCreate && (mentions3d || /\bpersonagem\b/.test(t))) {
     return { kind: 'add-gallery', objectKind: 'sprite', animation: animation === 'none' ? 'bounce' : animation, mention, name, color, instruction: raw };
   }
+  if (wantsCreate && /\b(personagem bola|bola personagem|boneco bola|bola com cara)\b/.test(t)) {
+    return { kind: 'create-character', objectKind: 'ball', animation: animation === 'none' ? 'bounce' : animation, name: name || 'Personagem bola', color: color || '#f97316', material, instruction: raw };
+  }
   if (wantsCreate && /\bpersonagem\b/.test(t) && (mentions3d || animation !== 'none' || name)) {
     return { kind: 'create-character', objectKind: 'character', animation: animation === 'none' ? 'wave' : animation, name, color, material, instruction: raw };
   }
@@ -510,6 +538,9 @@ export function applyStudio3DChatCommand(p: Studio3DProject, cmd: Studio3DChatCo
     object.animation = cmd.animation;
     if (cmd.material) { const preset = materialPreset(cmd.material); object.material = cmd.material; object.roughness = preset.roughness; object.metallic = preset.metallic; object.emissive = preset.emissive; }
     object.x = (p.objects.filter((o) => o.kind !== 'plane').length % 3 - 1) * 1.4;
+    if ((object.kind === 'character' || object.kind === 'ball') && !p.objects.some((o) => o.role === 'player')) {
+      object.role = 'player'; object.collection = 'Jogo · Jogador';
+    }
     const project = { ...p, objects: [...p.objects, object].slice(0, 40), updatedAt: Date.now() };
     return { project, selectedId: object.id, message: `${KIND_ICON[object.kind]} Criei **${object.name}** no Estúdio 3D${cmd.animation !== 'none' ? ` com animação **${ANIMATION_LABEL[cmd.animation]}**` : ''}. Podes mover/rodar/escalar nas Propriedades e adicionar keyframes na timeline.` };
   }
@@ -525,7 +556,7 @@ export function applyStudio3DChatCommand(p: Studio3DProject, cmd: Studio3DChatCo
   if (cmd.kind === 'animate') {
     const wanted = normText(cmd.name || '');
     const target = (wanted && p.objects.find((o) => normText(o.name).includes(wanted) || wanted.includes(normText(o.name))))
-      || p.objects.find((o) => o.kind === 'character' || o.kind === 'sprite')
+      || p.objects.find((o) => o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite')
       || p.objects.find((o) => o.kind !== 'plane');
     if (!target) return { project: p, message: 'Ainda não há personagem/objeto para animar. Diz: “cria uma personagem 3D chamada Robo azul a dançar”.' };
     const project = { ...p, objects: p.objects.map((o) => o.id === target.id ? { ...o, animation: cmd.animation } : o), updatedAt: Date.now() };
@@ -537,7 +568,9 @@ export function applyStudio3DChatCommand(p: Studio3DProject, cmd: Studio3DChatCo
 export const STUDIO3D_HELP = [
   '🎮 **Estúdio Jogo 3D (Blender leve + jogo jogável; sem aba 2D)**',
   '• `/3d` — abre o estúdio (outliner, viewport, propriedades, timeline)',
-  '• “cria uma personagem 3D chamada Robo azul a dançar”',
+  '• “cria uma personagem 3D chamada Robo azul a dançar” · “cria uma personagem bola laranja a saltitar” (graficos-3d-limpos-fullscreen-bola-v196)',
+  '• Personagem personalizada: “adiciona @foto ao 3D” (galeria), /sprites gato (licenciado), /assets personagem gato, ou importa no painel Assets — entra como jogador/personagem',
+  '• Cada parte, breve: Cena=viewport grande (⛶ tela cheia) · Mundo=terreno/ambientes/infinito · Outliner=camadas/objetos · Propriedades=posição/cor/textura/animação · Timeline=frames/keyframes · Jogo=regras/controlos · Assets=texturas/personagens licenciados · Sprites=pintar/importar · Biblioteca=jogos guardados · Exportar=JSON/OBJ/HTML',
   '• “cria um cubo 3D vermelho a girar” / “cria uma esfera 3D a saltitar”',
   '• “adiciona @gato ao 3D” — a foto da galeria vira personagem animada',
   '• “anima o Robo a acenar/correr/atacar/agachar/nadar”',
@@ -597,6 +630,7 @@ function meshes(o,ph){const sw=o.animation==='walk'||o.animation==='dance'?Math.
  if(o.kind==='character')return[{...sph(.34,0,.78,0),c:'#f2c49b'},{...box(0,.18,0,.62,.78,.38),c:o.color},
  {...box(-.46,.28,0,.18,.68,.18),c:o.color},{...box(.46,.42,0,.18,.68,.18),c:o.color},
  {...box(-.2+sw,-.62,0,.22,.78,.22),c:'#1f2937'},{...box(.2-sw,-.62,0,.22,.78,.22),c:'#1f2937'}];
+ if(o.kind==='ball')return[{...sph(.68,0,0,0),c:o.color},{...sph(.1,-.24,.16,.6),c:'#ffffff'},{...sph(.1,.24,.16,.6),c:'#ffffff'},{...box(-.28,-.72,.1,.3,.14,.42),c:'#f8fafc'},{...box(.28,-.72,.1,.3,.14,.42),c:'#f8fafc'}];
  if(o.kind==='sphere')return[sph(.68,0,0,0)];if(o.kind==='plane')return[{v:[[-.5,0,-.5],[.5,0,-.5],[.5,0,.5],[-.5,0,.5]],f:[[0,1,2,3]]}];
  return[box(0,0,0,1.1,1.1,1.1)]}
 function shade(hex,l){const n=parseInt(hex.slice(1),16),f=.45+l*.75;return'rgb('+[16,8,0].map(s=>Math.min(255,((n>>s)&255)*f|0)).join(',')+')'}

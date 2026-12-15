@@ -1,4 +1,4 @@
-// texturas-materiais-animacao-realista-v191: materiais procedurais próprios
+// graficos-3d-limpos-fullscreen-bola-v196 + texturas-materiais-animacao-realista-v191: materiais procedurais próprios
 // (sem downloads nem assets copiados). Desenhados em canvas dentro de cada
 // polígono projetado: madeira, pedra, relva, metal, tecido, armadura, lava,
 // gelo, tijolo, camuflado e xadrez — com luz/relevo simples para dar vida.
@@ -74,12 +74,19 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
         ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
       }
     } else if (mat === 'grass' || mat === 'fabric') {
-      ctx.lineWidth = Math.max(1, step * 0.14);
-      for (let x = minX; x < maxX; x += step * 0.55) {
-        ctx.strokeStyle = mat === 'grass' ? (hash(x + seed) > 0.45 ? 'rgba(74,222,128,.65)' : 'rgba(20,83,45,.7)') : 'rgba(255,255,255,.28)';
-        ctx.beginPath(); ctx.moveTo(x, maxY); ctx.lineTo(x + (hash(x) - 0.5) * step, mat === 'grass' ? minY + hash(x + 9) * h * 0.55 : minY); ctx.stroke();
+      // graficos-3d-limpos-fullscreen-bola-v196: pontinhos/cerdas curtas,
+      // nunca linhas longas atravessando a face (os "risquinhos" do terreno).
+      const count = Math.max(8, Math.min(90, Math.round(w * h / (step * step * 2.4))));
+      ctx.lineWidth = Math.max(1, step * 0.12); ctx.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const cx = minX + hash(seed + i * 3.7) * w, cy = minY + hash(seed + i * 6.1) * h;
+        const len = Math.min(step * 0.42, 3 + hash(seed + i) * 5);
+        ctx.strokeStyle = mat === 'grass'
+          ? (hash(seed + i * 9) > 0.45 ? 'rgba(134,239,172,.42)' : 'rgba(20,83,45,.45)')
+          : (i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.16)');
+        ctx.beginPath(); ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + (hash(seed + i * 4) - 0.5) * len, cy - len); ctx.stroke();
       }
-      if (mat === 'fabric') for (let y = minY; y < maxY; y += step * 0.55) { ctx.strokeStyle = 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.moveTo(minX, y); ctx.lineTo(maxX, y); ctx.stroke(); }
     } else if (mat === 'metal' || mat === 'armor' || mat === 'ice') {
       const g = ctx.createLinearGradient(minX, minY, maxX, maxY);
       g.addColorStop(0, 'rgba(255,255,255,.75)'); g.addColorStop(0.38, 'rgba(255,255,255,.05)');
@@ -102,8 +109,8 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
   // Luz de cima + sombra em baixo + brilho emissivo: volume, não quadradinho.
   if (w * h < 260 && !(poly.emissive || 0)) { ctx.restore(); return; }
   const light = ctx.createLinearGradient(minX, minY, minX, maxY);
-  light.addColorStop(0, `rgba(255,255,255,${0.2 + (poly.emissive || 0) * 0.35})`);
-  light.addColorStop(0.55, 'rgba(255,255,255,0)'); light.addColorStop(1, 'rgba(0,0,0,.28)');
+  light.addColorStop(0, `rgba(255,255,255,${0.12 + (poly.emissive || 0) * 0.35})`);
+  light.addColorStop(0.55, 'rgba(255,255,255,0)'); light.addColorStop(1, 'rgba(0,0,0,.16)');
   ctx.fillStyle = light; ctx.fillRect(minX, minY, w, h);
   ctx.restore();
 }

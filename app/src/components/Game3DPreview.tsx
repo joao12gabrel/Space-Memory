@@ -20,7 +20,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
 }) {
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const player = project.objects.find((o) => o.role === 'player' && o.visible)
-    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'sprite') && o.visible);
+    || project.objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible);
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
   const rootRef = useRef<HTMLDivElement|null>(null);
   const canvasRef = useRef<HTMLCanvasElement|null>(null);
@@ -196,8 +196,9 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const grad=ctx.createLinearGradient(0,0,0,H);
       grad.addColorStop(0,'#172554');grad.addColorStop(0.62,'#14532d');grad.addColorStop(1,'#052e16');
       ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
-      ctx.strokeStyle='rgba(255,255,255,.18)';
-      for(const line of projectGrid(cam,W,H,world,{x:follow,z:followZ})){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}
+      // graficos-3d-limpos-fullscreen-bola-v196: sem grelha sobre o terreno
+      if(!world.enabled){ctx.strokeStyle='rgba(255,255,255,.12)';
+      for(const line of projectGrid(cam,W,H,world,{x:follow,z:followZ})){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}}
       for(const poly of projectScene(runtimeProject,frame,cam,W,H,{x:follow,z:followZ})){
         if(poly.spriteGalleryId||poly.spriteImageUrl){
           const url=(poly.spriteGalleryId?imageById.get(poly.spriteGalleryId):'')||poly.spriteImageUrl||'';
@@ -210,7 +211,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(poly.spriteName){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(poly.spriteName.slice(0,24),poly.cx,poly.cy+22);}
           continue;
         }
-        const textureUrl=(poly.textureGalleryId?imageById.get(poly.textureGalleryId):'')||poly.textureImageUrl||'';drawTexturedPolygon(ctx,poly,textureUrl?imageFor(textureUrl):null); // assets-texturas-licenciados-v192ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));ctx.closePath();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.stroke();
+        const textureUrl=(poly.textureGalleryId?imageById.get(poly.textureGalleryId):'')||poly.textureImageUrl||'';drawTexturedPolygon(ctx,poly,textureUrl?imageFor(textureUrl):null); // assets-texturas-licenciados-v192ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));ctx.closePath();if(poly.objectId!=='__terrain__'&&poly.objectId!=='__water__'){ctx.strokeStyle='rgba(0,0,0,.16)';ctx.lineWidth=1;ctx.stroke();}
       }
       if(pausedRef.current||rt.state!=='playing'){
         ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';

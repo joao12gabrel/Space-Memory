@@ -1054,7 +1054,7 @@ export default function App() {
             setThinkingStatus(`🧱 Passo ${i + 1}/${steps.length} · ${steps[i]}…`);
             await new Promise((resolve) => setTimeout(resolve, 220));
           }
-          const folderName = assetCmd.folder || (assetCmd.assetKind === 'texture' ? 'Texturas' : assetCmd.assetKind === 'background' ? 'Fundos' : 'Assets');
+          const folderName = assetCmd.folder || (assetCmd.assetKind === 'texture' ? 'Texturas' : assetCmd.assetKind === 'background' ? 'Fundos' : assetCmd.assetKind === 'character' ? 'Personagens' : 'Assets'); // graficos-3d-limpos-fullscreen-bola-v196
           let dest = findProjectByName(projects, folderName);
           if (!dest) {
             const baseConv = createDefaultConversation('Conversa geral', []);
@@ -1077,10 +1077,10 @@ export default function App() {
           if (imported.length) {
             setGallery((prev) => [...imported, ...prev]);
             ranked.forEach((r) => { if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || ''); });
-            if (assetCmd.assetKind === 'asset') {
-              const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0], 'idle', 'prop');
+            if (assetCmd.assetKind === 'asset' || assetCmd.assetKind === 'character') {
+              const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0], assetCmd.assetKind === 'character' ? 'bounce' : 'idle', assetCmd.assetKind === 'character' ? 'player' : 'prop');
               saveStudio3DProject(added.project);
-              content = `📦 Importei ${imported.length} asset(s) licenciado(s) de “${assetCmd.query}” para a pasta “${folderName}”:\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\nO primeiro já entrou na cena como **${added.object.name}**; os outros estão na galeria/painel Assets.`;
+              content = `${assetCmd.assetKind === 'character' ? '🧍' : '📦'} Importei ${imported.length} ${assetCmd.assetKind === 'character' ? 'personagem(ns)' : 'asset(s)'} licenciado(s) de “${assetCmd.query}” para a pasta “${folderName}”:\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\nO primeiro já entrou na cena como **${added.object.name}**; os outros estão na galeria/painel Assets.`;
             } else {
               const targetHint = assetCmd.assetKind === 'background' ? 'chão' : assetCmd.targetHint;
               const applied = applyTextureToObject(loadStudio3DProject(), { galleryId: imported[0].id, imageUrl: ranked[0].imageUrl, name: ranked[0].title, attribution: ranked[0].attribution, license: ranked[0].license, sourceUrl: ranked[0].sourceUrl }, targetHint);
@@ -2064,7 +2064,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v195
+            Space Memory · v196
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

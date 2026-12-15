@@ -1,11 +1,11 @@
 {
-  "at": "2026-12-15T05:31:27.155Z",
-  "version": "v195",
-  "pass": 146,
+  "at": "2026-12-15T05:38:41.666Z",
+  "version": "v196",
+  "pass": 147,
   "fail": 0,
   "results": [
     {
-      "name": "Versão v193 visível",
+      "name": "Versão v196 visível",
       "ok": true,
       "detail": ""
     },
@@ -25,7 +25,7 @@
       "detail": ""
     },
     {
-      "name": "Index React v195",
+      "name": "Index React v196",
       "ok": true,
       "detail": ""
     },
@@ -731,6 +731,11 @@
     },
     {
       "name": "Mundo infinito loop mapa IA viewport maior v195",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gráficos 3D limpos fullscreen bola custom v196",
       "ok": true,
       "detail": ""
     }

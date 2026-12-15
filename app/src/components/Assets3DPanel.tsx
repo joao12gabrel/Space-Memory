@@ -17,7 +17,7 @@ import { validateSpriteImport } from '../services/spriteStudio';
 import type { Object3D } from '../services/studio3d';
 
 const CHIPS = ['madeira', 'pedra', 'relva', 'tijolo', 'metal', 'tecido', 'mármore', 'areia', 'couro', 'ferrugem'];
-const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos' };
+const FOLDER: Record<Asset3DKind, string> = { texture: 'Texturas', asset: 'Assets', background: 'Fundos', character: 'Personagens' }; // graficos-3d-limpos-fullscreen-bola-v196
 
 export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, onSaveGalleryItem, onApplyTexture, onAddToScene, onNotice }: {
   gallery: GalleryItem[];
@@ -26,7 +26,7 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
   selected: Object3D | null;
   onSaveGalleryItem: (item: GalleryItem) => void;
   onApplyTexture: (source: TextureSource) => void;
-  onAddToScene: (item: GalleryItem) => void;
+  onAddToScene: (item: GalleryItem, asPlayer?: boolean) => void;
   onNotice: (msg: string) => void;
 }) {
   const [kind, setKind] = useState<Asset3DKind>('texture');
@@ -85,7 +85,7 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
         description: 'Asset/textura importado pelo utilizador do próprio telemóvel.',
       };
       onSaveGalleryItem(item);
-      onApplyTexture(textureSourceFromGallery(item));
+      if (kind === 'character') onAddToScene(item, true); else onApplyTexture(textureSourceFromGallery(item));
     };
     reader.onerror = () => setError('Não consegui ler essa imagem.');
     reader.readAsDataURL(file);
@@ -98,22 +98,23 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
         <span className="text-[10px] px-2 py-1 rounded-full bg-cyan-400/15 text-cyan-100 border border-cyan-300/25">Openverse/Wikimedia sem chave · stock com a tua chave · sem Google/Bing</span>
       </div>
       <p className="text-[11px] leading-relaxed text-zinc-400">
-        Procura texturas/assets reais, importa do telemóvel ou usa a tua galeria — aplicar muda logo
-        <b className="text-zinc-200"> {selected?.name || 'o objeto selecionado'}</b> no viewport e no jogo.
-        Pelo chat: <b className="text-zinc-200">/assets madeira</b> · “procura textura de pedra e aplica ao chão” · “usa @foto como textura do cubo”.
+        Procura texturas/assets/personagens reais, importa do telemóvel ou usa a tua galeria.
+        Textura aplica em <b className="text-zinc-200">{selected?.name || 'o objeto selecionado'}</b>;
+        <b className="text-zinc-200"> Personagem</b> entra como jogador personalizado.
+        Pelo chat: <b className="text-zinc-200">/assets madeira</b> · <b className="text-zinc-200">/assets personagem gato</b> · “procura personagem de robô para o jogo”.
       </p>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tipo de asset">
         {(Object.keys(ASSET_KIND_LABEL) as Asset3DKind[]).map((k) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
             className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${kind === k ? 'bg-cyan-400 text-cyan-950 border-cyan-300' : 'bg-white/7 border-white/12'}`}>
-            {k === 'texture' ? '🧱' : k === 'asset' ? '📦' : '🌄'} {ASSET_KIND_LABEL[k]}
+            {k === 'texture' ? '🧱' : k === 'asset' ? '📦' : k === 'character' ? '🧍' : '🌄'} {ASSET_KIND_LABEL[k]}
           </button>
         ))}
       </div>
       <div className="flex gap-1.5">
         <input aria-label="Procurar asset ou textura licenciada" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 60))}
           onKeyDown={(e) => { if (e.key === 'Enter') void search(); }}
-          placeholder="Ex.: madeira, pedra, relva, castelo…"
+          placeholder={kind === 'character' ? "Ex.: gato, robô, herói, dragão…" : "Ex.: madeira, pedra, relva, castelo…"}
           className="min-h-[48px] flex-1 min-w-0 rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
         <button type="button" disabled={busy} onClick={() => void search()}
           className="min-h-[48px] px-4 rounded-xl bg-cyan-400 text-cyan-950 text-sm font-black flex items-center gap-1.5 disabled:opacity-50">
@@ -142,9 +143,9 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
               <p className="text-[11px] font-bold leading-tight line-clamp-2">{r.title}</p>
               <p className="text-[10px] leading-tight text-zinc-400">{r.source} · {r.license}<br />{r.creator}</p>
               <div className="grid grid-cols-2 gap-1">
-                <button type="button" onClick={() => applyLicensed(r)}
-                  className="min-h-[42px] rounded-lg bg-cyan-400 text-cyan-950 text-[11px] font-black">Aplicar</button>
-                <button type="button" onClick={() => { const item = importLicensed(r); onAddToScene(item); }}
+                <button type="button" onClick={() => { if (kind === 'character') onAddToScene(importLicensed(r), true); else applyLicensed(r); }}
+                  className="min-h-[42px] rounded-lg bg-cyan-400 text-cyan-950 text-[11px] font-black">{kind === 'character' ? '🧍 Jogador' : 'Aplicar'}</button>
+                <button type="button" onClick={() => { const item = importLicensed(r); onAddToScene(item, kind === 'character'); }}
                   className="min-h-[42px] rounded-lg bg-white/8 text-[11px] font-bold">+ Cena</button>
               </div>
               <button type="button" onClick={() => { importLicensed(r); onNotice(`✓ “${r.title}” guardado na galeria (pasta ${FOLDER[kind]}, licença ${r.license}).`); }}
@@ -157,15 +158,15 @@ export function Assets3DPanel({ gallery, activeProjectId, stockKeys, selected, o
       )}
       {!!gallery.length && (
         <div>
-          <p className="text-[11px] font-bold text-zinc-300">🖼️ Da tua galeria → textura de {selected?.name || 'objeto selecionado'}</p>
+          <p className="text-[11px] font-bold text-zinc-300">🖼️ Da tua galeria → {kind === 'character' ? 'personagem/jogador personalizado' : `textura de ${selected?.name || 'objeto selecionado'}`}</p>
           <div className="mt-1.5 flex gap-2 overflow-x-auto pb-1">
             {gallery.slice(0, 40).map((g) => (
               <button key={g.id} type="button" title={`Usar ${galleryItemLabel(g)} como textura`}
-                onClick={() => onApplyTexture(textureSourceFromGallery(g))}
+                onClick={() => { if (kind === 'character') onAddToScene(g, true); else onApplyTexture(textureSourceFromGallery(g)); }}
                 className="shrink-0 w-[76px] rounded-xl border border-white/10 bg-black/30 p-1 hover:border-cyan-300/50">
                 <img src={g.imageUrl} alt={galleryItemLabel(g)} loading="lazy" className="w-full h-[58px] object-cover rounded-lg" />
                 <span className="block text-[10px] truncate mt-1">{galleryItemLabel(g)}</span>
-                <span className="text-[10px] text-cyan-300">textura</span>
+                <span className="text-[10px] text-cyan-300">{kind === 'character' ? 'jogador' : 'textura'}</span>
               </button>
             ))}
           </div>

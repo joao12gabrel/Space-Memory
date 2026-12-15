@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195';
+export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -174,14 +174,14 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
   const cells = Math.min(28, Math.max(18, Math.round(w.size / 2)));
   const half = w.size / 2, step = w.size / cells;
   const polys: Polygon3D[] = [];
-  const push = (pts3: Array<[number, number, number]>, fill: string, opacity = 1, material: Polygon3D['material'] = 'grass') => {
+  const push = (pts3: Array<[number, number, number]>, fill: string, opacity = 1, material: Polygon3D['material'] = 'grass', depthBias = 0, seedHint = 0) => {
     const projected = pts3.map(project);
     polys.push({
       points: projected.map((q) => [q[0], q[1]] as [number, number]), fill,
-      depth: projected.reduce((s, q) => s + q[2], 0) / projected.length,
+      depth: projected.reduce((s, q) => s + q[2], 0) / projected.length + depthBias,
       objectId: '__terrain__', cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
       cy: projected.reduce((s, q) => s + q[1], 0) / projected.length, size: 0,
-      material, textureScale: 1.6, textureStrength: 0.55, opacity, seed: polys.length * 17 + w.seed,
+      material, textureScale: 1.6, textureStrength: 0.3, opacity, seed: seedHint || w.seed,
     });
   };
 
@@ -196,13 +196,19 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       let fill = hNorm < 0.38 ? palette.low : hNorm < 0.72 ? palette.mid : palette.high;
       if (w.environment === 'city' && (ix % 6 === 0 || iz % 6 === 0)) fill = '#1f2937'; // ruas
       if (hash2(w.seed + 77, ix, iz) > 0.93) fill = palette.high;
-      push([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], fill, 1,
-        w.environment === 'desert' || w.environment === 'island' ? 'checker' : w.environment === 'snow' ? 'smooth' : 'grass');
-      // Lados do bloco onde há desnível (frente e direita chegam para ler volume).
-      const yFront = Math.round(terrainHeightAt(w, cx, z1 + step / 2) / 0.42) * 0.42;
-      if (y - yFront > 0.2) push([[x0, y, z1], [x1, y, z1], [x1, yFront, z1], [x0, yFront, z1]], palette.side, 1, 'stone');
-      const yRight = Math.round(terrainHeightAt(w, x1 + step / 2, cz) / 0.42) * 0.42;
-      if (y - yRight > 0.2) push([[x1, y, z0], [x1, y, z1], [x1, yRight, z1], [x1, yRight, z0]], palette.side, 1, 'stone');
+      // graficos-3d-limpos-fullscreen-bola-v196: topo ligeiramente maior
+      // (fecha costuras entre células) + os 4 lados onde há desnível, para
+      // nunca se ver buracos/falhas no terreno seja qual for o ângulo.
+      const ov = step * 0.035, cellSeed = w.seed + ix * 131 + iz * 197;
+      push([[x0 - ov, y, z0 - ov], [x1 + ov, y, z0 - ov], [x1 + ov, y, z1 + ov], [x0 - ov, y, z1 + ov]], fill, 1,
+        w.environment === 'desert' || w.environment === 'island' || w.environment === 'snow' ? 'smooth' : 'grass', 0, cellSeed);
+      const qy = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.42) * 0.42;
+      const yFront = qy(cx, z1 + step / 2), yBack = qy(cx, z0 - step / 2);
+      const yRight = qy(x1 + step / 2, cz), yLeft = qy(x0 - step / 2, cz);
+      if (y - yFront > 0.2) push([[x0, y, z1], [x1, y, z1], [x1, yFront, z1], [x0, yFront, z1]], palette.side, 1, 'stone', -0.02, cellSeed + 1);
+      if (y - yBack > 0.2) push([[x1, y, z0], [x0, y, z0], [x0, yBack, z0], [x1, yBack, z0]], palette.side, 1, 'stone', 0.02, cellSeed + 2);
+      if (y - yRight > 0.2) push([[x1, y, z0], [x1, y, z1], [x1, yRight, z1], [x1, yRight, z0]], palette.side, 1, 'stone', -0.01, cellSeed + 3);
+      if (y - yLeft > 0.2) push([[x0, y, z1], [x0, y, z0], [x0, yLeft, z0], [x0, yLeft, z1]], palette.side, 1, 'stone', 0.01, cellSeed + 4);
 
       // Água onde o terreno desce abaixo do nível.
       if (y < waterY(w) - 0.05) {

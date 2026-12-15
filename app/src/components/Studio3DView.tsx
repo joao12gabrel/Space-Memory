@@ -23,7 +23,7 @@ import {
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
-const KINDS: Object3DKind[] = ['character', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane'];
+const KINDS: Object3DKind[] = ['character', 'ball', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane']; // graficos-3d-limpos-fullscreen-bola-v196
 const ANIMATIONS = Object.keys(ANIMATION_LABEL) as Animation3DKind[];
 
 export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGalleryItem, onOpenGallery, onOpenSettings, slmConfigured, onPreviewGame }: {
@@ -56,6 +56,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [codeTest, setCodeTest] = useState('');
   const [testingCode, setTestingCode] = useState(false);
   const [mapDesc, setMapDesc] = useState(''); // mundo-infinito-loop-mapa-ia-viewport-v195
+  const [canvasSize, setCanvasSize] = useState({ w: 1100, h: 880 }); // graficos-3d-limpos-fullscreen-bola-v196: backing store = tamanho real x DPR
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
@@ -72,7 +73,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   });
 
   const selected = project.objects.find((o) => o.id === selectedId)
-    || project.objects.find((o) => o.kind === 'character' || o.kind === 'sprite')
+    || project.objects.find((o) => o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite')
     || project.objects[0] || null;
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
 
@@ -92,6 +93,23 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     return () => window.clearInterval(t);
   }, [playing, lifeMode]);
 
+  useEffect(() => { // graficos-3d-limpos-fullscreen-bola-v196: canvas nitido sem esticar
+    const canvas = canvasRef.current; if (!canvas) return;
+    const resize = () => {
+      const r = canvas.getBoundingClientRect(); if (!r.width || !r.height) return;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const w = Math.max(320, Math.min(1800, Math.round(r.width * dpr)));
+      const h = Math.max(320, Math.min(1600, Math.round(r.height * dpr)));
+      setCanvasSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+    };
+    resize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    ro?.observe(canvas);
+    window.addEventListener('resize', resize);
+    document.addEventListener('fullscreenchange', resize);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', resize); document.removeEventListener('fullscreenchange', resize); };
+  }, []);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
@@ -104,10 +122,12 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     sun.addColorStop(0,'rgba(251,191,36,.55)'); sun.addColorStop(0.25,'rgba(249,115,22,.18)'); sun.addColorStop(1,'rgba(249,115,22,0)');
     ctx.fillStyle=sun; ctx.fillRect(0,0,W,H);
     if (ambient) for (let i=0;i<42;i++){ const x=(i*97+lifeTick*(0.35+(i%5)*0.12))%W; const y=(i*61+Math.sin((lifeTick+i*9)/12)*14+H)%H; ctx.beginPath(); ctx.arc(x,y,1+(i%3),0,Math.PI*2); ctx.fillStyle=i%4?'rgba(167,243,208,.35)':'rgba(251,191,36,.55)'; ctx.fill(); }
-    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
+    // graficos-3d-limpos-fullscreen-bola-v196: sem grelha por cima do terreno
+    if (!normalizeWorld3D(project.world).enabled) {
+    ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 1;
     for (const line of projectGrid(displayCamera, W, H, project.world)) {
       ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
-    }
+    } }
     // yaw-null-personagem-real-menus-v186: cache de imagens reais — não
     // recriar Image a cada frame (flicker/personagem que nunca aparece).
     const imgs = new Map<string, HTMLImageElement>();
@@ -173,9 +193,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         poly.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.closePath();
         if (project.shading === 'solid') drawTexturedPolygon(ctx, poly, textureImgs.get(poly.objectId)); // assets-texturas-licenciados-v192
-        ctx.strokeStyle = selected?.id === poly.objectId ? '#f59e0b' : 'rgba(0,0,0,.45)';
-        ctx.lineWidth = selected?.id === poly.objectId ? 2 : 1;
-        ctx.stroke();
+        // graficos-3d-limpos-fullscreen-bola-v196: sem contorno no terreno
+        // nem laranja em cada face do selecionado (parecia wireframe partido);
+        // seleção lê-se no HUD/outliner. Wireframe continua a desenhar linhas.
+        if (project.shading === 'wireframe') { ctx.strokeStyle = 'rgba(251,191,36,.75)'; ctx.lineWidth = 1; ctx.stroke(); }
+        else if (poly.objectId !== '__terrain__' && poly.objectId !== '__water__') {
+          ctx.strokeStyle = 'rgba(0,0,0,.14)'; ctx.lineWidth = 1; ctx.stroke();
+        }
       }
       ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '12px system-ui'; ctx.textAlign = 'left';
       ctx.fillText(`🎥 ${lifeMode==='cinematic'?'Câmara cinematográfica':lifeMode==='orbit'?'Órbita viva':lifeMode==='dolly'?'Dolly suave':'Câmara fixa'} · Frame ${frame + 1}/${project.durationFrames}`, 12, 20);
@@ -183,7 +207,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     draw();
     raf = window.setTimeout(draw, 350) as unknown as number;
     return () => window.clearTimeout(raf);
-  }, [project, frame, camera, displayCamera.yaw, displayCamera.pitch, displayCamera.zoom, lifeTick, ambient, lifeMode, imageById, selected?.id, imageTick]);
+  }, [project, frame, camera, displayCamera.yaw, displayCamera.pitch, displayCamera.zoom, lifeTick, ambient, lifeMode, imageById, selected?.id, imageTick, canvasSize]);
 
   const addKind = (kind: Object3DKind) => {
     const object = makeObject3D(kind);
@@ -208,8 +232,15 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     </label>
   );
 
+  const openFullscreen = (selector?: string) => {
+    const el = (selector ? rootRef.current?.querySelector(selector) : rootRef.current) as HTMLElement | null;
+    if (!el?.requestFullscreen) { setNotice('Tela cheia não é suportada neste browser.'); return; }
+    void el.requestFullscreen().catch(() => setNotice('Tela cheia não foi permitida pelo browser.'));
+  }; // graficos-3d-limpos-fullscreen-bola-v196
+
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+      <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
         <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
@@ -225,6 +256,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[46px] px-3 rounded-xl bg-orange-400 text-orange-950 font-black text-xs flex items-center gap-1.5">
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}<span className="hidden sm:inline">{playing ? 'Pausar' : 'Reproduzir'}</span>
             </button>
+            <button type="button" onClick={() => openFullscreen()} aria-label="Estúdio em tela cheia" className="min-h-[46px] px-3 rounded-xl bg-cyan-300 text-cyan-950 font-black text-xs">⛶<span className="hidden sm:inline"> Estúdio</span></button>
             <button type="button" onClick={onPreviewGame} className="min-h-[46px] px-3 rounded-xl bg-emerald-400 text-emerald-950 font-black text-xs flex items-center gap-1.5">
               <Gamepad2 className="w-4 h-4" /><span className="hidden sm:inline">Pré-visualizar</span><span className="sm:hidden">Jogar</span>
             </button>
@@ -254,6 +286,22 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
           className="md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
         {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
+        <details className="rounded-2xl border border-white/10 bg-black/30 p-3">
+          <summary className="cursor-pointer text-xs font-black min-h-[36px] flex items-center">🧭 Como funciona cada parte (e o chat faz tudo)</summary>
+          <div className="mt-2 grid gap-1.5 text-[11px] leading-relaxed text-zinc-300 sm:grid-cols-2">
+            <p><b>🎬 Cena/viewport</b> — imagem grande do jogo; arrasta orbita, pinça zoom, ⛶ tela cheia.</p>
+            <p><b>🌍 Mundo</b> — terreno, ambientes, infinito em loop e mapa por descrição.</p>
+            <p><b>🧍 Personagens</b> — quadrada, ⚽ bola, ou personalizada da galeria/importada/licenciada.</p>
+            <p><b>📁 Outliner</b> — camadas/objetos: mostrar, ocultar, bloquear, selecionar.</p>
+            <p><b>🎛️ Propriedades</b> — posição, rotação, escala, cor, textura/material e papel no jogo.</p>
+            <p><b>🎬 Timeline</b> — play/pausa, frames, FPS e keyframes ◆ de animação.</p>
+            <p><b>🎮 Jogo</b> — regras, vidas, pontos, câmara, controlos/gamepad e pré-visualizar.</p>
+            <p><b>🧱 Assets/Sprites</b> — pesquisa licenciada de texturas, objetos e personagens; importar/galeria.</p>
+            <p><b>📚 Biblioteca</b> — guardar/abrir jogos em pastas com referências.</p>
+            <p><b>⬇ Exportar</b> — JSON, OBJ, HTML animado e código JS do mundo em sandbox.</p>
+          </div>
+          <p className="mt-2 text-[11px] text-zinc-400">Pelo chat: “cria uma personagem bola”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “programa o jogo…”, “pré-visualizar jogo”.</p>
+        </details>
         <section aria-label="Câmara viva e ambiente" className="rounded-2xl border border-cyan-300/20 bg-gradient-to-r from-cyan-400/10 via-emerald-400/5 to-orange-400/10 p-2.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-black flex items-center gap-1.5 mr-1"><Video className="w-4 h-4 text-cyan-300"/> Câmara viva</span>
@@ -412,7 +460,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
           {/* Viewport */}
           <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
-            <canvas ref={canvasRef} width={1100} height={880} className="w-full h-[64dvh] lg:h-[76dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
+            <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => {
                 (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
                 pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -451,9 +499,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {project.shading}</p>
             </div>
             <div className="flex items-center gap-2 mt-1.5">
-              <p className="text-[11px] text-zinc-400 flex-1">Viewport maior · arrasta para orbitar · pinça para zoom · pelo chat: “mundo infinito” ou “cria um mapa de floresta com rio”.</p>
-              <button type="button" onClick={() => { const el = rootRef.current?.querySelector('#studio3d-cena') as HTMLElement | null; void el?.requestFullscreen?.().catch(() => setNotice('Tela cheia do viewport não foi permitida pelo browser.')); }}
-                className="shrink-0 min-h-[42px] px-3 rounded-xl bg-cyan-300 text-cyan-950 text-xs font-black">⛶ Viewport tela cheia</button>
+              <p className="text-[11px] text-zinc-400 flex-1">Viewport grande e nítido · arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
+              <button type="button" onClick={() => openFullscreen('#studio3d-cena')}
+                className="shrink-0 min-h-[44px] px-3 rounded-xl bg-cyan-300 text-cyan-950 text-xs font-black">⛶ Viewport tela cheia</button>
+              <button type="button" onClick={() => openFullscreen()}
+                className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black">⛶ Estúdio</button>
             </div>
           </section>
 
@@ -647,7 +697,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
         <Assets3DPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} selected={selected}
           onSaveGalleryItem={onSaveGalleryItem} onApplyTexture={applyTexture}
-          onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item, 'idle', 'prop'); update(added.project); setSelectedId(added.object.id); setNotice(`📦 Asset “${added.object.name}” entrou na cena.`); scrollToSection('studio3d-cena'); }}
+          onAddToScene={(item, asPlayer) => { const added = addGalleryCharacter3D(project, item, asPlayer ? 'bounce' : 'idle', asPlayer ? 'player' : 'prop'); update(added.project); setSelectedId(added.object.id); setNotice(asPlayer ? `🧍 Personagem personalizada “${added.object.name}” é agora o jogador.` : `📦 Asset “${added.object.name}” entrou na cena.`); scrollToSection('studio3d-cena'); }}
           onNotice={setNotice} />
 
         <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}

@@ -101,7 +101,7 @@ function ensurePlayable(p: Studio3DProject, steps: string[]): Studio3DProject {
     steps.push('chão/cenário criado');
   }
   let player = objects.find((o) => o.role === 'player')
-    || objects.find((o) => (o.kind === 'character' || o.kind === 'sprite') && o.visible);
+    || objects.find((o) => (o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite') && o.visible); // graficos-3d-limpos-fullscreen-bola-v196
   if (!player) {
     player = makeObject3D('character', 'Jogador', '#10b981');
     objects.push(player);
