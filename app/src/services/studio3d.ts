@@ -7,6 +7,8 @@
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel, normText } from './chatGalleryTasks';
 import { materialFromText, materialPreset, type Material3DKind } from './materials3d'; // texturas-materiais-animacao-realista-v191
+import { DEFAULT_WORLD3D, normalizeWorld3D, terrainPolygons, type World3DConfig } from './terrain3d'; // mundo-grande-terreno-ambientes-v194
+export type { World3DConfig, WorldEnvironment } from './terrain3d';
 export type { Material3DKind } from './materials3d';
 
 export const studio3dVersion = 'studio-3d-blender-v184';
@@ -76,6 +78,7 @@ export interface Studio3DProject {
   name: string;
   objects: Object3D[];
   game?: Game3DConfig; // jogo-3d-chat-preview-v187
+  world?: World3DConfig; // mundo-grande-terreno-ambientes-v194
   durationFrames: number;
   fps: number;
   shading: 'solid' | 'wireframe';
@@ -123,7 +126,7 @@ export function defaultStudio3DProject(): Studio3DProject {
   box.material = 'wood'; box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
   const floor = makeObject3D('plane', 'Chão', '#14532d');
   floor.locked = true; floor.collection = 'Cena';
-  return { name: 'O meu jogo 3D', objects: [floor, hero, ball, box], game: { ...DEFAULT_GAME3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
+  return { name: 'O meu jogo 3D', objects: [floor, hero, ball, box], game: { ...DEFAULT_GAME3D }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
 }
 
 export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): Camera3D {
@@ -133,7 +136,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
   return {
     yaw: finite(camera?.yaw, -24),
     pitch: clamp(finite(camera?.pitch, 18), -75, 75),
-    zoom: clamp(finite(camera?.zoom, 1), 0.55, 1.8),
+    zoom: clamp(finite(camera?.zoom, 1), 0.16, 2.2), // mundo-grande: afastar para ver 96x96
   };
 }
 
@@ -154,7 +157,7 @@ export function loadStudio3DProject(): Studio3DProject {
     for (const o of objects) {
       if (o.role === 'player') { if (playerSeen) o.role = 'npc'; else playerSeen = true; }
     }
-    return { ...base, ...p, objects, game: { ...DEFAULT_GAME3D, ...(p.game || {}) } };
+    return { ...base, ...p, objects, game: { ...DEFAULT_GAME3D, ...(p.game || {}) }, world: normalizeWorld3D(p.world) };
   } catch { return defaultStudio3DProject(); }
 }
 
@@ -353,7 +356,7 @@ function rotate(v: V3, rx: number, ry: number, rz: number): V3 {
   return [x, y, z];
 }
 
-export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number): Polygon3D[] {
+export function projectScene(p: Studio3DProject, frame: number, cameraInput: Camera3D, width: number, height: number, offset: { x?: number; z?: number } = {}): Polygon3D[] { // mundo-grande-terreno-ambientes-v194
   const camera = normalizeCamera(cameraInput);
   const polys: Polygon3D[] = [];
   const focal = Math.min(width, height) * 1.15 * camera.zoom;
@@ -363,7 +366,9 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
     const s = focal / Math.max(2.2, depth);
     return [width / 2 + cam[0] * s, height / 2 - cam[1] * s, depth];
   };
-  for (const o of p.objects.filter((x) => x.visible)) {
+  const world = normalizeWorld3D(p.world);
+  if (world.enabled) polys.push(...terrainPolygons(world, (v) => project([v[0] + (offset.x || 0), v[1], v[2] + (offset.z || 0)])));
+  for (const o of p.objects.filter((x) => x.visible && !(world.enabled && x.kind === 'plane'))) {
     const t = transformAtFrame(o, frame, p.fps);
     if (o.kind === 'sprite' && (o.galleryId || o.imageUrl)) {
       const [cx, cy, depth] = project([t.x, t.y, t.z]);
@@ -400,7 +405,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
   return polys.sort((a, b) => b.depth - a.depth);
 }
 
-export function projectGrid(cameraInput: Camera3D, width: number, height: number): Array<Array<[number, number]>> {
+export function projectGrid(cameraInput: Camera3D, width: number, height: number, worldInput?: Partial<World3DConfig> | null, offset: { x?: number; z?: number } = {}): Array<Array<[number, number]>> {
   const camera = normalizeCamera(cameraInput);
   const focal = Math.min(width, height) * 1.15 * camera.zoom;
   const project = (v: V3): [number, number] => {
@@ -408,10 +413,12 @@ export function projectGrid(cameraInput: Camera3D, width: number, height: number
     const s = focal / Math.max(2.2, cam[2] + 8);
     return [width / 2 + cam[0] * s, height / 2 - cam[1] * s];
   };
+  const half = worldInput?.enabled === false ? 4 : normalizeWorld3D(worldInput).size / 2;
+  const step = half > 20 ? 4 : 1;
   const lines: Array<Array<[number, number]>> = [];
-  for (let i = -4; i <= 4; i++) {
-    lines.push([project([i, -1.06, -4]), project([i, -1.06, 4])]);
-    lines.push([project([-4, -1.06, i]), project([4, -1.06, i])]);
+  for (let i = -half; i <= half; i += step) {
+    lines.push([project([i + (offset.x || 0), -1.04, -half + (offset.z || 0)]), project([i + (offset.x || 0), -1.04, half + (offset.z || 0)])]);
+    lines.push([project([-half + (offset.x || 0), -1.04, i + (offset.z || 0)]), project([half + (offset.x || 0), -1.04, i + (offset.z || 0)])]);
   }
   return lines;
 }
@@ -538,6 +545,7 @@ export const STUDIO3D_HELP = [
   '• `/assets madeira` · “procura textura de pedra e aplica ao chão” · “usa @foto como textura do cubo” (assets-texturas-licenciados-v192)',
   '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
   '• “cria um jogo 3D com @personagem” · “programa o jogo: salto alto, 5 vidas” · “corrige o jogo” · “pré-visualizar jogo” (página à parte)',
+  '• Mundo grande: “mundo Minecraft 64” · “ambiente montanhas” · “terreno deserto enorme” · “novo terreno” (mundo-grande-terreno-ambientes-v194)',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
 ].join('\n');
 
@@ -562,7 +570,7 @@ export function buildObj(p: Studio3DProject): string {
 
 export function buildStudio3DHtml(p: Studio3DProject, imageByGalleryId: Map<string, string>): string {
   const data = JSON.stringify({
-    name: p.name, durationFrames: p.durationFrames, fps: p.fps,
+    name: p.name, durationFrames: p.durationFrames, fps: p.fps, world: normalizeWorld3D(p.world),
     objects: p.objects.filter((o) => o.visible).map((o) => ({ ...o, img: (o.galleryId ? imageByGalleryId.get(o.galleryId) || '' : '') || o.imageUrl || '' })),
   }).replace(/</g, '\\u003c');
   return `<!doctype html><html lang="pt"><head><meta charset="utf-8">

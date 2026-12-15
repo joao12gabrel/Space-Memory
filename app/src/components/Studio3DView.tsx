@@ -13,6 +13,8 @@ import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; /
 import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
+import { buildWorldCode, normalizeWorld3D, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194
+import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
@@ -50,6 +52,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
   const [saveFolder, setSaveFolder] = useState('Os meus jogos');
   const [saveReference, setSaveReference] = useState('');
+  const [worldCode, setWorldCode] = useState(() => buildWorldCode(loadStudio3DProject().world)); // mundo-grande-terreno-ambientes-v194
+  const [codeTest, setCodeTest] = useState('');
+  const [testingCode, setTestingCode] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
@@ -99,7 +104,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     ctx.fillStyle=sun; ctx.fillRect(0,0,W,H);
     if (ambient) for (let i=0;i<42;i++){ const x=(i*97+lifeTick*(0.35+(i%5)*0.12))%W; const y=(i*61+Math.sin((lifeTick+i*9)/12)*14+H)%H; ctx.beginPath(); ctx.arc(x,y,1+(i%3),0,Math.PI*2); ctx.fillStyle=i%4?'rgba(167,243,208,.35)':'rgba(251,191,36,.55)'; ctx.fill(); }
     ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
-    for (const line of projectGrid(displayCamera, W, H)) {
+    for (const line of projectGrid(displayCamera, W, H, project.world)) {
       ctx.beginPath(); ctx.moveTo(line[0][0], line[0][1]); ctx.lineTo(line[1][0], line[1][1]); ctx.stroke();
     }
     // yaw-null-personagem-real-menus-v186: cache de imagens reais — não
@@ -203,7 +208,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
         <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
@@ -224,7 +229,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </button>
           </div>
           <nav aria-label="Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
-            {([['Cena','studio3d-cena'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Assets','studio3d-assets'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
+            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Assets','studio3d-assets'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
               <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
                 className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-black ${workspace===label?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
             ))}
@@ -232,7 +237,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           {menuOpen && (
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Menu agrupado do Estúdio 3D">
               {([
-                ['✨ Criar',[['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets']]],
+                ['✨ Criar',[['🌍 Mundo/terreno','studio3d-mundo'],['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets']]],
                 ['🎬 Cena',[['Viewport','studio3d-cena'],['Outliner/camadas','studio3d-outliner'],['Propriedades','studio3d-propriedades'],['Timeline','studio3d-animacao']]],
                 ['🎮 Jogo',[['Regras/controlos','studio3d-jogo'],['Biblioteca','studio3d-biblioteca']]],
                 ['⚙️ Sistema',[['SLM/exportar','studio3d-exportar'],['Ajuda no chat','studio3d-exportar']]],
@@ -263,6 +268,62 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             ))}
           </div>
           <p className="text-[11px] text-zinc-300 mt-1.5">A cena respira: luz, partículas leves e movimento suave de câmara — sem pesar no Android. Pelo chat: “câmara 45 graus”.</p>
+        </section>
+
+
+        {/* mundo-grande-terreno-ambientes-v194 */}
+        <section id="studio3d-mundo" aria-label="Mundo grande e terreno" className="rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/[.09] via-cyan-400/[.05] to-amber-400/[.07] p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-black flex-1">🌍 Mundo grande · terreno & ambientes</h3>
+            <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-400 text-emerald-950">{worldLabel(project.world)}</span>
+            <button type="button" aria-pressed={normalizeWorld3D(project.world).enabled}
+              onClick={() => { const w = normalizeWorld3D(project.world); update({ ...project, world: { ...w, enabled: !w.enabled } }); setNotice(w.enabled ? '🌍 Terreno desligado — volta o chão simples.' : `🌍 Terreno ligado: ${worldLabel(w)}.`); }}
+              className="min-h-[42px] px-3 rounded-xl bg-white/8 text-xs font-black">{normalizeWorld3D(project.world).enabled ? 'Desligar terreno' : 'Ligar terreno'}</button>
+          </div>
+          <p className="text-[11px] text-zinc-300">Sandbox voxel maior (até 96×96 blocos) com colinas/montanhas, água, árvores, rochas e spawn plano — leve no telemóvel, sem descarregar assets. Pelo chat: “mundo Minecraft 64”, “ambiente montanhas”, “terreno deserto enorme”, “novo terreno”.</p>
+          <div className="flex flex-wrap gap-1.5" aria-label="Ambientes do mundo">
+            {WORLD_ENVIRONMENTS.map((env) => (
+              <button key={env.id} type="button" title={env.hint} aria-pressed={normalizeWorld3D(project.world).environment === env.id}
+                onClick={() => { const w = { ...normalizeWorld3D(project.world), enabled: true, environment: env.id as WorldEnvironment }; update({ ...project, world: w }); setWorldCode(buildWorldCode(w)); setNotice(`${env.icon} Ambiente: ${env.label} — ${env.hint}.`); }}
+                className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${normalizeWorld3D(project.world).environment === env.id ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-black/30 border-white/12'}`}>{env.icon} {env.label}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {slider('Tamanho do mundo', normalizeWorld3D(project.world).size, 16, 96, 8, (size) => update({ ...project, world: { ...normalizeWorld3D(project.world), enabled: true, size: Math.round(size) } }), false)}
+            {slider('Altura terreno', normalizeWorld3D(project.world).height, 0, 8, 0.2, (height) => update({ ...project, world: { ...normalizeWorld3D(project.world), height } }), false)}
+            {slider('Árvores', normalizeWorld3D(project.world).treeDensity, 0, 1, 0.05, (treeDensity) => update({ ...project, world: { ...normalizeWorld3D(project.world), treeDensity } }), false)}
+            {slider('Nível da água', normalizeWorld3D(project.world).waterLevel, -1, 1, 0.05, (waterLevel) => update({ ...project, world: { ...normalizeWorld3D(project.world), waterLevel } }), false)}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {[24, 48, 64, 96].map((size) => (
+              <button key={size} type="button" onClick={() => { const w = { ...normalizeWorld3D(project.world), enabled: true, size }; update({ ...project, world: w }); setCamera((c) => ({ ...c, zoom: size >= 64 ? 0.34 : size >= 48 ? 0.45 : 0.8 })); setNotice(`🌍 Mundo ${size}×${size} — câmara afastada para veres a escala.`); }}
+                className={`min-h-[42px] px-3 rounded-xl text-xs font-black ${normalizeWorld3D(project.world).size === size ? 'bg-cyan-300 text-cyan-950' : 'bg-white/8'}`}>{size}×{size}</button>
+            ))}
+            <button type="button" onClick={() => { const w = { ...normalizeWorld3D(project.world), enabled: true, seed: Math.floor(Math.random() * 90000000) + 1000 }; update({ ...project, world: w }); setWorldCode(buildWorldCode(w)); setNotice(`🎲 Novo terreno gerado (seed ${w.seed}).`); }}
+              className="min-h-[42px] px-3 rounded-xl bg-amber-400 text-amber-950 text-xs font-black">🎲 Novo terreno</button>
+            <button type="button" onClick={() => setCamera({ yaw: -35, pitch: 34, zoom: normalizeWorld3D(project.world).size >= 64 ? 0.3 : 0.48 })}
+              className="min-h-[42px] px-3 rounded-xl bg-white/8 text-xs font-black">🔭 Ver mundo inteiro</button>
+            <button type="button" onClick={onPreviewGame} className="min-h-[42px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">▶ Jogar neste mundo</button>
+          </div>
+          <details className="rounded-xl bg-black/30 border border-white/10 p-2.5">
+            <summary className="cursor-pointer text-xs font-black min-h-[36px] flex items-center">🧪 Programar e testar código do jogo (sandbox isolada)</summary>
+            <p className="text-[11px] text-zinc-400 mt-1">JavaScript com <code>world</code>, <code>player</code> e <code>assert(condição, mensagem)</code>. Corre num iframe sandbox sem acesso à app/chaves — se falhar, diz o erro.</p>
+            <textarea aria-label="Código JavaScript do mundo" value={worldCode} onChange={(e) => setWorldCode(e.target.value.slice(0, 6000))} rows={8} spellCheck={false}
+              className="mt-2 w-full rounded-xl bg-zinc-950 border border-white/12 p-2.5 font-mono text-[11px] leading-relaxed text-emerald-100" />
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" disabled={testingCode} onClick={async () => {
+                setTestingCode(true); setCodeTest('⏳ A testar em sandbox…');
+                const result = await verifyCodeBlock({ language: 'javascript', code: wrapWorldCodeTest(worldCode, project.world) });
+                setTestingCode(false);
+                setCodeTest(result.status === 'ok' ? '✅ Código testado em sandbox: executou sem erros. O mundo está pronto a programar.' : `⚠️ Sandbox: ${result.detail}`);
+              }} className="min-h-[44px] px-4 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black disabled:opacity-60">{testingCode ? 'A testar…' : '🧪 Testar código'}</button>
+              <button type="button" onClick={() => { setWorldCode(buildWorldCode(project.world)); setCodeTest('Código do mundo atual gerado.'); }}
+                className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black">Gerar código deste mundo</button>
+              <button type="button" onClick={() => downloadStudio3D('space-memory-mundo.js', worldCode, 'text/javascript')}
+                className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black flex items-center gap-1"><Download className="w-3.5 h-3.5" /> JS</button>
+            </div>
+            {!!codeTest && <p className="text-xs mt-2 text-zinc-100">{codeTest}</p>}
+          </details>
         </section>
 
         <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Adicionar objeto 3D">
@@ -311,7 +372,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {project.shading === 'solid' ? 'Wireframe' : 'Sólido'}
                 </button>
               </div>
-              {slider('Zoom', camera.zoom, 0.55, 1.8, 0.05, (zoom) => setCamera((c) => ({ ...c, zoom })))}
+              {slider('Zoom', camera.zoom, 0.16, 2.2, 0.02, (zoom) => setCamera((c) => ({ ...c, zoom })))}
             </div>
           </section>
 
@@ -339,7 +400,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 if (pointersRef.current.size === 2 && pinch) {
                   const [a, b] = Array.from(pointersRef.current.values());
                   const d = Math.hypot(a.x - b.x, a.y - b.y);
-                  const zoom = Math.max(0.55, Math.min(1.8, pinch.zoom * d / Math.max(1, pinch.d)));
+                  const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * d / Math.max(1, pinch.d)));
                   setCamera((c) => ({ ...c, zoom }));
                 } else if (drag) {
                   const yaw = drag.yaw + (e.clientX - drag.x) * 0.35;
@@ -349,7 +410,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               }}
               onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
               onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
-              onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.55, Math.min(1.8, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
+              onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.16, Math.min(2.2, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
             />
             <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10">
               <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>

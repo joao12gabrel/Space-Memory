@@ -6,6 +6,7 @@ import type { GalleryItem } from '../types/spaceMemory';
 import { DEFAULT_GAME3D, projectGrid, projectScene, type Studio3DProject } from '../services/studio3d';
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
+import { normalizeWorld3D, terrainHeightAt, worldHalf, worldLabel } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194
 
 interface Runtime {
   x:number;y:number;z:number;vy:number;dir:number;score:number;lives:number;
@@ -79,7 +80,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const resize=()=>{const r=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
       canvas.width=Math.max(640,Math.round(r.width*dpr));canvas.height=Math.max(360,Math.round(r.height*dpr));};
     resize();window.addEventListener('resize',resize);
-    const groundY=Math.max(-0.1,player.y);
+    const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);const groundOffset=Math.max(0.35,player.y+1.05);const groundAt=(x:number,z:number)=>terrainHeightAt(world,x,z)+groundOffset;const groundY=groundAt(player.x,player.z||0);
     const rt:Runtime={x:player.x,y:groundY,z:player.z||0,vy:0,dir:1,score:0,lives:game.lives,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
       attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??-24,state:'playing'};
@@ -107,10 +108,10 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(active.has('right')){rt.x+=speed*dt;rt.dir=1;}
         if(active.has('up'))rt.z-=speed*0.72*dt;       // profundidade: para longe
         if(active.has('down'))rt.z+=speed*0.72*dt;     // profundidade: para perto
-        rt.x=Math.max(-4.6,Math.min(4.6,rt.x));rt.z=Math.max(-2.4,Math.min(2.4,rt.z));
-        if(pressed.has('jump')&&rt.y<=groundY+0.02&&!active.has('crouch'))rt.vy=game.jumpPower;
+        rt.x=Math.max(-half,Math.min(half,rt.x));rt.z=Math.max(-half,Math.min(half,rt.z));const groundHere=groundAt(rt.x,rt.z);
+        if(pressed.has('jump')&&rt.y<=groundHere+0.05&&!active.has('crouch'))rt.vy=game.jumpPower;
         rt.vy-=game.gravity*dt;rt.y+=rt.vy*dt;
-        if(rt.y<groundY){rt.y=groundY;rt.vy=0;}
+        if(rt.y<groundHere){rt.y=groundHere;rt.vy=0;}
         if(pressed.has('camera')){rt.cameraYaw=rt.cameraYaw<=-70?24:rt.cameraYaw-22;say(`📷 Câmara ${Math.round(rt.cameraYaw)}°`,now);}
         if(pressed.has('attack')&&now>=rt.attackReadyAt){
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
@@ -131,15 +132,15 @@ export function Game3DPreview({ project, gallery, onClose }: {
         rt.enemyKnock*=Math.pow(0.02,dt);
         if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
         for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
-          if(Math.abs(rt.x-item.x)<0.55&&Math.abs(rt.z-(item.z||0))<0.8&&Math.abs(rt.y-item.y)<0.9){
+          if(Math.abs(rt.x-item.x)<0.55&&Math.abs(rt.z-(item.z||0))<0.8&&Math.abs(rt.y-(groundAt(item.x,item.z||0)+0.55))<1.1){
             rt.collected.add(item.id);rt.score+=10;say('⭐ +10 pontos',now);navigator.vibrate?.(20);
           }
         }
         if(rt.score>=game.scoreTarget)rt.state='won';
         for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible)){
           const ex=enemy.x+rt.enemyOffset;
-          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.x-ex)<0.5&&Math.abs(rt.z-(enemy.z||0))<0.8&&rt.y<groundY+0.55){
-            rt.lives-=1;rt.invincibleUntil=now+1400;rt.x=player.x;rt.z=player.z||0;rt.y=groundY;rt.vy=0;
+          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.x-ex)<0.5&&Math.abs(rt.z-(enemy.z||0))<0.8&&rt.y<groundHere+0.55){
+            rt.lives-=1;rt.invincibleUntil=now+1400;rt.x=player.x;rt.z=player.z||0;rt.y=groundAt(player.x,player.z||0);rt.vy=0;
             say('💥 O inimigo acertou-te!',now);navigator.vibrate?.([60,40,60]);
             if(rt.lives<=0)rt.state='lost';
           }
@@ -148,22 +149,22 @@ export function Game3DPreview({ project, gallery, onClose }: {
         setHud(prev=>prev.score===rt.score&&prev.lives===rt.lives&&prev.state===rt.state&&prev.message===message?prev:{score:rt.score,lives:rt.lives,state:rt.state,message});
       }
 
-      const follow=game.cameraFollow?-rt.x*0.38:0;
-      const crouch=active.has('crouch')&&rt.y<=groundY+0.02;
+      const follow=game.cameraFollow?-rt.x*0.82:0;const followZ=game.cameraFollow?-rt.z*0.55:0;
+      const crouch=active.has('crouch')&&rt.y<=groundAt(rt.x,rt.z)+0.05;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
-        if(o.id===player.id)return{...o,x:rt.x+follow,y:rt.y,z:rt.z,ry:rt.dir<0?-24:24,
+        if(o.id===player.id)return{...o,x:rt.x+follow,y:rt.y,z:rt.z+followZ,ry:rt.dir<0?-24:24,
           sy:o.sy*(crouch?0.62:1),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:active.has('run')?'run' as const:active.size?'walk' as const:o.animation};
-        if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset+follow};
+        if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset+follow,z:(o.z||0)+followZ,y:groundAt(o.x+rt.enemyOffset,o.z||0)-0.25};
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
-        return{...o,x:o.x+follow};
+        return{...o,x:o.x+follow,z:(o.z||0)+followZ,y:o.kind==='plane'?o.y:terrainHeightAt(world,o.x,o.z||0)+Math.max(0.25,o.y+1.05)};
       })};
       const cam={yaw:rt.cameraYaw,pitch:game.cameraPitch??18,zoom:game.cameraZoom??1.05};
       const grad=ctx.createLinearGradient(0,0,0,H);
       grad.addColorStop(0,'#172554');grad.addColorStop(0.62,'#14532d');grad.addColorStop(1,'#052e16');
       ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
       ctx.strokeStyle='rgba(255,255,255,.18)';
-      for(const line of projectGrid(cam,W,H)){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}
-      for(const poly of projectScene(runtimeProject,frame,cam,W,H)){
+      for(const line of projectGrid(cam,W,H,world,{x:follow,z:followZ})){ctx.beginPath();ctx.moveTo(line[0][0],line[0][1]);ctx.lineTo(line[1][0],line[1][1]);ctx.stroke();}
+      for(const poly of projectScene(runtimeProject,frame,cam,W,H,{x:follow,z:followZ})){
         if(poly.spriteGalleryId||poly.spriteImageUrl){
           const url=(poly.spriteGalleryId?imageById.get(poly.spriteGalleryId):'')||poly.spriteImageUrl||'';
           const img=url?imageFor(url):null;
@@ -200,7 +201,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const btn='rounded-full bg-white/14 backdrop-blur border border-white/25 text-white font-black flex items-center justify-center touch-none select-none active:bg-emerald-400 active:text-emerald-950 shadow-xl';
 
   const openNewTab=()=>{
-    const data=JSON.stringify({name:project.name,game:{...game,controlProfile:profileId},
+    const data=JSON.stringify({name:project.name,world:normalizeWorld3D(project.world),game:{...game,controlProfile:profileId},
       objects:project.objects.filter(o=>o.visible).map(o=>({name:o.name,kind:o.kind,role:o.role,color:o.color,x:o.x,y:o.y,z:o.z,
         img:o.galleryId?imageById.get(o.galleryId)||o.imageUrl||'':o.imageUrl||''}))}).replace(/</g,'\\u003c');
     const html=`<!doctype html><html lang="pt"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${project.name.replace(/</g,'')}</title>
@@ -227,7 +228,7 @@ if(b(0))s.add('jump');if(b(1))s.add('crouch');if(b(2)||b(7))s.add('attack');if(b
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;const A=new Set([...keys,...padKeys()]),sp=(D.game.moveSpeed||3.2)*(A.has('run')?1.65:A.has('crouch')?.45:1);
 if(!paused){if(A.has('left'))px-=sp*dt;if(A.has('right'))px+=sp*dt;if(A.has('up'))pz-=sp*.72*dt;if(A.has('down'))pz+=sp*.72*dt;
 if(A.has('jump')&&py<=.01)vy=D.game.jumpPower||6.2;vy-=(D.game.gravity||14)*dt;py+=vy*dt;if(py<0){py=0;vy=0}
-px=Math.max(-4.6,Math.min(4.6,px));pz=Math.max(-2.4,Math.min(2.4,pz));
+const halfW=Math.max(4,(D.world?D.world.size:48)/2-0.6);px=Math.max(-halfW,Math.min(halfW,px));pz=Math.max(-halfW,Math.min(halfW,pz));
 D.objects.filter(o=>o.role==='item'&&!got.has(o.name)).forEach(o=>{if(Math.abs(px-o.x)<.55&&Math.abs(pz-(o.z||0))<.8&&Math.abs(py-o.y)<.9){got.add(o.name);score+=10;msg='⭐ +10'}})}
 document.getElementById('hud').textContent='▶ '+D.name+' · 🏆 '+score+'/'+(D.game.scoreTarget||30)+' · ❤️ '+lives+' · WASD/setas · Espaço saltar · J atacar · E interagir · Shift correr · C agachar · Q câmara · P pausa · gamepad '+(msg?'· '+msg:'');
 const W=cv.width,H=cv.height,g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#172554');g.addColorStop(.65,'#14532d');g.addColorStop(1,'#052e16');x.fillStyle=g;x.fillRect(0,0,W,H);
@@ -243,7 +244,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192"
+    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />
@@ -254,7 +255,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <ArrowLeft className="w-4 h-4"/> Estúdio</button>
         <div className="flex-1 min-w-0">
           <h2 className="font-black truncate drop-shadow">▶ {project.name}</h2>
-          <p className="text-[11px] text-zinc-200 truncate">{game.objective} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
+          <p className="text-[11px] text-zinc-200 truncate">{game.objective} · {worldLabel(project.world)} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
         </div>
         <span className="font-black flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300"/>{hud.score}/{game.scoreTarget}</span>
         <span className="font-black flex items-center gap-1"><Heart className="w-4 h-4 text-red-400"/>{Math.max(0,hud.lives)}</span>

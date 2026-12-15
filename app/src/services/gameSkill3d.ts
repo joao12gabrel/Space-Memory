@@ -6,6 +6,7 @@
 import { normText } from './chatGalleryTasks';
 import { makeObject3D, type Object3D, type Studio3DProject } from './studio3d';
 import { controlProfileFromText } from './gameControls'; // preview-fullscreen-controlos-v190
+import { normalizeWorld3D } from './terrain3d'; // mundo-grande-terreno-ambientes-v194
 
 export const gameSkill3dVersion = 'skill-3d-inteligente-v188';
 export const GAME3D_SKILL_ID = 'skill_3d_game_intelligent';
@@ -104,8 +105,12 @@ export function applyGameReference(p: Studio3DProject, ref: GameReference): { pr
     moveSpeed:ref.moveSpeed, jumpPower:ref.jumpPower, enemySpeed:ref.enemySpeed,
     cameraYaw:ref.camera.yaw, cameraPitch:ref.camera.pitch, cameraZoom:ref.camera.zoom, cameraMode:ref.camera.mode, cameraFollow:true,
     controlProfile: controlProfileFromText(`${ref.id} ${ref.genre} ${ref.name}`) || 'platform' };
+  const world = ref.id === 'voxel-sandbox'
+    ? normalizeWorld3D({ ...normalizeWorld3D(p.world), enabled: true, environment: 'plains', size: Math.max(64, normalizeWorld3D(p.world).size), height: 2.6, treeDensity: 0.5 })
+    : normalizeWorld3D(p.world);
+  if (ref.id === 'voxel-sandbox') steps.push(`mundo voxel grande ${world.size}×${world.size} com terreno/árvores/água`);
   steps.push(`regras ${ref.genre} aplicadas`, `câmara ${ref.camera.mode}`, `controlos ${game.controlProfile} pré-definidos`, `objetivo: ${ref.objective}`);
-  return { project:{ ...p, objects:[...p.objects, ...props].slice(0,40), game, updatedAt:Date.now() }, steps };
+  return { project:{ ...p, objects:[...p.objects, ...props].slice(0,40), game, world, updatedAt:Date.now() }, steps };
 }
 
 export function referenceMessage(ref: GameReference, steps: string[], customRules: string[] = []): string {
@@ -127,5 +132,6 @@ export const GAME_SKILL_HELP = [
   '• Cola um link do YouTube + “faz um jogo parecido” — uso como referência (título/contexto), sem copiar assets',
   '• “câmara 45 graus” · “câmara de topo” · “câmara perto/longe” · “câmara segue suave”',
   '• “regra do jogo: …” — guarda a tua regra/skill própria neste jogo',
+  '• Mundo grande: “mundo Minecraft 64” · “ambiente montanhas/deserto/ilha/cidade” · “terreno enorme” · “novo terreno”',
   '• “pré-visualizar jogo” — joga numa página à parte; no preview, **Nova aba** abre o jogo jogável',
 ].join('\n');
