@@ -278,9 +278,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain scroll-pt-[118px] [scrollbar-gutter:stable]" data-scroll="scroll-fim-viewport-proporcao-auditoria-v206 bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="scroll-fim-viewport-proporcao-auditoria-v206 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
-      <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
+      <div className="max-w-7xl mx-auto p-3 space-y-3 pb-28"> {/* v206 folga p/ fim alcançável acima da nav */}
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
         <header className="sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
           <div className="flex items-center gap-2">
@@ -307,7 +307,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             ))}
           </nav>
           {menuOpen && (
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Menu agrupado do Estúdio 3D">
+            <div className="mt-2 max-h-[calc(100dvh-196px)] overflow-y-auto overscroll-contain pr-0.5 pb-2 [scrollbar-gutter:stable]" aria-label="Menu agrupado do Estúdio 3D"> {/* v206 menu sticky maior que ecrã: scroll próprio até ao fim */}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {([
                 ['✨ Criar',[['🌍 Mundo/terreno','studio3d-mundo'],['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets'],['🎮 Game Studio AI / GLB','studio3d-gamestudio']]],
                 ['🎬 Cena',[['Viewport','studio3d-cena'],['Outliner/camadas','studio3d-outliner'],['Propriedades','studio3d-propriedades'],['Timeline','studio3d-animacao']]],
@@ -319,6 +319,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {items.map(([label,id])=><button key={label} type="button" onClick={()=>goWorkspace(label,id)} className="block w-full min-h-[40px] text-left px-2 rounded-lg hover:bg-white/8 text-xs font-semibold">{label}</button>)}
                 </div>
               ))}
+              </div>
+              <button type="button" onClick={() => setMenuOpen(false)} className="mt-2 w-full min-h-[44px] rounded-xl bg-white/8 text-xs font-black">✕ Fechar menu (fim do menu)</button>
             </div>
           )}
         </header>
@@ -516,7 +518,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
               </div>
             ) : (
-            <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
+            <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => {
                 (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
                 pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -842,7 +844,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <details className="rounded-lg bg-black/25 border border-white/8 p-2"><summary className="text-[11px] font-bold cursor-pointer">Ajuda e comandos do chat</summary><pre className="mt-2 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">{STUDIO3D_HELP}</pre></details>
           </section>
         </div>
+        <div className="rounded-2xl border border-white/10 bg-black/30 p-3 text-center space-y-2"> {/* v206 fim alcançável */}
+          <p className="text-xs font-black">🏁 Fim do Estúdio 3D</p>
+          <p className="text-[11px] text-zinc-400">Chegaste ao fim — scroll completo até cá abaixo. Pelo chat fazes tudo sem descer: “/ideias”, “pré-visualizar jogo”, “valida o jogo com as 3 IAs”.</p>
+          <button type="button" onClick={() => rootRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 text-xs font-black">⬆ Voltar ao topo / viewport</button>
+        </div>
       </div>
     </div>
+
   );
 }

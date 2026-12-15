@@ -282,7 +282,7 @@ export function RealisticViewport({ project, frame, camera, quality, imageById, 
     const dist = Math.max(2.6, Math.min(16, (5.6 + focusH * 0.55) / Math.max(0.35, camera.zoom)));
     const yaw = camera.yaw * Math.PI / 180, pitch = Math.max(-0.2, camera.pitch * Math.PI / 180);
     const eye: V3 = [target[0] + Math.sin(yaw) * Math.cos(pitch) * dist, target[1] + Math.sin(pitch) * dist, target[2] + Math.cos(yaw) * Math.cos(pitch) * dist];
-    const mvp = mat4Mul(perspective(0.92, canvas.width / canvas.height, 0.1, 140), lookAt(eye, target));
+    const aspect = canvas.width / Math.max(1, canvas.height); const vfov = Math.max(0.72, Math.min(1.65, 2 * Math.atan(Math.tan(0.55) / Math.max(0.4, aspect)))); const mvp = mat4Mul(perspective(vfov, aspect, 0.1, 140), lookAt(eye, target)); // scroll-fim-viewport-proporcao-auditoria-v206 FOV adaptativo: retrato não comprime/estica a personagem
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.useProgram(main);
     const attr = (name: string, bo: WebGLBuffer | null, size: number) => { const loc = gl.getAttribLocation(main, name); gl.bindBuffer(gl.ARRAY_BUFFER, bo); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
     attr('aPos', posB, 3); attr('aNor', norB, 3); attr('aCol', colB, 3); attr('aPar', parB, 4);
@@ -324,6 +324,6 @@ export function RealisticViewport({ project, frame, camera, quality, imageById, 
     }
     return () => { [posB, norB, colB, parB, idxB, aidxB, skyB].forEach((bo) => gl.deleteBuffer(bo)); gl.deleteProgram(main); gl.deleteProgram(sky); };
   }, [project, frame, camera, quality, imageById, onStats, focusId]);
-  if (failed) return <div className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl bg-zinc-900 grid place-items-center p-4 text-center text-sm text-zinc-300">WebGL indisponível neste browser — usa o modo Voxel.</div>;
-  return <canvas ref={ref} aria-label="Viewport realista WebGL: arrasta para orbitar, pinça para zoom" className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing" />;
+  if (failed) return <div className="w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl bg-zinc-900 grid place-items-center p-4 text-center text-sm text-zinc-300">WebGL indisponível neste browser — usa o modo Voxel.</div>;
+  return <canvas ref={ref} aria-label="Viewport realista WebGL: arrasta para orbitar, pinça para zoom" className="w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing" />;
 }
