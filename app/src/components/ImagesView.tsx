@@ -912,7 +912,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       </div>
 
       {studio && (
-        <DrawingStudio initialTraceUrl={studio.traceUrl} initialPrompt={studio.prompt} onFeedback={onDrawingFeedback} onClose={() => setStudio(null)} onSave={(p) => { onSaveDrawing?.(p); setStudio(null); setSearchQuery(''); setFolderNotice('✅ Desenho final guardado e verificado — está no topo da galeria, exatamente como editaste.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /> // desenho-guardar-final-v153
+        <DrawingStudio settings={settings} initialTraceUrl={studio.traceUrl} initialPrompt={studio.prompt} onFeedback={onDrawingFeedback} onClose={() => setStudio(null)} onSave={(p) => { onSaveDrawing?.(p); setStudio(null); setSearchQuery(''); setFolderNotice('✅ Desenho final guardado e verificado — está no topo da galeria, exatamente como editaste.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /> // desenho-guardar-final-v153
       )}
       {reviewOpen && (() => {
         const queue = ordered.filter((i) => !reviewedIds.includes(i.id));

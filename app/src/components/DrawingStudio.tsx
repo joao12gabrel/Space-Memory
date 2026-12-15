@@ -4,6 +4,8 @@ import { autoCorrectStroke, buildDrawingGuide, extractTraceLines, recognizeSketc
 import { DRAWING_SKILL_ID, loadSkills } from '../services/skills';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
 import { SHAPE_KINDS, floodFillMask, shapeDragPoints, sprayDots, traceFeedbackAdjustments, type ShapeKind, type TraceFeedback } from '../services/traceTools'; // trace-ferramentas-v157
+import type { AppSettings } from '../types/spaceMemory';
+import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-vetorizar-v159
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand';
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string }
@@ -26,7 +28,8 @@ export const DrawingStudio: React.FC<{
   onClose: () => void;
   onSave: (p: DrawingSavePayload) => void;
   onFeedback?: (f: TraceFeedback) => void;
-}> = ({ initialTraceUrl, initialPrompt, onClose, onSave, onFeedback }) => {
+  settings?: AppSettings; // svg-ia-vetorizar-v159: chaves só no telemóvel
+}> = ({ initialTraceUrl, initialPrompt, onClose, onSave, onFeedback, settings }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const [format, setFormat] = useState<FormatKey>('square');
@@ -60,6 +63,9 @@ export const DrawingStudio: React.FC<{
   const [includeTrace, setIncludeTrace] = useState(!!initialTraceUrl); // desenho-guardar-com-foto-v151
   const [notice, setNotice] = useState('');
   const [exporting, setExporting] = useState(''); // trace-download-guardar-v156: feedback visível no topo
+  const [aiSvg, setAiSvg] = useState(''); // svg-ia-vetorizar-v159
+  const [aiSvgProvider, setAiSvgProvider] = useState('');
+  const [aiSvgBusy, setAiSvgBusy] = useState(false);
   const [ghost, setGhost] = useState<{ label: string; strokes: Stroke[] } | null>(null);
   const [guideStep, setGuideStep] = useState(0);
   const [smooth, setSmooth] = useState(true);
@@ -583,6 +589,59 @@ export const DrawingStudio: React.FC<{
       setNotice('⚠️ Algo falhou a preparar a imagem final — não guardei nada. Toca outra vez; se repetir, sobe a opacidade da foto para 100%.');
     } finally { exportingRef.current = false; setExporting(''); render(); }
   };
+
+  // svg-ia-vetorizar-v159: SVG local vetorizado (traços simplificados e
+  // suavizados em curvas Bézier) + SVG IA recriado pela visão.
+  const buildLocalSvg = (): string => {
+    const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => {
+      if (st.tool === 'fill' && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${0.85 * l.opacity}"/>`;
+      if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
+      if (st.tool === 'spray') return st.points.filter((_, i) => i % Math.max(1, Math.floor(st.points.length / 700)) === 0).map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join('');
+      const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
+      const col = st.tool === 'eraser' ? bgc : st.color;
+      const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.tool === 'marker' ? st.size * 1.8 : st.size;
+      const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : st.tool === 'marker' ? 0.38 : 1) * l.opacity;
+      return `<path d="${smoothSvgPathD(st.points, !!st.filled)}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`;
+    })).join('');
+    const traceImg = exportWithPhoto ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`;
+  };
+  const downloadSvgText = (svg: string, name: string) => {
+    const href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    const a = document.createElement('a'); a.href = href; a.download = name; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(href), 60000);
+  };
+  const downloadLocalSvg = () => {
+    if (!exportWithPhoto && visibleStrokes.length === 0) { setNotice('⚠️ Folha vazia para SVG: desenha ou mostra a foto primeiro.'); return; }
+    downloadSvgText(buildLocalSvg(), 'space-memory-desenho.svg');
+    setNotice('✅ SVG local descarregado: traços vetorizados e suavizados em curvas (a foto, se incluída, vai como referência). Para vetor recriado sem foto, usa ✨ SVG IA.');
+  };
+  const improveSvgAi = async () => {
+    if (aiSvgBusy) return;
+    if (!settings) { setNotice('⚠️ SVG IA indisponível aqui: abre o trace a partir das Imagens. O SVG local continua a funcionar.'); return; }
+    if (!exportWithPhoto && visibleStrokes.length === 0) { setNotice('⚠️ Folha vazia para a IA vetorizar: desenha ou mostra a foto primeiro.'); return; }
+    setAiSvgBusy(true);
+    try {
+      const loaded = await loadTraceClean(exportWithPhoto);
+      if (traceUrl && exportWithPhoto && !loaded) { setNotice('⚠️ Não consegui ler esta foto para enviar à visão (CORS). Importa-a para a galeria e abre o Trace a partir dela.'); return; }
+      const off = document.createElement('canvas'); off.width = W; off.height = H;
+      render(true, off, exportWithPhoto);
+      const scale = Math.min(1, 768 / Math.max(W, H));
+      const small = document.createElement('canvas');
+      small.width = Math.max(1, Math.round(W * scale)); small.height = Math.max(1, Math.round(H * scale));
+      const sctx = small.getContext('2d'); if (!sctx) throw new Error('Canvas indisponível.');
+      sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, small.width, small.height);
+      sctx.drawImage(off, 0, 0, small.width, small.height);
+      const imageDataUrl = small.toDataURL('image/jpeg', 0.88);
+      const result = await improveSvgWithAi({ settings, imageDataUrl, width: W, height: H, guess: guess.guess, prompt: initialPrompt, onStatus: setNotice });
+      setAiSvg(result.svg); setAiSvgProvider(result.providerLabel);
+      downloadSvgText(result.svg, 'space-memory-desenho-ia.svg');
+      setNotice(`✅ SVG IA vetorial descarregado (${result.providerLabel}): recriado pela visão, sem foto raster embutida. Vê a prévia no painel SVG IA e vota no feedback se ficou bom/mau.`);
+    } catch (err) {
+      setNotice(`⚠️ SVG IA não conseguiu agora: ${err instanceof Error ? err.message : 'sem rota de visão a responder.'} O SVG local suavizado continua disponível no botão SVG.`);
+    } finally { setAiSvgBusy(false); render(); }
+  };
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
     <button type="button" onClick={() => setTool(t)} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
   );
@@ -592,7 +651,7 @@ export const DrawingStudio: React.FC<{
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
-        <button type="button" onClick={() => { const paths = layers.filter((l) => l.visible).flatMap((l) => (l.strokes || []).filter(validStroke).map((st) => { if (st.tool === 'fill' && st.fillMask) return `<image href="${st.fillMask}" width="${W}" height="${H}" opacity="${0.85 * l.opacity}"/>`; if (st.tool === 'text' && st.text) return `<text x="${st.points[0].x}" y="${st.points[0].y}" font-family="system-ui,sans-serif" font-weight="800" font-size="${Math.max(14, st.size)}" fill="${st.color}" opacity="${l.opacity}">${st.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`; if (st.tool === 'spray') return st.points.map((pt) => `<circle cx="${pt.x.toFixed(1)}" cy="${pt.y.toFixed(1)}" r="${Math.max(1.2, st.size * 0.06)}" fill="${st.color}" opacity="${0.5 * l.opacity}"/>`).join(''); const bgc = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'; const col = st.tool === 'eraser' ? bgc : st.color; const wd = st.tool === 'pencil' ? Math.max(1, st.size * 0.45) : st.tool === 'brush' ? st.size * 2.4 : st.tool === 'marker' ? st.size * 1.8 : st.size; const op = (st.tool === 'pencil' ? 0.75 : st.tool === 'brush' ? 0.55 : st.tool === 'marker' ? 0.38 : 1) * l.opacity; return `<path d="M${st.points.map((pt) => `${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(' L')}" fill="${st.filled ? col : 'none'}" fill-opacity="${st.filled ? 0.35 : 0}" stroke="${col}" stroke-width="${wd}" stroke-linecap="round" stroke-linejoin="round" opacity="${op}"/>`; })).join(''); const traceImg = exportWithPhoto ? `<image href="${traceUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" opacity="${traceOpacity}"/>` : ''; const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}"><rect width="${W}" height="${H}" fill="${bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8'}"/>${traceImg}${paths}</svg>`; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = 'space-memory-desenho.svg'; a.click(); }} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
+        <button type="button" onClick={downloadLocalSvg} aria-label="Descarregar SVG local vetorizado e suavizado" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
         <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
         <button type="button" onClick={() => void exportImage(false, 'jpg')} disabled={!!exporting} aria-busy={exporting === 'jpg'} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'jpg' ? '⏳' : 'JPG'}</button>
         <button type="button" onClick={() => void exportImage(true, 'png')} disabled={!!exporting} aria-busy={exporting === 'guardar'} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Save className="w-4 h-4" />{exporting === 'guardar' ? 'A guardar…' : 'Guardar'}</button>
@@ -778,6 +837,23 @@ export const DrawingStudio: React.FC<{
         </section>
 
 
+
+        <section aria-label="SVG melhorado por IA" className="rounded-2xl border border-violet-300/30 bg-violet-400/[0.07] p-3 space-y-2 landscape:col-start-2">
+          <p className="text-xs font-bold text-violet-50">✨ SVG IA — vetorizar e melhorar</p>
+          <p className="text-[11px] leading-relaxed text-zinc-300">A visão recria a folha como vetor limpo (curvas, formas e gradientes, <b>sem foto raster embutida</b>). Rotas: <b>OpenRouter → NVIDIA → Gemini/Gemma</b>, com as tuas chaves só neste telemóvel. Não é fotografia: é ilustração vetorial detalhada. O botão <b>SVG</b> no topo é o local instantâneo, com os teus traços suavizados.</p>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => void improveSvgAi()} disabled={aiSvgBusy} aria-busy={aiSvgBusy} className="min-h-[44px] px-3 rounded-xl bg-violet-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiSvgBusy ? '⏳ A vetorizar com IA…' : '✨ Melhorar SVG com IA'}</button>
+            <button type="button" onClick={downloadLocalSvg} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">SVG local suavizado</button>
+            {aiSvg && <button type="button" onClick={() => downloadSvgText(aiSvg, 'space-memory-desenho-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ SVG IA outra vez</button>}
+          </div>
+          {aiSvg && (
+            <div className="space-y-1.5">
+              <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(aiSvg)}`} alt="Prévia do SVG melhorado pela IA" className="w-full rounded-xl border border-violet-300/30 bg-white" />
+              <p role="status" className="text-[11px] text-violet-100">Prévia do SVG IA{aiSvgProvider ? ` · ${aiSvgProvider}` : ''}. Se ficou mau, vota 👎 em baixo com o motivo — vira lição.</p>
+            </div>
+          )}
+        </section>
+
         <section aria-label="Feedback do trace bom ou mau" className="rounded-2xl border border-amber-300/25 bg-amber-400/[0.06] p-3 space-y-2 landscape:col-start-2">
           <p className="text-xs font-bold text-amber-50">⭐ O {traceUrl ? 'trace' : 'desenho'} ficou bom?</p>
           <p className="text-[11px] text-zinc-400">O teu voto vira lição para a nossa IA: bom repete o fluxo, mau corrige os ajustes da próxima vez.</p>
@@ -821,4 +897,4 @@ export const DrawingStudio: React.FC<{
     </div>
   );
 };
-export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158';
+export const drawingStudioVersion = 'drawing-studio-v128 desenho-tela-cheia-vertical-v140 desenho-zoom-autocorrigir-v150 desenho-guardar-com-foto-v151 desenho-zoom-jpg-final-v152 desenho-guardar-final-v153 trace-sem-camadas-imagem-v156 trace-download-guardar-v156 trace-ferramentas-v157 feedback-trace-v157 trace-guardar-exato-v158 svg-ia-vetorizar-v159';

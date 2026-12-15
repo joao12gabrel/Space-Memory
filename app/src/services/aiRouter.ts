@@ -859,6 +859,8 @@ export async function sendChatMessage(params: {
   // v155 Aprender: só rotas COM visão, sistema mínimo e JSON cru sem
   // crítico Dual/notas a partir o parse. Nunca rota só-texto a fingir ver.
   visionJsonOnly?: boolean;
+  // v159 SVG IA: só rotas COM visão, resposta crua (SVG), OpenRouter/NVIDIA primeiro.
+  visionRawOnly?: boolean;
 }): Promise<ChatResponseResult> {
   const {
     prompt: rawPrompt,
@@ -876,6 +878,7 @@ export async function sendChatMessage(params: {
     onStatus,
     onPartialText,
     visionJsonOnly = false,
+    visionRawOnly = false,
   } = params;
 
   // v136: prompt real separado do wrapper de citação; classificação,
@@ -885,9 +888,11 @@ export async function sendChatMessage(params: {
   const reasoningMode = settings.reasoningMode || 'medium';
   // v155: JSON de visão detalhado precisa de mais tokens/tempo que o Médio
   // (1250 truncava descrição+prompt+caixas e o Aprender falhava no parse).
-  const profile = visionJsonOnly
-    ? { ...REASONING_PROFILES.medium, deadlineMs: 90000, maxTokens: 2400, temperature: 0.2 }
-    : REASONING_PROFILES[reasoningMode];
+  const profile = visionRawOnly
+    ? { ...REASONING_PROFILES.medium, deadlineMs: 120000, maxTokens: 7000, temperature: 0.25 }
+    : visionJsonOnly
+      ? { ...REASONING_PROFILES.medium, deadlineMs: 90000, maxTokens: 2400, temperature: 0.2 }
+      : REASONING_PROFILES[reasoningMode];
   if (isOffline) throw new Error('Sem ligação à internet. Não vou inventar uma resposta local: volta a ligar e toca em enviar outra vez.');
 
   const cleanedHistory = history
@@ -935,6 +940,9 @@ export async function sendChatMessage(params: {
   if (visionJsonOnly) {
     systemPrompt = 'És o módulo de visão da Space Memory. Vês a imagem anexada e respondes APENAS com JSON válido em português de Portugal, sem markdown, sem notas e sem texto fora do JSON. Não inventes objetos que não estejam visíveis.';
   }
+  if (visionRawOnly) {
+    systemPrompt = 'És o módulo SVG IA da Space Memory. Vês a imagem anexada e respondes APENAS com um SVG vetorial válido e completo, sem markdown, sem explicação, sem <image>, sem script e sem links externos.';
+  }
 
   const previousCodeMessage = [...cleanedHistory].reverse().find((m)=>m.role==='assistant' && extractCodeBlocks(m.content).length>0);
   const quotedCode = extractCodeBlocks(prompt).length>0 ? prompt : '';
@@ -975,7 +983,7 @@ export async function sendChatMessage(params: {
   const startedAt = Date.now();
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
   const remainingBudget = (capMs: number) =>
-    Math.max(2500, Math.min(visionJsonOnly ? Math.max(capMs, 20000) : capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
+    Math.max(2500, Math.min(visionJsonOnly || visionRawOnly ? Math.max(capMs, 20000) : capMs, TOTAL_DEADLINE_MS - (Date.now() - startedAt)));
   const isOutOfBudget = () => Date.now() - startedAt >= TOTAL_DEADLINE_MS - 1000;
   const likelyCode = correctionRequest || /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
   const bufferedPartial = (likelyCode || reasoningMode === 'super' || !onPartialText) ? undefined
@@ -984,8 +992,8 @@ export async function sendChatMessage(params: {
   const finalizeAnswer = async (rawContent: string, label: string): Promise<ChatResponseResult> => {
     // v155 Aprender: JSON cru da visão. Sem crítico Dual (só-texto, não viu a
     // imagem), sem notas/anti-repetição a colar texto ao JSON.
-    if (visionJsonOnly) {
-      const content = rawContent.replace(/```(?:json)?/gi, '').trim();
+    if (visionJsonOnly || visionRawOnly) {
+      const content = rawContent.replace(/```(?:json|svg|xml)?/gi, '').trim();
       return { content, providerLabel: label, sources: [], previews: [], quality: buildAnswerQuality({ prompt, content, sources: [], providerLabel: label, reasoningMode }) };
     }
     let content = stripInternetDenial(rawContent).replace(/^\s*(claro[!.,]?\s*)?(como (já )?respondi[^.\n]*\.\s*)/i,'').trim();
@@ -1126,11 +1134,13 @@ export async function sendChatMessage(params: {
   const dualDecision = classifyDualAiRoute({ prompt, reasoningMode, correctionRequest, hasAttachments: attachments.length > 0, hasSources: sources.length > 0, saveGemma: settings.saveGemmaDualAi !== false, gemmaShare: balance.share, totalRequests: balance.total });
   if (settings.providerPreference === 'auto' || settings.providerPreference === 'local') onStatus?.(`Dual AI: ${dualDecision.reason}`);
   const autoOrder: ProviderSlot[] = dualDecision.order;
-  const order: ProviderSlot[] = visionJsonOnly
-    ? (['gemini', 'gemma', 'openrouter', 'nvidia', 'ollama'] as ProviderSlot[])
-    : settings.providerPreference === 'auto' || settings.providerPreference === 'local'
+  const order: ProviderSlot[] = visionRawOnly
+    ? (['openrouter', 'nvidia', 'gemini', 'gemma', 'ollama'] as ProviderSlot[])
+    : visionJsonOnly
+      ? (['gemini', 'gemma', 'openrouter', 'nvidia', 'ollama'] as ProviderSlot[])
+      : settings.providerPreference === 'auto' || settings.providerPreference === 'local'
       ? autoOrder
-      : [settings.providerPreference, ...autoOrder.filter((x) => x !== settings.providerPreference)];
+        : [settings.providerPreference, ...autoOrder.filter((x) => x !== settings.providerPreference)];
 
   let googleGeminiAttempted = false;
   for (const candidate of order) {
@@ -1238,9 +1248,11 @@ export async function sendChatMessage(params: {
       const primaryOr = settings.openRouterModel || GEMMA_OPENROUTER_FREE_MODELS[0];
       const economyOpenRouter = !dualDecision.useGemmaFirst && settings.saveGemmaDualAi !== false;
       const legacyOr = /muse-ember/i.test(primaryOr);
-      const orModels = economyOpenRouter
-        ? Array.from(new Set([NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free', ...(legacyOr ? [] : [primaryOr])]))
-        : Array.from(new Set([...(legacyOr ? [] : [primaryOr]), ...GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']));
+      const orModels = visionRawOnly
+        ? Array.from(new Set([...(legacyOr || primaryOr === NEMOTRON_OPENROUTER_FREE_MODEL ? [] : [primaryOr]), ...GEMMA_OPENROUTER_FREE_MODELS, 'openrouter/free']))
+        : economyOpenRouter
+          ? Array.from(new Set([NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free', ...(legacyOr ? [] : [primaryOr])]))
+          : Array.from(new Set([...(legacyOr ? [] : [primaryOr]), ...GEMMA_OPENROUTER_FREE_MODELS, NEMOTRON_OPENROUTER_FREE_MODEL, 'openrouter/free']));
 
       for (let mIdx = 0; mIdx < orModels.length; mIdx++) {
         const model = orModels[mIdx];
