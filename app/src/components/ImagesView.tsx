@@ -22,6 +22,8 @@ import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemp
 import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
 import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdeas';
 import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
+import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
+import { downloadExactImage } from '../services/exactImage'; // antes-depois-download-exato-v182
 
 interface ImagesViewProps {
   projects: Project[];
@@ -132,7 +134,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [whyFor, setWhyFor] = useState<GalleryItem | null>(null);
   const [whyChips, setWhyChips] = useState<string[]>([]);
   const [whyText, setWhyText] = useState('');
-  const [comparePct, setComparePct] = useState<Record<string, number>>({});
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [customTemplates, setCustomTemplates] = useState<PromptTemplate[]>(() => loadCustomPromptTemplates());
   const [templateValues, setTemplateValues] = useState<Record<string, string>>({});
@@ -212,15 +213,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
       return;
     }
-    void (async () => {
-      const a = document.createElement('a');
-      try {
-        const res = await fetch(item.imageUrl); if (!res.ok) throw new Error('fetch');
-        const url = URL.createObjectURL(await res.blob());
-        a.href = url; a.download = `space-memory-${item.id}.png`; a.click();
-        window.setTimeout(() => URL.revokeObjectURL(url), 4000);
-      } catch { a.href = item.imageUrl; a.target = '_blank'; a.rel = 'noopener'; a.click(); }
-    })();
+    void downloadExactImage(item.imageUrl, item.name || item.visionTitle || item.prompt || item.id, 'png').catch(() => { const a = document.createElement('a'); a.href = item.imageUrl; a.target = '_blank'; a.rel = 'noopener'; a.click(); }); // antes-depois-download-exato-v182
   };
 
   const webResultToGalleryItem = (r: LicensedImageResult): GalleryItem => ({
@@ -665,15 +658,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       )}
                       {captcha[item.id] && (()=>{const c=captcha[item.id];const setC=(patch:Partial<typeof c>)=>setCaptcha(prev=>({...prev,[item.id]:{...c,...patch}}));const save=(correct:boolean)=>{const label=(c.label||c.guess).trim();if(!label)return;onCaptchaAnnotate?.(item,{id:`cap_${Date.now()}`,x:c.x,y:c.y,label,aiGuess:c.guess,correct,prompt:item.recreationPrompt||item.prompt,createdAt:Date.now()});setCaptcha(prev=>{const n={...prev};delete n[item.id];return n;});};return <div className="mt-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-400/25 p-2 text-[11px] space-y-1.5"><p className="font-semibold text-fuchsia-200">🎯 Jogo captcha: tocaste em {c.x}%,{c.y}%</p><p className="text-zinc-200">A IA acha que isto é: <b>{c.guess}</b>. Está certo?</p><input value={c.label} onChange={(e)=>setC({label:e.target.value})} placeholder="Isto é… ex.: gato, carro, boca" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-zinc-100" /><div className="grid grid-cols-2 gap-1.5"><button type="button" onClick={()=>save(true)} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 font-bold">✓ Certo</button><button type="button" onClick={()=>save(false)} className="min-h-[40px] rounded-lg bg-red-500 text-white font-bold">✗ Errado, é isto</button></div></div>;})()}
                       {!!item.captchaAnnotations?.length && <p className="mt-1 text-[11px] text-fuchsia-200">🎯 {item.captchaAnnotations.length} ponto(s) captcha guardado(s) para treino.</p>}
-                      {item.originalUrl && item.originalUrl !== item.imageUrl && (() => { const pct = comparePct[item.id] ?? 50; return (
+                      {item.originalUrl && item.originalUrl !== item.imageUrl && (() => { return (
                         <div className="mt-2">
-                          <div className="relative aspect-square rounded-xl overflow-hidden bg-black/50">
-                            <img src={item.imageUrl} alt={`Depois: ${item.prompt}`} className="absolute inset-0 w-full h-full object-contain" />
-                            <img src={item.originalUrl} alt={`Antes: ${item.prompt}`} className="absolute inset-0 w-full h-full object-contain" style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />
-                            <span className="absolute top-1 left-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">ANTES</span>
-                            <span className="absolute top-1 right-1 text-[10px] font-bold bg-black/60 text-emerald-300 px-1.5 py-0.5 rounded">DEPOIS</span>
-                          </div>
-                          <input type="range" min={0} max={100} value={pct} onChange={(e) => setComparePct((prev) => ({ ...prev, [item.id]: Number(e.target.value) }))} aria-label="Comparar antes e depois" className="w-full accent-emerald-400" />
+                          <BeforeAfterCompare beforeUrl={item.originalUrl} afterUrl={item.imageUrl} name={item.name || item.visionTitle || item.prompt} download />
                           <p className="text-[11px] font-semibold text-zinc-200">Gostaste desta edição?</p>
                           <input value={editWhy[item.id] || ''} onChange={(e) => setEditWhy((prev) => ({ ...prev, [item.id]: e.target.value }))} placeholder="O que devia ser melhor? Ex.: luz demais na cara" className="mt-1 w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" />
                           <div className="mt-1 grid grid-cols-2 gap-1.5">
@@ -696,6 +683,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         }} className="mt-1.5 w-full min-h-[44px] rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{editBusy === item.id ? 'A ajustar…' : 'Aplicar ajuste'}</button>
                         {editNotice[item.id] && <p role="status" className="mt-1.5 text-emerald-100">{editNotice[item.id]}</p>}
                       </details>
+                      {!(item.originalUrl && item.originalUrl !== item.imageUrl) && !item.svgCode && <div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-[11px] text-zinc-400">Descarregar exatamente como guardado:</span><ExactDownloadButtons url={item.imageUrl} name={item.name || item.visionTitle || item.prompt} compact /></div>}
                       {item.feedbackNote && <p className="mt-1 text-[11px] text-amber-200">📝 {item.feedbackNote}</p>}
                       {(item.description || item.learningStatus) && (
                         <details className="mt-2 rounded-xl bg-white/[0.04] border border-white/10 p-2 text-[11px] leading-relaxed text-zinc-300"><summary className="cursor-pointer font-semibold text-zinc-200">Aprendizagem e validação</summary>

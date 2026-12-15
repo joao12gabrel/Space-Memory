@@ -39,6 +39,7 @@ import { CodeBlockCard } from './CodeBlockCard';
 import { ProductivityPanel } from './ProductivityPanel';
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
+import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 
 interface ChatViewProps {
   userName: string;
@@ -552,7 +553,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                     src={att.dataUrl}
                     alt={att.name}
                     referrerPolicy="no-referrer"
-                    className="max-h-44 rounded-xl border border-white/10 object-cover self-start"
+                    className="max-h-44 max-w-full w-auto h-auto rounded-xl border border-white/10 object-contain self-start"
                   />
                 );
               }
@@ -633,16 +634,16 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
 
         {!isUser && msg.generatedImage && (
           <div className="mt-3 rounded-2xl overflow-hidden bg-black/50 border border-white/10">
-            <img
-              src={msg.generatedImage.url}
-              alt={msg.generatedImage.prompt}
-              referrerPolicy="no-referrer"
-              className="w-full max-h-64 object-cover"
-            />
+            {msg.generatedImage.originalUrl ? (
+              <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={msg.generatedImage.originalUrl} afterUrl={msg.generatedImage.url} name={msg.generatedImage.prompt} download /></div>
+            ) : (
+              <img src={msg.generatedImage.url} alt={msg.generatedImage.prompt} referrerPolicy="no-referrer" className="w-full max-h-[52dvh] object-contain bg-black/60" />
+            )}
             <div className="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#0a0f0d]">
               <span className="text-[11px] text-emerald-300 font-medium">
-                Guardada na galeria do projeto
+                Guardada na galeria do projeto · sem esticar, como guardada
               </span>
+              {!msg.generatedImage.originalUrl && <ExactDownloadButtons url={msg.generatedImage.url} name={msg.generatedImage.prompt} compact />}
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -691,6 +692,9 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
         {!isUser && msg.galleryTask && (
           <div className="mt-3 p-2.5 rounded-2xl bg-sky-500/8 border border-sky-400/25 space-y-2" aria-label="Camada de tarefa chat galeria">
             <p className="text-[11px] font-bold text-sky-300">📸 {msg.galleryTask.title}</p>
+            {msg.galleryTask.items.length === 1 && msg.galleryTask.items[0].originalUrl && !msg.generatedImage && (
+              <BeforeAfterCompare beforeUrl={msg.galleryTask.items[0].originalUrl} afterUrl={msg.galleryTask.items[0].url} name={msg.galleryTask.items[0].name} download />
+            )}
             {msg.galleryTask.items.length > 0 && (
               <div className="grid grid-cols-4 gap-1.5">
                 {msg.galleryTask.items.slice(0, 12).map((item) => (
@@ -701,7 +705,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                       className="block w-full rounded-xl overflow-hidden border border-white/12 active:scale-[0.98]"
                       aria-label={`Abrir ${item.name} na galeria`}
                     >
-                      <img src={item.url} alt={item.name} referrerPolicy="no-referrer" className="w-full h-16 object-cover" />
+                      <img src={item.url} alt={item.name} referrerPolicy="no-referrer" className="w-full h-16 object-contain bg-black/60" />
                     </button>
                     <p className="mt-0.5 text-[9px] leading-tight text-zinc-400 truncate">@{item.name}</p>
                     <button

@@ -877,7 +877,7 @@ export default function App() {
       if (shown) setHighlightedImageId(shown.id);
       const isHelp = task.steps.some((s) => s.kind === 'help');
       const itemsForCard = (listItems.length ? listItems : shown ? [shown] : []).map((g) => ({
-        id: g.id, name: galleryItemLabel(g), url: g.imageUrl, projectId: g.projectId || projectId,
+        id: g.id, name: galleryItemLabel(g), url: g.imageUrl, projectId: g.projectId || projectId, originalUrl: g.originalUrl && g.originalUrl !== g.imageUrl ? g.originalUrl : undefined, // antes-depois-download-exato-v182
       }));
       const assistantMsg: ChatMessage = {
         id: `msg_${Date.now()}_a`,
@@ -893,6 +893,7 @@ export default function App() {
         generatedImage: resultItem ? {
           id: resultItem.id, url: resultItem.imageUrl, prompt: galleryItemLabel(resultItem),
           mode: 'real', projectId: resultItem.projectId || projectId,
+          originalUrl: resultItem.originalUrl && resultItem.originalUrl !== resultItem.imageUrl ? resultItem.originalUrl : undefined, // antes-depois-download-exato-v182
         } : undefined,
         projectAction: targetFolder ? {
           projectId: targetFolder.id, projectName: targetFolder.name, action: 'created',
@@ -1766,7 +1767,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v181
+            Space Memory · v182
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

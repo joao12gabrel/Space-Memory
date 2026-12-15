@@ -127,6 +127,8 @@ export interface ChatMessage {
     prompt: string;
     mode: ImageGenerationMode;
     projectId: string;
+    // antes-depois-download-exato-v182: antes p/ comparar no chat.
+    originalUrl?: string;
   };
   projectAction?: {
     projectId: string;
@@ -138,7 +140,7 @@ export interface ChatMessage {
   galleryTask?: {
     title: string;
     steps: string[];
-    items: Array<{ id: string; name: string; url: string; projectId: string }>;
+    items: Array<{ id: string; name: string; url: string; projectId: string; originalUrl?: string }>; // antes-depois-download-exato-v182
     suggestions: string[];
   };
 }

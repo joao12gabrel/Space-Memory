@@ -1,0 +1,61 @@
+import React, { useState } from 'react';
+import { downloadExactImage, type ExactFormat } from '../services/exactImage';
+
+// antes-depois-download-exato-v182: antes/depois organizado, sem esticar
+// (object-contain, proporção real) + download PNG/JPG exato como guardado.
+export function ExactDownloadButtons({ url, name, compact }: { url: string; name: string; compact?: boolean }) {
+  const [busy, setBusy] = useState<ExactFormat | null>(null);
+  const [note, setNote] = useState('');
+  const go = async (format: ExactFormat) => {
+    setBusy(format); setNote('');
+    try {
+      const file = await downloadExactImage(url, name, format);
+      setNote(`✓ ${file} — exatamente como guardado, sem esticar.`);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'Download falhou.');
+    } finally { setBusy(null); }
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {(['png', 'jpg'] as ExactFormat[]).map((f) => (
+        <button key={f} type="button" disabled={!!busy} onClick={() => void go(f)}
+          aria-label={`Descarregar imagem final ${f.toUpperCase()} exatamente como guardada`}
+          className={`${compact ? 'min-h-[36px] px-2.5 text-[11px]' : 'min-h-[40px] px-3 text-xs'} rounded-xl bg-sky-500/18 text-sky-200 font-bold disabled:opacity-40`}>
+          {busy === f ? '⏳' : `⬇ ${f.toUpperCase()}`}
+        </button>
+      ))}
+      {note && <span role="status" className="text-[11px] text-emerald-200">{note}</span>}
+    </span>
+  );
+}
+
+export default function BeforeAfterCompare({ beforeUrl, afterUrl, name, download }: {
+  beforeUrl: string; afterUrl: string; name: string; download?: boolean;
+}) {
+  const [pct, setPct] = useState(50);
+  return (
+    <div aria-label="Comparar antes e depois" className="space-y-1.5">
+      <div className="relative w-full max-h-[52dvh] aspect-[4/3] rounded-xl overflow-hidden bg-black/60 border border-white/10">
+        <img src={afterUrl} alt={`Depois: ${name}`} referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-contain" />
+        <img src={beforeUrl} alt={`Antes: ${name}`} referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-contain"
+          style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />
+        <span className="absolute top-1.5 left-1.5 text-[10px] font-black bg-black/65 text-amber-300 px-1.5 py-0.5 rounded">ANTES</span>
+        <span className="absolute top-1.5 right-1.5 text-[10px] font-black bg-black/65 text-emerald-300 px-1.5 py-0.5 rounded">DEPOIS</span>
+        <span aria-hidden className="absolute top-0 bottom-0 w-0.5 bg-emerald-400/90" style={{ left: `${pct}%` }} />
+      </div>
+      <label className="flex items-center gap-2 text-[11px] text-zinc-400">
+        <span className="shrink-0 font-bold">◐ Antes/depois</span>
+        <input type="range" min={0} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))}
+          aria-label="Comparar antes e depois" className="flex-1 accent-emerald-400" />
+      </label>
+      {download && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] text-zinc-400">Descarregar o depois, exatamente como guardado:</span>
+          <ExactDownloadButtons url={afterUrl} name={name} compact />
+        </div>
+      )}
+    </div>
+  );
+}
