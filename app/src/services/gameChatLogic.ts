@@ -26,7 +26,7 @@ import { MESSAGE_FLOW_KNOWLEDGE } from './messageFlow'; // fluxo-mensagem-format
 import { LEARNING_LOOP_KNOWLEDGE } from './learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { GAME_CODE_GUARD_KNOWLEDGE } from './gameCodeGuard'; // guarda-codigo-jogo-malicioso-v243
 import { UPLOAD_GUARD_KNOWLEDGE } from './uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
-import { CHEATS, CHEATS_KNOWLEDGE, cheatCode, parseCheatChat, sanitizeCheats, type CheatId } from './gameCheats'; // v245
+import { CHEATS, CHEATS_KNOWLEDGE, cheatCode, cheatLayoutLabel, cheatSequence, cheatSequenceLabel, generateCheatSequences, parseCheatChat, sanitizeCheats, type CheatId, type CheatLayout, type CheatToken } from './gameCheats'; // v245+v246
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
   ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeHoleObject, makeHouseObject, makeObject3D, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
@@ -34,7 +34,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'cheats-sequencia-memoria-aba-tempo-v246+horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -57,7 +57,7 @@ export const GAME_CHAT_KNOWLEDGE = [
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life' | 'home' | 'cheats'; // v237 casas/missoes // v236 animais/semaforos // v235 apresentacao deslize opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life' | 'home' | 'cheats' | 'physics-ai'; // v237+v246 casas/missoes // v236 animais/semaforos // v235 apresentacao deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -73,7 +73,7 @@ export interface GameChatCommand {
   view?: ViewCommand; // v235
   life?: LifeChatCommand; // v236
   home?: HomeChatCommand; // v237
-  cheatOnly?: CheatId[]; // v245
+  cheatOnly?: CheatId[]; cheatLayout?: CheatLayout; cheatGenerate?: boolean; cheatSequence?: CheatToken[]; cheatSequenceFor?: CheatId; // v245+v246
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -186,7 +186,12 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
-  const cheatCmd = parseCheatChat(text); if (cheatCmd) return { kind:'cheats', instruction:text, enabled:cheatCmd.enabled, cheatOnly:cheatCmd.only }; // v245 antes de vida infinita virar HUD
+  // v246 IA gera/afina fisica deste jogo (gravidade/velocidade/salto por genero)
+  if (/\b(gera|gerar|cria|criar|afina|afinar|melhora|melhorar|ajusta|ajustar)\b[^.]{0,40}\b(fisica|gravidade)\b/.test(t)
+      || /\bfisica\b[^.]{0,30}\b(realista|leve|pesada|lua|espaco|corrida|plataformas)\b/.test(t)) {
+    return { kind:'physics-ai', instruction:text };
+  }
+  const cheatCmd = parseCheatChat(text); if (cheatCmd) return { kind:'cheats', instruction:text, enabled:cheatCmd.enabled, cheatOnly:cheatCmd.only, cheatLayout:cheatCmd.layout, cheatGenerate:cheatCmd.generate, cheatSequence:cheatCmd.sequence, cheatSequenceFor:cheatCmd.sequenceFor }; // v245 antes de vida infinita virar HUD
   const homeCmd = parseHomeChat(text); if (homeCmd) return { kind: 'home', instruction: text, home: homeCmd }; // v237 antes de vida/spawn (missao/casa)
   const lifeCmd = parseLifeChat(text); if (lifeCmd) return { kind: 'life', instruction: text, life: lifeCmd }; // v236 animais/semaforos/som espacial
   const viewCmd = parseViewChat(text); if (viewCmd) return { kind: 'view', instruction: text, view: viewCmd }; // v235
@@ -541,11 +546,29 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
   }
   if (cmd.kind === 'cheats') {
     const cur = sanitizeCheats(logic.cheats);
-    logic.cheats = cmd.enabled === false ? { ...cur, enabled:false, active:[] } : { ...cur, enabled:true };
-    if (logic.cheats.enabled && cmd.cheatOnly?.length) logic.cheats.active = cmd.cheatOnly;
+    if (cmd.enabled === false) logic.cheats = { ...cur, enabled:false, active:[] };
+    else if (cmd.cheatSequence?.length && cmd.cheatSequenceFor) {
+      logic.cheats = sanitizeCheats({ ...cur, enabled:true, layout:cmd.cheatLayout || cur.layout,
+        sequences:{ ...cur.sequences, [cmd.cheatSequenceFor]:cmd.cheatSequence } });
+    } else if (cmd.cheatGenerate) {
+      const gen = generateCheatSequences(cmd.cheatLayout || cur.layout || 'xbox');
+      logic.cheats = sanitizeCheats({ ...gen, codes:cur.codes, active:cmd.cheatOnly?.length ? cmd.cheatOnly : [] });
+    } else logic.cheats = { ...cur, enabled:true, layout:cmd.cheatLayout || cur.layout };
+    if (logic.cheats.enabled && cmd.cheatOnly?.length && !cmd.cheatGenerate) logic.cheats.active = cmd.cheatOnly;
+    const layout = logic.cheats.layout || 'xbox';
     notes.push(logic.cheats.enabled
-      ? `🎮 cheats LIGADOS só neste jogo: ${CHEATS.map(c=>`${c.icon} ${c.label} = «${cheatCode(logic.cheats!,c.id)}»`).join(' · ')} — no preview toca 🎮 Cheats ou escreve o código`
+      ? `🎮 cheats LIGADOS só neste jogo (${cheatLayoutLabel(layout)}${logic.cheats.generatedByAi ? ', gerados pela IA' : ''}): ${CHEATS.map(c=>`${c.icon} ${c.label} = «${cheatCode(logic.cheats!,c.id)}»${cheatSequence(logic.cheats!,c.id).length ? ` ou ${cheatSequenceLabel(cheatSequence(logic.cheats!,c.id),layout)}` : ''}`).join(' · ')} — no preview faz a sequência com toque/teclado/gamepad ou escreve o código`
       : '🎮 cheats DESLIGADOS neste jogo');
+  }
+  if (cmd.kind === 'physics-ai') {
+    const t = normText(cmd.instruction);
+    const preset = /lua|espaco|flutua/.test(t) ? { gravity:5, moveSpeed:2.6, jumpPower:7.5, label:'lua/espaço (flutua, salto alto)' }
+      : /corrida|rapido|veloz/.test(t) ? { gravity:16, moveSpeed:5.2, jumpPower:6.4, label:'corrida (rápido, chão firme)' }
+      : /pesada|realista|gta/.test(t) ? { gravity:18, moveSpeed:3.4, jumpPower:5.6, label:'realista pesada' }
+      : /plataformas|salto/.test(t) ? { gravity:13, moveSpeed:3.6, jumpPower:7.2, label:'plataformas (salto generoso)' }
+      : { gravity:14, moveSpeed:3.4, jumpPower:6.4, label:'equilibrada deste jogo' };
+    game.gravity = preset.gravity; game.moveSpeed = preset.moveSpeed; game.jumpPower = preset.jumpPower;
+    notes.push(`🧲 física gerada pela IA (${preset.label}): gravidade ${preset.gravity}, velocidade ${preset.moveSpeed}, salto ${preset.jumpPower} — diz “física de lua/corrida/realista” ou dá feedback e afino outra vez. Música: diz “cria música de batalha/calmas” e ligo CC0/CC BY a este projeto.`);
   }
   if (cmd.kind === 'home' && cmd.home) { // v237 casas/escadas/folego/alerta/missoes no MESMO projeto
     const home = cmd.home; const player = project.objects.find((o) => o.role === 'player');

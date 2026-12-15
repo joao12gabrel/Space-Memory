@@ -23,7 +23,7 @@ import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe'; // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
 import { animalById, trafficShouldStop } from '../services/gameLife'; // v236 animais/semaforos/som espacial
-import { CHEATS, cheatCode, matchCheat, sanitizeCheats, type CheatId } from '../services/gameCheats'; // v245
+import { CHEATS, cheatCode, cheatLayoutLabel, cheatSequence, cheatSequenceLabel, matchCheat, matchCheatSequence, sanitizeCheats, type CheatId, type CheatToken } from '../services/gameCheats'; // v245+v246
 import { enemyNearAlert, enemyNearMessage, insideHouse, missionProgress, nearDoor, staminaStep, structureGroundOffset, undergroundAt } from '../services/gameHome'; // v237 casas/escadas/folego/missoes
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
@@ -95,7 +95,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:0); // v227 punho/soco por omissao
   const [perspective,setPerspective]=useState<Perspective>(logic.perspective||defaultPerspectiveFor(profileId)); const perspectiveRef=useRef(perspective); perspectiveRef.current=perspective; const coverRequestRef=useRef(false); const [inCover,setInCover]=useState(false); const inCoverRef=useRef(false); // v235
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
-  const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const cheatRequestRef=useRef<CheatId|''>(''); const [cheatsOpen,setCheatsOpen]=useState(false); const [cheatDraft,setCheatDraft]=useState(''); const [cheatsOnUi,setCheatsOnUi]=useState<CheatId[]>(sanitizeCheats(logic.cheats).active||[]); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
+  const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const cheatRequestRef=useRef<CheatId|''>(''); const cheatBufferRef=useRef<CheatToken[]>([]); const cheatBufferAtRef=useRef(0); // v246 sequencia
+  const [cheatsOpen,setCheatsOpen]=useState(false); const [cheatDraft,setCheatDraft]=useState(''); const [cheatsOnUi,setCheatsOnUi]=useState<CheatId[]>(sanitizeCheats(logic.cheats).active||[]); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
   // v228 camara por deslize do dedo: deltas consumidos pelo loop do jogo
   const swipeRef=useRef({pointerId:-1,x:0,y:0,yawDelta:0,pitchOffset:0,manualUntil:0,vel:0}); // v236 inercia
@@ -300,6 +301,16 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       padPrev=padActions;
       const active=new Set([...actionsRef.current,...padActions]);
       const pressed=new Set(pressedRef.current);pressedRef.current.clear();
+      // v246 cheat por sequencia: toque/teclado/gamepad entram pelo mesmo
+      // caminho (pressed), conforme layout guardado; janela 2,5s entre botoes.
+      if(sanitizeCheats(logic.cheats).enabled&&pressed.size){
+        const tokenFor=(a:GameAction):CheatToken|null=>a==='up'||a==='down'||a==='left'||a==='right'||a==='jump'||a==='attack'||a==='interact'||a==='crouch'||a==='run'||a==='weapon'||a==='camera'?a:null;
+        for(const a of pressed){const tok=tokenFor(a);if(!tok)continue;
+          if(now-cheatBufferAtRef.current>2500)cheatBufferRef.current=[];
+          cheatBufferAtRef.current=now;cheatBufferRef.current=[...cheatBufferRef.current,tok].slice(-10);
+          const hit=matchCheatSequence(sanitizeCheats(logic.cheats),cheatBufferRef.current);
+          if(hit){cheatRequestRef.current=hit;cheatBufferRef.current=[];break;}}
+      }
       if(cheatRequestRef.current){const cid=cheatRequestRef.current;cheatRequestRef.current='';
         if(cid==='god'||cid==='speed'||cid==='jump'){rt.cheatsOn.has(cid)?rt.cheatsOn.delete(cid):rt.cheatsOn.add(cid);
           if(cid==='speed')rt.speedMul=rt.cheatsOn.has(cid)?1.8:1; if(cid==='jump')rt.jumpMul=rt.cheatsOn.has(cid)?1.7:1;}
@@ -927,7 +938,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {sanitizeCheats(logic.cheats).enabled&&cheatsOpen&&<section className="absolute z-40 right-2 bottom-[min(58vw,236px)] w-[min(88vw,340px)] max-h-[62dvh] overflow-y-auto rounded-2xl bg-zinc-950/94 backdrop-blur border border-amber-300/40 p-2.5 space-y-2" aria-label="Cheats deste jogo">
           <p className="text-xs font-black">🎮 Cheats deste jogo <span className="font-semibold text-zinc-400">(só porque pediste)</span></p>
           <div className="grid grid-cols-2 gap-1.5">{CHEATS.map(c=><button key={c.id} type="button" aria-pressed={cheatsOnUi.includes(c.id)} onClick={()=>{cheatRequestRef.current=c.id;}}
-            className={`min-h-[48px] rounded-xl px-2 text-left text-xs font-black ${cheatsOnUi.includes(c.id)?'bg-amber-400 text-amber-950':'bg-white/8 text-zinc-100'}`}>{c.icon} {c.label}<span className="block text-[10px] font-semibold opacity-75">«{cheatCode(sanitizeCheats(logic.cheats),c.id)}» · {c.desc}</span></button>)}</div>
+            className={`min-h-[48px] rounded-xl px-2 text-left text-xs font-black ${cheatsOnUi.includes(c.id)?'bg-amber-400 text-amber-950':'bg-white/8 text-zinc-100'}`}>{c.icon} {c.label}<span className="block text-[10px] font-semibold opacity-75">«{cheatCode(sanitizeCheats(logic.cheats),c.id)}»{cheatSequence(sanitizeCheats(logic.cheats),c.id).length?` · ${cheatSequenceLabel(cheatSequence(sanitizeCheats(logic.cheats),c.id),sanitizeCheats(logic.cheats).layout||'xbox')}`:''} · {c.desc}</span></button>)}</div>
           <div className="flex gap-1.5"><input value={cheatDraft} onChange={e=>setCheatDraft(e.target.value)} placeholder="Escreve um código cheat…" aria-label="Código cheat"
             className="flex-1 min-w-0 min-h-[44px] rounded-xl bg-black/50 border border-white/15 px-3 text-base"
             onKeyDown={e=>{if(e.key==='Enter'){const id=matchCheat(sanitizeCheats(logic.cheats),cheatDraft);if(id){cheatRequestRef.current=id;setCheatDraft('');}}}} />

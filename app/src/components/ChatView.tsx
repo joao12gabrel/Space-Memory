@@ -40,7 +40,7 @@ import { ProductivityPanel } from './ProductivityPanel';
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
-import { appendLiveStep, type LiveTaskStep } from '../services/taskSteps'; // passos-vivos-chat-v193
+import { appendTimedStep, formatTaskSeconds, recordTaskEfficiency, stepSeconds, type TimedStep } from '../services/taskSteps'; // v193+v246 tempo por passo
 import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMessageText, trimUrlPunctuation } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
 import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
@@ -1081,7 +1081,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     patchDraft((prev) => ({ attachments: typeof value === 'function' ? value(prev.attachments) : value }));
   }, [patchDraft]);
   const [attachError, setAttachError] = useState('');
-  const [liveSteps, setLiveSteps] = useState<LiveTaskStep[]>([]); // passos-vivos-chat-v193
+  const [liveSteps, setLiveSteps] = useState<TimedStep[]>([]); const liveStepsRef = useRef<TimedStep[]>([]); // v193+v246
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -1163,9 +1163,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const timer = window.setInterval(() => setThinkingSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
     return () => window.clearInterval(timer);
   }, [isThinking]);
-  useEffect(() => { // passos-vivos-chat-v193: checklist viva por IA/ferramenta
-    if (!isThinking) { setLiveSteps([]); return; }
-    setLiveSteps((prev) => appendLiveStep(prev, thinkingStatus || 'A perceber o pedido'));
+  useEffect(() => { // v193+v246: checklist viva com tempo por passo
+    if (!isThinking) {
+      if (liveStepsRef.current.length) recordTaskEfficiency(liveStepsRef.current);
+      liveStepsRef.current = []; setLiveSteps([]); return;
+    }
+    setLiveSteps((prev) => { const next = appendTimedStep(prev, thinkingStatus || 'A perceber o pedido'); liveStepsRef.current = next; return next; });
   }, [isThinking, thinkingStatus]);
 
   useEffect(() => {
@@ -1832,12 +1835,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <div className="grid grid-cols-5 gap-1" aria-label="Fase atual da mensagem">
                   {MESSAGE_PHASES.map((phase, i) => { const current = phaseIndex(phaseForStatus(thinkingStatus || '')); return <div key={phase.id} className="min-w-0"><div className={`h-1 rounded-full ${i < current ? 'bg-emerald-400' : i === current ? 'bg-sky-400 animate-pulse' : 'bg-white/10'}`} /><p className={`mt-1 truncate text-[9px] font-semibold ${i === current ? 'text-sky-200' : 'text-zinc-500'}`}>{phase.label}</p></div>; })}
                 </div>
-                <p className="text-[11px] text-zinc-400">Tempo: {thinkingSeconds}s · podes parar quando quiseres</p>
+                <p className="text-[11px] text-zinc-400">⏱️ Tempo total: {formatTaskSeconds(thinkingSeconds)} · tempo em cada passo abaixo · podes parar quando quiseres</p>
                 <ol className="space-y-1.5" aria-live="polite" aria-label="Passos da tarefa">
-                  {(liveSteps.length ? liveSteps : [{ label: 'A perceber o pedido', tool: 'Memória' }]).map((step, i, arr) => (
+                  {(liveSteps.length ? liveSteps : [{ label: 'A perceber o pedido', tool: 'Memória', startedAt: Date.now() }]).map((step, i, arr) => (
                     <li key={`${step.label}-${i}`} className={`flex items-start gap-2 text-[12px] leading-snug ${i === arr.length - 1 ? 'text-zinc-50' : 'text-zinc-400'}`}>
                       <span className={`mt-0.5 shrink-0 w-5 h-5 rounded-full grid place-items-center text-[10px] font-black ${i === arr.length - 1 ? 'bg-emerald-400 text-emerald-950 animate-pulse' : 'bg-emerald-400/20 text-emerald-200'}`}>{i === arr.length - 1 ? '…' : '✓'}</span>
-                      <span className="flex-1"><b>Passo {i + 1}:</b> {step.label} <span className="text-sky-300 font-semibold">· {step.tool}</span></span>
+                      <span className="flex-1"><b>Passo {i + 1}:</b> {step.label} <span className="text-sky-300 font-semibold">· {step.tool}</span> <span className="text-amber-200 font-bold">⏱️ {formatTaskSeconds(stepSeconds(step))}</span></span>
                     </li>
                   ))}
                 </ol>

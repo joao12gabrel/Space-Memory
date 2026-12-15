@@ -45,7 +45,9 @@ import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken,
 import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { inspectUpload, validateUploadGuard } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
-import { validateGameCheats } from '../services/gameCheats'; // v245
+import { validateGameCheats } from '../services/gameCheats'; // v245+v246
+import { validateTabMemory } from '../services/tabMemory'; // v246
+import { validateTaskTiming } from '../services/taskSteps'; // v246
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
@@ -423,6 +425,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('key-vault-v242','Cofre cifrado + token Render por pessoa v242',()=>{const v=validateKeyVault();return {ok:v.ok&&validateRenderAuth(),detail:v.detail+' · token mascarado/revogavel'};});
     runCheck('upload-guard-v244','Bloqueio APK/executaveis + scan JS/Python sandbox v244',()=>({ok:validateUploadGuard(),detail:'APK renomeado, MZ/ELF, SVG ativo e reverse shell bloqueados; JS/Python limpos so sandbox isolada.'}));
     runCheck('horizontal-cheats-projetos-remix-v245','Horizontal + cheats opcionais + projetos/remix v245',()=>({ok:validateGameCheats(),detail:'Cheats desligados por omissao, codigos personalizaveis; projetos sincronizados Estudio/menu/chat com remix v2.'}));
+    runCheck('cheats-sequencia-memoria-aba-tempo-v246','Cheats sequencia + memoria aba + tempo tarefa v246',()=>({ok:validateGameCheats()&&validateTabMemory()&&validateTaskTiming(),detail:'Sequencia cima/baixo/triangulo por layout, IA gera cheats, memoria por aba isolada, tempo por passo/eficiencia e referencia pesquisada com perguntas.'}));
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});

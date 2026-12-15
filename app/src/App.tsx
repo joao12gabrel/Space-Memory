@@ -45,12 +45,15 @@ import {
   generateRealImageFree,
   RealImageError,
   resetProviderCooldowns,
+  searchWebWithSources,
   sendChatMessage,
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v243
 import { inspectUpload } from './services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { recordTabMemory, tabMemoryContext } from './services/tabMemory'; // v246 memoria por aba
+import { parseReferenceGame, referenceGameQuestions, taskEfficiencySummary } from './services/taskSteps'; // v246 referencia+tempo
 import { deriveAutoSkills, loadSkills, recordSkillUse, saveSkills, type SpaceSkill } from './services/skills';
 import { mergeSeededLessons } from './services/seededLessons';
 import { traceFeedbackLesson } from './services/traceTools'; // feedback-trace-v157
@@ -258,6 +261,7 @@ export default function App() {
   const [skills, setSkills] = useState<SpaceSkill[]>(() => loadSkills());
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
+  useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
   const [gamePreviewOpen, setGamePreviewOpen] = useState(false); // jogo-3d-chat-preview-v188: página à parte
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -1414,7 +1418,7 @@ export default function App() {
           createdAt: Date.now(), providerLabel: 'Build Game Chat · sandbox',
           suggestions: ['liga modo espectador quando morrer', 'respawn em 5 segundos com checkpoint', 'liga munições carregador 12 e kill feed', 'ronda de 90 segundos com placar e equipas', 'pré-visualizar jogo'],
         }]);
-        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
+        recordTabMemory('studio3d', projectId, text.slice(0, 240)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -1427,16 +1431,27 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
-        setThinkingStatus('🎮 Passo 1/4 · Skill de jogos: blueprint género/ambiente/personagem/regras…');
+        const refGame = parseReferenceGame(text);
+        let refNote = '';
+        if (refGame) {
+          setThinkingStatus(`🔎 Passo 1/5 · A pesquisar regras/género de «${refGame}» (Wikipedia/fontes, sem copiar assets)…`);
+          try {
+            const found = await searchWebWithSources(`${refGame} jogo regras género gameplay Wikipedia`, settings);
+            const src = found.sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · ');
+            refNote = `\n🔎 Referência pesquisada: ${src || found.note || 'sem fontes novas — uso género/regras genéricas e assinalo a incerteza.'}\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.`;
+          } catch { refNote = `\n🔎 Não consegui pesquisar «${refGame}» agora; construí com regras genéricas sem copiar assets. ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}`; }
+          recordTabMemory('studio3d', projectId, `Jogo de referência pesquisado: ${refGame}`);
+        }
+        setThinkingStatus('🎮 Passo 2/5 · Skill de jogos: blueprint género/ambiente/personagem/regras…');
         const hint = attachments.map((a) => a.name || '').join(' ');
-        setThinkingStatus('🧪 Passo 2/4 · Código + sandbox (em pé/limites/física)…');
+        setThinkingStatus('🧪 Passo 3/5 · Código + sandbox (em pé/limites/física)…');
         const made = /ajuda|help/.test(text.toLowerCase()) && text.trim().startsWith('/jogo-zero')
           ? { ok: true, project: loadStudio3DProject(), message: GAME_CREATOR_HELP }
           : createGameFromZero(loadStudio3DProject(), zeroCmd.instruction, zeroCmd.fromImage, hint);
         if (made.ok) { saveStudio3DProject(made.project); setActiveTab('studio3d'); }
-        setThinkingStatus('🧬 Passo 4/4 · Fontes/datasets + auto-evolução registada…');
+        setThinkingStatus('🧬 Passo 5/5 · Fontes/datasets + memória da aba + auto-evolução…'); recordTabMemory('studio3d', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
-          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: made.message,
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: made.message + refNote + `\n${taskEfficiencySummary()}`,
           createdAt: Date.now(), providerLabel: 'Skill criador de jogos · sandbox',
           suggestions: ['pré-visualizar jogo', 'cria música de batalha para o jogo', 'câmara atrás do jogador', 'procura personagem robô animado nos assets'],
         }]);
@@ -2780,7 +2795,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v245
+            Space Memory · v246
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
