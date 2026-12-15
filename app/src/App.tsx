@@ -315,7 +315,7 @@ export default function App() {
   const imageBusyRef = useRef(false);
   const [storageWarning, setStorageWarning] = useState('');
   const [updateVersion, setUpdateVersion] = useState<number | null>(null); // v263
-  useEffect(() => { let alive = true; void fetchLatestVersion().then((v) => { if (alive && v && v > APP_VERSION) setUpdateVersion(v); }); return () => { alive = false; }; }, []);
+  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (alive && v && v > APP_VERSION) setUpdateVersion(v); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado)
   useEffect(() => {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
     window.addEventListener(STORAGE_WARNING_EVENT, onWarning);
@@ -2335,7 +2335,7 @@ export default function App() {
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
-            content: `Gerei a imagem via **${realResult.provider}** e guardei-a na galeria da pasta **${destName}**.${realResult.warning ? `\n\n${realResult.warning}` : ''}`,
+            content: `${realResult.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${realResult.provider}** e guardei-a na galeria da pasta **${destName}**.${realResult.warning ? `\n\n${realResult.warning}` : ''}`, // v274 rotulo honesto no chat
             createdAt: Date.now(),
             providerLabel: realResult.provider,
             generatedImage: {

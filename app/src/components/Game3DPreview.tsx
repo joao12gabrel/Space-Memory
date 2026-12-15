@@ -70,7 +70,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const pressedRef = useRef(new Set<GameAction>());
   const imageCacheRef = useRef(new Map<string,HTMLImageElement>());
   const pausedRef = useRef(false);
-  const [profileId,setProfileId]=useState(()=>logic.blueprint?.genre||game.controlProfile||'platform'); // v254 blueprint/shooter manda no perfil
+  const [profileId,setProfileId]=useState(()=>logic.blueprint?.sceneKind==='fishing'?'fishing':String(logic.blueprint?.sceneKind||'').startsWith('endless-metro')?'endless':logic.blueprint?.genre||game.controlProfile||'platform'); // v274 cena manda: pesca=controlos pesca, metro=endless
   const profile=controlProfile(profileId);
   const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v236 ligado em TODOS os jogos, so desliga a pedido
   const profileRef=useRef(profile); profileRef.current=profile;
@@ -927,7 +927,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {logic.hud.coinsEnabled&&logic.coinsEnabled&&<span className="font-black" aria-label="Moedas">🪙 {hud.coins}/{logic.coinTarget}</span>}
         {logic.systems.roundTimerSeconds>0&&<span className="font-black" aria-label="Tempo de ronda">⏱️ {hud.roundLeft}s</span>}
         {logic.hud.ammoEnabled&&logic.systems.ammoEnabled&&<span className="font-black" aria-label="Munições">🧨 {hud.reloading?'…':hud.ammo}/{hud.reserve}</span>}
-        {Object.entries(hud.vars||{}).filter(([k])=>['peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k}>{k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':'🧩'} {k} {Math.round(Number(v)||0)}</span>)}
+        {Object.entries(hud.vars||{}).filter(([k])=>['golos','peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k}>{k==='golos'?'⚽':k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':'🧩'} {k} {Math.round(Number(v)||0)}</span>)}
         <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         {!menuOpen&&<button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>}

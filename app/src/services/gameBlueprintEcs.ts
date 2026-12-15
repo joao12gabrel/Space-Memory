@@ -168,7 +168,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   return {
     version: gameBlueprintEcsVersion,
     title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing ? 'Pesca na margem' : genre === 'sports' ? 'Futebol 3D' : `Jogo ${genre || 'aventura'}`,
-    genre: endless ? 'endless' : genre || 'adventure', environment: env,
+    genre: endless ? 'endless' : fishing ? 'fishing' : genre || 'adventure', environment: env, // v274 pesca nao herda adventure
     objective: hybrid ? 'Corre nas 3 vias entre comboios, apanha moedas e dispara (X/J) nos inimigos das faixas; recarrega quando precisares.' : endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
       : fishing ? 'Pesca no cais: aproxima-te da água, interage para lançar/apanhar peixes e vigia o oxigénio se mergulhares.'
       : genre === 'sports' ? 'Futebol: corre com a bola, passa aos companheiros (Y), remata à baliza (X) e marca golos antes do fim do tempo; guarda-redes e adversários defendem.'
@@ -334,7 +334,8 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,
     autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : project.world?.autoRunSpeed,
     obstacleDensity:bp.sceneKind.startsWith('endless-metro') ? 0.62 : project.world?.obstacleDensity,
-    volcano:false, weather:'clear', mapName:bp.title, mapDescription:bp.layout,
+    volcano:false, weather:'clear', timeOfDay: bp.palette?.sky === '#0b1026' ? 'night' : 'day', // v274 futebol/pesca nao herdam noite do jogo anterior (ecra preto)
+    mapName:bp.title, mapDescription:bp.layout,
     seed:project.world?.seed || 19415 });
   const nextLogic = sanitizeGameLogic({ ...logic,
     coinsEnabled: !!rel.coins, coinValue:10, coinTarget:bp.sceneKind.startsWith('endless-metro') ? 30 : logic.coinTarget,
@@ -404,11 +405,11 @@ export function validateBlueprintEcs(): boolean {
     && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
     && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)
     && fish.game?.logic?.variables.peixes === 0 && fish.game?.logic?.variables.oxigenio === 100
-    && fish.game?.logic?.systems.ammoEnabled === false
+    && fish.game?.logic?.systems.ammoEnabled === false && normalizeWorld3D(fish.world).timeOfDay==='day' && fish.game?.controlProfile==='fishing'
     && (()=>{const hy=applyBlueprintToProject(base,buildGameBlueprint('cria jogo tipo Subway Surfers com tiros, pistola e inimigos nas faixas','endless','city',[]));const hn=hy.objects.map(o=>o.name).join(' ');return hy.game?.logic?.blueprint?.sceneKind==='endless-metro-shooter'&&/Comboio/.test(hn)&&hy.objects.filter(o=>o.role==='enemy').length>=2&&hy.game?.logic?.systems.ammoEnabled===true&&hy.game?.logic?.systems.inventoryEnabled===false&&hy.game?.logic?.hud.ammoEnabled===true&&normalizeWorld3D(hy.world).mode==='endless'&&hy.game?.controlProfile==='endless';})()
     && buildGameBlueprint('cria jogo Subway sem pistola','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria Subway Surfers sem disparar alvos','endless','city',[]).sceneKind==='endless-metro'
-    && (()=>{const f=applyBlueprintToProject(base,buildGameBlueprint('cria jogo de futebol completo com equipas balizas e guarda-redes','sports','plains',[]));const fn=f.objects.map(o=>o.name).join(' ');return /Bola de futebol/.test(fn)&&/Rede ataque/.test(fn)&&/Rede defesa/.test(fn)&&/Guarda-redes/.test(fn)&&f.objects.filter(o=>/Companheiro/.test(o.name)).length>=3&&f.objects.filter(o=>/Adversário/.test(o.name)).length>=3&&f.game?.logic?.systems.teamsEnabled===true&&f.game?.logic?.systems.scoreboardEnabled===true&&f.game?.logic?.systems.roundTimerSeconds===120&&f.game?.logic?.systems.ammoEnabled===false&&f.game?.logic?.variables.golos===0;})()
+    && (()=>{const f=applyBlueprintToProject(base,buildGameBlueprint('cria jogo de futebol completo com equipas balizas e guarda-redes','sports','plains',[]));const fn=f.objects.map(o=>o.name).join(' ');return /Bola de futebol/.test(fn)&&/Rede ataque/.test(fn)&&/Rede defesa/.test(fn)&&/Guarda-redes/.test(fn)&&f.objects.filter(o=>/Companheiro/.test(o.name)).length>=3&&f.objects.filter(o=>/Adversário/.test(o.name)).length>=3&&f.game?.logic?.systems.teamsEnabled===true&&f.game?.logic?.systems.scoreboardEnabled===true&&f.game?.logic?.systems.roundTimerSeconds===120&&f.game?.logic?.systems.ammoEnabled===false&&f.game?.logic?.variables.golos===0&&normalizeWorld3D(f.world).timeOfDay==='day'&&f.game?.controlProfile==='sports';})()
     && buildGameBlueprint('cria jogo Subway, não quero tiros','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria jogo de tiros sem metro nem comboios','fps','city',[]).sceneKind==='fps'
     && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();

@@ -1021,8 +1021,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const tod = w.timeOfDay;
           scene.background.set(tod === 'night' ? '#0b1026' : tod === 'sunset' ? '#f2a65a' : '#79b8ec');
           scene.fog.color.set(tod === 'night' ? '#141b38' : tod === 'sunset' ? '#f6c177' : '#a9cdf2');
-          hemi.intensity = tod === 'night' ? 0.42 : tod === 'sunset' ? 0.8 : 1.15;
-          sun.intensity = tod === 'night' ? 0.55 : tod === 'sunset' ? 1.7 : 2.6;
+          hemi.intensity = tod === 'night' ? 0.75 : tod === 'sunset' ? 0.8 : 1.15; // v274 noite visivel, nunca preto
+          sun.intensity = tod === 'night' ? 1.0 : tod === 'sunset' ? 1.7 : 2.6;
           sun.color.set(tod === 'night' ? '#bcd3ff' : '#fff1cf');
           sunSprite.visible = tod !== 'night';
           renderer.render(scene, cam);

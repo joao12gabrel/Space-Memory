@@ -592,7 +592,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}` : '';
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v274` : ''; // v274 ressincroniza uma vez projetos antigos (controlos/HUD/mundo)
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
@@ -638,6 +638,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       lanes: scene.startsWith('endless-metro') ? 3 : normalizeWorld3D(raw.world).lanes,
       loopLength: scene.startsWith('endless-metro') ? 48 : normalizeWorld3D(raw.world).loopLength,
       mapName: bp.title || normalizeWorld3D(raw.world).mapName,
+      timeOfDay: (bp.palette?.sky === '#0b1026' ? 'night' : 'day') as never, // v274 nao herdar noite/preto
       mapDescription: bp.layout || normalizeWorld3D(raw.world).mapDescription });
   }
   // v267: inimigo/NPC nunca parado sem objetivo (screenshot: «Parado · —»).
