@@ -1,4 +1,4 @@
-export type AppTab = 'chat' | 'images';
+export type AppTab = 'chat' | 'images' | 'game'; // game-studio-v183
 
 export type RuleScope = 'general' | 'project' | 'chat';
 

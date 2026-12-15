@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
+import { Gamepad2, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
+import { GameStudioView } from './components/GameStudioView'; // game-studio-v183
+import { addGalleryCharacter, GAME_HELP, loadGameProject, parseGameChatCommand, ROLE_LABEL, saveGameProject, triageLocal } from './services/gameStudio'; // game-studio-v183
 import { Mascot } from './components/Mascot';
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
@@ -944,6 +946,34 @@ export default function App() {
       }
     }
 
+    // 1a. game-studio-v183: /jogo e personagens da galeria/chat para a cena.
+    const gameCmd = parseGameChatCommand(text);
+    if (gameCmd) {
+      const project0 = loadGameProject();
+      const triage = triageLocal(text);
+      let content = GAME_HELP;
+      if (gameCmd.kind === 'open') {
+        setActiveTab('game');
+        content = '🎮 Abri o **Game Studio**: cena estilo Godot com os teus personagens. Toca ▶ Jogar para testar, ou adiciona imagens da galeria à cena.';
+      } else if (gameCmd.kind === 'add-character') {
+        const found = gameCmd.mention ? findGalleryItem(gallery, gameCmd.mention)?.item : gallery[0];
+        if (found) {
+          saveGameProject(addGalleryCharacter(project0, found, gameCmd.role));
+          setActiveTab('game');
+          content = `🎮 “${galleryItemLabel(found)}” entrou na cena como **${ROLE_LABEL[gameCmd.role]}**. Abri o Game Studio — ▶ Jogar para testar; no Inspetor mudas velocidade/tamanho/nome.`;
+        } else {
+          content = `Não encontrei ${gameCmd.mention ? `@${gameCmd.mention}` : 'nenhuma imagem'} na galeria. Escreve \`/myphotos\` para veres as fotos, ou gera/importa uma personagem primeiro.`;
+        }
+      }
+      if (project0.slmTriage) content += `\n\n⚡ Triagem local: ${triage.route === 'local' ? 'pedido simples, resolvido no aparelho' : 'pedido complexo — os cérebros maiores tratam do resto'}.`;
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Game Studio',
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo pelo chat: “${text.slice(0, 120)}”`, context: 'game-studio-v183: personagens da galeria/chat na cena estilo Godot; export GDScript/HTML.' });
+      return;
+    }
+
     // 1b. chat-galeria-tarefas-v175: camada de tarefa chat↔galeria
     // (-fotos, @foto, -buscar, editar/organizar por linguagem natural).
     const galleryTask = parseChatGalleryTask(text, {
@@ -1767,7 +1797,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v182
+            Space Memory · v183
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -1775,6 +1805,7 @@ export default function App() {
         <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/8" role="tablist" aria-label="Navegação principal">
           <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
           <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'game'} onClick={() => setActiveTab('game')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'game' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Gamepad2 className="w-4 h-4" /> Jogo</button>
         </div>
         <button
           type="button"
@@ -1790,7 +1821,9 @@ export default function App() {
       </header>
 
       <main className="flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'chat' ? (
+        {activeTab === 'game' ? (
+          <GameStudioView gallery={gallery} onOpenGallery={() => setActiveTab('images')} />
+        ) : activeTab === 'chat' ? (
           <ChatView
             userName={settings.userName || 'João'}
             groqKey={settings.groqKey}
@@ -1925,7 +1958,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-2 shrink-0 pb-safe z-30"
+        className="kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
@@ -1947,6 +1980,17 @@ export default function App() {
         >
           <ImageIcon className="w-4 h-4" />
           <span>Imagens</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('game')}
+          className={`flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
+            activeTab === 'game' ? 'text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Gamepad2 className="w-4 h-4" />
+          <span>Jogo</span>
         </button>
       </nav>
 
