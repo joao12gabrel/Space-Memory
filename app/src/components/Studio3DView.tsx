@@ -8,6 +8,8 @@ import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
 import { Assets3DPanel } from './Assets3DPanel'; // assets-texturas-licenciados-v192
 import { GameStudioAiPanel } from './GameStudioAiPanel'; // glb-datasets-gamestudio-ai-v197
+import { RealisticViewport, type RealisticStats } from './RealisticViewport'; // motor-realista-webgl-godot-v202
+import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQuality, saveRenderMode, type Quality3D, type RenderMode3D } from '../services/realistic3d'; // motor-realista-webgl-godot-v202
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
@@ -58,7 +60,10 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [codeTest, setCodeTest] = useState('');
   const [testingCode, setTestingCode] = useState(false);
   const [mapDesc, setMapDesc] = useState(''); // mundo-infinito-loop-mapa-ia-viewport-v195
-  const [canvasSize, setCanvasSize] = useState({ w: 1100, h: 880 }); // graficos-3d-limpos-fullscreen-bola-v196: backing store = tamanho real x DPR
+  const [canvasSize, setCanvasSize] = useState({ w: 1100, h: 880 });
+  const [renderMode, setRenderMode] = useState<RenderMode3D>(() => loadRenderMode()); // motor-realista-webgl-godot-v202
+  const [quality, setQuality] = useState<Quality3D>(() => loadQuality());
+  const [realStats, setRealStats] = useState<RealisticStats | null>(null); // graficos-3d-limpos-fullscreen-bola-v196: backing store = tamanho real x DPR
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const dragRef = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
   const pinchRef = useRef<{ d: number; zoom: number } | null>(null);
@@ -129,7 +134,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     window.addEventListener('resize', resize);
     document.addEventListener('fullscreenchange', resize);
     return () => { ro?.disconnect(); window.removeEventListener('resize', resize); document.removeEventListener('fullscreenchange', resize); };
-  }, []);
+  }, [renderMode]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -229,7 +234,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     draw();
     raf = window.setTimeout(draw, 350) as unknown as number;
     return () => window.clearTimeout(raf);
-  }, [project, frame, camera, displayCamera.yaw, displayCamera.pitch, displayCamera.zoom, lifeTick, ambient, lifeMode, imageById, selected?.id, imageTick, canvasSize]);
+  }, [project, frame, camera, displayCamera.yaw, displayCamera.pitch, displayCamera.zoom, lifeTick, ambient, lifeMode, imageById, selected?.id, imageTick, canvasSize, renderMode]);
 
   const addKind = (kind: Object3DKind) => {
     const object = makeObject3D(kind);
@@ -261,7 +266,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -320,7 +325,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <p><b>🎮 Jogo</b> — regras, vidas, pontos, câmara, controlos/gamepad e pré-visualizar.</p>
             <p><b>🧱 Assets/Sprites</b> — pesquisa licenciada de texturas, objetos e personagens; importar/galeria.</p>
             <p><b>📚 Biblioteca</b> — guardar/abrir jogos em pastas com referências.</p>
-            <p><b>⬇ Exportar</b> — JSON, OBJ, HTML animado e código JS do mundo em sandbox.</p>
+            <p><b>⬇ Exportar</b> — JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista WebGL</b> — terreno suave, sol/céu/fog e personagens suaves (motor-realista-webgl-godot-v202); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
           </div>
           <p className="mt-2 text-[11px] text-zinc-400">Pelo chat: “cria uma personagem bola”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “programa o jogo…”, “pré-visualizar jogo”.</p>
         </details>
@@ -483,6 +488,22 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
           {/* Viewport */}
           <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
+            <div className="flex flex-wrap items-center gap-1.5 mb-1.5" aria-label="Motor gráfico">
+              <button type="button" aria-pressed={renderMode==='realistic'} onClick={() => { setRenderMode('realistic'); saveRenderMode('realistic'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='realistic' ? 'bg-emerald-400 text-emerald-950' : 'bg-white/7'}`}>🌄 Realista WebGL</button>
+              <button type="button" aria-pressed={renderMode==='voxel'} onClick={() => { setRenderMode('voxel'); saveRenderMode('voxel'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='voxel' ? 'bg-orange-400 text-orange-950' : 'bg-white/7'}`}>🧊 Voxel/blocos</button>
+              {renderMode==='realistic' && QUALITY_PROFILES.map((q) => (
+                <button key={q.id} type="button" aria-pressed={quality===q.id} title={q.hint} onClick={() => { setQuality(q.id); saveQuality(q.id); }} className={`min-h-[40px] px-2.5 rounded-lg text-[11px] font-bold ${quality===q.id ? 'bg-cyan-300 text-cyan-950' : 'bg-white/7'}`}>{q.label}</button>
+              ))}
+              {renderMode==='realistic' && realStats && <span className="text-[10px] text-zinc-400">{realStats.triangles.toLocaleString('pt-PT')} triângulos · {realStats.trees} árvores · 1 draw call</span>}
+            </div>
+            {renderMode==='realistic' ? (
+              <div onPointerDown={(e) => { (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId); pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pointersRef.current.size === 1) dragRef.current = { x: e.clientX, y: e.clientY, yaw: camera.yaw, pitch: camera.pitch }; if (pointersRef.current.size === 2) { const [a,b] = Array.from(pointersRef.current.values()); pinchRef.current = { d: Math.hypot(a.x-b.x, a.y-b.y), zoom: camera.zoom }; dragRef.current = null; } }}
+                onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
+                onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
+                onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}>
+                <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} />
+              </div>
+            ) : (
             <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
               onPointerDown={(e) => {
                 (e.target as HTMLCanvasElement).setPointerCapture(e.pointerId);
@@ -516,10 +537,10 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
               onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}
               onWheel={(e) => setCamera((c) => ({ ...c, zoom: Math.max(0.16, Math.min(2.2, c.zoom - Math.sign(e.deltaY) * 0.08)) }))}
-            />
+            />)}
             <div className="pointer-events-none absolute left-4 top-4 max-w-[75%] rounded-xl bg-black/55 backdrop-blur px-2.5 py-1.5 border border-white/10">
               <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
-              <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {project.shading}</p>
+              <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {renderMode==='realistic' ? `realista WebGL ${quality}` : project.shading}</p>
             </div>
             <div className="flex items-center gap-2 mt-1.5">
               <p className="text-[11px] text-zinc-400 flex-1">Viewport grande e nítido · arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
@@ -799,6 +820,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 className="min-h-[42px] px-3 rounded-lg bg-white/7 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> OBJ</button>
               <button type="button" onClick={() => { downloadStudio3D('cena-3d-animada.html', buildStudio3DHtml(project, imageById), 'text/html'); setNotice('✓ HTML 3D animado descarregado — abre no telemóvel.'); }}
                 className="min-h-[42px] px-3 rounded-lg bg-orange-400/20 text-orange-100 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> HTML animado</button>
+              <button type="button" onClick={() => { downloadStudio3D('space-memory-godot.txt', buildGodotExport(project).combined); setNotice('✓ Export Godot descarregado: project.godot + main.tscn + player.gd (renderer Mobile/Compatibility).'); }}
+                className="min-h-[42px] px-3 rounded-lg bg-emerald-400/20 text-emerald-100 text-xs font-bold flex items-center gap-1"><Download className="w-4 h-4" /> Exportar Godot</button>
             </div>
             <details className="rounded-lg bg-black/25 border border-white/8 p-2"><summary className="text-[11px] font-bold cursor-pointer">Ajuda e comandos do chat</summary><pre className="mt-2 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">{STUDIO3D_HELP}</pre></details>
           </section>

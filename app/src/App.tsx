@@ -13,6 +13,7 @@ import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './servic
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
+import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
@@ -1356,6 +1357,19 @@ export default function App() {
       return;
     }
 
+    // motor-realista-webgl-godot-v202: modo realista/voxel/qualidade/Godot
+    const realisticCmd = parseRealisticCommand(text);
+    if (realisticCmd) {
+      const content = applyRealisticCommand(realisticCmd);
+      setActiveTab('studio3d');
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Motor realista WebGL',
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Motor gráfico pelo chat: “${text.slice(0, 120)}”`, context: 'motor-realista-webgl-godot-v202: WebGL terreno suave/luz/fog/tonemapping, qualidade leve/realista/ultra, voxel opcional, export Godot Mobile/Compatibility.' });
+      return;
+    }
+
     // 1a0. studio-3d-blender-v184: /3d, personagens/objetos e animações
     // criados pelo chat em linguagem natural, direto para o Estúdio 3D.
     const studio3dCmd = parseStudio3DChatCommand(text);
@@ -2210,7 +2224,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v201
+            Space Memory · v202
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
