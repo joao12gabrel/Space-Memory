@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
 import { DEFAULT_GAME3D, projectGrid, projectScene, type Studio3DProject } from '../services/studio3d';
+import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 
 interface Runtime {
@@ -151,7 +152,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const crouch=active.has('crouch')&&rt.y<=groundY+0.02;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
         if(o.id===player.id)return{...o,x:rt.x+follow,y:rt.y,z:rt.z,ry:rt.dir<0?-24:24,
-          sy:o.sy*(crouch?0.62:1),animation:now<rt.attackUntil?'wave' as const:active.size?'walk' as const:o.animation};
+          sy:o.sy*(crouch?0.62:1),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:active.has('run')?'run' as const:active.size?'walk' as const:o.animation};
         if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset+follow};
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
         return{...o,x:o.x+follow};
@@ -174,8 +175,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(poly.spriteName){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(poly.spriteName.slice(0,24),poly.cx,poly.cy+22);}
           continue;
         }
-        ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));
-        ctx.closePath();ctx.fillStyle=poly.fill;ctx.fill();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.stroke();
+        drawTexturedPolygon(ctx,poly);ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));ctx.closePath();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.stroke();
       }
       if(pausedRef.current||rt.state!=='playing'){
         ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';
@@ -243,7 +243,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190"
+    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />

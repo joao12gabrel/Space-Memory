@@ -10,6 +10,7 @@ import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/ga
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
+import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
@@ -128,7 +129,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         ctx.beginPath();
         poly.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.closePath();
-        if (project.shading === 'solid') { ctx.fillStyle = poly.fill; ctx.fill(); }
+        if (project.shading === 'solid') drawTexturedPolygon(ctx, poly); // texturas-materiais-animacao-realista-v191
         ctx.strokeStyle = selected?.id === poly.objectId ? '#f59e0b' : 'rgba(0,0,0,.45)';
         ctx.lineWidth = selected?.id === poly.objectId ? 2 : 1;
         ctx.stroke();
@@ -157,7 +158,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio Jogo 3D</h2>
@@ -329,6 +330,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {slider('Rugosidade', selected.roughness, 0, 1, 0.05, (roughness) => patch(selected.id, { roughness }))}
                   {slider('Metálico', selected.metallic, 0, 1, 0.05, (metallic) => patch(selected.id, { metallic }))}
                 </div>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-black/25 p-2 space-y-2">
+                <p className="text-[11px] font-bold text-zinc-300">🎨 Textura/material · {materialPreset(selected.material).icon} {materialPreset(selected.material).label}</p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {MATERIAL_PRESETS.map((m) => (
+                    <button key={m.id} type="button" disabled={selected.locked} aria-pressed={(selected.material || 'smooth') === m.id}
+                      onClick={() => { patch(selected.id, { material: m.id, roughness: m.roughness, metallic: m.metallic, emissive: m.emissive, textureStrength: Math.max(selected.textureStrength ?? 0, 0.75) }); setNotice(`${m.icon} Textura ${m.label} aplicada a ${selected.name}.`); }}
+                      className={`min-h-[52px] rounded-lg border p-1 text-[10px] font-bold text-white [text-shadow:0_1px_3px_#000] ${(selected.material || 'smooth') === m.id ? 'border-orange-300 ring-2 ring-orange-400/50' : 'border-white/15'}`}
+                      style={{ background: m.swatch }}>{m.icon}<br />{m.label}</button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {slider('Escala textura', selected.textureScale ?? 1, 0.35, 3, 0.05, (textureScale) => patch(selected.id, { textureScale }))}
+                  {slider('Intensidade textura', selected.textureStrength ?? 0.75, 0, 1, 0.05, (textureStrength) => patch(selected.id, { textureStrength }))}
+                  {slider('Brilho emissivo', selected.emissive ?? 0, 0, 1, 0.05, (emissive) => patch(selected.id, { emissive }))}
+                  {slider('Opacidade', selected.opacity ?? 1, 0.15, 1, 0.05, (opacity) => patch(selected.id, { opacity }))}
+                </div>
+                <p className="text-[10px] leading-relaxed text-zinc-400">Pelo chat: “aplica textura madeira ao {selected.name}” · “material armadura” · “anima a correr/atacar/agachar/nadar”.</p>
               </div>
               <label className="block text-[11px] text-zinc-400">Animação pronta
                 <select value={selected.animation} disabled={selected.locked}

@@ -6,13 +6,15 @@
 // Honesto: não é o Blender — é um estúdio 3D simples e rápido no telemóvel.
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel, normText } from './chatGalleryTasks';
+import { materialFromText, materialPreset, type Material3DKind } from './materials3d'; // texturas-materiais-animacao-realista-v191
+export type { Material3DKind } from './materials3d';
 
 export const studio3dVersion = 'studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'sprite' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane';
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
-export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'jump' | 'dance';
+export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim';
 
 export interface Keyframe3D {
   frame: number;
@@ -32,6 +34,8 @@ export interface Object3D {
   color: string;
   roughness: number; // 0..1 (visual)
   metallic: number; // 0..1 (visual)
+  material?: Material3DKind; // texturas-materiais-animacao-realista-v191
+  textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number;
   x: number; y: number; z: number;
   rx: number; ry: number; rz: number; // graus
   sx: number; sy: number; sz: number;
@@ -85,7 +89,7 @@ export const KIND_ICON: Record<Object3DKind, string> = {
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
-  wave: 'Acenar', walk: 'Andar no lugar', jump: 'Saltar alto', dance: 'Dançar',
+  wave: 'Acenar', walk: 'Andar no lugar', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar', crouch: 'Agachar', swim: 'Nadar',
 };
 
 let seq = 0;
@@ -96,6 +100,7 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
   const base: Object3D = {
     id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'sprite' ? 'Personagens' : 'Objetos',
     color, role: kind === 'plane' ? 'background' : 'prop', roughness: 0.55, metallic: 0.1,
+    material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : 'smooth', textureScale: 1, textureStrength: 0.75, emissive: 0, opacity: 1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
     sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
     visible: true, locked: false, animation: kind === 'character' ? 'idle' : 'none',
@@ -110,9 +115,9 @@ export function defaultStudio3DProject(): Studio3DProject {
   const hero = makeObject3D('character', 'Personagem', '#10b981');
   hero.animation = 'walk'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
   const ball = makeObject3D('sphere', 'Bola', '#f59e0b');
-  ball.role = 'item'; ball.collection = 'Jogo · Itens'; ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
+  ball.material = 'lava'; ball.emissive = 0.45; ball.role = 'item'; ball.collection = 'Jogo · Itens'; ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
   const box = makeObject3D('cube', 'Caixa', '#38bdf8');
-  box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
+  box.material = 'wood'; box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
   const floor = makeObject3D('plane', 'Chão', '#14532d');
   floor.locked = true; floor.collection = 'Cena';
   return { name: 'O meu jogo 3D', objects: [floor, hero, ball, box], game: { ...DEFAULT_GAME3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
@@ -138,6 +143,7 @@ export function loadStudio3DProject(): Studio3DProject {
     const base = defaultStudio3DProject();
     const objects = p.objects.slice(0, 40).map((o) => ({
       ...o,
+      material: o.material || (o.kind === 'plane' ? 'grass' as const : 'smooth' as const), textureScale: o.textureScale ?? 1, textureStrength: o.textureStrength ?? 0.75, emissive: o.emissive ?? 0, opacity: o.opacity ?? 1,
       role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'sprite' ? 'player' as const : 'prop' as const),
     }));
     // Só um jogador principal: os restantes personagens passam a NPC.
@@ -171,13 +177,14 @@ export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, ani
 type V3 = [number, number, number];
 interface Mesh { vertices: V3[]; faces: number[][]; color?: string }
 
-function boxMesh(cx = 0, cy = 0, cz = 0, sx = 1, sy = 1, sz = 1, ryDeg = 0, rzDeg = 0): Mesh {
+function boxMesh(cx = 0, cy = 0, cz = 0, sx = 1, sy = 1, sz = 1, ryDeg = 0, rzDeg = 0, rxDeg = 0): Mesh {
   const x = sx / 2, y = sy / 2, z = sz / 2;
   let v: V3[] = [[-x,-y,-z],[x,-y,-z],[x,y,-z],[-x,y,-z],[-x,-y,z],[x,-y,z],[x,y,z],[-x,y,z]];
-  const ry = ryDeg * Math.PI / 180, rz = rzDeg * Math.PI / 180;
+  const ry = ryDeg * Math.PI / 180, rz = rzDeg * Math.PI / 180, rx = rxDeg * Math.PI / 180;
   v = v.map(([a,b,c]) => {
-    const x1 = a * Math.cos(ry) + c * Math.sin(ry), z1 = -a * Math.sin(ry) + c * Math.cos(ry);
-    const x2 = x1 * Math.cos(rz) - b * Math.sin(rz), y2 = x1 * Math.sin(rz) + b * Math.cos(rz);
+    const y0 = b * Math.cos(rx) - c * Math.sin(rx), z0 = b * Math.sin(rx) + c * Math.cos(rx);
+    const x1 = a * Math.cos(ry) + z0 * Math.sin(ry), z1 = -a * Math.sin(ry) + z0 * Math.cos(ry);
+    const x2 = x1 * Math.cos(rz) - y0 * Math.sin(rz), y2 = x1 * Math.sin(rz) + y0 * Math.cos(rz);
     return [x2 + cx, y2 + cy, z1 + cz] as V3;
   });
   return { vertices: v, faces: [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]] };
@@ -224,17 +231,45 @@ function torusMesh(): Mesh {
 }
 
 export function characterMeshes(color: string, phase: number, animation: Animation3DKind): Mesh[] {
-  const swing = animation === 'walk' || animation === 'dance' ? Math.sin(phase * 2) * 28 : 0;
-  const wave = animation === 'wave' || animation === 'dance' ? -130 + Math.sin(phase * 3) * 28 : 18;
-  const skin = '#f2c49b', dark = '#1f2937';
+  // texturas-materiais-animacao-realista-v191: personagem articulada com
+  // cabeça/cabelo/olhos, tronco inclinado, braços e pernas em 2 segmentos,
+  // mãos, sapatos e mochila — poses diferentes por animação.
+  const moving = animation === 'walk' || animation === 'run' || animation === 'swim';
+  const speed = animation === 'run' ? 3.2 : animation === 'swim' ? 1.6 : 2;
+  const swing = moving || animation === 'dance' ? Math.sin(phase * speed) : 0;
+  const swing2 = Math.sin(phase * speed + Math.PI);
+  const crouch = animation === 'crouch' ? 0.34 : 0;
+  const lean = animation === 'run' ? 18 : animation === 'walk' ? 7 : animation === 'swim' ? 62 : animation === 'attack' ? Math.sin(phase * 2) * 16 : 0;
+  const bob = moving ? Math.abs(Math.cos(phase * speed)) * (animation === 'run' ? 0.16 : 0.07) : animation === 'idle' ? Math.sin(phase) * 0.025 : 0;
+  const headY = 0.82 - crouch + bob, torsoY = 0.2 - crouch * 0.7 + bob;
+  const armL = animation === 'wave' || animation === 'dance' ? 18 : animation === 'attack' ? -95 + Math.sin(phase * 2) * 55 : swing * (animation === 'run' ? 62 : 42);
+  const armR = animation === 'wave' || animation === 'dance' ? -142 + Math.sin(phase * 3) * 30 : animation === 'attack' ? 35 : swing2 * (animation === 'run' ? 62 : 42);
+  const legL = animation === 'crouch' ? 58 : swing2 * (animation === 'run' ? 58 : 38);
+  const legR = animation === 'crouch' ? 58 : swing * (animation === 'run' ? 58 : 38);
+  const skin = '#f2c49b', dark = '#1f2937', hair = '#3f2d20';
+  const limb = (x:number,y:number,upper:number,lower:number,upperColor:string): Mesh[] => {
+    const a=upper*Math.PI/180, kneeX=x, kneeY=y-0.34*Math.cos(a), kneeZ=0.34*Math.sin(a);
+    return [
+      { ...boxMesh(x,y-0.16,0.17*Math.sin(a),0.19,0.38,0.19,0,0,upper), color: upperColor },
+      { ...boxMesh(kneeX,kneeY-0.15,kneeZ+0.15*Math.sin(lower*Math.PI/180),0.17,0.36,0.17,0,0,lower), color: upperColor },
+    ];
+  };
   return [
-    { ...sphereMesh(0.34, 0, 0.78, 0), color: skin },
-    { ...boxMesh(0, 0.18, 0, 0.62, 0.78, 0.38), color },
-    { ...boxMesh(-0.46, 0.28, 0, 0.18, 0.68, 0.18, 0, animation === 'walk' ? swing : 14), color },
-    { ...boxMesh(0.46, 0.42, 0, 0.18, 0.68, 0.18, 0, wave), color },
-    { ...boxMesh(-0.2, -0.62, 0, 0.22, 0.78, 0.22, 0, swing), color: dark },
-    { ...boxMesh(0.2, -0.62, 0, 0.22, 0.78, 0.22, 0, -swing), color: dark },
-    { ...boxMesh(0, 1.08, 0, 0.72, 0.14, 0.72), color: '#f59e0b' },
+    { ...boxMesh(0, torsoY, -0.27, 0.46, 0.58, 0.18, 0, 0, lean), color: '#f59e0b' }, // mochila
+    { ...sphereMesh(0.34, 0, headY, lean * 0.006), color: skin },
+    { ...boxMesh(0, headY + 0.25, -0.03, 0.66, 0.2, 0.62, 0, Math.sin(phase) * 2, lean * 0.4), color: hair },
+    { ...boxMesh(-0.13, headY + 0.03, 0.32, 0.07, 0.07, 0.03), color: dark },
+    { ...boxMesh(0.13, headY + 0.03, 0.32, 0.07, 0.07, 0.03), color: dark },
+    { ...boxMesh(0, torsoY, 0, 0.64, 0.78, 0.4, 0, animation === 'dance' ? Math.sin(phase * 2) * 7 : 0, lean), color },
+    { ...boxMesh(0, torsoY - 0.34, 0.02, 0.66, 0.13, 0.42), color: dark }, // cinto
+    ...limb(-0.45, torsoY + 0.3, armL, armL * 0.55 - 18, color),
+    ...limb(0.45, torsoY + 0.3, armR, armR * 0.55 - 18, color),
+    { ...sphereMesh(0.11, -0.45, torsoY - 0.42, Math.sin(armL*Math.PI/180)*0.55), color: skin },
+    { ...sphereMesh(0.11, 0.45, torsoY - 0.42, Math.sin(armR*Math.PI/180)*0.55), color: skin },
+    ...limb(-0.2, -0.18 - crouch * 0.35, legL, legL - (moving ? Math.max(0, swing2) * 42 : animation === 'crouch' ? -72 : 4), dark),
+    ...limb(0.2, -0.18 - crouch * 0.35, legR, legR - (moving ? Math.max(0, swing) * 42 : animation === 'crouch' ? -72 : 4), dark),
+    { ...boxMesh(-0.2, -0.98 + bob * 0.4, Math.sin(legL*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.38), color: '#f8fafc' },
+    { ...boxMesh(0.2, -0.98 + bob * 0.4, Math.sin(legR*Math.PI/180)*0.55 + 0.08, 0.24, 0.13, 0.38), color: '#f8fafc' },
   ];
 }
 
@@ -278,6 +313,10 @@ export function transformAtFrame(o: Object3D, frame: number, fps: number): Trans
   if (o.animation === 'walk') { t.y += Math.abs(Math.sin(phase * 2)) * 0.1 * amp; t.rz += Math.sin(phase * 2) * 3 * amp; }
   if (o.animation === 'dance') { t.y += Math.abs(Math.sin(phase * 2)) * 0.28 * amp; t.ry += Math.sin(phase) * 28 * amp; t.rz += Math.sin(phase * 2) * 8 * amp; }
   if (o.animation === 'wave') t.rz += Math.sin(phase * 3) * 2 * amp;
+  if (o.animation === 'run') { t.y += Math.abs(Math.cos(phase * 3.2)) * 0.16 * amp; t.rx += 4 * amp; }
+  if (o.animation === 'attack') { t.z += Math.max(0, Math.sin(phase * 2)) * 0.22 * amp; t.ry += Math.sin(phase * 2) * 10 * amp; }
+  if (o.animation === 'crouch') t.sy *= 0.78;
+  if (o.animation === 'swim') { t.y += Math.sin(phase * 1.6) * 0.12 * amp; t.rx += 10 * amp; }
   return t;
 }
 
@@ -288,7 +327,7 @@ export function addKeyframe(o: Object3D, frame: number): Object3D {
 
 // ---- Projeção para o viewport ----
 export interface Camera3D { yaw: number; pitch: number; zoom: number }
-export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number }
+export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number }
 
 function hexRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -345,7 +384,8 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         const depth = projected.reduce((s, q) => s + q[2], 0) / projected.length;
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
-          fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25), o.metallic),
+          fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
+          material: mesh.color && o.kind === 'character' ? 'fabric' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
           depth, objectId: o.id,
           cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
           cy: projected.reduce((s, q) => s + q[1], 0) / projected.length,
@@ -375,12 +415,13 @@ export function projectGrid(cameraInput: Camera3D, width: number, height: number
 
 // ---- Chat: criar personagens/objetos e animações por linguagem natural ----
 export interface Studio3DChatCommand {
-  kind: 'open' | 'help' | 'create-character' | 'create-object' | 'add-gallery' | 'animate';
+  kind: 'open' | 'help' | 'create-character' | 'create-object' | 'add-gallery' | 'animate' | 'material';
   objectKind: Object3DKind;
   animation: Animation3DKind;
   name?: string;
   color?: string;
   mention?: string;
+  material?: Material3DKind;
   instruction: string;
 }
 
@@ -395,9 +436,13 @@ const KIND_WORDS: Array<[RegExp, Object3DKind]> = [
 ];
 
 export function animationFromText(t: string): Animation3DKind {
+  if (/\b(ataca|atacar|atacando|murro|espada)\b/.test(t)) return 'attack';
+  if (/\b(agacha|agachar|agachado)\b/.test(t)) return 'crouch';
+  if (/\b(nada|nadar|nadando)\b/.test(t)) return 'swim';
+  if (/\b(corre|correr|correndo)\b/.test(t)) return 'run';
   if (/\b(danca|dancar|dancando)\b/.test(t)) return 'dance';
   if (/\b(acena|acenar|acenando|ola)\b/.test(t)) return 'wave';
-  if (/\b(anda|andar|andando|caminha|correr|corre)\b/.test(t)) return 'walk';
+  if (/\b(anda|andar|andando|caminha)\b/.test(t)) return 'walk';
   if (/\b(salta|saltar|saltando|pula|pular)\b/.test(t)) return 'jump';
   if (/\b(saltita|saltitar|quica|quicar)\b/.test(t)) return 'bounce';
   if (/\b(gira|girar|girando|roda|rodar|spin)\b/.test(t)) return 'spin';
@@ -419,6 +464,11 @@ export function parseStudio3DChatCommand(text: string): Studio3DChatCommand | nu
   const animation = animationFromText(t);
   const nameMatch = raw.match(/chamad[oa]\s+["“]?([\p{L}\p{N} _-]{1,28}?)["”]?(?=\s+(?:azul|vermelh[oa]|verde|amarel[oa]|rosa|rox[oa]|laranja|branc[oa]|pret[oa]|a\s|e\s)|$)/iu);
   const name = nameMatch?.[1]?.trim().replace(/\s+/g, ' ');
+  const material = materialFromText(t) || undefined;
+  if (material && /\b(textura|material|aplica|aplicar|mete|por|coloca|muda|troca)\b/.test(t) && !/\b(cria|criar|faz|fazer|gera|gerar)\b/.test(t)) {
+    const target = raw.match(/\b(?:ao|à|a|no|na|para o|para a)\s+["“]?([\p{L}\p{N} _-]{1,28})["”]?$/iu)?.[1]?.trim();
+    return { kind: 'material', objectKind: 'character', animation, name: name || target, color, mention, material, instruction: raw };
+  }
   const wantsCreate = /\b(cria|criar|faz|fazer|adiciona|adicionar|mete|meter|coloca|por|gera|gerar|desenha|desenhar)\b/.test(t);
   const mentions3d = /\b(3d|blender|estudio|studio|cena)\b/.test(t);
 
@@ -426,11 +476,11 @@ export function parseStudio3DChatCommand(text: string): Studio3DChatCommand | nu
     return { kind: 'add-gallery', objectKind: 'sprite', animation: animation === 'none' ? 'bounce' : animation, mention, name, color, instruction: raw };
   }
   if (wantsCreate && /\bpersonagem\b/.test(t) && (mentions3d || animation !== 'none' || name)) {
-    return { kind: 'create-character', objectKind: 'character', animation: animation === 'none' ? 'wave' : animation, name, color, instruction: raw };
+    return { kind: 'create-character', objectKind: 'character', animation: animation === 'none' ? 'wave' : animation, name, color, material, instruction: raw };
   }
   const kindHit = KIND_WORDS.find(([re]) => re.test(t));
   if (wantsCreate && kindHit && (mentions3d || animation !== 'none')) {
-    return { kind: 'create-object', objectKind: kindHit[1], animation, name, color, instruction: raw };
+    return { kind: 'create-object', objectKind: kindHit[1], animation, name, color, material, instruction: raw };
   }
   if (/\b(anima|animacao)\b/.test(t) && animation !== 'none') {
     const target = raw.match(/(?:anima(?:r)?|animacao(?:\s+de\s+\w+)?\s+para|faz)\s+(?:o|a)?\s*["“]?([\p{L}\p{N} _-]{1,28})["”]?\s+(?:a|para|com)\b/iu)?.[1]?.trim();
@@ -448,9 +498,19 @@ export function applyStudio3DChatCommand(p: Studio3DProject, cmd: Studio3DChatCo
   if (cmd.kind === 'create-character' || cmd.kind === 'create-object') {
     const object = makeObject3D(cmd.objectKind, cmd.name || (cmd.objectKind === 'character' ? 'Personagem' : undefined), cmd.color || '#10b981');
     object.animation = cmd.animation;
+    if (cmd.material) { const preset = materialPreset(cmd.material); object.material = cmd.material; object.roughness = preset.roughness; object.metallic = preset.metallic; object.emissive = preset.emissive; }
     object.x = (p.objects.filter((o) => o.kind !== 'plane').length % 3 - 1) * 1.4;
     const project = { ...p, objects: [...p.objects, object].slice(0, 40), updatedAt: Date.now() };
     return { project, selectedId: object.id, message: `${KIND_ICON[object.kind]} Criei **${object.name}** no Estúdio 3D${cmd.animation !== 'none' ? ` com animação **${ANIMATION_LABEL[cmd.animation]}**` : ''}. Podes mover/rodar/escalar nas Propriedades e adicionar keyframes na timeline.` };
+  }
+  if (cmd.kind === 'material' && cmd.material) {
+    const wanted = normText(cmd.name || cmd.mention || '');
+    const target = (wanted && p.objects.find((o) => normText(o.name).includes(wanted) || wanted.includes(normText(o.name))))
+      || p.objects.find((o) => o.role === 'player') || p.objects.find((o) => o.kind === 'character') || p.objects.find((o) => o.kind !== 'plane');
+    if (!target) return { project: p, message: 'Ainda não há objeto para aplicar a textura. Cria primeiro uma personagem/objeto 3D.' };
+    const preset = materialPreset(cmd.material);
+    const project = { ...p, objects: p.objects.map((o) => o.id === target.id ? { ...o, material: cmd.material, roughness: preset.roughness, metallic: preset.metallic, emissive: preset.emissive, textureStrength: Math.max(o.textureStrength ?? 0, 0.75) } : o), updatedAt: Date.now() };
+    return { project, selectedId: target.id, message: `${preset.icon} Apliquei textura **${preset.label}** a **${target.name}** (rugosidade ${preset.roughness}, metálico ${preset.metallic}). Ajusta escala/intensidade em Propriedades → Textura/material.` };
   }
   if (cmd.kind === 'animate') {
     const wanted = normText(cmd.name || '');
@@ -470,7 +530,8 @@ export const STUDIO3D_HELP = [
   '• “cria uma personagem 3D chamada Robo azul a dançar”',
   '• “cria um cubo 3D vermelho a girar” / “cria uma esfera 3D a saltitar”',
   '• “adiciona @gato ao 3D” — a foto da galeria vira personagem animada',
-  '• “anima o Robo a acenar” / “animação de dança para o Robo”',
+  '• “anima o Robo a acenar/correr/atacar/agachar/nadar”',
+  '• “aplica textura madeira ao Robo” · “material armadura no cubo” · “cria um cubo 3D de lava a girar”',
   '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
   '• “cria um jogo 3D com @personagem” · “programa o jogo: salto alto, 5 vidas” · “corrige o jogo” · “pré-visualizar jogo” (página à parte)',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
@@ -535,9 +596,9 @@ function draw(){x.clearRect(0,0,900,620);const polys=[];
   if(o.animation==='idle')t.y+=Math.sin(ph)*.05*amp;if(o.animation==='walk')t.y+=Math.abs(Math.sin(ph*2))*.1*amp;
   if(o.kind==='sprite'&&imgs[o.id]){const q=proj([t.x,t.y,t.z]);polys.push({d:q[2],img:imgs[o.id],cx:q[0],cy:q[1],s:690/Math.max(2.2,q[2])*Math.max(t.sx,t.sy)});continue}
   for(const m of meshes(o,ph)){const w=m.v.map(v=>{const r=rot([v[0]*t.sx,v[1]*t.sy,v[2]*t.sz],t.rx,t.ry,t.rz);return[r[0]+t.x,r[1]+t.y,r[2]+t.z]});
-   for(const f of m.f){const q=f.map(i=>proj(w[i]));polys.push({d:q.reduce((s,z)=>s+z[2],0)/q.length,q,c:shade(m.c||o.color,.65)})}}}
+   for(const f of m.f){const q=f.map(i=>proj(w[i]));polys.push({d:q.reduce((s,z)=>s+z[2],0)/q.length,q,c:shade(m.c||o.color,.65),mat:o.material,cx:q.reduce((s,z)=>s+z[0],0)/q.length,cy:q.reduce((s,z)=>s+z[1],0)/q.length})}}}
  polys.sort((a,b)=>b.d-a.d).forEach(p=>{if(p.img){if(p.img.complete)x.drawImage(p.img,p.cx-p.s/2,p.cy-p.s,p.s,p.s);return}
-  x.beginPath();p.q.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();x.fillStyle=p.c;x.fill();x.strokeStyle='rgba(0,0,0,.35)';x.stroke()});
+  x.beginPath();p.q.forEach((q,i)=>i?x.lineTo(q[0],q[1]):x.moveTo(q[0],q[1]));x.closePath();x.fillStyle=p.c;x.fill();if(p.mat&&p.mat!=='smooth'){x.save();x.clip();x.strokeStyle='rgba(0,0,0,.35)';for(let i=-4;i<10;i++){x.beginPath();x.moveTo(p.cx+i*14,p.cy-90);x.lineTo(p.cx+i*14+50,p.cy+90);x.stroke()}x.restore()}x.strokeStyle='rgba(0,0,0,.35)';x.stroke()});
  if(playing)frame=(frame+1)%DATA.durationFrames;requestAnimationFrame(draw)}
 draw();
 </script></body></html>`;
