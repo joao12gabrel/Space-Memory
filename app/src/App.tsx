@@ -52,7 +52,8 @@ import {
   folderNameFrom, galleryItemLabel, parseChatGalleryTask, scoreGalleryMatch,
   type ChatGalleryTask,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
-import { applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
+import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
+import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageSource } from './services/imageWebSearch';
 import { detectBorderColor, hexToRgb, removeConnectedColorBackground } from './services/colorBackground';
@@ -646,6 +647,68 @@ export default function App() {
           done.push(imported.length
             ? `🌐 Importei ${imported.length} imagem(ns) licenciada(s) de “${step.query}”${dest ? ` para a pasta “${dest.name}”` : ''} (atribuição guardada)`
             : `🌐 Sem imagens novas para “${step.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}`);
+          continue;
+        }
+
+        // estilos-favoritos-v181: ⭐ favoritos/receitas pelo chat
+        if (step.kind === 'favorite-list') {
+          const favs = loadFavoriteStyles();
+          if (!favs.length) done.push('⭐ Ainda não tens estilos favoritos. Aplica um efeito no editor e toca 👍/⭐ Guardar estilo, ou diz aqui “guarda o efeito Flash como favorito”.');
+          else {
+            done.push(`⭐ Os teus estilos favoritos (${favs.length}) — diz “aplica o meu favorito <nome> a @foto” para reutilizar:`);
+            for (const f of favs.slice(0, 12)) done.push(`• ⭐ ${f.name} — ${f.effectLabel}, ${f.intensity}%${f.uses ? `, usado ${f.uses}×` : ''}${f.rating === 'ok' ? ', avaliado 👍' : ''}`);
+          }
+          continue;
+        }
+        if (step.kind === 'favorite-save') {
+          const hay = `${focusItem?.name || ''} ${focusItem?.feedbackNote || ''} ${task.instruction}`.toLowerCase();
+          const inferred = step.effectId ? galleryEffectById(step.effectId)
+            : GALLERY_EFFECTS.find((e) => e.id !== 'original' && hay.includes(e.label.replace(/^[^\p{L}]+/u, '').toLowerCase()));
+          if (!inferred) {
+            problems.push('Não percebi que efeito guardar. Diz por exemplo “guarda o efeito Flash como favorito chamado Flash suave”, ou guarda no editor → Efeitos → ⭐ depois de aplicar.');
+            continue;
+          }
+          const { list, saved, updated } = upsertFavoriteStyle(loadFavoriteStyles(), {
+            name: step.favoriteName, effectId: inferred.id, effectLabel: inferred.label,
+            kind: inferred.kind, source: 'chat', rating: 'ok',
+            adjustments: focusItem?.adjustments,
+          });
+          if (saved) {
+            saveFavoriteStyles(list);
+            done.push(updated ? `⭐ Favorito “${saved.name}” atualizado — a IA aprendeu que gostas deste estilo.` : `⭐ Guardado nos favoritos: “${saved.name}” (${saved.effectLabel}). Reutiliza: “aplica o meu favorito ${saved.name} a @foto” ou no editor → Efeitos → ⭐ Os meus favoritos.`);
+          }
+          continue;
+        }
+        if (step.kind === 'favorite-apply') {
+          if (!focusItem) { problems.push('Escolhe a foto com @nome (ou /myphotos) para aplicar o favorito.'); continue; }
+          const favs = loadFavoriteStyles();
+          const fav = findFavoriteStyle(favs, step.favoriteQuery || '');
+          if (!fav) {
+            problems.push(favs.length ? `Não encontrei esse favorito. Tens: ${favs.map((f) => `⭐ ${f.name}`).join(' · ')}` : 'Ainda não tens favoritos guardados. Guarda um no editor → Efeitos → ⭐ ou diz “guarda o efeito Flash como favorito”.');
+            continue;
+          }
+          setThinkingStatus(`A aplicar o teu favorito “${fav.name}”…`);
+          const source = focusItem;
+          const effect = galleryEffectById(fav.effectId);
+          const codeId = effect?.kind === 'ai'
+            ? ({ 'anime-ia': 'anime', 'cartoon3d-ia': 'cartoon', 'marcador-ia': 'esboco-marcador', 'noite-ia': 'noite' } as Record<string, string>)[fav.effectId] || 'auto-ajuste'
+            : fav.effectId;
+          const url = await applyEffectToDataUrl(await ensureImageDataUrl(source.imageUrl), codeId, { intensity: fav.intensity / 100, ...fav.opts }, 1536);
+          saveFavoriteStyles(recordFavoriteUse(favs, fav.id));
+          const dims = await loadCanvasImage(url).then((img) => ({ width: img.naturalWidth, height: img.naturalHeight })).catch(() => ({ width: source.width, height: source.height }));
+          resultItem = {
+            ...source, id: `img_chat_fav_${Date.now()}`,
+            name: `${galleryItemLabel(source)} · ⭐ ${fav.name}`.slice(0, 60),
+            imageUrl: url, originalUrl: source.originalUrl || source.imageUrl,
+            layers: undefined, adjustments: fav.adjustments ? { ...(source.adjustments || {}), ...fav.adjustments } as GalleryItem['adjustments'] : undefined,
+            svgCode: undefined, createdAt: Date.now(), width: dims.width, height: dims.height,
+            provider: 'Chat · estilo favorito',
+            feedbackNote: `Favorito aplicado pelo chat: “${fav.name}” (${fav.effectLabel}, ${fav.intensity}%). ${favoritePreferenceSummary(loadFavoriteStyles())}`,
+            learningStatus: source.trainingExcluded ? undefined : 'pending',
+          };
+          nextGallery = [resultItem, ...nextGallery];
+          focusItem = resultItem;
+          done.push(`⭐ Favorito “${fav.name}” aplicado (${fav.effectLabel}, ${fav.intensity}%) e guardado como cópia nova — o original fica intacto. Ficou bom? Diz “ficou bom, guarda este estilo” para reforçar o teu gosto.`);
           continue;
         }
         if (!focusItem) continue;
@@ -1703,7 +1766,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v180
+            Space Memory · v181
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

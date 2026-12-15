@@ -9,7 +9,8 @@ import type { GalleryItem, Project } from '../types/spaceMemory';
 
 export type ChatGalleryStepKind =
   | 'help' | 'list' | 'web-search' | 'create-folder' | 'move' | 'rename'
-  | 'pin' | 'feedback' | 'learn' | 'open-editor' | 'edit' | 'layer-name' | 'environment'; // fundo-ambiente-v177
+  | 'pin' | 'feedback' | 'learn' | 'open-editor' | 'edit' | 'layer-name' | 'environment'
+  | 'favorite-list' | 'favorite-apply' | 'favorite-save'; // estilos-favoritos-v181
 
 export interface ChatGalleryStep {
   kind: ChatGalleryStepKind;
@@ -23,6 +24,8 @@ export interface ChatGalleryStep {
   textOverlay?: string;
   layerName?: string; // slash-aliases-camada-v176: nome da camada dado pelo chat
   envQuery?: string; // fundo-ambiente-v177: ambiente/fundo novo pedido (-fundo noite)
+  favoriteQuery?: string; // estilos-favoritos-v181: nome do favorito a aplicar
+  favoriteName?: string; // estilos-favoritos-v181: nome ao guardar favorito
 }
 
 export interface ChatGalleryTask {
@@ -37,6 +40,7 @@ export interface ChatGalleryTask {
 export const chatGalleryTasksVersion = 'chat-galeria-tarefas-v175';
 export const slashAliasesVersion = 'slash-aliases-camada-v176'; // /search /myphotos + nome de camada pelo chat
 export const environmentChatVersion = 'fundo-ambiente-v177'; // -fundo/-ambiente//background + explicação no chat
+export const favoriteStylesChatVersion = 'estilos-favoritos-v181'; // ⭐ favoritos/receitas pelo chat
 
 export const normText = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -138,6 +142,33 @@ export function parseChatGalleryTask(
   if (/^[-*]?(ajuda|comandos)\s+(galeria|fotos?|imagens?)\b/.test(t) || t === '-galeria' || t === '*galeria' ||
       /^\/(ajuda|help|comandos)(\s+(galeria|fotos?|imagens?))?$/.test(t) || t === '/search' || t === '/buscar' || /^[-*/](fundo|ambiente|background)$/.test(t) || /\b(como (uso|usar|funciona)|explica)\b[^.?!]{0,40}\b(chat|galeria|@foto|fotos)\b/.test(t)) {
     return { steps: [{ kind: 'help' }], mention, useLatest, instruction: raw };
+  }
+
+
+  // estilos-favoritos-v181: /favoritos · aplica o meu favorito X a @foto ·
+  // guarda este estilo como favorito chamado X
+  if (/^[-*/](favoritos?|estilos?|myfavorites?|favorites?)\b/.test(t) ||
+      /\b(mostra|lista|quais|ver)\b[^.?!]{0,24}\b(meus\s+)?(favoritos|estilos guardados)\b/.test(t) ||
+      /\bmeus favoritos\b/.test(t) && /\b(mostra|lista|quais|ver)\b/.test(t)) {
+    return { steps: [{ kind: 'favorite-list' }], mention, useLatest, instruction: raw };
+  }
+  const favApplyMatch =
+    raw.match(/\b(?:aplica|aplicar|usa|usar|poe|põe|mete|coloca)\b[^.?!]{0,24}?\b(?:meu\s+)?(?:estilo\s+)?favorito\b\s*["'«]?([^"'».,;!?]{0,48})/i) ||
+    raw.match(/\b(?:aplica|usa)\b[^.?!]{0,16}?\bo meu estilo\b\s*["'«]?([^"'».,;!?]{0,48})/i);
+  if (favApplyMatch) {
+    let q = cleanName((favApplyMatch[1] || '')
+      .replace(/@[\S]+(?:\s+\S+){0,3}/, ' ')
+      .replace(/\b(?:a|na|no|em|para)\s+(?:esta|essa|ultima|foto|imagem)\b.*$/i, '')
+      .replace(/\s+(?:a|na|no|em)\s*$/i, ''));
+    if (/^(a|na|no|em|esta|essa|foto|imagem)$/i.test(q)) q = '';
+    return { steps: [{ kind: 'favorite-apply', favoriteQuery: q || undefined }], mention, useLatest: useLatest || !mention, instruction: raw };
+  }
+  const favSaveMatch =
+    raw.match(/\b(?:guarda|guardar|salva|salvar|mete|coloca)\b[^.?!]{0,32}?\b(?:favoritos?|meus estilos)\b(?:\s+(?:chamado|com o nome|nome))?\s*["'«]?([^"'».,;!?]{0,48})/i) ||
+    raw.match(/\bficou (?:muito )?bom\b[^.?!]{0,32}?\b(?:guarda|guardar)\b[^.?!]{0,24}?\b(?:estilo|favorito)\b\s*["'«]?([^"'».,;!?]{0,48})/i);
+  if (favSaveMatch) {
+    const name = cleanName((favSaveMatch[1] || '').replace(/^chamado\s+/i, ''));
+    return { steps: [{ kind: 'favorite-save', favoriteName: name || undefined, effectId: detectEffectId(raw) }], mention, useLatest, instruction: raw };
   }
 
   // -fotos / *fotos / mostra as minhas fotos da galeria
@@ -303,6 +334,7 @@ export function findProjectByName(projects: Project[], name: string): Project | 
 export function buildTaskSuggestions(label: string, folderName?: string): string[] {
   const ref = `@"${label}"`;
   const out = [
+    `Aplica o meu favorito a ${ref}`,
     `Aplica Super HD a ${ref}`,
     `Aplica Animé a ${ref}`,
     `Troca o fundo de ${ref} para noite`,
@@ -321,6 +353,7 @@ export const CHAT_GALLERY_HELP = [
   '• “Troca o fundo de @carro para um ambiente de noite e guarda na pasta Editadas” — o mesmo, a falar normal',
   '• “Remove o fundo de @carro e coloca nome carro na camada” — editar + nomear a camada',
   '• “Aplica Animé a @carro” / “Melhora esta foto” / “aplica flash” (com anexo) — efeitos e ajustes pelo chat',
+  '• ⭐ Favoritos: “guarda este estilo como favorito chamado Noite neon” guarda a receita (efeito+opções); `/favoritos` lista os teus estilos; “aplica o meu favorito Noite neon a @carro” reutiliza — a IA aprende como gostas de editar',
   '• “Cria a pasta Viagens e mete @praia lá” — organizar por pastas',
   '• “Renomeia @carro para Audi”, “Fixa @gato”, “Aprende @gato”, “Abre @gato no editor”',
   'Exemplo completo: escreve `/myphotos`, toca numa foto para ficar `@carro` e depois escreve `-fundo noite`.',

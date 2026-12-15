@@ -8,6 +8,7 @@ import type { AppSettings } from '../types/spaceMemory';
 import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-vetorizar-v159
 import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes } from '../services/tracePaint'; // trace-pintura-clone-v161
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
+import { loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle, type FavoriteStyle } from '../services/favoriteStyles'; // estilos-favoritos-v181
 
 type ActiveTool = Tool | 'none'; // trace-desfazer-topo-pintura-desativada-v178
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'paint' | 'clone' | 'recolor' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand'; // trace-pintura-clone-v161
@@ -89,6 +90,8 @@ export const DrawingStudio: React.FC<{
   const [effectCategory, setEffectCategory] = useState<EffectCategory>('para-ti'); // efeitos-galeria-meta-v173
   const [effectIntensity, setEffectIntensity] = useState(100);
   const [effectOpts, setEffectOpts] = useState<Required<Omit<EffectOptions, 'intensity'>>>({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 }); // efeitos-avancados-v174
+  const [favoriteStyles, setFavoriteStyles] = useState<FavoriteStyle[]>(() => loadFavoriteStyles()); // estilos-favoritos-v181
+  const [lastEffect, setLastEffect] = useState<GalleryEffect | null>(null); // estilos-favoritos-v181
   const [effectBusy, setEffectBusy] = useState('');
   const [aiEffect, setAiEffect] = useState('');
   const [originalTraceUrl] = useState(initialTraceUrl || '');
@@ -862,7 +865,7 @@ export const DrawingStudio: React.FC<{
   // efeitos-galeria-meta-v173: galeria estilo Meta no trace. Código aplica
   // na foto de referência (Guardar/PNG/JPG sai com o efeito; Original
   // repõe). IA recria a folha em SVG com o estilo (chave no telemóvel).
-  const applyGalleryEffect = async (ef: GalleryEffect) => {
+  const applyGalleryEffect = async (ef: GalleryEffect, override?: { intensity: number; opts: Required<Omit<EffectOptions, 'intensity'>> }) => { // estilos-favoritos-v181
     if (effectBusy) return;
     if (ef.id === 'original') {
       if (originalTraceUrl) { setTraceUrl(originalTraceUrl); setNotice('Original reposto: foto de referência sem efeito.'); }
@@ -899,10 +902,12 @@ export const DrawingStudio: React.FC<{
       cap.width = Math.max(1, Math.round(img.naturalWidth * sc)); cap.height = Math.max(1, Math.round(img.naturalHeight * sc));
       const cctx = cap.getContext('2d'); if (!cctx) throw new Error('Canvas indisponível.');
       cctx.drawImage(img, 0, 0, cap.width, cap.height);
-      const effected = await applyEffectToDataUrl(cap.toDataURL('image/png'), ef.id, { intensity: effectIntensity / 100, ...effectOpts }, 1280); // efeitos-avancados-v174
+      const usedIntensity = override?.intensity ?? effectIntensity; const usedOpts = override?.opts ?? effectOpts; // estilos-favoritos-v181
+      const effected = await applyEffectToDataUrl(cap.toDataURL('image/png'), ef.id, { intensity: usedIntensity / 100, ...usedOpts }, 1280); // efeitos-avancados-v174
       setTraceUrl(effected); setIncludeTrace(true);
       if (traceOpacity < 0.5) setTraceOpacity(0.85);
-      setNotice(`✅ Efeito ${ef.label} aplicado à foto (${effectIntensity}%). Guardar/PNG/JPG sai com o efeito; Original repõe a foto.`);
+      setLastEffect(ef); // estilos-favoritos-v181
+      setNotice(`✅ Efeito ${ef.label} aplicado à foto (${usedIntensity}%). Ficou bom? Guarda como ⭐ favorito nos Efeitos para reutilizar. Guardar/PNG/JPG sai com o efeito.`);
       scrollToCanvas();
     } catch (err) {
       setNotice(`⚠️ Efeito ${ef.label} não conseguiu agora: ${err instanceof Error ? err.message : 'erro desconhecido.'} A foto ficou como estava.`);
@@ -1157,6 +1162,25 @@ export const DrawingStudio: React.FC<{
             {EFFECT_CATEGORIES.map((cat) => (
               <button key={cat.id} type="button" role="tab" aria-selected={effectCategory === cat.id} onClick={() => setEffectCategory(cat.id)} className={`min-h-[40px] px-3.5 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${effectCategory === cat.id ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>{cat.label}</button>
             ))}
+          </div>
+          {/* estilos-favoritos-v181: favoritos partilhados editor/chat/trace */}
+          <div className="rounded-2xl border border-amber-300/30 bg-amber-400/8 p-2.5 space-y-1.5" aria-label="Os meus favoritos de estilo no trace">
+            <p className="text-[11px] font-black text-amber-100">⭐ Os meus favoritos</p>
+            {favoriteStyles.length ? (
+              <div className="flex flex-wrap gap-1.5">
+                {favoriteStyles.map((fav) => (
+                  <button key={fav.id} type="button" disabled={!!effectBusy} aria-label={`Aplicar favorito ${fav.name} no trace`}
+                    onClick={() => { const ef = GALLERY_EFFECTS.find((e) => e.id === fav.effectId); if (!ef) { setNotice(`Favorito “${fav.name}” usa um efeito que já não existe.`); return; } setEffectIntensity(fav.intensity); setEffectOpts({ ...fav.opts }); const next = recordFavoriteUse(favoriteStyles, fav.id); setFavoriteStyles(next); saveFavoriteStyles(next); void applyGalleryEffect(ef, { intensity: fav.intensity, opts: { ...fav.opts } }); }}
+                    className="min-h-[40px] px-3 rounded-full border border-amber-300/40 bg-black/30 text-[11px] font-black text-amber-100 disabled:opacity-60">⭐ {fav.name}{fav.uses ? ` · ${fav.uses}×` : ''}</button>
+                ))}
+              </div>
+            ) : <p className="text-[10px] text-zinc-500">Sem favoritos ainda — aplica um efeito e guarda-o aqui.</p>}
+            {lastEffect && (
+              <button type="button" className="min-h-[40px] px-3 rounded-xl bg-amber-400 text-zinc-950 text-[11px] font-black"
+                onClick={() => { const { list, saved } = upsertFavoriteStyle(favoriteStyles, { effectId: lastEffect.id, effectLabel: lastEffect.label, kind: lastEffect.kind, intensity: effectIntensity, opts: effectOpts, source: 'trace', rating: 'ok' }); if (saved) { setFavoriteStyles(list); saveFavoriteStyles(list); setNotice(`⭐ Guardado nos favoritos: “${saved.name}” — reutiliza aqui, no editor ou pelo chat.`); } }}>
+                👍 Ficou bom · ⭐ guardar “{lastEffect.label}” como favorito
+              </button>
+            )}
           </div>
           <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Intensidade (código)
             <input type="range" min={20} max={100} value={effectIntensity} onChange={(e) => setEffectIntensity(Number(e.target.value))} aria-label="Intensidade do efeito no trace" className="flex-1 accent-emerald-500" />{effectIntensity}%

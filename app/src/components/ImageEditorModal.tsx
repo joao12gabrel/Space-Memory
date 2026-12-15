@@ -40,7 +40,7 @@ import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from
 import { parseNaturalEdit } from '../services/naturalEdit';
 import { colorNamePt, detectBorderColor, hexToRgb, removeConnectedColorBackground, rgbToHex } from '../services/colorBackground'; // fundo-por-cor-v142
 import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NETP_SIZE } from '../services/backgroundRemoval'; // fundo-u2netp-v148
-import { loadSettings } from '../services/storage';
+import { loadLessons, loadSettings, saveLessons } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
@@ -52,6 +52,7 @@ import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, ty
 import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 import { improveSvgWithAi } from '../services/svgAi'; // efeitos-ia-v173
 import { ADVANCED_DEFAULTS, applyToneAndSharpness, buildToneLut, freeCropRect, isAdvancedActive, scaleCssFilter } from '../services/advancedAdjust'; // editor-avancado-v180
+import { favoriteStyleLesson, loadFavoriteStyles, recordFavoriteUse, removeFavoriteStyle, saveFavoriteStyles, upsertFavoriteStyle, type FavoriteStyle } from '../services/favoriteStyles'; // estilos-favoritos-v181
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
@@ -176,6 +177,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [effectOpts, setEffectOpts] = useState<Required<Omit<EffectOptions, 'intensity'>>>({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 }); // efeitos-avancados-v174
   const [effectBusy, setEffectBusy] = useState('');
   const [aiEffectSvg, setAiEffectSvg] = useState('');
+  // estilos-favoritos-v181: receitas guardadas (efeito+opções+ajustes) e
+  // último efeito aplicado, para avaliar 👍/👎 e guardar como favorito.
+  const [favoriteStyles, setFavoriteStyles] = useState<FavoriteStyle[]>(() => loadFavoriteStyles());
+  const [favoriteName, setFavoriteName] = useState('');
+  const [lastAppliedEffect, setLastAppliedEffect] = useState<{ effect: GalleryEffect; intensity: number; opts: Required<Omit<EffectOptions, 'intensity'>> } | null>(null);
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
   // editor-avancado-v180: recorte livre (cortar % de cada lado, prévia na imagem)
   const [cropMode, setCropMode] = useState<'aspect' | 'free'>('aspect');
@@ -2132,7 +2138,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // efeitos-galeria-meta-v173: galeria estilo Meta. Código = píxeis reais
   // sobre a composição atual, como camada nova por cima (ocultar/apagar em
   // Camadas ou Desfazer volta atrás). IA = visão recria em SVG ilustrado.
-  const applyGalleryEffect = async (ef: GalleryEffect) => {
+  const applyGalleryEffect = async (ef: GalleryEffect, override?: { intensity: number; opts: Required<Omit<EffectOptions, 'intensity'>> }) => { // estilos-favoritos-v181
     if (effectBusy) return;
     if (ef.id === 'original') { const next = { ...adjustments, effect: 'none' as const }; setAdjustments(next); pushHistory(layers, next, 'Efeito: Original'); setObjectStatus('Original: filtro rápido removido. Camadas de efeito apagam-se em Camadas.'); return; }
     setEffectBusy(ef.id);
@@ -2148,7 +2154,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, small.width, small.height);
         sctx.drawImage(img, 0, 0, small.width, small.height);
         const result = await improveSvgWithAi({ settings, imageDataUrl: small.toDataURL('image/jpeg', 0.88), width: canvasSize.width, height: canvasSize.height, guess: item.visionTitle || item.name || '', prompt: item.prompt, style: 'effect', effectStyle: ef.aiStyle, onStatus: setObjectStatus });
-        setAiEffectSvg(result.svg);
+        setAiEffectSvg(result.svg); setLastAppliedEffect({ effect: ef, intensity: effectIntensity, opts: { ...effectOpts } }); // estilos-favoritos-v181
         const href = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }));
         const a = document.createElement('a'); a.href = href; a.download = `space-memory-efeito-${ef.id}.svg`; a.rel = 'noopener';
         document.body.appendChild(a); a.click(); a.remove();
@@ -2156,14 +2162,51 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         setObjectStatus(`✅ ${ef.label} descarregado em SVG (${result.providerLabel}): ilustração vetorial da visão, não fotografia. Prévia abaixo nos Efeitos.`);
         return;
       }
-      const effected = await applyEffectToDataUrl(snapshot, ef.id, { intensity: effectIntensity / 100, ...effectOpts }, Math.max(canvasSize.width, canvasSize.height)); // efeitos-avancados-v174
+      const usedIntensity = override?.intensity ?? effectIntensity; const usedOpts = override?.opts ?? effectOpts; // estilos-favoritos-v181
+      const effected = await applyEffectToDataUrl(snapshot, ef.id, { intensity: usedIntensity / 100, ...usedOpts }, Math.max(canvasSize.width, canvasSize.height)); // efeitos-avancados-v174
       const layer: EditorLayer = { id: `efeito_${ef.id}_${Date.now()}`, name: `Efeito: ${ef.label}`, type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: effected, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 };
       const next = [...layers, layer];
       setLayers(next); setActiveLayerId(layer.id);
       pushHistory(next, adjustments, `Efeito: ${ef.label}`);
-      setObjectStatus(`✅ Efeito ${ef.label} aplicado como camada por cima (${effectIntensity}%). Ocultar/apagar em Camadas ou Desfazer volta atrás. Guardar/PNG/JPG sai com o efeito.`);
+      setLastAppliedEffect({ effect: ef, intensity: usedIntensity, opts: { ...usedOpts } }); // estilos-favoritos-v181
+      setObjectStatus(`✅ Efeito ${ef.label} aplicado como camada por cima (${usedIntensity}%). Ficou bom? Avalia 👍/👎 ou guarda como ⭐ favorito aqui nos Efeitos. Guardar/PNG/JPG sai com o efeito.`);
     } catch (err) { failStatus(`Efeito ${ef.label} falhou`, err); }
     finally { setEffectBusy(''); }
+  };
+
+
+  // estilos-favoritos-v181: guardar/avaliar/reutilizar receitas de estilo.
+  const persistFavorites = (next: FavoriteStyle[]) => { setFavoriteStyles(next); saveFavoriteStyles(next); };
+  const rememberFavoriteLesson = (fav: FavoriteStyle, action: 'guardado' | 'usado' | 'avaliado-bom') => {
+    try {
+      const lessons = loadLessons();
+      saveLessons([{ id: `lesson_fav_${Date.now()}`, category: 'style' as const, sentiment: 'positive' as const,
+        summary: favoriteStyleLesson(fav, action),
+        context: 'estilos-favoritos-v181: memória de como o João gosta de trabalhar; reutilizar favoritos no editor e no chat.',
+        createdAt: Date.now() }, ...lessons]);
+    } catch { /* lição é bónus; favorito já ficou guardado */ }
+  };
+  const saveCurrentAsFavorite = (rating?: 'ok' | 'nok') => {
+    if (!lastAppliedEffect) { setObjectStatus('Aplica primeiro um efeito e depois guarda-o como ⭐ favorito (fica a receita toda: efeito, intensidade, opções e ajustes).'); return; }
+    if (rating === 'nok') { setObjectStatus('👎 Registado: este estilo não entra nos favoritos nem treina como exemplo do teu gosto.'); return; }
+    const { list, saved, updated } = upsertFavoriteStyle(favoriteStyles, {
+      name: favoriteName, effectId: lastAppliedEffect.effect.id, effectLabel: lastAppliedEffect.effect.label,
+      kind: lastAppliedEffect.effect.kind, intensity: lastAppliedEffect.intensity, opts: lastAppliedEffect.opts,
+      adjustments: { ...adjustments }, source: 'editor', rating,
+    });
+    if (!saved) return;
+    persistFavorites(list); setFavoriteName('');
+    rememberFavoriteLesson(saved, rating === 'ok' ? 'avaliado-bom' : 'guardado');
+    setObjectStatus(updated ? `⭐ Favorito “${saved.name}” atualizado — fica no menu de favoritos e a IA aprendeu o teu gosto.` : `⭐ Guardado nos favoritos: “${saved.name}”. Reutiliza com um toque aqui ou pelo chat: “aplica o meu favorito ${saved.name} a @foto”.`);
+  };
+  const applyFavoriteStyle = async (fav: FavoriteStyle) => {
+    const ef = GALLERY_EFFECTS.find((e) => e.id === fav.effectId);
+    if (!ef) { setObjectStatus(`O favorito “${fav.name}” usa um efeito que já não existe (${fav.effectLabel}).`); return; }
+    setEffectIntensity(fav.intensity); setEffectOpts({ ...fav.opts });
+    if (fav.adjustments) setAdjustments((a) => ({ ...a, ...fav.adjustments }));
+    persistFavorites(recordFavoriteUse(favoriteStyles, fav.id));
+    rememberFavoriteLesson(fav, 'usado');
+    await applyGalleryEffect(ef, { intensity: fav.intensity, opts: { ...fav.opts } });
   };
 
   const handleExportImage = async (format: 'png' | 'jpg') => {
@@ -2990,6 +3033,36 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             <div>
               <p className="text-xs font-black text-zinc-100">✨ Efeitos</p>
               <p className="text-[11px] text-zinc-400">Código = efeito real na foto, sem quota. IA = visão (OpenRouter/NVIDIA/Gemini) recria em SVG ilustrado, com a tua chave. Toca num cartão para aplicar.</p>
+            </div>
+            {/* estilos-favoritos-v181: menu de favoritos / receitas guardadas */}
+            <div className="rounded-2xl border border-amber-300/30 bg-amber-400/8 p-2.5 space-y-2" aria-label="Os meus favoritos de estilo">
+              <p className="text-[11px] font-black text-amber-100">⭐ Os meus favoritos</p>
+              <p className="text-[10px] leading-tight text-zinc-400">A tua memória de edição: guarda a receita toda (efeito + intensidade + opções + ajustes) e reutiliza com um toque — aqui ou pelo chat (“aplica o meu favorito … a @foto”).</p>
+              {favoriteStyles.length ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {favoriteStyles.map((fav) => (
+                    <span key={fav.id} className="inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-black/30 pl-1 pr-1 py-1">
+                      <button type="button" disabled={!!effectBusy} onClick={() => void applyFavoriteStyle(fav)} aria-label={`Aplicar favorito ${fav.name}`} className="min-h-[36px] px-2.5 rounded-full text-[11px] font-black text-amber-100 disabled:opacity-60">⭐ {fav.name}{fav.uses ? ` · ${fav.uses}×` : ''}</button>
+                      <button type="button" onClick={() => { persistFavorites(removeFavoriteStyle(favoriteStyles, fav.id)); setObjectStatus(`Favorito “${fav.name}” removido.`); }} aria-label={`Remover favorito ${fav.name}`} className="min-h-[36px] min-w-[36px] rounded-full text-zinc-400 text-xs font-black">✕</button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[10px] text-zinc-500">Ainda sem favoritos: aplica um efeito, avalia 👍 e guarda — fica aqui para reutilizares.</p>
+              )}
+              {lastAppliedEffect && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-bold text-zinc-200">Último efeito: {lastAppliedEffect.effect.label} ({lastAppliedEffect.intensity}%) — ficou bom?</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" onClick={() => saveCurrentAsFavorite('ok')} className="min-h-[40px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-black">👍 Ficou bom · guardar favorito</button>
+                    <button type="button" onClick={() => saveCurrentAsFavorite('nok')} className="min-h-[40px] px-3 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-[11px] font-bold">👎 Não gostei</button>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input value={favoriteName} onChange={(e) => setFavoriteName(e.target.value)} placeholder="Nome do meu estilo (ex.: Noite neon suave)" aria-label="Nome do estilo favorito" className="flex-1 min-w-0 min-h-[40px] rounded-xl bg-black/40 border border-white/12 px-3 text-xs text-zinc-100 placeholder:text-zinc-500" />
+                    <button type="button" onClick={() => saveCurrentAsFavorite()} className="min-h-[40px] px-3 rounded-xl bg-amber-400 text-zinc-950 text-[11px] font-black shrink-0">⭐ Guardar estilo</button>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Categorias de efeitos">
               {EFFECT_CATEGORIES.map((cat) => (
