@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'mapa-subway-fechado-combinado-negacoes-v266 hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'sistemas-genero-painel-sincronizado-v267 mapa-subway-fechado-combinado-negacoes-v266 hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -238,6 +238,40 @@ export const CREATOR_HELP = [
 ].join('\n');
 export { makeObject3D };
 
+/** v267 MULTI-PARTE: «túnel fechado Subway + pesca + imagem» (ou correção
+ * repetida dos dois) NÃO é um shooter genérico nem um só género a roubar o
+ * outro: são partes distintas, cada uma com blueprint/controlos/sistemas
+ * próprios, guardadas na Biblioteca, imagem a seguir, UMA confirmação. */
+export interface MultiPartGamePart { label: string; prompt: string; genre: string; environment: WorldEnvironment; sceneKind: string }
+export function parseMultiPartGameRequest(raw: string): { parts: MultiPartGamePart[]; wantsImage: boolean } | null {
+  const text = String(raw || '').trim(); const t = stripNegatedTerms(text);
+  if (!/\b(cria|criar|faz|fazer|gera|gerar|quero|corrige|corrigir|ajusta|refaz|reconstr|testa|valida)\w*\b/.test(t)) return null;
+  const parts: MultiPartGamePart[] = [];
+  const add = (label: string, prompt: string, genre: string, environment: WorldEnvironment, sceneKind: string) => {
+    if (!parts.some((x) => x.sceneKind === sceneKind)) parts.push({ label, prompt, genre, environment, sceneKind });
+  };
+  const metro = /\b(subway|endless|metro|comboios?|tunel fechado|mapa fechado|3 faixas|tres faixas)\b/.test(t);
+  const fishing = /\b(pesca|peixes?|anzol|cais)\b/.test(t);
+  const shooter = hasPositiveShooterAsk(text);
+  if (metro) add(shooter && !fishing ? 'Metro Infinito: Tiros' : 'Metro Infinito (túnel fechado)',
+    shooter && !fishing ? 'cria um jogo tipo Subway Surfers com tiros, pistola e inimigos nas faixas' : 'cria um jogo tipo Subway Surfers mapa fechado túnel 3 faixas comboios moedas sem tiros',
+    'endless', 'city', shooter && !fishing ? 'endless-metro-shooter' : 'endless-metro');
+  if (fishing) add('Pesca na margem', 'cria um jogo de pesca com oxigénio', 'adventure', 'island', 'fishing');
+  if (shooter && !metro) add('Arena FPS', 'cria um jogo shooter primeira pessoa arena cidade mira disparar inimigos', 'fps', 'city', 'fps');
+  if (/\b(corrida|carro|kart|racing)\b/.test(t)) add('Corrida', 'cria um jogo de corrida na cidade', 'racing', 'city', 'racing');
+  if (/\b(futebol|desporto|bola)\b/.test(t)) add('Desporto / Bola', 'cria um jogo de futebol', 'sports', 'plains', 'sports');
+  if (/\b(tower defense|defesa da torre|defender base)\b/.test(t)) add('Tower defense', 'cria um jogo tower defense defender base ondas', 'tower', 'plains', 'tower');
+  if (parts.length < 2) return null;
+  return { parts, wantsImage: /\b(imagem|foto|capa|poster|cartaz)\b/.test(t) };
+}
+export function validateMultiPartRouting(): boolean {
+  const m = parseMultiPartGameRequest('Corrige o túnel fechado Subway e o jogo de pesca e gera uma imagem de capa');
+  const hybrid = parseMultiPartGameRequest('cria um jogo Subway com tiros e uma imagem');
+  const single = parseMultiPartGameRequest('cria um jogo de pesca e uma imagem');
+  return !!m && m.parts.length === 2 && m.parts[0].sceneKind === 'endless-metro'
+    && m.parts[1].sceneKind === 'fishing' && m.wantsImage
+    && hybrid === null && single === null; // híbrido/single continuam rota normal
+}
 export const SUBWAY_ENDLESS_KNOWLEDGE = 'SUBWAY ENDLESS v250 (subway-endless-comboios-faixas-moedas-v250): prompt «cria/quero jogo tipo Subway Surfers/endless/metro/comboios» ativa genero endless ANTES de corrida, cidade/metro, loop reciclado, 3 faixas, comboios/barreiras/barras, moedas/pontos/distancia, perfil controlos endless (◀▶ faixas, A/Espaco salta, C/▼ agacha, gamepad), passos visiveis no chat e sandbox antes de aplicar; versao propria sem copiar assets/nome comercial.';
 export function validateSubwayEndless(): boolean {
   const cmd = parseCreatorCommand('cria um jogo tipo Subway Surfers com comboios e moedas');

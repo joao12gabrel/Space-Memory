@@ -4,7 +4,7 @@
 // FPS mostra vida+municoes, exploracao calma nao mostra taca nem dinheiro).
 // Vida estilo GTA: pontos 0..max (100 por omissao), barra/coracoes/numero,
 // cor e icone personalizaveis (chat, painel ou asset/galeria como icone).
-export const gameHudVersion = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227';
+export const gameHudVersion = 'sistemas-genero-painel-sincronizado-v267 soco-fisica-sem-atravessar-vida-hud-opcional-v227';
 
 export type HealthStyle = 'bar' | 'hearts' | 'number';
 export interface HudConfig {
@@ -19,9 +19,9 @@ export interface HudConfig {
   ammoEnabled: boolean;    // mostrar municoes (sistema pode estar ligado sem HUD)
 }
 export const DEFAULT_HUD: HudConfig = {
-  scoreEnabled: true, coinsEnabled: true, healthEnabled: true,
+  scoreEnabled: true, coinsEnabled: false, healthEnabled: true, // v267 moedas só género/pedido
   healthStyle: 'bar', healthMax: 100, healthColor: '#ef4444',
-  healthIcon: '❤️', healthIconUrl: '', ammoEnabled: true,
+  healthIcon: '❤️', healthIconUrl: '', ammoEnabled: false, // v267 munições só tiro
 };
 const clampN = (v: unknown, fb: number, a: number, b: number) =>
   Math.max(a, Math.min(b, typeof v === 'number' && Number.isFinite(v) ? v : fb));
@@ -30,14 +30,14 @@ export function sanitizeHud(raw: Partial<HudConfig> | null | undefined): HudConf
   const url = String(g.healthIconUrl || '');
   return {
     scoreEnabled: g.scoreEnabled !== false,
-    coinsEnabled: g.coinsEnabled !== false,
+    coinsEnabled: g.coinsEnabled === true, // v267
     healthEnabled: g.healthEnabled !== false,
     healthStyle: (['bar', 'hearts', 'number'].includes(String(g.healthStyle)) ? g.healthStyle : 'bar') as HealthStyle,
     healthMax: Math.round(clampN(g.healthMax, 100, 10, 1000)),
     healthColor: /^#[0-9a-f]{6}$/i.test(String(g.healthColor)) ? String(g.healthColor) : '#ef4444',
     healthIcon: String(g.healthIcon || '❤️').slice(0, 4),
     healthIconUrl: /^(https?:\/\/|data:image\/)/.test(url) && url.length < 400000 ? url : '',
-    ammoEnabled: g.ammoEnabled !== false,
+    ammoEnabled: g.ammoEnabled === true, // v267
   };
 }
 

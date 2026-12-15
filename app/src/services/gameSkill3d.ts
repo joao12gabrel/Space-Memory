@@ -4,11 +4,11 @@
 // primeira versão jogável no Estúdio 3D. Fontes = wikis/documentação para
 // consultar; o utilizador pode juntar regras próprias.
 import { normText } from './chatGalleryTasks';
-import { makeObject3D, type CameraFollowMode, type Object3D, type Studio3DProject } from './studio3d'; // v215
+import { DEFAULT_GAME_LOGIC, makeObject3D, sanitizeGameLogic, sanitizeStudio3DProject, type CameraFollowMode, type Object3D, type Studio3DProject } from './studio3d'; // v215+v267
 import { controlProfileFromText } from './gameControls'; // preview-fullscreen-controlos-v190
 import { normalizeWorld3D } from './terrain3d'; // mundo-grande-terreno-ambientes-v194
 
-export const gameSkill3dVersion = 'skill-3d-inteligente-v188 controles-generos-fontes-jogo-animacao-ia-v201';
+export const gameSkill3dVersion = 'sistemas-genero-painel-sincronizado-v267 skill-3d-inteligente-v188 controles-generos-fontes-jogo-animacao-ia-v201';
 export const GAME3D_SKILL_ID = 'skill_3d_game_intelligent';
 
 export interface GameReference {
@@ -158,7 +158,26 @@ export function applyGameReference(p: Studio3DProject, ref: GameReference): { pr
     return o;
   });
   if (props.length) steps.push(`${props.length} elemento(s) da referência criados (${props.map((o) => o.name).join(', ')})`);
-  const game = { ...(p.game as any), enabled:true, referenceId:ref.id, referenceName:ref.name,
+  // v267: referência escolhida manda — limpa blueprint antigo (fps/city não
+  // fica com skill Tower defense nem vice-versa) e liga só sistemas do género.
+  const rel: Record<string, boolean> = ref.id === 'fps-arena'
+    ? { ammo:true, inventory:true, spectator:true, killFeed:true, teams:true, powerups:true, minimap:true, cover:true, stamina:true }
+    : ref.id === 'tower-defense' ? { coins:true, shop:true, powerups:true }
+    : ref.id === 'endless-runner' ? { coins:true }
+    : ref.id === 'racing' || ref.id === 'sports-ball' ? { teams:ref.id === 'sports-ball' }
+    : ref.id === 'survival-horror' ? { stamina:true, inventory:true } : {};
+  const prevLogic = sanitizeGameLogic(p.game?.logic);
+  const logic = sanitizeGameLogic({ ...prevLogic, blueprint:undefined, blueprintSyncedFor:undefined,
+    coinsEnabled:!!rel.coins, shopEnabled:!!rel.shop, minimapEnabled:!!rel.minimap, gpsEnabled:false,
+    chatEnabled:false, coverEnabled:!!rel.cover, staminaEnabled:!!rel.stamina,
+    perspective:ref.id === 'fps-arena' ? 'first' : 'third',
+    systems:{ ...prevLogic.systems, spectatorEnabled:!!rel.spectator, spectatorOnDeath:!!rel.spectator,
+      respawnEnabled:ref.id === 'fps-arena' || ref.id === 'endless-runner', checkpointEnabled:false,
+      ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory, killFeedEnabled:!!rel.killFeed,
+      scoreboardEnabled:!!rel.teams, teamsEnabled:!!rel.teams, powerupsEnabled:!!rel.powerups },
+    hud:{ ...prevLogic.hud, scoreEnabled:true, coinsEnabled:!!rel.coins,
+      healthEnabled:ref.id !== 'racing' && ref.id !== 'puzzle', ammoEnabled:!!rel.ammo } });
+  const game = { ...(p.game as any), enabled:true, referenceId:ref.id, referenceName:ref.name, logic,
     objective:ref.objective, lives:ref.lives, scoreTarget:ref.scoreTarget, gravity:ref.gravity,
     moveSpeed:ref.moveSpeed, jumpPower:ref.jumpPower, enemySpeed:ref.enemySpeed,
     cameraYaw:ref.camera.yaw, cameraPitch:ref.camera.pitch, cameraZoom:ref.camera.zoom, cameraMode:ref.camera.mode, cameraFollow:true,
@@ -170,7 +189,7 @@ export function applyGameReference(p: Studio3DProject, ref: GameReference): { pr
       : normalizeWorld3D(p.world);
   if (ref.id === 'voxel-sandbox') steps.push(`mundo voxel grande ${world.size}×${world.size} com terreno/árvores/água`);
   steps.push(`regras ${ref.genre} aplicadas`, `câmara ${ref.camera.mode}`, `controlos ${game.controlProfile} pré-definidos`, `objetivo: ${ref.objective}`);
-  return { project:{ ...p, objects:[...p.objects, ...props].slice(0,40), game, world, updatedAt:Date.now() }, steps };
+  return { project:sanitizeStudio3DProject({ ...p, objects:[...p.objects, ...props].slice(0,120), game, world, updatedAt:Date.now() }), steps }; // v267 inimigo com objetivo/comportamento
 }
 
 export function referenceMessage(ref: GameReference, steps: string[], customRules: string[] = []): string {

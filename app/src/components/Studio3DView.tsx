@@ -17,6 +17,7 @@ import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQu
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
+import { applyBlueprintToProject, buildGameBlueprint } from '../services/gameBlueprintEcs'; // v267 seletor mapa fechado/género
 import { backupProjectIfUnsaved, deleteSavedGame, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, remixSavedGame, SAVED_GAMES_EVENT, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237+v245 projetos sincronizados/remix
 import { CHEATS, cheatCode, sanitizeCheats } from '../services/gameCheats'; // v245 cheats opcionais
 import { parseMissionChat } from '../services/gameHome'; // v237 missoes
@@ -35,7 +36,7 @@ import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeAnimalObject, makeHoleObject, makeHouseObject, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
-  ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, sanitizeStudio3DProject, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
@@ -159,7 +160,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }, [project.objects]);
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
 
-  const update = (next: Studio3DProject) => { setProject(next); saveStudio3DProject(next); };
+  const update = (next: Studio3DProject) => { const clean = sanitizeStudio3DProject(next); setProject(clean); saveStudio3DProject(clean); }; // v267 painel sempre sincronizado (género/sistemas/jogador/inimigo)
   useEffect(() => onStudio3DSaveError((msg) => { if (msg) setNotice(`⚠️ ${msg}`); }), []);
   useEffect(() => () => { flushStudio3DSave(); }, []);
   useEffect(() => { // ai-sandbox-compilar-testar-v198: GLB vindo das Imagens entra como jogador
@@ -437,6 +438,19 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               className="min-h-[42px] px-3 rounded-xl bg-white/8 text-xs font-black">{normalizeWorld3D(project.world).enabled ? 'Desligar terreno' : 'Ligar terreno'}</button>
           </div>
           <p className="text-[11px] text-zinc-300">Sandbox voxel maior (até 96×96 blocos) com colinas/montanhas, água, árvores, rochas e spawn plano — leve no telemóvel, sem descarregar assets. Pelo chat: “mundo Minecraft 64”, “ambiente montanhas”, “terreno deserto enorme”, “novo terreno”.</p>
+          {/* v267 seletor de mapa por género: fechado não é ambiente aberto */}
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Tipo de mapa por género">
+            <span className="text-[11px] font-black text-zinc-300">🗺️ Tipo de mapa:</span>
+            {([['🌍 Aberto','cria um jogo de aventura explorar objetivo','adventure','plains',''],
+               ['🚇 Fechado · túnel metro','cria um jogo tipo Subway Surfers mapa fechado túnel 3 faixas comboios moedas sem tiros','endless','city','endless-metro'],
+               ['🎯 Arena fechada FPS','cria um jogo shooter primeira pessoa arena cidade mira disparar inimigos','fps','city','fps'],
+               ['🎣 Lago/cais pesca','cria um jogo de pesca com oxigénio','adventure','island','fishing']] as const).map(([label,prompt,genre,env,scene]) => {
+              const active = scene ? project.game?.logic?.blueprint?.sceneKind === scene : !project.game?.logic?.blueprint?.sceneKind;
+              return <button key={label} type="button" aria-pressed={active}
+                onClick={() => { const bp = buildGameBlueprint(prompt, genre, env, []); const next = applyBlueprintToProject(project, bp); update(next); setWorldCode(buildWorldCode(next.world)); setNotice(`🗺️ Mapa aplicado: ${label} — género, controlos, skill e sistemas sincronizados (só os deste jogo).`); scrollToSection('studio3d-cena'); }}
+                className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${active ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-black/30 border-white/12'}`}>{label}</button>;
+            })}
+          </div>
           <div className="flex flex-wrap gap-1.5" aria-label="Ambientes do mundo">
             {WORLD_ENVIRONMENTS.map((env) => (
               <button key={env.id} type="button" title={env.hint} aria-pressed={normalizeWorld3D(project.world).environment === env.id}
@@ -746,12 +760,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 {slider('X', selected.x, -24, 24, 0.1, (x) => patch(selected.id, { x }))}
                 {slider('Y', selected.y, -2, 12, 0.1, (y) => patch(selected.id, { y }))}
                 {slider('Z', selected.z, -24, 24, 0.1, (z) => patch(selected.id, { z }))}
-                {slider('Rot X°', selected.rx, -180, 180, 1, (rx) => patch(selected.id, { rx }))}
+                {/* v267 personagem em pé/proporções humanas; props livres */}
+                {slider('Rot X°', selected.rx, selected.kind === 'character' ? -40 : -180, selected.kind === 'character' ? 40 : 180, 1, (rx) => patch(selected.id, { rx }))}
                 {slider('Rot Y°', selected.ry, -180, 180, 1, (ry) => patch(selected.id, { ry }))}
-                {slider('Rot Z°', selected.rz, -180, 180, 1, (rz) => patch(selected.id, { rz }))}
-                {slider('Escala X', selected.sx, 0.1, 4, 0.05, (sx) => patch(selected.id, { sx }))}
-                {slider('Escala Y', selected.sy, 0.1, 4, 0.05, (sy) => patch(selected.id, { sy }))}
-                {slider('Escala Z', selected.sz, 0.1, 4, 0.05, (sz) => patch(selected.id, { sz }))}
+                {slider('Rot Z°', selected.rz, selected.kind === 'character' ? -40 : -180, selected.kind === 'character' ? 40 : 180, 1, (rz) => patch(selected.id, { rz }))}
+                {slider('Escala X', selected.sx, selected.kind === 'character' ? 0.75 : 0.1, selected.kind === 'character' ? 1.25 : 4, 0.05, (sx) => patch(selected.id, { sx }))}
+                {slider('Escala Y', selected.sy, selected.kind === 'character' ? 0.8 : 0.1, selected.kind === 'character' ? 1.3 : 4, 0.05, (sy) => patch(selected.id, { sy }))}
+                {slider('Escala Z', selected.sz, selected.kind === 'character' ? 0.75 : 0.1, selected.kind === 'character' ? 1.25 : 4, 0.05, (sz) => patch(selected.id, { sz }))}
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-[11px] text-zinc-400 flex-1">Cor/material

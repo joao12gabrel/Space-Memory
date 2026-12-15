@@ -8,7 +8,7 @@ import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negaco
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 
-export const gameBlueprintEcsVersion = 'mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -201,7 +201,7 @@ function obj(kind: Object3D['kind'], name: string, color: string, p: Partial<Obj
   return { ...o, collection: 'Blueprint · Cena', role: 'prop', animation: 'none', ...p };
 }
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
-  const out: Object3D[] = [{ ...player, x:0, z:0, y:0, rx:0, rz:0, visible:true,
+  const out: Object3D[] = [{ ...player, x:0, z:0, y:0, rx:0, rz:0, sx:1, sy:1, sz:1, visible:true, // v267 proporções humanas
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
     objective: bp.objective }];
@@ -324,7 +324,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     perspective:bp.genre === 'fps' ? 'first' : 'third', nameplates:rel.nameplates !== false,
     coverEnabled:!!rel.cover, staminaEnabled:!!rel.stamina, enemyAlertEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind === 'endless-metro-shooter',
     missions:rel.missions ? logic.missions : [], cheats:{ ...(logic.cheats || {}), enabled:false, active:[] } as typeof logic.cheats,
-    rules:rules.slice(-96), variables:{ ...bp.variables }, blueprint:bp,
+    rules:rules.slice(-96), variables:{ ...bp.variables }, blueprint:bp, blueprintSyncedFor:undefined, // v267 novo blueprint ressincroniza painel/controlos/skill
     systems:{ ...logic.systems,
       spectatorEnabled:!!rel.spectator, spectatorOnDeath:!!rel.spectator,
       respawnEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind.startsWith('endless-metro'),
@@ -346,7 +346,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
       cameraMode:`blueprint ${bp.sceneKind}: ${bp.camera.mode}`,
       moveSpeed:bp.sceneKind.startsWith('endless-metro') ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
-      customRules:[`Blueprint v266 manda: ${bp.layout}`], logic:nextLogic }),
+      customRules:[`Blueprint v267 manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }
 export function blueprintMessage(bp: GameBlueprint): string {
@@ -354,7 +354,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
   const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => k).join(', ');
   const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => k).join(', ');
   return [
-    `🧩 **Blueprint manda na cena (v266)** · tentativa ${bp.attempt}: ${sim.detail}`,
+    `🧩 **Blueprint manda na cena (v267)** · tentativa ${bp.attempt}: ${sim.detail}`,
     `• Mapa/layout: ${bp.layout}`,
     `• Câmara ${bp.camera.mode} (yaw ${bp.camera.yaw}°, pitch ${bp.camera.pitch}°) · paleta ${bp.palette.accent}/${bp.palette.menu}`,
     `• Só sistemas deste jogo ligados: ${on}. Desligados: ${off}.`,
@@ -365,7 +365,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
     bp.sources.length ? `• Fontes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte pública voltou desta vez; blueprint pelo prompt/género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
-export const BLUEPRINT_ECS_KNOWLEDGE = 'MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
+export const BLUEPRINT_ECS_KNOWLEDGE = 'SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
 export function validateBlueprintEcs(): boolean {
   const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];
   const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', src);

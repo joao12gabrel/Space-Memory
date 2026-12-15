@@ -11,7 +11,7 @@ import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggest
 import { importGameSource, searchGameSources } from './services/gameSources'; // controles-generos-fontes-jogo-animacao-ia-v201
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
-import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // v245 projetos/remix
+import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist, backupProjectIfUnsaved } from './services/savedGames'; // v245 projetos/remix
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { sanitizeStudio3DProject } from './services/studio3d'; // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
@@ -23,7 +23,7 @@ import {
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
-import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand } from './services/chatCreator'; // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
+import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand, parseMultiPartGameRequest } from './services/chatCreator'; // v267 multi-parte // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
@@ -1487,6 +1487,51 @@ export default function App() {
     // skill-criador-jogos-zero-fontes-datasets-imagem-v217: chat normal
     // cria jogo completo do zero (texto ou imagem) com blueprint/fontes/
     // datasets, sandbox valida e auto-evolucao regista.
+    // v267 MULTI-PARTE: túnel fechado + pesca (+imagem) não cai em shooter
+    // genérico nem obriga a repetir a correção/confirmação: cada parte é
+    // construída com o seu blueprint, guardada na Biblioteca, e a imagem
+    // chega a seguir. UMA mensagem de confirmação com checklist.
+    const multiPart = localCmdsEnabled ? parseMultiPartGameRequest(text) : null;
+    if (multiPart) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        const backup = backupProjectIfUnsaved(loadStudio3DProject());
+        let list = loadSavedGames(); const done: string[] = []; let current = loadStudio3DProject();
+        for (let i = 0; i < multiPart.parts.length; i++) {
+          const part = multiPart.parts[i];
+          setThinkingStatus(`🧩 Parte ${i + 1}/${multiPart.parts.length} · ${part.label} (blueprint/controlos/sistemas próprios)…`);
+          const bp = buildGameBlueprint(part.prompt, part.genre, part.environment, []);
+          current = applyBlueprintToProject(current, bp);
+          const saved = saveGameToLibrary(list, current, { name: bp.title, folder: 'Os meus jogos', reference: `Multi-parte v267: ${text.slice(0, 90)}` });
+          list = saved.list; recordBlueprintAttempt(part.prompt, bp.genre, bp.missingSystems, true);
+          done.push(`✓ **${bp.title}** — ${bp.layout} Controlos **${current.game?.controlProfile}**, guardado na Biblioteca.`);
+        }
+        persistSavedGames(list); saveStudio3DProject(current); setActiveTab('studio3d');
+        recordTabMemory('studio3d', projectId, text.slice(0, 240));
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: [`🧩 **Pedido multi-parte feito de uma vez (v267)** — sem repetir correção nem confirmação:`, ...done,
+            `No Estúdio ficou a última parte (**${current.name}**); as outras estão em **Projetos de jogos** para abrir/testar.`,
+            ...(backup ? [backup] : []),
+            multiPart.wantsImage ? '🖼️ A gerar a imagem pedida a seguir…' : ''].filter(Boolean).join('\n'),
+          createdAt: Date.now(), providerLabel: 'Multi-parte · blueprint por género',
+          suggestions: ['pré-visualizar jogo', '/projetos', 'dá feedback deste jogo'],
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Multi-parte v267: “${text.slice(0, 110)}”`, context: 'sistemas-genero-painel-sincronizado-v267: pedido com 2+ generos (tunel fechado+pesca) faz cada parte com blueprint proprio, guarda na Biblioteca, imagem a seguir, uma confirmacao; nunca shooter generico.' });
+        if (multiPart.wantsImage) {
+          const combined = parseCombinedGameImage(text) || { prompt: `Capa dos jogos: ${multiPart.parts.map((x) => x.label).join(' e ')}`, folderName: 'Capas de jogos' };
+          await runCombinedGameImage(combined, projectId, convId);
+        }
+      } catch (e) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: `⚠️ Multi-parte falhou agora: ${e instanceof Error ? e.message : 'erro desconhecido'}. Nada foi confirmado como feito.`,
+          createdAt: Date.now(), providerLabel: 'Multi-parte · blueprint por género',
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
     const zeroCmd = parseGameFromZero(text, attachments.some((a) => a.kind === 'image' && a.dataUrl));
     if (localCmdsEnabled && zeroCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);

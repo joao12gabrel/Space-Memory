@@ -4,7 +4,7 @@
 // espectador (morrer -> ver os outros, setas anterior/seguinte, câmara
 // livre), respawn/checkpoint, munições/recarregar, inventário/hotbar,
 // kill feed, placar/equipas, temporizador de ronda e power-ups.
-export const gameSystemsVersion = 'modo-espectador-sistemas-tradicionais-v224';
+export const gameSystemsVersion = 'sistemas-genero-painel-sincronizado-v267 modo-espectador-sistemas-tradicionais-v224';
 
 export interface TraditionalSystemsConfig {
   spectatorEnabled: boolean; spectatorOnDeath: boolean;
@@ -13,12 +13,14 @@ export interface TraditionalSystemsConfig {
   inventoryEnabled: boolean; killFeedEnabled: boolean; scoreboardEnabled: boolean; teamsEnabled: boolean;
   roundTimerSeconds: number; powerupsEnabled: boolean;
 }
+// v267: sistemas tradicionais DESLIGADOS por omissão — só o género/blueprint
+// ou pedido explícito os liga (antes cena genérica nascia com tudo ON).
 export const DEFAULT_TRADITIONAL_SYSTEMS: TraditionalSystemsConfig = {
-  spectatorEnabled: true, spectatorOnDeath: true,
-  respawnEnabled: true, respawnSeconds: 5, checkpointEnabled: true,
-  ammoEnabled: true, magazineSize: 12, reloadSeconds: 1.6, reserveAmmo: 60,
-  inventoryEnabled: true, killFeedEnabled: true, scoreboardEnabled: true, teamsEnabled: true,
-  roundTimerSeconds: 0, powerupsEnabled: true,
+  spectatorEnabled: false, spectatorOnDeath: false,
+  respawnEnabled: false, respawnSeconds: 5, checkpointEnabled: false,
+  ammoEnabled: false, magazineSize: 12, reloadSeconds: 1.6, reserveAmmo: 60,
+  inventoryEnabled: false, killFeedEnabled: false, scoreboardEnabled: false, teamsEnabled: false,
+  roundTimerSeconds: 0, powerupsEnabled: false,
 };
 
 export const TRADITIONAL_SYSTEMS_CATALOG = [
@@ -37,21 +39,21 @@ const clampN = (v: unknown, fb: number, a: number, b: number) =>
 export function sanitizeTraditionalSystems(raw: Partial<TraditionalSystemsConfig> | null | undefined): TraditionalSystemsConfig {
   const g = { ...DEFAULT_TRADITIONAL_SYSTEMS, ...(raw || {}) };
   return {
-    spectatorEnabled: g.spectatorEnabled !== false,
-    spectatorOnDeath: g.spectatorOnDeath !== false,
-    respawnEnabled: g.respawnEnabled !== false,
+    spectatorEnabled: g.spectatorEnabled === true, // v267 só explícito/género
+    spectatorOnDeath: g.spectatorOnDeath === true, // v267 só explícito/género
+    respawnEnabled: g.respawnEnabled === true, // v267 só explícito/género
     respawnSeconds: Math.round(clampN(g.respawnSeconds, 5, 0, 60)),
-    checkpointEnabled: g.checkpointEnabled !== false,
-    ammoEnabled: g.ammoEnabled !== false,
+    checkpointEnabled: g.checkpointEnabled === true, // v267 só explícito/género
+    ammoEnabled: g.ammoEnabled === true, // v267 só explícito/género
     magazineSize: Math.round(clampN(g.magazineSize, 12, 1, 200)),
     reloadSeconds: Math.round(clampN(g.reloadSeconds, 1.6, 0.2, 10) * 10) / 10,
     reserveAmmo: Math.round(clampN(g.reserveAmmo, 60, 0, 9999)),
-    inventoryEnabled: g.inventoryEnabled !== false,
-    killFeedEnabled: g.killFeedEnabled !== false,
-    scoreboardEnabled: g.scoreboardEnabled !== false,
-    teamsEnabled: g.teamsEnabled !== false,
+    inventoryEnabled: g.inventoryEnabled === true, // v267 só explícito/género
+    killFeedEnabled: g.killFeedEnabled === true, // v267 só explícito/género
+    scoreboardEnabled: g.scoreboardEnabled === true, // v267 só explícito/género
+    teamsEnabled: g.teamsEnabled === true, // v267 só explícito/género
     roundTimerSeconds: Math.round(clampN(g.roundTimerSeconds, 0, 0, 3600)),
-    powerupsEnabled: g.powerupsEnabled !== false,
+    powerupsEnabled: g.powerupsEnabled === true, // v267 só explícito/género
   };
 }
 
@@ -118,7 +120,7 @@ export const pushKillFeed = (feed: KillFeedEntry[], text: string, nowMs: number,
   [...feed, { id: `kf_${nowMs}_${feed.length}`, text: text.slice(0, 90), at: nowMs }].slice(-Math.max(1, max));
 
 export const TRADITIONAL_SYSTEMS_KNOWLEDGE = [
-  `SISTEMAS TRADICIONAIS (${gameSystemsVersion}): espectador, respawn/checkpoint, munições/recarregar, inventário/hotbar, kill feed, placar/equipas, temporizador de ronda e power-ups — todos configuráveis no painel Jogo 3D e pelo chat, guardados no projeto e lidos pelo preview.`,
+  `SISTEMAS TRADICIONAIS (${gameSystemsVersion}): espectador, respawn/checkpoint, munições/recarregar, inventário/hotbar, kill feed, placar/equipas, temporizador de ronda e power-ups DESLIGADOS por omissão v267 — só ligam quando o género/blueprint os pede (FPS: munições/inventário/espectador/kill feed/equipas; Subway: nenhum) ou a pessoa pede; configuráveis no painel e pelo chat.`,
   'Espectador estilo CS: ao morrer entra automaticamente (se ligado) a ver os outros personagens em campo; ◀ ▶ / setas / botões trocam de jogador, 👁️ entra/sai, câmara livre move o foco com o D-pad; respawn após contagem volta ao spawn/checkpoint sem reiniciar a ronda.',
   'Chat: "liga modo espectador" · "espectador quando morrer" · "respawn em 5 segundos" · "liga munições carregador 12 recarregar 2 segundos" · "liga inventário e kill feed" · "placar com equipas" · "ronda de 90 segundos" · "liga power-ups" · "desliga o espectador".',
   'Regras também disparam nestes sistemas: gatilhos morte/respawn/recarregar/power-up/espectador e ações espectador/respawn/munições/vida.',
