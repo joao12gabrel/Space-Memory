@@ -1,4 +1,4 @@
-// animacoes-genero-rig-arma-chute-vida-v214: vida por género.
+// andar-realista-bracos-pes-poeira-sons-v219 animacoes-genero-rig-arma-chute-vida-v214: vida por género.
 // 1) Se o GLB traz clips reais (walk/run/aim/kick...), o AnimationMixer usa-os.
 // 2) Se traz esqueleto sem clip do género, posamos os ossos por código
 //    (braços a mirar com arma, perna a chutar, murro, andar/correr/agachar).
@@ -42,7 +42,17 @@ export const poseRad = (a: [number, number, number]): [number, number, number] =
 
 /** Pose procedural por animação e tempo (segundos). Braços/pernas opostos,
  *  joelhos/cotovelos dobram, pés acompanham — vida, não boneco rígido. */
-export function poseAngles(animation: Animation3DKind, t: number): PoseAngles {
+export const LOCOMOTION_VERSION='andar-realista-bracos-pes-poeira-sons-v219';
+/** Fase da passada ligada à DISTÂNCIA (não ao relógio): os pés não deslizam. */
+export function advanceGaitPhase(phase:number,speed:number,dt:number,running=false){
+ const stride=running?2.35:1.55; // metros por ciclo completo (2 passos)
+ return phase+Math.max(0,speed)*Math.max(0,Math.min(.05,dt))/stride*Math.PI*2;
+}
+/** Devolve 0,1 ou 2 apoios de pé cruzados entre fases (cada meia volta). */
+export function footfallsBetween(prev:number,next:number){
+ const a=Math.floor(prev/Math.PI),b=Math.floor(next/Math.PI);return Math.max(0,Math.min(3,b-a));
+}
+export function poseAngles(animation: Animation3DKind, t: number, phaseOverride?:number): PoseAngles {
   const s = Math.sin, c = Math.cos;
   switch (animation) {
     case 'aim': { // arma: dois braços para a frente, cotovelos firmes, respiração curta, recuo
@@ -74,11 +84,11 @@ export function poseAngles(animation: Animation3DKind, t: number): PoseAngles {
     }
     case 'walk': case 'walkback': case 'run': {
       const run = animation === 'run'; const dir = animation === 'walkback' ? -1 : 1;
-      const g = t * (run ? 9.5 : 5.6) * dir; const amp = run ? 58 : 38;
+      const g = (phaseOverride ?? t * (run ? 9.5 : 5.6)) * dir; const amp = run ? 62 : 42;
       return {
         legL: [s(g) * amp, 0, 2], legR: [s(g + Math.PI) * amp, 0, -2],
         shinL: [Math.max(0, s(g - 0.7)) * (run ? 85 : 55), 0, 0], shinR: [Math.max(0, s(g + Math.PI - 0.7)) * (run ? 85 : 55), 0, 0],
-        footL: [s(g + 0.55) * 24 * dir, 0, 0], footR: [s(g + Math.PI + 0.55) * 24 * dir, 0, 0],
+        footL: [(s(g+0.55)*30-Math.max(0,c(g))*16)*dir,0,0], footR: [(s(g+Math.PI+0.55)*30-Math.max(0,-c(g))*16)*dir,0,0],
         armL: [s(g + Math.PI) * amp * 0.85, 0, 8], armR: [s(g) * amp * 0.85, 0, -8],
         foreL: [-(run ? 70 : 28) - Math.max(0, s(g)) * 18, 0, 0], foreR: [-(run ? 70 : 28) - Math.max(0, -s(g)) * 18, 0, 0],
         chest: [run ? 14 : 5, s(g) * 7, s(g) * 2.5], hips: [0, -s(g) * 6, s(g) * 3], head: [run ? 6 : 2, -s(g) * 4, 0],
@@ -108,8 +118,8 @@ export function bodyLife(animation: Animation3DKind, t: number): { rx: number; r
     case 'aim': return { rx: 3, ry: -12 + s(t * 1.8) * 2, rz: s(t * 7) * 0.8, bob: s(t * 1.8) * 0.012 };
     case 'kick': { const p = Math.pow(Math.max(0, s(t * 3.4)), 1.4); return { rx: -p * 9, ry: -p * 20, rz: p * 7, bob: p * 0.09 }; }
     case 'punch': { const p = s(t * 5.2); return { rx: 5, ry: p * 18, rz: p * 3, bob: Math.abs(s(t * 5.2)) * 0.03 }; }
-    case 'walk': case 'walkback': { const g = t * 5.6 * (animation === 'walkback' ? -1 : 1); return { rx: 3, ry: s(g) * 6, rz: s(g) * 4, bob: Math.abs(Math.cos(g)) * 0.055 }; }
-    case 'run': { const g = t * 9.5; return { rx: 10, ry: s(g) * 8, rz: s(g) * 5, bob: Math.abs(Math.cos(g)) * 0.11 }; }
+    case 'walk': case 'walkback': { const g = t * 5.6 * (animation === 'walkback' ? -1 : 1); return { rx: 4, ry: s(g) * 9, rz: s(g) * 6, bob: Math.abs(Math.cos(g)) * 0.085 }; }
+    case 'run': { const g = t * 9.5; return { rx: 13, ry: s(g) * 11, rz: s(g) * 7, bob: Math.abs(Math.cos(g)) * 0.16 }; }
     case 'crouch': return { rx: 14, ry: 0, rz: 0, bob: -0.16 };
     case 'jump': return { rx: -5, ry: 0, rz: s(t * 2.6) * 3, bob: Math.abs(s(t * 2.6)) * 0.22 };
     case 'attack': return { rx: 6, ry: s(t * 4.6) * 16, rz: s(t * 4.6) * 4, bob: Math.abs(s(t * 4.6)) * 0.04 };
@@ -119,4 +129,4 @@ export function bodyLife(animation: Animation3DKind, t: number): { rx: number; r
   }
 }
 
-export const GENRE_ANIMATION_HINT = 'animacoes-genero-rig-arma-chute-vida-v214';
+export const GENRE_ANIMATION_HINT = 'andar-realista-bracos-pes-poeira-sons-v219 animacoes-genero-rig-arma-chute-vida-v214';

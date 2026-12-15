@@ -1,13 +1,13 @@
-// efeitos-explosao-queda-particulas-v209: efeitos especiais realistas do
+// andar-realista-bracos-pes-poeira-sons-v219 efeitos-explosao-queda-particulas-v209: efeitos especiais realistas do
 // jogo (explosão, queda/aterragem, faíscas, fumo, confete, rasto) com
 // partículas físicas leves para telemóvel: gravidade, arrasto, ricochete
 // no chão, vida/alpha e teto de partículas. Lógica pura e testável; o
 // preview projeta e desenha em canvas 2D sobre a cena 3D.
 export const gameEffectsVersion = 'efeitos-explosao-queda-particulas-v209';
-export type EffectKind = 'explosion' | 'fall-dust' | 'land-ring' | 'sparks' | 'smoke' | 'confetti' | 'trail' | 'shockwave';
+export type EffectKind = 'explosion' | 'fall-dust' | 'land-ring' | 'sparks' | 'smoke' | 'confetti' | 'trail' | 'shockwave' | 'foot-dust' | 'splash';
 export const EFFECT_LABEL: Record<EffectKind, string> = {
   explosion: '💥 Explosão', 'fall-dust': '🌫️ Poeira da queda', 'land-ring': '⭕ Onda de aterragem',
-  sparks: '✨ Faíscas', smoke: '💨 Fumo', confetti: '🎉 Confete', trail: '💨 Rasto', shockwave: '🌀 Onda de choque',
+  sparks: '✨ Faíscas', smoke: '💨 Fumo', confetti: '🎉 Confete', trail: '💨 Rasto', shockwave: '🌀 Onda de choque', 'foot-dust':'🦶 Poeira dos pés', splash:'💦 Salpicos de água',
 };
 export interface Particle {
   kind: EffectKind; x: number; y: number; z: number;
@@ -31,6 +31,8 @@ const PALETTES: Record<EffectKind, string[]> = {
   confetti: ['#facc15', '#34d399', '#38bdf8', '#f472b6', '#a78bfa'],
   trail: ['#e0f2fe', '#bae6fd', '#a7f3d0'],
   shockwave: ['#ffffff', '#fde68a', '#fca5a5'],
+  'foot-dust': ['#e7e5e4','#d6d3d1','#a8a29e','#86efac'],
+  splash: ['#ffffff','#bae6fd','#38bdf8','#0284c7'],
 };
 export interface SpawnOptions { intensity?: number; seed?: number; floorY?: number; dirX?: number; color?: string }
 export function spawnEffect(kind: EffectKind, x: number, y: number, z: number, opts: SpawnOptions = {}): Particle[] {
@@ -89,6 +91,13 @@ export function spawnEffect(kind: EffectKind, x: number, y: number, z: number, o
       push({ y: floorY + 0.12, vx: Math.cos(a) * sp, vy: 0.15, vz: Math.sin(a) * sp,
         maxLife: 0.42, size: 0.11, gravity: 0, drag: 3.4, bounce: 0 });
     }
+  } else if (kind === 'foot-dust' || kind === 'splash') {
+    const splash=kind==='splash'; const n=Math.round((splash?22:12)*intensity);
+    for(let i=0;i<n;i++){const a=rnd()*Math.PI*2,sp=(splash?0.7:0.35)+rnd()*(splash?1.8:1.1)*intensity;
+      push({x:x+Math.cos(a)*0.16,y:floorY+0.05,z:z+Math.sin(a)*0.16,
+      vx:Math.cos(a)*sp-(opts.dirX??0)*0.35,vy:(splash?1.4:0.35)+rnd()*(splash?2.2:0.8)*intensity,vz:Math.sin(a)*sp,
+      maxLife:splash?0.45+rnd()*0.5:0.5+rnd()*0.65,size:splash?0.035+rnd()*0.06:0.08+rnd()*0.14,
+      gravity:splash?-9.8:-2.4,drag:splash?0.7:2.6,bounce:splash?0.25:0});}
   } else { // trail
     for (let i = 0; i < Math.round(7 * intensity); i++) {
       push({ vx: -(opts.dirX ?? 1) * (0.5 + rnd()), vy: 0.25 + rnd() * 0.7, vz: (rnd() - 0.5) * 0.8,
@@ -123,7 +132,7 @@ export const particleAlpha = (p: Particle) => {
   return p.kind === 'explosion' || p.kind === 'sparks' ? (1 - t) : Math.sin(Math.PI * Math.min(1, t * 1.08)) * (1 - t * 0.35);
 };
 export const particleGrow = (p: Particle) =>
-  p.kind === 'smoke' || p.kind === 'fall-dust' || p.kind === 'land-ring' ? 1 + (p.life / p.maxLife) * 1.7 : 1;
+  p.kind === 'smoke' || p.kind === 'fall-dust' || p.kind === 'land-ring' || p.kind === 'foot-dust' ? 1 + (p.life / p.maxLife) * 1.7 : 1;
 /** Tremor de câmara (px) para explosão/aterragem forte — decai com o tempo. */
 export function screenShake(intensity: number, ageSec: number, seed = 7): [number, number] {
   if (ageSec < 0 || ageSec > 0.45 || intensity <= 0) return [0, 0];

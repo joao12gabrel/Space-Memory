@@ -125,6 +125,7 @@ export interface Object3D {
   visible: boolean;
   locked: boolean;
   animation: Animation3DKind;
+  animPhase?: number; // v219 fase da passada (runtime, ligada à distância)
   animSpeed: number;
   animAmp: number;
   keyframes: Keyframe3D[];

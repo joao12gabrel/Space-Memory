@@ -1,4 +1,4 @@
-// preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
@@ -131,6 +131,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const playerRing = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.68, 40),
           new THREE.MeshBasicMaterial({ color: '#34d399', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
         playerRing.rotation.x = -Math.PI / 2;
+        const contactShadow=new THREE.Mesh(new THREE.CircleGeometry(0.62,36),new THREE.MeshBasicMaterial({color:'#052e16',transparent:true,opacity:0.34,depthWrite:false}));
+        contactShadow.rotation.x=-Math.PI/2; contactShadow.name='contact-shadow-v219';
         let water: AnyObj = null; let worldKey = ''; let treeCount = 0;
         const disposeGroup = (group: AnyObj) => {
           group.traverse((node: AnyObj) => {
@@ -191,7 +193,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const waterTex = detailTexture('#2b8fc4', '#bfe9ff', false); waterTex.repeat.set(9, 9);
           water = new THREE.Mesh(new THREE.PlaneGeometry(view, view, 1, 1),
             new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.56, depthWrite: false, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
-          water.rotation.x = -Math.PI / 2; water.visible = w.environment !== 'city'; water.position.y = waterY(w); // v212 cidade sem folha de água sobre as ruas water.receiveShadow = true; worldGroup.add(water);
+          water.rotation.x = -Math.PI / 2; water.visible = w.environment !== 'city'; water.position.y = waterY(w);
+          water.receiveShadow = true; worldGroup.add(water); // v219 água entra mesmo na cena (antes ficava no comentário)
+          const foamTex=detailTexture('#dff6ff','#ffffff',false); foamTex.repeat.set(16,16);
+          const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.16,depthWrite:false}));
+          foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
           const spots: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
           for (let i = 0; i < prof.trees * 3 && spots.length < prof.trees; i++) {
@@ -305,10 +311,18 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               const m = new THREE.Mesh(geo, material); m.position.y = -drop; m.castShadow = true; g.add(m);
               group.add(g); (group.userData.pivots ||= {})[role] = g; return g;
             };
-            pivot('armL', -0.3, 0.38, new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), mat, 0.28);
-            pivot('armR', 0.3, 0.38, new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), mat, 0.28);
-            pivot('legL', -0.15, -0.18, new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), pants, 0.34);
-            pivot('legR', 0.15, -0.18, new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), pants, 0.34);
+            const limb=(upper:string,lower:string,end:string,x:number,y:number,upperGeo:AnyObj,lowerGeo:AnyObj,upperMat:AnyObj,lowerMat:AnyObj,upperDrop:number,lowerDrop:number,endGeo:AnyObj,endMat:AnyObj,endForward=0)=>{
+              const up=pivot(upper,x,y,upperGeo,upperMat,upperDrop);
+              const low=new THREE.Group(); low.position.y=-upperDrop*2; up.add(low); (group.userData.pivots ||= {})[lower]=low;
+              const lm=new THREE.Mesh(lowerGeo,lowerMat); lm.position.y=-lowerDrop; lm.castShadow=true; low.add(lm);
+              const en=new THREE.Group(); en.position.y=-lowerDrop*2; low.add(en); (group.userData.pivots ||= {})[end]=en;
+              const em=new THREE.Mesh(endGeo,endMat); em.position.set(0,-0.03,endForward); em.castShadow=true; en.add(em);
+            };
+            const shoe=new THREE.MeshStandardMaterial({color:'#f8fafc',roughness:0.55});
+            limb('armL','foreL','handL',-0.3,0.38,new THREE.CapsuleGeometry(0.09,0.3,5,10),new THREE.CapsuleGeometry(0.075,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.085,14,10),skin);
+            limb('armR','foreR','handR',0.3,0.38,new THREE.CapsuleGeometry(0.09,0.3,5,10),new THREE.CapsuleGeometry(0.075,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.085,14,10),skin);
+            limb('legL','shinL','footL',-0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
+            limb('legR','shinR','footR',0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
           } else if (o.kind === 'ball' || o.kind === 'sphere') add(new THREE.SphereGeometry(0.52, 36, 24));
           else if (o.kind === 'cylinder') add(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 28));
           else if (o.kind === 'cone') add(new THREE.ConeGeometry(0.55, 1.15, 28));
@@ -437,7 +451,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           buildWorld(); syncObjects(); resize();
           const dt = Math.min(0.05, clock.getDelta());
           const t = clock.elapsedTime;
-          if (water) { water.material.map.offset.set(t * 0.012, t * 0.007); water.position.y = waterY(normalizeWorld3D(p.world)) + Math.sin(t * 1.4) * 0.018; }
+          if (water) { water.material.map.offset.set(t * 0.012, t * 0.007); water.position.y = waterY(normalizeWorld3D(p.world)) + Math.sin(t * 1.4) * 0.018; const foam=water.userData.foam; if(foam){foam.material.map.offset.set(-t*0.02,t*0.011); foam.position.y=water.position.y+0.025;} }
           clouds.forEach((cloud, i) => { cloud.position.x += dt * (0.22 + i * 0.012); if (cloud.position.x > 52) cloud.position.x = -52; });
           birds.forEach((bird, i) => {
             const u = bird.userData;
@@ -469,7 +483,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               const animT = t * Math.max(0.1, o.animSpeed || 1);
               const clips: AnyObj[] = entry.group.userData.clips || [];
               const hasClip = clips.some((c) => clipFor([c], o.animation) === c && c.name === entry.clipName && /aim|shoot|kick|punch|walk|run|idle|crouch|jump|attack|dance|wave|swim/i.test(c.name));
-              const pose = poseAngles(o.animation, animT);
+              const gaitPhase=(o as AnyObj).animPhase as number|undefined; const pose = poseAngles(o.animation, animT, gaitPhase);
               if (entry.bones && Object.keys(entry.bones).length >= 4 && !hasClip) {
                 for (const [role, bone] of Object.entries(entry.bones)) {
                   const rest = entry.rest?.get(bone); if (!rest) continue;
@@ -478,12 +492,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                   else bone.quaternion.copy(rest);
                 }
               } else if (entry.pivots) {
-                for (const role of ['armL', 'armR', 'legL', 'legR'] as BoneRole[]) {
+                for (const role of ['armL','armR','foreL','foreR','legL','legR','shinL','shinR','footL','footR'] as BoneRole[]) {
                   const g = entry.pivots[role]; const a = pose[role]; if (!g) continue;
                   if (a) { const [x, y, z] = poseRad(a); g.rotation.set(x, y, z + (role === 'armL' ? 0.24 : role === 'armR' ? -0.24 : 0)); }
                 }
               } else if ((o.kind === 'glb' || o.kind === 'character' || o.kind === 'sprite') && o.animation !== 'none' && !hasClip) {
-                const life = bodyLife(o.animation, animT);
+                const life = bodyLife(o.animation, gaitPhase!==undefined&&(o.animation==='walk'||o.animation==='walkback'||o.animation==='run')?gaitPhase/(o.animation==='run'?9.5:5.6):animT);
                 entry.group.rotation.x += life.rx * Math.PI / 180;
                 entry.group.rotation.y += life.ry * Math.PI / 180;
                 entry.group.rotation.z += life.rz * Math.PI / 180;
@@ -512,6 +526,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           playerRing.position.set(target.x, (w.enabled ? terrainHeightAt(w, target.x, target.z) : -1.05) + 0.07, target.z);
           const pulse = 1 + Math.sin(t * 4) * 0.08; playerRing.scale.set(pulse, pulse, 1);
           playerRing.visible = !!player;
+          if(!contactShadow.parent)scene.add(contactShadow);
+          const airH=Math.max(0,(player?.y||0)-((w.enabled?terrainHeightAt(w,target.x,target.z):-1.05)+0.95));
+          contactShadow.position.set(target.x,(w.enabled?terrainHeightAt(w,target.x,target.z):-1.05)+0.045,target.z);
+          const shScale=Math.max(0.55,1.15-airH*0.16); contactShadow.scale.set(shScale,shScale*0.72,1);
+          contactShadow.material.opacity=Math.max(0.10,0.36-airH*0.07); contactShadow.visible=!!player;
           scene.fog.near = qualityProfile(q).fog * 0.55;
           scene.fog.far = qualityProfile(q).fog * 1.75;
           renderer.render(scene, cam);

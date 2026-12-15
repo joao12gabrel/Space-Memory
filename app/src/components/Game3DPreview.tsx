@@ -8,9 +8,9 @@ import { evaluateLogicRules } from '../services/gameChatLogic'; // game-chat-log
 import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
-import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
+import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, waterY, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
-import { genreAttackAnimation } from '../services/rigAnimation'; // v214 ataque por género
+import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../services/rigAnimation'; // andar-realista-bracos-pes-poeira-sons-v219
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
 import { loadQuality } from '../services/realistic3d';
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
@@ -22,6 +22,7 @@ interface Runtime {
   cameraYaw:number;cameraMode:CameraFollowMode;faceVx:number;faceVz:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
   coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
+  gaitPhase:number;footSide:number; // v219 passada ligada à distância
 }
 
 export function Game3DPreview({ project, gallery, onClose }: {
@@ -112,7 +113,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0};
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -199,7 +200,25 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
         if(phys.landed&&phys.impact>2.2)playGameAudio(audioProfileRef.current,'land');
         if(!rt.body.grounded&&rt.body.vy<-4&&now-rt.trailAt>70){rt.trailAt=now;fx('fall-dust',rt.body.x,rt.body.y-0.7,rt.body.z,0.45);}
-        if(active.has('run')&&rt.body.grounded&&now-rt.trailAt>110){rt.trailAt=now;fx('trail',rt.body.x-rt.dir*0.35,groundAt(rt.body.x,rt.body.z)+0.15,rt.body.z,0.8); }
+        { // v219 pés/poeira/som sincronizados com a distância percorrida
+          const hSpeed=endless?world.autoRunSpeed*(active.has('run')?1.45:1):Math.hypot(rt.body.vx,rt.body.vz);
+          const moving=rt.body.grounded&&hSpeed>0.45&&!active.has('crouch');
+          if(moving){
+            const prev=rt.gaitPhase; const running=active.has('run')||endless;
+            rt.gaitPhase=advanceGaitPhase(prev,hSpeed,dt,running);
+            const falls=footfallsBetween(prev,rt.gaitPhase);
+            for(let i=0;i<falls;i++){
+              rt.footSide=(rt.footSide+1)%2;
+              const side=rt.footSide?0.22:-0.22;
+              const fxX=rt.body.x+(Math.abs(rt.body.vz)>Math.abs(rt.body.vx)?side:0);
+              const fxZ=rt.body.z+(Math.abs(rt.body.vz)>Math.abs(rt.body.vx)?0:side);
+              const gy=groundAt(fxX,fxZ); const inWater=world.enabled&&world.environment!=='city'&&gy<waterY(world)+0.12;
+              if(inWater){fx('splash',fxX,waterY(world)+0.04,fxZ,running?1.25:0.85);playGameAudio(audioProfileRef.current,'splash');}
+              else{fx('foot-dust',fxX,gy+0.04,fxZ,running?1.35:0.75);playGameAudio(audioProfileRef.current,running?'run':'step');}
+              if(running)fx('trail',rt.body.x-rt.dir*0.4,gy+0.16,rt.body.z,0.9);
+            }
+          }
+        }
         if(pressed.has('jump')&&phys.body.vy>2){playGameAudio(audioProfileRef.current,'jump');fireLogic('jump',now);}
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         if(phys.hitWall&&Math.hypot(desiredVx,desiredVz)>1&&now>rt.messageUntil)say('🧱 Objeto sólido — não atravessa',now);
@@ -247,7 +266,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const airborne=!rt.body.grounded;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
         if(o.id===player.id)return{...o,x:rt.body.x,y:rt.body.y-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,rx:0,rz:0,ry:rt.dir<0?-18:18, // personagem-em-pe-v216
-          sy:o.sy*(crouch?0.62:squash),animation:now<rt.attackUntil?genreAttackAnimation(profileRef.current.id):crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up'))?'run' as const:(active.has('left')||active.has('right')||active.has('up'))?'walk' as const:'idle' as const}; // camara-retorno-animacoes-pes-v213
+          sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:now<rt.attackUntil?genreAttackAnimation(profileRef.current.id):crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
         if(endlessWorld)return{...o,visible:false};
         if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset,z:o.z||0,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)};
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};

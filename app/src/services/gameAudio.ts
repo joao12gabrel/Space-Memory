@@ -8,13 +8,14 @@
 import { normText } from './chatGalleryTasks';
 import type { Studio3DProject } from './studio3d';
 
-export const gameAudioVersion = 'musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameAudioVersion = 'andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
-export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience';
+export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash';
 export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
   jump: '🦘 Salto', land: '🦶 Aterragem', coin: '🪙 Moeda/ponto', hit: '💥 Dano/impacto',
   attack: '⚔️ Ataque', interact: '💬 Interagir', win: '🏆 Vitória', lose: '💀 Derrota',
   ui: '🔘 Botões/UI', music: '🎵 Música da cena', ambience: '🌿 Ambiente da cena',
+  step:'👣 Passo a andar', run:'🏃 Passo a correr', splash:'💦 Passo na água',
 };
 export const AUDIO_BUS_LABEL: Record<AudioBus, string> = { music: '🎵 Música', ambience: '🌿 Ambiente', sfx: '💥 Efeitos', ui: '🔘 UI' };
 export const eventBus = (e: AudioEvent): AudioBus => e === 'music' ? 'music' : e === 'ambience' ? 'ambience' : e === 'ui' ? 'ui' : 'sfx';
@@ -147,7 +148,9 @@ export const AUDIO_SEARCH_SUGGESTIONS: AudioSearchSuggestion[] = [
   { label: '⚔️ Espada', query: 'espada', kind: 'sound', event: 'attack' },
   { label: '✨ Magia', query: 'magia', kind: 'sound', event: 'attack' },
   { label: '💥 Explosão', query: 'explosao', kind: 'sound', event: 'hit' },
-  { label: '👣 Passos', query: 'passos', kind: 'sound', event: 'interact' },
+  { label: '👣 Passos', query: 'passos', kind: 'sound', event: 'step' },
+  { label: '🏃 Correr', query: 'correr', kind: 'sound', event: 'run' },
+  { label: '💦 Água', query: 'agua', kind: 'sound', event: 'splash' },
   { label: '🏆 Vitória', query: 'vitoria', kind: 'sound', event: 'win' },
   { label: '💀 Derrota', query: 'derrota', kind: 'sound', event: 'lose' },
   { label: '🔘 Clique UI', query: 'clique', kind: 'sound', event: 'ui' },
@@ -231,6 +234,9 @@ export const guessAudioEvent = (query: string, kind: 'sound' | 'music'): AudioEv
   if (kind === 'music') return 'music';
   const t = normText(query);
   if (/moeda|coin|ponto|pickup|estrela/.test(t)) return 'coin';
+  if (/passo|footstep|andar/.test(t)) return 'step';
+  if (/correr|running/.test(t)) return 'run';
+  if (/agua|splash|salpico/.test(t)) return 'splash';
   if (/salto|jump/.test(t)) return 'jump';
   if (/aterra|land|queda/.test(t)) return 'land';
   if (/ataque|espada|sword|tiro|shoot/.test(t)) return 'attack';
@@ -292,7 +298,10 @@ function noise(eng: Engine, bus: AudioBus, dur: number, vol: number, filterFreq:
 function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile) {
   const scale = audioMoodFor(profile.learned.environment).scale;
   switch (event) {
-    case 'jump': tone(eng, 'sfx', 320, 0.22, 'sine', 0.5, 720); break;
+    case 'jump': tone(eng, 'sfx', 300, 0.18, 'sine', 0.28, 620); noise(eng,'sfx',0.08,0.10,900); break;
+    case 'step': noise(eng,'sfx',0.09,0.20,520+Math.random()*180); tone(eng,'sfx',92+Math.random()*22,0.07,'sine',0.13,58); break;
+    case 'run': noise(eng,'sfx',0.11,0.32,760+Math.random()*260); tone(eng,'sfx',105+Math.random()*28,0.09,'sine',0.20,62); break;
+    case 'splash': noise(eng,'sfx',0.22,0.30,2400); noise(eng,'sfx',0.16,0.18,1100,0.05); break;
     case 'land': noise(eng, 'sfx', 0.16, 0.5, 420); tone(eng, 'sfx', 110, 0.14, 'sine', 0.4, 60); break;
     case 'coin': tone(eng, 'sfx', 988, 0.09, 'square', 0.22); tone(eng, 'sfx', 1319, 0.22, 'square', 0.22, undefined, 0.08); break;
     case 'hit': noise(eng, 'sfx', 0.25, 0.7, 900); tone(eng, 'sfx', 180, 0.28, 'sawtooth', 0.35, 70); break;
