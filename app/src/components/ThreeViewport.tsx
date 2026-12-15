@@ -1,4 +1,4 @@
-// swipe-animais-semaforos-som-espacial-v236 comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 andar-realista-bracos-pes-poeira-sons-v219 preview-threejs-personagem-mapa-realista-v212 botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
@@ -567,6 +567,69 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             };
             legAt('legFL', -0.20, 0.36); legAt('legFR', 0.20, 0.36); legAt('legBL', -0.20, -0.38); legAt('legBR', 0.20, -0.38);
             group.userData.animalParts = parts; group.userData.animalKind = def.id;
+          } else if (o.kind === 'house') { // v237 casa entravel: paredes, telhado, janelas, porta que abre, interior vivo
+            const W = Math.max(2.6, Math.abs(o.sx || 5)), D = Math.max(2.6, Math.abs(o.sz || 4.5)), H = 3.1 * Math.min(1.8, Math.max(0.7, Math.abs(o.sy || 1)));
+            const floorY = -1.6, wallY = floorY + H / 2, t = 0.26, doorW = 1.15;
+            const wall = new THREE.MeshStandardMaterial({ color: o.color || '#f59e0b', roughness: 0.85 });
+            const wallIn = new THREE.MeshStandardMaterial({ color: '#fef3c7', roughness: 0.9, side: THREE.DoubleSide });
+            const roofM = new THREE.MeshStandardMaterial({ color: '#b45309', roughness: 0.8 });
+            const wood = new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.75 });
+            const glass = new THREE.MeshStandardMaterial({ color: '#bae6fd', roughness: 0.15, metalness: 0.3, emissive: new THREE.Color('#fde68a'), emissiveIntensity: 0.35 });
+            add(new THREE.BoxGeometry(W, 0.14, D), 0, floorY - 0.02, 0, wood); // chao interior
+            const segLen = Math.max(0.2, (W - doorW) / 2);
+            add(new THREE.BoxGeometry(segLen, H, t), -(doorW / 2 + segLen / 2), wallY, D / 2, wall);
+            add(new THREE.BoxGeometry(segLen, H, t), doorW / 2 + segLen / 2, wallY, D / 2, wall);
+            add(new THREE.BoxGeometry(doorW + 0.2, H - 2.25, t), 0, floorY + 2.25 + (H - 2.25) / 2, D / 2, wall); // verga da porta
+            add(new THREE.BoxGeometry(W, H, t), 0, wallY, -D / 2, wallIn);
+            add(new THREE.BoxGeometry(t, H, D), -W / 2, wallY, 0, wallIn);
+            add(new THREE.BoxGeometry(t, H, D), W / 2, wallY, 0, wallIn);
+            for (const side of [-1, 1]) { // janelas frente/lados com luz quente
+              add(new THREE.BoxGeometry(0.85, 0.95, 0.08), side * (W / 2 - 1.0), floorY + 1.85, D / 2 + 0.1, glass);
+              add(new THREE.BoxGeometry(0.08, 0.95, 0.85), side * (W / 2 + 0.1), floorY + 1.85, 0, glass);
+            }
+            const roofL = add(new THREE.BoxGeometry(W * 0.62, 0.16, D + 0.7), -W * 0.24, floorY + H + 0.55, 0, roofM); roofL.rotation.z = 0.52;
+            const roofR = add(new THREE.BoxGeometry(W * 0.62, 0.16, D + 0.7), W * 0.24, floorY + H + 0.55, 0, roofM); roofR.rotation.z = -0.52;
+            add(new THREE.BoxGeometry(0.45, 0.9, 0.45), W * 0.28, floorY + H + 0.75, -D * 0.2, new THREE.MeshStandardMaterial({ color: '#78716c', roughness: 0.9 })); // chamine
+            const pivot = new THREE.Group(); pivot.position.set(-doorW / 2, floorY, D / 2); group.add(pivot);
+            const door = new THREE.Mesh(new THREE.BoxGeometry(doorW, 2.2, 0.1), wood);
+            door.position.set(doorW / 2, 1.1, 0); door.castShadow = true; pivot.add(door);
+            const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), new THREE.MeshStandardMaterial({ color: '#facc15', metalness: 0.8, roughness: 0.25 }));
+            knob.position.set(doorW - 0.16, 1.05, 0.1); pivot.add(knob);
+            group.userData.doorPivot = pivot;
+            // interior: mesa, cama, tapete, candeeiro quente
+            add(new THREE.BoxGeometry(1.5, 0.1, 0.95), -W * 0.22, floorY + 0.78, -D * 0.18, wood);
+            for (const [lx, lz] of [[-0.65, -0.38], [0.65, -0.38], [-0.65, 0.38], [0.65, 0.38]] as const)
+              add(new THREE.BoxGeometry(0.09, 0.78, 0.09), -W * 0.22 + lx, floorY + 0.39, -D * 0.18 + lz, wood);
+            add(new THREE.BoxGeometry(1.15, 0.32, 2.0), W * 0.28, floorY + 0.28, -D * 0.22, new THREE.MeshStandardMaterial({ color: '#2563eb', roughness: 0.85 }));
+            add(new THREE.BoxGeometry(0.95, 0.16, 0.5), W * 0.28, floorY + 0.5, -D * 0.22 - 0.65, new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.9 }));
+            const rug = add(new THREE.CylinderGeometry(1.05, 1.05, 0.035, 28), 0, floorY + 0.06, D * 0.08, new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.95 })); rug.scale.set(1.25, 1, 0.8);
+            const lamp = new THREE.PointLight(0xffd9a0, 14, 9, 1.6); lamp.position.set(0, floorY + H - 0.45, 0); group.add(lamp);
+            add(new THREE.SphereGeometry(0.16, 16, 12), 0, floorY + H - 0.45, 0, new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: new THREE.Color('#f59e0b'), emissiveIntensity: 1.6 }));
+          } else if (o.kind === 'stairs') { // v237 escadas a descer para baixo da terra
+            const W = Math.max(1.4, Math.abs(o.sx || 2.4)), D = Math.max(1.8, Math.abs(o.sz || 4.4));
+            const depth = Math.min(7, Math.max(1.2, Math.abs(o.sy || 1.6) * 1.8)), steps = 8, topY = -0.65;
+            const stone = new THREE.MeshStandardMaterial({ color: o.color || '#78716c', roughness: 0.95 });
+            const dark = new THREE.MeshStandardMaterial({ color: '#1c1917', roughness: 1 });
+            add(new THREE.BoxGeometry(W + 0.5, 0.1, D + 0.5), 0, topY + 0.03, 0, dark); // boca escura
+            for (let i = 0; i < steps; i++) {
+              const p = (i + 0.5) / steps;
+              add(new THREE.BoxGeometry(W, 0.22, D / steps + 0.06), 0, topY - depth * ((i + 1) / steps) + 0.11, -D / 2 + p * D, stone);
+            }
+            for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.22, depth + 0.5, D), side * (W / 2 + 0.11), topY - depth / 2, 0, dark); // paredes do poco
+            add(new THREE.BoxGeometry(W + 1.6, 0.2, 2.6), 0, topY - depth - 0.05, D / 2 + 1.2, stone); // chao/sala subterranea
+            const glow = new THREE.PointLight(0xffb36b, 9, 8, 1.7); glow.position.set(0, topY - depth + 1.2, D / 2 + 0.6); group.add(glow);
+          } else if (o.kind === 'hole') { // v237 buraco com rampa e fundo escuro
+            const W = Math.max(1.4, Math.abs(o.sx || 3.2)), D = Math.max(1.8, Math.abs(o.sz || 3.2));
+            const depth = Math.min(7, Math.max(1.2, Math.abs(o.sy || 1.5) * 1.8)), topY = -0.65;
+            const earth = new THREE.MeshStandardMaterial({ color: '#44403c', roughness: 1 });
+            const dark = new THREE.MeshStandardMaterial({ color: '#0c0a09', roughness: 1 });
+            const mouth = add(new THREE.CylinderGeometry(Math.max(W, D) / 2 + 0.25, Math.max(W, D) / 2 + 0.25, 0.12, 28), 0, topY + 0.02, 0, dark);
+            mouth.scale.set(W / Math.max(W, D), 1, D / Math.max(W, D));
+            const pit = add(new THREE.CylinderGeometry(Math.max(W, D) / 2, Math.max(W, D) * 0.32, depth, 28, 1, true), 0, topY - depth / 2, 0,
+              new THREE.MeshStandardMaterial({ color: '#292524', roughness: 1, side: THREE.DoubleSide }));
+            pit.scale.set(W / Math.max(W, D), 1, D / Math.max(W, D));
+            add(new THREE.CylinderGeometry(Math.max(W, D) * 0.34, Math.max(W, D) * 0.34, 0.18, 24), 0, topY - depth - 0.02, 0, earth);
+            for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; add(new THREE.SphereGeometry(0.16 + (i % 3) * 0.05, 10, 8), Math.cos(a) * W * 0.52, topY + 0.08, Math.sin(a) * D * 0.52, earth); }
           } else if (o.kind === 'traffic-light') { // v236 semaforo: poste + 3 luzes reais por eixo
             const pole = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.45, metalness: 0.55 });
             add(new THREE.CylinderGeometry(0.09, 0.13, 0.22, 14), 0, -0.88, 0, pole);
@@ -842,7 +905,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const safeY = app ? nominalY - halfH * (1 - app.heightScale) : nominalY;
             entry.group.position.set(tr.x, safeY, tr.z);
             entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, tr.rz * Math.PI / 180);
-            entry.group.scale.set(tr.sx * (app?.bodyScale || 1), tr.sy * (app?.heightScale || 1), tr.sz * (app?.bodyScale || 1));
+            const structKind = o.kind === 'house' || o.kind === 'stairs' || o.kind === 'hole'; // v237 tamanho ja na geometria
+            entry.group.scale.set(structKind ? 1 : tr.sx * (app?.bodyScale || 1), structKind ? 1 : tr.sy * (app?.heightScale || 1), structKind ? 1 : tr.sz * (app?.bodyScale || 1));
             if (entry.mixer && entry.group.userData.clips?.length) {
               const want = clipFor(entry.group.userData.clips, o.animation);
               if (want && want.name !== entry.clipName) { const next = entry.mixer.clipAction(want); next.reset().fadeIn(0.18).play(); entry.action?.fadeOut(0.18); entry.action = next; entry.clipName = want.name; }
@@ -897,6 +961,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               if (parts.wingR) parts.wingR.rotation.z = -0.25 - Math.sin(t * 11) * 0.75;
               entry.group.position.y += moving ? Math.abs(Math.cos(g)) * 0.045 : Math.sin(t * 2.1) * 0.012;
             }
+            const doorPivot = entry.group.userData.doorPivot; // v237 porta abre/fecha suave
+            if (doorPivot) { const target = entry.object.doorOpen ? -1.95 : 0; doorPivot.rotation.y += (target - doorPivot.rotation.y) * Math.min(1, dt * 7); }
             const lamps = entry.group.userData.trafficLamps;
             if (lamps) {
               const state = trafficLightState(t, trafficAxisForRy(entry.object.ry || 0));

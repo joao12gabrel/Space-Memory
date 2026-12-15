@@ -15,14 +15,15 @@ import { appearanceLabel, parseSkinVehicleChat, skinById, variedAppearance, vehi
 import { parsePresentationChat, PRESENTATION_KNOWLEDGE, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { parseViewChat, perspectiveLabel, VIEW_KNOWLEDGE, type ViewCommand } from './gameView'; // v235
 import { animalById, parseLifeChat, GAME_LIFE_KNOWLEDGE, type LifeChatCommand } from './gameLife'; // v236
+import { parseHomeChat, GAME_HOME_KNOWLEDGE, type HomeChatCommand } from './gameHome'; // v237 casas/escadas/folego/missoes/projeto
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
-  ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeObject3D, makeTrafficCrossing, makeVehicleObject,
+  ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeHoleObject, makeHouseObject, makeObject3D, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
   sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -40,10 +41,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   PRESENTATION_KNOWLEDGE,
   VIEW_KNOWLEDGE,
   GAME_LIFE_KNOWLEDGE, // v236
+  GAME_HOME_KNOWLEDGE, // v237
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life'; // v236 animais/semaforos // v235 apresentacao deslize opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle' | 'swipe-camera' | 'presentation' | 'view' | 'life' | 'home'; // v237 casas/missoes // v236 animais/semaforos // v235 apresentacao deslize opcional
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -58,6 +60,7 @@ export interface GameChatCommand {
   presentation?: Partial<PresentationConfig>; presentationNote?: string; // v232
   view?: ViewCommand; // v235
   life?: LifeChatCommand; // v236
+  home?: HomeChatCommand; // v237
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -170,6 +173,7 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
+  const homeCmd = parseHomeChat(text); if (homeCmd) return { kind: 'home', instruction: text, home: homeCmd }; // v237 antes de vida/spawn (missao/casa)
   const lifeCmd = parseLifeChat(text); if (lifeCmd) return { kind: 'life', instruction: text, life: lifeCmd }; // v236 animais/semaforos/som espacial
   const viewCmd = parseViewChat(text); if (viewCmd) return { kind: 'view', instruction: text, view: viewCmd }; // v235
   // v232 morte/mensagens do ambiente/contagem/publico pelo chat.
@@ -349,6 +353,8 @@ export function logicCode(project: Studio3DProject): string {
     `hud taca=${logic.hud.scoreEnabled} moedas=${logic.hud.coinsEnabled} vida=${logic.hud.healthEnabled}/${logic.hud.healthStyle}/max${logic.hud.healthMax}/${logic.hud.healthColor} municoes=${logic.hud.ammoEnabled}`,
     `apresentacao morte=${logic.presentation.deathStyle}${logic.presentation.deathText?` texto="${logic.presentation.deathText}"`:''} mensagensAmbiente=${logic.presentation.envMessages} cooldown=${logic.presentation.envCooldownSec}s proprias=${JSON.stringify(logic.presentation.customMessages)} contagem321=${logic.presentation.countdown ?? 'auto(luta/corrida/desporto)'} palavra="${logic.presentation.countdownWord}" publico=${logic.presentation.crowdSounds}`,
     `chatNoJogo enabled=${logic.chatEnabled} (opcional, so quando pedido) titulo="${logic.chatTitle}"`,
+    `casa/escadas/folego v237 folego=${logic.staminaEnabled!==false} alertaInimigoPerto=${logic.enemyAlertEnabled!==false} casas=${project.objects.filter((o)=>o.kind==='house').length} escadas=${project.objects.filter((o)=>o.kind==='stairs').length} buracos=${project.objects.filter((o)=>o.kind==='hole').length}`,
+    ...((logic.missions||[]).map((m)=>`missao "${m.title}" tipo=${m.kind} alvo=${m.target}${m.targetName?` nome="${m.targetName}"`:''} recompensa=${m.reward} ativa=${m.enabled}`)),
     ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
       `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
     `sistemas espectador=${logic.systems.spectatorEnabled} aoMorrer=${logic.systems.spectatorOnDeath} respawn=${logic.systems.respawnEnabled}/${logic.systems.respawnSeconds}s checkpoint=${logic.systems.checkpointEnabled} municoes=${logic.systems.ammoEnabled} carregador=${logic.systems.magazineSize} recarregar=${logic.systems.reloadSeconds}s reserva=${logic.systems.reserveAmmo} inventario=${logic.systems.inventoryEnabled} killFeed=${logic.systems.killFeedEnabled} placar=${logic.systems.scoreboardEnabled} equipas=${logic.systems.teamsEnabled} ronda=${logic.systems.roundTimerSeconds}s powerups=${logic.systems.powerupsEnabled}`,
@@ -519,6 +525,42 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
       ? '👆 deslize do dedo LIGADO neste jogo: arrastar direita/esquerda roda a câmara'
       : '👆 deslize do dedo DESLIGADO neste jogo: câmara só segue o jogador/botão 📷');
   }
+  if (cmd.kind === 'home' && cmd.home) { // v237 casas/escadas/folego/alerta/missoes no MESMO projeto
+    const home = cmd.home; const player = project.objects.find((o) => o.role === 'player');
+    const px = player?.x ?? 0, pz = player?.z ?? 0;
+    if (home.kind === 'house') {
+      const n = project.objects.filter((o) => o.kind === 'house').length;
+      const house = makeHouseObject(px + 5.5 + n * 2, pz + 2.5, 180);
+      if (n) house.name = `Casa ${n + 1}`;
+      project = { ...project, objects: [...project.objects, house].slice(0, 120) };
+      notes.push(`🏠 ${house.name} entravel: porta abre ao aproximar/Y, paredes solidas, interior com mesa/cama/tapete/luz quente — entra e vive la dentro`);
+    } else if (home.kind === 'stairs') {
+      const st = makeStairsObject(px - 4.5, pz + 3.5, 0);
+      project = { ...project, objects: [...project.objects, st].slice(0, 120) };
+      notes.push('🪜 escadas para baixo da terra: desce degrau a degrau, pes a seguir cada degrau, chao subterraneo com luz quente no fundo');
+    } else if (home.kind === 'hole') {
+      const hole = makeHoleObject(px + 4.5, pz - 5.5, 0);
+      project = { ...project, objects: [...project.objects, hole].slice(0, 120) };
+      notes.push('🕳️ buraco no mapa: rampa para baixo da terra, fundo escuro — desce e volta a subir pela rampa');
+    } else if (home.kind === 'stamina') {
+      logic.staminaEnabled = home.enabled !== false;
+      notes.push(logic.staminaEnabled ? '😮‍💨 folego LIGADO: correr muito/subir cansa (uff, barra, abranda), recupera parado/a andar' : '😮‍💨 folego DESLIGADO neste jogo: correr sem cansar');
+    } else if (home.kind === 'enemy-alert') {
+      logic.enemyAlertEnabled = home.enabled !== false;
+      notes.push(logic.enemyAlertEnabled ? '⚠️ alerta de inimigo perto LIGADO: «esta ali!» com nome/distancia uma vez, sem spam' : '⚠️ alerta de inimigo perto DESLIGADO');
+    } else if (home.kind === 'mission' && home.mission) {
+      logic.missions = [...(logic.missions || []), home.mission].slice(-24);
+      if (home.mission.kind === 'coins') { logic.coinsEnabled = true; logic.coinTarget = Math.max(logic.coinTarget, home.mission.target);
+        if (!project.objects.some((o) => /^moeda\s*\d+$/i.test(o.name)))
+          project = { ...project, objects: [...project.objects, ...coinObjects(Math.max(12, home.mission.target), project)].slice(0, 120) }; }
+      if (home.mission.kind === 'house' && !project.objects.some((o) => o.kind === 'house'))
+        project = { ...project, objects: [...project.objects, makeHouseObject(px + 5.5, pz + 2.5, 180)].slice(0, 120) };
+      if (home.mission.kind === 'underground' && !project.objects.some((o) => o.kind === 'stairs' || o.kind === 'hole'))
+        project = { ...project, objects: [...project.objects, makeStairsObject(px - 4.5, pz + 3.5, 0)].slice(0, 120) };
+      if (home.mission.kind === 'reach') logic.gpsEnabled = true;
+      notes.push(`🎯 missao programada neste projeto: «${home.mission.title}» (${home.mission.kind} ${home.mission.target}, recompensa +${home.mission.reward}) — HUD mostra progresso, completar avanca para a proxima`);
+    }
+  }
   if (cmd.kind === 'life' && cmd.life) { // v236 criar do zero o que o jogo precisa
     const life = cmd.life;
     if (life.kind === 'animal' && life.animal) {
@@ -606,6 +648,7 @@ export const GAME_CHAT_HELP = [
   'Chat no jogo (OPCIONAL, só se pedires): “mete chat neste jogo” · “chat com a polícia a avisar” · “tira o chat do jogo”. Sem pedido, nenhum jogo tem chat.',
   'HUD/vida (opcional por jogo): “tira a taça e as moedas do HUD” · “mete barra de vida vermelha de 100” · “vida em corações” · “mostra só a vida” · “sem HUD”.',
   'Sistemas tradicionais: “liga modo espectador” · “espectador quando morrer” · “respawn em 5 segundos” · “liga munições carregador 12 recarregar 2 segundos” · “liga inventário e kill feed” · “placar com equipas” · “ronda de 90 segundos” · “liga power-ups” · “quando morrer entra em modo espectador”.',
+  'Casas/missões v237: “mete uma casa” (porta abre, entra) · “escadas para baixo da terra” · “buraco no mapa” · “liga/desliga o folego” · “avisa quando o inimigo estiver perto” · “missão: apanha 5 moedas” · “missão fala com o Aldeão” · “missão derrota 2 inimigos” · “missão entra na casa”. Prompts seguintes editam o MESMO projeto; “novo jogo do zero” avisa/guarda backup do anterior.',
   'Posições: “move Caixa para x=3 z=-2” · “move o inimigo 2 para a esquerda” · também sliders/números/setas em Propriedades.',
   'Conversa normal continua conversa; só comandos claros de construção executam. Sandbox valida antes de aplicar.',
 ].join('\n');

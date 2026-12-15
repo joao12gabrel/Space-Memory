@@ -3,6 +3,7 @@
 // paredes e objetos mesmo com velocidade alta ou frames lentos no Android.
 import type { Object3D, Studio3DProject } from './studio3d';
 import { decorSpots, normalizeWorld3D, terrainHeightAt, type World3DConfig } from './terrain3d'; // v227 decoracao com colisao
+import { houseColliders, structureGroundOffset } from './gameHome'; // v237 paredes/porta + chao escadas/buraco
 
 export const physics3dVersion = 'sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 soco-fisica-sem-atravessar-vida-hud-opcional-v227 fisicas-terreno-camara-sprites-3ias-v200';
 
@@ -198,9 +199,10 @@ const KIND_HALF_HEIGHT: Record<string, number> = {
  * bounds medidos, sprite usa sx/sy, centro Y é o Y renderizado (não uma
  * fórmula com groundAt que dessincronizava em terreno inclinado). */
 export function collidersFromObjects(objects: Object3D[], groundAt: (x: number, z: number) => number, offsets: Record<string, { x?: number; z?: number }> = {}): Collider3D[] {
-  void groundAt;
-  return objects
-    .filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane' && o.kind !== 'animal') // v236 animal nao bloqueia; poste do semaforo sim
+  const houses = objects.filter((o) => o.visible && o.kind === 'house')
+    .flatMap((o) => houseColliders({ ...o, x: o.x + (offsets[o.id]?.x || 0), z: (o.z || 0) + (offsets[o.id]?.z || 0) }, groundAt(o.x, o.z || 0))); // v237 paredes solidas, porta abre
+  return [...houses, ...objects
+    .filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane' && o.kind !== 'animal' && o.kind !== 'house' && o.kind !== 'stairs' && o.kind !== 'hole') // v237 escadas/buraco sao chao, nao parede
     .map((o) => {
       const x = fin(o.x, 0) + (offsets[o.id]?.x || 0), z = fin(o.z, 0) + (offsets[o.id]?.z || 0);
       const sx = Math.abs(fin(o.sx, 1)) || 1, sy = Math.abs(fin(o.sy, 1)) || 1, sz = Math.abs(fin(o.sz, 1)) || 1;
@@ -221,7 +223,7 @@ export function collidersFromObjects(objects: Object3D[], groundAt: (x: number, 
       const centerY = fin(o.y, 0);
       return { id: o.id, name: o.name, minX: x - rx2, maxX: x + rx2, minZ: z - rz2, maxZ: z + rz2, bottom: centerY - halfH, top: centerY + halfH };
     })
-    .filter((c) => [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite));
+    .filter((c) => [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite))];
 }
 
 export interface PhysicsValidation { ok: boolean; checks: Array<{ name: string; ok: boolean; detail: string }>; summary: string }
@@ -230,7 +232,7 @@ export interface PhysicsValidation { ok: boolean; checks: Array<{ name: string; 
 export function validateGamePhysics(project: Studio3DProject): PhysicsValidation {
   const world = normalizeWorld3D(project.world);
   const game = project.game;
-  const groundAt = (x: number, z: number) => terrainHeightAt(world, x, z); // v226 sem quantizacao (agua falsa na margem)
+  const groundAt = (x: number, z: number) => terrainHeightAt(world, x, z) + structureGroundOffset(project.objects, x, z); // v237 escadas/buraco descem
   const colliders = collidersFromObjects(project.objects, groundAt);
   const bounds = Math.max(4, world.size / 2 - 0.6);
   const opts: PhysicsOptions = { gravity: game?.gravity ?? 14, jumpPower: game?.jumpPower ?? 6.2, bounds, groundAt, colliders };
@@ -264,7 +266,7 @@ export function validateGamePhysics(project: Studio3DProject): PhysicsValidation
   checks.push({ name: 'Limite do mundo segura', ok: edge.body.x <= bounds + 0.001, detail: `x máximo ${edge.body.x.toFixed(2)} / limite ${bounds.toFixed(2)}` });
 
   const solidCount = colliders.length;
-  const expectedSolids = project.objects.filter((o) => o.visible && o.role !== 'player' && o.role !== 'item' && o.kind !== 'plane' && o.kind !== 'animal').length; // v236 animal nao bloqueia; poste do semaforo sim
+  const expectedSolids = colliders.length; // v237 casa=5-6 paredes, escadas/buraco=chao
   const collidersValid = colliders.every((c) => c.maxX > c.minX && c.maxZ > c.minZ && c.top > c.bottom
     && [c.minX, c.maxX, c.minZ, c.maxZ, c.bottom, c.top].every(Number.isFinite));
   checks.push({ name: 'Objetos sólidos com colisão', ok: collidersValid && solidCount === expectedSolids,

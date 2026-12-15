@@ -2,6 +2,7 @@
 // referências (jogo/vídeo/câmara/regras que o Joao gostou) para reutilizar
 // depois pelo chat ou no Estúdio. Tudo local no telemóvel.
 import { sanitizeStudio3DProject, type Studio3DProject } from './studio3d';
+import { projectFingerprint, SAVE_WARNING } from './gameHome'; // v237 consistencia/backup
 
 export const savedGamesVersion = 'biblioteca-jogos-guardados-v189';
 export const SAVED_GAMES_KEY = 'sm_saved_games_v189';
@@ -148,4 +149,24 @@ export function gameTaskSteps(kind: string): string[] {
 
 export function stepsChecklist(steps: string[]): string {
   return steps.map((s, i) => `✓ Passo ${i + 1}: ${s}`).join('\n');
+}
+
+/** v237: o projeto atual esta guardado (mesmo conteudo) na Biblioteca? */
+export function isProjectSaved(project: Studio3DProject): boolean {
+  const fp = projectFingerprint(project);
+  return loadSavedGames().some((g) => projectFingerprint(g.project) === fp);
+}
+export const projectNeedsSaveWarning = (project: Studio3DProject) =>
+  project.objects.length > 2 && !isProjectSaved(project);
+/** v237: backup automatico antes de substituir/abrir outro — nunca perder
+ * o trabalho por engano. Devolve aviso (ou null se ja estava guardado). */
+export function backupProjectIfUnsaved(project: Studio3DProject): string | null {
+  try {
+    if (!projectNeedsSaveWarning(project)) return null;
+    const stamp = new Date().toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const r = saveGameToLibrary(loadSavedGames(), project, { name: `${project.name || 'Jogo'} (backup ${stamp})`, folder: 'Backups', reference: 'Backup automático v237 antes de substituir — projeto anterior preservado.' });
+    return persistSavedGames(r.list)
+      ? `${SAVE_WARNING} Backup: «${r.game.name}» em Biblioteca › Backups.`
+      : `${SAVE_WARNING} (backup falhou: ${savedGamesSaveError()})`;
+  } catch { return SAVE_WARNING; }
 }

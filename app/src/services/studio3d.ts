@@ -19,14 +19,16 @@ export type { PresentationConfig, DeathStyle } from './gamePresentation';
 export type { Perspective } from './gameView';
 import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinId, sanitizeVehicleKind, skinById, variedAppearance, vehicleById, type AccessoryKind, type CharacterAppearance, type VehicleKind } from './gameSkins';
 import { animalById, sanitizeAnimalKind, type AnimalKind } from './gameLife'; // v236 animais/semaforos
+import { sanitizeMissions, type GameMission } from './gameHome'; // v237 casas/escadas/folego/missoes
+export type { GameMission, MissionKind } from './gameHome';
  export type { AnimalKind } from './gameLife'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
-export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'animal' | 'traffic-light' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
+export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'animal' | 'traffic-light' | 'house' | 'stairs' | 'hole' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
 export type ActorBehavior3D = 'idle' | 'talk' | 'patrol' | 'chase' | 'guard' | 'wander' | 'fly'; // jogador-animado-npc-inimigos-spawn-v220
 export type SpawnMode3D = 'fixed' | 'random';
@@ -147,6 +149,7 @@ export interface Object3D {
   behavior?: ActorBehavior3D; objective?: string; dialogue?: string; // v220 NPC/inimigo
   spawnMode?: SpawnMode3D; spawnRadius?: number; actorSpeed?: number; actorHealth?: number;
   skinId?: string; accessory?: AccessoryKind; vehicleKind?: VehicleKind; animalKind?: AnimalKind; appearance?: CharacterAppearance; // v234 cara/idade/forma proprias
+  doorOpen?: boolean; // v237 porta da casa (runtime/preview)
   animSpeed: number;
   animAmp: number;
   keyframes: Keyframe3D[];
@@ -170,6 +173,7 @@ export interface GameLogicConfig {
   chatEnabled: boolean; chatTitle: string; // v226 chat no jogo OPCIONAL, so quando pedido
   swipeCamera?: boolean; // v230 deslize camara opcional por jogo (undefined = IA decide pelo genero)
   perspective?: Perspective; nameplates?: boolean; coverEnabled?: boolean; feedbackLog?: string[]; // v235 por jogo
+  staminaEnabled?: boolean; enemyAlertEnabled?: boolean; missions?: GameMission[]; // v237 folego/alerta/missoes
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
   hud: HudConfig; // v227
@@ -211,6 +215,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     chatEnabled: g.chatEnabled === true, // v226 so true explicito (pedido da pessoa)
     swipeCamera: typeof g.swipeCamera === 'boolean' ? g.swipeCamera : undefined, // v230
     perspective: g.perspective ? sanitizePerspective(g.perspective) : undefined, nameplates: g.nameplates !== false, coverEnabled: g.coverEnabled !== false, feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [], // v235
+    staminaEnabled: g.staminaEnabled !== false, enemyAlertEnabled: g.enemyAlertEnabled !== false, missions: sanitizeMissions(g.missions), // v237
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
       id: String(r?.id || `regra_${i}`).slice(0, 60),
@@ -267,11 +272,11 @@ export interface Studio3DProject {
 
 export const KIND_LABEL: Record<Object3DKind, string> = {
   character: 'Personagem', ball: 'Personagem bola', sprite: 'Personagem real 3D', glb: 'Personagem GLB', cube: 'Cubo', sphere: 'Esfera',
-  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão', vehicle: 'Veículo', animal: 'Animal', 'traffic-light': 'Semáforo',
+  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão', vehicle: 'Veículo', animal: 'Animal', 'traffic-light': 'Semáforo', house: 'Casa (entrar)', stairs: 'Escadas ↓ terra', hole: 'Buraco ↓ terra',
 };
 export const KIND_ICON: Record<Object3DKind, string> = {
   character: '🧍', ball: '⚽', sprite: '🖼️', glb: '🧍‍♂️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
-  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜', vehicle: '🚗', animal: '🐶', 'traffic-light': '🚦',
+  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜', vehicle: '🚗', animal: '🐶', 'traffic-light': '🚦', house: '🏠', stairs: '🪜', hole: '🕳️',
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
@@ -284,7 +289,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981'): Object3D {
   const base: Object3D = {
-    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' || kind === 'glb' ? 'Personagens' : kind === 'animal' ? 'Jogo · Animais' : kind === 'traffic-light' ? 'Jogo · Cidade' : 'Objetos',
+    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' || kind === 'glb' ? 'Personagens' : kind === 'animal' ? 'Jogo · Animais' : kind === 'traffic-light' || kind === 'house' || kind === 'stairs' || kind === 'hole' ? 'Jogo · Mundo' : 'Objetos',
     color, role: kind === 'plane' ? 'background' : 'prop', roughness: 0.55, metallic: 0.1,
     material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : kind === 'ball' ? 'checker' : 'smooth', textureScale: 1, textureStrength: kind === 'ball' ? 0.45 : 0.75, emissive: 0, opacity: 1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
@@ -299,6 +304,9 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
   if (kind === 'vehicle') { base.vehicleKind = 'car'; base.collection = 'Jogo · Veículos'; base.sx = 1; base.sy = 1; base.sz = 1; } // v229
   if (kind === 'animal') { base.animalKind = 'dog'; base.role = 'npc'; base.behavior = 'wander'; base.collection = 'Jogo · Animais'; } // v236
   if (kind === 'traffic-light') { base.role = 'prop'; base.collection = 'Jogo · Cidade'; base.color = '#27272a'; } // v236
+  if (kind === 'house') { base.role = 'prop'; base.collection = 'Jogo · Mundo'; base.color = '#f59e0b'; base.sx = 5; base.sy = 1; base.sz = 4.5; base.y = 0.55; base.doorOpen = false; base.objective = 'Entrar pela porta (Y) e viver/explorar dentro'; } // v237
+  if (kind === 'stairs') { base.role = 'prop'; base.collection = 'Jogo · Mundo'; base.color = '#78716c'; base.sx = 2.4; base.sy = 1.6; base.sz = 4.4; base.y = -0.4; base.objective = 'Descer degrau a degrau para baixo da terra'; } // v237
+  if (kind === 'hole') { base.role = 'prop'; base.collection = 'Jogo · Mundo'; base.color = '#292524'; base.sx = 3.2; base.sy = 1.5; base.sz = 3.2; base.y = -0.4; base.objective = 'Buraco com rampa para baixo da terra'; } // v237
   return base;
 }
 
@@ -345,6 +353,23 @@ export function makeTrafficCrossing(cx = 4, cz = -4): Object3D[] {
     makeTrafficLightObject(cx - 2.2, cz - 2.2, 0), makeTrafficLightObject(cx + 2.2, cz + 2.2, 180),
     makeTrafficLightObject(cx + 2.2, cz - 2.2, 90), makeTrafficLightObject(cx - 2.2, cz + 2.2, 270),
   ];
+}
+/** v237: casa entravel (porta frente +Z, interior livre, paredes solidas). */
+export function makeHouseObject(x = 5.5, z = 2.5, ry = 180): Object3D {
+  const o = makeObject3D('house', 'Casa', '#f59e0b');
+  o.x = x; o.z = z; o.ry = ry; o.animation = 'none';
+  return o;
+}
+/** v237: escadas/buraco para baixo da terra (chao fisico descendente). */
+export function makeStairsObject(x = -4.5, z = 3.5, ry = 0): Object3D {
+  const o = makeObject3D('stairs', 'Escadas para baixo da terra', '#78716c');
+  o.x = x; o.z = z; o.ry = ry; o.animation = 'none';
+  return o;
+}
+export function makeHoleObject(x = 4.5, z = -5.5, ry = 0): Object3D {
+  const o = makeObject3D('hole', 'Buraco', '#292524');
+  o.x = x; o.z = z; o.ry = ry; o.animation = 'none';
+  return o;
 }
 export function defaultStudio3DProject(): Studio3DProject {
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
@@ -407,7 +432,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
 }
 
 const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
-const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','vehicle','animal','traffic-light','cube','sphere','cylinder','cone','torus','capsule','plane']);
+const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','vehicle','animal','traffic-light','house','stairs','hole','cube','sphere','cylinder','cone','torus','capsule','plane']);
 const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
 const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','drown','aim','kick','punch','sword','knife']);
 
@@ -476,7 +501,7 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     sx: clamp(Math.abs(finiteOr(o.sx, base.sx)) || base.sx, 0.05, 24),
     sy: clamp(Math.abs(finiteOr(o.sy, base.sy)) || base.sy, 0.05, 24),
     sz: clamp(Math.abs(finiteOr(o.sz, base.sz)) || base.sz, 0.05, 24),
-    visible: o.visible !== false, locked: o.locked === true,
+    visible: o.visible !== false, locked: o.locked === true, doorOpen: kind === 'house' ? o.doorOpen === true : undefined, // v237
     animation: (ANIMS.has(String(o.animation)) ? o.animation : base.animation) as Animation3DKind,
     animSpeed: clamp(finiteOr(o.animSpeed, 1), 0.1, 3),
     animAmp: clamp(finiteOr(o.animAmp, 1), 0.1, 3),
@@ -804,6 +829,9 @@ export function objectMeshes(o: Object3D, phase: number): Mesh[] {
   switch (o.kind) {
     case 'animal': return cachedPrimitive('animal', () => [boxMesh(0, 0, 0, 0.62, 0.58, 1.15), boxMesh(0, 0.32, 0.72, 0.5, 0.5, 0.5)]); // v236 reserva canvas
     case 'traffic-light': return cachedPrimitive('traffic-light', () => [boxMesh(0, -0.2, 0, 0.14, 2.2, 0.14), boxMesh(0, 1.25, 0, 0.46, 1.05, 0.34)]); // v236
+    case 'house': return cachedPrimitive('house', () => [boxMesh(0, 0.4, -2.1, 5, 3.1, 0.26), boxMesh(-2.4, 0.4, 0, 0.26, 3.1, 4.5), boxMesh(2.4, 0.4, 0, 0.26, 3.1, 4.5), boxMesh(0, 2.25, 0, 5.6, 0.35, 5.1)]); // v237 reserva canvas
+    case 'stairs': return cachedPrimitive('stairs', () => Array.from({length:8},(_,i)=>boxMesh(0,-0.2-i*0.36,-1.9+i*0.55,2.4,0.24,0.58))); // v237
+    case 'hole': return cachedPrimitive('hole', () => [boxMesh(0,-1.5,0,3.2,0.25,3.2)]); // v237
     case 'character': return characterMeshes(o.color, phase, o.animation);
     case 'ball': return ballCharacterMeshes(o.color, phase, o.animation);
     case 'cube': return cachedPrimitive('cube', () => [boxMesh(0, 0, 0, 1.15, 1.15, 1.15)]);

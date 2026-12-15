@@ -169,7 +169,7 @@ export function createSceneDocument(
   };
 }
 
-const OBJECT_KINDS = new Set<Object3DKind>(['character', 'ball', 'sprite', 'glb', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane']);
+const OBJECT_KINDS = new Set<Object3DKind>(['character', 'ball', 'sprite', 'glb', 'vehicle', 'animal', 'traffic-light', 'house', 'stairs', 'hole', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane']);
 const ROLES = new Set<Game3DRole>(['player', 'enemy', 'npc', 'item', 'background', 'prop']);
 const ANIMATIONS = new Set<Animation3DKind>(['none', 'idle', 'bounce', 'spin', 'wave', 'walk', 'run', 'jump', 'dance', 'attack', 'crouch', 'swim']);
 

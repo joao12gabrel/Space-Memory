@@ -10,8 +10,10 @@ import { runModelingCode } from './codeModeling';
 import { validateGamePhysics } from './physics3d';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeStudio3DProject, type Animation3DKind, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
+import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
+import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -111,7 +113,12 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
       'esfera Estrela2 size=0.5 pos=-3,1.2,-2 cor=amarelo brilho=1.2 anim=bounce',
       'cubo Plataforma size=2.4,0.35,2.4 pos=4.5,0.6,-3 cor=cinzento material=stone'].join('\n');
     const parsed = runModelingCode(code);
-    const kept = next.objects.filter((o) => o.kind === 'plane');
+    // v237 consistencia: prompt seguinte continua o MESMO projeto — casas,
+    // escadas, animais, veiculos, NPC/inimigos e GLB ficam. So «novo jogo /
+    // do zero» substitui a cena (com backup/aviso do anterior).
+    const explicitNew = isExplicitNewGame(cmd.instruction);
+    const kept = next.objects.filter((o) => o.kind === 'plane'
+      || (!explicitNew && (['house','stairs','hole','animal','vehicle','traffic-light','glb','sprite'].includes(o.kind) || o.role === 'npc' || o.role === 'enemy')));
     next = { ...next, objects: [...kept, ...parsed.objects],
       world: normalizeWorld3D({ ...next.world, enabled: true, environment: env, mode: cmd.genre === 'endless' ? 'endless' : 'finite', seed: Math.floor(Math.random() * 90000) + 1000 }),
       game: sanitizeGame3DConfig({ ...next.game, objective: cmd.genre === 'sports' ? 'Chuta a bola e marca pontos' : cmd.genre === 'fps' ? 'Mira, dispara e sobrevive' : 'Apanha as estrelas e explora o mundo' }) };
@@ -129,6 +136,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
   if (!validation.ok) {
     return { project, code, ok: false, message: `⚠️ **Sandbox rejeitou — nada foi alterado.**\n${validation.steps.join('\n')}\nCorrige o pedido (ex.: “cria uma personagem robô azul com chapéu”) e tento outra vez.` };
   }
+  const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
     : cmd.kind === 'game' ? `jogo **${cmd.genre}** em ${cmd.theme || 'floresta'} com jogador, estrelas e plataforma`
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
@@ -136,6 +144,10 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,
     ...validation.steps,
     'Código gerado (reutilizável no painel Modelação por código):\n```\n' + code + '\n```',
+    ...(saveWarning ? [saveWarning] : []),
+    ...(cmd.kind === 'game' ? [isExplicitNewGame(cmd.instruction)
+      ? '🗂️ Jogo novo: a cena anterior foi substituída (backup acima, se não estava guardada). Apagar de vez só em Biblioteca, quando abandonares o projeto.'
+      : '🗂️ Mesmo projeto: continuei o teu jogo sem apagar casas/NPC/inimigos/animais/veículos/missões — prompts seguintes editam este jogo. Para começar outro diz “novo jogo do zero” (aviso para guardar primeiro).'] : []),
     'Já está no Estúdio 3D. Diz “pré-visualizar jogo”, “câmara atrás do jogador” ou pede ajustes em linguagem natural — eu corrijo e valido outra vez antes de aplicar.',
   ].join('\n') };
 }

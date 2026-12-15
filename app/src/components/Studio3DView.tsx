@@ -17,7 +17,8 @@ import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQu
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
-import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
+import { backupProjectIfUnsaved, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237 aviso/backup
+import { parseMissionChat } from '../services/gameHome'; // v237 missoes
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
@@ -30,13 +31,13 @@ import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terr
 import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
-  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeAnimalObject, makeTrafficCrossing, makeVehicleObject,
+  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeAnimalObject, makeHoleObject, makeHouseObject, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
   ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
-const KINDS: Object3DKind[] = ['character', 'ball', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane']; // graficos-3d-limpos-fullscreen-bola-v196
+const KINDS: Object3DKind[] = ['character', 'ball', 'house', 'stairs', 'hole', 'cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane']; // v237 casa/escadas/buraco // graficos-3d-limpos-fullscreen-bola-v196
 const ANIMATIONS = Object.keys(ANIMATION_LABEL) as Animation3DKind[];
 
 export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGalleryItem, onOpenGallery, onOpenSettings, slmConfigured, onPreviewGame }: {
@@ -70,6 +71,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
   const [saveFolder, setSaveFolder] = useState('Os meus jogos');
   const [saveReference, setSaveReference] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(''); // v237 apagar so de proposito (2 toques)
   const [worldCode, setWorldCode] = useState(() => buildWorldCode(loadStudio3DProject().world)); // mundo-grande-terreno-ambientes-v194
   const [codeTest, setCodeTest] = useState('');
   const [testingCode, setTestingCode] = useState(false);
@@ -928,6 +930,38 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 </div>
                 <p className="text-[11px] text-zinc-400">Em Jogar: morrer entra em espectador a ver NPC/inimigos em campo (◀ ▶ troca, 🎥 câmara livre, ♻️ renascer no spawn/checkpoint). Hotbar 1-6, L recarregar, B placar, O espectador. Pelo chat: “liga modo espectador” · “respawn em 5 segundos” · “ronda de 90 segundos” · “quando morrer entra em modo espectador”.</p>
               </div>
+              {/* casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 */}
+              <div className="rounded-xl bg-orange-400/8 border border-orange-300/25 p-2.5 space-y-2">
+                <p className="text-xs font-black">🏠 Casa, escadas, fôlego, alerta e missões · mesmo projeto</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => { const pl = project.objects.find((o) => o.role === 'player'); const obj = makeHouseObject((pl?.x ?? 0) + 5.5, (pl?.z ?? 0) + 2.5, 180); update({ ...project, objects: [...project.objects, obj].slice(0, 120) }); setSelectedId(obj.id); setNotice('🏠 Casa entravel: porta abre ao aproximar/Y, interior com mesa/cama/luz.'); scrollToSection('studio3d-cena'); }}
+                    className="min-h-[44px] px-3 rounded-full text-xs font-black bg-orange-300 text-orange-950">🏠 Casa (entrar)</button>
+                  <button type="button" onClick={() => { const pl = project.objects.find((o) => o.role === 'player'); const obj = makeStairsObject((pl?.x ?? 0) - 4.5, (pl?.z ?? 0) + 3.5, 0); update({ ...project, objects: [...project.objects, obj].slice(0, 120) }); setSelectedId(obj.id); setNotice('🪜 Escadas para baixo da terra — desce degrau a degrau.'); scrollToSection('studio3d-cena'); }}
+                    className="min-h-[44px] px-3 rounded-full text-xs font-black bg-white/7 border border-white/12">🪜 Escadas ↓ terra</button>
+                  <button type="button" onClick={() => { const pl = project.objects.find((o) => o.role === 'player'); const obj = makeHoleObject((pl?.x ?? 0) + 4.5, (pl?.z ?? 0) - 5.5, 0); update({ ...project, objects: [...project.objects, obj].slice(0, 120) }); setSelectedId(obj.id); setNotice('🕳️ Buraco com rampa para baixo da terra.'); scrollToSection('studio3d-cena'); }}
+                    className="min-h-[44px] px-3 rounded-full text-xs font-black bg-white/7 border border-white/12">🕳️ Buraco ↓ terra</button>
+                  <button type="button" aria-pressed={logic.staminaEnabled!==false} onClick={() => setLogic({ staminaEnabled: logic.staminaEnabled===false })}
+                    className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${logic.staminaEnabled!==false?'bg-sky-300 text-sky-950 border-sky-100':'bg-white/7 border-white/12'}`}>{logic.staminaEnabled!==false?'✓ ':''}😮‍💨 Fôlego (uff)</button>
+                  <button type="button" aria-pressed={logic.enemyAlertEnabled!==false} onClick={() => setLogic({ enemyAlertEnabled: logic.enemyAlertEnabled===false })}
+                    className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${logic.enemyAlertEnabled!==false?'bg-red-300 text-red-950 border-red-100':'bg-white/7 border-white/12'}`}>{logic.enemyAlertEnabled!==false?'✓ ':''}⚠️ Inimigo perto</button>
+                </div>
+                <div className="flex flex-wrap gap-1.5" aria-label="Missões de exemplo">
+                  {['missão: apanha 5 moedas','missão fala com o Aldeão','missão derrota 2 inimigos','missão entra na casa','missão desce as escadas'].map((ex) => (
+                    <button key={ex} type="button" onClick={() => { const m = parseMissionChat(ex); if (m) { setLogic({ missions: [...(logic.missions || []), m].slice(-24) }); setNotice(`🎯 Missão adicionada: ${m.title}`); } }}
+                      className="min-h-[42px] px-3 rounded-full text-xs font-black bg-amber-400/15 border border-amber-300/35">🎯 {ex.replace('missão: ','').replace('missão ','')}</button>))}
+                </div>
+                {!!(logic.missions || []).length && <div className="space-y-1.5">
+                  {(logic.missions || []).map((m) => (
+                    <div key={m.id} className="flex items-center gap-2 rounded-lg bg-white/5 border border-white/10 px-2 py-1.5">
+                      <button type="button" aria-pressed={m.enabled} onClick={() => setLogic({ missions: (logic.missions || []).map((x) => x.id === m.id ? { ...x, enabled: !x.enabled } : x) })}
+                        className={`shrink-0 min-h-[38px] px-2.5 rounded-lg text-[11px] font-black ${m.enabled ? 'bg-emerald-400 text-emerald-950' : 'bg-white/10'}`}>{m.enabled ? 'ON' : 'OFF'}</button>
+                      <p className="flex-1 min-w-0 text-[11px] leading-tight">🎯 {m.title}<br /><span className="text-zinc-400">{m.kind} · alvo {m.target} · recompensa +{m.reward}</span></p>
+                      <button type="button" aria-label={`Apagar missão ${m.title}`} onClick={() => setLogic({ missions: (logic.missions || []).filter((x) => x.id !== m.id) })}
+                        className="shrink-0 min-h-[38px] px-2.5 rounded-lg bg-red-400/15 text-red-200 text-xs font-bold">Apagar</button>
+                    </div>))}
+                </div>}
+                <p className="text-[11px] text-zinc-400">Pelo chat: “mete uma casa” · “escadas para baixo da terra” · “sem fôlego” · “avisa quando o inimigo estiver perto” · “missão: apanha 5 moedas e fala com o Aldeão”. Prompts seguintes editam o MESMO jogo; jogo novo avisa para guardar e faz backup do anterior.</p>
+              </div>
               {!!logic.rules.length && <div className="space-y-1.5">
                 <p className="text-[11px] font-bold text-amber-100">🧩 Regras de lógica ({logic.rules.length}) — compõem-se sem limite de tipos</p>
                 {logic.rules.map((r) => (
@@ -1181,7 +1215,12 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         {/* biblioteca-jogos-guardados-v189 */}
         <section id="studio3d-biblioteca" aria-label="Biblioteca de jogos guardados" className="rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
           <h3 className="text-sm font-black">📚 Biblioteca de jogos guardados</h3>
-          <p className="text-[11px] text-zinc-400">Guarda este jogo numa pasta com as referências que gostaste (câmara, regras, estilo). Depois abre pelo chat: “abre o jogo {project.name}” ou toca Abrir.</p>
+          <p className="text-[11px] text-zinc-400">Guarda este jogo numa pasta com as referências que gostaste (câmara, regras, estilo). Depois abre pelo chat: “abre o jogo {project.name}” ou toca Abrir. O projeto só é apagado quando abandonares/apagares de propósito.</p>
+          {projectNeedsSaveWarning(project) && <div className="rounded-xl bg-amber-400/15 border border-amber-300/40 px-3 py-2 flex flex-wrap items-center gap-2" role="alert">
+            <p className="flex-1 min-w-[200px] text-xs font-bold text-amber-100">⚠️ Este jogo tem alterações por guardar — guarda antes de começar outro, senão podes perder o projeto.</p>
+            <button type="button" onClick={() => { const r = saveGameToLibrary(savedGames, project, { folder: saveFolder, reference: saveReference }); setSavedGames(r.list); persistSavedGames(r.list); setNotice(`📚 Guardado: “${r.game.name}” em ${r.game.folder}.`); }}
+              className="min-h-[44px] px-4 rounded-xl bg-amber-400 text-amber-950 text-sm font-black">Guardar agora</button>
+          </div>}
           <div className="flex flex-wrap gap-1.5">
             <input aria-label="Pasta do jogo" value={saveFolder} onChange={(e)=>setSaveFolder(e.target.value.slice(0,36))} placeholder="Pasta (ex.: Favoritos)"
               className="min-h-[44px] flex-1 min-w-[130px] rounded-xl bg-black/35 border border-white/10 px-3 text-sm" />
@@ -1198,10 +1237,10 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                     <p className="text-sm font-bold truncate">🎮 {g.name}</p>
                     <p className="text-[11px] text-zinc-400 truncate">📁 {g.folder} · {g.objects} objetos{g.reference?` · ⭐ ${g.reference}`:''}</p>
                   </div>
-                  <button type="button" onClick={() => { update(g.project); setSelectedId(null); setNotice(`📚 Jogo “${g.name}” aberto no Estúdio.`); scrollToSection('studio3d-cena'); }}
+                  <button type="button" onClick={() => { const warn = backupProjectIfUnsaved(project); if (warn) setSavedGames(loadSavedGames()); update(g.project); setSelectedId(null); setNotice(warn ? `${warn} Jogo “${g.name}” aberto.` : `📚 Jogo “${g.name}” aberto no Estúdio.`); scrollToSection('studio3d-cena'); }}
                     className="min-h-[42px] px-3 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">Abrir</button>
-                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { const next=savedGames.filter(x=>x.id!==g.id); setSavedGames(next); persistSavedGames(next); setNotice(`🗑 Jogo guardado “${g.name}” apagado da biblioteca (cena atual intacta).`); }}
-                    className="min-h-[42px] min-w-[40px] rounded-lg bg-red-400/15 text-red-200"><Trash2 className="w-4 h-4 mx-auto" /></button>
+                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { if (confirmDeleteId !== g.id) { setConfirmDeleteId(g.id); setNotice(`⚠️ Apagar “${g.name}” de vez? Toca outra vez no lixo para confirmar — só apaga quando abandonares o projeto.`); return; } const next=savedGames.filter(x=>x.id!==g.id); setSavedGames(next); persistSavedGames(next); setConfirmDeleteId(''); setNotice(`🗑 Jogo guardado “${g.name}” apagado da biblioteca (cena atual intacta).`); }}
+                    className={`min-h-[42px] min-w-[40px] rounded-lg ${confirmDeleteId===g.id?'bg-red-500 text-white':'bg-red-400/15 text-red-200'}`}><Trash2 className="w-4 h-4 mx-auto" /></button>
                 </div>
               ))}
             </div>

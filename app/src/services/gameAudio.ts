@@ -9,15 +9,15 @@ import { normText } from './chatGalleryTasks';
 import type { Studio3DProject } from './studio3d';
 import { soundVariation, spatialAudioFor } from './gameLife'; // v236 som espacial/variado
 
-export const gameAudioVersion = 'swipe-animais-semaforos-som-espacial-v236 morte-mensagens-ambiente-contagem-publico-v232 andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameAudioVersion = 'casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 morte-mensagens-ambiente-contagem-publico-v232 andar-realista-bracos-pes-poeira-sons-v219 musica-livre-comercial-fontes-v209 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
-export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash' | 'cheer' | 'clap' | 'boo' | 'count' | 'go' | 'death' | 'shot' | 'punch' | 'sword' | 'knife' | 'animal'; // v236 tiro/soco/espada/faca/animal espaciais
+export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience' | 'step' | 'run' | 'splash' | 'cheer' | 'clap' | 'boo' | 'count' | 'go' | 'death' | 'shot' | 'punch' | 'sword' | 'knife' | 'animal' | 'breath' | 'door'; // v236 tiro/soco/espada/faca/animal espaciais
 export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
   jump: '🦘 Salto', land: '🦶 Aterragem', coin: '🪙 Moeda/ponto', hit: '💥 Dano/impacto',
   attack: '⚔️ Ataque', interact: '💬 Interagir', win: '🏆 Vitória', lose: '💀 Derrota',
   ui: '🔘 Botões/UI', music: '🎵 Música da cena', ambience: '🌿 Ambiente da cena',
   step:'👣 Passo a andar', run:'🏃 Passo a correr', splash:'💦 Passo na água',
-  shot:'🔫 Tiro (espacial)', punch:'🥊 Soco', sword:'⚔️ Espada', knife:'🔪 Faca', animal:'🐶 Animal', cheer:'🎉 Público a gritar/euforia', clap:'👏 Palmas do público', boo:'😖 Vaia/irritação do público', count:'3️⃣ Contagem 3-2-1', go:'🚀 LUTA/START', death:'💀 Morte (WASTED)',
+  shot:'🔫 Tiro (espacial)', punch:'🥊 Soco', sword:'⚔️ Espada', knife:'🔪 Faca', animal:'🐶 Animal', cheer:'🎉 Público a gritar/euforia', clap:'👏 Palmas do público', boo:'😖 Vaia/irritação do público', count:'3️⃣ Contagem 3-2-1', go:'🚀 LUTA/START', death:'💀 Morte (WASTED)', breath:'😮‍💨 Fôlego/uff cansado', door:'🚪 Porta da casa',
 };
 export const AUDIO_BUS_LABEL: Record<AudioBus, string> = { music: '🎵 Música', ambience: '🌿 Ambiente', sfx: '💥 Efeitos', ui: '🔘 UI' };
 export const eventBus = (e: AudioEvent): AudioBus => e === 'music' ? 'music' : e === 'ambience' ? 'ambience' : e === 'ui' ? 'ui' : 'sfx';
@@ -332,6 +332,8 @@ function synthEvent(eng: Engine, event: AudioEvent, profile: ProjectAudioProfile
     case 'sword': noise(eng,'sfx',0.22,0.34,4200); tone(eng,'sfx',1450,0.20,'triangle',0.16,520); break;
     case 'knife': noise(eng,'sfx',0.12,0.28,5600); tone(eng,'sfx',1900,0.10,'triangle',0.10,760); break;
     case 'animal': tone(eng,'sfx',620,0.14,'triangle',0.30,880); tone(eng,'sfx',740,0.16,'triangle',0.26,520,0.15); break;
+    case 'breath': noise(eng,'sfx',0.34,0.30,900); noise(eng,'sfx',0.26,0.22,650,0.20); break; // v237 uff cansado
+    case 'door': tone(eng,'sfx',180,0.22,'triangle',0.30,120); noise(eng,'sfx',0.18,0.16,700,0.05); break; // v237 porta
     default: break;
   }
 }
