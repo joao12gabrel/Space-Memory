@@ -14,7 +14,7 @@ export type { Material3DKind } from './materials3d';
 export const studio3dVersion = 'studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
-export type Object3DKind = 'character' | 'ball' | 'sprite' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
+export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
 export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim';
 
@@ -25,6 +25,10 @@ export interface Keyframe3D {
   sx: number; sy: number; sz: number;
 }
 
+export interface GlbMeshData { // glb-datasets-gamestudio-ai-v197
+  fileName: string; animations: string[]; meshCount: number; triangleCount: number;
+  positions: number[]; indices: number[]; faceColors: string[];
+}
 export interface Object3D {
   id: string;
   name: string;
@@ -41,6 +45,7 @@ export interface Object3D {
   // assets-texturas-licenciados-v192: textura real licenciada/importada/galeria
   textureGalleryId?: string; textureImageUrl?: string; textureName?: string;
   textureAttribution?: string; textureLicense?: string; textureSourceUrl?: string;
+  glb?: GlbMeshData; // glb-datasets-gamestudio-ai-v197: geometria GLB importada
   x: number; y: number; z: number;
   rx: number; ry: number; rz: number; // graus
   sx: number; sy: number; sz: number;
@@ -67,6 +72,7 @@ export interface Game3DConfig {
   customRules?: string[];
   cameraYaw?: number; cameraPitch?: number; cameraZoom?: number; cameraMode?: string;
   controlProfile?: string; // preview-fullscreen-controlos-v190
+  gamepadLayout?: string; // glb-datasets-gamestudio-ai-v197: xbox/playstation/switch-pro
 }
 
 export const DEFAULT_GAME3D: Game3DConfig = {
@@ -86,11 +92,11 @@ export interface Studio3DProject {
 }
 
 export const KIND_LABEL: Record<Object3DKind, string> = {
-  character: 'Personagem', ball: 'Personagem bola', sprite: 'Personagem real 3D', cube: 'Cubo', sphere: 'Esfera',
+  character: 'Personagem', ball: 'Personagem bola', sprite: 'Personagem real 3D', glb: 'Personagem GLB', cube: 'Cubo', sphere: 'Esfera',
   cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão',
 };
 export const KIND_ICON: Record<Object3DKind, string> = {
-  character: '🧍', ball: '⚽', sprite: '🖼️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
+  character: '🧍', ball: '⚽', sprite: '🖼️', glb: '🧍‍♂️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
   cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜',
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
@@ -104,12 +110,12 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981'): Object3D {
   const base: Object3D = {
-    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' ? 'Personagens' : 'Objetos',
+    id: oid(), name: name || KIND_LABEL[kind], kind, collection: kind === 'character' || kind === 'ball' || kind === 'sprite' || kind === 'glb' ? 'Personagens' : 'Objetos',
     color, role: kind === 'plane' ? 'background' : 'prop', roughness: 0.55, metallic: 0.1,
     material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : kind === 'ball' ? 'checker' : 'smooth', textureScale: 1, textureStrength: kind === 'ball' ? 0.45 : 0.75, emissive: 0, opacity: 1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
     sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
-    visible: true, locked: false, animation: kind === 'character' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
+    visible: true, locked: false, animation: kind === 'character' || kind === 'glb' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
     animSpeed: 1, animAmp: 1, keyframes: [],
   };
   if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
@@ -151,7 +157,7 @@ export function loadStudio3DProject(): Studio3DProject {
     const objects = p.objects.slice(0, 40).map((o) => ({
       ...o,
       material: o.material || (o.kind === 'plane' ? 'grass' as const : 'smooth' as const), textureScale: o.textureScale ?? 1, textureStrength: o.textureStrength ?? 0.75, emissive: o.emissive ?? 0, opacity: o.opacity ?? 1,
-      role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' ? 'player' as const : 'prop' as const),
+      role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb' ? 'player' as const : 'prop' as const),
     }));
     // Só um jogador principal: os restantes personagens passam a NPC.
     let playerSeen = false;
@@ -313,6 +319,18 @@ export function objectMeshes(o: Object3D, phase: number): Mesh[] {
     case 'capsule': return [latheMesh([[0.001,-0.72],[0.34,-0.62],[0.46,-0.3],[0.46,0.3],[0.34,0.62],[0.001,0.72]], 14)];
     case 'torus': return [torusMesh()];
     case 'plane': return [{ vertices: [[-0.5,0,-0.5],[0.5,0,-0.5],[0.5,0,0.5],[-0.5,0,0.5]], faces: [[0,1,2,3]] }];
+    case 'glb': {
+      // glb-datasets-gamestudio-ai-v197: geometria real do ficheiro GLB
+      if (!o.glb?.positions?.length) return characterMeshes(o.color, phase, o.animation);
+      const vertices: V3[] = [];
+      for (let i = 0; i + 2 < o.glb.positions.length; i += 3) vertices.push([o.glb.positions[i], o.glb.positions[i + 1], o.glb.positions[i + 2]]);
+      const faces: number[][] = [];
+      for (let i = 0; i + 2 < o.glb.indices.length; i += 3) faces.push([o.glb.indices[i], o.glb.indices[i + 1], o.glb.indices[i + 2]]);
+      // Agrupa por cor de material para sombrear com as cores do GLB.
+      const byColor = new Map<string, number[][]>();
+      faces.forEach((f, i) => { const c = o.glb?.faceColors[i] || o.color; const list = byColor.get(c) || []; list.push(f); byColor.set(c, list); });
+      return [...byColor.entries()].map(([color, fs]) => ({ vertices, faces: fs, color }));
+    }
     case 'sprite': return [{ vertices: [[-0.5,-0.5,0],[0.5,-0.5,0],[0.5,0.5,0],[-0.5,0.5,0]], faces: [[0,1,2,3]] }];
   }
 }
@@ -417,7 +435,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
           fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
-          material: mesh.color && o.kind === 'character' ? 'fabric' : mesh.color && o.kind === 'ball' ? 'smooth' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
+          material: mesh.color && o.kind === 'character' ? 'fabric' : mesh.color && (o.kind === 'ball' || o.kind === 'glb') ? 'smooth' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
           depth, objectId: o.id,
           cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
           cy: projected.reduce((s, q) => s + q[1], 0) / projected.length,
@@ -579,6 +597,7 @@ export const STUDIO3D_HELP = [
   '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
   '• “cria um jogo 3D com @personagem” · “programa o jogo: salto alto, 5 vidas” · “corrige o jogo” · “pré-visualizar jogo” (página à parte)',
   '• Mundo grande/infinito: “mundo Minecraft 64” · “mundo infinito” · “endless runner tipo Subway” · “cria um mapa de floresta com rio” (mundo-infinito-loop-mapa-ia-viewport-v195)',
+  '• Game Studio AI (glb-datasets-gamestudio-ai-v197): /gamestudio · /datasets jogos · Importar GLB no painel · “quero ver a animação a correr” · feedback “está artificial/mais realista” · “gamepad Xbox/PlayStation” · “evolui o jogo com as 3 IAs”',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
 ].join('\n');
 
@@ -631,6 +650,7 @@ function meshes(o,ph){const sw=o.animation==='walk'||o.animation==='dance'?Math.
  {...box(-.46,.28,0,.18,.68,.18),c:o.color},{...box(.46,.42,0,.18,.68,.18),c:o.color},
  {...box(-.2+sw,-.62,0,.22,.78,.22),c:'#1f2937'},{...box(.2-sw,-.62,0,.22,.78,.22),c:'#1f2937'}];
  if(o.kind==='ball')return[{...sph(.68,0,0,0),c:o.color},{...sph(.1,-.24,.16,.6),c:'#ffffff'},{...sph(.1,.24,.16,.6),c:'#ffffff'},{...box(-.28,-.72,.1,.3,.14,.42),c:'#f8fafc'},{...box(.28,-.72,.1,.3,.14,.42),c:'#f8fafc'}];
+ if(o.kind==='glb'&&o.glb){const v=[];for(let i=0;i+2<o.glb.positions.length;i+=3)v.push([o.glb.positions[i],o.glb.positions[i+1],o.glb.positions[i+2]]);const f=[];for(let i=0;i+2<o.glb.indices.length;i+=3)f.push([o.glb.indices[i],o.glb.indices[i+1],o.glb.indices[i+2]]);return[{v,f,c:o.color}]}
  if(o.kind==='sphere')return[sph(.68,0,0,0)];if(o.kind==='plane')return[{v:[[-.5,0,-.5],[.5,0,-.5],[.5,0,.5],[-.5,0,.5]],f:[[0,1,2,3]]}];
  return[box(0,0,0,1.1,1.1,1.1)]}
 function shade(hex,l){const n=parseInt(hex.slice(1),16),f=.45+l*.75;return'rgb('+[16,8,0].map(s=>Math.min(255,((n>>s)&255)*f|0)).join(',')+')'}

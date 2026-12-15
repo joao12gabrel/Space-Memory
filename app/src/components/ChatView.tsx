@@ -373,6 +373,9 @@ const CHAT_GALLERY_EXAMPLES = [
   { label: '🌐 /search praia', prompt: '/search praia' },
   { label: '🎮 Criar jogo 3D', prompt: 'Cria um jogo 3D com @personagem, salto alto, 5 vidas e 50 pontos.' },
   { label: '▶ Pré-visualizar jogo', prompt: 'Pré-visualizar jogo' },
+  { label: '🎮 Game Studio AI', prompt: '/gamestudio' },
+  { label: '📚 Datasets jogos', prompt: '/datasets jogos' },
+  { label: '🎬 Ver animação', prompt: 'Quero ver a animação a correr' },
   { label: '❓ Como funciona?', prompt: '/ajuda' },
 ];
 

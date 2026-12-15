@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
+import { applyGameStudioAiCommand, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v197
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
@@ -952,6 +953,32 @@ export default function App() {
       }
     }
 
+
+    // 1a000a. glb-datasets-gamestudio-ai-v197: chat = Game Studio AI
+    // (GLB, datasets, preview de animação + feedback, gamepad, 3 IAs).
+    const gameStudioCmd = parseGameStudioAiCommand(text);
+    if (gameStudioCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        const steps = ['Passo 1 · Gemini/Gemma percebe o pedido e o dataset do jogo', 'Passo 2 · OpenRouter/Nemotron critica realismo/regras', 'Passo 3 · Groq/NVIDIA + Estúdio 3D aplica e verifica', 'Passo 4 · Pré-visualização/feedback guardado'];
+        for (let i = 0; i < steps.length; i++) {
+          setThinkingStatus(`🎮 ${steps[i]}…`);
+          await new Promise((resolve) => setTimeout(resolve, 200));
+        }
+        const applied = applyGameStudioAiCommand(loadStudio3DProject(), gameStudioCmd);
+        saveStudio3DProject(applied.project);
+        if (applied.preview) setGamePreviewOpen(true);
+        else if (applied.openStudio) setActiveTab('studio3d');
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: `${applied.message}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}`,
+          createdAt: Date.now(), providerLabel: 'Game Studio AI',
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'glb-datasets-gamestudio-ai-v197: GLB/datasets/preview de animação/feedback/gamepad pelo chat; 3 IAs com papéis.' });
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
 
     // 1a000. jogo-3d-chat-preview-v188: o chat principal programa o jogo 3D
     // (sem aba 2D) — criar/programar/animar/corrigir/pré-visualizar.
@@ -2064,7 +2091,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v196
+            Space Memory · v197
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

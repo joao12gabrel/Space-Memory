@@ -7,6 +7,7 @@ import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
 import { Assets3DPanel } from './Assets3DPanel'; // assets-texturas-licenciados-v192
+import { GameStudioAiPanel } from './GameStudioAiPanel'; // glb-datasets-gamestudio-ai-v197
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
@@ -239,7 +240,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -262,7 +263,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </button>
           </div>
           <nav aria-label="Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
-            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Assets','studio3d-assets'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
+            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
               <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
                 className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-black ${workspace===label?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
             ))}
@@ -270,7 +271,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           {menuOpen && (
             <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="Menu agrupado do Estúdio 3D">
               {([
-                ['✨ Criar',[['🌍 Mundo/terreno','studio3d-mundo'],['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets']]],
+                ['✨ Criar',[['🌍 Mundo/terreno','studio3d-mundo'],['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets'],['🎮 Game Studio AI / GLB','studio3d-gamestudio']]],
                 ['🎬 Cena',[['Viewport','studio3d-cena'],['Outliner/camadas','studio3d-outliner'],['Propriedades','studio3d-propriedades'],['Timeline','studio3d-animacao']]],
                 ['🎮 Jogo',[['Regras/controlos','studio3d-jogo'],['Biblioteca','studio3d-biblioteca']]],
                 ['⚙️ Sistema',[['SLM/exportar','studio3d-exportar'],['Ajuda no chat','studio3d-exportar']]],
@@ -700,6 +701,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           onAddToScene={(item, asPlayer) => { const added = addGalleryCharacter3D(project, item, asPlayer ? 'bounce' : 'idle', asPlayer ? 'player' : 'prop'); update(added.project); setSelectedId(added.object.id); setNotice(asPlayer ? `🧍 Personagem personalizada “${added.object.name}” é agora o jogador.` : `📦 Asset “${added.object.name}” entrou na cena.`); scrollToSection('studio3d-cena'); }}
           onNotice={setNotice} />
 
+        <GameStudioAiPanel project={project} onUpdate={update} onPreview={onPreviewGame} onNotice={setNotice} />
         <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
           onSaveGalleryItem={onSaveGalleryItem}
           onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item); update(added.project); setSelectedId(added.object.id); }}
