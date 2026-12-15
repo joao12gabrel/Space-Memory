@@ -5,7 +5,7 @@
 // nada muda e o erro é dito. Personagem criado por código usa a
 // personagem articulada (braços/pernas/pés mexem); GLB estático continua
 // corpo inteiro — nunca inventamos ossos.
-import { normText } from './chatGalleryTasks';
+import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
 import { runModelingCode } from './codeModeling';
 import { validateGamePhysics } from './physics3d';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Animation3DKind, type Studio3DProject } from './studio3d';
@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'mapa-subway-fechado-combinado-negacoes-v266 hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -41,11 +41,23 @@ export function isGameCreationPrompt(raw: string): boolean {
   const t = normText(String(raw || ''));
   if (!t || /^\/(gamechat|buildgame|logica-jogo|sons?|audio|musica|ideias)\b/.test(t)) return false;
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return true;
+  const verb = /\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b/.test(t);
+  // v266: «cria um mapa fechado tipo Subway/túnel/3 faixas» É criar o jogo —
+  // antes a rota genérica de mapa roubava-o e gerava cidade aberta sem
+  // paredes/comboios. Mapa de aldeia/floresta continua a ser mapa.
+  const positive = stripNegatedTerms(t);
+  if (verb && /\b(mapa|mundo|cenario)\b/.test(t)
+      && /\b(subway|endless|metro|comboios?|tunel fechado|mapa fechado|3 faixas|tres faixas)\b/.test(positive)
+      && !/\b(planta|blueprint|desta foto|dessa foto|desta imagem|dessa imagem)\b/.test(t)) return true;
   const m = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,48}?)\b(jogo|game)\b/);
   if (!m) return false;
   // objeto antes de «jogo» = menu/música/mapa/personagem/cheats/missão/casa
   if (/\b(menu|musica|som|sons|audio|mapa|mundo|personagem|boneco|cheats?|missao|missoes|casa|casas|hud|loja|ideias|sugestoes)\b/.test(m[2])) return false;
   return true;
+}
+/** v266: tiros pedidos a sério (não «sem pistola»/«não quero tiros»). */
+export function hasPositiveShooterAsk(raw: string): boolean {
+  return /tiros?|dispar\w*|shooter|fps|pistola|arma de fogo|inimigos? armados?/.test(stripNegatedTerms(raw));
 }
 export function parseCreatorCommand(raw: string): CreatorCommand | null {
   const text = String(raw || '').trim(); const t = normText(text);
@@ -58,7 +70,8 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
   const verb = /\b(cria|criar|faz|fazer|constroi|construir|modela|modelar|gera|gerar|desenha|inventa|quero|monta)\b/.test(t); // v250 «quero um jogo tipo Subway» tambem cria
   if (!verb) return null;
   const color = COLORS.find(([re]) => re.test(t));
-  const env = ENVS.find(([re]) => re.test(t));
+  const tPos = stripNegatedTerms(t); // v266 «sem metro/noite» não ativa género/ambiente
+  const env = ENVS.find(([re]) => re.test(tPos));
   if (/\b(personagem|boneco|heroi|heroina|robo|robot|ninja|guerreiro|mago|pirata|astronauta|cavaleiro|princesa|monstro|alien|zombie|zumbi)\b/.test(t)
       && !/\bjogo\b/.test(t)) {
     const kindWord = (t.match(/\b(robo|ninja|guerreiro|mago|pirata|astronauta|cavaleiro|princesa|monstro|alien|zombie|zumbi|heroi)\b/) || [])[1] || 'personagem';
@@ -74,14 +87,14 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     return { kind: 'effects', instruction: text, theme: /explos/.test(t) ? 'explosão' : /chuva/.test(t) ? 'chuva' : /confete/.test(t) ? 'confete' : /fogo|chama/.test(t) ? 'fogo' : 'partículas' };
   }
   if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
-    const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(t) ? 'endless' // v250 antes de corrida
-      : /futebol|bola|desporto|esporte/.test(t) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'fps'
-      : /corrida|carro|kart|racing|velocidade/.test(t) ? 'racing' : /luta|boxe|murro/.test(t) ? 'fighting'
-      : /terror|horror|sobrevivencia/.test(t) ? 'survival'
-      : /puzzle|quebra|labirinto/.test(t) ? 'puzzle'
-      : /plataforma|platformer/.test(t) ? 'platform' : 'adventure';
-    const timeOfDay = /\b(noite|noturno|noturna|meia noite|madrugada)\b/.test(t) ? 'night' as const
-      : /por do sol|entardecer|sunset/.test(t) ? 'sunset' as const : 'day' as const; // v251
+    const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(tPos) ? 'endless' // v250 antes de corrida; v266 termos negados fora
+      : /futebol|bola|desporto|esporte/.test(tPos) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(tPos) ? 'fps'
+      : /corrida|carro|kart|racing|velocidade/.test(tPos) ? 'racing' : /luta|boxe|murro/.test(tPos) ? 'fighting'
+      : /terror|horror|sobrevivencia/.test(tPos) ? 'survival'
+      : /puzzle|quebra|labirinto/.test(tPos) ? 'puzzle'
+      : /plataforma|platformer/.test(tPos) ? 'platform' : 'adventure';
+    const timeOfDay = /\b(noite|noturno|noturna|meia noite|madrugada)\b/.test(tPos) ? 'night' as const
+      : /por do sol|entardecer|sunset/.test(tPos) ? 'sunset' as const : 'day' as const; // v251+v266
     const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
       : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : 'forest';
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
@@ -137,7 +150,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
     const profile = genre; // endless/racing/sports/fps/fighting/survival/puzzle/platform/adventure = ids de controlos
-    const hybrid = endless && /tiros?|dispar\w*|shooter|fps|pistola|inimigos? armados?/.test(normText(cmd.instruction)) && !/sem (armas|tiros|disparos)/.test(normText(cmd.instruction)); // v261
+    const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
       : genre === 'sports' ? 'Chuta a bola e marca pontos'
@@ -200,7 +213,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
   }
   const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
-    : cmd.kind === 'game' ? (cmd.genre === 'endless' && /tiros?|dispar|shooter|pistola/.test(normText(cmd.instruction)) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
+    : cmd.kind === 'game' ? (cmd.genre === 'endless' && hasPositiveShooterAsk(cmd.instruction) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
   return { project: next, code, ok: true, message: [
     `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,
@@ -245,6 +258,12 @@ export function validateGameRoutePrecedence(): boolean {
   if (!racing || racing.genre !== 'racing' || racing.environment !== 'city' || racing.timeOfDay !== 'night') return false;
   if (!isGameCreationPrompt('cria um jogo de corrida na cidade à noite') || isGameCreationPrompt('cria um menu para o jogo de corrida')
     || isGameCreationPrompt('mete música de corrida no jogo') || isGameCreationPrompt('cria um mapa da cidade para o jogo')) return false;
+  if (!isGameCreationPrompt('cria um mapa fechado tipo Subway Surfers com túneis e comboios')
+    || !isGameCreationPrompt('faz um mapa fechado para o jogo Subway com 3 faixas')
+    || isGameCreationPrompt('cria um mapa de aldeia na floresta com casas')
+    || parseCreatorCommand('cria um jogo de tiros sem metro nem comboios')?.genre !== 'fps'
+    || hasPositiveShooterAsk('cria jogo Subway sem pistola') || hasPositiveShooterAsk('não quero tiros, só correr')
+    || !hasPositiveShooterAsk('Subway com tiros e pistola')) return false; // v266
   const old = sanitizeStudio3DProject({ name: 'antigo', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
     objects: [{ ...makeObject3D('character', 'Guarda antigo'), role: 'enemy' }],
     world: normalizeWorld3D({ environment: 'plains', mode: 'finite' }),

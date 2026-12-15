@@ -4,7 +4,8 @@
 // tradução para layout jogável editável. Honesto: é uma interpretação
 // jogável, não reconstrução arquitetónica exata. Reutiliza objetos e
 // ambientes existentes; preserva jogador/NPC/missões do projeto.
-export const mapBlueprintVersion = 'memoria-semantica-recast-mapa-projeto-partilha-v238';
+export const mapBlueprintVersion = 'mapa-subway-fechado-combinado-negacoes-v266 memoria-semantica-recast-mapa-projeto-partilha-v238';
+import { stripNegatedTerms } from './chatGalleryTasks'; // v266
 import { makeObject3D, type Object3D } from './studio3d';
 import type { World3DConfig, WorldEnvironment } from './terrain3d';
 
@@ -32,11 +33,15 @@ function obj(kind: Object3D['kind'], name: string, x: number, z: number,
 const has = (t: string, words: string[]) => words.some((w) => t.includes(w));
 export function isMapBlueprintRequest(text: string): boolean {
   const t = norm(text);
+  // v266: mapa fechado Subway/túnel/3 faixas é o JOGO (blueprint endless),
+  // não mapa genérico — só foto/planta/blueprint explícita fica aqui.
+  if (/\b(subway|endless|metro|comboios?|tunel fechado|mapa fechado|3 faixas|tres faixas)\b/.test(stripNegatedTerms(t))
+      && !/\b(planta|blueprint|desta foto|dessa foto|desta imagem|dessa imagem)\b/.test(t)) return false;
   return /\b(mapa|mundo|cenario|planta|blueprint)\b/.test(t)
     && /\b(cria|criar|faz|fazer|gera|gerar|desenha|constroi|construir|transforma|converte|usa|segue|novo|nova|com|de|desta|dessa|foto|imagem)\b/.test(t);
 }
 export function planMapFromPrompt(text: string): MapBlueprintPlan {
-  const t = norm(text);
+  const t = stripNegatedTerms(text); // v266 «sem casas/moedas/aberto» não cria isso
   const summary: string[] = [];
   let environment: WorldEnvironment = 'plains';
   if (has(t, ['deserto', 'dunas', 'oasis'])) environment = 'desert';
@@ -80,12 +85,12 @@ export function planMapFromPrompt(text: string): MapBlueprintPlan {
   const closed = has(t, ['mundo fechado', 'fechado', 'arena', 'limitado']);
   const worldPatch: Partial<World3DConfig> = {
     environment,
-    mode: open && !closed ? 'endless' : 'finite', volcano: has(t, ['vulcao', 'lava']), mapName: 'Mapa por prompt', mapDescription: text.slice(0, 180),
+    mode: open && !closed ? 'endless' : 'finite', // v266 fechado/negado vence volcano: has(t, ['vulcao', 'lava']), mapName: 'Mapa por prompt', mapDescription: text.slice(0, 180),
     waterLevel: has(t, ['rio', 'lago', 'mar', 'oceano', 'praia', 'ilha']) ? 0.1 : environment === 'desert' ? -0.8 : -0.45,
     height: has(t, ['montanha', 'serra', 'colina', 'vulcao']) ? 5.5 : has(t, ['plano', 'planicie']) ? 0.8 : 2.4, treeDensity: environment === 'forest' ? 0.85 : 0.4,
-    size: open ? 96 : closed ? 48 : 72,
+    size: closed ? 48 : open ? 96 : 72, // v266
   };
-  summary.push(open ? 'mundo aberto/endless' : closed ? 'mundo fechado/arena' : 'mundo explorável');
+  summary.push(closed ? 'mundo fechado/arena' : open ? 'mundo aberto/endless' : 'mundo explorável'); // v266
   return {
     title: `Mapa: ${text.replace(/\s+/g, ' ').trim().slice(0, 64)}`,
     environment, worldPatch, objects, summary, source: 'prompt',
@@ -174,7 +179,10 @@ export function validateMapBlueprint(): { ok: boolean; detail: string } {
     && prompt.objects.some((o) => o.kind === 'house') && prompt.objects.some((o) => o.kind === 'stairs')
     && fromCells.objects.some((o) => o.kind === 'cube') && fromCells.objects.some((o) => o.kind === 'house')
     && classifyBlueprintCell(20, 90, 220) === 'water' && classifyBlueprintCell(20, 160, 40) === 'tree'
-    && isMapBlueprintRequest('faz um mapa desta planta');
+    && isMapBlueprintRequest('faz um mapa desta planta')
+    && !isMapBlueprintRequest('cria um mapa fechado tipo Subway com túneis')
+    && planMapFromPrompt('cria um mapa sem casas nem moedas, mundo fechado, não aberto').objects.length === 0
+    && planMapFromPrompt('cria um mapa sem casas nem moedas, mundo fechado, não aberto').worldPatch.size === 48; // v266
   return { ok, detail: `prompt=${prompt.objects.length} objetos/${prompt.summary.join(',')} planta=${fromCells.objects.length} objetos` };
 }
 export const MAP_BLUEPRINT_KNOWLEDGE = 'MAPA PROMPT/FOTO/PLANTA v238 (memoria-semantica-recast-mapa-projeto-partilha-v238): «cria mapa de aldeia na floresta com rio/casas/escadas/moedas, mundo aberto» ou foto/planta anexada + «faz mapa desta planta» gera layout jogavel editavel (paredes/agua/arvores/estradas/casas/moedas) preservando jogador/NPC/missoes; interpretacao jogavel, nao reconstrucao arquitetonica exata.';

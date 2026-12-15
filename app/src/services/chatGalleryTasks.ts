@@ -43,9 +43,19 @@ export const slashAliasesVersion = 'slash-aliases-camada-v176'; // /search /myph
 export const environmentChatVersion = 'fundo-ambiente-v177'; // -fundo/-ambiente//background + explicação no chat
 export const favoriteStylesChatVersion = 'estilos-favoritos-v181'; // ⭐ favoritos/receitas pelo chat
 export const imageRoutePrecedenceVersion = 'imagem-chat-intencao-pasta-v260';
+export const negationRouteVersion = 'mapa-subway-fechado-combinado-negacoes-v266';
 
 export const normText = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+
+/** v266: remove termos NEGADOS («sem pistola», «não quero tiros», «sem mapa
+ * aberto», «nem comboios») antes de detetar género/sistemas — antes a palavra
+ * negada ativava exatamente o que a pessoa tinha recusado. */
+const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais';
+export function stripNegatedTerms(text: string): string {
+  return normText(String(text || '')).replace(new RegExp(`\\b(?:sem|nao|nunca|nem|tira(?:r)?|remove(?:r)?|desliga(?:r)?|evita(?:r)?)\\s+(?:(?:quero|metas?|coloques?|ponhas?|mostres?|cries?|geres?|seja|ser|ter|haja|quero ver)\\s+)?(?:(?:um|uma|o|a|os|as|de|do|da|dos|das)\\s+)?(?:${NEGATED_TERMS})\\b`, 'g'), ' ');
+}
+export function hasPositiveTerm(text: string, re: RegExp): boolean { return re.test(stripNegatedTerms(text)); }
 
 export function galleryItemLabel(item: GalleryItem): string {
   return (item.name || item.visionTitle || item.prompt || 'foto').trim().slice(0, 60) || 'foto';
@@ -308,15 +318,24 @@ export function isExplicitImageGalleryPrompt(text: string, task: ChatGalleryTask
   if (gameTarget && !/\b(nesta|esta|essa|ultima)\s+(foto|imagem)\b/.test(t)) return false;
   return imageTarget || effectTarget;
 }
-/** v263: pedido COMBINADO jogo+imagem («cria um jogo … e uma imagem/capa …»,
- * «mostra imagem») — antes a rota do jogo vencia e a imagem perdia-se. */
+/** v263+v266: pedido COMBINADO jogo+imagem («cria um jogo … e uma
+ * imagem/capa …», «mostra imagem», «mapa fechado tipo Subway + imagem»).
+ * «sem imagem»/«não mostres imagem» NÃO gera imagem. */
 export function parseCombinedGameImage(text: string): ImageGenerationIntent | null {
   const raw = String(text || '').trim(); const t = normText(raw);
-  if (!/\b(jogo|game)\b/.test(t)) return null;
-  const m = raw.match(/(?:e\s+(?:tambem\s+)?(?:cria|gera|faz|desenha|mostra(?:-me)?|mete|poe|coloca)\s+(?:uma\s+|a\s+)?(?:imagem|foto|capa|poster|cartaz|ilustra[çc][ãa]o)|(?:com|e)\s+(?:uma\s+)?(?:imagem|capa)\s+(?:de|do|da|para)|mostra\s+(?:uma\s+)?imagem)\b[\s:,]*(?:de\s+|com\s+|sobre\s+)?(.*)$/i);
+  const gameTarget = /\b(jogo|game)\b/.test(t)
+    || (/\b(mapa|mundo|cenario)\b/.test(t) && /\b(subway|endless|metro|comboios?|tunel|3 faixas|tres faixas)\b/.test(stripNegatedTerms(t)));
+  if (!gameTarget) return null;
+  // imagem negada e sem pedido positivo depois de «mas» = só jogo
+  const positive = stripNegatedTerms(t);
+  if (!/\b(imagem|foto|capa|poster|cartaz|ilustracao)\b/.test(positive)) return null;
+  const m = raw.match(/(?:\b(?:e|com|mais|tambem|quero|queria)\s+(?:tambem\s+)?(?:(?:cria|gera|faz|desenha|mostra(?:-me)?|mete|poe|coloca|quero|queria)\s+)?(?:uma\s+|a\s+)?(?:imagem|foto|capa|poster|cartaz|ilustra[çc][ãa]o)|\+\s*(?:uma\s+)?(?:imagem|foto|capa|poster|cartaz)|[,;]\s*(?:uma\s+)?(?:imagem|foto|capa|poster|cartaz)|mostra\s+(?:uma\s+)?imagem)\b[\s:,]*(?:de\s+|com\s+|sobre\s+|para\s+)?(.*)$/i)
+    || raw.match(/\b(?:imagem|foto|capa|poster|cartaz)\b[\s:,]*(?:de\s+|com\s+|sobre\s+|para\s+)?(.*)$/i);
   if (!m) return null;
   let prompt = (m[1] || '').trim().replace(/[.!?]+$/, '').trim();
   prompt = prompt.replace(/[,;]?\s*(feedback|fontes|e fontes)\b.*$/i, '').trim();
+  prompt = prompt.replace(/\s+e\s+(?:cria|faz|gera)\s+(?:um\s+)?(?:jogo|mapa)\b.*$/i, '').trim();
+  prompt = prompt.replace(/^(?:capa\s+)?(?:do|da|de)\s+/i, '').trim(); // v266 «capa do túnel» -> «túnel»
   if (!prompt || prompt.length < 3 || /^(feedback|fontes)\b/i.test(prompt)) prompt = `Capa do jogo: ${raw}`;
   else if (/^(do|da|deste|desse)\s+jogo\b/i.test(prompt)) prompt = `Capa do jogo: ${raw}`;
   return { prompt, folderName: folderNameFrom(raw) || 'Capas de jogos' };
@@ -326,7 +345,12 @@ export function validateCombinedGameImage(): boolean {
     && /metro/.test(parseCombinedGameImage('Cria um jogo tipo Subway com tiros e cria uma imagem de capa do metro à noite')?.prompt || '')
     && parseCombinedGameImage('Cria um jogo shooter no metro, mostra uma imagem aleatória, dá feedback e fontes') !== null
     && parseCombinedGameImage('cria um jogo de tiros') === null
-    && parseCombinedGameImage('cria uma imagem de um gato') === null;
+    && parseCombinedGameImage('cria uma imagem de um gato') === null
+    && parseCombinedGameImage('cria um mapa fechado tipo Subway sem tiros e com uma imagem de capa do túnel') !== null
+    && parseCombinedGameImage('cria um jogo Subway + imagem do túnel neon') !== null
+    && parseCombinedGameImage('cria um jogo Subway sem imagem') === null
+    && parseCombinedGameImage('cria um jogo Subway e não mostres imagem') === null
+    && parseCombinedGameImage('cria um mapa de aldeia e uma imagem da aldeia') === null;
 }
 export function validateImageRoutePrecedence(): boolean {
   const cases: Array<[string, boolean]> = [
