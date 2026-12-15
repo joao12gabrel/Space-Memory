@@ -27,14 +27,14 @@ import { LEARNING_LOOP_KNOWLEDGE } from './learningLoop'; // aprendizagem-feedba
 import { GAME_CODE_GUARD_KNOWLEDGE } from './gameCodeGuard'; // guarda-codigo-jogo-malicioso-v243
 import { UPLOAD_GUARD_KNOWLEDGE } from './uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { CHEATS, CHEATS_KNOWLEDGE, cheatCode, cheatLayoutLabel, cheatSequence, cheatSequenceLabel, generateCheatSequences, parseCheatChat, sanitizeCheats, type CheatId, type CheatLayout, type CheatToken } from './gameCheats'; // v245+v246
-import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
+import { applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand, validateCreatorProject } from './chatCreator'; // v251 precedencia criacao
 import {
   ACTOR_BEHAVIOR_LABEL, applyAppearanceToObject, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeAnimalObject, makeHoleObject, makeHouseObject, makeObject3D, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
   sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'cheats-sequencia-memoria-aba-tempo-v246+horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'rota-criacao-jogo-genero-ambiente-controlos-v251+cheats-sequencia-memoria-aba-tempo-v246+horizontal-cheats-projetos-remix-v245+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 swipe-animais-semaforos-som-espacial-v236 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 morte-mensagens-ambiente-contagem-publico-v232+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -174,6 +174,10 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   }
   const question = /\?\s*$/.test(text) && !/^(cria|faz|mete|poe|adiciona|move|muda|liga|desliga|quando|se)\b/.test(t);
   if (question) return null;
+  // v251: criar um jogo (género/ambiente/noite) vence esta rota genérica —
+  // antes «…endless…com moedas» caía em build/moedas e a cena ficava
+  // Plataformas com endless desligado. O criador/skill trata do prompt.
+  if (isGameCreationPrompt(text)) return null;
 
 
   // v230 deslize do dedo para rodar a camara: OPCIONAL por jogo.
@@ -301,7 +305,10 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   const wantsMenu = /\bmenu\b/.test(t);
   const wantsMap = /\b(minimapa|mini mapa|mapa gps|gps)\b/.test(t);
   const wantsGame = /\bjogo\b/.test(t);
-  if (verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo|espectador|respawn|municoes|inventario|placar|power|chat|multiplayer/.test(t))) {
+  // v251: menu/moedas/minimapa como objeto principal vão às rotas próprias,
+  // não ao build que recriava a cena («cria menu para o jogo de corrida»).
+  const specificFirst = /^(cria|faz|mete|poe|adiciona|liga|desliga)\b[^.]{0,28}\b(menu|moedas?|minimapa|gps)\b/.test(t);
+  if (!specificFirst && verb && wantsGame && (wantsCoins || wantsMenu || wantsMap || /logica|objetivo|espectador|respawn|municoes|inventario|placar|power|chat|multiplayer/.test(t))) {
     return { kind: 'build', instruction: text, count: num(t, /(\d+)\s*moedas/) };
   }
   if (verb && wantsCoins) {

@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'subway-endless-comboios-faixas-moedas-v250+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
+export const gameCreatorSkillVersion = 'rota-criacao-jogo-genero-ambiente-controlos-v251+subway-endless-comboios-faixas-moedas-v250+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -43,7 +43,7 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return { instruction: raw, fromImage: hasImage };
   const create = /\b(cria|criar|faz|fazer|constroi|construir|gera|gerar|inventa|monta)\b/.test(t);
   const game = /\b(jogo|game|mundo|mapa|nivel|fase)\b/.test(t);
-  const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|tipo|como (esta|essa|na) (imagem|foto|cena)|subway|endless/.test(t); // v250 referencia Subway cria jogo completo
+  const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|tipo|como (esta|essa|na) (imagem|foto|cena)|subway|endless|moedas.*(menu|gps|minimapa)|(menu|gps|minimapa).*moedas/.test(t); // v251 // v250 referencia Subway cria jogo completo
   if (create && game && (zero || hasImage)) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
   if (hasImage && create && /\b(isto|isso|esta cena|essa cena)\b/.test(t)) return { instruction: raw, fromImage: true };
   return null;
@@ -83,10 +83,15 @@ export function recordEvolution(e: EvolutionEntry): EvolutionEntry[] {
 export function createGameFromZero(project: Studio3DProject, instruction: string, fromImage = false, imageHint = '') {
   const bp = buildBlueprint(instruction, fromImage, imageHint);
   const cmd = parseCreatorCommand(`cria um jogo ${bp.genre} ${bp.environment}`) || { kind: 'game' as const, instruction };
-  const baseApplied = applyCreatorCommand(project, { ...cmd, kind: 'game', instruction }); // v237 «do zero» substitui com backup/aviso; sem isso continua o mesmo projeto
+  const original = parseCreatorCommand(instruction); // v251 género/ambiente/noite do prompt original mandam
+  const baseApplied = applyCreatorCommand(project, { ...cmd, kind: 'game', instruction,
+    genre: original?.genre || cmd.genre, environment: original?.environment || cmd.environment,
+    timeOfDay: original?.timeOfDay || cmd.timeOfDay });
   // v218: jogo do zero ja nasce com moedas/menu/GPS/minimapa + regra de vitoria
   const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(normText(instruction)) || /aventura|plataformas|endless/.test(bp.genre); // v250 moedas endless
-  const enriched = baseApplied.ok
+  // v251: endless não leva GPS/minimapa por cima (loop/faixas/moedas já
+  // estão aplicados); outros géneros ganham menu/moedas sem perder perfil.
+  const enriched = baseApplied.ok && !bp.genre.includes('endless')
     ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;
   const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n${wantsCoins ? '🪙 Moedas + ' : ''}Menu inicial + minimapa/GPS + HUD só com o que este jogo pede (taça/moedas/vida/munições conforme a ideia) ligados (v227).` } : baseApplied;

@@ -29,11 +29,12 @@ export interface World3DConfig {
   volcano: boolean; // v222 vulcão com lava/fogo (ilha/montanhas por omissão)
   ambientFx: 'auto' | 'heat' | 'cold' | 'embers' | 'pollen' | 'off'; // v222 poeiras
   weather: 'auto' | 'rain' | 'clear'; // v223 chuva
+  timeOfDay: 'day' | 'night' | 'sunset'; // v251 noite pedida no prompt
 }
 
 export const DEFAULT_WORLD3D: World3DConfig = {
   enabled: true, environment: 'plains', size: 48, height: 2.2,
-  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto', weather: 'auto',
+  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto', weather: 'auto', timeOfDay: 'day',
 };
 
 export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; icon: string; hint: string }> = [
@@ -76,6 +77,8 @@ export function normalizeWorld3D(world?: Partial<World3DConfig> | null): World3D
       ? world!.ambientFx as World3DConfig['ambientFx'] : 'auto',
     weather: ['auto', 'rain', 'clear'].includes(world?.weather as string)
       ? world!.weather as World3DConfig['weather'] : 'auto', // v223
+    timeOfDay: ['day', 'night', 'sunset'].includes(world?.timeOfDay as string)
+      ? world!.timeOfDay as World3DConfig['timeOfDay'] : 'day', // v251
   };
 }
 
@@ -87,9 +90,10 @@ export const worldLabel = (world?: Partial<World3DConfig> | null) => {
     const names = w.biomes.map((b) => { const e = WORLD_ENVIRONMENTS.find((x) => x.id === b)!; return `${e.icon} ${e.label}`; }).join(' + ');
     return `🗺️ Biomas: ${names} · ${w.size}×${w.size} blocos${w.mapName ? ` · mapa “${w.mapName}”` : ''}`;
   }
+  const tod = w.timeOfDay === 'night' ? ' · 🌙 noite' : w.timeOfDay === 'sunset' ? ' · 🌇 pôr do sol' : '';
   return w.mode === 'endless'
-    ? `♾️ Mundo infinito em loop · ${env.icon} ${env.label} · segmento ${w.loopLength} · ${w.lanes} faixas${w.mapName ? ` · mapa “${w.mapName}”` : ''}`
-    : `${env.icon} ${env.label} · ${w.size}×${w.size} blocos${w.mapName ? ` · mapa “${w.mapName}”` : ''}`;
+    ? `♾️ Mundo infinito em loop · ${env.icon} ${env.label}${tod} · segmento ${w.loopLength} · ${w.lanes} faixas${w.mapName ? ` · mapa “${w.mapName}”` : ''}`
+    : `${env.icon} ${env.label}${tod} · ${w.size}×${w.size} blocos${w.mapName ? ` · mapa “${w.mapName}”` : ''}`;
 };
 
 /** v221 biomas-zonas: qual bioma manda neste ponto do mapa. Zonas lado a

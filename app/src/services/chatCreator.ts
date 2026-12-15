@@ -13,13 +13,13 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
   instruction: string;
   name?: string; color?: string; accessory?: string;
-  genre?: string; environment?: WorldEnvironment; theme?: string;
+  genre?: string; environment?: WorldEnvironment; theme?: string; timeOfDay?: 'day' | 'night' | 'sunset';
 }
 const COLORS: Array<[RegExp, string, string]> = [
   [/vermelh/, '#ef4444', 'vermelho'], [/azul/, '#38bdf8', 'azul'], [/verde/, '#22c55e', 'verde'],
@@ -33,6 +33,20 @@ const ENVS: Array<[RegExp, WorldEnvironment, string]> = [
   [/ilha|praia|mar|oceano/, 'island', 'ilha'], [/cidade|urbano/, 'city', 'cidade'],
   [/canion|desfiladeiro/, 'canyon', 'cânion'], [/planicie|campo|relva/, 'plains', 'planície'],
 ];
+/** v251: pedido explícito de CRIAR um jogo (o jogo é o objeto do verbo).
+ * Tem precedência sobre rotas genéricas (lógica/moedas/mapa/áudio/ideias)
+ * que roubavam prompts como «cria jogo endless… com moedas» e deixavam a
+ * cena antiga em Plataformas. «cria menu/música/mapa do jogo» NÃO é isto. */
+export function isGameCreationPrompt(raw: string): boolean {
+  const t = normText(String(raw || ''));
+  if (!t || /^\/(gamechat|buildgame|logica-jogo|sons?|audio|musica|ideias)\b/.test(t)) return false;
+  if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return true;
+  const m = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,48}?)\b(jogo|game)\b/);
+  if (!m) return false;
+  // objeto antes de «jogo» = menu/música/mapa/personagem/cheats/missão/casa
+  if (/\b(menu|musica|som|sons|audio|mapa|mundo|personagem|boneco|cheats?|missao|missoes|casa|casas|hud|loja|ideias|sugestoes)\b/.test(m[2])) return false;
+  return true;
+}
 export function parseCreatorCommand(raw: string): CreatorCommand | null {
   const text = String(raw || '').trim(); const t = normText(text);
   if (!text || /\?\s*$/.test(text) && !/^(cria|faz|constroi|modela|gera|mete|poe|adiciona)/.test(t)) return null;
@@ -53,19 +67,25 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
       color: color?.[1], accessory: /chapeu|gorro|bone/.test(t) ? 'hat' : /espada/.test(t) ? 'sword' : /arma|pistola/.test(t) ? 'gun' : /mochila/.test(t) ? 'backpack' : /capa/.test(t) ? 'cape' : undefined,
       theme: kindWord };
   }
-  if (/\b(musica|som|sons|audio|trilha|banda sonora)\b/.test(t)) {
+  if (!isGameCreationPrompt(text) && /\b(musica|som|sons|audio|trilha|banda sonora)\b/.test(t)) { // v251 jogo com música continua a ser jogo
     return { kind: 'music', instruction: text, theme: /batalha|guerra/.test(t) ? 'batalha' : /calma|relax/.test(t) ? 'calma' : /terror|medo/.test(t) ? 'terror' : /corrida/.test(t) ? 'corrida' : 'aventura' };
   }
-  if (/\b(efeito|efeitos|explosao|particulas|fogo|chuva|neve a cair|confete|fumaca|fumo)\b/.test(t)) {
+  if (!isGameCreationPrompt(text) && /\b(efeito|efeitos|explosao|particulas|fogo|chuva|neve a cair|confete|fumaca|fumo)\b/.test(t)) {
     return { kind: 'effects', instruction: text, theme: /explos/.test(t) ? 'explosão' : /chuva/.test(t) ? 'chuva' : /confete/.test(t) ? 'confete' : /fogo|chama/.test(t) ? 'fogo' : 'partículas' };
   }
   if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
     const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(t) ? 'endless' // v250 antes de corrida
       : /futebol|bola|desporto|esporte/.test(t) ? 'sports' : /tiro|fps|arma|guerra/.test(t) ? 'fps'
-      : /corrida|carro|velocidade/.test(t) ? 'racing' : /luta|boxe|murro/.test(t) ? 'fighting'
+      : /corrida|carro|kart|racing|velocidade/.test(t) ? 'racing' : /luta|boxe|murro/.test(t) ? 'fighting'
       : /terror|horror|sobrevivencia/.test(t) ? 'survival'
-      : /puzzle|quebra/.test(t) ? 'puzzle' : 'adventure';
-    return { kind: 'game', instruction: text, genre, environment: genre === 'endless' && !env ? 'city' : env?.[1], color: color?.[1], theme: genre === 'endless' && !env ? 'cidade/metro' : env?.[2] }; // v250
+      : /puzzle|quebra|labirinto/.test(t) ? 'puzzle'
+      : /plataforma|platformer/.test(t) ? 'platform' : 'adventure';
+    const timeOfDay = /\b(noite|noturno|noturna|meia noite|madrugada)\b/.test(t) ? 'night' as const
+      : /por do sol|entardecer|sunset/.test(t) ? 'sunset' as const : 'day' as const; // v251
+    const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
+      : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : 'forest';
+    return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
+      theme: env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv), timeOfDay }; // v251 ambiente/género/noite do prompt mandam
   }
   return null;
 }
@@ -108,24 +128,63 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const rest = next.objects.filter((o) => o.role !== 'player');
     next = { ...next, objects: [...rest, ...parsed.objects].slice(0, 160) };
   } else if (cmd.kind === 'game') {
-    const env = cmd.environment || (cmd.genre === 'endless' ? 'city' : 'forest'); const endless = cmd.genre === 'endless'; // v250
+    // v251: o prompt manda — género, ambiente, noite e controlos aplicados
+    // de verdade; criar um jogo substitui a cena anterior (backup/aviso),
+    // em vez de deixar mapa/controlos de Plataformas por cima do pedido.
+    const genre = cmd.genre || 'adventure';
+    const env = cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : 'forest');
+    const endless = genre === 'endless';
+    const racing = genre === 'racing';
+    const timeOfDay = cmd.timeOfDay || 'day';
+    const profile = genre; // endless/racing/sports/fps/fighting/survival/puzzle/platform/adventure = ids de controlos
+    const objective = endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
+      : racing ? `Corrida em ${env === 'city' ? 'cidade' : env}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
+      : genre === 'sports' ? 'Chuta a bola e marca pontos'
+      : genre === 'fps' ? 'Mira, dispara e sobrevive'
+      : genre === 'fighting' ? 'Vence as rondas de luta'
+      : genre === 'survival' ? 'Explora, recolhe e sobrevive'
+      : genre === 'puzzle' ? 'Resolve o labirinto e chega à meta'
+      : 'Apanha as estrelas e explora o mundo';
     code = [`personagem Jogador pos=0,0,0 cor=${cmd.color || '#38bdf8'} anim=idle role=player`,
-      'esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
-      'esfera Estrela2 size=0.5 pos=-3,1.2,-2 cor=amarelo brilho=1.2 anim=bounce',
-      'cubo Plataforma size=2.4,0.35,2.4 pos=4.5,0.6,-3 cor=cinzento material=stone'].join('\n');
+      ...(racing
+        ? ['cubo CarroCorrida size=1.5,0.55,2.6 pos=2.8,0.35,1.5 cor=vermelho material=metal',
+           'cone Cone1 size=0.45,0.8,0.45 pos=-2.5,0.4,-4 cor=laranja',
+           'cone Cone2 size=0.45,0.8,0.45 pos=2.5,0.4,-8 cor=laranja',
+           'cubo Meta size=5,0.25,0.6 pos=0,0.15,-14 cor=branco material=stone']
+        : endless
+          ? ['esfera MoedaGuia size=0.5 pos=0,1.1,-4 cor=amarelo brilho=1.2 anim=spin',
+             'cubo Barreira size=1.8,0.8,0.4 pos=-2.2,0.4,-7 cor=vermelho material=stone']
+          : ['esfera Estrela size=0.5 pos=3,1.2,0 cor=amarelo brilho=1.2 anim=bounce',
+             'esfera Estrela2 size=0.5 pos=-3,1.2,-2 cor=amarelo brilho=1.2 anim=bounce',
+             'cubo Plataforma size=2.4,0.35,2.4 pos=4.5,0.6,-3 cor=cinzento material=stone'])].join('\n');
     const parsed = runModelingCode(code);
-    // v237 consistencia: prompt seguinte continua o MESMO projeto — casas,
-    // escadas, animais, veiculos, NPC/inimigos e GLB ficam. So «novo jogo /
-    // do zero» substitui a cena (com backup/aviso do anterior).
-    const explicitNew = isExplicitNewGame(cmd.instruction);
+    const replaceScene = isExplicitNewGame(cmd.instruction) || isGameCreationPrompt(cmd.instruction);
     const kept = next.objects.filter((o) => o.kind === 'plane'
-      || (!explicitNew && (['house','stairs','hole','animal','vehicle','traffic-light','glb','sprite'].includes(o.kind) || o.role === 'npc' || o.role === 'enemy')));
+      || (!replaceScene && (['house','stairs','hole','animal','vehicle','traffic-light','glb','sprite'].includes(o.kind) || o.role === 'npc' || o.role === 'enemy')));
+    const prevLogic = sanitizeGameLogic(next.game?.logic);
     next = { ...next, objects: [...kept, ...parsed.objects],
-      world: normalizeWorld3D({ ...next.world, enabled: true, environment: env, mode: endless ? 'endless' : 'finite', size: endless ? 64 : next.world?.size, loopLength: endless ? 48 : next.world?.loopLength, lanes: endless ? 3 : next.world?.lanes, autoRunSpeed: endless ? 6.5 : next.world?.autoRunSpeed, obstacleDensity: endless ? 0.62 : next.world?.obstacleDensity, seed: Math.floor(Math.random() * 90000) + 1000, mapName: endless ? 'Metro infinito' : next.world?.mapName }),
-      game: sanitizeGame3DConfig({ ...next.game, controlProfile: endless ? 'endless' : next.game?.controlProfile, cameraFollowMode: endless ? 'behind' : next.game?.cameraFollowMode, objective: endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios' : cmd.genre === 'sports' ? 'Chuta a bola e marca pontos' : cmd.genre === 'fps' ? 'Mira, dispara e sobrevive' : 'Apanha as estrelas e explora o mundo',
-        logic: sanitizeGameLogic({ ...next.game?.logic, ...(endless ? { coinsEnabled: true, coinValue: 10, coinTarget: 30, menuEnabled: true, menuTitle: 'Metro Infinito', minimapEnabled: false, gpsEnabled: false, hud: { ...sanitizeGameLogic(next.game?.logic).hud, scoreEnabled: true, coinsEnabled: true, healthEnabled: true, ammoEnabled: false } } : {}) }) }) }; // v250 loop+comboios+faixas+moedas+controlos
+      world: normalizeWorld3D({ ...next.world, enabled: true, environment: env, biomes: [], timeOfDay,
+        mode: endless ? 'endless' : 'finite', size: endless || racing ? 64 : 48,
+        loopLength: endless ? 48 : next.world?.loopLength, lanes: endless ? 3 : next.world?.lanes,
+        autoRunSpeed: endless ? 6.5 : next.world?.autoRunSpeed, obstacleDensity: endless ? 0.62 : next.world?.obstacleDensity,
+        volcano: env === 'island' || env === 'mountains', weather: timeOfDay === 'night' ? 'clear' : next.world?.weather,
+        seed: Math.floor(Math.random() * 90000) + 1000,
+        mapName: endless ? 'Metro infinito' : racing ? (timeOfDay === 'night' ? 'Cidade à noite' : 'Pista urbana') : '',
+        mapDescription: cmd.instruction.slice(0, 180) }),
+      game: sanitizeGame3DConfig({ ...next.game, enabled: true, controlProfile: profile,
+        cameraFollow: true, cameraFollowMode: 'behind', objective,
+        moveSpeed: racing ? 5.2 : endless ? 4.2 : next.game?.moveSpeed,
+        logic: sanitizeGameLogic({ ...prevLogic,
+          coinsEnabled: endless || /moeda/.test(normText(cmd.instruction)),
+          coinValue: 10, coinTarget: endless ? 30 : prevLogic.coinTarget,
+          menuEnabled: true, menuTitle: endless ? 'Metro Infinito' : racing ? (timeOfDay === 'night' ? 'Corrida Noturna' : 'Corrida') : prevLogic.menuTitle,
+          menuStyle: racing ? 'racing' : prevLogic.menuStyle,
+          minimapEnabled: endless ? false : prevLogic.minimapEnabled,
+          gpsEnabled: endless ? false : prevLogic.gpsEnabled,
+          hud: { ...prevLogic.hud, scoreEnabled: true, coinsEnabled: endless || /moeda/.test(normText(cmd.instruction)),
+            healthEnabled: genre !== 'racing' && genre !== 'puzzle', ammoEnabled: genre === 'fps' || genre === 'survival' } }) }) };
     const player = next.objects.find((o) => o.role === 'player');
-    if (player) { player.animation = endless ? 'run' : 'idle'; if (endless) { player.x = 0; player.z = 0; } } // v250 nasce na faixa central a correr
+    if (player) { player.animation = endless || racing ? 'run' : 'idle'; player.x = 0; player.z = 0; }
     void GENRE_ANIM;
   } else if (cmd.kind === 'effects') {
     code = ['esfera FocoEfeito size=0.4 pos=0,1.6,2 cor=laranja brilho=1.6 anim=bounce',
@@ -140,16 +199,17 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
   }
   const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
-    : cmd.kind === 'game' ? (cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || 'floresta'} com jogador, estrelas e plataforma`)
+    : cmd.kind === 'game' ? (cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
   return { project: next, code, ok: true, message: [
     `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,
     ...validation.steps,
     'Código gerado (reutilizável no painel Modelação por código):\n```\n' + code + '\n```',
     ...(saveWarning ? [saveWarning] : []),
-    ...(cmd.kind === 'game' ? [isExplicitNewGame(cmd.instruction)
-      ? '🗂️ Jogo novo: a cena anterior foi substituída (backup acima, se não estava guardada). Apagar de vez só em Biblioteca, quando abandonares o projeto.'
-      : '🗂️ Mesmo projeto: continuei o teu jogo sem apagar casas/NPC/inimigos/animais/veículos/missões — prompts seguintes editam este jogo. Para começar outro diz “novo jogo do zero” (aviso para guardar primeiro).'] : []),
+    ...(cmd.kind === 'game' ? [(isExplicitNewGame(cmd.instruction) || isGameCreationPrompt(cmd.instruction))
+      ? '🗂️ Jogo novo aplicado diretamente na aba Jogo 3D (sem copiar código): a cena anterior foi substituída, com backup acima se não estava guardada. Prompts seguintes editam este jogo.'
+      : '🗂️ Mesmo projeto: continuei o teu jogo sem apagar casas/NPC/inimigos/animais/veículos/missões — prompts seguintes editam este jogo.'] : []),
+    ...(cmd.kind === 'game' && cmd.genre === 'racing' ? [`🏎️ **Corrida aplicada:** ✓ ambiente ${cmd.environment}${cmd.timeOfDay === 'night' ? ' · 🌙 noite (céu escuro)' : ''} · ✓ controlos Corrida (direção/acelerar/turbo) · ✓ mundo finito (endless desligado) · ✓ carro/cones/meta na cena. Toca **Pré-visualizar**.`] : []),
     ...(cmd.kind === 'game' && cmd.genre === 'endless' ? ['🚇 **Passos Subway/endless v250:** ✓ género endless · ✓ cidade/metro · ✓ loop 48 reciclado · ✓ 3 faixas (◀ ▶/A-D/setas/gamepad) · ✓ comboios + barreiras + barras baixas · ✓ moedas/pontos/distância · ✓ A/Espaço salta, C/▼ agacha. Toca **Pré-visualizar** e corre.'] : []),
     'Já está no Estúdio 3D. Diz “pré-visualizar jogo”, “câmara atrás do jogador” ou pede ajustes em linguagem natural — eu corrijo e valido outra vez antes de aplicar.',
   ].join('\n') };
@@ -174,4 +234,27 @@ export function validateSubwayEndless(): boolean {
   return applied.ok && w.mode === 'endless' && w.environment === 'city' && w.lanes === 3 && w.loopLength === 48
     && applied.project.game?.controlProfile === 'endless' && applied.project.game?.logic?.coinsEnabled === true
     && /comboios/.test(applied.message) && /3 faixas/.test(applied.message);
+}
+
+export const GAME_ROUTE_KNOWLEDGE = 'ROTA CRIACAO JOGO v251 (rota-criacao-jogo-genero-ambiente-controlos-v251): pedido explicito de criar jogo tem precedencia sobre logica/moedas/mapa/audio/ideias genericas; genero do prompt define perfil de controlos (endless/racing/sports/fps/... nunca Plataformas por omissao), ambiente e noite/por-do-sol aplicados ao mundo e ao ceu, cena anterior substituida com backup e jogo aplicado direto na aba sem copiar codigo. «cria menu/musica/mapa do jogo» continua a ser esse comando, nao um jogo novo.';
+export function validateGameRoutePrecedence(): boolean {
+  const subway = parseCreatorCommand('Cria um jogo endless tipo Subway Surfers, com um personagem a correr por três faixas, a desviar-se de comboios e obstáculos, a saltar, deslizar e apanhar moedas.');
+  const racing = parseCreatorCommand('cria um jogo de corrida na cidade à noite com moedas e menu');
+  if (!subway || subway.genre !== 'endless' || subway.environment !== 'city') return false;
+  if (!racing || racing.genre !== 'racing' || racing.environment !== 'city' || racing.timeOfDay !== 'night') return false;
+  if (!isGameCreationPrompt('cria um jogo de corrida na cidade à noite') || isGameCreationPrompt('cria um menu para o jogo de corrida')
+    || isGameCreationPrompt('mete música de corrida no jogo') || isGameCreationPrompt('cria um mapa da cidade para o jogo')) return false;
+  const old = sanitizeStudio3DProject({ name: 'antigo', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
+    objects: [{ ...makeObject3D('character', 'Guarda antigo'), role: 'enemy' }],
+    world: normalizeWorld3D({ environment: 'plains', mode: 'finite' }),
+    game: sanitizeGame3DConfig({ controlProfile: 'platform' }) } as Studio3DProject);
+  const a = applyCreatorCommand(old, subway);
+  const wa = normalizeWorld3D(a.project.world);
+  if (!a.ok || wa.mode !== 'endless' || wa.environment !== 'city' || a.project.game?.controlProfile !== 'endless'
+    || a.project.objects.some((o) => o.name === 'Guarda antigo')) return false;
+  const b = applyCreatorCommand(a.project, racing);
+  const wb = normalizeWorld3D(b.project.world);
+  return b.ok && wb.mode === 'finite' && wb.environment === 'city' && wb.timeOfDay === 'night'
+    && b.project.game?.controlProfile === 'racing' && b.project.objects.some((o) => o.name === 'CarroCorrida')
+    && /Corrida aplicada/.test(b.message);
 }

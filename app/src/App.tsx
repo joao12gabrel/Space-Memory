@@ -23,7 +23,7 @@ import {
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
-import { CREATOR_HELP, applyCreatorCommand, parseCreatorCommand } from './services/chatCreator'; // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
+import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand } from './services/chatCreator'; // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseSemanticMemoryCommand, rememberSemanticNow, semanticMemorySummary } from './services/semanticMemory'; // memoria-semantica-recast-mapa-projeto-partilha-v238
@@ -1177,7 +1177,7 @@ export default function App() {
 
     // 1a000aaaa2. audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205:
     // skill de áudio adaptativa por projeto + sons externos pelo chat.
-    const audioCmd = parseAudioChatCommand(text);
+    const audioCmd = isGameCreationPrompt(text) ? null : parseAudioChatCommand(text); // v251 criar jogo vence áudio
     if (localCmdsEnabled && audioCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       const scene = loadStudio3DProject();
@@ -1228,7 +1228,7 @@ export default function App() {
 
     // 1a000aaa. ideias-jogo-sprites-assets-chat-v199: sugestões de ideias
     // para o jogo atual, executáveis com um toque (sprites/assets/câmara…).
-    const ideasCmd = parseGameIdeasCommand(text);
+    const ideasCmd = isGameCreationPrompt(text) ? null : parseGameIdeasCommand(text); // v251
     if (localCmdsEnabled && ideasCmd) {
       const { content, suggestions } = gameIdeasMessage(loadStudio3DProject(), ideasCmd.theme);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
@@ -1308,7 +1308,7 @@ export default function App() {
     const projectCmd = localCmdsEnabled ? parseProjectMemoryCommand(text) : null;
     const rememberCmd = localCmdsEnabled ? text.trim().match(/^(?:lembra-te que|lembra que|memoriza que|guarda na memória que)\s+(.+)$/i) : null;
     const shareCmd = localCmdsEnabled && isShareGameRequest(text);
-    const mapCmd = localCmdsEnabled && isMapBlueprintRequest(text);
+    const mapCmd = localCmdsEnabled && !isGameCreationPrompt(text) && isMapBlueprintRequest(text); // v251 jogo com mapa continua jogo
     if (semanticCmd || projectCmd || rememberCmd || shareCmd || mapCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
@@ -2795,7 +2795,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v250
+            Space Memory · v251
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

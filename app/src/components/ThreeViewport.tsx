@@ -66,7 +66,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const pmrem = new THREE.PMREMGenerator(renderer);
         scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
         const cam = new THREE.PerspectiveCamera(58, 1, 0.1, 220);
-        scene.add(new THREE.HemisphereLight('#cfe8ff', '#4a6b3a', 1.15));
+        const hemi = new THREE.HemisphereLight('#cfe8ff', '#4a6b3a', 1.15); scene.add(hemi); // v251 noite
         const sun = new THREE.DirectionalLight('#fff1cf', 2.6);
         sun.position.set(-14, 22, 9); sun.castShadow = true;
         sun.shadow.mapSize.set(2048, 2048);
@@ -1008,6 +1008,14 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           contactShadow.material.opacity=Math.max(0.10,0.36-airH*0.07); contactShadow.visible=!!player;
           scene.fog.near = qualityProfile(q).fog * 0.55;
           scene.fog.far = qualityProfile(q).fog * 1.75;
+          // v251 noite/pôr do sol pedidos no prompt: céu e luz mudam mesmo.
+          const tod = w.timeOfDay;
+          scene.background.set(tod === 'night' ? '#0b1026' : tod === 'sunset' ? '#f2a65a' : '#79b8ec');
+          scene.fog.color.set(tod === 'night' ? '#141b38' : tod === 'sunset' ? '#f6c177' : '#a9cdf2');
+          hemi.intensity = tod === 'night' ? 0.42 : tod === 'sunset' ? 0.8 : 1.15;
+          sun.intensity = tod === 'night' ? 0.55 : tod === 'sunset' ? 1.7 : 2.6;
+          sun.color.set(tod === 'night' ? '#bcd3ff' : '#fff1cf');
+          sunSprite.visible = tod !== 'night';
           renderer.render(scene, cam);
           const tris = renderer.info.render.triangles;
           const key = `${tris}-${treeCount}-${q}`;
