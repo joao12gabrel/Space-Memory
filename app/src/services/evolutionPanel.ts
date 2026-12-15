@@ -61,7 +61,7 @@ export function buildEvolutionStats(
   for (const p of projects) for (const c of p.conversations || []) {
     messages += c.messages.length;
     for (let i = 0; i < c.messages.length - 1; i++) {
-      if (c.messages[i].role === 'user' && c.messages[i + 1].role === 'assistant' && c.messages[i + 1].feedback?.vote !== 'down') chatPairs++;
+      if (c.messages[i].role === 'user' && c.messages[i + 1].role === 'assistant' && c.messages[i + 1].feedback?.vote !== 'down' && c.messages[i + 1].feedback?.vote !== 'mid') chatPairs++;
     }
   }
   const textExamples = lessons.length + chatPairs;

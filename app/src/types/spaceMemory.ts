@@ -105,7 +105,7 @@ export interface AnswerQuality {
 }
 
 export interface MessageFeedback {
-  vote: 'up' | 'down';
+  vote: 'up' | 'mid' | 'down'; // v270 mais ou menos
   note?: string;
   savedAt: number;
 }

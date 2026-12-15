@@ -601,7 +601,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
   const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}` : '';
-  let game = game0;
+  let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
     const genre = String(bp.genre || '');
@@ -618,7 +618,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       strategy: ['strategy-rts', 'Estratégia / RTS'], rhythm: ['rhythm', 'Ritmo / Música'],
       simulation: ['simulation-build', 'Simulação / Construção'], stealth: ['stealth', 'Furtivo / Stealth'],
     };
-    const ref = scene === 'fishing' ? undefined : refMap[controlProfile];
+    const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : refMap[controlProfile]; // v270 etiqueta pesca, nunca skill de outro genero
     const logic = sanitizeGameLogic({ ...game0.logic,
       coinsEnabled: !!rel.coins, shopEnabled: !!rel.shop, minimapEnabled: !!rel.minimap,
       gpsEnabled: !!rel.gps, chatEnabled: !!rel.chat, coverEnabled: !!rel.cover,
@@ -636,6 +636,17 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
         healthEnabled: !!rel.health, ammoEnabled: !!rel.ammo } });
     game = { ...game0, controlProfile, referenceId: ref?.[0], referenceName: ref?.[1],
       objective: bp.objective || game0.objective, logic };
+    // v270: painel Mundo nao fica dessincronizado (pesca com Cidade voxel/
+    // endless ligado, Subway com mundo aberto desligado). Blueprint manda
+    // ambiente+modo uma vez; ajustes manuais depois persistem (stamp).
+    const bpEnv = ['plains','forest','mountains','desert','snow','island','city','canyon'].includes(String(bp.environment)) ? bp.environment : undefined;
+    syncedWorld = normalizeWorld3D({ ...normalizeWorld3D(raw.world), enabled: true,
+      environment: (scene === 'fishing' ? 'island' : scene.startsWith('endless-metro') ? 'city' : bpEnv || normalizeWorld3D(raw.world).environment) as never,
+      biomes: [], mode: scene.startsWith('endless-metro') ? 'endless' : 'finite',
+      lanes: scene.startsWith('endless-metro') ? 3 : normalizeWorld3D(raw.world).lanes,
+      loopLength: scene.startsWith('endless-metro') ? 48 : normalizeWorld3D(raw.world).loopLength,
+      mapName: bp.title || normalizeWorld3D(raw.world).mapName,
+      mapDescription: bp.layout || normalizeWorld3D(raw.world).mapDescription });
   }
   // v267: inimigo/NPC nunca parado sem objetivo (screenshot: «Parado · —»).
   const genreNow = String(game.logic?.blueprint?.genre || game.controlProfile || '');
@@ -655,7 +666,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     name: String(raw.name || base.name).slice(0, 44),
     objects,
     game,
-    world: normalizeWorld3D(raw.world),
+    world: syncedWorld || normalizeWorld3D(raw.world), // v270
     durationFrames: Math.round(clamp(finiteOr(raw.durationFrames, 96), 12, 960)),
     fps: Math.round(clamp(finiteOr(raw.fps, 24), 8, 60)),
     shading: raw.shading === 'wireframe' ? 'wireframe' : 'solid',
@@ -701,6 +712,14 @@ export function validateGenrePanelSync(): boolean {
   const enemy = stale.objects.find((o) => o.role === 'enemy')!;
   const logic = stale.game!.logic!;
   const generic = sanitizeGameLogic(undefined);
+  const fishStale = sanitizeStudio3DProject({ name:'pesca stale', durationFrames:96, fps:24, shading:'solid', updatedAt:0,
+    objects:[{id:'p',name:'Pescador',kind:'character',role:'player'}] as never,
+    world:{ enabled:true, environment:'city', mode:'endless', lanes:3, loopLength:48, mapName:'Cidade voxel' } as never,
+    game:{ ...DEFAULT_GAME3D, controlProfile:'fps', referenceId:'fps-arena', referenceName:'Arena FPS',
+      logic:{ ...DEFAULT_GAME_LOGIC, coinsEnabled:true, gpsEnabled:true,
+        systems:{ ...DEFAULT_GAME_LOGIC.systems, ammoEnabled:true, spectatorEnabled:true },
+        blueprint:{ version:'v270', title:'Pesca na margem', genre:'adventure', environment:'island', objective:'Pescar', entities:[], systems:[], variables:{peixes:0}, missingSystems:[], sources:[], attempt:1, learnedFromPrevious:[], sceneKind:'fishing', layout:'Cais sobre agua', relevant:{coins:false,health:false,ammo:false,weapons:false,inventory:false,shop:false,settings:true,minimap:false,gps:false,chat:false,spectator:false,teams:false,killFeed:false,powerups:false,missions:false,stamina:false,cover:false,nameplates:false,score:true} } } },
+  } as Studio3DProject);
   return stale.game!.controlProfile === 'fps' && stale.game!.referenceId === 'fps-arena'
     && logic.shopEnabled === false && logic.gpsEnabled === false && logic.coinsEnabled === false
     && logic.minimapEnabled === true && logic.systems.ammoEnabled === true
@@ -708,7 +727,10 @@ export function validateGenrePanelSync(): boolean {
     && player.rz === 0 && player.sx <= 1.25
     && enemy.behavior !== 'idle' && enemy.animation === 'walk' && !!enemy.objective?.trim()
     && generic.systems.spectatorEnabled === false && generic.systems.ammoEnabled === false
-    && generic.shopEnabled === false && generic.gpsEnabled === false && generic.hud.ammoEnabled === false;
+    && generic.shopEnabled === false && generic.gpsEnabled === false && generic.hud.ammoEnabled === false
+    && fishStale.world?.environment === 'island' && fishStale.world?.mode === 'finite'
+    && fishStale.game!.referenceName === 'Pesca no lago/cais' && fishStale.game!.logic!.systems.ammoEnabled === false
+    && fishStale.game!.logic!.gpsEnabled === false && fishStale.game!.logic!.coinsEnabled === false; // v270 pesca sincronizada
 }
 /** v228: trocaveis/controlaveis — sem GLB. Atores com cerebro incluem GLB NPC/inimigo. */
 export const isPlayableCharacter = (o: Object3D): boolean =>

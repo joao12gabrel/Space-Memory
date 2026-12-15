@@ -74,9 +74,9 @@ export function obstacleFromObject(o: { name?: string; x: number; y: number; z?:
   const y = o.y || 0, z = o.z || 0;
   return { label: o.name, min: { x: o.x - hx, y: y - hy, z: z - hz }, max: { x: o.x + hx, y: y + hy, z: z + hz } };
 }
-export interface TestFeedback { id: string; game: string; genre: string; vote: 'ok' | 'nok'; note: string; checks: string[]; at: number; saved?: boolean }
+export interface TestFeedback { id: string; game: string; genre: string; vote: 'ok' | 'mid' | 'nok'; note: string; checks: string[]; at: number; saved?: boolean }
 const FEEDBACK_KEY = 'sm_game_test_feedback_v256';
-export function recordTestFeedback(game: string, genre: string, vote: 'ok' | 'nok', note: string, checks: string[] = []): TestFeedback {
+export function recordTestFeedback(game: string, genre: string, vote: 'ok' | 'mid' | 'nok', note: string, checks: string[] = []): TestFeedback {
   const entry: TestFeedback = { id: `fb_${Date.now().toString(36)}`, game: String(game || 'Jogo').slice(0, 80), genre: String(genre || '').slice(0, 32),
     vote, note: String(note || '').slice(0, 400), checks: checks.slice(0, 8).map((c) => String(c).slice(0, 120)), at: Date.now() };
   let saved = false;
@@ -88,8 +88,8 @@ export function recordTestFeedback(game: string, genre: string, vote: 'ok' | 'no
   try {
     const lessons = JSON.parse(localStorage.getItem('sm_lessons_v2') || '[]');
     if (Array.isArray(lessons)) {
-      const next = [...lessons, { id: entry.id, text: `Feedback teste ${entry.game} (${entry.genre}): ${vote === 'ok' ? 'funcionou' : 'FALHOU — corrigir'}${entry.note ? ` · ${entry.note}` : ''}${entry.checks.length ? ` · verificações: ${entry.checks.join('; ')}` : ''}`,
-        category: 'feedback', sentiment: vote === 'ok' ? 'positive' : 'negative', createdAt: entry.at, updatedAt: entry.at }];
+      const next = [...lessons, { id: entry.id, text: `Feedback teste ${entry.game} (${entry.genre}): ${vote === 'ok' ? 'funcionou' : vote === 'mid' ? 'mais ou menos — parte certa, parte a melhorar' : 'FALHOU — corrigir'}${entry.note ? ` · ${entry.note}` : ''}${entry.checks.length ? ` · verificações: ${entry.checks.join('; ')}` : ''}`,
+        category: 'feedback', sentiment: vote === 'ok' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative', createdAt: entry.at, updatedAt: entry.at }];
       for (const keep of [160, 80, 30]) { try { localStorage.setItem('sm_lessons_v2', JSON.stringify(next.slice(-keep))); saved = true; break; } catch { /* quota: nao apagar feedback ja guardado */ } }
     }
   } catch { /* licao opcional */ }

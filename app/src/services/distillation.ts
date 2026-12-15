@@ -31,7 +31,7 @@ export function buildSelfEvalPack(lessons: LearnedLesson[], gallery: GalleryItem
   let chats = 0;
   for (const p of projects) for (const c of p.conversations || []) for (let i = 0; i < c.messages.length - 1 && chats < 10; i++) {
     const u = c.messages[i]; const a = c.messages[i + 1];
-    if (u.role !== 'user' || a.role !== 'assistant' || a.feedback?.vote === 'down') continue;
+    if (u.role !== 'user' || a.role !== 'assistant' || (a.feedback?.vote === 'down' || a.feedback?.vote === 'mid')) continue; // v270 mais ou menos nao treina como bom
     chats++;
     items.push({ id: `eval_chat_${a.id}`, kind: 'chat', question: clip(u.content, 220), expected: clip(a.content, 420), keywords: words(a.content), source: a.sources?.[0]?.url || `conversa:${c.id}`, needsClarification: !a.sources?.length && /\b\d{2,}\b|€|\$|%/.test(a.content) });
   }

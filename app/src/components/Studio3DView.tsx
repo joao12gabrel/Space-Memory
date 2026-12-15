@@ -35,7 +35,7 @@ import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../service
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applyAppearanceToObject, applySkinToObject, buildObj, buildStudio3DHtml, makeAnimalObject, makeHoleObject, makeHouseObject, makeStairsObject, makeTrafficCrossing, makeVehicleObject,
-  downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
+  downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D, defaultStudio3DProject,
   ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, sanitizeStudio3DProject, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
@@ -78,7 +78,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   useEffect(() => { const sync = () => setSavedGames(loadSavedGames()); window.addEventListener(SAVED_GAMES_EVENT, sync); return () => window.removeEventListener(SAVED_GAMES_EVENT, sync); }, []); // v245 apagar no menu/chat reflete aqui
   const [saveFolder, setSaveFolder] = useState('Os meus jogos');
   const [saveReference, setSaveReference] = useState('');
-  const [confirmDeleteId, setConfirmDeleteId] = useState(''); // v237 apagar so de proposito (2 toques)
+  const [confirmDeleteId, setConfirmDeleteId] = useState(''); const [confirmCloseCurrent, setConfirmCloseCurrent] = useState(false); // v270 confirmacao visivel junto ao X
   const [worldCode, setWorldCode] = useState(() => buildWorldCode(loadStudio3DProject().world)); // mundo-grande-terreno-ambientes-v194
   const [codeTest, setCodeTest] = useState('');
   const [testingCode, setTestingCode] = useState(false);
@@ -1263,7 +1263,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         </section>
         {/* biblioteca-jogos-guardados-v189 */}
         <section id="studio3d-biblioteca" aria-label="Projetos de jogos" className="rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
-          <h3 className="text-sm font-black">🎮 Projetos de jogos</h3>
+          <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-black flex-1">🎮 Projetos de jogos</h3>
+            <button type="button" onClick={()=>setConfirmCloseCurrent(v=>!v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black">✕ Fechar jogo atual</button></div>
+          {confirmCloseCurrent && <div role="alertdialog" aria-label="Fechar jogo atual" className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 flex flex-wrap items-center gap-2">
+            <p className="flex-1 min-w-[200px] text-xs font-bold text-red-100">Fechar “{project.name}” e começar cena limpa? Jogos guardados ficam intactos{projectNeedsSaveWarning(project)?' — há alterações por guardar (guardo backup primeiro)':''}.</p>
+            <button type="button" className="min-h-[44px] px-4 rounded-xl bg-red-500 text-white text-sm font-black" onClick={()=>{const warn=backupProjectIfUnsaved(project); if(warn) setSavedGames(loadSavedGames()); const fresh=defaultStudio3DProject(); update(fresh); setWorldCode(buildWorldCode(fresh.world)); setSelectedId(null); setConfirmCloseCurrent(false); setNotice(`✕ Jogo anterior fechado — cena limpa para o próximo.${warn?` ${warn}`:''}`); scrollToSection('studio3d-cena');}}>Fechar de vez</button>
+            <button type="button" className="min-h-[44px] px-4 rounded-xl bg-white/10 text-sm font-bold" onClick={()=>setConfirmCloseCurrent(false)}>Cancelar</button>
+          </div>}
           <p className="text-[11px] text-zinc-400">Guarda este jogo numa pasta com as referências que gostaste (câmara, regras, estilo). Depois abre pelo chat: “abre o jogo {project.name}” ou toca Abrir. O projeto só é apagado quando abandonares/apagares de propósito.</p>
           {projectNeedsSaveWarning(project) && <div className="rounded-xl bg-amber-400/15 border border-amber-300/40 px-3 py-2 flex flex-wrap items-center gap-2" role="alert">
             <p className="flex-1 min-w-[200px] text-xs font-bold text-amber-100">⚠️ Este jogo tem alterações por guardar — guarda antes de começar outro, senão podes perder o projeto.</p>
@@ -1281,7 +1287,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           {savedGames.length ? (
             <div className="grid gap-1.5 sm:grid-cols-2">
               {savedGames.map((g) => (
-                <div key={g.id} className="flex items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-2.5 py-2">
+                <div key={g.id} className="space-y-1.5">
+                <div className="flex items-center gap-2 rounded-xl bg-black/30 border border-white/10 px-2.5 py-2">
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-bold truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</p>
                     <p className="text-[11px] text-zinc-400 truncate">📁 {g.folder} · {g.objects} objetos{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}{g.reference?` · ⭐ ${g.reference}`:''}</p>
@@ -1290,8 +1297,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                     className="min-h-[42px] px-3 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">Abrir</button>
                   <button type="button" aria-label={`Remix do jogo ${g.name} como versão seguinte`} onClick={() => { const r = remixSavedGame(savedGames, g.id); if (r) { setSavedGames(r.list); update(r.game.project); setSelectedId(null); setNotice(`🔁 Remix criado: «${r.game.name}» v${r.game.version} reutiliza mapa/regras/armas/cheats de «${g.name}» — original intacto. Edita esta versão ou pede no chat.`); scrollToSection('studio3d-cena'); } }}
                     className="min-h-[42px] px-2.5 rounded-lg bg-violet-400 text-violet-950 text-xs font-black">🔁 Remix</button>
-                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { if (confirmDeleteId !== g.id) { setConfirmDeleteId(g.id); setNotice(`⚠️ Apagar “${g.name}” de vez? Toca outra vez no lixo para confirmar — só apaga quando abandonares o projeto.`); return; } const next=deleteSavedGame(savedGames,g.id); setSavedGames(next); setConfirmDeleteId(''); setNotice(`🗑 Jogo guardado “${g.name}” apagado dos Projetos de jogos, do menu e do chat (cena atual intacta).`); }}
-                    onPointerDown={(e)=>e.stopPropagation()} className={`relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black ${confirmDeleteId===g.id?'bg-red-500 text-white':'bg-red-400/15 text-red-200'}`}>{confirmDeleteId===g.id?'Apagar?':'✕'}</button> {/* v254 X projeto clicavel */}
+                  <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => setConfirmDeleteId(confirmDeleteId===g.id?'':g.id)}
+                    onPointerDown={(e)=>e.stopPropagation()} className="relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black bg-red-400/15 text-red-200">✕</button> {/* v270 X abre confirmacao logo abaixo */}
+                </div>
+                {confirmDeleteId===g.id && <div role="alertdialog" aria-label={`Confirmar apagar ${g.name}`} className="rounded-xl border border-red-400/40 bg-red-400/10 p-2.5 flex flex-wrap items-center gap-2">
+                  <p className="flex-1 min-w-[180px] text-xs font-bold text-red-100">Apagar “{g.name}” de vez? Sai dos Projetos de jogos, do menu e do chat. A cena aberta fica.</p>
+                  <button type="button" className="min-h-[44px] px-4 rounded-xl bg-red-500 text-white text-sm font-black" onClick={()=>{const next=deleteSavedGame(loadSavedGames(),g.id);setSavedGames(next);setConfirmDeleteId('');setNotice(`🗑 Jogo “${g.name}” apagado dos Projetos de jogos, do menu e do chat.`);}}>Apagar de vez</button>
+                  <button type="button" className="min-h-[44px] px-4 rounded-xl bg-white/10 text-sm font-bold" onClick={()=>setConfirmDeleteId('')}>Cancelar</button>
+                </div>}
                 </div>
               ))}
             </div>

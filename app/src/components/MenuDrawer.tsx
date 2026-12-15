@@ -56,6 +56,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onRenameConversation,
   onDeleteConversation,
   onSelectProject,
+  onCreateProject,
   onRenameProject,
   onUpdateProjectIcon,
   onDeleteProject,
@@ -77,7 +78,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
       return Array.from(new Set(parsed.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 200))).slice(0, 200);
     } catch { return []; }
   });
-  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'conversation' | 'project' | 'current'; id?: string; label: string } | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{ kind: 'conversation' | 'project' | 'game' | 'current'; id?: string; label: string } | null>(null); // v270 confirmacao visivel ao centro
   const validPinnedIds = pinnedIds.filter((id) => projects.some((pr) => (pr.conversations || []).some((c) => c.id === id)));
   const togglePin = (id: string) => {
     setPinnedIds((prev) => {
@@ -87,7 +88,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
     });
   };
   const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
-  const [confirmGameDelete, setConfirmGameDelete] = useState('');
+  const [creatingProj, setCreatingProj] = useState(false); const [projName, setProjName] = useState(''); // v270 criar projeto no menu
   useEffect(() => { if (!open) return; const sync = () => setSavedGames(loadSavedGames()); sync(); window.addEventListener(SAVED_GAMES_EVENT, sync); return () => window.removeEventListener(SAVED_GAMES_EVENT, sync); }, [open]); // v245 mesma fonte do Estudio
   const [creatingConv, setCreatingConv] = useState(false);
   const [convName, setConvName] = useState('');
@@ -173,20 +174,6 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               <span className="text-xs text-zinc-300 truncate">Memória {memoryFactsCount} factos · {lessonsCount} lições · treino automático ativo</span>
             </button>
           </div>
-          {confirmDelete && (
-            <div role="alertdialog" aria-label="Confirmar eliminação" className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 space-y-2">
-              <p className="text-sm text-red-100">Apagar {confirmDelete.label}? Isto não dá para desfazer.</p>
-              <div className="flex gap-2">
-                <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-red-500 text-white text-sm font-bold" onClick={() => {
-                  if (confirmDelete.kind === 'conversation' && confirmDelete.id) onDeleteConversation(confirmDelete.id);
-                  if (confirmDelete.kind === 'project' && confirmDelete.id) onDeleteProject(confirmDelete.id);
-                  if (confirmDelete.kind === 'current') { onDeleteCurrentConversation(); onClose(); }
-                  setConfirmDelete(null);
-                }}>Apagar</button>
-                <button type="button" className="flex-1 min-h-[44px] rounded-xl bg-white/8 text-zinc-100 text-sm font-semibold" onClick={() => setConfirmDelete(null)}>Cancelar</button>
-              </div>
-            </div>
-          )}
           {q && (
             <section aria-label="Resultados em todos os projetos" className="space-y-1.5">
               <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Em todos os projetos ({globalResults.length})</p>
@@ -250,12 +237,10 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 <button type="button" aria-label={`Remix do jogo ${g.name}`} title="Remix: nova versão reutilizando tudo"
                   className="min-h-[44px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
                   onClick={()=>{const r=remixSavedGame(savedGames,g.id);if(r){setSavedGames(r.list);onOpenSavedGame?.(r.game);onClose();}}}>🔁</button>
-                <button type="button" aria-label={`Apagar jogo ${g.name}`} title={confirmGameDelete===g.id?'Toca outra vez para apagar de vez (Estúdio + menu + chat)':'Apagar jogo'}
-                  onPointerDown={(e)=>e.stopPropagation()} className={`relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black ${confirmGameDelete===g.id?'bg-red-500 text-white':'bg-red-400/12 text-red-200'}`}
-                  onClick={()=>{if(confirmGameDelete!==g.id){setConfirmGameDelete(g.id);return;}setSavedGames(deleteSavedGame(savedGames,g.id));setConfirmGameDelete('');}}>
-                  {confirmGameDelete===g.id?'Apagar?':'✕'}</button> {/* v254 X projeto */}
+                <button type="button" aria-label={`Apagar jogo ${g.name}`} title="Apagar jogo (Estúdio + menu + chat)"
+                  onPointerDown={(e)=>e.stopPropagation()} className="relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black bg-red-400/12 text-red-200"
+                  onClick={()=>setConfirmDelete({kind:'game',id:g.id,label:`o jogo “${g.name}” dos Projetos de jogos, do Estúdio, do menu e do chat`})}>✕</button> {/* v270 X abre confirmacao visivel */}
               </div>))}
-            {confirmGameDelete && <p className="px-1 text-[11px] text-red-200">⚠️ Toca outra vez no lixo para apagar de vez — sai dos Projetos de jogos, do menu e do chat.</p>}
           </section>
           {/* Gestão de Conversas do projeto ativo */}
           <div className="space-y-2">
@@ -380,8 +365,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             </div>
           </div>
 
-          {/* Gestão de Projetos — só quando existem (v210) */}
-          {visibleProjects.length > 0 && (
+          {/* v270 Projetos sempre visivel: criar aqui, X apaga tudo do projeto */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 flex items-center gap-1.5">
@@ -389,7 +373,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 Projetos
                 <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{visibleProjects.length}</span>
               </span>
+              <button type="button" onClick={()=>setCreatingProj(v=>!v)} className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Novo projeto</button>
             </div>
+            {creatingProj && (
+              <form className="flex items-center gap-1.5" onSubmit={(e)=>{e.preventDefault();const n=projName.trim();if(!n)return;onCreateProject(n);setProjName('');setCreatingProj(false);onClose();}}>
+                <input value={projName} onChange={(e)=>setProjName(e.target.value)} placeholder="Nome do projeto…" aria-label="Nome do novo projeto" autoFocus className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-emerald-400" />
+                <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-emerald-400 text-zinc-950 text-xs font-black">Criar</button>
+              </form>
+            )}
+            {visibleProjects.length===0 && <p className="px-1 text-xs text-zinc-500">{q?'Sem projetos para a pesquisa.':'Ainda sem projetos — toca Novo projeto.'}</p>}
 
 
             <div className="space-y-1.5">
@@ -401,9 +393,8 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   0
                 ) || proj.messages.length;
                 return (
-                  <>
+                  <React.Fragment key={proj.id}>
                   <div
-                    key={proj.id}
                     aria-current={active ? 'true' : undefined}
                     className={`relative flex items-center rounded-xl border overflow-hidden ${
                       active
@@ -468,7 +459,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmDelete({ kind: 'project', id: proj.id, label: `o projeto “${proj.name}” e as suas conversas` })}
+                          onClick={() => setConfirmDelete({ kind: 'project', id: proj.id, label: `o projeto “${proj.name}”, as suas conversas e as imagens desse projeto` })}
                           aria-label={`Eliminar projeto ${proj.name}`}
                           title="Eliminar projeto"
                           className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
@@ -492,12 +483,11 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                       <p className="text-[11px] text-zinc-500">Ou diz no chat: “muda o ícone do projeto para 🚀”.</p>
                     </div>
                   )}
-                  </>
+                  </React.Fragment>
                 );
               })}
             </div>
           </div>
-          )}
 
           <section aria-label="Sistema" className="space-y-2 pt-4 border-t border-white/8">
             <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Sistema</p>
@@ -541,6 +531,24 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
           </button>
         </div>
       </aside>
+      {confirmDelete && (
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-4 bg-black/70" role="alertdialog" aria-modal="true" aria-label="Confirmar eliminação" onClick={()=>setConfirmDelete(null)}>
+          <div className="w-full max-w-[360px] rounded-2xl border border-red-500/40 bg-[#14100f] p-4 space-y-3 shadow-2xl" onClick={(e)=>e.stopPropagation()}>
+            <p className="text-sm font-bold text-red-100">Apagar {confirmDelete.label}?</p>
+            <p className="text-xs text-zinc-400">Isto não dá para desfazer.</p>
+            <div className="flex gap-2">
+              <button type="button" autoFocus className="flex-1 min-h-[48px] rounded-xl bg-red-500 text-white text-sm font-black" onClick={() => {
+                if (confirmDelete.kind === 'conversation' && confirmDelete.id) onDeleteConversation(confirmDelete.id);
+                if (confirmDelete.kind === 'project' && confirmDelete.id) onDeleteProject(confirmDelete.id);
+                if (confirmDelete.kind === 'game' && confirmDelete.id) setSavedGames(deleteSavedGame(loadSavedGames(), confirmDelete.id));
+                if (confirmDelete.kind === 'current') { onDeleteCurrentConversation(); onClose(); }
+                setConfirmDelete(null);
+              }}>Apagar de vez</button>
+              <button type="button" className="flex-1 min-h-[48px] rounded-xl bg-white/10 text-zinc-100 text-sm font-bold" onClick={() => setConfirmDelete(null)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

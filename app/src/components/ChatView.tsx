@@ -18,6 +18,7 @@ import {
   Search,
   Sparkles,
   Square,
+  Minus,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -76,7 +77,7 @@ interface ChatViewProps {
   onOpenProjectImages: (projectId: string) => void;
   onEditGalleryImage: (imageId: string) => void;
   onSendMessage: (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void;
-  onSubmitFeedback: (messageId: string, vote: 'up' | 'down', note?: string) => void;
+  onSubmitFeedback: (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
   projectSuggestion?: ProjectSuggestion | null; // v208
   onAcceptProjectSuggestion?: () => void;
   onDismissProjectSuggestion?: () => void;
@@ -483,17 +484,17 @@ interface MemoMessageBubbleProps {
   msg: ChatMessage;
   inlineYoutubeIds: Record<string, boolean>;
   isFeedbackOpen: boolean;
-  feedbackVote: 'up' | 'down' | null;
+  feedbackVote: 'up' | 'mid' | 'down' | null;
   feedbackNote: string;
   onPlayInlineYoutube: (previewId: string) => void;
   onOpenViewer: (item: WebPreviewItem, tab: 'visual' | 'text') => void;
   onOpenGalleryImage: (imageId: string, projectId: string) => void;
   onOpenProjectImages: (projectId: string) => void;
   onEditGalleryImage: (imageId: string) => void;
-  onStartFeedback: (msgId: string, vote: 'up' | 'down') => void;
+  onStartFeedback: (msgId: string, vote: 'up' | 'mid' | 'down') => void;
   onChangeFeedbackNote: (note: string) => void;
   onCancelFeedback: () => void;
-  onSaveFeedback: (msgId: string, vote: 'up' | 'down', note?: string) => void;
+  onSaveFeedback: (msgId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
   onQuoteMessage: (msg: ChatMessage) => void;
   onFollowUp: (text: string, msg: ChatMessage) => void;
   followUpDisabled: boolean;
@@ -959,7 +960,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             {msg.feedback ? (
               <span className="text-xs text-emerald-400 flex items-center gap-1">
                 <Check className="w-3.5 h-3.5" />
-                {msg.feedback.vote === 'up' ? 'Fixe (aprendido)' : 'Não fixe (aprendido)'}
+                {msg.feedback.vote === 'up' ? 'Fixe (aprendido)' : msg.feedback.vote === 'mid' ? 'Mais ou menos (aprendido)' : 'Não fixe (aprendido)'}
               </span>
             ) : (
               <div className="flex items-center gap-1.5">
@@ -971,6 +972,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                 >
 <ThumbsUp className="w-4 h-4" />
                 </button>
+                <button type="button" aria-label="Mais ou menos" onClick={() => onStartFeedback(msg.id, 'mid')} title="Mais ou menos" className="min-h-[44px] px-2 rounded-lg hover:bg-white/8 text-zinc-500 hover:text-amber-200 flex items-center justify-center gap-1 text-[11px] font-bold"><Minus className="w-4 h-4" /> Mais ou menos</button>
                 <button
                   type="button"
                   aria-label="Não fixe"
@@ -993,7 +995,9 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
               placeholder={
                 feedbackVote === 'up'
                   ? 'O que esteve fixe? (opcional)'
-                  : 'O que devo melhorar para ficar fixe?'
+                  : feedbackVote === 'mid'
+                    ? 'O que ficou mais ou menos? O que falta para ficar fixe?'
+                    : 'O que devo melhorar para ficar fixe?'
               }
               className="w-full min-h-[38px] px-3 rounded-lg bg-[#090d0b] border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
             />
@@ -1109,7 +1113,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [voiceError, setVoiceError] = useState('');
 
   const [feedbackDraftId, setFeedbackDraftId] = useState<string | null>(null);
-  const [feedbackDraftVote, setFeedbackDraftVote] = useState<'up' | 'down' | null>(null);
+  const [feedbackDraftVote, setFeedbackDraftVote] = useState<'up' | 'mid' | 'down' | null>(null);
   const [feedbackNote, setFeedbackNote] = useState('');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1136,7 +1140,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setViewerState({ item, tab });
   }, []);
 
-  const handleStartFeedback = useCallback((msgId: string, vote: 'up' | 'down') => {
+  const handleStartFeedback = useCallback((msgId: string, vote: 'up' | 'mid' | 'down') => {
     setFeedbackDraftId(msgId);
     setFeedbackDraftVote(vote);
     setFeedbackNote('');
@@ -1148,7 +1152,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   }, []);
 
   const handleSaveFeedback = useCallback(
-    (msgId: string, vote: 'up' | 'down', note?: string) => {
+    (msgId: string, vote: 'up' | 'mid' | 'down', note?: string) => {
       onSubmitFeedback(msgId, vote, note);
       setFeedbackDraftId(null);
       setFeedbackDraftVote(null);

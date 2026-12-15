@@ -541,12 +541,11 @@ export default function App() {
   };
 
   const handleDeleteProject = (id: string) => {
-    // v121: apagar pasta nunca apaga imagens — passam para a primeira pasta restante.
-    setGallery((prev) => {
-      const remaining = projects.filter((x) => x.id !== id);
-      const target = remaining[0]?.id || 'geral';
-      return prev.map((g) => ((g.projectId || 'geral') === id ? { ...g, projectId: target } : g));
-    });
+    // v270 (pedido do Joao): apagar o projeto no X apaga TUDO dele —
+    // conversas e imagens desse projeto (antes as imagens mudavam de pasta
+    // e parecia que o X nao funcionava). Confirmacao visivel no menu.
+    setGallery((prev) => prev.filter((g) => (g.projectId || 'geral') !== id));
+    deleteProjectMemory(id);
     setProjects((prev) => {
       const remaining = prev.filter((p) => p.id !== id);
       if (remaining.length === 0) {
@@ -2439,7 +2438,7 @@ export default function App() {
     }
   };
 
-  const handleSubmitFeedback = (messageId: string, vote: 'up' | 'down', note?: string) => {
+  const handleSubmitFeedback = (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => {
     const targetMsg = activeConversation.messages.find((m) => m.id === messageId);
     mutateProjectConversation(activeProject.id, activeConversation.id, (msgs) =>
       msgs.map((m) =>
@@ -2451,12 +2450,14 @@ export default function App() {
 
     addLessonSilently({
       category: 'feedback',
-      sentiment: vote === 'up' ? 'positive' : 'negative',
+      sentiment: vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative', // v270 mais ou menos
       summary:
         note ||
         (vote === 'up'
           ? 'Resposta aprovada pelo utilizador.'
-          : 'Resposta marcada para melhoria.'),
+          : vote === 'mid'
+            ? 'Resposta mais ou menos: parte certa, parte a melhorar — não treinar como boa nem má.'
+            : 'Resposta marcada para melhoria.'),
       context: targetMsg?.content.slice(0, 140),
     });
   };

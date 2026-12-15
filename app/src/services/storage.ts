@@ -174,7 +174,7 @@ export function validateMessage(raw: unknown, idx = 0): ChatMessage | null {
     quote, sources: sources?.length ? sources : undefined,
     searchNote: asStr(raw.searchNote, 500) || undefined,
     providerLabel: asStr(raw.providerLabel, 160) || undefined,
-    feedback: isRecord(raw.feedback) && (raw.feedback.vote === 'up' || raw.feedback.vote === 'down')
+    feedback: isRecord(raw.feedback) && (raw.feedback.vote === 'up' || raw.feedback.vote === 'mid' || raw.feedback.vote === 'down')
       ? { vote: raw.feedback.vote, note: asStr(raw.feedback.note, 1000) || undefined, savedAt: asNum(raw.feedback.savedAt, Date.now()) } : undefined,
     suggestions: asStrArray(raw.suggestions, 8, 240).length ? asStrArray(raw.suggestions, 8, 240) : undefined,
   };
@@ -1231,7 +1231,7 @@ export function exportDspyBundle(
         const q = conv.messages[i];
         const a = conv.messages[i + 1];
         if (q.role === 'user' && a.role === 'assistant') {
-          const score = a.feedback?.vote === 'up' ? 1.0 : a.feedback?.vote === 'down' ? 0.2 : 0.7;
+          const score = a.feedback?.vote === 'up' ? 1.0 : a.feedback?.vote === 'mid' ? 0.55 : a.feedback?.vote === 'down' ? 0.2 : 0.7; // v270 mid nao e positivo nem negativo
           demos.push({
             question: q.content,
             context_rules: activeRules,
