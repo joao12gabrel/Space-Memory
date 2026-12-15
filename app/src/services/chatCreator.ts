@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'sistemas-genero-painel-sincronizado-v267 mapa-subway-fechado-combinado-negacoes-v266 hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
+export const chatCreatorVersion = 'pesca-cabecalho-fontes-v285 sistemas-genero-painel-sincronizado-v267 mapa-subway-fechado-combinado-negacoes-v266 hibrido-subway-tiros-v261 rota-criacao-jogo-genero-ambiente-controlos-v251 subway-endless-comboios-faixas-moedas-v250 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 chat-cria-personagem-jogo-musica-efeitos-sandbox-v216';
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -88,6 +88,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
   }
   if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
     const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(tPos) ? 'endless' // v250 antes de corrida; v266 termos negados fora
+      : /pesca|peixe|fishing|cana de pesca|anzol/.test(tPos) ? 'fishing' // v285 pesca nunca adventure/forest
       : /futebol|bola|desporto|esporte/.test(tPos) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(tPos) ? 'fps'
       : /corrida|carro|kart|racing|velocidade/.test(tPos) ? 'racing' : /luta|boxe|murro/.test(tPos) ? 'fighting'
       : /terror|horror|sobrevivencia/.test(tPos) ? 'survival'
@@ -96,9 +97,9 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     const timeOfDay = /\b(noite|noturno|noturna|meia noite|madrugada)\b/.test(tPos) ? 'night' as const
       : /por do sol|entardecer|sunset/.test(tPos) ? 'sunset' as const : 'day' as const; // v251+v266
     const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
-      : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : 'forest';
+      : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : 'forest'; // v285
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv), timeOfDay }; // v251 ambiente/género/noite do prompt mandam
+      theme: genre === 'fishing' ? 'lago/cais' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv) , timeOfDay }; // v251 ambiente/género/noite do prompt mandam
   }
   return null;
 }
@@ -145,7 +146,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     // de verdade; criar um jogo substitui a cena anterior (backup/aviso),
     // em vez de deixar mapa/controlos de Plataformas por cima do pedido.
     const genre = cmd.genre || 'adventure';
-    const env = cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : 'forest');
+    const env = genre === 'fishing' ? 'island' : cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : 'forest'); // v285
     const endless = genre === 'endless';
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
@@ -153,7 +154,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
-      : genre === 'sports' ? 'Chuta a bola e marca pontos'
+      : genre === 'fishing' ? 'Lanca a cana, espera a boia morder e recolhe peixes' : genre === 'sports' ? 'Chuta a bola e marca pontos' // v285
       : genre === 'fps' ? 'Mira, dispara e sobrevive'
       : genre === 'fighting' ? 'Vence as rondas de luta'
       : genre === 'survival' ? 'Explora, recolhe e sobrevive'
@@ -213,7 +214,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
   }
   const saveWarning = cmd.kind === 'game' ? backupProjectIfUnsaved(project) : null; // v237 nunca perder o anterior
   const what = cmd.kind === 'character' ? `personagem **${cmd.name}** articulada (anda frente/trás/lados, braços e pés mexem, agacha/corre/salta)`
-    : cmd.kind === 'game' ? (cmd.genre === 'endless' && hasPositiveShooterAsk(cmd.instruction) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
+    : cmd.kind === 'game' ? (cmd.genre === 'endless' && hasPositiveShooterAsk(cmd.instruction) ? 'jogo **híbrido Subway + tiros**: loop/3 faixas/comboios/moedas E pistola/munições/inimigos nas faixas' : cmd.genre === 'endless' ? 'jogo **endless runner tipo metro** em cidade: loop infinito, 3 faixas, comboios/barreiras, moedas e controlos endless' : cmd.genre === 'fishing' ? 'jogo **pesca** no lago/cais com cana, boia e contador de peixes' : `jogo **${cmd.genre}** em ${cmd.theme || cmd.environment || 'floresta'}${cmd.timeOfDay === 'night' ? ' à noite 🌙' : ''} com controlos **${cmd.genre}** (não Plataformas)`)
     : cmd.kind === 'effects' ? `efeito **${cmd.theme}** (foco luminoso + onda; explosão/queda/partículas disparam no preview ao bater/cair/atacar)` : 'criação';
   return { project: next, code, ok: true, message: [
     `✨ **Criado pelo chat e validado em sandbox** (${chatCreatorVersion}): ${what}.`,

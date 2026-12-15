@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'rota-criacao-jogo-genero-ambiente-controlos-v251+subway-endless-comboios-faixas-moedas-v250+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
+export const gameCreatorSkillVersion = 'pesca-cabecalho-fontes-v285+rota-criacao-jogo-genero-ambiente-controlos-v251+subway-endless-comboios-faixas-moedas-v250+casas-portas-escadas-subterraneo-folego-missoes-projeto-v237+swipe-animais-semaforos-som-espacial-v236+imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235+pes-chao-personagens-variados-export-pwa-apk-v234+rapier-kaykit-kenney-v233+morte-mensagens-ambiente-contagem-publico-v232+skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227+glb-npc-inimigo-heroi-bracos-swipe-camara-v228+skins-acessorios-armas-veiculos-fontes-glb-v229+sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231+swipe-opcional-lava-mortal-agua-aviso-v230';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -51,19 +51,20 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
 export function buildBlueprint(instruction: string, fromImage = false, imageHint = ''): GameBlueprint {
   const t = normText(`${instruction} ${imageHint}`);
   const genre = /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
+    : /pesca|peixe|fishing|cana|anzol/.test(t) ? 'pesca' // v285 nunca aventura/floresta
     : /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
     : /corrida|carro/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
     : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura/plataformas';
-  const environment = /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
+  const environment = genre === 'pesca' ? 'lago/cais' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';
   const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
     : /bola/.test(t) ? 'personagem bola' : fromImage ? 'personagem inspirada na imagem (articulada; GLB rigado opcional nos Assets)' : 'heroi articulado';
   return {
     title: `Jogo ${genre} — ${environment}`, genre, environment, character, fromImage,
-    objective: genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas' : genre.includes('bola') ? 'Chuta e marca pontos' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
-    controls: genre.includes('endless') ? 'Endless: ◀ ▶ muda faixa, A/Espaco salta, C/▼ agacha, gamepad D-pad/A/B' : 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
+    objective: genre === 'pesca' ? 'Lanca a cana, espera a boia morder, recolhe e conta peixes' : genre.includes('endless') ? 'Corre sem fim entre comboios: 3 faixas, salta/agacha e apanha moedas' : genre.includes('bola') ? 'Chuta e marca pontos' : genre.includes('FPS') ? 'Mira, dispara e sobrevive' : 'Explora, apanha estrelas/moedas e chega a meta',
+    controls: genre === 'pesca' ? 'Pesca: X lanca cana, Y recolhe na mordida; analogico/teclado/gamepad do genero' : genre.includes('endless') ? 'Endless: ◀ ▶ muda faixa, A/Espaco salta, C/▼ agacha, gamepad D-pad/A/B' : 'Toque D-pad+A/X/Y/LT, teclado WASD/setas e gamepad (perfil do genero)',
     camera: 'Segue atras do jogador (📷 alterna frente/lado/topo), nunca debaixo do terreno',
     audio: 'Musica/ambiente do tema + sons salto/moeda/dano (Openverse CC0/CC BY ou sintese propria)',
     effects: 'Particulas explosao/queda/aterragem/confete conforme eventos',
@@ -91,7 +92,7 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
   const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(normText(instruction)) || /aventura|plataformas|endless/.test(bp.genre); // v250 moedas endless
   // v251: endless não leva GPS/minimapa por cima (loop/faixas/moedas já
   // estão aplicados); outros géneros ganham menu/moedas sem perder perfil.
-  const enriched = baseApplied.ok && !bp.genre.includes('endless')
+  const enriched = baseApplied.ok && !bp.genre.includes('endless') && bp.genre !== 'pesca' // v285 pesca sem menu/GPS/minimapa/inimigo genericos
     ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;
   const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n${wantsCoins ? '🪙 Moedas + ' : ''}Menu inicial + minimapa/GPS + HUD só com o que este jogo pede (taça/moedas/vida/munições conforme a ideia) ligados (v227).` } : baseApplied;

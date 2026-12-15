@@ -1620,8 +1620,8 @@ export default function App() {
           setThinkingStatus(`🔎 Passo 1/5 · A pesquisar referências/fontes do jogo (FreeToGame/Openverse/RAWG/GitHub/Wikipedia, sem copiar assets)…`); // v252
           try {
             const found = await searchWebWithSources(`${refGame || text} jogo regras género gameplay referências`, settings); blueprintSources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); // v252
-            const src = found.sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · ');
-            refNote = `\n🔎 Referência pesquisada: ${src || found.note || 'sem fontes novas — uso género/regras genéricas e assinalo a incerteza.'}${refGame ? `\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.` : ''}`; // v252
+            const src = validateGamePlan(text, blueprintSources).sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · '); // v285 so fontes do genero no cabecalho
+            refNote = `\n🔎 Referência pesquisada: ${src || 'sem fontes relevantes deste género — uso a base do género e assinalo a incerteza (irrelevantes fora).'} // v285${refGame ? `\n❓ Enquanto construía, perguntas para ti: ${referenceGameQuestions(refGame).slice(1).join(' ')} Podes responder agora ou esperar pelo resultado e ajustar depois.` : ''}`; // v252
           } catch { refNote = `\n🔎 Não consegui pesquisar fontes agora; construí com regras genéricas sem copiar assets.${refGame ? ` ❓ ${referenceGameQuestions(refGame).slice(1).join(' ')}` : ''}`; } // v252
           recordTabMemory('studio3d', projectId, `Blueprint/fontes pesquisados: ${refGame || text.slice(0, 120)}`); // v252
         }

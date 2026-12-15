@@ -7,8 +7,9 @@ import { World } from 'miniplex';
 import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
 import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
+import { validateGamePlan } from './gameGenreBases'; // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
 
-export const gameBlueprintEcsVersion = 'blueprint-sem-heranca-genero-v284+futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
+export const gameBlueprintEcsVersion = 'pesca-cabecalho-fontes-v285+blueprint-sem-heranca-genero-v284+futebol-completo-subway-puro-v272+sistemas-genero-painel-sincronizado-v267+mapa-subway-fechado-combinado-negacoes-v266+mapa-fechado-subway-paredes-tunel-v265+hibrido-subway-tiros-v261+blueprint-manda-cena-v253';
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -175,7 +176,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
-    sources: sources.filter((s, i, all) => /^https?:\/\//.test(s.url) && all.findIndex((x) => x.url.replace(/\/$/,'') === s.url.replace(/\/$/,'') || (normText(x.title) === normText(s.title) && x.origin === s.origin)) === i).slice(0, 6).map((s) => ({ ...s, imageUrl: /^https:\/\//.test(s.imageUrl || '') ? s.imageUrl : undefined })),
+    sources: validateGamePlan(prompt, sources).sources.filter((s) => sources.some((x) => x.url === s.url)).map((s) => sources.find((x) => x.url === s.url)!).filter((s, i, all) => /^https?:\/\//.test(s.url) && all.findIndex((x) => x.url.replace(/\/$/,'') === s.url.replace(/\/$/,'') || (normText(x.title) === normText(s.title) && x.origin === s.origin)) === i).slice(0, 6).map((s) => ({ ...s, imageUrl: /^https:\/\//.test(s.imageUrl || '') ? s.imageUrl : undefined })),
     attempt: previous.length + 1, learnedFromPrevious: learned,
     ...pres,
   };
@@ -396,7 +397,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
   const on = Object.entries(bp.relevant).filter(([, v]) => v).map(([k]) => k).join(', ');
   const off = Object.entries(bp.relevant).filter(([, v]) => !v).map(([k]) => k).join(', ');
   return [
-    `🧩 **Blueprint manda na cena (v267)** · tentativa ${bp.attempt}: ${sim.detail}`,
+    `🧩 **${bp.title} · ${bp.genre} em ${bp.environment}** — Blueprint manda na cena (v285) · tentativa ${bp.attempt}: ${sim.detail}`, // v285 cabecalho do genero real
     `• Mapa/layout: ${bp.layout}`,
     `• Câmara ${bp.camera.mode} (yaw ${bp.camera.yaw}°, pitch ${bp.camera.pitch}°) · paleta ${bp.palette.accent}/${bp.palette.menu}`,
     `• Só sistemas deste jogo ligados: ${on}. Desligados: ${off}.`,
@@ -404,7 +405,7 @@ export function blueprintMessage(bp: GameBlueprint): string {
     `• Sistemas: ${bp.systems.map((s) => `${s.name}${s.created ? ' (criado do zero)' : ''}`).join(' · ')}`,
     bp.missingSystems.length ? `• Não existia na aba e foi criado: ${bp.missingSystems.join(' · ')} (variáveis ${Object.keys(bp.variables).join(', ')}).` : '• Todos os sistemas já existiam na aba Jogo 3D.',
     bp.learnedFromPrevious.length ? `• Aprendido da tentativa anterior: ${bp.learnedFromPrevious.join(' · ')}.` : '',
-    bp.sources.length ? `• Fontes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte pública voltou desta vez; blueprint pelo prompt/género, sem inventar referências.',
+    bp.sources.length ? `• Fontes relevantes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte relevante deste género voltou (irrelevantes fora); blueprint pela base do género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
 export const BLUEPRINT_ECS_KNOWLEDGE = 'SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
@@ -415,7 +416,7 @@ export function validateBlueprintEcs(): boolean {
   const base = sanitizeStudio3DProject({ name:'teste', objects:[], durationFrames:96, fps:24, shading:'solid', updatedAt:0 } as Studio3DProject);
   const subway = applyBlueprintToProject(base, bp);
   const names = subway.objects.map((o) => o.name).join(' ');
-  const fishBp = buildGameBlueprint('cria um jogo de pesca com oxigénio', 'adventure', 'forest', []);
+  const fishBp = buildGameBlueprint('cria um jogo de pesca com oxigénio', 'adventure', 'forest', [{title:'PSO2',url:'https://example.com/pso2',origin:'FreeToGame',snippet:'sci-fi action rpg'},{title:'Battlefield REDSEC',url:'https://example.com/bf',origin:'FreeToGame',snippet:'shooter battle royale'},{title:'Fishing lake',url:'https://example.com/fish',origin:'FreeToGame',snippet:'fishing rod lake boat fish'}]); // v285 fontes irrelevantes fora
   const fish = applyBlueprintToProject(subway, fishBp);
   const fishNames = fish.objects.map((o) => o.name).join(' ');
   return sim.ok && bp.systems.some((s) => s.id === 'comboios-faixas')
@@ -425,7 +426,7 @@ export function validateBlueprintEcs(): boolean {
     && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
     && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)
     && fish.game?.logic?.variables.peixes === 0 && fish.game?.logic?.variables.oxigenio === 100
-    && fish.game?.logic?.systems.ammoEnabled === false && normalizeWorld3D(fish.world).timeOfDay==='day' && fish.game?.controlProfile==='fishing'
+    && fishBp.genre==='fishing' && fishBp.environment==='island' && fishBp.sources.length===1 && fishBp.sources[0].title.includes('Fishing') && blueprintMessage(fishBp).includes('Pesca na margem · fishing em island') && !blueprintMessage(fishBp).includes('PSO2') && fish.game?.logic?.systems.ammoEnabled === false && normalizeWorld3D(fish.world).timeOfDay==='day' && fish.game?.controlProfile==='fishing'
     && (()=>{const hy=applyBlueprintToProject(base,buildGameBlueprint('cria jogo tipo Subway Surfers com tiros, pistola e inimigos nas faixas','endless','city',[]));const hn=hy.objects.map(o=>o.name).join(' ');return hy.game?.logic?.blueprint?.sceneKind==='endless-metro-shooter'&&/Comboio/.test(hn)&&hy.objects.filter(o=>o.role==='enemy').length>=2&&hy.game?.logic?.systems.ammoEnabled===true&&hy.game?.logic?.systems.inventoryEnabled===false&&hy.game?.logic?.hud.ammoEnabled===true&&normalizeWorld3D(hy.world).mode==='endless'&&hy.game?.controlProfile==='endless';})()
     && buildGameBlueprint('cria jogo Subway sem pistola','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria Subway Surfers sem disparar alvos','endless','city',[]).sceneKind==='endless-metro'
