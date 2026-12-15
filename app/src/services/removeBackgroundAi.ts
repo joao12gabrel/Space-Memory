@@ -5,7 +5,7 @@
 // sem upload da foto. Se falhar (sem rede/memória), quem chama usa o método
 // local por cor e diz isso honestamente.
 
-export const REMOVE_BG_AI_VERSION = 'remove-bg-rmbg14-v138 rmbg-mascara-validada-v139 rmbg-mascara-refinada-v140';
+export const REMOVE_BG_AI_VERSION = 'remove-bg-rmbg14-v138 rmbg-mascara-validada-v139 rmbg-mascara-refinada-v140 rmbg-leve-sem-encravar-v142';
 
 let modelPromise: Promise<{ model: any; processor: any; RawImage: any }> | null = null;
 
@@ -36,7 +36,11 @@ async function loadModel(onStatus?: (msg: string) => void) {
     })();
     modelPromise.catch(() => { modelPromise = null; });
   }
-  return modelPromise;
+  // v142: sem ficar preso para sempre a carregar (página bugada no telemóvel).
+  return Promise.race([
+    modelPromise,
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Tempo esgotado a carregar a IA de fundo.')), 120000)),
+  ]);
 }
 
 /** Mantém só o maior componente ligado da máscara (o sujeito), removendo
@@ -117,15 +121,20 @@ export async function removeBackgroundWithAi(
 ): Promise<string> {
   const { model, processor, RawImage } = await loadModel(onStatus);
   onStatus?.('IA a recortar o sujeito… pode demorar alguns segundos no telemóvel.');
-  // v140: o modelo recebe quadrado; preencher com as bordas em vez de
-  // esticar a foto (proporção real ajuda a identificar o sujeito).
-  const side = Math.max(sourceCanvas.width, sourceCanvas.height);
-  const padX = Math.floor((side - sourceCanvas.width) / 2);
-  const padY = Math.floor((side - sourceCanvas.height) / 2);
+  // v142: modelo trabalha no máximo a 1024px (antes até 1536px encravava
+  // telemóveis); a máscara volta ao tamanho original sem mudar proporção.
+  const maxSide = Math.max(sourceCanvas.width, sourceCanvas.height);
+  const scale = Math.min(1, 1024 / maxSide);
+  const side = Math.max(8, Math.round(maxSide * scale));
+  const drawnW = Math.max(1, Math.round(sourceCanvas.width * scale));
+  const drawnH = Math.max(1, Math.round(sourceCanvas.height * scale));
+  const padX = Math.floor((side - drawnW) / 2);
+  const padY = Math.floor((side - drawnH) / 2);
   const padded = document.createElement('canvas'); padded.width = side; padded.height = side;
   const pctx = padded.getContext('2d')!;
+  pctx.imageSmoothingEnabled = true; pctx.imageSmoothingQuality = 'high';
   pctx.drawImage(sourceCanvas, 0, 0, sourceCanvas.width, sourceCanvas.height, 0, 0, side, side);
-  pctx.globalAlpha = 0.35; pctx.drawImage(sourceCanvas, padX, padY); pctx.globalAlpha = 1;
+  pctx.globalAlpha = 0.35; pctx.drawImage(sourceCanvas, padX, padY, drawnW, drawnH); pctx.globalAlpha = 1;
   const image = await RawImage.fromURL(padded.toDataURL('image/png'));
   const { pixel_values } = await processor(image);
   const { output } = await model({ input: pixel_values });
@@ -137,8 +146,10 @@ export async function removeBackgroundWithAi(
   for (let i = 0; i < side * side; i++) { const v = squareMask.data[i * mChannels]; mData.data[i * 4] = v; mData.data[i * 4 + 1] = v; mData.data[i * 4 + 2] = v; mData.data[i * 4 + 3] = 255; }
   mctx.putImageData(mData, 0, 0);
   const cropCanvas = document.createElement('canvas'); cropCanvas.width = sourceCanvas.width; cropCanvas.height = sourceCanvas.height;
-  cropCanvas.getContext('2d')!.drawImage(maskCanvas, padX, padY, sourceCanvas.width, sourceCanvas.height, 0, 0, sourceCanvas.width, sourceCanvas.height);
-  const mask = { data: cropCanvas.getContext('2d')!.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height).data, channels: 4 };
+  const cctx = cropCanvas.getContext('2d')!;
+  cctx.imageSmoothingEnabled = true; cctx.imageSmoothingQuality = 'high';
+  cctx.drawImage(maskCanvas, padX, padY, drawnW, drawnH, 0, 0, sourceCanvas.width, sourceCanvas.height);
+  const mask = { data: cctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height).data, channels: 4 };
 
   const out = document.createElement('canvas');
   out.width = sourceCanvas.width;
