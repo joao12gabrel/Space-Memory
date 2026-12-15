@@ -49,6 +49,8 @@ import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '
 import { BACKGROUND_PRESETS, FRAME_PRESETS, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
 import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, type DetectedMark } from '../services/textLogoDetect'; // detetar-texto-logo-v170
+import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type GalleryEffect } from '../services/effectsGallery'; // efeitos-galeria-meta-v173
+import { improveSvgWithAi } from '../services/svgAi'; // efeitos-ia-v173
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
 
@@ -167,6 +169,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [bgWebQuery, setBgWebQuery] = useState('praia por do sol');
   const [bgWebResults, setBgWebResults] = useState<LicensedImageResult[]>([]);
   const [bgBusy, setBgBusy] = useState(false);
+  const [effectCategory, setEffectCategory] = useState<EffectCategory>('para-ti'); // efeitos-galeria-meta-v173
+  const [effectIntensity, setEffectIntensity] = useState(100);
+  const [effectBusy, setEffectBusy] = useState('');
+  const [aiEffectSvg, setAiEffectSvg] = useState('');
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
 
   // Linha do tempo / histórico
@@ -2075,6 +2081,44 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     return cleanCanvas.toDataURL('image/png');
   };
 
+
+  // efeitos-galeria-meta-v173: galeria estilo Meta. Código = píxeis reais
+  // sobre a composição atual, como camada nova por cima (ocultar/apagar em
+  // Camadas ou Desfazer volta atrás). IA = visão recria em SVG ilustrado.
+  const applyGalleryEffect = async (ef: GalleryEffect) => {
+    if (effectBusy) return;
+    if (ef.id === 'original') { const next = { ...adjustments, effect: 'none' as const }; setAdjustments(next); pushHistory(layers, next, 'Efeito: Original'); setObjectStatus('Original: filtro rápido removido. Camadas de efeito apagam-se em Camadas.'); return; }
+    setEffectBusy(ef.id);
+    try {
+      const snapshot = await renderCleanSnapshotDataUrl('png');
+      if (ef.kind === 'ai') {
+        const settings = loadSettings();
+        const img = await loadImage(snapshot);
+        const scale = Math.min(1, 768 / Math.max(img.naturalWidth, img.naturalHeight));
+        const small = document.createElement('canvas');
+        small.width = Math.max(1, Math.round(img.naturalWidth * scale)); small.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const sctx = small.getContext('2d'); if (!sctx) throw new Error('Canvas indisponível.');
+        sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, small.width, small.height);
+        sctx.drawImage(img, 0, 0, small.width, small.height);
+        const result = await improveSvgWithAi({ settings, imageDataUrl: small.toDataURL('image/jpeg', 0.88), width: canvasSize.width, height: canvasSize.height, guess: item.visionTitle || item.name || '', prompt: item.prompt, style: 'effect', effectStyle: ef.aiStyle, onStatus: setObjectStatus });
+        setAiEffectSvg(result.svg);
+        const href = URL.createObjectURL(new Blob([result.svg], { type: 'image/svg+xml' }));
+        const a = document.createElement('a'); a.href = href; a.download = `space-memory-efeito-${ef.id}.svg`; a.rel = 'noopener';
+        document.body.appendChild(a); a.click(); a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(href), 60000);
+        setObjectStatus(`✅ ${ef.label} descarregado em SVG (${result.providerLabel}): ilustração vetorial da visão, não fotografia. Prévia abaixo nos Efeitos.`);
+        return;
+      }
+      const effected = await applyEffectToDataUrl(snapshot, ef.id, effectIntensity / 100, Math.max(canvasSize.width, canvasSize.height));
+      const layer: EditorLayer = { id: `efeito_${ef.id}_${Date.now()}`, name: `Efeito: ${ef.label}`, type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: effected, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 };
+      const next = [...layers, layer];
+      setLayers(next); setActiveLayerId(layer.id);
+      pushHistory(next, adjustments, `Efeito: ${ef.label}`);
+      setObjectStatus(`✅ Efeito ${ef.label} aplicado como camada por cima (${effectIntensity}%). Ocultar/apagar em Camadas ou Desfazer volta atrás. Guardar/PNG/JPG sai com o efeito.`);
+    } catch (err) { failStatus(`Efeito ${ef.label} falhou`, err); }
+    finally { setEffectBusy(''); }
+  };
+
   const handleExportImage = async (format: 'png' | 'jpg') => {
     let url: string;
     try { url = await renderCleanSnapshotDataUrl(format); }
@@ -2862,7 +2906,41 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         )}
 
         {activeTool === 'effects' && (
-          <div className="max-w-lg mx-auto flex flex-wrap gap-2">
+          <div className="max-w-lg mx-auto space-y-3">
+            <div>
+              <p className="text-xs font-black text-zinc-100">✨ Efeitos</p>
+              <p className="text-[11px] text-zinc-400">Código = efeito real na foto, sem quota. IA = visão (OpenRouter/NVIDIA/Gemini) recria em SVG ilustrado, com a tua chave. Toca num cartão para aplicar.</p>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Categorias de efeitos">
+              {EFFECT_CATEGORIES.map((cat) => (
+                <button key={cat.id} type="button" role="tab" aria-selected={effectCategory === cat.id} onClick={() => setEffectCategory(cat.id)} className={`min-h-[40px] px-3.5 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${effectCategory === cat.id ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>{cat.label}</button>
+              ))}
+            </div>
+            <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Intensidade (código)
+              <input type="range" min={20} max={100} value={effectIntensity} onChange={(e) => setEffectIntensity(Number(e.target.value))} aria-label="Intensidade do efeito" className="flex-1 accent-emerald-500" />{effectIntensity}%
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {GALLERY_EFFECTS.filter((ef) => ef.category === effectCategory).map((ef) => (
+                <button key={ef.id} type="button" disabled={!!effectBusy} onClick={() => void applyGalleryEffect(ef)} aria-label={`Aplicar efeito ${ef.label}`} className="rounded-2xl overflow-hidden border border-white/12 bg-white/4 text-left disabled:opacity-60">
+                  <span className="relative block">
+                    <img src={item.imageUrl} alt="" loading="lazy" className="w-full h-24 object-cover bg-zinc-800" style={{ filter: ef.previewFilter }} />
+                    <span className="absolute top-1.5 left-1.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-black/65 text-emerald-200">{ef.kind === 'ai' ? '✨ IA' : 'Código'}</span>
+                    {effectBusy === ef.id && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[11px] font-black text-white">⏳ A aplicar…</span>}
+                  </span>
+                  <span className="block px-2 pt-1.5 text-[11px] font-black text-zinc-100 leading-tight">{ef.label}</span>
+                  <span className="block px-2 pb-2 text-[9px] leading-tight text-zinc-400">{ef.hint}</span>
+                </button>
+              ))}
+            </div>
+            {aiEffectSvg && (
+              <div className="rounded-2xl border border-fuchsia-300/30 bg-fuchsia-400/8 p-2">
+                <p className="text-[11px] font-black text-fuchsia-100 mb-1.5">Prévia do efeito IA (SVG ilustrado)</p>
+                <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(aiEffectSvg)}`} alt="Prévia do efeito IA" className="w-full max-h-64 object-contain rounded-xl bg-white" />
+              </div>
+            )}
+            <div>
+              <p className="text-[11px] font-black text-zinc-300 mb-1.5">Filtros rápidos (sem camada nova)</p>
+              <div className="flex flex-wrap gap-2">
             {(
               [
                 { id: 'none', label: 'Original' },
@@ -2898,6 +2976,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 {ef.label}
               </button>
             ))}
+              </div>
+            </div>
           </div>
         )}
 

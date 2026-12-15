@@ -7,6 +7,7 @@ import { SHAPE_KINDS, floodFillMask, shapeDragPoints, sprayDots, traceFeedbackAd
 import type { AppSettings } from '../types/spaceMemory';
 import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-vetorizar-v159
 import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes } from '../services/tracePaint'; // trace-pintura-clone-v161
+import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type GalleryEffect } from '../services/effectsGallery'; // efeitos-galeria-meta-v173
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'paint' | 'clone' | 'recolor' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand'; // trace-pintura-clone-v161
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string; cloneFrom?: SketchPoint }
@@ -82,6 +83,11 @@ export const DrawingStudio: React.FC<{
   const [aiPaint, setAiPaint] = useState('');
   const [aiPaintProvider, setAiPaintProvider] = useState('');
   const [aiPaintBusy, setAiPaintBusy] = useState(false);
+  const [effectCategory, setEffectCategory] = useState<EffectCategory>('para-ti'); // efeitos-galeria-meta-v173
+  const [effectIntensity, setEffectIntensity] = useState(100);
+  const [effectBusy, setEffectBusy] = useState('');
+  const [aiEffect, setAiEffect] = useState('');
+  const [originalTraceUrl] = useState(initialTraceUrl || '');
   const [ghost, setGhost] = useState<{ label: string; strokes: Stroke[] } | null>(null);
   const [guideStep, setGuideStep] = useState(0);
   const [smooth, setSmooth] = useState(true);
@@ -818,6 +824,57 @@ export const DrawingStudio: React.FC<{
       setNotice(`⚠️ Pintura IA não conseguiu agora: ${err instanceof Error ? err.message : 'sem rota de visão a responder.'} A 🎨 Pintura local e o Clone continuam disponíveis.`);
     } finally { setAiPaintBusy(false); render(); }
   };
+
+  // efeitos-galeria-meta-v173: galeria estilo Meta no trace. Código aplica
+  // na foto de referência (Guardar/PNG/JPG sai com o efeito; Original
+  // repõe). IA recria a folha em SVG com o estilo (chave no telemóvel).
+  const applyGalleryEffect = async (ef: GalleryEffect) => {
+    if (effectBusy) return;
+    if (ef.id === 'original') {
+      if (originalTraceUrl) { setTraceUrl(originalTraceUrl); setNotice('Original reposto: foto de referência sem efeito.'); }
+      else setNotice('Sem foto original para repor — carrega uma foto de referência primeiro.');
+      return;
+    }
+    setEffectBusy(ef.id);
+    try {
+      if (ef.kind === 'ai') {
+        if (!settings) { setNotice('⚠️ Efeito IA indisponível aqui: abre o trace a partir das Imagens. Os efeitos Código continuam.'); return; }
+        if (!exportWithPhoto && visibleStrokes.length === 0) { setNotice('⚠️ Folha vazia para o efeito IA: mostra a foto ou desenha primeiro.'); return; }
+        const loaded = await loadTraceClean(exportWithPhoto);
+        if (traceUrl && exportWithPhoto && !loaded) { setNotice('⚠️ Não consegui ler esta foto para enviar à visão (CORS). Importa-a para a galeria e abre o Trace a partir dela.'); return; }
+        const off = document.createElement('canvas'); off.width = W; off.height = H;
+        render(true, off, exportWithPhoto);
+        const scale = Math.min(1, 768 / Math.max(W, H));
+        const small = document.createElement('canvas');
+        small.width = Math.max(1, Math.round(W * scale)); small.height = Math.max(1, Math.round(H * scale));
+        const sctx = small.getContext('2d'); if (!sctx) throw new Error('Canvas indisponível.');
+        sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, small.width, small.height);
+        sctx.drawImage(off, 0, 0, small.width, small.height);
+        const result = await improveSvgWithAi({ settings, imageDataUrl: small.toDataURL('image/jpeg', 0.88), width: W, height: H, guess: guess.guess, prompt: initialPrompt, style: 'effect', effectStyle: ef.aiStyle, onStatus: setNotice });
+        setAiEffect(result.svg);
+        downloadSvgText(result.svg, `space-memory-efeito-${ef.id}.svg`);
+        setNotice(`✅ ${ef.label} descarregado em SVG (${result.providerLabel}): ilustração vetorial da visão. Prévia no painel Efeitos; vota 👍/👎 se ficou bom/mau.`);
+        return;
+      }
+      if (!traceUrl) { setNotice('⚠️ Efeito Código aplica na foto de referência — carrega uma foto para trace primeiro (ou usa os efeitos IA sobre o desenho).'); return; }
+      const loaded = await loadTraceClean(true);
+      const img = traceImgRef.current;
+      if (!loaded || !img || !img.naturalWidth) { setNotice('⚠️ Não consegui ler esta foto para o efeito (CORS). Importa-a para a galeria e abre o Trace a partir dela.'); return; }
+      const cap = document.createElement('canvas');
+      const sc = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+      cap.width = Math.max(1, Math.round(img.naturalWidth * sc)); cap.height = Math.max(1, Math.round(img.naturalHeight * sc));
+      const cctx = cap.getContext('2d'); if (!cctx) throw new Error('Canvas indisponível.');
+      cctx.drawImage(img, 0, 0, cap.width, cap.height);
+      const effected = await applyEffectToDataUrl(cap.toDataURL('image/png'), ef.id, effectIntensity / 100, 1280);
+      setTraceUrl(effected); setIncludeTrace(true);
+      if (traceOpacity < 0.5) setTraceOpacity(0.85);
+      setNotice(`✅ Efeito ${ef.label} aplicado à foto (${effectIntensity}%). Guardar/PNG/JPG sai com o efeito; Original repõe a foto.`);
+      scrollToCanvas();
+    } catch (err) {
+      setNotice(`⚠️ Efeito ${ef.label} não conseguiu agora: ${err instanceof Error ? err.message : 'erro desconhecido.'} A foto ficou como estava.`);
+    } finally { setEffectBusy(''); render(); }
+  };
+
   // trace-pintura-clone-ativa-v172: ativar Pintura/Clone nunca é silencioso.
   // Antes os botões do painel só faziam setTool com a folha longe acima:
   // no telemóvel parecia que nada acontecia. Agora: aviso visível no topo,
@@ -1047,6 +1104,38 @@ export const DrawingStudio: React.FC<{
         </section>
 
 
+
+        <section aria-label="Efeitos estilo Meta" className="rounded-2xl border border-emerald-300/30 bg-emerald-400/[0.06] p-3 space-y-2 landscape:col-start-2">
+          <p className="text-xs font-bold text-emerald-50">✨ Efeitos</p>
+          <p className="text-[11px] leading-relaxed text-zinc-300">Como na Meta: <b>Para ti · Spotlight · Film Effects · Ilustração</b>. <b>Código</b> aplica na foto real, sem quota (Super HD, Flash, Esboço, Animé…). <b>IA</b> usa a visão que já tens (OpenRouter/NVIDIA/Gemini) e recria em SVG ilustrado.</p>
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Categorias de efeitos do trace">
+            {EFFECT_CATEGORIES.map((cat) => (
+              <button key={cat.id} type="button" role="tab" aria-selected={effectCategory === cat.id} onClick={() => setEffectCategory(cat.id)} className={`min-h-[40px] px-3.5 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${effectCategory === cat.id ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>{cat.label}</button>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Intensidade (código)
+            <input type="range" min={20} max={100} value={effectIntensity} onChange={(e) => setEffectIntensity(Number(e.target.value))} aria-label="Intensidade do efeito no trace" className="flex-1 accent-emerald-500" />{effectIntensity}%
+          </label>
+          <div className="grid grid-cols-3 gap-2">
+            {GALLERY_EFFECTS.filter((ef) => ef.category === effectCategory).map((ef) => (
+              <button key={ef.id} type="button" disabled={!!effectBusy} onClick={() => void applyGalleryEffect(ef)} aria-label={`Aplicar efeito ${ef.label} no trace`} className="rounded-2xl overflow-hidden border border-white/12 bg-white/4 text-left disabled:opacity-60">
+                <span className="relative block">
+                  {traceUrl ? <img src={traceUrl} alt="" loading="lazy" className="w-full h-20 object-cover bg-zinc-800" style={{ filter: ef.previewFilter }} /> : <span className="block w-full h-20 bg-gradient-to-br from-emerald-500/50 via-sky-500/40 to-fuchsia-500/50" style={{ filter: ef.previewFilter }} />}
+                  <span className="absolute top-1.5 left-1.5 text-[9px] font-black px-1.5 py-0.5 rounded-full bg-black/65 text-emerald-200">{ef.kind === 'ai' ? '✨ IA' : 'Código'}</span>
+                  {effectBusy === ef.id && <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[11px] font-black text-white">⏳ A aplicar…</span>}
+                </span>
+                <span className="block px-2 pt-1.5 text-[11px] font-black text-zinc-100 leading-tight">{ef.label}</span>
+                <span className="block px-2 pb-2 text-[9px] leading-tight text-zinc-400">{ef.hint}</span>
+              </button>
+            ))}
+          </div>
+          {aiEffect && (
+            <div className="space-y-1.5">
+              <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(aiEffect)}`} alt="Prévia do efeito IA no trace" className="w-full rounded-xl border border-emerald-300/30 bg-white" />
+              <button type="button" onClick={() => downloadSvgText(aiEffect, 'space-memory-efeito-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Efeito IA outra vez</button>
+            </div>
+          )}
+        </section>
 
         <section aria-label="Pintura realista com IA" className="rounded-2xl border border-pink-300/30 bg-pink-400/[0.07] p-3 space-y-2 landscape:col-start-2">
           <p className="text-xs font-bold text-pink-50">🎨 Pintura IA realista sobre o trace</p>
