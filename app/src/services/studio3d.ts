@@ -16,6 +16,12 @@ export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
+export type ActorBehavior3D = 'idle' | 'talk' | 'patrol' | 'chase' | 'guard' | 'wander' | 'fly'; // jogador-animado-npc-inimigos-spawn-v220
+export type SpawnMode3D = 'fixed' | 'random';
+export const ACTOR_BEHAVIOR_LABEL: Record<ActorBehavior3D, string> = {
+  idle: 'Parado', talk: 'Falar / missão', patrol: 'Patrulhar', chase: 'Perseguir jogador',
+  guard: 'Guardar ponto', wander: ' vaguear'.trim(), fly: 'Voar em círculo',
+};
 export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim' | 'aim' | 'kick' | 'punch';
 
 export interface Keyframe3D {
@@ -126,6 +132,8 @@ export interface Object3D {
   locked: boolean;
   animation: Animation3DKind;
   animPhase?: number; // v219 fase da passada (runtime, ligada à distância)
+  behavior?: ActorBehavior3D; objective?: string; dialogue?: string; // v220 NPC/inimigo
+  spawnMode?: SpawnMode3D; spawnRadius?: number; actorSpeed?: number; actorHealth?: number;
   animSpeed: number;
   animAmp: number;
   keyframes: Keyframe3D[];
@@ -249,7 +257,7 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
     material: kind === 'plane' ? 'grass' : kind === 'character' ? 'fabric' : kind === 'ball' ? 'checker' : 'smooth', textureScale: 1, textureStrength: kind === 'ball' ? 0.45 : 0.75, emissive: 0, opacity: 1,
     x: 0, y: kind === 'plane' ? -1.05 : 0, z: 0, rx: kind === 'plane' ? -90 : 0, ry: 0, rz: 0,
     sx: kind === 'plane' ? 7 : 1, sy: kind === 'plane' ? 7 : 1, sz: 1,
-    visible: true, locked: false, animation: kind === 'character' || kind === 'glb' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
+    visible: true, locked: false, behavior: 'idle', objective: '', dialogue: '', spawnMode: 'fixed', spawnRadius: 5, actorSpeed: 1, actorHealth: 3, animation: kind === 'character' || kind === 'glb' ? 'idle' : kind === 'ball' ? 'bounce' : 'none',
     animSpeed: 1, animAmp: 1, keyframes: [],
   };
   if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
@@ -259,15 +267,22 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
 }
 
 export function defaultStudio3DProject(): Studio3DProject {
-  const hero = makeObject3D('character', 'Personagem', '#10b981');
-  hero.animation = 'walk'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
+  const hero = makeObject3D('character', 'Herói animado', '#10b981');
+  hero.animation = 'idle'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
+  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
+  const npc = makeObject3D('character', 'Aldeão', '#06b6d4');
+  npc.role = 'npc'; npc.collection = 'Jogo · NPCs'; npc.x = -3.2; npc.z = -2.4; npc.animation = 'wave';
+  npc.behavior = 'talk'; npc.objective = 'Dar a missão ao jogador'; npc.dialogue = 'Apanha as moedas e cuidado com o Guarda!';
+  const enemy = makeObject3D('character', 'Guarda', '#ef4444');
+  enemy.role = 'enemy'; enemy.collection = 'Jogo · Inimigos'; enemy.x = 4.2; enemy.z = -3.4; enemy.animation = 'walk';
+  enemy.behavior = 'patrol'; enemy.objective = 'Proteger a zona e empurrar o jogador'; enemy.spawnMode = 'random'; enemy.spawnRadius = 4;
   const ball = makeObject3D('sphere', 'Bola', '#f59e0b');
   ball.material = 'lava'; ball.emissive = 0.45; ball.role = 'item'; ball.collection = 'Jogo · Itens'; ball.x = 1.8; ball.y = -0.35; ball.sx = ball.sy = ball.sz = 0.65; ball.animation = 'bounce';
   const box = makeObject3D('cube', 'Caixa', '#38bdf8');
   box.material = 'wood'; box.x = -1.9; box.y = -0.45; box.ry = 28; box.animation = 'spin';
   const floor = makeObject3D('plane', 'Chão', '#14532d');
   floor.locked = true; floor.collection = 'Cena';
-  return { name: 'O meu jogo 3D', objects: [floor, hero, ball, box], game: { ...DEFAULT_GAME3D }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
+  return { name: 'O meu jogo 3D', objects: [floor, hero, npc, enemy, ball, box], game: { ...DEFAULT_GAME3D }, world: { ...DEFAULT_WORLD3D }, durationFrames: 96, fps: 24, shading: 'solid', updatedAt: Date.now() };
 }
 
 
@@ -384,6 +399,13 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     animation: (ANIMS.has(String(o.animation)) ? o.animation : base.animation) as Animation3DKind,
     animSpeed: clamp(finiteOr(o.animSpeed, 1), 0.1, 3),
     animAmp: clamp(finiteOr(o.animAmp, 1), 0.1, 3),
+    behavior: (['idle','talk','patrol','chase','guard','wander','fly'].includes(String(o.behavior)) ? o.behavior : base.behavior) as ActorBehavior3D,
+    objective: typeof o.objective === 'string' ? o.objective.slice(0, 180) : '',
+    dialogue: typeof o.dialogue === 'string' ? o.dialogue.slice(0, 220) : '',
+    spawnMode: o.spawnMode === 'random' ? 'random' : 'fixed',
+    spawnRadius: clamp(finiteOr(o.spawnRadius, 5), 0, 32),
+    actorSpeed: clamp(finiteOr(o.actorSpeed, 1), 0, 4),
+    actorHealth: Math.round(clamp(finiteOr(o.actorHealth, 3), 1, 99)),
     keyframes: Array.isArray(o.keyframes) ? o.keyframes.slice(0, 120).map((k) => ({
       frame: Math.round(clamp(finiteOr(k?.frame, 0), 0, 100000)),
       x: finiteOr(k?.x, 0), y: finiteOr(k?.y, 0), z: finiteOr(k?.z, 0),
@@ -419,13 +441,34 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   };
 }
 
+/** v220: jogador por omissão tem de mexer braços/pernas/pés. GLB com clips
+ * reais fica; GLB estático (ex.: Garden Gnome) não é apagado — passa a NPC
+ * e entra o herói articulado no spawn. */
+export function isAnimatedPlayer(o: Object3D | undefined): boolean {
+  return !!o && (o.kind === 'character' || (o.kind === 'glb' && !!o.glb?.animations?.length));
+}
+export function ensureAnimatedPlayer(projectIn: Studio3DProject): Studio3DProject {
+  const project = sanitizeStudio3DProject(projectIn);
+  const player = project.objects.find((o) => o.role === 'player');
+  if (isAnimatedPlayer(player)) return project;
+  const hero = makeObject3D('character', 'Herói animado', '#10b981');
+  hero.role = 'player'; hero.collection = 'Jogo · Jogador'; hero.animation = 'idle';
+  hero.x = player?.x ?? 0; hero.z = player?.z ?? 0; hero.y = 0;
+  hero.objective = 'Explorar, falar com NPC e completar o objetivo';
+  const objects = project.objects.map((o) => o.id === player?.id
+    ? { ...o, role: 'npc' as const, collection: 'Jogo · NPCs', x: o.x + 2.4, behavior: 'talk' as const,
+        objective: o.objective || 'Personagem da cena: falar com o jogador', dialogue: o.dialogue || 'Olá! Eu fico aqui na cena.' }
+    : o);
+  return { ...project, objects: [...objects, hero].slice(0, 120), updatedAt: Date.now() };
+}
+
 export function loadStudio3DProject(): Studio3DProject {
   try {
     const raw = localStorage.getItem(STUDIO3D_KEY);
     if (!raw) return defaultStudio3DProject();
     const p = JSON.parse(raw) as Studio3DProject;
     if (!p || !Array.isArray(p.objects)) return defaultStudio3DProject();
-    const clean = sanitizeStudio3DProject(p);
+    const clean = ensureAnimatedPlayer(sanitizeStudio3DProject(p)); // v220
     // v200: câmara antiga afastada/lateral passa para perto do jogador.
     if ((p.game?.cameraYaw ?? -24) === -24 && (p.game?.cameraPitch ?? 18) === 18 && (p.game?.cameraZoom ?? 1.05) === 1.05) {
       clean.game = { ...clean.game!, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'perto do jogador · segue suave/natural' };
@@ -490,7 +533,7 @@ export function addGalleryCharacter3D(p: Studio3DProject, item: GalleryItem, ani
   const object = makeObject3D('sprite', label, '#ffffff');
   object.galleryId = item.id;
   if (/^https?:\/\//i.test(item.imageUrl)) object.imageUrl = item.imageUrl;
-  object.role = role; object.collection = role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'item' ? 'Jogo · Itens' : 'Personagens reais';
+  object.role = role; object.collection = role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'item' ? 'Jogo · Itens' : role === 'npc' ? 'Jogo · NPCs' : 'Personagens reais';
   object.animation = animation;
   object.x = (p.objects.filter((o) => o.kind === 'sprite').length % 3 - 1) * 1.5;
   const objects = role === 'player'

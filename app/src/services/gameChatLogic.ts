@@ -9,9 +9,10 @@
 import { normText } from './chatGalleryTasks';
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
-  DEFAULT_GAME3D, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
-  type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type Studio3DProject,
-} from './studio3d';
+  ACTOR_BEHAVIOR_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D,
+  sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
+  type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
+} from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
 export const gameChatLogicVersion = 'game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
@@ -19,16 +20,19 @@ export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
   'Logica ilimitada por composicao: gatilhos inicio/moeda/item/inimigo/ataque/salto/interagir/tempo/pontos/chegar-ao-GPS -> acoes pontos/moedas/vidas/mensagem/ganhar/perder/velocidade/salto/voltar-ao-spawn/efeito, com limiares e variaveis.',
   'Sistemas prontos a ligar por texto: moedas apanhaveis com valor/objetivo, menu inicial e de pausa, minimapa com jogador/itens/inimigos/NPC, GPS com alvo/distancia/seta, objetivos e mensagens.',
+  'NPC/inimigos com nome, spawn fixo ou aleatorio, comportamento (patrulha/persegue/guarda/vagueia/voa/fala), objetivo e dialogo editaveis no chat ou no mapa da aba Jogo 3D. Jogador por omissao e articulado/rigado animado; GLB estatico passa a NPC sem ser apagado.',
   'Editar posicoes falando ou na aba: "move Caixa para x=3 z=-2", "move o inimigo 2 para a esquerda", sliders/numeros/setas nas Propriedades (X/Y/Z mundo inteiro).',
   'Musica/efeitos sonoros/visuais, personagens, ambientes, assets/fontes licenciadas e datasets entram pelo mesmo chat; sandbox valida codigo, personagem em pe, limites e fisica antes de aplicar.',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective';
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player';
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
   x?: number; z?: number; targetName?: string;
   rule?: GameLogicRule; moveName?: string; dx?: number; dy?: number; dz?: number; abs?: { x?: number; y?: number; z?: number };
+  actorRole?: 'npc' | 'enemy'; actorName?: string; behavior?: ActorBehavior3D; spawnMode?: SpawnMode3D;
+  spawnRadius?: number; actorObjective?: string; dialogue?: string; species?: string;
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -85,6 +89,31 @@ function parseRule(raw: string, t: string): GameLogicRule | null {
   return makeLogicRule(trigger, action, value, threshold, message, raw.trim().slice(0, 90));
 }
 
+
+function behaviorFromText(t: string): ActorBehavior3D | undefined {
+  if (/persegu|segue o jogador|ataca o jogador|cac[ao]/.test(t)) return 'chase';
+  if (/patrulh/.test(t)) return 'patrol';
+  if (/guardar|protege|vigia|defende/.test(t)) return 'guard';
+  if (/vague|passeia|anda pelo mapa|explora/.test(t)) return 'wander';
+  if (/voa|voar|circulo no ar|passaro/.test(t)) return 'fly';
+  if (/fala|conversa|missao|dialogo/.test(t)) return 'talk';
+  if (/parado|quieto|idle/.test(t)) return 'idle';
+  return undefined;
+}
+function actorFields(text: string, t: string) {
+  const objectiveEditM = text.match(/^objetivo\s+(?:do|da|de)\s+.+?\s+(?:é|e|:)\s+(.+)$/i);
+  const objectiveM = objectiveEditM || text.match(/objetivo\s*(?:é|e|:|de)?\s+(.+?)(?=\s+(?:spawn|comportamento|fala|diz)\b|$)/i);
+  const dialogueM = text.match(/(?:fala|diz|diálogo|dialogo)\s*[:“"]([^"”]{2,180})["”]?/i);
+  return {
+    behavior: behaviorFromText(t),
+    spawnMode: (/aleatori|random|surpresa/.test(t) ? 'random' : /fixo|fixa|marcado/.test(t) ? 'fixed' : undefined) as SpawnMode3D | undefined,
+    spawnRadius: num(t, /raio\s*(?:de\s*)?(\d+(?:[.,]\d+)?)/),
+    actorObjective: objectiveM?.[1]?.trim().replace(/[.!]$/, '').slice(0, 180),
+    dialogue: dialogueM?.[1]?.trim().slice(0, 220),
+    x: num(t, /\bx\s*=\s*(-?\d+(?:[.,]\d+)?)/), z: num(t, /\bz\s*=\s*(-?\d+(?:[.,]\d+)?)/),
+  };
+}
+
 export function parseGameChatCommand(raw: string): GameChatCommand | null {
   const text = String(raw || '').trim(); const t = normText(text);
   if (!text) return null;
@@ -95,6 +124,28 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   }
   const question = /\?\s*$/.test(text) && !/^(cria|faz|mete|poe|adiciona|move|muda|liga|desliga|quando|se)\b/.test(t);
   if (question) return null;
+
+  // v220 jogador animado por omissão (braços/pernas/pés mexem de verdade).
+  if (/\b(jogador|personagem principal|heroi)\b/.test(t) && /\b(animad|rigad|articulad|mexe|andar|braco|perna)/.test(t)
+      && /\b(usa|usar|troca|muda|mete|poe|coloca|quero|preciso|fica)\b/.test(t)) {
+    return { kind: 'animated-player', instruction: text };
+  }
+  // v220 criar/editar NPC e inimigos: nome, spawn, comportamento, objetivo.
+  const actorWord = /\b(inimigos?|npcs?|personagens? maus?|guardas?|aldeaos?|passaros? inimigos?)\b/.test(t);
+  const editActor = /\b(spawn|comportamento|objetivo|fala|dialogo)\b/.test(t) && /\b(do|da|de|para o|para a)\b/.test(t);
+  if (actorWord || editActor) {
+    const fields = actorFields(text, t); if (/^objetivo\b/.test(t)) fields.behavior = undefined; if (/^spawn\b/.test(t)) fields.behavior = undefined;
+    const nameM = text.match(/chamad[oa]s?\s+([A-Za-zÀ-ÿ0-9 _-]{2,32}?)(?=\s+(?:em|spawn|objetivo|comportamento|fala|diz|aleat|fixo|patrulha|persegue|guarda|vagueia|voa)\b|$)/i)
+      || text.match(/(?:spawn|comportamento|objetivo|fala|diálogo|dialogo)\s+(?:do|da|de)\s+([A-Za-zÀ-ÿ0-9 _-]{2,32}?)(?=\s+(?:é|e|:|aleat|fixo|em|para|patrulha|patrulhar|persegue|perseguir|guardar|vagueia|vaguear|voa|voar|fala)(?=\s|$)|$)/i);
+    const create = /\b(cria|criar|adiciona|adicionar|mete|poe|coloca|quero|preciso|gera)\b/.test(t) && actorWord;
+    const role: 'npc' | 'enemy' = /\bnpc|aldeao/.test(t) && !/inimigo/.test(t) ? 'npc' : 'enemy';
+    if (create || editActor) {
+      return { kind: 'spawn', instruction: text, actorRole: role,
+        count: create ? Math.max(1, Math.min(12, num(t, /(\d+)\s*(?:inimigos|npcs|guardas|aldeaos|passaros)/) ?? 1)) : 0,
+        actorName: nameM?.[1]?.trim(), species: /passaro/.test(t) ? 'Pássaro' : /robo/.test(t) ? 'Robô' : /zombie|zumbi/.test(t) ? 'Zombie' : undefined,
+        ...fields };
+    }
+  }
 
   // Mover objeto por nome/coordenadas/direcao (editar posicoes falando).
   const moveM = t.match(/\b(?:move|mover|desloca|coloca|poe|mete|posiciona)\s+(?:o\s+|a\s+)?(.+?)(?:\s+para\b|\s+em\b|\s+\d|\s+x\s*=|$)/);
@@ -190,13 +241,15 @@ export function logicCode(project: Studio3DProject): string {
     `moedas enabled=${logic.coinsEnabled} valor=${logic.coinValue} objetivo=${logic.coinTarget}`,
     `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}"`,
     `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
+    ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
+      `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
     ...logic.rules.map((r) => `regra "${r.name}" quando=${r.trigger}${r.threshold != null ? ` limiar=${r.threshold}` : ''} -> ${r.action} valor=${r.value}${r.message ? ` mensagem="${r.message}"` : ''}`),
   ];
   return lines.join('\n');
 }
 
 export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCommand): { project: Studio3DProject; message: string; code: string; ok: boolean } {
-  let project = sanitizeStudio3DProject(projectIn);
+  let project = ensureAnimatedPlayer(sanitizeStudio3DProject(projectIn)); // v220
   const notes: string[] = [];
 
   if (cmd.kind === 'build') {
@@ -252,6 +305,51 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     logic.rules.push(makeLogicRule('coin', 'win', 0, logic.coinTarget, undefined, `Apanhar ${logic.coinTarget} moedas ganha o jogo`));
     notes.push('regra inicial: apanhar as moedas ganha');
   }
+
+  if (cmd.kind === 'animated-player') {
+    const pl = project.objects.find((o) => o.role === 'player');
+    notes.push(`jogador animado/rigado: ${pl?.name || 'Herói animado'} (braços, pernas e pés mexem; GLB estático ficou como NPC, sem apagar)`);
+  }
+  if (cmd.kind === 'spawn') {
+    if (cmd.count && cmd.count > 0) {
+      const player = project.objects.find((o) => o.role === 'player');
+      const baseName = cmd.actorName || cmd.species || (cmd.actorRole === 'npc' ? 'Aldeão' : 'Guarda');
+      const created: Object3D[] = [];
+      for (let i = 0; i < cmd.count; i++) {
+        const a = makeObject3D('character', cmd.count > 1 ? `${baseName} ${i + 1}` : baseName,
+          cmd.actorRole === 'npc' ? '#06b6d4' : cmd.species === 'Pássaro' ? '#38bdf8' : '#ef4444');
+        const ang = (i / Math.max(1, cmd.count)) * Math.PI * 2 + 0.7;
+        a.role = cmd.actorRole; a.collection = cmd.actorRole === 'npc' ? 'Jogo · NPCs' : 'Jogo · Inimigos';
+        a.x = cmd.x ?? Math.round(((player?.x ?? 0) + Math.cos(ang) * 4.5) * 10) / 10;
+        a.z = cmd.z ?? Math.round(((player?.z ?? 0) + Math.sin(ang) * 4.5) * 10) / 10;
+        a.behavior = cmd.behavior || (cmd.actorRole === 'npc' ? 'talk' : 'patrol');
+        a.animation = a.behavior === 'fly' ? 'bounce' : a.behavior === 'talk' ? 'wave' : 'walk';
+        a.spawnMode = cmd.spawnMode || 'fixed'; a.spawnRadius = cmd.spawnRadius ?? 5;
+        a.objective = cmd.actorObjective || (cmd.actorRole === 'npc' ? 'Dar ajuda/missão ao jogador' : 'Patrulhar e proteger a zona');
+        a.dialogue = cmd.dialogue || (cmd.actorRole === 'npc' ? 'Olá! Precisas de ajuda?' : '');
+        if (cmd.species === 'Pássaro') { a.sx = a.sy = a.sz = 0.72; a.y = 1.5; a.behavior = cmd.behavior || 'fly'; }
+        created.push(a);
+      }
+      project = { ...project, objects: [...project.objects, ...created].slice(0, 120) };
+      notes.push(`${created.length} ${cmd.actorRole === 'npc' ? 'NPC' : 'inimigo(s)'}: ${created.map((o) => `${o.name} (${o.spawnMode} em ${o.x},${o.z}, ${ACTOR_BEHAVIOR_LABEL[o.behavior || 'idle']}, objetivo: ${o.objective})`).join('; ')}`);
+    } else {
+      const wanted = normText(cmd.actorName || '');
+      const target = project.objects.find((o) => (o.role === 'npc' || o.role === 'enemy') && wanted && normText(o.name) === wanted)
+        || project.objects.find((o) => (o.role === 'npc' || o.role === 'enemy') && wanted && normText(o.name).includes(wanted))
+        || project.objects.find((o) => o.role === cmd.actorRole);
+      if (!target) return { project: projectIn, code: '', ok: false, message: '⚠️ Não encontrei esse NPC/inimigo. Cria primeiro: “adiciona um inimigo chamado Guarda spawn aleatório patrulha”. Nada foi alterado.' };
+      const patched = { ...target,
+        ...(cmd.behavior ? { behavior: cmd.behavior, animation: cmd.behavior === 'fly' ? 'bounce' as const : cmd.behavior === 'talk' ? 'wave' as const : 'walk' as const } : {}),
+        ...(cmd.spawnMode ? { spawnMode: cmd.spawnMode } : {}),
+        ...(cmd.spawnRadius != null ? { spawnRadius: cmd.spawnRadius } : {}),
+        ...(cmd.actorObjective ? { objective: cmd.actorObjective } : {}),
+        ...(cmd.dialogue ? { dialogue: cmd.dialogue } : {}),
+        ...(cmd.x != null ? { x: cmd.x } : {}), ...(cmd.z != null ? { z: cmd.z } : {}) };
+      project = { ...project, objects: project.objects.map((o) => o.id === target.id ? patched : o) };
+      notes.push(`${target.name}: spawn ${patched.spawnMode} em ${patched.x},${patched.z} raio ${patched.spawnRadius}, ${ACTOR_BEHAVIOR_LABEL[patched.behavior || 'idle']}, objetivo: ${patched.objective || '—'}`);
+    }
+  }
+
   if (cmd.kind === 'objective' && cmd.title) {
     game.objective = cmd.title; notes.push(`objetivo: ${cmd.title}`);
   }
@@ -298,6 +396,7 @@ export const GAME_CHAT_HELP = [
   GAME_CHAT_KNOWLEDGE,
   'Exemplos: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “mete 20 moedas que valem 5 pontos” · “cria menu inicial chamado Aventura” · “liga o minimapa” · “GPS para a Estrela” / “GPS x=6 z=-6”',
   'Lógica: “quando apanhar 10 moedas ganha o jogo” · “quando bater no inimigo perde 1 vida” · “a cada 10 segundos ganha 5 pontos” · “quando saltar mostra mensagem: Boa!” · “quando chegar ao GPS ganha o jogo”',
+  'NPC/inimigos: “adiciona 3 inimigos chamados Guarda spawn aleatório raio 8 patrulha objetivo proteger o castelo” · “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão” · “spawn do Guarda aleatório” · “comportamento do Guarda perseguir” · “usa jogador animado”.',
   'Posições: “move Caixa para x=3 z=-2” · “move o inimigo 2 para a esquerda” · também sliders/números/setas em Propriedades.',
   'Conversa normal continua conversa; só comandos claros de construção executam. Sandbox valida antes de aplicar.',
 ].join('\n');

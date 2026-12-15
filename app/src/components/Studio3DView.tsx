@@ -29,7 +29,7 @@ import type { StockImageKeys } from '../services/imageWebSearch';
 import {
   addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
-  CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, flushStudio3DSave, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
+  ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
 } from '../services/studio3d';
 
@@ -644,13 +644,42 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   onChange={(e) => {
                     const role = e.target.value as Game3DRole;
                     update({ ...project, objects: project.objects.map((o) => o.id === selected.id
-                      ? { ...o, role, collection: role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'item' ? 'Jogo · Itens' : o.collection }
+                      ? { ...o, role, collection: role === 'player' ? 'Jogo · Jogador' : role === 'enemy' ? 'Jogo · Inimigos' : role === 'npc' ? 'Jogo · NPCs' : role === 'item' ? 'Jogo · Itens' : o.collection }
                       : role === 'player' && o.role === 'player' ? { ...o, role: 'npc' as const } : o) });
                   }}
                   className="mt-1 w-full min-h-[42px] rounded-lg bg-zinc-900 border border-white/10 px-2 text-sm">
                   {(Object.keys(GAME3D_ROLE_LABEL) as Game3DRole[]).map((role) => <option key={role} value={role}>{GAME3D_ROLE_LABEL[role]}</option>)}
                 </select>
               </label>
+
+              {(selected.role === 'npc' || selected.role === 'enemy') && (
+              <div className="rounded-xl border border-red-300/25 bg-red-400/[.06] p-2 space-y-2">
+                <p className="text-[11px] font-black text-red-100">{selected.role === 'npc' ? '💬 NPC' : '👹 Inimigo'} · spawn, comportamento e objetivo</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-[11px] text-zinc-400">Comportamento
+                    <select value={selected.behavior || 'idle'} disabled={selected.locked}
+                      onChange={(e) => patch(selected.id, { behavior: e.target.value as ActorBehavior3D, animation: e.target.value === 'fly' ? 'bounce' : e.target.value === 'talk' ? 'wave' : 'walk' })}
+                      className="mt-1 w-full min-h-[42px] rounded-lg bg-zinc-900 border border-white/10 px-2 text-sm">
+                      {(Object.keys(ACTOR_BEHAVIOR_LABEL) as ActorBehavior3D[]).map((b) => <option key={b} value={b}>{ACTOR_BEHAVIOR_LABEL[b]}</option>)}
+                    </select></label>
+                  <label className="text-[11px] text-zinc-400">Spawn
+                    <select value={selected.spawnMode || 'fixed'} disabled={selected.locked}
+                      onChange={(e) => patch(selected.id, { spawnMode: e.target.value as 'fixed' | 'random' })}
+                      className="mt-1 w-full min-h-[42px] rounded-lg bg-zinc-900 border border-white/10 px-2 text-sm">
+                      <option value="fixed">📍 Fixo neste ponto</option><option value="random">🎲 Aleatório no raio</option>
+                    </select></label>
+                </div>
+                {slider('Raio do spawn', selected.spawnRadius ?? 5, 0, 16, 0.5, (spawnRadius) => patch(selected.id, { spawnRadius }))}
+                {slider('Velocidade do ator', selected.actorSpeed ?? 1, 0, 3, 0.1, (actorSpeed) => patch(selected.id, { actorSpeed }))}
+                <label className="block text-[11px] text-zinc-400">Objetivo dele
+                  <input value={selected.objective || ''} disabled={selected.locked} placeholder="ex.: proteger o castelo"
+                    onChange={(e) => patch(selected.id, { objective: e.target.value.slice(0, 180) })}
+                    className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
+                <label className="block text-[11px] text-zinc-400">Fala ao interagir (Y)
+                  <input value={selected.dialogue || ''} disabled={selected.locked} placeholder="ex.: Boa sorte, herói!"
+                    onChange={(e) => patch(selected.id, { dialogue: e.target.value.slice(0, 220) })}
+                    className="mt-1 w-full min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2.5 text-sm" /></label>
+              </div>)}
               {/* v218 editar posicoes na aba: sliders mundo inteiro + numeros + setas */}
               <div className="rounded-xl border border-cyan-300/25 bg-cyan-400/[.06] p-2 space-y-2">
                 <p className="text-[11px] font-black text-cyan-100">📍 Posição de {selected.name} — X {selected.x.toFixed(1)} · Y {selected.y.toFixed(1)} · Z {selected.z.toFixed(1)}</p>
@@ -807,6 +836,60 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   </div>))}
               </div>}
               <p className="text-[11px] text-zinc-400">Pelo chat: “cria um jogo com 12 moedas, menu, GPS e minimapa” · “quando apanhar 10 moedas ganha o jogo” · “a cada 10 segundos ganha 5 pontos” · “GPS para a Estrela” · “move Caixa 2 para a direita”. DEFAULT {DEFAULT_GAME_LOGIC.coinTarget} moedas.</p>
+            </div>); })()}
+
+          {/* jogador-animado-npc-inimigos-spawn-v220: mapa de spawns editável */}
+          {(() => { const actors = project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy');
+            const playerObj = project.objects.find((o) => o.role === 'player');
+            const addActor = (role: 'npc' | 'enemy') => {
+              const n = actors.filter((o) => o.role === role).length + 1;
+              const a = makeObject3D('character', role === 'npc' ? `Aldeão ${n}` : `Guarda ${n}`, role === 'npc' ? '#06b6d4' : '#ef4444');
+              a.role = role; a.collection = role === 'npc' ? 'Jogo · NPCs' : 'Jogo · Inimigos';
+              a.x = role === 'npc' ? -3.2 : 4.2; a.z = -2.6 - n * 0.8;
+              a.behavior = role === 'npc' ? 'talk' : 'patrol'; a.animation = role === 'npc' ? 'wave' : 'walk';
+              a.spawnMode = role === 'enemy' ? 'random' : 'fixed'; a.spawnRadius = 5;
+              a.objective = role === 'npc' ? 'Dar ajuda/missão ao jogador' : 'Patrulhar e proteger a zona';
+              a.dialogue = role === 'npc' ? 'Olá! Precisas de ajuda?' : '';
+              update({ ...project, objects: [...project.objects, a].slice(0, 120) }); setSelectedId(a.id);
+              setNotice(`${role === 'npc' ? '💬 NPC' : '👹 Inimigo'} ${a.name} criado — toca no mapa para o spawn, edita nome/objetivo nas Propriedades ou pelo chat.`);
+            };
+            const halfMap = Math.max(8, normalizeWorld3D(project.world).size / 2);
+            const toPct = (v: number) => Math.max(2, Math.min(98, 50 + (v / halfMap) * 48));
+            return (
+            <div className="rounded-xl bg-black/25 border border-red-300/25 p-2.5 space-y-2">
+              <p className="text-xs font-black">🧍 Jogador animado · 💬 NPCs · 👹 Inimigos e spawns</p>
+              <p className="text-[11px] text-zinc-300">Jogador: <b>{playerObj?.name || 'nenhum'}</b> {isAnimatedPlayer(playerObj) ? '✓ mexe braços/pernas/pés' : '⚠️ estático'} · {actors.length} ator(es) com nome, spawn, comportamento e objetivo.</p>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => { const next = ensureAnimatedPlayer(project); update(next); const pl = next.objects.find((o) => o.role === 'player'); if (pl) setSelectedId(pl.id); setNotice('🧍 Jogador animado ativo — braços, pernas e pés mexem ao andar/correr/saltar. GLB estático ficou como NPC.'); }}
+                  className="min-h-[44px] px-3 rounded-full bg-emerald-400 text-emerald-950 text-xs font-black">🧍 Usar jogador animado</button>
+                <button type="button" onClick={() => addActor('npc')} className="min-h-[44px] px-3 rounded-full bg-cyan-400 text-cyan-950 text-xs font-black">+ NPC</button>
+                <button type="button" onClick={() => addActor('enemy')} className="min-h-[44px] px-3 rounded-full bg-red-400 text-red-950 text-xs font-black">+ Inimigo</button>
+              </div>
+              <div role="button" aria-label="Mapa de spawns: toca para mover o ator selecionado" tabIndex={0}
+                className="relative w-full aspect-[16/10] rounded-2xl bg-emerald-950/80 border border-white/15 overflow-hidden touch-manipulation"
+                onClick={(e) => { if (!selected || (selected.role !== 'npc' && selected.role !== 'enemy')) { setNotice('Seleciona um NPC/inimigo na lista e toca no mapa para marcar o spawn.'); return; }
+                  const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
+                  const x = Math.round((((e.clientX - r.left) / r.width) * 2 - 1) * halfMap * 10) / 10;
+                  const z = Math.round((((e.clientY - r.top) / r.height) * 2 - 1) * halfMap * 10) / 10;
+                  patch(selected.id, { x, z }); setNotice(`📍 Spawn de ${selected.name}: X=${x} Z=${z} (${selected.spawnMode === 'random' ? `aleatório raio ${selected.spawnRadius ?? 5}` : 'fixo'}).`); }}>
+                <span className="absolute text-[10px] font-bold text-white/60 left-2 top-1">🗺️ Mapa · toca = spawn do selecionado</span>
+                {playerObj && <span title={playerObj.name} className="absolute -translate-x-1/2 -translate-y-1/2 text-base" style={{ left: `${toPct(playerObj.x)}%`, top: `${toPct(playerObj.z || 0)}%` }}>🧍</span>}
+                {actors.map((o) => (
+                  <button key={o.id} type="button" title={`${o.name} · ${ACTOR_BEHAVIOR_LABEL[o.behavior || 'idle']} · ${o.objective || ''}`}
+                    onClick={(e) => { e.stopPropagation(); setSelectedId(o.id); }}
+                    className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-[34px] min-h-[34px] rounded-full text-sm border ${selected?.id === o.id ? 'bg-white text-black border-white' : o.role === 'enemy' ? 'bg-red-500/85 border-red-200' : 'bg-cyan-400/85 border-cyan-100'}`}
+                    style={{ left: `${toPct(o.x)}%`, top: `${toPct(o.z || 0)}%` }}>{o.role === 'enemy' ? '👹' : '💬'}</button>))}
+              </div>
+              <div className="space-y-1.5">
+                {actors.map((o) => (
+                  <button key={o.id} type="button" onClick={() => { setSelectedId(o.id); scrollToSection('studio3d-propriedades'); }}
+                    className={`w-full min-h-[44px] text-left rounded-lg border px-2.5 py-1.5 text-[11px] ${selected?.id === o.id ? 'bg-white/12 border-white/40' : 'bg-white/5 border-white/10'}`}>
+                    <b>{o.role === 'enemy' ? '👹' : '💬'} {o.name}</b> · {o.spawnMode === 'random' ? `🎲 spawn aleatório raio ${o.spawnRadius ?? 5}` : '📍 spawn fixo'} ({o.x.toFixed(1)},{(o.z || 0).toFixed(1)}) · {ACTOR_BEHAVIOR_LABEL[o.behavior || 'idle']}<br />
+                    <span className="text-zinc-400">Objetivo: {o.objective || '—'}{o.dialogue ? ` · “${o.dialogue}”` : ''}</span>
+                  </button>))}
+                {!actors.length && <p className="text-[11px] text-zinc-400">Sem NPC/inimigos — usa + NPC / + Inimigo ou diz no chat: “adiciona 3 inimigos chamados Guarda spawn aleatório patrulha”.</p>}
+              </div>
+              <p className="text-[11px] text-zinc-400">Pelo chat: “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão” · “spawn do Guarda aleatório raio 8” · “comportamento do Guarda perseguir” · “objetivo do Guarda é proteger o castelo”.</p>
             </div>); })()}
           {/* skill-3d-inteligente-v188: referências, regras próprias e câmara */}
           <div className="rounded-xl bg-black/25 border border-white/10 p-2.5 space-y-2">

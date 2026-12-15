@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Expand, Gamepad2, Heart, Pause, Play, RotateCcw, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
+import { CAMERA_FOLLOW_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, followCameraPitch, followCameraYaw, nextCameraFollowMode, projectGrid, projectPoint3D, projectScene, sanitizeCameraFollowMode, sanitizeGameLogic, type CameraFollowMode, type Studio3DProject } from '../services/studio3d'; // camara-segue-frente-tras-toast-v215
 import { evaluateLogicRules } from '../services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, type EffectKind, type Particle } from '../services/gameEffects'; // efeitos-explosao-queda-particulas-v209
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
@@ -23,11 +23,13 @@ interface Runtime {
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
   coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
   gaitPhase:number;footSide:number; // v219 passada ligada à distância
+  actors:Map<string,{x:number;z:number;vx:number;vz:number;phase:number;health:number;seed:number;dead:boolean}>; // v220 NPC/inimigos
 }
 
-export function Game3DPreview({ project, gallery, onClose }: {
+export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   project: Studio3DProject; gallery: GalleryItem[]; onClose: () => void;
 }) {
+  const project = ensureAnimatedPlayer(projectIn); // v220 jogador animado por omissão
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
   const player = project.objects.find((o) => o.role === 'player' && o.visible)
@@ -46,7 +48,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[]});
+  const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean}>});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
@@ -61,7 +63,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[]});setRunId(v=>v+1);},[game.lives]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{}});setRunId(v=>v+1);},[game.lives]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -112,8 +114,17 @@ export function Game3DPreview({ project, gallery, onClose }: {
     const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
-      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,invincibleUntil:0,attackUntil:0,
+      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
       attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0};
+
+    // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
+    // nunca em cima do jogador; cada um com posição/comportamento próprios.
+    for(const o of project.objects.filter(a=>(a.role==='npc'||a.role==='enemy')&&a.visible)){
+      let ax=o.x,az=o.z||0;
+      if(o.spawnMode==='random'){const r=Math.max(1,o.spawnRadius??5);const ang=Math.random()*Math.PI*2;const dist=r*(0.35+Math.random()*0.65);ax+=Math.cos(ang)*dist;az+=Math.sin(ang)*dist;
+        if(Math.hypot(ax-player.x,az-(player.z||0))<2.6){ax=player.x+3.2;az=(player.z||0)-2.4;}}
+      rt.actors.set(o.id,{x:ax,z:az,vx:0,vz:0,phase:Math.random()*6,health:o.actorHealth??3,seed:Math.random()*100,dead:false});
+    }
     let raf=0,last=performance.now(),frame=0,padPrev=new Set<GameAction>();
     const imageFor=(url:string)=>{let img=imageCacheRef.current.get(url);
       if(!img){img=new Image();img.src=url;imageCacheRef.current.set(url,img);}return img;};
@@ -188,11 +199,28 @@ export function Game3DPreview({ project, gallery, onClose }: {
           const len=Math.hypot(desiredVx,desiredVz);
           if(len>speed){desiredVx*=speed/len;desiredVz*=speed/len;}
         }
-        const enemyOffsets:Record<string,{x:number}>={};
-        for(const e of project.objects.filter(o=>o.role==='enemy'))enemyOffsets[e.id]={x:rt.enemyOffset};
-        const colliderObjects=project.objects.map(o=>o.role==='enemy'?{...o,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)}
-          :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)});
-        const colliders=endless?[]:collidersFromObjects(colliderObjects,groundAt,enemyOffsets);
+        // v220 comportamentos NPC/inimigo por nome/objetivo
+        for(const o of project.objects.filter(a=>(a.role==='npc'||a.role==='enemy')&&a.visible)){
+          const st=rt.actors.get(o.id); if(!st||st.dead)continue;
+          const dxp=rt.body.x-st.x,dzp=rt.body.z-st.z,distP=Math.hypot(dxp,dzp)||1;
+          const baseSpeed=(o.role==='enemy'?game.enemySpeed:0.75)*(o.actorSpeed??1);
+          let mvx=0,mvz=0; const beh=o.behavior||(o.role==='enemy'?'patrol':'talk');
+          if(beh==='patrol'){const tx=o.x+Math.sin(now/1400+st.seed)*Math.min(3.2,o.spawnRadius??5);mvx=(tx-st.x)*0.9;mvz=((o.z||0)-st.z)*0.9;}
+          else if(beh==='chase'&&distP<9&&distP>0.78){mvx=dxp/distP*baseSpeed;mvz=dzp/distP*baseSpeed;}
+          else if(beh==='guard'){if(distP<5&&distP>0.8){mvx=dxp/distP*baseSpeed;mvz=dzp/distP*baseSpeed;}else{mvx=(o.x-st.x)*0.7;mvz=((o.z||0)-st.z)*0.7;}}
+          else if(beh==='wander'){const h=st.seed+Math.floor(now/2600);mvx=Math.cos(h*2.39)*baseSpeed*0.65;mvz=Math.sin(h*2.39)*baseSpeed*0.65;
+            if(Math.hypot(st.x-o.x,st.z-(o.z||0))>(o.spawnRadius??5)){mvx=(o.x-st.x)*0.6;mvz=((o.z||0)-st.z)*0.6;}}
+          else if(beh==='fly'){const r=Math.min(4,Math.max(1.4,o.spawnRadius??4));const tx=o.x+Math.cos(now/900+st.seed)*r,tz=(o.z||0)+Math.sin(now/900+st.seed)*r;mvx=(tx-st.x)*1.6;mvz=(tz-st.z)*1.6;}
+          st.vx=mvx+st.vx*0.82;st.vz=mvz+st.vz*0.82;
+          const stepLen=Math.hypot(st.vx,st.vz)*dt;st.x+=st.vx*dt;st.z+=st.vz*dt;
+          st.x=Math.max(-half,Math.min(half,st.x));st.z=Math.max(-half,Math.min(half,st.z));
+          if(stepLen>0.001)st.phase+=stepLen*5.2;
+        }
+        const actorOffsets:Record<string,{x:number;z:number}>={};
+        for(const o of project.objects){const st=rt.actors.get(o.id);if(st)actorOffsets[o.id]={x:st.x-o.x,z:st.z-(o.z||0)};}
+        const colliderObjects=project.objects.map(o=>{const st=rt.actors.get(o.id);return st?{...o,x:st.x,z:st.z,y:groundAt(st.x,st.z)+0.95}
+          :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};});
+        const colliders=endless?[]:collidersFromObjects(colliderObjects.filter(o=>!rt.actors.get(o.id)?.dead),groundAt,{});
         const phys=stepPhysics(rt.body,{vx:desiredVx,vz:desiredVz,jumpPressed:pressed.has('jump')&&!active.has('crouch'),now},dt,
           {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul,bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
@@ -225,39 +253,40 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(pressed.has('camera')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB alterna atrás/frente/lado/topo
         if(pressed.has('attack')&&now>=rt.attackReadyAt){
           rt.attackUntil=now+260;rt.attackReadyAt=now+420;
-          const enemy=project.objects.find(o=>o.role==='enemy'&&o.visible);
-          if(enemy&&Math.abs(rt.body.x-(enemy.x+rt.enemyOffset))<1.15&&Math.abs(rt.body.z-(enemy.z||0))<1){
-            rt.enemyKnock=rt.dir*1.4;rt.score+=5;fireLogic('attack',now);say('⚔️ Acerto! +5',now);navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',enemy.x+rt.enemyOffset,rt.body.y+0.5,enemy.z||0,1.25);fx('explosion',enemy.x+rt.enemyOffset,rt.body.y+0.35,enemy.z||0,0.55);
+          const enemy=project.objects.filter(o=>o.role==='enemy'&&o.visible&&!rt.actors.get(o.id)?.dead)
+            .sort((a,b)=>Math.hypot(rt.body.x-(rt.actors.get(a.id)?.x??a.x),rt.body.z-(rt.actors.get(a.id)?.z??(a.z||0)))-Math.hypot(rt.body.x-(rt.actors.get(b.id)?.x??b.x),rt.body.z-(rt.actors.get(b.id)?.z??(b.z||0))))[0];
+          const est=enemy?rt.actors.get(enemy.id):undefined;
+          if(enemy&&est&&Math.hypot(rt.body.x-est.x,rt.body.z-est.z)<1.35){
+            est.health-=1;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
+            if(est.health<=0){est.dead=true;rt.score+=15;say(`🏆 ${enemy.name} derrotado! +20`,now);}else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
+            navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
           }else{say('⚔️ Ataque',now);playGameAudio(audioProfileRef.current,'attack');fx('sparks',rt.body.x+rt.dir*0.7,rt.body.y+0.45,rt.body.z,0.7);}
         }
         if(pressed.has('interact')){
-          const npc=project.objects.find(o=>o.role==='npc'&&o.visible&&Math.abs(rt.body.x-o.x)<1.15&&Math.abs(rt.body.z-(o.z||0))<1.15);
+          const npc=project.objects.find(o=>{const st=rt.actors.get(o.id);return o.role==='npc'&&o.visible&&Math.abs(rt.body.x-(st?.x??o.x))<1.35&&Math.abs(rt.body.z-(st?.z??(o.z||0)))<1.35;});
           const item=project.objects.find(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&Math.abs(rt.body.x-o.x)<1);
-          if(npc){say(`💬 ${npc.name}: “Boa sorte!”`,now);playGameAudio(audioProfileRef.current,'interact');fireLogic('interact',now);}
+          if(npc){say(`💬 ${npc.name}: “${npc.dialogue||'Boa sorte!'}”${npc.objective?` · Objetivo: ${npc.objective}`:''}`,now);playGameAudio(audioProfileRef.current,'interact');fireLogic('interact',now);}
           else if(item){rt.collected.add(item.id);const isCoin=/^moeda/i.test(item.name);if(isCoin)rt.coins+=1;rt.score+=isCoin?logic.coinValue:10;say(isCoin?`🪙 ${rt.coins}/${logic.coinTarget}`:`✨ ${item.name} +10`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);fireLogic(isCoin?'coin':'item',now);fireLogic('score',now);}
           else say('👋 Interagir: aproxima-te de um NPC/item',now);
         }
-        rt.enemyOffset+=rt.enemyDir*game.enemySpeed*dt+rt.enemyKnock*dt;
-        rt.enemyKnock*=Math.pow(0.02,dt);
-        if(Math.abs(rt.enemyOffset)>1.3)rt.enemyDir*=-1;
         for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
           if(Math.abs(rt.body.x-item.x)<0.6&&Math.abs(rt.body.z-(item.z||0))<0.85&&Math.abs(feetY(rt.body)-groundAt(item.x,item.z||0))<1.25){
             rt.collected.add(item.id);const isCoin=/^moeda/i.test(item.name);if(isCoin)rt.coins+=1;rt.score+=isCoin?logic.coinValue:10;say(isCoin?`🪙 ${rt.coins}/${logic.coinTarget} +${logic.coinValue}`:'⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);fireLogic(isCoin?'coin':'item',now);fireLogic('score',now);
           }
         }
         if(world.mode!=='endless'&&rt.score>=game.scoreTarget)rt.state='won';
-        for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible)){
-          const ex=enemy.x+rt.enemyOffset;
-          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-(enemy.z||0))<0.85&&feetY(rt.body)<groundAt(ex,enemy.z||0)+0.75){
+        for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible&&!rt.actors.get(o.id)?.dead)){
+          const est=rt.actors.get(enemy.id);const ex=est?.x??enemy.x,ez=est?.z??(enemy.z||0);
+          if(now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-ez)<0.85&&feetY(rt.body)<groundAt(ex,ez)+0.75){
             rt.lives-=1;rt.invincibleUntil=now+1400;
-            rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<(enemy.z||0)?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
-            fireLogic('enemy-hit',now);say('💥 O inimigo empurrou-te!',now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
+            rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<ez?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
+            fireLogic('enemy-hit',now);say(`💥 ${enemy.name} empurrou-te!`,now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
             if(rt.lives<=0)rt.state='lost';
           }
         }
         if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
         const message=now<rt.messageUntil?rt.message:'';
-        const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected]})); // v218 minimapa/GPS/moedas
+        const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead}]))})); // v218 minimapa/GPS/moedas
       }
 
       const endlessWorld=world.mode==='endless';
@@ -268,7 +297,10 @@ export function Game3DPreview({ project, gallery, onClose }: {
         if(o.id===player.id)return{...o,x:rt.body.x,y:rt.body.y-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,rx:0,rz:0,ry:rt.dir<0?-18:18, // personagem-em-pe-v216
           sy:o.sy*(crouch?0.62:squash),animPhase:rt.gaitPhase,animation:now<rt.attackUntil?genreAttackAnimation(profileRef.current.id):crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
         if(endlessWorld)return{...o,visible:false};
-        if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset,z:o.z||0,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)};
+        {const st=rt.actors.get(o.id);if(st){const moving=Math.hypot(st.vx,st.vz)>0.18;return{...o,visible:o.visible&&!st.dead,x:st.x,z:st.z,
+          y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:0.95),rx:0,rz:0,
+          ry:moving?Math.atan2(st.vx,st.vz)*180/Math.PI:o.ry,animPhase:st.phase,
+          animation:o.behavior==='fly'?'bounce' as const:moving?'walk' as const:o.role==='npc'?'wave' as const:'idle' as const};}}
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
         return{...o,y:o.kind==='plane'?o.y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};
       })};
@@ -454,8 +486,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         return <div className="absolute z-20 right-2 top-[68px] w-[118px] rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Minimapa e GPS">
           <svg viewBox="0 0 100 100" className="w-full aspect-square rounded-xl bg-emerald-950/70">
             <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="1"/>
-            {project.objects.filter(o=>o.visible&&o.role!=='background'&&o.kind!=='plane'&&!hud.collected.includes(o.id)).map(o=>(
-              <circle key={o.id} cx={mx(o.x)} cy={mz(o.z||0)} r={o.role==='enemy'?3.4:o.role==='item'?2.8:2.4}
+            {project.objects.filter(o=>o.visible&&o.role!=='background'&&o.kind!=='plane'&&!hud.collected.includes(o.id)&&!hud.actors[o.id]?.dead).map(o=>(
+              <circle key={o.id} cx={mx(hud.actors[o.id]?.x??o.x)} cy={mz(hud.actors[o.id]?.z??(o.z||0))} r={o.role==='enemy'?3.4:o.role==='item'?2.8:2.4}
                 fill={o.role==='enemy'?'#f87171':o.role==='item'?'#facc15':o.role==='npc'?'#67e8f9':'rgba(255,255,255,.55)'}/>))}
             {logic.gpsEnabled&&<><line x1={mx(hud.px)} y1={mz(hud.pz)} x2={mx(logic.gpsX)} y2={mz(logic.gpsZ)} stroke="#f472b6" strokeWidth="1.6" strokeDasharray="3 2"/>
               <text x={mx(logic.gpsX)} y={mz(logic.gpsZ)+3} textAnchor="middle" fontSize="9">📍</text></>}

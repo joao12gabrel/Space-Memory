@@ -1,0 +1,10 @@
+# v220 — Jogador animado, NPC/inimigos, spawn, nomes e objetivos
+
+- Jogador por omissão é articulado/rigado animado (“Herói animado”): braços, cotovelos, mãos, pernas, joelhos e pés mexem ao andar para a frente/trás/lados, correr e saltar. GLB com clips reais continua jogador; GLB estático (ex.: Garden Gnome, sem esqueleto) passa a NPC com nome/fala/objetivo — não é apagado nem fingimos que dobra membros sem ossos.
+- Projeto por omissão traz NPC “Aldeão” (fala/missão) e inimigo “Guarda” (patrulha, spawn aleatório).
+- Cada NPC/inimigo tem nome nas camadas/outliner, spawn fixo ou aleatório com raio, comportamento (parado/fala/patrulha/persegue/guarda/vagueia/voa — pássaros voam em círculo), objetivo, diálogo, velocidade e vida.
+- Aba Jogo 3D: painel “Jogador animado · NPCs · Inimigos e spawns” com +NPC/+Inimigo, botão “Usar jogador animado”, mapa visto de cima (tocar marca o spawn do selecionado) e lista com nome/spawn/comportamento/objetivo. Propriedades editam comportamento, spawn, raio, velocidade, objetivo e fala; posição X/Z exata continua editável.
+- Chat programa tudo: “adiciona 3 inimigos chamados Guarda spawn aleatório raio 8 patrulha objetivo proteger o castelo”, “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão”, “spawn do Guarda aleatório”, “comportamento do Guarda perseguir”, “objetivo do Guarda é proteger o castelo”, “usa jogador animado”. Perguntas/conversa normal não executam; sandbox valida antes de aplicar.
+- Preview: cada ator nasce no spawn (aleatório dentro do raio, nunca em cima do jogador), move-se com o seu comportamento, vira para onde anda, marcha com fase própria; NPC diz a sua fala+objetivo ao interagir (Y); ataque acerta no inimigo mais perto, tira vida/empurra/derrota pelo nome; colisões e minimapa usam a posição real de cada ator.
+
+Testes: unitário migração gnomo→NPC/herói animado, GLB rigado fica, criar/editar NPC/inimigos por chat, perguntas não executam; tsc; build Vite; tester automático. Prova visual/toque final no Android do Joao.

@@ -1235,9 +1235,9 @@ export default function App() {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: applied.message,
           createdAt: Date.now(), providerLabel: 'Build Game Chat · sandbox',
-          suggestions: ['cria um jogo com 12 moedas, menu, GPS e minimapa', 'quando apanhar 10 moedas ganha o jogo', 'move Caixa 2 para a direita', 'pré-visualizar jogo'],
+          suggestions: ['adiciona 3 inimigos chamados Guarda spawn aleatório patrulha', 'cria NPC chamado Aldeão fala: Boa sorte objetivo dar a missão', 'usa jogador animado', 'pré-visualizar jogo'],
         }]);
-        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -2590,7 +2590,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v219
+            Space Memory · v220
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
