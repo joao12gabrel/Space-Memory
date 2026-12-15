@@ -9,6 +9,7 @@ import { drawTexturedPolygon } from '../services/materials3d'; // texturas-mater
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainGroundHeightAt, terrainHeightAt, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
+import { genreAttackAnimation } from '../services/rigAnimation'; // v214 ataque por género
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
 import { loadQuality } from '../services/realistic3d';
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
@@ -221,7 +222,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
       const airborne=!rt.body.grounded;
       const runtimeProject:Studio3DProject={...project,objects:project.objects.map(o=>{
         if(o.id===player.id)return{...o,x:rt.body.x,y:rt.body.y-(o.kind==='character'||o.kind==='glb'||o.kind==='sprite'?0.12:0),z:rt.body.z,ry:rt.dir<0?-18:18,
-          sy:o.sy*(crouch?0.62:squash),animation:now<rt.attackUntil?'attack' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up'))?'run' as const:(active.has('left')||active.has('right')||active.has('up'))?'walk' as const:'idle' as const}; // camara-retorno-animacoes-pes-v213
+          sy:o.sy*(crouch?0.62:squash),animation:now<rt.attackUntil?genreAttackAnimation(profileRef.current.id):crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up'))?'run' as const:(active.has('left')||active.has('right')||active.has('up'))?'walk' as const:'idle' as const}; // camara-retorno-animacoes-pes-v213
         if(endlessWorld)return{...o,visible:false};
         if(o.role==='enemy')return{...o,x:o.x+rt.enemyOffset,z:o.z||0,y:groundAt(o.x+rt.enemyOffset,o.z||0)+Math.max(0.25,o.y+0.8)};
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};

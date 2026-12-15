@@ -6,6 +6,7 @@ import React, { useEffect, useRef } from 'react';
 import { normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d';
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
+import { boneRole, bodyLife, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // animacoes-genero-rig-arma-chute-vida-v214
 import { loadGlbSource } from '../services/glbSourceStore';
 import type { RealisticStats } from './RealisticViewport';
 
@@ -271,13 +272,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const clipFor = (clips: AnyObj[], animation: string) => {
           const patterns: Record<string, RegExp> = {
             idle: /idle|stand|respir/i, walk: /walk|andar/i, walkback: /walk|andar/i, run: /run|sprint|corr/i,
-            attack: /attack|hit|punch|kick|atac/i, jump: /jump|salt/i, dance: /dance|danc/i,
+            attack: /attack|hit|sword|espada|atac/i, aim: /aim|shoot|fire|rifle|pistol|mirar|dispar/i, kick: /kick|soccer|football|chut|remat/i, punch: /punch|boxing|fight|murro|soco/i, jump: /jump|salt/i, dance: /dance|danc/i,
             wave: /wave|acenar/i, swim: /swim|nadar/i, crouch: /crouch|agach/i, bounce: /bounce|jump/i,
           };
           return clips.find((c) => patterns[animation]?.test(c.name)) || clips.find((c) => /idle|walk/i.test(c.name)) || clips[0];
         };
 
-        interface Entry { group: AnyObj; object: Object3D; mixer?: AnyObj; action?: AnyObj; clipName?: string }
+        interface Entry { group: AnyObj; object: Object3D; mixer?: AnyObj; action?: AnyObj; clipName?: string; bones?: Partial<Record<BoneRole, AnyObj>>; rest?: Map<AnyObj, AnyObj>; pivots?: Partial<Record<BoneRole, AnyObj>> }
         const entries = new Map<string, Entry>();
         let objectsKey = '';
         const materialFor = (o: Object3D) => new THREE.MeshStandardMaterial({
@@ -298,10 +299,16 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0);
             add(new THREE.SphereGeometry(0.24, 24, 18), 0, 0.74, 0, skin);
             add(new THREE.SphereGeometry(0.25, 24, 14), 0, 0.82, -0.04, new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: 0.9 })).scale.y = 0.72;
-            add(new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), -0.33, 0.12, 0, mat, 0, 0.24);
-            add(new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), 0.33, 0.12, 0, mat, 0, -0.24);
-            add(new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), -0.15, -0.52, 0, pants);
-            add(new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), 0.15, -0.52, 0, pants);
+            // v214: braços/pernas em pivôs no ombro/anca — mexem de verdade
+            const pivot = (role: string, x: number, y: number, geo: AnyObj, material: AnyObj, drop: number) => {
+              const g = new THREE.Group(); g.position.set(x, y, 0);
+              const m = new THREE.Mesh(geo, material); m.position.y = -drop; m.castShadow = true; g.add(m);
+              group.add(g); (group.userData.pivots ||= {})[role] = g; return g;
+            };
+            pivot('armL', -0.3, 0.38, new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), mat, 0.28);
+            pivot('armR', 0.3, 0.38, new THREE.CapsuleGeometry(0.09, 0.42, 5, 10), mat, 0.28);
+            pivot('legL', -0.15, -0.18, new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), pants, 0.34);
+            pivot('legR', 0.15, -0.18, new THREE.CapsuleGeometry(0.11, 0.48, 5, 10), pants, 0.34);
           } else if (o.kind === 'ball' || o.kind === 'sphere') add(new THREE.SphereGeometry(0.52, 36, 24));
           else if (o.kind === 'cylinder') add(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 28));
           else if (o.kind === 'cone') add(new THREE.ConeGeometry(0.55, 1.15, 28));
@@ -365,7 +372,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             if (existing) { disposeGroup(existing.group); objectGroup.remove(existing.group); entries.delete(o.id); }
             const group = primitive(o);
             group.userData.signature = signature;
-            const entry: Entry = { group, object: o };
+            const entry: Entry = { group, object: o, pivots: group.userData.pivots };
             entries.set(o.id, entry); objectGroup.add(group);
             if (o.kind === 'glb' && (o.glb?.sourceKey || o.glb?.sourceUrl)) {
               loadGlb(o).then((gltf) => {
@@ -388,6 +395,14 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                 inner.position.set(-center.x * scale, -(box.min.y * scale) - targetH / 2, -center.z * scale);
                 inner.add(model);
                 disposeGroup(entry.group); entry.group.clear(); entry.group.add(inner);
+                // v214: ossos por papel + pose de repouso p/ animação procedural
+                entry.bones = {}; entry.rest = new Map();
+                model.traverse((node: AnyObj) => {
+                  if (node.isBone || /bone/i.test(node.type || '')) {
+                    const role = boneRole(node.name || '');
+                    if (role && !entry.bones![role]) { entry.bones![role] = node; entry.rest!.set(node, node.quaternion.clone()); }
+                  }
+                });
                 if (gltf.animations?.length) {
                   entry.mixer = new THREE.AnimationMixer(model); entry.group.userData.clips = gltf.animations;
                   const clip = clipFor(gltf.animations, o.animation);
@@ -447,6 +462,33 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             if (entry.mixer) {
               entry.mixer.timeScale = Math.max(0.1, o.animSpeed || 1) * (o.animation === 'walkback' ? -0.82 : o.animation === 'run' ? 1.35 : 1); // v213 clip real ao contrário p/ trás
               entry.mixer.update(dt);
+            }
+            // v214 vida por género: clip real manda; sem clip do género,
+            // ossos posados por código; sem ossos, corpo inteiro respira/mexe.
+            {
+              const animT = t * Math.max(0.1, o.animSpeed || 1);
+              const clips: AnyObj[] = entry.group.userData.clips || [];
+              const hasClip = clips.some((c) => clipFor([c], o.animation) === c && c.name === entry.clipName && /aim|shoot|kick|punch|walk|run|idle|crouch|jump|attack|dance|wave|swim/i.test(c.name));
+              const pose = poseAngles(o.animation, animT);
+              if (entry.bones && Object.keys(entry.bones).length >= 4 && !hasClip) {
+                for (const [role, bone] of Object.entries(entry.bones)) {
+                  const rest = entry.rest?.get(bone); if (!rest) continue;
+                  const a = pose[role as BoneRole];
+                  if (a) { const [x, y, z] = poseRad(a); bone.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z))); }
+                  else bone.quaternion.copy(rest);
+                }
+              } else if (entry.pivots) {
+                for (const role of ['armL', 'armR', 'legL', 'legR'] as BoneRole[]) {
+                  const g = entry.pivots[role]; const a = pose[role]; if (!g) continue;
+                  if (a) { const [x, y, z] = poseRad(a); g.rotation.set(x, y, z + (role === 'armL' ? 0.24 : role === 'armR' ? -0.24 : 0)); }
+                }
+              } else if ((o.kind === 'glb' || o.kind === 'character' || o.kind === 'sprite') && o.animation !== 'none' && !hasClip) {
+                const life = bodyLife(o.animation, animT);
+                entry.group.rotation.x += life.rx * Math.PI / 180;
+                entry.group.rotation.y += life.ry * Math.PI / 180;
+                entry.group.rotation.z += life.rz * Math.PI / 180;
+                entry.group.position.y += life.bob;
+              }
             }
           }
           const player = p.objects.find((o) => o.id === fid) || p.objects.find((o) => o.role === 'player');

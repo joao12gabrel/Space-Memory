@@ -16,7 +16,7 @@ export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
 export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
-export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim';
+export type Animation3DKind = 'none' | 'idle' | 'bounce' | 'spin' | 'wave' | 'walk' | 'walkback' | 'run' | 'jump' | 'dance' | 'attack' | 'crouch' | 'swim' | 'aim' | 'kick' | 'punch';
 
 export interface Keyframe3D {
   frame: number;
@@ -174,7 +174,7 @@ export const KIND_ICON: Record<Object3DKind, string> = {
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
-  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar', crouch: 'Agachar', swim: 'Nadar',
+  wave: 'Acenar', walk: 'Andar para a frente', walkback: 'Andar para trás', run: 'Correr', jump: 'Saltar alto', dance: 'Dançar', attack: 'Atacar (espada)', crouch: 'Agachar', swim: 'Nadar', aim: '🎯 Mirar arma (FPS)', kick: '⚽ Chutar bola', punch: '🥊 Murro (luta)', // v214
 };
 
 let seq = 0;
@@ -223,7 +223,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
 const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
 const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','cube','sphere','cylinder','cone','torus','capsule','plane']);
 const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
-const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim']);
+const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','aim','kick','punch']);
 
 /** Sanea config do jogo vinda de storage/import/chat: nunca NaN/strings. */
 export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefined): Game3DConfig {
@@ -473,13 +473,15 @@ export function characterMeshes(color: string, phase: number, animation: Animati
   const liftL = moving ? Math.max(0, Math.sin(gait - 0.4)) * (animation === 'run' ? 0.2 : 0.1) : 0;
   const liftR = moving ? Math.max(0, Math.sin(gait + Math.PI - 0.4)) * (animation === 'run' ? 0.2 : 0.1) : 0;
   const crouch = animation === 'crouch' ? 0.34 : 0;
-  const lean = animation === 'run' ? 18 : animation === 'walk' ? 7 : animation === 'walkback' ? -6 : animation === 'jump' ? -8 : animation === 'swim' ? 62 : animation === 'attack' ? Math.sin(phase * 2) * 16 : 0;
+  const kickP = animation === 'kick' ? Math.pow(Math.max(0, Math.sin(phase * 1.7)), 1.4) : 0; // v214 chute
+  const punchP = animation === 'punch' ? Math.sin(phase * 2.6) : 0;
+  const lean = animation === 'aim' ? 6 : animation === 'kick' ? 8 + kickP * 12 : animation === 'punch' ? 10 : animation === 'run' ? 18 : animation === 'walk' ? 7 : animation === 'walkback' ? -6 : animation === 'jump' ? -8 : animation === 'swim' ? 62 : animation === 'attack' ? Math.sin(phase * 2) * 16 : 0;
   const bob = moving ? Math.abs(Math.cos(gait)) * (animation === 'run' ? 0.16 : 0.07) : animation === 'idle' ? Math.sin(phase) * 0.025 : 0;
   const headY = 0.82 - crouch + bob, torsoY = 0.2 - crouch * 0.7 + bob;
-  const armL = animation === 'wave' || animation === 'dance' ? 18 : animation === 'attack' ? -95 + Math.sin(phase * 2) * 55 : swing * (animation === 'run' ? 62 : 42);
-  const armR = animation === 'wave' || animation === 'dance' ? -142 + Math.sin(phase * 3) * 30 : animation === 'attack' ? 35 : swing2 * (animation === 'run' ? 62 : 42);
-  const legL = animation === 'crouch' ? 58 : animation === 'jump' ? 34 : swing2 * (animation === 'run' ? 58 : 38);
-  const legR = animation === 'crouch' ? 58 : animation === 'jump' ? -22 : swing * (animation === 'run' ? 58 : 38);
+  const armL = animation === 'aim' ? -78 : animation === 'kick' ? -kickP * 55 : animation === 'punch' ? -52 - Math.pow(Math.max(0,-punchP),1.3) * 42 : animation === 'wave' || animation === 'dance' ? 18 : animation === 'attack' ? -95 + Math.sin(phase * 2) * 55 : swing * (animation === 'run' ? 62 : 42);
+  const armR = animation === 'aim' ? -88 + Math.max(0, Math.sin(phase * 3.5)) * 4 : animation === 'kick' ? kickP * 48 : animation === 'punch' ? -52 - Math.pow(Math.max(0,punchP),1.3) * 42 : animation === 'wave' || animation === 'dance' ? -142 + Math.sin(phase * 3) * 30 : animation === 'attack' ? 35 : swing2 * (animation === 'run' ? 62 : 42);
+  const legL = animation === 'aim' ? -16 : animation === 'kick' ? 8 : animation === 'punch' ? -20 : animation === 'crouch' ? 58 : animation === 'jump' ? 34 : swing2 * (animation === 'run' ? 58 : 38);
+  const legR = animation === 'aim' ? 14 : animation === 'kick' ? -18 - kickP * 78 : animation === 'punch' ? 18 : animation === 'crouch' ? 58 : animation === 'jump' ? -22 : swing * (animation === 'run' ? 58 : 38);
   const skin = '#f2c49b', dark = '#1f2937', hair = '#3f2d20';
   const limb = (x:number,y:number,upper:number,lower:number,upperColor:string): Mesh[] => {
     const a=upper*Math.PI/180, kneeX=x, kneeY=y-0.34*Math.cos(a), kneeZ=0.34*Math.sin(a);
@@ -606,6 +608,9 @@ export function transformAtFrame(o: Object3D, frame: number, fps: number): Trans
   if (o.animation === 'run') { t.y += Math.abs(Math.cos(phase * 3.2)) * 0.16 * amp; t.rx += 4 * amp; }
   if (o.animation === 'attack') { t.z += Math.max(0, Math.sin(phase * 2)) * 0.22 * amp; t.ry += Math.sin(phase * 2) * 10 * amp; }
   if (o.animation === 'crouch') { t.sy *= 0.74; t.rx += 14 * amp; t.y -= 0.12 * amp; }
+  if (o.animation === 'aim') { t.ry += -10 * amp; t.rx += 3 * amp; t.z += Math.max(0, Math.sin(phase * 3.5)) * 0.03 * amp; } // v214 mira+recuo
+  if (o.animation === 'kick') { const kp = Math.pow(Math.max(0, Math.sin(phase * 1.7)), 1.4); t.y += kp * 0.1 * amp; t.ry += -kp * 18 * amp; t.rx -= kp * 7 * amp; }
+  if (o.animation === 'punch') { t.ry += Math.sin(phase * 2.6) * 16 * amp; t.z += Math.abs(Math.sin(phase * 2.6)) * 0.14 * amp; }
   if (o.animation === 'swim') { t.y += Math.sin(phase * 1.6) * 0.12 * amp; t.rx += 10 * amp; }
   return t;
 }
@@ -768,7 +773,10 @@ const KIND_WORDS: Array<[RegExp, Object3DKind]> = [
 ];
 
 export function animationFromText(t: string): Animation3DKind {
-  if (/\b(ataca|atacar|atacando|murro|espada)\b/.test(t)) return 'attack';
+  if (/\b(mira|mirar|mirando|arma|pistola|dispara|disparar|tiro|fps)\b/.test(t)) return 'aim'; // v214
+  if (/\b(chuta|chutar|chutando|remata|rematar|pontape)\b/.test(t)) return 'kick';
+  if (/\b(murro|murros|soco|boxe|luta)\b/.test(t)) return 'punch';
+  if (/\b(ataca|atacar|atacando|espada)\b/.test(t)) return 'attack';
   if (/\b(agacha|agachar|agachado)\b/.test(t)) return 'crouch';
   if (/\b(nada|nadar|nadando)\b/.test(t)) return 'swim';
   if (/\b(corre|correr|correndo)\b/.test(t)) return 'run';
