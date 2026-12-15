@@ -20,7 +20,9 @@ import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; /
 import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
 import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; // preview-fullscreen-controlos-v190
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
-import { applyWorldFromText, buildWorldCode, normalizeWorld3D, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
+import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
+import { recoverPolyHavenModel } from '../services/gameSources';
+import { attachGlbSource } from '../services/gameStudioAi'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
 import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import type { StockImageKeys } from '../services/imageWebSearch';
@@ -105,6 +107,31 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     if (key && key !== glbFocusRef.current) { const first = !glbFocusRef.current; glbFocusRef.current = key; setSelectedId(pl!.id); if (!first) { setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); } }
   }, [project.objects]);
   const closeUpPlayer = () => { const pl = project.objects.find((o) => o.role === 'player') || selected; if (pl) setSelectedId(pl.id); setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); setNotice(`🎯 Close-up em ${pl?.name || 'jogador'} — arrasta para orbitar, pinça para afastar.`); scrollToSection('studio3d-cena'); }; // v205
+  // botoes-novo-mapa-glb-visivel-v211: novo mapa visivelmente diferente,
+  // jogador recolocado no spawn acima da água e câmara em close-up.
+  const newMap = () => {
+    const w = randomNewMap(project.world);
+    const objects = project.objects.map((o) => o.role === 'player'
+      ? { ...o, x: 0, z: 0, y: terrainHeightAt(w, 0, 0) + (o.glb?.bounds?.[1] || 1.9) / 2 - 0.06, visible: true } : o);
+    update({ ...project, world: w, objects }); setWorldCode(buildWorldCode(w));
+    setLifeMode('still'); setCamera({ yaw: -18, pitch: 18, zoom: 1.7 });
+    setNotice(`🎲 Novo mapa gerado: ${worldLabel(w)} · seed ${w.seed}. Jogador no spawn, acima da água.`);
+    scrollToSection('studio3d-cena');
+  };
+  const glbRecoverRef = useRef('');
+  useEffect(() => { // v211 GLB antigo sem original: recuperar HD da Poly Haven
+    const pl = project.objects.find((o) => o.kind === 'glb' && !o.glb?.sourceKey && !o.glb?.sourceUrl);
+    if (!pl || glbRecoverRef.current === pl.id) return;
+    glbRecoverRef.current = pl.id;
+    void (async () => {
+      const got = await recoverPolyHavenModel(pl.name, pl.glb?.fileName || '');
+      if (!got || got.type !== 'model') { setNotice(`🧍 “${pl.name}” é um GLB antigo sem original guardado — reimporta-o em Assets/Game Studio AI para texturas HD. Entretanto a malha de reserva fica sólida e visível.`); return; }
+      const parsed = await attachGlbSource(got.parsed);
+      setProject((prev) => { const next = { ...prev, objects: prev.objects.map((o) => o.id === pl.id ? { ...o, glb: parsed.mesh, visible: true, y: Math.max(o.y, terrainHeightAt(prev.world, o.x, o.z) + (parsed.mesh.bounds?.[1] || 1.9) / 2 - 0.06) } : o) }; saveStudio3DProject(next); return next; });
+      setNotice(`🧍 “${pl.name}” recuperado da Poly Haven com texturas HD — já entra no ambiente como ele é.`);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.objects]);
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
 
   const update = (next: Studio3DProject) => { setProject(next); saveStudio3DProject(next); };
@@ -404,8 +431,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <button key={size} type="button" onClick={() => { const w = { ...normalizeWorld3D(project.world), enabled: true, size }; update({ ...project, world: w }); setCamera((c) => ({ ...c, zoom: size >= 64 ? 0.34 : size >= 48 ? 0.45 : 0.8 })); setNotice(`🌍 Mundo ${size}×${size} — câmara afastada para veres a escala.`); }}
                 className={`min-h-[42px] px-3 rounded-xl text-xs font-black ${normalizeWorld3D(project.world).size === size ? 'bg-cyan-300 text-cyan-950' : 'bg-white/8'}`}>{size}×{size}</button>
             ))}
-            <button type="button" onClick={() => { const w = { ...normalizeWorld3D(project.world), enabled: true, seed: Math.floor(Math.random() * 90000000) + 1000 }; update({ ...project, world: w }); setWorldCode(buildWorldCode(w)); setNotice(`🎲 Novo terreno gerado (seed ${w.seed}).`); }}
-              className="min-h-[42px] px-3 rounded-xl bg-amber-400 text-amber-950 text-xs font-black">🎲 Novo terreno</button>
+            <button type="button" onClick={newMap}
+              className="min-h-[48px] px-4 rounded-xl bg-amber-400 text-amber-950 text-sm font-black">🎲 Novo mapa · seed {normalizeWorld3D(project.world).seed}</button>
             <button type="button" onClick={() => setCamera({ yaw: -35, pitch: 34, zoom: normalizeWorld3D(project.world).size >= 64 ? 0.3 : 0.48 })}
               className="min-h-[42px] px-3 rounded-xl bg-white/8 text-xs font-black">🔭 Ver mundo inteiro</button>
             <button type="button" onClick={onPreviewGame} className="min-h-[42px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">▶ Jogar neste mundo</button>
@@ -575,8 +602,9 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <p className="text-[11px] font-black truncate">{selected ? `${KIND_ICON[selected.kind]} ${selected.name}` : 'Cena 3D'}</p>
               <p className="text-[10px] text-zinc-300 truncate">{selected?.role ? GAME3D_ROLE_LABEL[selected.role] : 'Objeto'} · {lifeMode==='still'?'câmara fixa':'câmara viva'} · {renderMode==='realistic' ? threeFailed ? `WebGL reserva ${quality}` : `Three.js HD ${quality}` : project.shading}</p>
             </div>
-            <div className="flex items-center gap-2 mt-1.5">
-              <p className="text-[11px] text-zinc-400 flex-1">Viewport grande e nítido · arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
+            <div className="flex flex-wrap items-center gap-2 mt-1.5">
+              <p className="text-[11px] text-zinc-400 basis-full sm:basis-auto sm:flex-1">Arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
+              <button type="button" onClick={newMap} className="shrink-0 min-h-[44px] px-3 rounded-xl bg-amber-400 text-amber-950 text-xs font-black">🎲 Novo mapa</button>
               <button type="button" onClick={closeUpPlayer}
                 className="shrink-0 min-h-[44px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">🎯 Close-up jogador</button>
               <button type="button" onClick={() => openFullscreen('#studio3d-cena')}

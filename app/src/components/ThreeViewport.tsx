@@ -1,4 +1,4 @@
-// threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
+// botoes-novo-mapa-glb-visivel-v211 threejs-glb-texturas-skinning-v208: motor Three.js (MIT) carregado só no
 // Estúdio 3D. GLB/glTF original com texturas PBR, skinning e clips reais
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
@@ -173,7 +173,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           // Água animada com brilho do sol.
           const waterTex = detailTexture('#2b8fc4', '#bfe9ff', false); waterTex.repeat.set(9, 9);
           water = new THREE.Mesh(new THREE.PlaneGeometry(view, view, 1, 1),
-            new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.74, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
+            new THREE.MeshPhysicalMaterial({ color: '#2e9fd8', map: waterTex, transparent: true, opacity: 0.56, depthWrite: false, roughness: 0.12, metalness: 0.05, clearcoat: 0.65 }));
           water.rotation.x = -Math.PI / 2; water.position.y = waterY(w); water.receiveShadow = true; worldGroup.add(water);
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
           const spots: Array<{ x: number; y: number; z: number; s: number; r: number }> = [];
@@ -313,7 +313,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
             geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
             geo.setIndex(o.glb.indices); geo.computeVertexNormals();
-            add(geo, 0, 0, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }));
+            add(geo, 0, 0, 0, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, side: THREE.DoubleSide, emissive: new THREE.Color('#1a1a1a'), emissiveIntensity: 0.35 }));
           } else add(new THREE.BoxGeometry(0.95, 0.95, 0.95));
           if (o.textureImageUrl && o.kind !== 'sprite' && o.kind !== 'glb') {
             const tex = new THREE.TextureLoader().load(o.textureImageUrl);
@@ -395,7 +395,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const tick = () => {
           if (disposed) return;
           raf = requestAnimationFrame(tick);
-          const { project: p, frame: fr, camera: c, quality: q, focusId: fid } = propsRef.current;
+          const { project: p, frame: fr, camera: c, quality: q, focusId: fid } = propsRef.current; const w = normalizeWorld3D(p.world);
           buildWorld(); syncObjects(); resize();
           const dt = Math.min(0.05, clock.getDelta());
           const t = clock.elapsedTime;
@@ -410,7 +410,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           for (const entry of entries.values()) {
             const o = entry.object;
             const tr = transformAtFrame(o, fr, p.fps);
-            entry.group.position.set(tr.x, tr.y, tr.z);
+            // v211: jogador/GLB nunca enterrado debaixo do terreno/água.
+            const groundY = w.enabled ? terrainHeightAt(w, tr.x, tr.z) : -1.05;
+            const halfH = ((o.glb?.bounds?.[1] || 1.9) / 2) * Math.abs(tr.sy || 1);
+            const safeY = o.role === 'player' || o.kind === 'glb' ? Math.max(tr.y, groundY + halfH - 0.06) : tr.y;
+            entry.group.position.set(tr.x, safeY, tr.z);
             entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, tr.rz * Math.PI / 180);
             entry.group.scale.set(tr.sx, tr.sy, tr.sz);
             if (entry.mixer) {

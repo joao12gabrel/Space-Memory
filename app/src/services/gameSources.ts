@@ -498,3 +498,16 @@ export const GAME_SOURCES_HELP = [
   '• **Openverse CC0/CC BY** — sons/música/ambiente sem chave (Freesound/Jamendo/Wikimedia).',
   'Diz: `/assets personagem robo animado` · `/assets madeira` · `/assets fundo floresta` · `/assets som moeda` · `/assets musica aventura` · “procura som de moeda para o jogo”.',
 ].join('\n');
+
+/** v211: GLB antigo (pré-v208) sem original guardado — recupera o modelo
+ * completo da Poly Haven pelo nome (ex.: Garden Gnome -> garden_gnome),
+ * para texturas reais em vez da malha leve pixelada/esburacada. */
+export async function recoverPolyHavenModel(name: string, fileName = ''): Promise<GameSourceImport | null> {
+  const slug = (fileName || name).replace(/\.(glb|gltf)$/i, '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!slug || slug.length < 3) return null;
+  const found = await searchPolyHaven(slug.replace(/_/g, ' '), 'character', (url, init) => fetch(url, init)).catch(() => []);
+  const exact = found.find((r) => r.slug === slug) || found[0];
+  if (!exact) return null;
+  return importGameSource({ ...exact, kind: 'character', importKind: 'gltf' }).catch(() => null);
+}

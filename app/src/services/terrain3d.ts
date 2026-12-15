@@ -5,7 +5,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Polygon3D } from './studio3d';
 
-export const terrain3dVersion = 'mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
+export const terrain3dVersion = 'botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
 
 export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
 
@@ -151,14 +151,16 @@ function terrainHeightRaw(w: World3DConfig, x: number, z: number): number {
   let y = -1.05 + n * amp;
   if (w.environment === 'island') y -= Math.pow(edge, 3.2) * (2.2 + w.height * 0.45);
   if (w.environment === 'mountains' || w.environment === 'canyon') y += Math.pow(edge, 3) * 0.8;
-  // Plataforma de spawn: mistura para plano no centro (raio ~5).
+  // v211: spawn SEMPRE acima da água. Com waterLevel alto a plataforma
+  // antiga (-1.05) ficava debaixo da folha de água e o jogador/GLB
+  // desaparecia no ambiente (prints v209: só água azul).
+  const spawnY = Math.max(-1.05, -1.02 + w.waterLevel * 0.55 + 0.24);
   if (w.mode === 'endless') {
-    // Pista do runner plana no centro; o resto do mundo mantém relevo/vida.
     const track = clamp((Math.abs(x) - w.lanes * 0.85) / 3.5, 0, 1);
-    return -1.05 + (y + 1.05) * (track * track * (3 - 2 * track));
+    return spawnY + (y - spawnY) * (track * track * (3 - 2 * track));
   }
   const spawn = clamp((Math.hypot(x, z) - 3.2) / 4.5, 0, 1);
-  return -1.05 + (y + 1.05) * (spawn * spawn * (3 - 2 * spawn));
+  return spawnY + (y - spawnY) * (spawn * spawn * (3 - 2 * spawn));
 }
 
 /** fisicas-terreno-camara-sprites-3ias-v200: altura física = topo visual
@@ -391,4 +393,16 @@ export function wrapWorldCodeTest(code: string, worldInput?: Partial<World3DConf
     code.replace(/<\/script>/gi, '<\\/script>'),
     'console.log("Teste do mundo OK", world.environment, world.size);',
   ].join('\n');
+}
+
+/** v211: novo mapa garantidamente diferente (seed+ambiente+água segura). */
+export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () => number = Math.random): World3DConfig {
+  const w = normalizeWorld3D(current);
+  const envs = WORLD_ENVIRONMENTS.map((e) => e.id).filter((id) => id !== w.environment);
+  let seed = Math.floor(rand() * 90000000) + 1000;
+  if (seed === w.seed) seed += 7919;
+  return normalizeWorld3D({ ...w, enabled: true, mode: 'finite', seed,
+    environment: envs[Math.floor(rand() * envs.length)] || 'plains',
+    height: 1.6 + rand() * 2.2, treeDensity: 0.35 + rand() * 0.5,
+    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '' });
 }
