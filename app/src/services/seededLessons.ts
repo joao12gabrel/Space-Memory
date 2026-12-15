@@ -15,6 +15,15 @@ export const SEEDED_LESSONS: LearnedLesson[] = [
     // 2026-12-14T17:52:00Z — momento da execução diária que criou a lição.
     createdAt: 1797270720000,
   },
+  {
+    id: 'seed_v229_skins_veiculos_fontes_glb',
+    category: 'style',
+    summary:
+      'Space Memory Jogo 3D v229: skins vestem o herói articulado que anda (ninja/polícia/futebolista/pirata/astronauta/cavaleiro/motoqueiro/praia/robô/rei/explorador) com acessórios (boné/chapéu/capacete/coroa/óculos/mochila/capa/escudo/auscultadores); armas com pega real na mão (duas mãos espingarda/arco), sem atravessar o corpo; veículos conduzíveis carro/polícia/helicóptero/barco/mota/bicicleta/camião (Y entra/sai); barra de vida estilo GTA segmentada 0..100% com fantasma de dano; fontes GLB licenciadas Khronos Sample Assets + three.js examples (licença por modelo) além de Poly Haven/ambientCG/Gobkit/Sketchfab/Openverse/Kenney/Quaternius/OpenGameArt/Poly Pizza; GLB importado é NPC/inimigo/prop, nunca jogador. Chat executa skins/acessórios/veículos/barra de vida.',
+    context: 'Atualização v229 pedida pelo Joao (2026-12-15): menu de skins, acessórios, armas, transportes, barra GTA e mais fontes GLB licenciadas; skill+dataset atualizados.',
+    sentiment: 'positive',
+    createdAt: 1797323100000,
+  },
 ];
 
 export function mergeSeededLessons(existing: LearnedLesson[]): LearnedLesson[] {

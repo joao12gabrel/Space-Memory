@@ -10,6 +10,7 @@ import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } 
 import { qualityProfile, realisticCameraFraming, type Quality3D } from '../services/realistic3d';
 import { boneRole, bodyLife, heroArmOutwardZ, HERO_ARM_RADIUS, HERO_SHOULDER_X, poseAngles, poseRad, type BoneRole } from '../services/rigAnimation'; // glb-npc-inimigo-heroi-bracos-swipe-camara-v228 // animacoes-genero-rig-arma-chute-vida-v214
 import { loadGlbSource } from '../services/glbSourceStore';
+import { gripForWeapon, skinById, vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import type { RealisticStats } from './RealisticViewport';
 
 type AnyObj = any;
@@ -21,7 +22,7 @@ const PAL: Record<string, [string, string, string, string]> = {
   city: ['#4b5563', '#6b7280', '#9ca3af', '#2e7d32'], canyon: ['#a85b24', '#c47a35', '#e0a458', '#6b8e3a'],
 };
 
-export function ThreeViewport({ project, frame, camera, quality, imageById, onStats, focusId, onError, projectRef, cameraRef, frameRef, className }: {
+export function ThreeViewport({ project, frame, camera, quality, imageById, onStats, focusId, onError, projectRef, cameraRef, frameRef, className, weaponId }: {
   project: Studio3DProject; frame: number; camera: Camera3D; quality: Quality3D; focusId?: string | null;
   imageById: Map<string, string>; onStats?: (s: RealisticStats) => void; onError?: () => void;
   // v212: preview jogável alimenta projeto/câmara/frame por refs (sem
@@ -29,11 +30,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
   projectRef?: React.MutableRefObject<Studio3DProject | null>;
   cameraRef?: React.MutableRefObject<Camera3D | null>;
   frameRef?: React.MutableRefObject<number>;
-  className?: string;
+  className?: string; weaponId?: string; // v229 arma na mao do jogador
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const propsRef = useRef({ project, frame, camera, quality, imageById, focusId, projectRef, cameraRef, frameRef });
-  propsRef.current = { project, frame, camera, quality, imageById, focusId, projectRef, cameraRef, frameRef };
+  const propsRef = useRef({ project, frame, camera, quality, imageById, focusId, projectRef, cameraRef, frameRef, weaponId });
+  propsRef.current = { project, frame, camera, quality, imageById, focusId, projectRef, cameraRef, frameRef, weaponId };
   const statsRef = useRef(onStats); statsRef.current = onStats;
   const errorRef = useRef(onError); errorRef.current = onError;
 
@@ -418,8 +419,9 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); return mesh;
           };
           if (o.kind === 'character') {
-            const skin = new THREE.MeshStandardMaterial({ color: '#e8b58c', roughness: 0.65 });
-            const pants = new THREE.MeshStandardMaterial({ color: '#26324a', roughness: 0.8 });
+            const skinDef = skinById(o.skinId); // v229 skin veste o heroi
+            const skin = new THREE.MeshStandardMaterial({ color: skinDef.skin, roughness: 0.65 });
+            const pants = new THREE.MeshStandardMaterial({ color: skinDef.pants, roughness: 0.8 });
             const torso = add(new THREE.CapsuleGeometry(0.23, 0.55, 6, 14), 0, 0.1, 0); torso.scale.set(0.92, 1, 0.86); // v228 tronco mais estreito: bracos fora do corpo
             // v226 cara do heroi: olhos/sobrancelhas/nariz/boca/orelhas/
             // bochechas (frente = +Z, como os sapatos). Cabelo atras/cima,
@@ -427,7 +429,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             add(new THREE.CylinderGeometry(0.09, 0.11, 0.16, 14), 0, 0.52, 0, skin); // pescoco
             const head = add(new THREE.SphereGeometry(0.24, 28, 22), 0, 0.76, 0, skin);
             head.scale.set(0.92, 1.05, 0.98);
-            const hair = add(new THREE.SphereGeometry(0.255, 28, 18), 0, 0.86, -0.055, new THREE.MeshStandardMaterial({ color: '#3b2a20', roughness: 0.92 }));
+            const hair = add(new THREE.SphereGeometry(0.255, 28, 18), 0, 0.86, -0.055, new THREE.MeshStandardMaterial({ color: skinDef.hair, roughness: 0.92 }));
             hair.scale.set(0.98, 0.78, 1.0);
             const eyeWhite = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35 });
             const iris = new THREE.MeshStandardMaterial({ color: '#2b1c12', roughness: 0.25 });
@@ -464,12 +466,83 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               const en=new THREE.Group(); en.position.y=-lowerDrop*2; low.add(en); (group.userData.pivots ||= {})[end]=en;
               const em=new THREE.Mesh(endGeo,endMat); em.position.set(0,-0.03,endForward); em.castShadow=true; en.add(em);
             };
-            const shoe=new THREE.MeshStandardMaterial({color:'#f8fafc',roughness:0.55});
+            const shoe=new THREE.MeshStandardMaterial({color:skinDef.shoes,roughness:0.55});
             for (const side of [-1, 1]) { const sh = add(new THREE.SphereGeometry(0.115, 16, 12), side * 0.32, 0.4, 0); sh.scale.set(1, 0.9, 0.95); } // v228 ombros visiveis fora do tronco
             limb('armL','foreL','handL',-HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.068,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
             limb('armR','foreR','handR',HERO_SHOULDER_X,0.38,new THREE.CapsuleGeometry(HERO_ARM_RADIUS,0.3,5,10),new THREE.CapsuleGeometry(0.068,0.28,5,10),mat,skin,0.21,0.19,new THREE.SphereGeometry(0.08,14,10),skin);
             limb('legL','shinL','footL',-0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
             limb('legR','shinR','footR',0.15,-0.18,new THREE.CapsuleGeometry(0.11,0.34,5,10),new THREE.CapsuleGeometry(0.095,0.32,5,10),pants,pants,0.24,0.22,new THREE.BoxGeometry(0.16,0.09,0.34),shoe,0.08);
+            // v229 acessorio da skin/escolhido (nunca tapa os olhos)
+            const acc = o.accessory || skinDef.accessory;
+            const accMat = new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.6 });
+            if (acc === 'cap') { const c = add(new THREE.SphereGeometry(0.26, 24, 14), 0, 0.9, -0.02, accMat); c.scale.set(1, 0.62, 1); add(new THREE.BoxGeometry(0.3, 0.035, 0.24), 0, 0.86, 0.3, accMat); }
+            else if (acc === 'hat') { add(new THREE.CylinderGeometry(0.36, 0.38, 0.035, 28), 0, 0.92, 0, accMat); add(new THREE.CylinderGeometry(0.21, 0.23, 0.24, 24), 0, 1.04, 0, accMat); }
+            else if (acc === 'helmet') { const h = add(new THREE.SphereGeometry(0.285, 28, 18), 0, 0.82, -0.02, new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.3, metalness: 0.15 })); h.scale.set(1, 0.92, 1); }
+            else if (acc === 'crown') { add(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 18), 0, 1.02, 0, new THREE.MeshStandardMaterial({ color: '#f59e0b', roughness: 0.25, metalness: 0.75 })); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; add(new THREE.ConeGeometry(0.045, 0.14, 8), Math.sin(a) * 0.19, 1.15, Math.cos(a) * 0.19, accMat); } }
+            else if (acc === 'glasses') { for (const side of [-1, 1]) add(new THREE.BoxGeometry(0.14, 0.09, 0.03), side * 0.09, 0.79, 0.24, new THREE.MeshStandardMaterial({ color: '#111827', roughness: 0.2, metalness: 0.3 })); add(new THREE.BoxGeometry(0.06, 0.02, 0.02), 0, 0.81, 0.24, accMat); }
+            else if (acc === 'backpack') { const b = add(new THREE.BoxGeometry(0.4, 0.52, 0.2), 0, 0.12, -0.3, accMat); b.rotation.x = 0.06; add(new THREE.BoxGeometry(0.3, 0.2, 0.06), 0, 0.02, -0.42, accMat); }
+            else if (acc === 'cape') { const c = add(new THREE.BoxGeometry(0.52, 0.95, 0.045), 0, -0.05, -0.3, new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.85, side: THREE.DoubleSide })); c.rotation.x = 0.14; }
+            else if (acc === 'shield') { const sh = add(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 28), -0.52, 0.05, 0.1, new THREE.MeshStandardMaterial({ color: skinDef.accessoryColor, roughness: 0.35, metalness: 0.55 })); sh.rotation.z = Math.PI / 2; sh.rotation.y = 0.35; }
+            else if (acc === 'headphones') { const band = add(new THREE.TorusGeometry(0.26, 0.035, 10, 24, Math.PI), 0, 0.8, 0, accMat); band.rotation.z = 0; for (const side of [-1, 1]) add(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 18), side * 0.25, 0.76, 0, accMat).rotation.z = Math.PI / 2; }
+            // v229 arma com pega real na mao direita do jogador
+            const wid = o.role === 'player' ? (propsRef.current.weaponId || 'punho') : 'punho';
+            if (wid !== 'punho') {
+              const grip = gripForWeapon(wid);
+              const hand = (group.userData.pivots || {}).handR;
+              if (hand) {
+                const wg = new THREE.Group(); wg.position.set(0, -0.05, 0.06); wg.rotation.x = -0.5;
+                const metal = new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.25, metalness: 0.8 });
+                const dark = new THREE.MeshStandardMaterial({ color: '#27272a', roughness: 0.5, metalness: 0.3 });
+                const wadd = (geo: AnyObj, x: number, y: number, z: number, m: AnyObj, rx = 0, rz = 0) => { const mm = new THREE.Mesh(geo, m); mm.position.set(x, y, z); mm.rotation.set(rx, 0, rz); mm.castShadow = true; wg.add(mm); return mm; };
+                if (wid === 'espada') { wadd(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 10), 0, 0, 0.02, dark, Math.PI / 2); wadd(new THREE.BoxGeometry(0.2, 0.035, 0.05), 0, 0, 0.14, metal); const blade = wadd(new THREE.BoxGeometry(0.055, 0.012, grip.length), 0, 0, 0.16 + grip.length / 2, metal); blade.rotation.y = 0.02; wadd(new THREE.ConeGeometry(0.04, 0.16, 4), 0, 0, 0.2 + grip.length, metal, Math.PI / 2); }
+                else if (wid === 'pistola') { wadd(new THREE.BoxGeometry(0.06, 0.16, 0.08), 0, -0.05, 0.02, dark, 0.35); wadd(new THREE.BoxGeometry(0.055, 0.07, grip.length), 0, 0.03, 0.16, dark); }
+                else if (wid === 'espingarda') { wadd(new THREE.BoxGeometry(0.07, 0.12, 0.34), 0, -0.02, 0.05, new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.7 })); wadd(new THREE.CylinderGeometry(0.028, 0.028, grip.length, 12), 0, 0.05, 0.45, dark, Math.PI / 2); }
+                else if (wid === 'arco') { const bow = wadd(new THREE.TorusGeometry(0.42, 0.025, 8, 24, Math.PI * 1.15), 0, 0.1, 0.18, new THREE.MeshStandardMaterial({ color: '#7c4a21', roughness: 0.7 })); bow.rotation.z = Math.PI / 2 + 0.24; wadd(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6), 0, 0.1, 0.05, metal, 0, 0); }
+                else if (wid === 'varinha') { wadd(new THREE.CylinderGeometry(0.02, 0.028, grip.length, 10), 0, 0, 0.2, new THREE.MeshStandardMaterial({ color: '#5b3a1e', roughness: 0.7 }), Math.PI / 2); wadd(new THREE.SphereGeometry(0.055, 14, 10), 0, 0, 0.46, new THREE.MeshStandardMaterial({ color: '#a855f7', emissive: new THREE.Color('#a855f7'), emissiveIntensity: 0.9, roughness: 0.3 })); }
+                hand.add(wg);
+              }
+            }
+          } else if (o.kind === 'vehicle') {
+            // v229 veiculo procedural com rodas/rotor (spin no tick)
+            const def = vehicleById(o.vehicleKind);
+            const bodyMat = new THREE.MeshStandardMaterial({ color: o.color || def.color, roughness: 0.35, metalness: 0.25 });
+            const glass = new THREE.MeshStandardMaterial({ color: '#93c5fd', roughness: 0.15, metalness: 0.4 });
+            const tyre = new THREE.MeshStandardMaterial({ color: '#18181b', roughness: 0.9 });
+            const spin: AnyObj[] = [];
+            const wheel = (x: number, z: number, r = 0.34) => { const w = add(new THREE.CylinderGeometry(r, r, 0.22, 22), x, -0.62, z, tyre); w.rotation.z = Math.PI / 2; spin.push(w); const hub = add(new THREE.CylinderGeometry(r * 0.45, r * 0.45, 0.24, 14), x, -0.62, z, glass); hub.rotation.z = Math.PI / 2; spin.push(hub); };
+            if (def.id === 'helicopter') {
+              const cab = add(new THREE.SphereGeometry(0.72, 28, 20), 0, 0.1, 0.25, bodyMat); cab.scale.set(0.95, 0.85, 1.25);
+              add(new THREE.SphereGeometry(0.5, 24, 16), 0, 0.22, 0.72, glass).scale.set(0.9, 0.8, 0.9);
+              const tail = add(new THREE.CylinderGeometry(0.13, 0.2, 1.9, 14), 0, 0.28, -1.35, bodyMat); tail.rotation.x = Math.PI / 2 - 0.08;
+              add(new THREE.BoxGeometry(0.06, 0.62, 0.34), 0, 0.5, -2.25, bodyMat);
+              const rotor = new THREE.Group(); rotor.position.set(0, 0.78, 0.15); group.add(rotor);
+              for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.035, 0.2), tyre); b.rotation.y = i * Math.PI / 2; b.castShadow = true; rotor.add(b); }
+              spin.push(rotor);
+              for (const sx of [-0.55, 0.55]) { add(new THREE.CylinderGeometry(0.04, 0.04, 1.7, 8), sx, -0.72, 0.15, tyre).rotation.x = Math.PI / 2; }
+            } else if (def.id === 'boat') {
+              const hull = add(new THREE.BoxGeometry(1.25, 0.55, 2.7), 0, -0.45, 0, bodyMat); hull.scale.set(1, 1, 1);
+              const bow = add(new THREE.ConeGeometry(0.62, 1.0, 4), 0, -0.45, 1.8, bodyMat); bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.set(1.4, 1, 0.75);
+              add(new THREE.BoxGeometry(1.05, 0.12, 2.3), 0, -0.14, 0, new THREE.MeshStandardMaterial({ color: '#a16207', roughness: 0.8 }));
+              add(new THREE.CylinderGeometry(0.045, 0.055, 2.1, 10), 0, 0.85, 0.25, tyre);
+              const sail = add(new THREE.BoxGeometry(0.03, 1.55, 1.05), 0, 0.95, -0.28, new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.85, side: THREE.DoubleSide })); sail.rotation.y = 0.12;
+            } else if (def.id === 'motorbike' || def.id === 'bicycle') {
+              const wr = def.id === 'motorbike' ? 0.42 : 0.46;
+              for (const z of [0.85, -0.85]) { const w = add(new THREE.TorusGeometry(wr, 0.09, 12, 28), 0, -0.55, z, tyre); spin.push(w); }
+              const frame = add(new THREE.BoxGeometry(0.16, 0.22, 1.35), 0, -0.18, 0, bodyMat); frame.rotation.x = -0.1;
+              add(new THREE.BoxGeometry(0.34, 0.12, 0.62), 0, 0.08, -0.35, tyre); // banco
+              add(new THREE.CylinderGeometry(0.035, 0.035, 0.72, 8), 0, 0.28, 0.82, tyre).rotation.z = Math.PI / 2; // guiador
+              if (def.id === 'motorbike') add(new THREE.BoxGeometry(0.4, 0.42, 0.8), 0, -0.28, 0.25, bodyMat);
+            } else {
+              const truck = def.id === 'truck';
+              add(new THREE.BoxGeometry(1.5, 0.55, truck ? 3.4 : 2.9), 0, -0.32, 0, bodyMat);
+              const cabin = add(new THREE.BoxGeometry(1.34, 0.62, truck ? 1.0 : 1.45), 0, 0.22, truck ? 1.05 : -0.12, def.id === 'police' ? new THREE.MeshStandardMaterial({ color: '#172554', roughness: 0.4 }) : bodyMat);
+              add(new THREE.BoxGeometry(1.2, 0.44, truck ? 0.9 : 1.3), 0, 0.28, truck ? 1.05 : -0.12, glass);
+              if (truck) add(new THREE.BoxGeometry(1.46, 1.15, 1.9), 0, 0.28, -0.85, new THREE.MeshStandardMaterial({ color: '#e5e7eb', roughness: 0.6 }));
+              for (const sx of [-0.72, 0.72]) for (const z of [1.05, -1.05]) wheel(sx, z, truck ? 0.42 : 0.36);
+              for (const sx of [-0.5, 0.5]) add(new THREE.SphereGeometry(0.11, 14, 10), sx, -0.28, (truck ? 1.72 : 1.48), new THREE.MeshStandardMaterial({ color: '#fde68a', emissive: new THREE.Color('#f59e0b'), emissiveIntensity: 0.7 }));
+              if (def.id === 'police') { add(new THREE.BoxGeometry(0.72, 0.16, 0.34), 0, 0.62, -0.12, new THREE.MeshStandardMaterial({ color: '#2563eb', emissive: new THREE.Color('#2563eb'), emissiveIntensity: 1.2 })); add(new THREE.BoxGeometry(0.36, 0.17, 0.35), 0.19, 0.62, -0.12, new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: new THREE.Color('#ef4444'), emissiveIntensity: 1.2 })); }
+            }
+            group.userData.spin = spin; group.userData.vehicleKind = def.id;
           } else if (o.kind === 'ball' || o.kind === 'sphere') add(new THREE.SphereGeometry(0.52, 36, 24));
           else if (o.kind === 'cylinder') add(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 28));
           else if (o.kind === 'cone') add(new THREE.ConeGeometry(0.55, 1.15, 28));
@@ -518,7 +591,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const p = liveProject();
           const w = normalizeWorld3D(p.world);
           const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
-          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
+          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
           if (key === objectsKey) {
             visible.forEach((o) => { const e = entries.get(o.id); if (e) e.object = o; });
             return;
@@ -527,7 +600,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const keep = new Set(visible.map((o) => o.id));
           for (const [id, entry] of entries) if (!keep.has(id)) { disposeGroup(entry.group); objectGroup.remove(entry.group); entries.delete(id); }
           for (const o of visible) {
-            const signature = JSON.stringify([o.kind, o.color, o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
+            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
             const existing = entries.get(o.id);
             if (existing && existing.group.userData.signature === signature) { existing.object = o; continue; }
             if (existing) { disposeGroup(existing.group); objectGroup.remove(existing.group); entries.delete(o.id); }
@@ -726,6 +799,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               }
             }
           }
+          for (const entry of entries.values()) { const spin: AnyObj[] = entry.group.userData.spin || []; const moving = Math.abs((entry.object as AnyObj).animPhase || 0) > 0 || entry.object.animation === 'run'; for (const part of spin) { if (entry.group.userData.vehicleKind === 'helicopter') part.rotation.y += dt * 22; else part.rotation.x += dt * (moving ? 9 : 1.2); } } // v229 rodas/rotor
           const player = p.objects.find((o) => o.id === fid) || p.objects.find((o) => o.role === 'player');
           const target = new THREE.Vector3(player?.x || 0, (player?.y || 0) + 0.25, player?.z || 0);
           // v222 jogador na água: ripple + salpico ao mexer/entrar

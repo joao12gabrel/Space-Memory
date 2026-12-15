@@ -13,12 +13,14 @@ export type { Material3DKind } from './materials3d';
 import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 export type { TraditionalSystemsConfig } from './gameSystems';
 import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
+import { sanitizeAccessory, sanitizeSkinId, sanitizeVehicleKind, skinById, vehicleById, type AccessoryKind, type VehicleKind } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
+export type { AccessoryKind, VehicleKind } from './gameSkins';
 export type { HudConfig, HealthStyle } from './gameHud';
 
-export const studio3dVersion = 'glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
+export const studio3dVersion = 'skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
 
-export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
+export type Object3DKind = 'character' | 'ball' | 'sprite' | 'glb' | 'vehicle' | 'cube' | 'sphere' | 'cylinder' | 'cone' | 'torus' | 'capsule' | 'plane'; // graficos-3d-limpos-fullscreen-bola-v196: personagem bola
 export type Game3DRole = 'player' | 'enemy' | 'npc' | 'item' | 'background' | 'prop'; // jogo-3d-chat-preview-v187
 export type ActorBehavior3D = 'idle' | 'talk' | 'patrol' | 'chase' | 'guard' | 'wander' | 'fly'; // jogador-animado-npc-inimigos-spawn-v220
 export type SpawnMode3D = 'fixed' | 'random';
@@ -138,6 +140,7 @@ export interface Object3D {
   animPhase?: number; // v219 fase da passada (runtime, ligada à distância)
   behavior?: ActorBehavior3D; objective?: string; dialogue?: string; // v220 NPC/inimigo
   spawnMode?: SpawnMode3D; spawnRadius?: number; actorSpeed?: number; actorHealth?: number;
+  skinId?: string; accessory?: AccessoryKind; vehicleKind?: VehicleKind; // v229 skins/acessorios/veiculos
   animSpeed: number;
   animAmp: number;
   keyframes: Keyframe3D[];
@@ -252,11 +255,11 @@ export interface Studio3DProject {
 
 export const KIND_LABEL: Record<Object3DKind, string> = {
   character: 'Personagem', ball: 'Personagem bola', sprite: 'Personagem real 3D', glb: 'Personagem GLB', cube: 'Cubo', sphere: 'Esfera',
-  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão',
+  cylinder: 'Cilindro', cone: 'Cone', torus: 'Anel/Torus', capsule: 'Cápsula', plane: 'Plano/Chão', vehicle: 'Veículo',
 };
 export const KIND_ICON: Record<Object3DKind, string> = {
   character: '🧍', ball: '⚽', sprite: '🖼️', glb: '🧍‍♂️', cube: '🧊', sphere: '🔮', cylinder: '🛢️',
-  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜',
+  cone: '🔺', torus: '🍩', capsule: '💊', plane: '⬜', vehicle: '🚗',
 };
 export const ANIMATION_LABEL: Record<Animation3DKind, string> = {
   none: 'Sem animação', idle: 'Respirar (idle)', bounce: 'Saltitar', spin: 'Girar',
@@ -280,9 +283,25 @@ export function makeObject3D(kind: Object3DKind, name?: string, color = '#10b981
   if (kind === 'character') { base.sx = 1; base.sy = 1; base.sz = 1; }
   if (kind === 'sprite') { base.sx = 1.5; base.sy = 1.9; }
   if (kind === 'ball') { base.sx = base.sy = base.sz = 1.05; base.y = -0.25; }
+  if (kind === 'character') { base.skinId = 'heroi'; base.accessory = 'backpack'; } // v229
+  if (kind === 'vehicle') { base.vehicleKind = 'car'; base.collection = 'Jogo · Veículos'; base.sx = 1; base.sy = 1; base.sz = 1; } // v229
   return base;
 }
 
+/** v229: veste uma skin no personagem (cores + acessorio da skin). */
+export function applySkinToObject(o: Object3D, skinId: string): Object3D {
+  const skin = skinById(sanitizeSkinId(skinId));
+  return { ...o, skinId: skin.id, accessory: skin.accessory, color: skin.shirt };
+}
+/** v229: veiculo conduzivel pronto a entrar na cena. */
+export function makeVehicleObject(vehicleKind: VehicleKind, x = 2.6, z = 2.2): Object3D {
+  const def = vehicleById(sanitizeVehicleKind(vehicleKind));
+  const o = makeObject3D('vehicle', def.name, def.color);
+  o.vehicleKind = def.id; o.role = 'prop'; o.collection = 'Jogo · Veículos';
+  o.x = x; o.z = z; o.y = def.flies ? 0.4 : -0.55; o.ry = -18; o.animation = 'none';
+  o.objective = def.flies ? 'Voar pelo mapa' : def.floats ? 'Navegar na água' : 'Conduzir pelo mapa';
+  return o;
+}
 export function defaultStudio3DProject(): Studio3DProject {
   const hero = makeObject3D('character', 'Herói animado', '#10b981');
   hero.animation = 'idle'; hero.role = 'player'; hero.collection = 'Jogo · Jogador';
@@ -344,7 +363,7 @@ export function normalizeCamera(camera: Partial<Camera3D> | null | undefined): C
 }
 
 const finiteOr = (v: unknown, fb: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
-const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','cube','sphere','cylinder','cone','torus','capsule','plane']);
+const OBJECT_KINDS = new Set<string>(['character','ball','sprite','glb','vehicle','cube','sphere','cylinder','cone','torus','capsule','plane']);
 const ROLES = new Set<string>(['player','enemy','npc','item','background','prop']);
 const ANIMS = new Set<string>(['none','idle','bounce','spin','wave','walk','walkback','run','jump','dance','attack','crouch','swim','aim','kick','punch']);
 
@@ -399,6 +418,7 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     textureGalleryId: typeof o.textureGalleryId === 'string' ? o.textureGalleryId.slice(0, 120) : undefined,
     collection: String(o.collection || base.collection).slice(0, 60),
     role: (ROLES.has(String(o.role)) ? o.role : base.role) as Game3DRole,
+    skinId: kind === 'character' ? sanitizeSkinId(o.skinId) : undefined, accessory: kind === 'character' ? sanitizeAccessory(o.accessory) : undefined, vehicleKind: kind === 'vehicle' ? sanitizeVehicleKind(o.vehicleKind) : undefined, // v229
     color: base.color,
     roughness: clamp(finiteOr(o.roughness, base.roughness), 0, 1),
     metallic: clamp(finiteOr(o.metallic, base.metallic), 0, 1),
@@ -752,6 +772,11 @@ export function objectMeshes(o: Object3D, phase: number): Mesh[] {
       return glbMeshesCached(o.glb, o.color);
     }
     case 'sprite': return [{ vertices: [[-0.5,-0.5,0],[0.5,-0.5,0],[0.5,0.5,0],[-0.5,0.5,0]], faces: [[0,1,2,3]] }];
+    case 'vehicle': return cachedPrimitive(`vehicle-${o.color}`, () => [ // v229 reserva canvas
+      { ...boxMesh(0, -0.25, 0, 1.5, 0.55, 2.9), color: o.color },
+      { ...boxMesh(0, 0.28, -0.1, 1.3, 0.6, 1.4), color: '#93c5fd' },
+      ...[-0.72, 0.72].flatMap((x) => [-1.05, 1.05].map((z) => ({ ...sphereMesh(0.36, x, -0.62, z), color: '#18181b' }))),
+    ]);
   }
 }
 

@@ -10,9 +10,9 @@ import { translatePortugueseImageQuery } from './imageWebSearch';
 import { parseOpenverseAudio, searchExternalSounds } from './gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 import { glbPreflightSummary, parseGlb, parseGltfData, preflightGlb, preflightGltfData, type GlbPreflightReport, type ParsedGlb } from './gameStudioAi'; // scene-document-commandbus-glb-preflight-credits-v203
 
-export const gameSourcesVersion = 'controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameSourcesVersion = 'skins-acessorios-armas-veiculos-fontes-glb-v229 controles-generos-fontes-jogo-animacao-ia-v201 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type GameSourceKind = 'texture' | 'background' | 'asset' | 'character' | 'animation' | 'sound' | 'music'; // v204 som/música na mesma pesquisa
-export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab' | 'Openverse';
+export type GameSourceName = 'Poly Haven' | 'ambientCG' | 'Gobkit' | 'Sketchfab' | 'Openverse' | 'Khronos' | 'three.js'; // v229 mais fontes GLB
 
 export interface GameSourceResult {
   id: string;
@@ -256,6 +256,58 @@ async function searchSketchfab(query: string, kind: GameSourceKind, doFetch: Fet
   return out.slice(0, 8);
 }
 
+
+// ---------- v229: mais fontes GLB licenciadas (catalogo direto, sem chave) ----------
+// Khronos glTF Sample Assets + three.js examples: GLB diretos do GitHub.
+// Licenca POR MODELO (CC BY/CC0/MIT conforme o modelo) — a app mostra
+// "confirmar licenca" e guarda atribuicao; nunca assume uso comercial.
+export const EXTRA_GLB_CATALOG: Array<{ source: 'Khronos' | 'three.js'; title: string; url: string; tags: string; animated?: boolean }> = [
+  { source: 'three.js', title: 'Robot Expressive', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb', tags: 'robot robo character personagem animated dance wave jump', animated: true },
+  { source: 'three.js', title: 'X Bot', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb', tags: 'character personagem man homem animated walk run', animated: true },
+  { source: 'three.js', title: 'Michelle', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb', tags: 'character personagem woman mulher animated dance', animated: true },
+  { source: 'three.js', title: 'Soldier', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb', tags: 'soldier soldado character personagem animated walk run idle', animated: true },
+  { source: 'three.js', title: 'Horse', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Horse.glb', tags: 'horse cavalo animal animated gallop', animated: true },
+  { source: 'three.js', title: 'Flamingo', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Flamingo.glb', tags: 'flamingo bird passaro animal animated fly', animated: true },
+  { source: 'three.js', title: 'Parrot', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Parrot.glb', tags: 'parrot papagaio bird passaro animal animated fly', animated: true },
+  { source: 'three.js', title: 'Littlest Tokyo', url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/LittlestTokyo.glb', tags: 'city cidade building predio street rua cena', animated: true },
+  { source: 'Khronos', title: 'Cesium Man', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb', tags: 'character personagem man homem animated walk', animated: true },
+  { source: 'Khronos', title: 'Fox', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb', tags: 'fox raposa animal animated walk run survey', animated: true },
+  { source: 'Khronos', title: 'Brain Stem', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BrainStem/glTF-Binary/BrainStem.glb', tags: 'character personagem robot robo animated', animated: true },
+  { source: 'Khronos', title: 'Rigged Figure', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/RiggedFigure/glTF-Binary/RiggedFigure.glb', tags: 'character personagem rigged animated', animated: true },
+  { source: 'Khronos', title: 'Toy Car', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/ToyCar/glTF-Binary/ToyCar.glb', tags: 'car carro vehicle veiculo toy brinquedo' },
+  { source: 'Khronos', title: 'Damaged Helmet', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/DamagedHelmet/glTF-Binary/DamagedHelmet.glb', tags: 'helmet capacete armor armadura sci-fi' },
+  { source: 'Khronos', title: 'Lantern', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Lantern/glTF-Binary/Lantern.glb', tags: 'lantern lanterna lamp luz object objeto' },
+  { source: 'Khronos', title: 'Water Bottle', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/WaterBottle/glTF-Binary/WaterBottle.glb', tags: 'bottle garrafa water agua object objeto' },
+  { source: 'Khronos', title: 'Avocado', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Avocado/glTF-Binary/Avocado.glb', tags: 'avocado abacate food comida fruit fruta' },
+  { source: 'Khronos', title: 'Duck', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Duck/glTF-Binary/Duck.glb', tags: 'duck pato animal bird passaro' },
+  { source: 'Khronos', title: 'Boom Box', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/BoomBox/glTF-Binary/BoomBox.glb', tags: 'boombox radio music musica speaker coluna' },
+  { source: 'Khronos', title: 'Antique Camera', url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/AntiqueCamera/glTF-Binary/AntiqueCamera.glb', tags: 'camera camara antique antiga object objeto' },
+];
+export function searchExtraGlbCatalog(query: string, kind: GameSourceKind, limit = 8): GameSourceResult[] {
+  if (kind === 'texture' || kind === 'background' || kind === 'sound' || kind === 'music') return [];
+  const words = normText(`${english(query)} ${query}`).split(/\s+/).filter((w) => w.length > 2);
+  const scored = EXTRA_GLB_CATALOG.map((item) => {
+    const hay = normText(`${item.title} ${item.tags}`);
+    let score = words.reduce((sum, w) => sum + (hay.includes(w) ? 10 : 0), 0);
+    if ((kind === 'character' || kind === 'animation') && item.animated) score += 5;
+    return { item, score };
+  }).sort((a, b) => b.score - a.score);
+  const relevant = scored.filter((x) => x.score > 5);
+  return (relevant.length ? relevant : scored).slice(0, limit).map(({ item }) => ({
+    id: `extra_${item.url}`, source: item.source, kind, title: item.title, thumbUrl: '',
+    license: 'Licença por modelo — confirmar na fonte', creator: item.source === 'Khronos' ? 'Khronos glTF Sample Assets' : 'three.js examples',
+    sourceUrl: item.source === 'Khronos' ? 'https://github.com/KhronosGroup/glTF-Sample-Assets' : 'https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf',
+    attribution: `${item.title} — ${item.source}, licença por modelo (confirmar): ${item.url}`,
+    importKind: 'glb' as const, downloadUrl: item.url, animated: !!item.animated,
+  }));
+}
+export const EXTRA_GLB_SOURCE_CATALOG = [
+  { name: 'Khronos glTF Sample Assets', covers: 'personagens/animais/objetos/carros GLB de referência', key: 'sem chave · licença por modelo' },
+  { name: 'three.js examples models', covers: 'personagens animados (Robot/Xbot/Michelle/Soldier), animais, cidade', key: 'sem chave · créditos por modelo' },
+  { name: 'Kenney + Quaternius CC0', covers: 'assets/personagens/veículos low-poly CC0 (catálogo /datasets jogos)', key: 'sem chave' },
+  { name: 'OpenGameArt + Poly Pizza CC', covers: 'sprites/GLB/sons (licença por item, catálogo)', key: 'sem chave' },
+] as const;
+
 // v204: UMA pesquisa unificada, três portas de jogo (sem sair da app):
 // Poly Haven (texturas/modelos/HDRI) + Sketchfab/Gobkit (personagens/GLB
 // animados) + Openverse (sons/música CC0/CC BY). ambientCG reforça materiais.
@@ -264,6 +316,8 @@ export const UNIFIED_GAME_SOURCES = [
   { name: 'Sketchfab CC + Gobkit CC0', covers: 'personagens · assets · GLB animados', key: 'Gobkit sem conta; Sketchfab com o teu token' },
   { name: 'Openverse CC0/CC BY', covers: 'sons · música · ambiente (Freesound/Jamendo/Wikimedia)', key: 'sem chave' },
   { name: 'ambientCG CC0', covers: 'materiais/texturas PBR extra', key: 'sem chave' },
+  { name: 'Khronos + three.js GLB', covers: 'personagens/animais/carros/objetos GLB diretos', key: 'sem chave · licença por modelo' },
+  { name: 'Kenney/Quaternius/OpenGameArt/Poly Pizza', covers: 'catálogo CC0/CC de assets e veículos', key: 'sem chave · licença por item' },
 ] as const;
 
 async function searchOpenverseGameAudio(query: string, kind: GameSourceKind, doFetch: FetchFn): Promise<GameSourceResult[]> {
@@ -303,6 +357,7 @@ export async function searchGameSources(
     searchAmbientCg(query, kind, doFetch),
     searchGobkit(query, kind, doFetch),
     searchSketchfab(query, kind, doFetch),
+    Promise.resolve(searchExtraGlbCatalog(query, kind)), // v229 Khronos/three.js
   ];
   const settled = await Promise.allSettled(jobs);
   const errors: string[] = [];

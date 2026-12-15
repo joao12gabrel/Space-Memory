@@ -22,12 +22,13 @@ import { CONTROL_PROFILES, controlsSummary } from '../services/gameControls'; //
 import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
 import { recoverPolyHavenModel } from '../services/gameSources';
+import { ACCESSORIES, SKINS, VEHICLES } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { attachGlbSource } from '../services/gameStudioAi'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
 import { verifyCodeBlock } from '../services/codeVerifier'; // mundo-grande-terreno-ambientes-v194: testar código em sandbox
 import { compileTestAndUpdate, PENDING_GLB_KEY, sandboxReport } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import type { StockImageKeys } from '../services/imageWebSearch';
 import {
-  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, buildObj, buildStudio3DHtml,
+  addGalleryCharacter3D, addKeyframe, ANIMATION_LABEL, applySkinToObject, buildObj, buildStudio3DHtml, makeVehicleObject,
   downloadStudio3D, KIND_ICON, KIND_LABEL, loadStudio3DProject, makeObject3D,
   ACTOR_BEHAVIOR_LABEL, CAMERA_FOLLOW_LABEL, CAMERA_FOLLOW_MODES, DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, ensureAnimatedPlayer, flushStudio3DSave, isAnimatedPlayer, normalizeCamera, sanitizeCameraFollowMode, sanitizeGameLogic, type ActorBehavior3D, type CameraFollowMode, onStudio3DSaveError, projectGrid, projectScene, saveStudio3DProject, STUDIO3D_HELP,
   type Animation3DKind, type Camera3D, type Game3DRole, type Object3D, type Object3DKind, type Studio3DProject,
@@ -356,7 +357,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </button>
           </div>
           <nav aria-label="Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
-            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
+            {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['👕 Skins','studio3d-skins'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
               <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
                 className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-black ${workspace===label?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
             ))}
@@ -1050,6 +1051,60 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 className="absolute -translate-x-1/2 text-orange-300 text-sm" style={{ left: `${k.frame / Math.max(1, project.durationFrames - 1) * 100}%` }}>◆</button>
             ))}
             <span className="float-right">{project.durationFrames} frames · {(project.durationFrames / project.fps).toFixed(1)}s</span>
+          </div>
+        </section>
+
+        {/* skins-acessorios-armas-veiculos-fontes-glb-v229 */}
+        <section id="studio3d-skins" aria-label="Skins acessórios e veículos" className="rounded-2xl border border-fuchsia-300/25 bg-gradient-to-br from-fuchsia-400/[.08] via-cyan-400/[.05] to-amber-400/[.07] p-3 space-y-3">
+          <div>
+            <h3 className="text-sm font-black">👕 Menu de skins · acessórios · veículos</h3>
+            <p className="text-[11px] text-zinc-400">As skins vestem o herói articulado que anda (braços/pernas/pés). GLB fica só NPC/inimigo. Armas têm pega real na mão. Veículos conduzem-se no jogo com Y. Também pelo chat: “veste o herói de ninja”, “mete um helicóptero”.</p>
+          </div>
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5" role="list" aria-label="Skins do herói">
+            {SKINS.map((skin) => {
+              const player = project.objects.find((o) => o.role === 'player' && o.kind === 'character');
+              const active = (player?.skinId || 'heroi') === skin.id;
+              return (
+                <button key={skin.id} type="button" aria-pressed={active}
+                  onClick={() => { update({ ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applySkinToObject(o, skin.id) : o) }); setNotice(`${skin.icon} Skin ${skin.name} vestida no herói.`); scrollToSection('studio3d-cena'); }}
+                  className={`min-h-[64px] rounded-xl border p-2 text-left ${active ? 'border-fuchsia-300 bg-fuchsia-400/20' : 'border-white/10 bg-black/30'}`}>
+                  <span className="text-lg" aria-hidden>{skin.icon}</span>
+                  <span className="block text-xs font-black">{skin.name}</span>
+                  <span className="mt-1 flex gap-1" aria-hidden>
+                    {[skin.shirt, skin.pants, skin.hair, skin.shoes].map((c) => <span key={c} className="w-3.5 h-3.5 rounded-full border border-white/30" style={{ background: c }} />)}
+                  </span>
+                  <span className="block text-[10px] text-zinc-400 mt-1">{skin.desc}</span>
+                </button>
+              );
+            })}
+          </div>
+          <div>
+            <p className="text-xs font-black mb-1.5">Acessório do herói</p>
+            <div className="flex flex-wrap gap-1.5">
+              {ACCESSORIES.map((acc) => {
+                const player = project.objects.find((o) => o.role === 'player' && o.kind === 'character');
+                const active = (player?.accessory || 'none') === acc.id;
+                return (
+                  <button key={acc.id} type="button" aria-pressed={active}
+                    onClick={() => { update({ ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? { ...o, accessory: acc.id } : o) }); setNotice(`${acc.icon} Acessório: ${acc.name}.`); }}
+                    className={`min-h-[44px] px-3 rounded-full border text-xs font-black ${active ? 'bg-fuchsia-300 text-fuchsia-950 border-fuchsia-100' : 'bg-black/40 border-white/15'}`}>{acc.icon} {acc.name}</button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <p className="text-xs font-black mb-1.5">🚗 Veículos para o cenário (conduzir com Y no jogo)</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {VEHICLES.map((veh) => (
+                <button key={veh.id} type="button"
+                  onClick={() => { const player = project.objects.find((o) => o.role === 'player'); const obj = makeVehicleObject(veh.id, (player?.x ?? 0) + 2.8, (player?.z ?? 0) + 2.2); update({ ...project, objects: [...project.objects, obj].slice(0, 120) }); setSelectedId(obj.id); setNotice(`${veh.icon} ${veh.name} no cenário — Jogar, aproxima-te e toca Y.`); scrollToSection('studio3d-cena'); }}
+                  className="min-h-[58px] rounded-xl border border-white/10 bg-black/30 p-2 text-left">
+                  <span className="text-lg" aria-hidden>{veh.icon}</span>
+                  <span className="block text-xs font-black">{veh.name}</span>
+                  <span className="block text-[10px] text-zinc-400">{veh.desc}</span>
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 

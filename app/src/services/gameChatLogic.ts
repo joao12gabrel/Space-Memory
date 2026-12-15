@@ -11,14 +11,15 @@ import { GAME_BRAINS_KNOWLEDGE } from './gameBrains'; // npc-ia-local-menus-agua
 import { IN_GAME_CHAT_KNOWLEDGE } from './gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { HUD_KNOWLEDGE, inferHudForIdea, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
+import { parseSkinVehicleChat, skinById, vehicleById, SKINS_KNOWLEDGE, type SkinVehicleCommand } from './gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
-  ACTOR_BEHAVIOR_LABEL, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D,
+  ACTOR_BEHAVIOR_LABEL, applySkinToObject, DEFAULT_GAME3D, ensureAnimatedPlayer, isAnimatedPlayer, makeObject3D, makeVehicleObject,
   sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject,
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'skins-acessorios-armas-veiculos-fontes-glb-v229 soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -32,10 +33,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   'MENUS PERSONALIZADOS v225: Start/Loja/Configuracoes, estilos classic/neon/fantasy/minimal/racing, cor e rotulo Start pelo chat. Loja compra vida/municoes/velocidade/salto/arma com moedas.',
   IN_GAME_CHAT_KNOWLEDGE,
   HUD_KNOWLEDGE,
+  SKINS_KNOWLEDGE,
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud'; // v227 hud/vida
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud' | 'skin-vehicle'; // v229 skins/veiculos
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -46,6 +48,7 @@ export interface GameChatCommand {
   systems?: Partial<TraditionalSystemsConfig>; // v224
   menuStyle?: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor?: string; startLabel?: string; shopEnabled?: boolean; settingsEnabled?: boolean;
   hud?: Partial<HudConfig>; // v227
+  skinVehicle?: SkinVehicleCommand; // v229
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -153,6 +156,9 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
   }
+  // v229 skins/acessorios/veiculos/barra GTA pelo chat.
+  const skinVeh = parseSkinVehicleChat(text);
+  if (skinVeh && skinVeh.kind !== 'health-bar') return { kind: 'skin-vehicle', instruction: text, skinVehicle: skinVeh };
   // v227 HUD/vida opcional por jogo: taca/moedas/vida so quando pedido.
   if (/\b(hud|barra de vida|vida em coracoes|coracoes de vida|taca|trofeu)\b/.test(t)
       || (/\b(vida|moedas?|dinheiro|pontos|municoes)\b/.test(t) && /\b(hud|ecra|mostra|mostrar|esconde|esconder|tira|remove|sem|so a vida|so vida)\b/.test(t))) {
@@ -394,6 +400,23 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
     notes.push('regra inicial: apanhar as moedas ganha');
   }
 
+  if (cmd.kind === 'skin-vehicle' && cmd.skinVehicle) {
+    const sv = cmd.skinVehicle;
+    if (sv.kind === 'skin') {
+      const skin = skinById(sv.skinId);
+      project = { ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applySkinToObject(o, skin.id) : o) };
+      notes.push(`${skin.icon} skin ${skin.name} vestida no herói (${skin.desc})`);
+    } else if (sv.kind === 'accessory') {
+      project = { ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? { ...o, accessory: sv.accessory } : o) };
+      notes.push(sv.accessory === 'none' ? 'acessório removido' : `acessório ${sv.accessory} no herói`);
+    } else if (sv.kind === 'vehicle') {
+      const player = project.objects.find((o) => o.role === 'player');
+      const veh = makeVehicleObject(sv.vehicle, (player?.x ?? 0) + 2.8, (player?.z ?? 0) + 2.2);
+      project = { ...project, objects: [...project.objects, veh].slice(0, 120) };
+      const def = vehicleById(sv.vehicle);
+      notes.push(`${def.icon} ${def.name} no cenário — no jogo aproxima-te e toca Y para ${def.flies ? 'voar' : def.floats ? 'navegar' : 'conduzir'}`);
+    }
+  }
   if (cmd.kind === 'animated-player') {
     const pl = project.objects.find((o) => o.role === 'player');
     notes.push(`jogador animado/rigado: ${pl?.name || 'Herói animado'} (braços, pernas e pés mexem; GLB estático ficou como NPC, sem apagar)`);
