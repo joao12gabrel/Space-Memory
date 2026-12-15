@@ -37,6 +37,7 @@ import {
 } from '../services/svgStudio';
 import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from '../types/spaceMemory';
 import { removeBackgroundWithAi } from '../services/removeBackgroundAi';
+import { parseNaturalEdit } from '../services/naturalEdit';
 
 interface ImageEditorModalProps {
   item: GalleryItem | null;
@@ -101,12 +102,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [canvasSize, setCanvasSize] = useState({ width: 512, height: 512 });
   const [sheetCollapsed, setSheetCollapsed] = useState(false);
 
-  // editor-proporcao-original-v138 · editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
+  // editor-sem-programados-v139 · editor-proporcao-original-v138 · editor-zoom-objetos-v137 · Objetos reais: contorno, seleção manual e fundo (sem objetos programados)
   const [objectStatus, setObjectStatus] = useState('');
   const [showObjectOutline, setShowObjectOutline] = useState(true);
   const [lassoMode, setLassoMode] = useState(false);
   const [lassoPoints, setLassoPoints] = useState<Array<{ x: number; y: number }>>([]);
   const [bgAiBusy, setBgAiBusy] = useState(false);
+  const [naturalText, setNaturalText] = useState('');
+  const [naturalStatus, setNaturalStatus] = useState(''); // ajuste-natural-editor-v139
 
   // Zoom/pan da prévia (não altera os píxeis guardados)
   const [zoom, setZoom] = useState(1);
@@ -161,9 +164,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   useEffect(() => {
     if (!item) return;
     let cancelled = false;
+    // v139: camadas antigas de stickers/objetos programados (SVG gerado por
+    // código, ex.: cão dourado) não voltam a aparecer no editor.
+    const isLegacyProgrammed = (l: EditorLayer) =>
+      !!l.dataUrl?.startsWith('data:image/svg+xml') &&
+      (l.type === 'object' || /fundo e cen[aá]rio/i.test(l.name));
+    const savedLayers = (item.layers || []).filter((l) => !isLegacyProgrammed(l));
     const baseLayers: EditorLayer[] =
-      item.layers && item.layers.length > 0
-        ? item.layers.map((l) => ({ ...l }))
+      savedLayers.length > 0
+        ? savedLayers.map((l) => ({ ...l }))
         : [
             {
               id: `layer_base_${item.id}`,
@@ -203,6 +212,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const sx = size.width / fromW;
       const sy = size.height / fromH;
       const scaled = baseLayers.map((l) => {
+        // Camada de imagem que ocupava a tela antiga inteira passa a ocupar
+        // a tela real inteira, sem esticar para os lados.
+        if (l.type === 'image' && (l.width ?? fromW) >= fromW * 0.98 && (l.height ?? fromH) >= fromH * 0.98) {
+          return { ...l, x: Math.round(size.width / 2), y: Math.round(size.height / 2), width: size.width, height: size.height };
+        }
         if (sx === 1 && sy === 1) return l;
         const next = { ...l };
         if (next.x !== undefined) next.x = Math.round(next.x * sx);
@@ -352,8 +366,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             const img = await loadImage(layer.dataUrl);
             const lScale = layer.scale ?? 1;
             // Pincel é tela inteira; imagem sem tamanho = tela inteira (mesma proporção).
-            const lw = layer.type === 'paint' ? w : (layer.width ?? w) * lScale;
-            const lh = layer.type === 'paint' ? h : (layer.height ?? h) * lScale;
+            const fit = Math.min(w / Math.max(1, img.naturalWidth), h / Math.max(1, img.naturalHeight));
+            const lw = layer.type === 'paint' ? w : (layer.width ?? img.naturalWidth * fit) * lScale;
+            const lh = layer.type === 'paint' ? h : (layer.height ?? img.naturalHeight * fit) * lScale;
             const cx = layer.type === 'paint' ? w / 2 : layer.x ?? w / 2;
             const cy = layer.type === 'paint' ? h / 2 : layer.y ?? h / 2;
             const rot = ((layer.rotation ?? 0) * Math.PI) / 180;
@@ -1181,8 +1196,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         octx.globalAlpha = layer.opacity;
         octx.globalCompositeOperation = layer.blendMode;
         const sc = layer.scale ?? 1;
-        const lw = (layer.width ?? canvasSize.width) * sc;
-        const lh = (layer.height ?? canvasSize.height) * sc;
+        const fit = Math.min(canvasSize.width / Math.max(1, img.naturalWidth), canvasSize.height / Math.max(1, img.naturalHeight));
+        const lw = (layer.width ?? img.naturalWidth * fit) * sc;
+        const lh = (layer.height ?? img.naturalHeight * fit) * sc;
         octx.drawImage(img, (layer.x ?? canvasSize.width / 2) - lw / 2, (layer.y ?? canvasSize.height / 2) - lh / 2, lw, lh);
         octx.restore();
       } catch {
@@ -1242,9 +1258,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     crop.width = Math.max(24, Math.round(off.width * ob.box.w));
     crop.height = Math.max(24, Math.round(off.height * ob.box.h));
     const cctx = crop.getContext('2d')!;
-    // Máscara aproximada elíptica dentro da caixa da visão; SAM 2/Kaggle dá máscara exata depois.
-    cctx.save(); cctx.beginPath(); cctx.ellipse(crop.width/2,crop.height/2,crop.width/2,crop.height/2,0,0,Math.PI*2); cctx.clip();
-    cctx.drawImage(off, off.width*ob.box.x, off.height*ob.box.y, off.width*ob.box.w, off.height*ob.box.h, 0, 0, crop.width, crop.height); cctx.restore();
+    // Recorte real da caixa identificada (sem sticker nem máscara inventada);
+    // para isolar só o sujeito usa Remover fundo IA grátis (RMBG).
+    cctx.drawImage(off, off.width*ob.box.x, off.height*ob.box.y, off.width*ob.box.w, off.height*ob.box.h, 0, 0, crop.width, crop.height);
     const layer: EditorLayer = { id:`object_${Date.now()}`, name:`Objeto: ${ob.labelPt || ob.label}`, type:'object', visible:true, opacity:1, blendMode:'source-over', dataUrl:crop.toDataURL('image/png'), x:Math.round(canvasSize.width*(ob.box.x+ob.box.w/2)), y:Math.round(canvasSize.height*(ob.box.y+ob.box.h/2)), width:crop.width, height:crop.height, scale:1, rotation:0, hueRotate:0, brightness:0, contrast:0, saturation:0, blur:0, sourcePrompt:`${ob.label} partes:${(ob.parts||[]).join(',')} cores:${(ob.colors||[]).join(',')}` };
     const next = keepOnly ? [layer, ...layers.filter((l) => l.type === 'paint')] : [...layers, layer];
     setLayers(next); setActiveLayerId(layer.id); setActiveTool('objects');
@@ -1313,6 +1329,30 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (subject) setActiveLayerId(subject.id);
     setObjectStatus('Fundo separado e oculto; sujeito isolado na sua camada.');
     pushHistory(next, adjustments, 'Separar e ocultar fundo');
+  };
+
+
+  const applyNaturalAdjustment = (text: string) => {
+    const ask = text.trim();
+    if (!ask) { setNaturalStatus('Escreve ex.: “mais luz e contraste” ou toca numa sugestão.'); return; }
+    const plan = parseNaturalEdit(ask);
+    if (!plan.actions.length) {
+      setNaturalStatus(plan.unsupported[0] || 'Não percebi um ajuste de luz/contraste/cor. Ex.: “mais luz”, “mais contraste”, “cores vivas”, “melhorar”.');
+      return;
+    }
+    const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, Math.round(v)));
+    const next: ImageAdjustments = {
+      ...adjustments,
+      brightness: clamp(adjustments.brightness + (plan.brightness - 1) * 100, -70, 70),
+      contrast: clamp(adjustments.contrast + (plan.contrast - 1) * 100, -70, 70),
+      saturation: clamp(adjustments.saturation + (plan.saturation - 1) * 100, -100, 100),
+      effect: plan.grayscale ? 'grayscale' : plan.sepia >= 0.5 ? 'sepia' : plan.vignette ? 'vignette' : plan.blur ? 'blur' : adjustments.effect,
+      rotation: adjustments.rotation + plan.rotate,
+      flipH: plan.flipH ? !adjustments.flipH : adjustments.flipH,
+    };
+    setAdjustments(next);
+    pushHistory(layers, next, `Ajuste natural: ${plan.actions.join(', ')}`);
+    setNaturalStatus(`Feito: ${plan.actions.join(', ')}.${plan.unsupported.length ? ' ' + plan.unsupported.join('; ') : ''} Proporção preservada.`);
   };
 
   const handleRemoveBackgroundAi = async () => {
@@ -1675,7 +1715,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           onPointerCancel={handlePointerUp}
           onWheel={(e) => { e.preventDefault(); applyZoom(zoom + (e.deltaY < 0 ? 0.2 : -0.2)); }}
           onDoubleClick={() => (zoom > 1 ? resetZoom() : applyZoom(2.5))}
-          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center', aspectRatio: `${canvasSize.width} / ${canvasSize.height}` }}
+          style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`, transformOrigin: 'center center', aspectRatio: `${canvasSize.width} / ${canvasSize.height}`, width: `min(100%, calc((100dvh - 390px) * ${canvasSize.width / Math.max(1, canvasSize.height)}))`, height: 'auto', flex: 'none' }}
           className={`max-h-full max-w-full w-auto h-auto rounded-2xl border border-white/12 shadow-2xl touch-none ${
             panMode ? 'cursor-grab active:cursor-grabbing' : activeTool === 'draw' || lassoMode || (activeTool === 'clean' && cleanMode !== 'bg-auto')
               ? 'cursor-crosshair'
@@ -2067,6 +2107,19 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
         {activeTool === 'adjust' && (
           <div className="max-w-lg mx-auto space-y-2.5">
+            <div className="space-y-1.5" aria-label="Ajuste por linguagem natural">
+              <span className="text-[11px] font-bold text-zinc-200 block">✨ Diz o ajuste (só luz/contraste/cor)</span>
+              <div className="flex gap-1.5">
+                <input value={naturalText} onChange={(e) => setNaturalText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyNaturalAdjustment(naturalText); }} placeholder="Ex.: mais luz e contraste" className="flex-1 min-w-0 min-h-[44px] px-2.5 rounded-xl bg-black/50 border border-white/12 text-sm text-zinc-100" />
+                <button type="button" onClick={() => applyNaturalAdjustment(naturalText)} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black shrink-0">Aplicar</button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {['Melhorar automático', 'Mais luz', 'Mais contraste', 'Cores vivas', 'Mais suave', 'Preto e branco'].map((chip) => (
+                  <button key={chip} type="button" onClick={() => { setNaturalText(chip); applyNaturalAdjustment(chip); }} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/12 text-[11px] font-semibold text-zinc-100">{chip}</button>
+                ))}
+              </div>
+              {naturalStatus && <p className="text-[11px] text-emerald-200">{naturalStatus}</p>}
+            </div>
             <label className="flex items-center justify-between gap-3 text-xs text-zinc-300">
               <span className="w-20">Luz</span>
               <input

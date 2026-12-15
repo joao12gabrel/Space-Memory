@@ -35,7 +35,7 @@ export function parseObjectBoxes(raw: unknown): ObjectBox[] {
   return raw.slice(0,24).flatMap((entry)=>{
     if(!entry||typeof entry!=='object')return [];
     const e=entry as Record<string,unknown>; const b=(e.box||e.bbox||e) as Record<string,unknown>;
-    let x=num(b.x??b.xmin),y=num(b.y??b.ymin),w=num(b.w??b.width),h=num(b.h??b.height);
+    let x=num(b.x??b.xmin),y=num(b.y??b.ymin),w=num(b.w??b.width),h=num(b.h??b.height); const x2=num(b.xmax??b.x2),y2=num(b.ymax??b.y2); if(Number.isNaN(w)&&!Number.isNaN(x2))w=x2-x; if(Number.isNaN(h)&&!Number.isNaN(y2))h=y2-y;
     if([x,y,w,h].some(Number.isNaN))return [];
     if(Math.max(x,y,w,h)>1.5){x/=1000;y/=1000;w/=1000;h/=1000;}
     x=Math.max(0,Math.min(.98,x));y=Math.max(0,Math.min(.98,y));w=Math.max(.02,Math.min(1-x,w));h=Math.max(.02,Math.min(1-y,h));
