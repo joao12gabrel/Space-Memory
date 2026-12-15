@@ -304,10 +304,11 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return out;
   }
   if (bp.genre === 'fps' || bp.genre === 'survival') {
-    // v256 inimigos VISÍVEIS à frente do spawn (não atrás de cobertura/câmara)
-    out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-7, ry:180, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
-    out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-3.4, y:0, z:-10, ry:160, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo' }));
-    out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:3.4, y:0, z:-10, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito' }));
+    // v283 spawn shooter: visiveis a frente mas FORA do alcance de tiro
+    // inicial (7.5m) — antes z=-7 disparava no spawn e matava sem jogar.
+    out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-11.5, ry:180, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
+    out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-4.2, y:0, z:-14.5, ry:160, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo' }));
+    out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:4.2, y:0, z:-14.5, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito' }));
     out.push(obj('cube', 'Cobertura', '#64748b', { x:-3.2, y:-0.35, z:-4.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
     out.push(obj('cube', 'Cobertura 2', '#64748b', { x:3.2, y:-0.35, z:-5.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
     return out;
@@ -430,5 +431,5 @@ export function validateBlueprintEcs(): boolean {
     && buildGameBlueprint('cria jogo Subway, não quero tiros','endless','city',[]).sceneKind==='endless-metro'
     && buildGameBlueprint('cria jogo de tiros sem metro nem comboios','fps','city',[]).sceneKind==='fps'
     && (()=>{const f2=applyBlueprintToProject(applyBlueprintToProject(base,buildGameBlueprint('shooter fps arena tiros','fps','city',[])),buildGameBlueprint('jogo de futebol equipas balizas','sports','plains',[]));return f2.game?.logic?.hud.ammoEnabled===false&&f2.game?.logic?.systems.ammoEnabled===false&&f2.game?.logic?.systems.magazineSize===0;})() // v275 sem heranca HUD/municoes
-    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>(o.z||0)<-5)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
+    && (()=>{const fps=applyBlueprintToProject(base,buildGameBlueprint('cria jogo shooter primeira pessoa cidade mira disparar inimigos','fps','city',[]));const foes=fps.objects.filter(o=>o.role==='enemy'&&o.visible);return foes.length>=3&&foes.every(o=>Math.hypot(o.x||0,o.z||0)>10)&&fps.game?.logic?.perspective==='first'&&fps.game?.logic?.blueprint?.camera?.mode==='first'&&fps.game?.logic?.blueprint?.camera?.pitch===0&&fps.game?.logic?.systems.ammoEnabled===true;})();
 }

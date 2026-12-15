@@ -18,6 +18,7 @@ export interface RapierPropWorld {
   step: (dt: number) => void;
   poses: () => Map<string, RapierPose>;
   impulseAt: (x: number, y: number, z: number, radius: number, power: number, dirX?: number, dirZ?: number) => number;
+  resetBody: (id: string, x: number, y: number, z: number) => boolean; // v283 reposicao bola apos golo
   count: number;
   free: () => void;
 }
@@ -124,6 +125,13 @@ export async function createRapierPropWorld(
         hit++;
       }
       return hit;
+    },
+    resetBody: (id, x, y, z) => {
+      const body = bodies.get(id); if (!body) return false;
+      body.setTranslation({ x, y, z }, true);
+      body.setLinvel({ x: 0, y: 0, z: 0 }, true);
+      body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+      return true;
     },
     free: () => { try { world.free(); } catch { /* ja libertado */ } },
   };

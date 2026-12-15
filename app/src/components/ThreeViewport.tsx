@@ -765,8 +765,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                 const box = new THREE.Box3().setFromObject(model);
                 const size = box.getSize(new THREE.Vector3());
                 const center = box.getCenter(new THREE.Vector3());
-                const targetH = o.glb?.bounds?.[1] || 1.9;
-                const scale = Math.min(targetH / Math.max(0.001, size.y), 2.9 / Math.max(0.001, size.x, size.z));
+                // v283 escala Knight: bounds guardados errados (0.2 ou 8m)
+                // nao deformam atores; jogador/NPC/inimigo = altura humana.
+                const actorGlb = o.role === 'player' || o.role === 'npc' || o.role === 'enemy';
+                const targetH = actorGlb ? Math.max(1.72, Math.min(1.95, o.glb?.bounds?.[1] || 1.86)) : (o.glb?.bounds?.[1] || 1.9);
+                const widthCap = actorGlb ? targetH * 1.75 : 2.9;
+                const scale = Math.min(targetH / Math.max(0.001, size.y), widthCap / Math.max(0.001, size.x, size.z));
                 const inner = new THREE.Group();
                 inner.scale.setScalar(scale);
                 inner.position.set(-center.x * scale, -(box.min.y * scale) - targetH / 2, -center.z * scale);
@@ -985,7 +989,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             lastPlayerPos = { x: player.x, z: player.z || 0 };
           }
           const aspect = cam.aspect || 1;
-          const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, player?.glb?.bounds?.[1] || 1.9, player?.glb?.bounds?.[0] || 1.4);
+          const { vfov, dist } = realisticCameraFraming(aspect, c.zoom, Math.max(1.72, Math.min(1.95, player?.glb?.bounds?.[1] || 1.86)), Math.max(0.7, Math.min(1.6, player?.glb?.bounds?.[0] || 0.9)));
           cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
           // v256: colisão da câmara — pára antes de parede/túnel/comboio/
           // cobertura (nunca dentro da geometria), roll 0, 1ª pessoa nos olhos.

@@ -47,6 +47,7 @@ interface Runtime {
   powerCollected:Map<string,number>;brainAttackAt:Map<string,number>;speedUntil:number;jumpUntil:number;roundEnded:boolean;
   vehicleId:string;vehicles:Map<string,{x:number;z:number;ry:number}>; // v229 conduzir
   envLast:Map<string,number>;envLastAny:number;envCheckAt:number;deathReason:string; // v232
+  fishState:'idle'|'cast'|'bite';fishBiteAt:number;fishEscapeAt:number;goalAt:number; // v283 pesca/golo
   doors:Map<string,boolean>;cheatsOn:Set<CheatId>;cheatCar:boolean;stamina:number;staminaMul:number;breathAt:number;enemyAlertAt:number;talked:Set<string>;defeated:number;missionDone:Set<string>;missionLabel:string;inHouse:boolean;underground:boolean; // v237
 }
 
@@ -212,8 +213,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
-      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false}; // v237+v245
+      collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:(profileId==='fps'||profileId==='survival'||hybridShooter)?performance.now()+3500:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...(profileId==='sports'?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -221,6 +222,13 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       let ax=o.x,az=o.z||0;
       if(o.spawnMode==='random'){const r=Math.max(1,o.spawnRadius??5);const ang=Math.random()*Math.PI*2;const dist=r*(0.35+Math.random()*0.65);ax+=Math.cos(ang)*dist;az+=Math.sin(ang)*dist;
         if(Math.hypot(ax-player.x,az-(player.z||0))<2.6){ax=player.x+3.2;az=(player.z||0)-2.4;}}
+      // v283 spawn shooter seguro tambem em cenas guardadas: inimigo de
+      // combate nunca nasce a menos de 8m do jogador.
+      if(o.role==='enemy'&&(profileId==='fps'||profileId==='survival'||hybridShooter)){
+        const dx=ax-player.x,dz=az-(player.z||0),d=Math.hypot(dx,dz);
+        if(d<8){const ux=d>0.01?dx/d:0,uz=d>0.01?dz/d:-1;ax=player.x+ux*8.5;az=(player.z||0)+uz*8.5;}
+        rt.brainAttackAt.set(o.id,performance.now()+2500); // primeiro tiro com tempo de reacao
+      }
       rt.actors.set(o.id,{x:ax,z:az,vx:0,vz:0,phase:Math.random()*6,health:o.actorHealth??3,seed:Math.random()*100,dead:false});
     }
     // rapier-kaykit-kenney-v233: props dinamicos Rapier (lazy WASM); se
@@ -480,7 +488,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             chatAlertAtRef.current.set(o.id,now);
             pushChat(o.name,chatAlert({name:o.name,role:'enemy',objective:o.objective},'spotted'),'enemy'); // v226 policia/inimigo avisa
           }
-          if(profileId!=='sports'&&profileId!=='fishing'&&brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500
+          if(profileId!=='sports'&&profileId!=='fishing'&&brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>2200
             &&hasLineOfSight({x:st.x,y:groundAt(st.x,st.z)+1.3,z:st.z},{x:rt.body.x,y:rt.body.y+0.3,z:rt.body.z},collidersRef.current.filter(c=>c.id!==o.id))){ // v227 nao dispara atraves de parede/arvore
             rt.brainAttackAt.set(o.id,now);hurt(DAMAGE.enemyShot,now,`Jogador morreu (${o.name})`);rt.invincibleUntil=now+1400;
             say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
@@ -550,6 +558,28 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         if(rapier){rapier.step(dt); // v233 corpos reais: cair/tombar/rolar/empurrar
           if(Math.hypot(rt.body.vx,rt.body.vz)>1.1)rapier.impulseAt(rt.body.x,rt.body.y,rt.body.z,1.25,dt*3.2,rt.body.vx,rt.body.vz);
           rapierPoses=rapier.poses();}
+        // v283 pesca: boia morde com janela de reacao; contador so no recolher.
+        if(profileId==='fishing'&&rt.fishState==='cast'&&now>=rt.fishBiteAt){
+          rt.fishState='bite';rt.fishEscapeAt=now+2600;say('🐟 Peixe a morder! Recolhe com Y',now);playGameAudio(audioProfileRef.current,'coin');navigator.vibrate?.(35);
+        } else if(profileId==='fishing'&&rt.fishState==='bite'&&now>rt.fishEscapeAt){
+          rt.fishState='idle';say('🐟 O peixe escapou — lança outra vez com X',now);
+        }
+        // v283 futebol: golo real da bola Rapier na baliza de ataque
+        // (z=-18, postes x=+-2.6); contador sobe e bola volta ao centro.
+        // So o apito final (180s) termina — nunca morte/pontos herdados.
+        if(profileId==='sports'&&now>rt.goalAt){
+          const ball=project.objects.find(o=>o.kind==='ball'&&o.visible);
+          const pose=ball?rapierPoses.get(ball.id):undefined;
+          if(ball&&pose&&Math.abs(pose.x)<=2.6&&pose.y<2.6&&(pose.z<=-18.1||pose.z>=6.1)){
+            const own=pose.z>=6.1;rt.goalAt=now+2500;
+            if(!own){rt.blueprintVars.golos=(rt.blueprintVars.golos||0)+1;rt.score+=10;
+              say(`⚽ GOLO! ${rt.blueprintVars.golos} golo(s)`,now);feed('⚽ Golo do jogador',now);
+              playGameAudio(audioProfileRef.current,'cheer');fx('confetti',pose.x,pose.y+1,pose.z,1.6);}
+            else say('⚽ Golo na própria baliza — bola ao centro',now);
+            rapier?.resetBody(ball.id,0,groundAt(0,-6)+0.45,-6);
+            rapierPoses.set(ball.id,{x:0,y:groundAt(0,-6)+0.45,z:-6,rx:0,ry:0,rz:0});
+          }
+        }
         if(endless)rt.body.z=-rt.distance;
         if(phys.landed&&phys.impact>1.2&&rt.inWater){fx('splash',rt.body.x,waterY(world)+0.06,rt.body.z,Math.min(2.4,0.7+phys.impact/4));playGameAudio(audioProfileRef.current,'splash');}
         else if(phys.landed&&phys.impact>1.2){fx('land-ring',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2.2,0.45+phys.impact/5));fx('fall-dust',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,Math.min(2,0.4+phys.impact/6));if(phys.impact>6)shake(Math.min(1.6,phys.impact/7));}
@@ -577,7 +607,39 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         // v231 sem mensagem de obstaculo: para/sobe rampa em silencio
         if(pressed.has('camera')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB alterna atrás/frente/lado/topo
-        if(pressed.has('attack')&&!rt.spectator&&now>=rt.attackReadyAt){
+        // v283 acoes do genero primeiro: pesca lancar/recolher e futebol
+        // chutar/passar nunca caem no ataque generico (arma/inimigo/pontos).
+        if(profileId==='fishing'&&!rt.spectator&&(pressed.has('attack')||pressed.has('interact'))){
+          if(pressed.has('attack')){
+            if(rt.fishState==='idle'){rt.fishState='cast';rt.fishBiteAt=now+1700+((rt.blueprintVars.peixes||0)%3)*450;
+              say('🎣 Cana lançada — espera a bóia mexer…',now);playGameAudio(audioProfileRef.current,'interact');
+              fx('splash',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*2.2,waterY(world)+0.05,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*2.2,0.9);}
+            else say(rt.fishState==='bite'?'🐟 Recolhe com Y, rápido!':'🎣 Já lançaste — espera a mordida',now);
+          } else if(rt.fishState==='bite'){
+            rt.fishState='idle';rt.blueprintVars.peixes=(rt.blueprintVars.peixes||0)+1;rt.score+=10;
+            say(`🐟 Apanhaste um peixe! Peixes: ${rt.blueprintVars.peixes}`,now);feed(`🐟 Peixe apanhado (${rt.blueprintVars.peixes})`,now);
+            playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.9,rt.body.z,1);fireLogic('item',now);
+          } else if(rt.fishState==='cast'){rt.fishState='idle';say('🎣 Recolheste cedo — o peixe assustou-se. Lança com X',now);}
+          else say('🎣 Lança a cana com X primeiro',now);
+        }
+        if(profileId==='sports'&&!rt.spectator&&(pressed.has('attack')||pressed.has('interact'))&&now>=rt.attackReadyAt){
+          const ball=project.objects.find(o=>o.kind==='ball'&&o.visible);
+          const pose=ball?rapierPoses.get(ball.id):undefined;
+          const bx=pose?.x??ball?.x??0,bz=pose?.z??ball?.z??0;
+          rt.attackStartedAt=now;rt.attackUntil=now+520;rt.attackReadyAt=now+420;
+          if(ball&&Math.hypot(rt.body.x-bx,rt.body.z-bz)<2.4){
+            const pass=pressed.has('interact')&&!pressed.has('attack');
+            const mate=pass?project.objects.filter(o=>o.role==='npc'&&o.visible&&/Companheiro/.test(o.name))
+              .sort((a,b)=>Math.hypot(bx-(rt.actors.get(a.id)?.x??a.x),bz-(rt.actors.get(a.id)?.z??(a.z||0)))-Math.hypot(bx-(rt.actors.get(b.id)?.x??b.x),bz-(rt.actors.get(b.id)?.z??(b.z||0))))[0]:undefined;
+            const tx=mate?(rt.actors.get(mate.id)?.x??mate.x):bx+Math.sin(rt.faceRy*Math.PI/180)*6;
+            const tz=mate?(rt.actors.get(mate.id)?.z??(mate.z||0)):bz+Math.cos(rt.faceRy*Math.PI/180)*6;
+            const dx=tx-bx,dz=tz-bz,d=Math.max(0.001,Math.hypot(dx,dz));
+            rapier?.impulseAt(bx,(pose?.y??rt.body.y),bz,1.4,pass?3.2:6.2,dx/d,dz/d);
+            say(pass?`⚽ Passe para ${mate?.name||'companheiro'}`:'⚽ Remate!',now);
+            playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.(25);
+          } else say('⚽ Aproxima-te da bola para chutar (X) ou passar (Y)',now);
+        }
+        if(pressed.has('attack')&&profileId!=='fishing'&&profileId!=='sports'&&!rt.spectator&&now>=rt.attackReadyAt){
           const weapon=weaponAt(rt.weaponIndex);
           const ranged=weapon.range>2;
           const shot=ranged?fireAmmo(rt.ammo,logic.systems,now):{ammo:rt.ammo,fired:true,needsReload:false};
@@ -605,7 +667,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
           }else{say(`${weapon.icon} ${weapon.name}`,now);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*0.9,rt.body.y+0.45,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*0.9,0.85);}}
         }
-        if(pressed.has('interact')&&!rt.spectator){
+        if(pressed.has('interact')&&profileId!=='fishing'&&profileId!=='sports'&&!rt.spectator){
           const nearHouse=project.objects.find(o=>o.visible&&o.kind==='house'&&nearDoor(o,rt.body.x,rt.body.z,2.4));
           if(nearHouse){const open=!rt.doors.get(nearHouse.id);rt.doors.set(nearHouse.id,open);say(open?`🚪 Abriste a porta da ${nearHouse.name} — entra!`:`🚪 Fechaste a porta da ${nearHouse.name}`,now);playGameAudio(audioProfileRef.current,'door');fireLogic('interact',now);}
           else {
@@ -621,7 +683,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           }
           }
         }
-        for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id))){
+        for(const item of project.objects.filter(o=>o.role==='item'&&o.visible&&!rt.collected.has(o.id)&&!(profileId==='fishing'&&/^peixe/i.test(o.name))&&!(profileId==='sports'&&o.kind==='ball'))){ // v283 peixe/bola nao sao itens apanhaveis
           if(Math.abs(rt.body.x-item.x)<0.6&&Math.abs(rt.body.z-(item.z||0))<0.85&&Math.abs(feetY(rt.body)-groundAt(item.x,item.z||0))<1.25){
             rt.collected.add(item.id);const isCoin=/^moeda/i.test(item.name);if(isCoin)rt.coins+=1;rt.score+=isCoin?logic.coinValue:10;say(isCoin?`🪙 ${rt.coins}/${logic.coinTarget} +${logic.coinValue}`:'⭐ +10 pontos',now);navigator.vibrate?.(20);playGameAudio(audioProfileRef.current,'coin');fx('confetti',item.x,groundAt(item.x,item.z||0)+1.1,item.z||0,0.9);fireLogic(isCoin?'coin':'item',now);fireLogic('score',now);
           }

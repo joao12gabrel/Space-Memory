@@ -194,8 +194,17 @@ export function realisticCameraFraming(aspect: number, zoom: number, focusH = 1.
   const asp = Math.max(0.35, Math.min(3, Number.isFinite(aspect) ? aspect : 1));
   const z = Math.max(0.16, Math.min(2.6, Number.isFinite(zoom) ? zoom : 1.38));
   const vfov = asp >= 1 ? 1.02 : Math.max(0.95, Math.min(1.22, 2 * Math.atan(Math.tan(0.51) / asp)));
-  const base = (3.4 + Math.max(0.4, focusH) * 0.75) / z;
+  // v283 Knight/camara: 3.1-3.6m deixava o GLB gigante a tapar o jogo
+  // (futebol/pesca zoom 1.45-1.55). Base mais longe; zoom alto aproxima.
+  const base = (4.7 + Math.max(0.4, Math.min(2.1, focusH)) * 0.9) / z;
   const fitW = (Math.max(0.3, focusW) / 2 + 0.45) / (Math.tan(vfov / 2) * asp);
-  const dist = Math.max(2.1, Math.min(16, Math.max(base, fitW * (z > 1.6 ? 0.55 : 0.92))));
+  const dist = Math.max(2.3, Math.min(16, Math.max(base, fitW * (z > 1.6 ? 0.55 : 0.92))));
   return { vfov, dist };
+}
+
+export function validateCameraFraming(): boolean {
+  const football = realisticCameraFraming(16 / 9, 1.55, 1.9, 0.9);
+  const fishing = realisticCameraFraming(9 / 16, 1.45, 1.9, 0.9);
+  const close = realisticCameraFraming(16 / 9, 2.6, 1.9, 0.9);
+  return football.dist >= 4 && fishing.dist >= 4.2 && close.dist < football.dist && close.dist >= 2.3;
 }

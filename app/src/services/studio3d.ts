@@ -562,9 +562,11 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     rx: uprightDeg(o.rx, base.rx, kind, o.role), ry: clamp(finiteOr(o.ry, base.ry), -360, 360), rz: uprightDeg(o.rz, base.rz, kind, o.role), // personagem-em-pe-v216
     // v267: jogador/personagem com proporções humanas (screenshot sx=1.7/rz=180
     // deformava o herói); props/veículos mantêm escala livre.
-    sx: kind === 'character' ? clamp(Math.abs(finiteOr(o.sx, 1)) || 1, 0.75, 1.25) : clamp(Math.abs(finiteOr(o.sx, base.sx)) || base.sx, 0.05, 24),
-    sy: kind === 'character' ? clamp(Math.abs(finiteOr(o.sy, 1)) || 1, 0.8, 1.3) : clamp(Math.abs(finiteOr(o.sy, base.sy)) || base.sy, 0.05, 24),
-    sz: kind === 'character' ? clamp(Math.abs(finiteOr(o.sz, 1)) || 1, 0.75, 1.25) : clamp(Math.abs(finiteOr(o.sz, base.sz)) || base.sz, 0.05, 24),
+    // v283: GLB ator tambem proporcoes humanas (Knight sx/sy guardado
+    // gigante/minusculo nao volta); props GLB mantem escala livre.
+    sx: kind === 'character' || (kind === 'glb' && ['player','npc','enemy'].includes(String(o.role))) ? clamp(Math.abs(finiteOr(o.sx, 1)) || 1, 0.75, 1.25) : clamp(Math.abs(finiteOr(o.sx, base.sx)) || base.sx, 0.05, 24),
+    sy: kind === 'character' || (kind === 'glb' && ['player','npc','enemy'].includes(String(o.role))) ? clamp(Math.abs(finiteOr(o.sy, 1)) || 1, 0.8, 1.3) : clamp(Math.abs(finiteOr(o.sy, base.sy)) || base.sy, 0.05, 24),
+    sz: kind === 'character' || (kind === 'glb' && ['player','npc','enemy'].includes(String(o.role))) ? clamp(Math.abs(finiteOr(o.sz, 1)) || 1, 0.75, 1.25) : clamp(Math.abs(finiteOr(o.sz, base.sz)) || base.sz, 0.05, 24),
     visible: o.visible !== false, locked: o.locked === true, doorOpen: kind === 'house' ? o.doorOpen === true : undefined, // v237
     animation: (ANIMS.has(String(o.animation)) ? o.animation : base.animation) as Animation3DKind,
     animSpeed: clamp(finiteOr(o.animSpeed, 1), 0.1, 3),
@@ -626,7 +628,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v274` : ''; // v274 ressincroniza uma vez projetos antigos (controlos/HUD/mundo)
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:v283` : ''; // v283 ressincroniza timer/contadores/escala herdados
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
@@ -652,11 +654,21 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       enemyAlertEnabled: genre === 'fps' || genre === 'survival' || scene === 'endless-metro-shooter',
       perspective: genre === 'fps' ? 'first' : 'third',
       blueprintSyncedFor: bpKey,
+      // v283 contadores do genero sempre presentes no HUD (projeto antigo
+      // sem golos/peixes mostrava contador ausente/0 para sempre).
+      variables: { ...game0.logic!.variables,
+        ...(genre === 'sports' ? { golos: Number(game0.logic!.variables?.golos) || 0 } : {}),
+        ...(scene === 'fishing' ? { peixes: Number(game0.logic!.variables?.peixes) || 0 } : {}) },
       systems: { ...game0.logic!.systems,
         spectatorEnabled: !!rel.spectator, spectatorOnDeath: !!rel.spectator,
         respawnEnabled: genre === 'fps' || genre === 'survival' || scene.startsWith('endless-metro'),
         checkpointEnabled: !!rel.gps, ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory,
         killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams, teamsEnabled: !!rel.teams,
+        // v283 futebol so acaba no apito 180s; pesca sem timer herdado que
+        // terminava cedo; municoes nao herdam fora do shooter.
+        roundTimerSeconds: genre === 'sports' ? 180 : scene === 'fishing' ? 0 : game0.logic!.systems.roundTimerSeconds,
+        magazineSize: rel.ammo ? (game0.logic!.systems.magazineSize || 12) : 0,
+        reserveAmmo: rel.ammo ? (game0.logic!.systems.reserveAmmo || 48) : 0,
         powerupsEnabled: !!rel.powerups },
       hud: { ...game0.logic!.hud, scoreEnabled: rel.score !== false, coinsEnabled: !!rel.coins,
         healthEnabled: !!rel.health, ammoEnabled: !!rel.ammo } });
