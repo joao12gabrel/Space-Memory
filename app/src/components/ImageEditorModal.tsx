@@ -49,7 +49,7 @@ import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '
 import { BACKGROUND_PRESETS, FRAME_PRESETS, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
 import { buildMarkMask, dedupeMarks, detectMarksLocal, detectMarksWithVision, type DetectedMark } from '../services/textLogoDetect'; // detetar-texto-logo-v170
-import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type GalleryEffect } from '../services/effectsGallery'; // efeitos-galeria-meta-v173
+import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 import { improveSvgWithAi } from '../services/svgAi'; // efeitos-ia-v173
 // sem-pincel-v167: aba de pintura manual removida a pedido do João (tudo o que lá estava foi apagado do editor).
 // sem-mascara-v166: máscara de objeto removida a pedido do João (selecionava quase a imagem toda e não identificava o objeto). Ficam: objetos identificados pela visão, separar em camadas e dar nome a cada camada em Camadas.
@@ -171,6 +171,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [bgBusy, setBgBusy] = useState(false);
   const [effectCategory, setEffectCategory] = useState<EffectCategory>('para-ti'); // efeitos-galeria-meta-v173
   const [effectIntensity, setEffectIntensity] = useState(100);
+  const [effectOpts, setEffectOpts] = useState<Required<Omit<EffectOptions, 'intensity'>>>({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 }); // efeitos-avancados-v174
   const [effectBusy, setEffectBusy] = useState('');
   const [aiEffectSvg, setAiEffectSvg] = useState('');
   const [cropAspect, setCropAspect] = useState<'1:1' | '4:3' | '16:9' | '9:16' | '4:5' | '3:4'>('1:1'); // auditoria-abas-v168
@@ -2109,7 +2110,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         setObjectStatus(`✅ ${ef.label} descarregado em SVG (${result.providerLabel}): ilustração vetorial da visão, não fotografia. Prévia abaixo nos Efeitos.`);
         return;
       }
-      const effected = await applyEffectToDataUrl(snapshot, ef.id, effectIntensity / 100, Math.max(canvasSize.width, canvasSize.height));
+      const effected = await applyEffectToDataUrl(snapshot, ef.id, { intensity: effectIntensity / 100, ...effectOpts }, Math.max(canvasSize.width, canvasSize.height)); // efeitos-avancados-v174
       const layer: EditorLayer = { id: `efeito_${ef.id}_${Date.now()}`, name: `Efeito: ${ef.label}`, type: 'image', visible: true, opacity: 1, blendMode: 'source-over', dataUrl: effected, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0 };
       const next = [...layers, layer];
       setLayers(next); setActiveLayerId(layer.id);
@@ -2919,6 +2920,20 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Intensidade (código)
               <input type="range" min={20} max={100} value={effectIntensity} onChange={(e) => setEffectIntensity(Number(e.target.value))} aria-label="Intensidade do efeito" className="flex-1 accent-emerald-500" />{effectIntensity}%
             </label>
+          <details className="rounded-2xl border border-white/12 bg-black/25 p-2.5" aria-label="Configurações avançadas do efeito">
+            <summary className="min-h-[40px] flex items-center text-[11px] font-black text-zinc-100 cursor-pointer">⚙️ Configurações avançadas do efeito</summary>
+            <p className="text-[10px] text-zinc-400 mb-1.5">Ajusta antes de tocar no cartão: se a luz ficar exagerada, baixa aqui. Vale para os efeitos Código (editor e trace).</p>
+            {([['light', 'Luz', -60, 60], ['contrast', 'Contraste', -60, 80], ['saturation', 'Cor', -80, 100], ['warmth', 'Calor', -60, 60]] as const).map(([key, label, mn, mx]) => (
+              <label key={key} className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">{label}
+                <input type="range" min={mn} max={mx} value={effectOpts[key]} onChange={(e) => setEffectOpts((o) => ({ ...o, [key]: Number(e.target.value) }))} aria-label={`${label} do efeito`} className="flex-1 accent-fuchsia-400" />{effectOpts[key]}
+              </label>
+            ))}
+            <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Divisão metade P&B
+              <input type="range" min={10} max={90} value={Math.round(effectOpts.split * 100)} onChange={(e) => setEffectOpts((o) => ({ ...o, split: Number(e.target.value) / 100 }))} aria-label="Divisão do efeito metade preto e branco" className="flex-1 accent-zinc-200" />{Math.round(effectOpts.split * 100)}%
+            </label>
+            <button type="button" onClick={() => setEffectOpts({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 })} className="mt-1 min-h-[40px] px-3 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-[11px] font-bold">↺ Repor avançadas</button>
+          </details>
+
             <div className="grid grid-cols-3 gap-2">
               {GALLERY_EFFECTS.filter((ef) => ef.category === effectCategory).map((ef) => (
                 <button key={ef.id} type="button" disabled={!!effectBusy} onClick={() => void applyGalleryEffect(ef)} aria-label={`Aplicar efeito ${ef.label}`} className="rounded-2xl overflow-hidden border border-white/12 bg-white/4 text-left disabled:opacity-60">

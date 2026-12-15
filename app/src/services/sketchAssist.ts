@@ -283,3 +283,48 @@ export function autoCorrectStroke(raw: SketchPoint[]): AutoCorrectedShape | null
   return { kind: 'rectangle', label: Math.abs(w - h) / Math.max(w, h) < 0.14 ? 'quadrado' : 'retângulo', points: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }, { x: minX, y: minY }] };
 }
 export const autoCorrectVersion = 'desenho-zoom-autocorrigir-v150';
+
+// autocorrecao-linhas-v174: agarrar o traço às arestas reais da foto.
+// Cada ponto procura a aresta mais forte num raio pequeno e desliza para
+// ela (suavizado), corrigindo linhas que saíram fora do contorno. Local,
+// sem quota; sem aresta perto, o ponto fica onde o João desenhou.
+export function buildEdgeMapFromPixels(data: Uint8ClampedArray, w: number, h: number): Float32Array {
+  const gray = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+  const edge = new Float32Array(w * h);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const p = y * w + x;
+    const gx = -gray[p - w - 1] - 2 * gray[p - 1] - gray[p + w - 1] + gray[p - w + 1] + 2 * gray[p + 1] + gray[p + w + 1];
+    const gy = -gray[p - w - 1] - 2 * gray[p - w] - gray[p - w + 1] + gray[p + w - 1] + 2 * gray[p + w] + gray[p + w + 1];
+    edge[p] = Math.hypot(gx, gy);
+  }
+  return edge;
+}
+export interface SnapResult { points: SketchPoint[]; moved: number; avgMove: number }
+export function snapStrokeToEdges(points: SketchPoint[], edge: Float32Array, w: number, h: number, radius = 26, minEdge = 90): SnapResult {
+  if (!points.length || edge.length !== w * h) return { points, moved: 0, avgMove: 0 };
+  let moved = 0, totalMove = 0;
+  const snapped = points.map((pt) => {
+    const cx = Math.round(pt.x), cy = Math.round(pt.y);
+    let best = minEdge, bx = cx, by = cy;
+    for (let dy = -radius; dy <= radius; dy += 2) for (let dx = -radius; dx <= radius; dx += 2) {
+      const x = cx + dx, y = cy + dy;
+      if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) continue;
+      const dist = Math.hypot(dx, dy); if (dist > radius) continue;
+      const score = edge[y * w + x] - dist * 3.2; // aresta forte e perto ganha
+      if (score > best) { best = score; bx = x; by = y; }
+    }
+    if (bx === cx && by === cy) return pt;
+    const d = Math.hypot(bx - pt.x, by - pt.y);
+    if (d < 1.5) return pt;
+    moved++; totalMove += d;
+    return { x: pt.x + (bx - pt.x) * 0.85, y: pt.y + (by - pt.y) * 0.85 };
+  });
+  // suaviza o deslize para a linha não ficar aos saltos
+  const smooth = snapped.map((pt, i) => {
+    const a = snapped[Math.max(0, i - 1)], b = snapped[Math.min(snapped.length - 1, i + 1)];
+    return { x: (a.x + pt.x * 2 + b.x) / 4, y: (a.y + pt.y * 2 + b.y) / 4 };
+  });
+  return { points: smooth, moved, avgMove: moved ? totalMove / moved : 0 };
+}
+export const snapVersion = 'autocorrecao-linhas-v174';

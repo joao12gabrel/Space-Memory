@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Brush, Copy, Download, Eraser, Eye, EyeOff, Hand, Highlighter, Layers, Maximize2, Minimize2, PaintBucket, Paintbrush, Palette, PenTool, Pencil, Plus, Redo2, Save, Shapes, SprayCan, Trash2, Type, Undo2, Upload, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { autoCorrectStroke, buildDrawingGuide, extractTraceLines, recognizeSketch, shapePoints, type SketchPoint } from '../services/sketchAssist'; // desenho-zoom-autocorrigir-v150
+import { autoCorrectStroke, buildDrawingGuide, buildEdgeMapFromPixels, extractTraceLines, recognizeSketch, shapePoints, snapStrokeToEdges, type SketchPoint } from '../services/sketchAssist'; // autocorrecao-linhas-v174 // desenho-zoom-autocorrigir-v150
 import { DRAWING_SKILL_ID, loadSkills } from '../services/skills';
 import { CANVAS_TEMPLATES, type CanvasTemplate } from '../services/studioTemplates';
-import { SHAPE_KINDS, floodFillMask, shapeDragPoints, sprayDots, traceFeedbackAdjustments, type ShapeKind, type TraceFeedback } from '../services/traceTools'; // trace-ferramentas-v157
+import { SHAPE_KINDS, TRACE_BACKGROUNDS, floodFillMask, shapeDragPoints, sprayDots, traceBackgroundById, traceFeedbackAdjustments, type ShapeKind, type TraceFeedback } from '../services/traceTools'; // formas-fundos-v174 // trace-ferramentas-v157
 import type { AppSettings } from '../types/spaceMemory';
 import { improveSvgWithAi, smoothSvgPathD } from '../services/svgAi'; // svg-ia-vetorizar-v159
 import { cloneOffset, nearestStrokeIndex, realisticPaintPixels, recolorStrokes } from '../services/tracePaint'; // trace-pintura-clone-v161
-import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type GalleryEffect } from '../services/effectsGallery'; // efeitos-galeria-meta-v173
+import { EFFECT_CATEGORIES, GALLERY_EFFECTS, applyEffectToDataUrl, type EffectCategory, type EffectOptions, type GalleryEffect } from '../services/effectsGallery'; // efeitos-avancados-v174 // efeitos-galeria-meta-v173
 
 type Tool = 'pencil' | 'pen' | 'brush' | 'marker' | 'spray' | 'fill' | 'paint' | 'clone' | 'recolor' | 'shape' | 'text' | 'eraser' | 'picker' | 'hand'; // trace-pintura-clone-v161
 interface Stroke { tool: Tool; color: string; size: number; points: SketchPoint[]; filled?: boolean; fillMask?: string; text?: string; cloneFrom?: SketchPoint }
@@ -57,7 +57,9 @@ export const DrawingStudio: React.FC<{
   const [traceFeedback, setTraceFeedback] = useState<TraceFeedback | null>(null);
   const shapeStartRef = useRef<SketchPoint | null>(null);
   const fillImgCache = useRef(new Map<string, HTMLImageElement>());
-  const [bg, setBg] = useState<'paper' | 'white' | 'dark'>('paper');
+  const [bg, setBg] = useState<string>('paper'); // formas-fundos-v174
+  const [autoSnap, setAutoSnap] = useState(true); // autocorrecao-linhas-v174
+  const edgeMapRef = useRef<{ key: string; edge: Float32Array } | null>(null);
   const [layers, setLayers] = useState<DrawLayer[]>([{ id: uid(), name: 'Camada 1', visible: true, opacity: 1, strokes: [] }]);
   const [activeLayer, setActiveLayer] = useState(0);
   const [redoStack, setRedoStack] = useState<Stroke[]>([]);
@@ -85,6 +87,7 @@ export const DrawingStudio: React.FC<{
   const [aiPaintBusy, setAiPaintBusy] = useState(false);
   const [effectCategory, setEffectCategory] = useState<EffectCategory>('para-ti'); // efeitos-galeria-meta-v173
   const [effectIntensity, setEffectIntensity] = useState(100);
+  const [effectOpts, setEffectOpts] = useState<Required<Omit<EffectOptions, 'intensity'>>>({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 }); // efeitos-avancados-v174
   const [effectBusy, setEffectBusy] = useState('');
   const [aiEffect, setAiEffect] = useState('');
   const [originalTraceUrl] = useState(initialTraceUrl || '');
@@ -128,8 +131,10 @@ export const DrawingStudio: React.FC<{
     const canvas = target || canvasRef.current; if (!canvas) return;
     const ctx = canvas.getContext('2d'); if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = bg === 'dark' ? '#101613' : bg === 'white' ? '#ffffff' : '#f7f3e8';
-    ctx.fillRect(0, 0, W, H);
+    const bgDef = traceBackgroundById(bg); // formas-fundos-v174
+    const grad = ctx.createLinearGradient(0, 0, 0, H); grad.addColorStop(0, bgDef.from); grad.addColorStop(1, bgDef.to);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+    if (bg === 'quadricula') { ctx.save(); ctx.strokeStyle = 'rgba(59,130,246,0.28)'; ctx.lineWidth = 2; for (let gx = 64; gx < W; gx += 64) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); } for (let gy = 64; gy < H; gy += 64) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); } ctx.restore(); }
     const drawCover = (img: HTMLImageElement | null, alpha: number, blend: TraceBlend = 'source-over') => {
       if (!img || !img.complete || !img.naturalWidth) return;
       const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
@@ -462,6 +467,21 @@ export const DrawingStudio: React.FC<{
     else current.points.push(pos(e));
     setLayers((prev) => prev.map((l, i) => (i === activeLayer ? { ...l, strokes: [...(l.strokes || []).filter((x) => validStroke(x) && x !== current), current] } : l)));
   };
+  // autocorrecao-linhas-v174: mapa de arestas da foto (cache) + agarrar traço
+  const getEdgeMap = (): Float32Array | null => {
+    const img = traceImgRef.current; if (!img || !img.complete || !img.naturalWidth || !traceUrl) return null;
+    const key = `${traceUrl.slice(0, 64)}|${traceUrl.length}|${W}x${H}`;
+    if (edgeMapRef.current?.key === key) return edgeMapRef.current.edge;
+    try {
+      const c = document.createElement('canvas'); c.width = W; c.height = H;
+      const x = c.getContext('2d'); if (!x) return null;
+      const sc = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      x.drawImage(img, (W - img.naturalWidth * sc) / 2, (H - img.naturalHeight * sc) / 2, img.naturalWidth * sc, img.naturalHeight * sc);
+      const edge = buildEdgeMapFromPixels(x.getImageData(0, 0, W, H).data, W, H);
+      edgeMapRef.current = { key, edge }; return edge;
+    } catch { return null; }
+  };
+  const snapPoints = (pts: SketchPoint[]) => { const edge = getEdgeMap(); return edge ? snapStrokeToEdges(pts, edge, W, H) : null; };
   const onUp = (e?: React.PointerEvent) => {
     if (e) pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size < 2) pinchRef.current = null;
@@ -481,6 +501,10 @@ export const DrawingStudio: React.FC<{
         next.push(pts[pts.length - 1]); pts = next;
       }
       stroke.points = pts;
+    }
+    if (autoSnap && traceUrl && ['pencil', 'pen', 'brush', 'marker'].includes(stroke.tool)) { // autocorrecao-linhas-v174
+      const snapped = snapPoints(stroke.points);
+      if (snapped && snapped.moved >= 3 && snapped.avgMove >= 2) { stroke.points = snapped.points; setNotice('🧲 Linha auto-corrigida: agarrou-se ao contorno da foto. Desfazer volta atrás; desliga 🧲 se não quiseres.'); }
     }
     if (symmetry && !['eraser', 'text', 'fill', 'paint', 'clone'].includes(stroke.tool)) {
       const mirrored: Stroke = { ...stroke, points: stroke.points.map((pt) => ({ x: W - pt.x, y: pt.y })) };
@@ -565,8 +589,16 @@ export const DrawingStudio: React.FC<{
     const valid = (layer?.strokes || []).filter(validStroke);
     const last = [...valid].reverse().find((st) => st.tool !== 'eraser');
     if (!last) { setNotice('Desenha primeiro uma linha, círculo, retângulo ou triângulo e toca Auto-corrigir.'); return; }
+    if (traceUrl) { // autocorrecao-linhas-v174: primeiro agarrar ao contorno da foto
+      const snapped = snapPoints(last.points);
+      if (snapped && snapped.moved >= 3 && snapped.avgMove >= 2) {
+        setLayers((prev) => prev.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: snapped.points } : st) } : l));
+        setNotice('🧲 Auto-corrigido: a linha agarrou-se ao contorno real da foto. Desfazer volta ao traço original.');
+        return;
+      }
+    }
     const fixed = autoCorrectStroke(last.points);
-    if (!fixed) { setNotice('Não reconheci uma forma simples nesse traço. Tenta fechar mais o círculo/retângulo ou desenhar a linha mais direita.'); return; }
+    if (!fixed) { setNotice('Não reconheci uma forma simples nem um contorno perto desse traço. Desenha mais perto da linha da foto ou fecha mais o círculo/retângulo.'); return; }
     setLayers((prev) => prev.map((l, i) => i === activeLayer ? { ...l, strokes: (l.strokes || []).filter(validStroke).map((st) => st === last ? { ...st, points: fixed.points } : st) } : l));
     setNotice(`✨ Auto-corrigido: virou ${fixed.label} perfeito no mesmo lugar. Desfazer volta ao traço original.`);
   };
@@ -679,7 +711,7 @@ export const DrawingStudio: React.FC<{
     if (img && probeClean(img)) { traceImgRef.current = img; traceSrcRef.current = traceUrl; render(); return true; }
     return false;
   };
-  const paperRgb = (): [number, number, number] => bg === 'dark' ? [16, 22, 19] : bg === 'white' ? [255, 255, 255] : [247, 243, 232];
+  const paperRgb = (): [number, number, number] => traceBackgroundById(bg).base; // formas-fundos-v174
   const nonPaperRatio = (canvas: HTMLCanvasElement): number => {
     try {
       const ctx = canvas.getContext('2d'); if (!ctx) return 0;
@@ -865,7 +897,7 @@ export const DrawingStudio: React.FC<{
       cap.width = Math.max(1, Math.round(img.naturalWidth * sc)); cap.height = Math.max(1, Math.round(img.naturalHeight * sc));
       const cctx = cap.getContext('2d'); if (!cctx) throw new Error('Canvas indisponível.');
       cctx.drawImage(img, 0, 0, cap.width, cap.height);
-      const effected = await applyEffectToDataUrl(cap.toDataURL('image/png'), ef.id, effectIntensity / 100, 1280);
+      const effected = await applyEffectToDataUrl(cap.toDataURL('image/png'), ef.id, { intensity: effectIntensity / 100, ...effectOpts }, 1280); // efeitos-avancados-v174
       setTraceUrl(effected); setIncludeTrace(true);
       if (traceOpacity < 0.5) setTraceOpacity(0.85);
       setNotice(`✅ Efeito ${ef.label} aplicado à foto (${effectIntensity}%). Guardar/PNG/JPG sai com o efeito; Original repõe a foto.`);
@@ -1055,6 +1087,7 @@ export const DrawingStudio: React.FC<{
           )}
           {tool === 'recolor' && <p className="mt-2 text-[11px] text-zinc-400">🎨 Toca em cima de um traço para mudar a cor dele para a cor atual. Em baixo, em Cor e espessura, também podes recolorir o último traço, a camada ativa ou todos.</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
+            <button type="button" aria-pressed={autoSnap} onClick={() => { setAutoSnap((v) => !v); setNotice(autoSnap ? '🧲 Autocorreção desligada: as linhas ficam exatamente como desenhas.' : '🧲 Autocorreção ligada: ao soltar, a linha agarra-se ao contorno da foto (carro, gato, objeto).'); }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${autoSnap ? 'bg-violet-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>🧲 Agarrar às linhas da foto</button>
             {([['Suavizar traço', smooth, setSmooth], ['Simetria ↔', symmetry, setSymmetry], ['Grelha guia', grid, setGrid]] as const).map(([label, val, set]) => (
               <button key={label} type="button" aria-pressed={val} onClick={() => set(!val)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${val ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>
             ))}
@@ -1075,12 +1108,15 @@ export const DrawingStudio: React.FC<{
           </div>
         </div></section>
 
-        <section aria-label="Formas e fundo" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formas · Fundo</p><div className="flex flex-wrap gap-1.5">
-          {[['star', '⭐ Estrela'], ['square', '⬜ Quadrado'], ['circle', '⭕ Círculo'], ['triangle', '🔺 Triângulo'], ['heart', '❤️ Coração']].map(([k, label]) => (
-            <button key={k} type="button" onClick={() => addShape(k)} className="min-h-[40px] px-2.5 rounded-full bg-sky-500/15 border border-sky-400/25 text-sky-100 text-[11px] font-semibold">{label}</button>
-          ))}
-          {(['paper', 'white', 'dark'] as const).map((b) => <button key={b} type="button" onClick={() => setBg(b)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-semibold ${bg === b ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{b === 'paper' ? 'Papel' : b === 'white' ? 'Branco' : 'Escuro'}</button>)}
-        </div></section>
+        <section aria-label="Formas e fundo" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formas · Fundo</p>
+          <p className="text-[11px] text-zinc-400 mb-1.5">Formas por arrastar (toca e arrasta na folha):</p>
+          <div className="flex flex-wrap gap-1.5">
+          {SHAPE_KINDS.map((k) => <button key={k.id} type="button" aria-pressed={tool === 'shape' && shapeKind === k.id} onClick={() => { setShapeKind(k.id); setTool('shape'); setNotice(`Forma ${k.label} ativa — arrasta na folha do início ao fim e solta para fixar.`); scrollToCanvas(); }} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${tool === 'shape' && shapeKind === k.id ? 'bg-sky-400 text-zinc-950' : 'bg-sky-500/15 border border-sky-400/25 text-sky-100'}`}>{k.label}</button>)}
+          </div>
+          <p className="text-[11px] text-zinc-400 mt-2.5 mb-1.5">Fundo da folha (entra no Guardar/PNG/JPG):</p>
+          <div className="flex flex-wrap gap-1.5">
+          {TRACE_BACKGROUNDS.map((b) => <button key={b.id} type="button" aria-pressed={bg === b.id} onClick={() => { setBg(b.id); setNotice(`Fundo ${b.label} aplicado à folha — sai no Guardar/PNG/JPG.`); }} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold border ${bg === b.id ? 'border-emerald-300 ring-2 ring-emerald-400/60 text-zinc-950' : 'border-white/20 text-zinc-100'}`} style={{ background: `linear-gradient(135deg, ${b.from}, ${b.to})` }}><span className="bg-black/45 text-white rounded-full px-1.5 py-0.5">{b.label}</span></button>)}
+          </div></section>
 
         <section aria-label="Camadas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2">
           <div className="flex items-center gap-2"><Layers className="w-4 h-4 text-emerald-300" /><p className="flex-1 text-xs font-bold text-zinc-100">Camadas</p>
@@ -1116,6 +1152,20 @@ export const DrawingStudio: React.FC<{
           <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Intensidade (código)
             <input type="range" min={20} max={100} value={effectIntensity} onChange={(e) => setEffectIntensity(Number(e.target.value))} aria-label="Intensidade do efeito no trace" className="flex-1 accent-emerald-500" />{effectIntensity}%
           </label>
+          <details className="rounded-2xl border border-white/12 bg-black/25 p-2.5" aria-label="Configurações avançadas do efeito">
+            <summary className="min-h-[40px] flex items-center text-[11px] font-black text-zinc-100 cursor-pointer">⚙️ Configurações avançadas do efeito</summary>
+            <p className="text-[10px] text-zinc-400 mb-1.5">Ajusta antes de tocar no cartão: se a luz ficar exagerada, baixa aqui. Vale para os efeitos Código (editor e trace).</p>
+            {([['light', 'Luz', -60, 60], ['contrast', 'Contraste', -60, 80], ['saturation', 'Cor', -80, 100], ['warmth', 'Calor', -60, 60]] as const).map(([key, label, mn, mx]) => (
+              <label key={key} className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">{label}
+                <input type="range" min={mn} max={mx} value={effectOpts[key]} onChange={(e) => setEffectOpts((o) => ({ ...o, [key]: Number(e.target.value) }))} aria-label={`${label} do efeito`} className="flex-1 accent-fuchsia-400" />{effectOpts[key]}
+              </label>
+            ))}
+            <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Divisão metade P&B
+              <input type="range" min={10} max={90} value={Math.round(effectOpts.split * 100)} onChange={(e) => setEffectOpts((o) => ({ ...o, split: Number(e.target.value) / 100 }))} aria-label="Divisão do efeito metade preto e branco" className="flex-1 accent-zinc-200" />{Math.round(effectOpts.split * 100)}%
+            </label>
+            <button type="button" onClick={() => setEffectOpts({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 })} className="mt-1 min-h-[40px] px-3 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-[11px] font-bold">↺ Repor avançadas</button>
+          </details>
+
           <div className="grid grid-cols-3 gap-2">
             {GALLERY_EFFECTS.filter((ef) => ef.category === effectCategory).map((ef) => (
               <button key={ef.id} type="button" disabled={!!effectBusy} onClick={() => void applyGalleryEffect(ef)} aria-label={`Aplicar efeito ${ef.label} no trace`} className="rounded-2xl overflow-hidden border border-white/12 bg-white/4 text-left disabled:opacity-60">

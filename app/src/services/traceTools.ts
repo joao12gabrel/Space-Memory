@@ -1,8 +1,8 @@
-// trace-ferramentas-v157: balde de tinta (flood fill), formas por arrastar,
+// trace-ferramentas-v157 formas-fundos-v174: balde de tinta (flood fill), formas por arrastar,
 // spray determinístico e feedback bom/mau do trace que vira lição.
 import type { SketchPoint } from './sketchAssist';
 
-export type ShapeKind = 'line' | 'rect' | 'circle' | 'triangle' | 'arrow' | 'star';
+export type ShapeKind = 'line' | 'rect' | 'circle' | 'triangle' | 'arrow' | 'star' | 'heart' | 'diamond' | 'pentagon' | 'hexagon' | 'bolt' | 'moon' | 'cloud' | 'speech' | 'plus'; // formas-fundos-v174
 export const SHAPE_KINDS: { id: ShapeKind; label: string }[] = [
   { id: 'line', label: '╱ Linha' },
   { id: 'rect', label: '▭ Retângulo' },
@@ -10,6 +10,15 @@ export const SHAPE_KINDS: { id: ShapeKind; label: string }[] = [
   { id: 'triangle', label: '△ Triângulo' },
   { id: 'arrow', label: '➜ Seta' },
   { id: 'star', label: '★ Estrela' },
+  { id: 'heart', label: '❤️ Coração' },
+  { id: 'diamond', label: '◆ Losango' },
+  { id: 'pentagon', label: '⬠ Pentágono' },
+  { id: 'hexagon', label: '⬡ Hexágono' },
+  { id: 'bolt', label: '⚡ Raio' },
+  { id: 'moon', label: '🌙 Lua' },
+  { id: 'cloud', label: '☁️ Nuvem' },
+  { id: 'speech', label: '💬 Balão' },
+  { id: 'plus', label: '✚ Cruz' },
 ];
 
 /** Pontos da forma entre o ponto inicial e o atual (arrastar com o dedo). */
@@ -31,6 +40,16 @@ export function shapeDragPoints(kind: ShapeKind, a: SketchPoint, b: SketchPoint)
     for (let i = 0; i <= 10; i++) { const t = -Math.PI / 2 + (i / 10) * Math.PI * 2; const r = i % 2 === 0 ? 1 : 0.45; pts.push({ x: cx + Math.cos(t) * rx * r, y: cy + Math.sin(t) * ry * r }); }
     return pts;
   }
+  const poly = (n: number, rot = -Math.PI / 2) => { const pts: SketchPoint[] = []; for (let i = 0; i <= n; i++) { const t = rot + (i / n) * Math.PI * 2; pts.push({ x: cx + Math.cos(t) * ((x2 - x1) / 2), y: cy + Math.sin(t) * ((y2 - y1) / 2) }); } return pts; };
+  if (kind === 'diamond') return [{ x: cx, y: y1 }, { x: x2, y: cy }, { x: cx, y: y2 }, { x: x1, y: cy }, { x: cx, y: y1 }];
+  if (kind === 'pentagon') return poly(5);
+  if (kind === 'hexagon') return poly(6, 0);
+  if (kind === 'heart') { const pts: SketchPoint[] = []; for (let i = 0; i <= 48; i++) { const t = (i / 48) * Math.PI * 2; const hx = 16 * Math.pow(Math.sin(t), 3); const hy = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t); pts.push({ x: cx + (hx / 17) * ((x2 - x1) / 2), y: cy - (hy / 17) * ((y2 - y1) / 2) }); } return pts; }
+  if (kind === 'bolt') { const u = (fx: number, fy: number) => ({ x: x1 + fx * (x2 - x1), y: y1 + fy * (y2 - y1) }); return [u(0.58, 0), u(0.24, 0.56), u(0.46, 0.56), u(0.36, 1), u(0.78, 0.4), u(0.54, 0.4), u(0.58, 0)]; }
+  if (kind === 'moon') { const pts: SketchPoint[] = []; for (let i = 0; i <= 40; i++) { const t = -Math.PI / 2 + (i / 40) * Math.PI * 2; const pinch = 1 - 0.55 * Math.max(0, Math.cos(t)); pts.push({ x: cx + Math.cos(t) * ((x2 - x1) / 2) * pinch + (x2 - x1) * 0.14 * Math.max(0, Math.cos(t)), y: cy + Math.sin(t) * ((y2 - y1) / 2) }); } return pts; }
+  if (kind === 'cloud') { const pts: SketchPoint[] = []; const bumps: [number, number, number][] = [[0.28, 0.62, 0.24], [0.48, 0.42, 0.3], [0.7, 0.58, 0.26]]; for (const [fx, fy, fr] of bumps) for (let i = 0; i <= 18; i++) { const t = Math.PI + (i / 18) * Math.PI; pts.push({ x: x1 + (fx + Math.cos(t) * fr) * (x2 - x1), y: y1 + (fy + Math.sin(t) * fr * 0.8) * (y2 - y1) }); } pts.push({ x: x2 - (x2 - x1) * 0.06, y: y1 + (y2 - y1) * 0.78 }, { x: x1 + (x2 - x1) * 0.08, y: y1 + (y2 - y1) * 0.78 }, pts[0]); return pts; }
+  if (kind === 'speech') { const u = (fx: number, fy: number) => ({ x: x1 + fx * (x2 - x1), y: y1 + fy * (y2 - y1) }); return [u(0.08, 0.08), u(0.92, 0.08), u(0.92, 0.68), u(0.42, 0.68), u(0.24, 0.98), u(0.26, 0.68), u(0.08, 0.68), u(0.08, 0.08)]; }
+  if (kind === 'plus') { const u = (fx: number, fy: number) => ({ x: x1 + fx * (x2 - x1), y: y1 + fy * (y2 - y1) }); return [u(0.38, 0.04), u(0.62, 0.04), u(0.62, 0.38), u(0.96, 0.38), u(0.96, 0.62), u(0.62, 0.62), u(0.62, 0.96), u(0.38, 0.96), u(0.38, 0.62), u(0.04, 0.62), u(0.04, 0.38), u(0.38, 0.38), u(0.38, 0.04)]; }
   // seta: haste + cabeça na direção do arrasto
   const ang = Math.atan2(b.y - a.y, b.x - a.x);
   const head = Math.max(24, Math.hypot(b.x - a.x, b.y - a.y) * 0.28);
@@ -130,3 +149,23 @@ export function traceFeedbackAdjustments(f: TraceFeedback): { linesOpacity?: num
     default: return { hint: '👎 Guardado como lição para melhorar o trace da próxima vez.' };
   }
 }
+
+// formas-fundos-v174: fundos da folha (sólidos e gradientes) — entram no
+// Guardar/PNG/JPG porque o render pinta o fundo antes da foto/traços.
+export interface TraceBackground { id: string; label: string; from: string; to: string; base: [number, number, number] }
+export const TRACE_BACKGROUNDS: TraceBackground[] = [
+  { id: 'paper', label: 'Papel', from: '#f7f3e8', to: '#efe6d2', base: [247, 243, 232] },
+  { id: 'white', label: 'Branco', from: '#ffffff', to: '#ffffff', base: [255, 255, 255] },
+  { id: 'dark', label: 'Escuro', from: '#101613', to: '#0a0f0d', base: [16, 22, 19] },
+  { id: 'ceu', label: '🌤️ Céu', from: '#bae6fd', to: '#e0f2fe', base: [186, 230, 253] },
+  { id: 'por-do-sol', label: '🌇 Pôr do sol', from: '#fda4af', to: '#fde68a', base: [253, 164, 175] },
+  { id: 'oceano', label: '🌊 Oceano', from: '#0ea5e9', to: '#164e63', base: [14, 165, 233] },
+  { id: 'floresta', label: '🌲 Floresta', from: '#14532d', to: '#052e16', base: [20, 83, 45] },
+  { id: 'rosa', label: '🌸 Rosa', from: '#fbcfe8', to: '#fdf2f8', base: [251, 207, 232] },
+  { id: 'neon', label: '🌃 Neon', from: '#312e81', to: '#701a75', base: [49, 46, 129] },
+  { id: 'areia', label: '🏖️ Areia', from: '#fde68a', to: '#fef3c7', base: [253, 230, 138] },
+  { id: 'quadricula', label: '📐 Caderno', from: '#eff6ff', to: '#dbeafe', base: [239, 246, 255] },
+  { id: 'preto-quadro', label: '🖤 Quadro', from: '#27272a', to: '#09090b', base: [39, 39, 42] },
+];
+export const traceBackgroundById = (id: string) => TRACE_BACKGROUNDS.find((b) => b.id === id) || TRACE_BACKGROUNDS[0];
+export const traceToolsVersion = 'formas-fundos-v174';

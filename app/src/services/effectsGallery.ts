@@ -1,4 +1,4 @@
-// efeitos-galeria-meta-v173: galeria de efeitos estilo Meta (Para ti /
+// efeitos-galeria-meta-v173 efeitos-avancados-v174: galeria de efeitos estilo Meta (Para ti /
 // Spotlight / Film Effects / Ilustração) para editor e trace.
 // - Efeitos "código": píxeis reais no telemóvel, sem quota nem chave
 //   (Super HD = nitidez+contraste, Flash, Foco suave, Esboço por arestas,
@@ -35,6 +35,15 @@ export const GALLERY_EFFECTS: GalleryEffect[] = [
   { id: 'flash', label: 'Flash', category: 'para-ti', kind: 'code', previewFilter: 'brightness(1.22) contrast(1.12) saturate(1.1)', hint: 'Luz de flash ao centro, fundo mais escuro. Código.' },
   { id: 'foco-suave', label: 'Foco suave', category: 'para-ti', kind: 'code', previewFilter: 'brightness(1.08) contrast(.94) saturate(1.05) blur(.6px)', hint: 'Brilho suave tipo retrato. Código.' },
   { id: 'realcar', label: 'Realçar', category: 'para-ti', kind: 'code', previewFilter: 'contrast(1.25) saturate(1.15) brightness(.96)', hint: 'Spotlight: centro em destaque, bordas escuras. Código.' },
+  { id: 'auto-ajuste', label: '✨ Auto-ajuste inteligente', category: 'para-ti', kind: 'code', previewFilter: 'contrast(1.15) saturate(1.2) brightness(1.05)', hint: 'Lê a foto e ajusta luz, contraste, cor e balanço sozinho. Código.' },
+  { id: 'metade-pb', label: '◐ Metade P&B / metade cor', category: 'para-ti', kind: 'code', previewFilter: 'grayscale(.5) contrast(1.15)', hint: 'Esquerda preto e branco, direita a cores. Divisão ajustável nas avançadas.' },
+  { id: 'cor-seletiva', label: '🎯 Cor seletiva', category: 'spotlight', kind: 'code', previewFilter: 'grayscale(.65) saturate(1.8) contrast(1.1)', hint: 'Cinzento com as cores fortes a saltar. Código.' },
+  { id: 'tilt-shift', label: '🏙️ Miniatura (tilt-shift)', category: 'spotlight', kind: 'code', previewFilter: 'saturate(1.5) contrast(1.15) brightness(1.05)', hint: 'Faixa nítida ao centro, resto suave: cidade de brincar. Código.' },
+  { id: 'hora-dourada', label: '🌇 Hora dourada', category: 'film', kind: 'code', previewFilter: 'sepia(.35) saturate(1.35) brightness(1.08) contrast(1.05)', hint: 'Luz quente de fim de tarde. Código.' },
+  { id: 'inverno', label: '❄️ Inverno frio', category: 'film', kind: 'code', previewFilter: 'brightness(1.1) saturate(.65) hue-rotate(12deg) contrast(1.05)', hint: 'Frio azulado e limpo. Código.' },
+  { id: 'neon-linhas', label: '🌃 Neon nas linhas', category: 'ilustracao', kind: 'code', previewFilter: 'invert(.85) saturate(2) contrast(1.3)', hint: 'Contornos a brilhar sobre fundo escuro. Código.' },
+  { id: 'mosaico', label: '🧩 Mosaico / pixel', category: 'ilustracao', kind: 'code', previewFilter: 'contrast(1.2) saturate(1.4)', hint: 'Blocos de cor tipo pixel art. Código.' },
+  { id: 'aquarela', label: '🎨 Aguarela suave', category: 'ilustracao', kind: 'code', previewFilter: 'saturate(1.25) brightness(1.12) contrast(.92)', hint: 'Cor lavada e bordas suaves de aguarela. Código.' },
   { id: 'esboco', label: 'Esboço a lápis', category: 'ilustracao', kind: 'code', previewFilter: 'grayscale(1) contrast(1.3) brightness(1.15)', hint: 'Linhas reais extraídas das arestas da foto. Código.' },
   { id: 'esboco-marcador', label: 'Esboço com marcador', category: 'ilustracao', kind: 'code', previewFilter: 'saturate(.75) contrast(1.2)', hint: 'Cor chapada + contornos fortes, tipo marcador. Código.' },
   { id: 'anime', label: 'Animé', category: 'ilustracao', kind: 'code', previewFilter: 'saturate(1.6) contrast(1.2)', hint: 'Posterização + arestas + cor viva. Código; IA faz melhor.' },
@@ -52,13 +61,17 @@ export const GALLERY_EFFECTS: GalleryEffect[] = [
   { id: 'vintage', label: 'Vintage', category: 'film', kind: 'code', previewFilter: 'sepia(.5) contrast(.92) brightness(1.06) saturate(.8)', hint: 'Foto antiga desbotada com vinheta. Código.' },
 ];
 
+export interface EffectOptions { intensity?: number; light?: number; contrast?: number; saturation?: number; warmth?: number; split?: number }
+export const DEFAULT_EFFECT_OPTIONS: Required<EffectOptions> = { intensity: 1, light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 }; // efeitos-avancados-v174
 export const galleryEffectById = (id: string) => GALLERY_EFFECTS.find((e) => e.id === id);
 
 const clamp = (v: number) => Math.max(0, Math.min(255, v));
 const lum = (d: Uint8ClampedArray, i: number) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
 
 /** Aplica o efeito (código) aos píxeis; intensity 0..1 mistura c/ original. */
-export function applyEffectPixels(src: Uint8ClampedArray, w: number, h: number, effectId: string, intensity = 1): Uint8ClampedArray {
+export function applyEffectPixels(src: Uint8ClampedArray, w: number, h: number, effectId: string, intensityOrOptions: number | EffectOptions = 1): Uint8ClampedArray {
+  const opts: Required<EffectOptions> = { ...DEFAULT_EFFECT_OPTIONS, ...(typeof intensityOrOptions === 'number' ? { intensity: intensityOrOptions } : intensityOrOptions) }; // efeitos-avancados-v174
+  const intensity = opts.intensity;
   const out = new Uint8ClampedArray(src);
   if (effectId === 'original' || w < 2 || h < 2) return out;
   const gray = new Float32Array(w * h);
@@ -75,6 +88,15 @@ export function applyEffectPixels(src: Uint8ClampedArray, w: number, h: number, 
   const cx = w / 2, cy = h / 2, maxDist = Math.hypot(cx, cy) || 1;
   // Grão determinístico (sem Math.random: mesmo resultado sempre).
   const grain = (x: number, y: number) => (((x * 374761393 + y * 668265263) ^ ((x * 374761393 + y * 668265263) >> 13)) % 23) - 11;
+  // efeitos-avancados-v174: leitura da foto para o Auto-ajuste (histograma
+  // por percentis + balanço de brancos grey-world), sem IA nem quota.
+  const hist = new Uint32Array(256); let sumR = 0, sumG = 0, sumB = 0;
+  for (let p2 = 0, i2 = 0; p2 < w * h; p2++, i2 += 4) { hist[Math.max(0, Math.min(255, Math.round(gray[p2])))]++; sumR += src[i2]; sumG += src[i2 + 1]; sumB += src[i2 + 2]; }
+  const pct = (q: number) => { let acc = 0; const target = w * h * q; for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= target) return v; } return 255; };
+  const lo = pct(0.02), hi = Math.max(lo + 24, pct(0.98));
+  const meanAll = (sumR + sumG + sumB) / 3 || 1;
+  const wbR = Math.max(0.82, Math.min(1.22, meanAll / (sumR || 1))), wbG = Math.max(0.82, Math.min(1.22, meanAll / (sumG || 1))), wbB = Math.max(0.82, Math.min(1.22, meanAll / (sumB || 1)));
+  const block = Math.max(4, Math.round(Math.min(w, h) / 72)); // mosaico
 
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const p = y * w + x, i = p * 4;
@@ -173,7 +195,72 @@ export function applyEffectPixels(src: Uint8ClampedArray, w: number, h: number, 
         b = clamp((b * 0.68 + 4) * vig);
         break;
       }
+      case 'auto-ajuste': {
+        const gain = Math.min(1.9, 255 / Math.max(24, hi - lo)); const stretch = (v: number) => clamp((v - lo) * gain + 8); // ganho limitado: não rebenta a foto
+        const sat = 1.18;
+        r = clamp((stretch(r * wbR) - L) * sat + L + 4); g = clamp((stretch(g * wbG) - L) * sat + L + 4); b = clamp((stretch(b * wbB) - L) * sat + L + 4);
+        break;
+      }
+      case 'metade-pb': {
+        const edgeX = w * Math.max(0.08, Math.min(0.92, opts.split));
+        const soft = Math.max(2, w * 0.012);
+        const t = Math.max(0, Math.min(1, (x - (edgeX - soft)) / (soft * 2))); // 0=P&B 1=cor
+        const v = clamp((L - 128) * 1.22 + 128);
+        r = clamp(v + (r - v) * t); g = clamp(v + (g - v) * t); b = clamp(v + (b - v) * t);
+        break;
+      }
+      case 'cor-seletiva': {
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const strength = Math.max(0, Math.min(1, ((mx - mn) / 255 - 0.12) * 2.6));
+        const v = clamp((L - 128) * 1.15 + 128);
+        r = clamp(v + (((r - L) * 1.35 + L) - v) * strength); g = clamp(v + (((g - L) * 1.35 + L) - v) * strength); b = clamp(v + (((b - L) * 1.35 + L) - v) * strength);
+        break;
+      }
+      case 'tilt-shift': {
+        const band = Math.abs(y / h - 0.5) * 2; // 0 centro .. 1 bordas
+        const blurMix = Math.max(0, Math.min(1, (band - 0.32) / 0.55)) * 0.75;
+        const sat = 1.45;
+        const cr = clamp((r - L) * sat + L + 6), cg = clamp((g - L) * sat + L + 6), cb = clamp((b - L) * sat + L + 6);
+        r = clamp(cr + (L - cr) * blurMix * 0.55); g = clamp(cg + (L - cg) * blurMix * 0.55); b = clamp(cb + (L - cb) * blurMix * 0.55);
+        break;
+      }
+      case 'hora-dourada': {
+        const glow = Math.max(0, L - 90) * 0.16;
+        r = clamp(r * 1.16 + glow + 12); g = clamp(g * 1.02 + glow * 0.55); b = clamp(b * 0.78);
+        break;
+      }
+      case 'inverno': {
+        r = clamp((r * 0.9 - L) * 0.72 + L + 14); g = clamp((g * 0.99 - L) * 0.72 + L + 16); b = clamp((b * 1.14 - L) * 0.78 + L + 22);
+        break;
+      }
+      case 'neon-linhas': {
+        const e = Math.min(1, edge[p] / 150);
+        r = clamp(8 + e * (90 + r * 0.9)); g = clamp(10 + e * (200 - Math.abs(g - 128))); b = clamp(26 + e * (120 + b * 0.8));
+        break;
+      }
+      case 'mosaico': {
+        const bx = Math.min(w - 1, Math.floor(x / block) * block + (block >> 1)), by = Math.min(h - 1, Math.floor(y / block) * block + (block >> 1));
+        const bi = (by * w + bx) * 4;
+        r = clamp((src[bi] - gray[by * w + bx]) * 1.25 + gray[by * w + bx]); g = clamp((src[bi + 1] - gray[by * w + bx]) * 1.25 + gray[by * w + bx]); b = clamp((src[bi + 2] - gray[by * w + bx]) * 1.25 + gray[by * w + bx]);
+        break;
+      }
+      case 'aquarela': {
+        const ink = Math.max(0, edge[p] - 70) / 185;
+        const sat = 1.22;
+        r = clamp(((poster(r, 9) - L) * sat + L + 16) * (1 - ink * 0.35));
+        g = clamp(((poster(g, 9) - L) * sat + L + 16) * (1 - ink * 0.35));
+        b = clamp(((poster(b, 9) - L) * sat + L + 18) * (1 - ink * 0.35));
+        break;
+      }
       default: break;
+    }
+    // efeitos-avancados-v174: ajustes finos do utilizador por cima do efeito
+    if (opts.light || opts.contrast || opts.saturation || opts.warmth) {
+      const l2 = 0.299 * r + 0.587 * g + 0.114 * b;
+      const sat2 = 1 + opts.saturation / 100, con2 = 1 + opts.contrast / 100;
+      r = clamp(((r - l2) * sat2 + l2 + opts.light + opts.warmth * 0.55 - 128) * con2 + 128);
+      g = clamp(((g - l2) * sat2 + l2 + opts.light - 128) * con2 + 128);
+      b = clamp(((b - l2) * sat2 + l2 + opts.light - opts.warmth * 0.55 - 128) * con2 + 128);
     }
     const k = Math.max(0, Math.min(1, intensity));
     out[i] = clamp(src[i] + (r - src[i]) * k);
@@ -185,7 +272,7 @@ export function applyEffectPixels(src: Uint8ClampedArray, w: number, h: number, 
 }
 
 /** Aplica efeito código a um dataUrl (browser). Devolve PNG dataUrl. */
-export async function applyEffectToDataUrl(dataUrl: string, effectId: string, intensity = 1, maxSide = 1536): Promise<string> {
+export async function applyEffectToDataUrl(dataUrl: string, effectId: string, intensity: number | EffectOptions = 1, maxSide = 1536): Promise<string> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
@@ -206,4 +293,4 @@ export async function applyEffectToDataUrl(dataUrl: string, effectId: string, in
   return canvas.toDataURL('image/png');
 }
 
-export const effectsGalleryVersion = 'efeitos-galeria-meta-v173';
+export const effectsGalleryVersion = 'efeitos-galeria-meta-v173 efeitos-avancados-v174 auto-ajuste metade-pb';
