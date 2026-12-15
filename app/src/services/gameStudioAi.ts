@@ -7,12 +7,12 @@
 // são detetadas e listadas, e o movimento usa as animações do estúdio.
 import { normText } from './chatGalleryTasks';
 import {
-  ANIMATION_LABEL, animationFromText, makeObject3D,
+  ANIMATION_LABEL, animationFromText, makeObject3D, repairGlbMesh,
   type Animation3DKind, type GlbMeshData, type Object3D, type Studio3DProject,
 } from './studio3d';
 import { validateGamePhysics } from './physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 
-export const gameStudioAiVersion = 'glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201 scene-document-commandbus-glb-preflight-credits-v203';
+export const gameStudioAiVersion = 'glb-endireitar-camara-closeup-audio-v205 glb-datasets-gamestudio-ai-v197 fisicas-terreno-camara-sprites-3ias-v200 controles-generos-fontes-jogo-animacao-ia-v201 scene-document-commandbus-glb-preflight-credits-v203';
 export const GAME_FEEDBACK_KEY = 'sm_game_feedback_v197';
 
 export interface GameDatasetSource {
@@ -405,7 +405,10 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
         : comp === 5125 ? dv.getUint32(at, true)
         : comp === 5123 ? dv.getUint16(at, true)
         : comp === 5122 ? dv.getInt16(at, true)
+        : comp === 5120 ? dv.getInt8(at)
         : dv.getUint8(at));
+      // v205: JOINTS/WEIGHTS/COLOR normalizados (uint8/uint16 -> 0..1)
+      if (acc.normalized && comp !== 5126) out[out.length - 1] = comp === 5123 ? out[out.length - 1] / 65535 : comp === 5121 ? out[out.length - 1] / 255 : Math.max(-1, out[out.length - 1] / (comp === 5122 ? 32767 : 127));
     }
     return out;
   };
@@ -416,6 +419,25 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
     return `#${hex(f[0] ?? 0.2)}${hex(f[1] ?? 0.7)}${hex(f[2] ?? 0.5)}`;
   };
 
+  // v205: skinning em bind-pose. Sem isto, personagem rigada (Gobkit/
+  // Sketchfab) entrava partida/deitada: os vértices vivem no espaço do
+  // esqueleto e precisam de jointGlobal × inverseBindMatrix, e o transform
+  // do nó da malha deve ser ignorado quando há skin (regra glTF).
+  const nodeGlobal: Mat4[] = (json.nodes || []).map(() => identity());
+  const computeGlobal = (ni: number, parent: Mat4) => {
+    const node = json.nodes?.[ni]; if (!node) return;
+    nodeGlobal[ni] = multiply(parent, nodeMatrix(node));
+    for (const c of node.children || []) computeGlobal(c, nodeGlobal[ni]);
+  };
+  for (const n of json.scenes?.[json.scene ?? 0]?.nodes || []) computeGlobal(n, identity());
+  const skinMatrices = (skinIndex: number): Mat4[] => {
+    const skin = json.skins?.[skinIndex]; if (!skin?.joints?.length) return [];
+    const ibm = typeof skin.inverseBindMatrices === 'number' ? readAccessor(skin.inverseBindMatrices) : [];
+    return skin.joints.map((joint: number, i: number) => {
+      const inv = ibm.length >= (i + 1) * 16 ? ibm.slice(i * 16, i * 16 + 16) : identity();
+      return multiply(nodeGlobal[joint] || identity(), inv);
+    });
+  };
   const positions: number[] = []; const indices: number[] = []; const faceColors: string[] = [];
   let meshCount = 0; let totalTriangles = 0;
   const visit = (nodeIndex: number, parent: Mat4) => {
@@ -429,16 +451,37 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
         if (!pos.length) continue;
         meshCount++;
         const baseVertex = positions.length / 3;
-        for (let i = 0; i + 2 < pos.length; i += 3) {
-          const v = applyMat(world, [pos[i], pos[i + 1], pos[i + 2]]);
+        const joints = typeof node.skin === 'number' ? readAccessor(prim.attributes?.JOINTS_0) : [];
+        const weights = typeof node.skin === 'number' ? readAccessor(prim.attributes?.WEIGHTS_0) : [];
+        const mats = typeof node.skin === 'number' && joints.length && weights.length ? skinMatrices(node.skin) : [];
+        const vcols = readAccessor(prim.attributes?.COLOR_0); // v205 cores por vértice
+        const vcolComps = vcols.length && pos.length ? Math.round(vcols.length / (pos.length / 3)) : 0;
+        for (let vi = 0, i = 0; i + 2 < pos.length; i += 3, vi++) {
+          const raw: [number, number, number] = [pos[i], pos[i + 1], pos[i + 2]];
+          let v: [number, number, number];
+          if (mats.length) {
+            v = [0, 0, 0]; let wsum = 0;
+            for (let k = 0; k < 4; k++) {
+              const w = weights[vi * 4 + k] || 0; const m = mats[Math.round(joints[vi * 4 + k] || 0)];
+              if (!w || !m) continue;
+              const q = applyMat(m, raw); v = [v[0] + q[0] * w, v[1] + q[1] * w, v[2] + q[2] * w]; wsum += w;
+            }
+            if (wsum > 0.001) v = [v[0] / wsum, v[1] / wsum, v[2] / wsum]; else v = raw;
+          } else v = applyMat(world, raw);
           positions.push(v[0], v[1], v[2]);
         }
         const idx = typeof prim.indices === 'number' ? readAccessor(prim.indices)
           : Array.from({ length: pos.length / 3 }, (_, i) => i);
         const color = materialColor(prim.material);
+        const faceColor = (a: number, b: number, c: number): string => {
+          if (!vcolComps) return color;
+          const hex = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0');
+          const avg = (ch: number) => ((vcols[a * vcolComps + ch] || 0) + (vcols[b * vcolComps + ch] || 0) + (vcols[c * vcolComps + ch] || 0)) / 3;
+          return `#${hex(avg(0))}${hex(avg(1))}${hex(avg(2))}`;
+        };
         for (let i = 0; i + 2 < idx.length; i += 3) {
           indices.push(baseVertex + idx[i], baseVertex + idx[i + 1], baseVertex + idx[i + 2]);
-          faceColors.push(color); totalTriangles++;
+          faceColors.push(faceColor(idx[i], idx[i + 1], idx[i + 2])); totalTriangles++;
         }
       }
     }
@@ -453,21 +496,10 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
   const stride = Math.max(1, Math.ceil(totalTriangles / MAX_TRIS));
   const used = new Map<number, number>();
   const outPos: number[] = []; const outIdx: number[] = []; const outColors: string[] = [];
-  let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < positions.length; i += 3) for (let a = 0; a < 3; a++) {
-    min[a] = Math.min(min[a], positions[i + a]); max[a] = Math.max(max[a], positions[i + a]);
-  }
-  const center = min.map((v, a) => (v + max[a]) / 2);
-  const span = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 0.001);
-  const scale = 1.9 / span;
   const remap = (vi: number): number => {
     const hit = used.get(vi); if (hit !== undefined) return hit;
     const id = outPos.length / 3; used.set(vi, id);
-    outPos.push(
-      Math.round((positions[vi * 3] - center[0]) * scale * 1000) / 1000,
-      Math.round((positions[vi * 3 + 1] - min[1]) * scale * 1000) / 1000 - 0.95,
-      Math.round((positions[vi * 3 + 2] - center[2]) * scale * 1000) / 1000,
-    );
+    outPos.push(positions[vi * 3], positions[vi * 3 + 1], positions[vi * 3 + 2]);
     return id;
   };
   for (let t = 0; t < totalTriangles; t += stride) {
@@ -478,14 +510,14 @@ export function parseGltfData(json: any, buffers: ArrayBuffer[], fileName = 'mod
   return {
     name: fileName.replace(/\.(glb|gltf)$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 28) || 'Personagem GLB',
     animations, meshCount, triangleCount: totalTriangles, vertexCount: positions.length / 3,
-    mesh: { fileName, animations, meshCount, triangleCount: totalTriangles, positions: outPos, indices: outIdx, faceColors: outColors },
+    mesh: repairGlbMesh({ fileName, animations, meshCount, triangleCount: totalTriangles, positions: outPos, indices: outIdx, faceColors: outColors }), // v205 endireitar/centrar/escala pela altura
   };
 }
 
 export function addGlbToProject(p: Studio3DProject, parsed: ParsedGlb): { project: Studio3DProject; object: Object3D } {
   const object = makeObject3D('glb', parsed.name, parsed.mesh.faceColors[0] || '#10b981');
   object.glb = parsed.mesh;
-  object.role = 'player'; object.collection = 'Jogo · Jogador GLB';
+  object.role = 'player'; object.collection = 'Jogo · Jogador GLB'; object.x = 0; object.z = 0; object.y = 0; object.rx = 0; object.ry = 0; object.rz = 0; object.sx = object.sy = object.sz = 1; // v205 nasce centrada e direita
   object.animation = /run|corr/i.test(parsed.animations.join(' ')) ? 'run' : 'walk';
   const objects = [...p.objects.map((o) => o.role === 'player' ? { ...o, role: 'npc' as const } : o), object].slice(0, 40);
   return { project: { ...p, objects, updatedAt: Date.now() }, object };

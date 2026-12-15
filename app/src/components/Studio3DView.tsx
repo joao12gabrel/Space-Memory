@@ -47,7 +47,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [camera, setCameraState] = useState<Camera3D>(() => normalizeCamera({ yaw: -18, pitch: 27, zoom: 1.38 })) // fisicas-terreno-camara-sprites-3ias-v200;
+  const [camera, setCameraState] = useState<Camera3D>(() => normalizeCamera({ yaw: -18, pitch: 20, zoom: 1.55 })) // glb-endireitar-camara-closeup-audio-v205 close-up
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const [notice, setNotice] = useState('');
@@ -84,8 +84,16 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   });
 
   const selected = project.objects.find((o) => o.id === selectedId)
-    || project.objects.find((o) => o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite')
+    || project.objects.find((o) => o.role === 'player') // v205 GLB importado e o foco, nao o NPC antigo
+    || project.objects.find((o) => o.kind === 'glb' || o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite')
     || project.objects[0] || null;
+  const glbFocusRef = useRef('');
+  useEffect(() => { // v205 importar GLB (Assets/chat/Imagens) enquadra logo a personagem
+    const pl = project.objects.find((o) => o.role === 'player' && o.kind === 'glb');
+    const key = pl ? `${pl.id}:${pl.glb?.fileName || ''}` : '';
+    if (key && key !== glbFocusRef.current) { const first = !glbFocusRef.current; glbFocusRef.current = key; setSelectedId(pl!.id); if (!first) { setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); } }
+  }, [project.objects]);
+  const closeUpPlayer = () => { const pl = project.objects.find((o) => o.role === 'player') || selected; if (pl) setSelectedId(pl.id); setLifeMode('still'); setCamera({ yaw: -18, pitch: 16, zoom: 1.95 }); setNotice(`🎯 Close-up em ${pl?.name || 'jogador'} — arrasta para orbitar, pinça para afastar.`); scrollToSection('studio3d-cena'); }; // v205
   const imageById = useMemo(() => new Map(gallery.map((g) => [g.id, g.imageUrl])), [gallery]);
 
   const update = (next: Studio3DProject) => { setProject(next); saveStudio3DProject(next); };
@@ -270,7 +278,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }; // graficos-3d-limpos-fullscreen-bola-v196
 
   return (
-    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
+    <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
@@ -505,7 +513,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 onPointerMove={(e) => { if (!pointersRef.current.has(e.pointerId)) return; pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const pinch = pinchRef.current; const drag = dragRef.current; if (pointersRef.current.size === 2 && pinch) { const [a,b] = Array.from(pointersRef.current.values()); const zoom = Math.max(0.16, Math.min(2.2, pinch.zoom * Math.hypot(a.x-b.x, a.y-b.y) / Math.max(1, pinch.d))); setCamera((c) => ({ ...c, zoom })); } else if (drag) { const yaw = drag.yaw + (e.clientX - drag.x) * 0.35; const pitch = Math.max(-75, Math.min(75, drag.pitch + (e.clientY - drag.y) * 0.3)); setCamera((c) => ({ ...c, yaw, pitch })); } }}
                 onPointerUp={(e) => { pointersRef.current.delete(e.pointerId); if (!pointersRef.current.size) { dragRef.current = null; pinchRef.current = null; } }}
                 onPointerCancel={(e) => { pointersRef.current.delete(e.pointerId); dragRef.current = null; pinchRef.current = null; }}>
-                <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} />
+                <RealisticViewport project={project} frame={frame} camera={displayCamera} quality={quality} imageById={imageById} onStats={setRealStats} focusId={selected?.id} />
               </div>
             ) : (
             <canvas ref={canvasRef} width={canvasSize.w} height={canvasSize.h} className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"
@@ -548,6 +556,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </div>
             <div className="flex items-center gap-2 mt-1.5">
               <p className="text-[11px] text-zinc-400 flex-1">Viewport grande e nítido · arrasta orbita · pinça zoom · ⛶ enche o ecrã.</p>
+              <button type="button" onClick={closeUpPlayer}
+                className="shrink-0 min-h-[44px] px-3 rounded-xl bg-emerald-400 text-emerald-950 text-xs font-black">🎯 Close-up jogador</button>
               <button type="button" onClick={() => openFullscreen('#studio3d-cena')}
                 className="shrink-0 min-h-[44px] px-3 rounded-xl bg-cyan-300 text-cyan-950 text-xs font-black">⛶ Viewport tela cheia</button>
               <button type="button" onClick={() => openFullscreen()}
@@ -749,7 +759,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           onNotice={setNotice} />
 
         <GameAudioPanel project={project} onNotice={setNotice} />
-        <GameStudioAiPanel project={project} onUpdate={update} onPreview={onPreviewGame} onNotice={setNotice} />
+        <GameStudioAiPanel project={project} onUpdate={update} onPreview={onPreviewGame} onNotice={setNotice} onFocusPlayer={closeUpPlayer} />
         <SceneDocumentPanel project={project} onUpdate={update} onNotice={setNotice} />
         <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
           onSaveGalleryItem={onSaveGalleryItem}

@@ -1,4 +1,4 @@
-// audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204: skill de áudio de
+// glb-endireitar-camara-closeup-audio-v205 + audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204: skill de áudio de
 // jogo que se adapta a CADA projeto (aprende género/ambiente/gosto e reutiliza
 // sem refazer), roteamento por buses (música/ambiente/efeitos/UI) com ducking,
 // sons sintetizados próprios (sem quota) e sons externos licenciados
@@ -8,7 +8,7 @@
 import { normText } from './chatGalleryTasks';
 import type { Studio3DProject } from './studio3d';
 
-export const gameAudioVersion = 'audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
+export const gameAudioVersion = 'glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204';
 export type AudioBus = 'music' | 'ambience' | 'sfx' | 'ui';
 export type AudioEvent = 'jump' | 'land' | 'coin' | 'hit' | 'attack' | 'interact' | 'win' | 'lose' | 'ui' | 'music' | 'ambience';
 export const AUDIO_EVENT_LABEL: Record<AudioEvent, string> = {
@@ -116,9 +116,51 @@ const PT_SOUND_WORDS: Record<string, string> = {
   mar: 'ocean waves', praia: 'beach waves', cidade: 'city ambience', aventura: 'adventure',
   musica: 'music loop', ambiente: 'ambience loop', explosao: 'explosion', tiro: 'gunshot',
   motor: 'engine', carro: 'car engine', porta: 'door creak', passos: 'footsteps', agua: 'water splash',
+  // v205 mais categorias pesquisaveis por linguagem natural
+  magia: 'magic spell', feitico: 'magic spell cast', poder: 'power up', nivel: 'level up',
+  estrela: 'star pickup sparkle', chave: 'key pickup unlock', tesouro: 'treasure chest open',
+  sino: 'bell ding', alarme: 'alarm alert', erro: 'error buzz', sucesso: 'success chime',
+  compra: 'cash register coin', loja: 'shop bell', inventario: 'inventory open', menu: 'menu select',
+  correr: 'running footsteps', nadar: 'swimming water', voar: 'whoosh fly', cair: 'fall whoosh',
+  bater: 'punch hit', murro: 'punch', chute: 'kick hit', arco: 'bow arrow shoot', flecha: 'arrow whoosh',
+  laser: 'laser shoot', robo: 'robot beep servo', nave: 'spaceship engine', espaco: 'space ambience',
+  noite: 'night crickets ambience', caverna: 'cave dripping ambience', castelo: 'castle ambience',
+  neve: 'snow footsteps wind', deserto: 'desert wind ambience', montanha: 'mountain wind birds',
+  trovoada: 'thunder storm', relampago: 'thunder crack', fogo: 'fire crackling', lava: 'lava bubbling',
+  gelo: 'ice crack', vidro: 'glass break', madeira: 'wood creak knock', pedra: 'stone scrape',
+  animal: 'animal call', cao: 'dog bark', gato: 'cat meow', cavalo: 'horse gallop neigh',
+  corrida: 'racing engine speed', futebol: 'football kick crowd', golo: 'goal crowd cheer',
+  terror: 'horror ambience drone', tensao: 'tension drone', epico: 'epic orchestral', calmo: 'calm piano',
+  alegre: 'happy ukulele', triste: 'sad piano', batalha: 'battle drums', chefe: 'boss battle',
+  vila: 'village ambience birds', taverna: 'tavern ambience', mercado: 'market crowd ambience',
 };
 export const englishSoundQuery = (q: string) => normText(q).split(/\s+/).map((w) => PT_SOUND_WORDS[w] || w).join(' ').trim() || q;
 
+export interface AudioSearchSuggestion { label: string; query: string; kind: 'sound' | 'music'; event: AudioEvent }
+export const AUDIO_SEARCH_SUGGESTIONS: AudioSearchSuggestion[] = [
+  { label: '🪙 Moeda', query: 'moeda', kind: 'sound', event: 'coin' },
+  { label: '🦘 Salto', query: 'salto', kind: 'sound', event: 'jump' },
+  { label: '⚔️ Espada', query: 'espada', kind: 'sound', event: 'attack' },
+  { label: '✨ Magia', query: 'magia', kind: 'sound', event: 'attack' },
+  { label: '💥 Explosão', query: 'explosao', kind: 'sound', event: 'hit' },
+  { label: '👣 Passos', query: 'passos', kind: 'sound', event: 'interact' },
+  { label: '🏆 Vitória', query: 'vitoria', kind: 'sound', event: 'win' },
+  { label: '💀 Derrota', query: 'derrota', kind: 'sound', event: 'lose' },
+  { label: '🔘 Clique UI', query: 'clique', kind: 'sound', event: 'ui' },
+  { label: '🌲 Floresta', query: 'floresta', kind: 'sound', event: 'ambience' },
+  { label: '🌊 Mar', query: 'mar', kind: 'sound', event: 'ambience' },
+  { label: '🌧️ Chuva', query: 'chuva', kind: 'sound', event: 'ambience' },
+  { label: '🌙 Noite', query: 'noite', kind: 'sound', event: 'ambience' },
+  { label: '🏰 Castelo', query: 'castelo', kind: 'sound', event: 'ambience' },
+  { label: '🪐 Espaço', query: 'espaco', kind: 'sound', event: 'ambience' },
+  { label: '🎵 Aventura', query: 'aventura', kind: 'music', event: 'music' },
+  { label: '⚔️ Batalha', query: 'batalha', kind: 'music', event: 'music' },
+  { label: '😌 Calma', query: 'calmo', kind: 'music', event: 'music' },
+  { label: '😄 Alegre', query: 'alegre', kind: 'music', event: 'music' },
+  { label: '👹 Chefe', query: 'chefe', kind: 'music', event: 'music' },
+  { label: '🏎️ Corrida', query: 'corrida', kind: 'music', event: 'music' },
+  { label: '👻 Terror', query: 'terror', kind: 'music', event: 'music' },
+];
 export function parseOpenverseAudio(data: unknown, kind: 'sound' | 'music', limit = 12): ExternalSound[] {
   const results = (data as { results?: any[] })?.results || [];
   return results
@@ -151,14 +193,23 @@ export async function searchExternalSounds(
     english.split(/\s+/).slice(0, 2).join(' '),
     english.split(/\s+/)[0],
   ].filter(Boolean)));
-  let sounds: ExternalSound[] = [];
+  // v205: fundir varias tentativas (mais resultados uteis), deduplicar e
+  // ordenar por duracao: efeito curto primeiro, musica longa primeiro.
+  const byId = new Map<string, ExternalSound>();
+  let lastError: Error | null = null;
   for (const attempt of attempts) {
-    const params = new URLSearchParams({ q: attempt, license: 'cc0,by', page_size: String(options.limit ?? 12) });
-    const res = await doFetch(`https://api.openverse.org/v1/audio/?${params.toString()}`, { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error(`Openverse áudio HTTP ${res.status}${res.status === 429 ? ' (limite anónimo; tenta daqui a pouco)' : ''}`);
-    sounds = parseOpenverseAudio(await res.json(), kind, options.limit ?? 12);
-    if (sounds.length) break;
+    try {
+      const params = new URLSearchParams({ q: attempt, license: 'cc0,by', page_size: String(Math.max(options.limit ?? 12, 20)) });
+      const res = await doFetch(`https://api.openverse.org/v1/audio/?${params.toString()}`, { headers: { Accept: 'application/json' } });
+      if (!res.ok) throw new Error(`Openverse áudio HTTP ${res.status}${res.status === 429 ? ' (limite anónimo; tenta daqui a pouco)' : ''}`);
+      for (const snd of parseOpenverseAudio(await res.json(), kind, 20)) if (!byId.has(snd.id)) byId.set(snd.id, snd);
+      if (byId.size >= (options.limit ?? 12)) break;
+    } catch (e) { lastError = e instanceof Error ? e : new Error('Openverse indisponível'); if (byId.size) break; }
   }
+  if (!byId.size && lastError) throw lastError;
+  const sounds = [...byId.values()].sort((a, b) => kind === 'music'
+    ? (b.durationSec || 0) - (a.durationSec || 0)
+    : (a.durationSec || 999) - (b.durationSec || 999)).slice(0, options.limit ?? 12);
   if (!sounds.length) throw new Error(`Sem sons CC0/CC BY para “${query}” no Openverse. Tenta outro termo — nada foi fingido.`);
   return sounds;
 }

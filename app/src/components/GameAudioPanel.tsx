@@ -6,7 +6,7 @@ import { Download, Music, Play, Search, Square, Volume2, VolumeX } from 'lucide-
 import type { Studio3DProject } from '../services/studio3d';
 import { downloadStudio3D } from '../services/studio3d';
 import {
-  AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, audioCreditsManifest, audioProfileSummary,
+  AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, AUDIO_SEARCH_SUGGESTIONS, audioCreditsManifest, audioProfileSummary, type AudioSearchSuggestion,
   guessAudioEvent, learnAudioPreference, loadAudioProfile, playGameAudio,
   saveAudioProfile, searchExternalSounds, startSceneAudio, stopSceneAudio,
   type AudioBus, type AudioEvent, type ExternalSound, type ProjectAudioProfile,
@@ -31,13 +31,15 @@ export function GameAudioPanel({ project, onNotice }: { project: Studio3DProject
   const current = profile.projectKey === loadAudioProfile(project).projectKey ? profile : loadAudioProfile(project);
   const persist = (next: ProjectAudioProfile) => { const saved = saveAudioProfile(next); setProfile(saved); return saved; };
 
-  const search = async () => {
-    const clean = query.trim(); if (!clean || busy) return;
+  const search = async (suggestion?: AudioSearchSuggestion) => {
+    const clean = (suggestion?.query || query).trim(); if (!clean || busy) return;
+    const kind = suggestion?.kind || soundKind;
+    if (suggestion) { setQuery(clean); setSoundKind(kind); }
     setBusy(true); setError('');
     try {
-      const sounds = await searchExternalSounds(clean, soundKind);
+      const sounds = await searchExternalSounds(clean, kind, { limit: 16 });
       setResults(sounds);
-      setTargetEvent(guessAudioEvent(clean, soundKind));
+      setTargetEvent(suggestion?.event || guessAudioEvent(clean, kind));
       persist({ ...current, learned: { ...current.learned, searches: [clean, ...current.learned.searches.filter((s) => s !== clean)].slice(0, 10) } });
       onNotice(`🔊 ${sounds.length} som(ns) CC0/CC BY do Openverse para “${clean}” — ouve e liga ao evento sem sair da app.`);
     } catch (e) { setError(e instanceof Error ? e.message : 'Pesquisa de sons falhou.'); }
@@ -118,6 +120,12 @@ export function GameAudioPanel({ project, onNotice }: { project: Studio3DProject
             {EVENTS.map((e) => <option key={e} value={e}>{AUDIO_EVENT_LABEL[e]}</option>)}
           </select>
         </label>
+      </div>
+      <div className="flex flex-wrap gap-1.5" aria-label="Categorias de sons para pesquisar">
+        {AUDIO_SEARCH_SUGGESTIONS.map((sug) => (
+          <button key={sug.label} type="button" disabled={busy} onClick={() => void search(sug)}
+            className="min-h-[40px] px-2.5 rounded-full bg-white/7 border border-fuchsia-300/25 text-[11px] font-bold disabled:opacity-50">{sug.label}</button>
+        ))}
       </div>
       <div className="flex gap-1.5">
         <input aria-label="Procurar som externo licenciado" value={query} onChange={(e) => setQuery(e.target.value.slice(0, 60))}

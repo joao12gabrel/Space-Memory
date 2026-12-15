@@ -20,7 +20,7 @@ import {
   undoLastSceneCommand,
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
-import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
+import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
@@ -1007,7 +1007,7 @@ export default function App() {
     }
 
 
-    // 1a000aaaa2. audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204:
+    // 1a000aaaa2. audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205:
     // skill de áudio adaptativa por projeto + sons externos pelo chat.
     const audioCmd = parseAudioChatCommand(text);
     if (audioCmd) {
@@ -1053,7 +1053,7 @@ export default function App() {
         createdAt: Date.now(), providerLabel: 'Áudio do jogo · skill adaptativa',
         suggestions: ['/sons', 'procura som de moeda para o jogo', 'mete música de aventura no jogo', 'testa os sons do jogo'],
       }]);
-      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Áudio do jogo pelo chat: “${text.slice(0, 120)}”`, context: 'audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204: skill de áudio por projeto, buses/ducking, Openverse CC0/CC BY dentro da app, síntese própria, céu/sol realista.' });
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Áudio do jogo pelo chat: “${text.slice(0, 120)}”`, context: 'audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205: skill de áudio por projeto, buses/ducking, Openverse CC0/CC BY dentro da app, síntese própria, céu/sol realista.' });
       return;
     }
 
@@ -2333,7 +2333,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v204
+            Space Memory · v205
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

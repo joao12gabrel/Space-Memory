@@ -8,16 +8,17 @@ import {
   parseGlb, preflightGlb, recordGameFeedback, type GlbPreflightReport,
 } from '../services/gameStudioAi';
 import { executeSceneCommand } from '../services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
-import { ANIMATION_LABEL, downloadStudio3D, type Studio3DProject } from '../services/studio3d';
+import { ANIMATION_LABEL, downloadStudio3D, repairGlbMesh, type GlbRepairRotation, type Studio3DProject } from '../services/studio3d'; // glb-endireitar-camara-closeup-audio-v205
 import { buildGameIdeas } from '../services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { validateGamePhysics } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
 import { aiAnimationRecipe } from '../services/gameStudioAi'; // controles-generos-fontes-jogo-animacao-ia-v201
 
-export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
+export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice, onFocusPlayer }: {
   project: Studio3DProject;
   onUpdate: (p: Studio3DProject) => void;
   onPreview: () => void;
   onNotice: (msg: string) => void;
+  onFocusPlayer?: () => void;
 }) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,8 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
       const added = addGlbToProject(project, parsed);
       const command = executeSceneCommand(project, { type: 'replace-project', project: added.project, label: `Importar GLB ${parsed.name}` }, { source: 'studio', snapshotBefore: true });
       onUpdate(command.project);
-      onNotice(`🧍 GLB “${parsed.name}” importado como jogador: ${parsed.triangleCount.toLocaleString('pt-PT')} triângulos, ${parsed.meshCount} malha(s)${parsed.animations.length ? `, animações detetadas: ${parsed.animations.join(', ')}` : ''}. ${glbPreflightSummary(report)} ${command.message}`);
+      onFocusPlayer?.(); // v205 close-up imediato na personagem importada
+      onNotice(`🧍 GLB “${parsed.name}” importado como jogador, endireitado/centrado e em close-up: ${parsed.triangleCount.toLocaleString('pt-PT')} triângulos, ${parsed.meshCount} malha(s)${parsed.animations.length ? `, animações detetadas: ${parsed.animations.join(', ')}` : ''}. ${glbPreflightSummary(report)} ${command.message}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não consegui importar esse GLB.');
     } finally { setBusy(false); }
@@ -121,6 +123,20 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
           )}
         </div>
       )}
+      {player?.glb && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Endireitar personagem GLB">
+          <span className="text-[11px] font-bold text-zinc-300">🧍 Personagem estranha/deitada?</span>
+          {([['none', '🎯 Centrar + escala'], ['x', '↕ Endireitar (rodar X)'], ['z', '↔ Endireitar de lado'], ['y', '🔄 Virar frente']] as Array<[GlbRepairRotation, string]>).map(([rot, label]) => (
+            <button key={rot} type="button" className="min-h-[44px] px-3 rounded-full bg-cyan-300/15 border border-cyan-300/35 text-xs font-black"
+              onClick={() => {
+                const fixed = { ...project, objects: project.objects.map((o) => o.id === player.id && o.glb ? { ...o, glb: repairGlbMesh(o.glb, rot), x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, sx: 1, sy: 1, sz: 1 } : o), updatedAt: Date.now() };
+                onUpdate(executeSceneCommand(project, { type: 'replace-project', project: fixed, label: `Endireitar GLB ${player.name}` }, { source: 'studio', snapshotBefore: true }).project);
+                onFocusPlayer?.();
+                onNotice(`🧍 “${player.name}” endireitado/centrado em close-up. Se continuar partido, reimporta o GLB: a v205 já lê o esqueleto (bind-pose) na importação.`);
+              }}>{label}</button>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-1.5" aria-label="Feedback da animação">
         <span className="text-[11px] font-bold text-zinc-300">Animação:</span>
         <button type="button" onClick={() => feedback('ok', 'animação boa')} className="min-h-[42px] px-3 rounded-full bg-emerald-400/15 border border-emerald-300/30 text-xs font-black flex items-center gap-1"><ThumbsUp className="w-3.5 h-3.5" /> Boa</button>
@@ -161,7 +177,7 @@ export function GameStudioAiPanel({ project, onUpdate, onPreview, onNotice }: {
         </ul>
         <p className="mt-1.5 text-[10px] text-zinc-500">Ou diz <b>/ideias</b> no chat e toca numa sugestão para executar já.</p>
       </div>
-      <p className="text-[10px] leading-relaxed text-zinc-500">Limite honesto: geometria GLB real amostrada para o telemóvel; esqueleto/skinning e texturas embebidas do GLB ainda não são reproduzidos — o movimento usa as animações realistas do estúdio e o teu feedback.</p>
+      <p className="text-[10px] leading-relaxed text-zinc-500">Limite honesto: geometria GLB real amostrada para o telemóvel; a v205 monta o esqueleto em bind-pose (personagem direita) e cores por vértice, mas animação por ossos/texturas embebidas ainda não são reproduzidas — o movimento usa as animações realistas do estúdio e o teu feedback.</p>
     </section>
   );
 }

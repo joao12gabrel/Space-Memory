@@ -1,4 +1,4 @@
-// audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 + motor-realista-webgl-godot-v202: viewport WebGL realista (sem bibliotecas
+// glb-endireitar-camara-closeup-audio-v205 + audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 + motor-realista-webgl-godot-v202: viewport WebGL realista (sem bibliotecas
 // pesadas): terreno suave com normais, árvores/rochas fundidas num só draw
 // call, luz direcional+ambiente, especular, fog, céu com sol e tonemapping
 // ACES. DPR limitado por qualidade para o telemóvel aguentar.
@@ -240,8 +240,8 @@ function lookAt(eye: V3, center: V3): number[] {
   return [xx[0],yy[0],zz[0],0, xx[1],yy[1],zz[1],0, xx[2],yy[2],zz[2],0, -(xx[0]*eye[0]+xx[1]*eye[1]+xx[2]*eye[2]), -(yy[0]*eye[0]+yy[1]*eye[1]+yy[2]*eye[2]), -(zz[0]*eye[0]+zz[1]*eye[1]+zz[2]*eye[2]), 1];
 }
 
-export function RealisticViewport({ project, frame, camera, quality, imageById, onStats }: {
-  project: Studio3DProject; frame: number; camera: Camera3D; quality: Quality3D;
+export function RealisticViewport({ project, frame, camera, quality, imageById, onStats, focusId }: {
+  project: Studio3DProject; frame: number; camera: Camera3D; quality: Quality3D; focusId?: string | null;
   imageById: Map<string, string>; onStats?: (s: RealisticStats) => void;
 }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -274,9 +274,12 @@ export function RealisticViewport({ project, frame, camera, quality, imageById, 
     const sp = gl.getAttribLocation(sky, 'aP'); gl.bindBuffer(gl.ARRAY_BUFFER, skyB); gl.enableVertexAttribArray(sp); gl.vertexAttribPointer(sp, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1f(gl.getUniformLocation(sky, 'uTime'), frame / Math.max(1, project.fps));
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disableVertexAttribArray(sp);
-    const player = project.objects.find((o) => o.role === 'player');
-    const target: V3 = player ? [player.x, player.y + 0.4, player.z] : [0, 0.2, 0];
-    const dist = 13.5 / Math.max(0.35, camera.zoom);
+    const player = project.objects.find((o) => o.id === focusId) || project.objects.find((o) => o.role === 'player');
+    const target: V3 = player ? [player.x, player.y + 0.25, player.z] : [0, 0.2, 0];
+    // v205 close-up a serio: antes 13.5/zoom (~9.8) deixava a personagem
+    // pequena ao fundo; agora ~4.6 no zoom padrao e enquadra a altura GLB.
+    const focusH = player?.glb?.bounds?.[1] || 1.9;
+    const dist = Math.max(2.6, Math.min(16, (5.6 + focusH * 0.55) / Math.max(0.35, camera.zoom)));
     const yaw = camera.yaw * Math.PI / 180, pitch = Math.max(-0.2, camera.pitch * Math.PI / 180);
     const eye: V3 = [target[0] + Math.sin(yaw) * Math.cos(pitch) * dist, target[1] + Math.sin(pitch) * dist, target[2] + Math.cos(yaw) * Math.cos(pitch) * dist];
     const mvp = mat4Mul(perspective(0.92, canvas.width / canvas.height, 0.1, 140), lookAt(eye, target));
@@ -320,7 +323,7 @@ export function RealisticViewport({ project, frame, camera, quality, imageById, 
       gl.deleteProgram(texProg);
     }
     return () => { [posB, norB, colB, parB, idxB, aidxB, skyB].forEach((bo) => gl.deleteBuffer(bo)); gl.deleteProgram(main); gl.deleteProgram(sky); };
-  }, [project, frame, camera, quality, imageById, onStats]);
+  }, [project, frame, camera, quality, imageById, onStats, focusId]);
   if (failed) return <div className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl bg-zinc-900 grid place-items-center p-4 text-center text-sm text-zinc-300">WebGL indisponível neste browser — usa o modo Voxel.</div>;
   return <canvas ref={ref} aria-label="Viewport realista WebGL: arrasta para orbitar, pinça para zoom" className="w-full h-[68dvh] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing" />;
 }

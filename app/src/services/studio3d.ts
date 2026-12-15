@@ -28,7 +28,38 @@ export interface Keyframe3D {
 export interface GlbMeshData { // glb-datasets-gamestudio-ai-v197
   fileName: string; animations: string[]; meshCount: number; triangleCount: number;
   positions: number[]; indices: number[]; faceColors: string[];
+  upright?: boolean; bounds?: [number, number, number]; // glb-endireitar-camara-closeup-audio-v205
 }
+// glb-endireitar-camara-closeup-audio-v205: personagem importada deitada/
+// descentrada/escala errada é endireitada, centrada nos pés e escalada pela
+// altura (teto horizontal p/ braços em T não explodirem). Rotação manual
+// opcional para assets fora do padrão Y-up do glTF.
+export type GlbRepairRotation = 'none' | 'x' | 'y' | 'z';
+export function repairGlbMesh(mesh: GlbMeshData, rotation: GlbRepairRotation = 'none'): GlbMeshData {
+  let pts: Array<[number, number, number]> = [];
+  for (let i = 0; i + 2 < mesh.positions.length; i += 3) pts.push([mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]]);
+  if (!pts.length) return mesh;
+  const spans = () => { const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity]; for(const q of pts)for(let a=0;a<3;a++){mn[a]=Math.min(mn[a],q[a]);mx[a]=Math.max(mx[a],q[a]);} return {mn,mx,span:mx.map((v,a)=>Math.max(0.001,v-mn[a]))}; };
+  if (rotation === 'x') pts = pts.map(([x,y,z]) => [x, z, -y]);
+  else if (rotation === 'y') pts = pts.map(([x,y,z]) => [-x, y, -z]);
+  else if (rotation === 'z') pts = pts.map(([x,y,z]) => [-y, x, z]);
+  else if (!mesh.upright) {
+    const { span } = spans();
+    // Deitado de costas/frente (Z é a "altura") ou de lado (X é a altura).
+    if (span[2] > span[1] * 1.35 && span[2] >= span[0]) pts = pts.map(([x,y,z]) => [x, z, -y]);
+    else if (span[0] > span[1] * 1.6 && span[0] > span[2] * 1.35) pts = pts.map(([x,y,z]) => [-y, x, z]);
+  }
+  const { mn, mx, span } = spans();
+  const scale = Math.min(1.9 / span[1], 2.7 / Math.max(span[0], span[2]));
+  const cx=(mn[0]+mx[0])/2, cz=(mn[2]+mx[2])/2, h=span[1]*scale;
+  const positions = pts.flatMap(([x,y,z]) => [
+    Math.round((x-cx)*scale*1000)/1000,
+    Math.round(((y-mn[1])*scale-h/2)*1000)/1000,
+    Math.round((z-cz)*scale*1000)/1000,
+  ]);
+  return { ...mesh, positions, upright: true, bounds: [span[0]*scale, h, span[2]*scale] };
+}
+
 export interface Object3D {
   id: string;
   name: string;
@@ -157,6 +188,7 @@ export function loadStudio3DProject(): Studio3DProject {
     const objects = p.objects.slice(0, 40).map((o) => ({
       ...o,
       material: o.material || (o.kind === 'plane' ? 'grass' as const : 'smooth' as const), textureScale: o.textureScale ?? 1, textureStrength: o.textureStrength ?? 0.75, emissive: o.emissive ?? 0, opacity: o.opacity ?? 1,
+      glb: o.glb && !o.glb.upright ? repairGlbMesh(o.glb) : o.glb, // v205 endireita GLB antigo guardado
       role: o.role || (o.kind === 'plane' ? 'background' as const : o.kind === 'character' || o.kind === 'ball' || o.kind === 'sprite' || o.kind === 'glb' ? 'player' as const : 'prop' as const),
     }));
     // Só um jogador principal: os restantes personagens passam a NPC.
