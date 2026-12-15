@@ -12,6 +12,8 @@ export type { World3DConfig, WorldEnvironment } from './terrain3d';
 export type { Material3DKind } from './materials3d';
 import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 export type { TraditionalSystemsConfig } from './gameSystems';
+import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
+export type { HudConfig, HealthStyle } from './gameHud';
 
 export const studio3dVersion = 'studio-3d-blender-v184';
 export const STUDIO3D_KEY = 'sm_studio3d_v184';
@@ -159,13 +161,14 @@ export interface GameLogicConfig {
   chatEnabled: boolean; chatTitle: string; // v226 chat no jogo OPCIONAL, so quando pedido
   rules: GameLogicRule[]; variables: Record<string, number>;
   systems: TraditionalSystemsConfig; // v224 espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups
+  hud: HudConfig; // v227 HUD opcional por jogo + vida 0..100 personalizavel
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: true, coinValue: 10, coinTarget: 10,
   menuEnabled: true, menuTitle: '', menuSubtitle: 'Toca em Jogar para começar', menuStyle: 'classic', menuColor: '#10b981', startLabel: 'Jogar', shopEnabled: true, settingsEnabled: true,
   minimapEnabled: true, gpsEnabled: true, gpsLabel: 'Objetivo', gpsX: 6, gpsZ: -6,
   chatEnabled: false, chatTitle: 'Chat do jogo', // v226 desligado por omissao
-  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS },
+  rules: [], variables: {}, systems: { ...DEFAULT_TRADITIONAL_SYSTEMS }, hud: { ...DEFAULT_HUD },
 };
 const LOGIC_TRIGGERS = new Set<string>(['start','coin','item','enemy-hit','attack','jump','interact','timer','score','reach-gps','death','respawn','reload','powerup','spectate']);
 const LOGIC_ACTIONS = new Set<string>(['score','coins','lives','message','win','lose','speed','jump','teleport-spawn','effect','spectator','respawn','ammo','health']);
@@ -207,6 +210,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     })) : [],
     variables: vars,
     systems: sanitizeTraditionalSystems(g.systems),
+    hud: sanitizeHud(g.hud), // v227
   };
 }
 

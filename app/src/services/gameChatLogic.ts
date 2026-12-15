@@ -9,6 +9,7 @@
 import { normText } from './chatGalleryTasks';
 import { GAME_BRAINS_KNOWLEDGE } from './gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { IN_GAME_CHAT_KNOWLEDGE } from './gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
+import { HUD_KNOWLEDGE, inferHudForIdea, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { TRADITIONAL_SYSTEMS_KNOWLEDGE, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { applyCreatorCommand, parseCreatorCommand, validateCreatorProject } from './chatCreator';
 import {
@@ -17,7 +18,7 @@ import {
   type ActorBehavior3D, type GameLogicRule, type LogicAction, type LogicTrigger, type Object3D, type SpawnMode3D, type Studio3DProject,
 } from './studio3d'; // jogador-animado-npc-inimigos-spawn-v220
 
-export const gameChatLogicVersion = 'game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
+export const gameChatLogicVersion = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218';
 
 export const GAME_CHAT_KNOWLEDGE = [
   'BUILD GAME CHAT (v218): conversa normal ou codigo de referencia vira jogo configurado.',
@@ -30,10 +31,11 @@ export const GAME_CHAT_KNOWLEDGE = [
   GAME_BRAINS_KNOWLEDGE,
   'MENUS PERSONALIZADOS v225: Start/Loja/Configuracoes, estilos classic/neon/fantasy/minimal/racing, cor e rotulo Start pelo chat. Loja compra vida/municoes/velocidade/salto/arma com moedas.',
   IN_GAME_CHAT_KNOWLEDGE,
+  HUD_KNOWLEDGE,
   'TODOS OS PERSONAGENS v226: qualquer personagem/GLB/sprite/bola visivel mexe (cerebro local), aparece nos botoes de troca e pode ser controlado; GLB com clips usa clips, com ossos sem clip usa poses procedurais, estatico mexe o corpo inteiro sem inventar ossos. Jogador importado nunca e despromovido. Agua so conta com pes submersos (margem seca nao dispara). Heroi tem cara (olhos/sobrancelhas/nariz/boca/orelhas).',
 ].join('\n');
 
-export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat'; // v226 chat opcional
+export type GameChatKind = 'help' | 'coins' | 'menu' | 'minimap' | 'gps' | 'logic' | 'move' | 'build' | 'objective' | 'spawn' | 'animated-player' | 'systems' | 'game-chat' | 'hud'; // v227 hud/vida
 export interface GameChatCommand {
   kind: GameChatKind; instruction: string;
   count?: number; value?: number; enabled?: boolean; title?: string;
@@ -43,6 +45,7 @@ export interface GameChatCommand {
   spawnRadius?: number; actorObjective?: string; dialogue?: string; species?: string;
   systems?: Partial<TraditionalSystemsConfig>; // v224
   menuStyle?: 'classic'|'neon'|'fantasy'|'minimal'|'racing'; menuColor?: string; startLabel?: string; shopEnabled?: boolean; settingsEnabled?: boolean;
+  hud?: Partial<HudConfig>; // v227
 }
 
 const num = (t: string, re: RegExp): number | undefined => {
@@ -149,6 +152,30 @@ export function parseGameChatCommand(raw: string): GameChatCommand | null {
   if (/\b(chat (no|do|dentro do) jogo|chat com (a )?(policia|npc|inimigos|amigos)|jogo (multiplayer|com chat|para jogar com (amigos|mais pessoas))|jogar com (amigos|mais pessoas).*chat|sem chat|tira(r)? o chat)\b/.test(t)
       || (/\bchat\b/.test(t) && /\b(jogo|policia|npc|inimigo|multiplayer|amigos)\b/.test(t) && /\b(mete|poe|coloca|liga|ativa|cria|quero|preciso|adiciona|tira|desliga|remove|sem)\b/.test(t))) {
     return { kind: 'game-chat', instruction: text, enabled: !/tira|desliga|remove|sem chat/.test(t) };
+  }
+  // v227 HUD/vida opcional por jogo: taca/moedas/vida so quando pedido.
+  if (/\b(hud|barra de vida|vida em coracoes|coracoes de vida|taca|trofeu)\b/.test(t)
+      || (/\b(vida|moedas?|dinheiro|pontos|municoes)\b/.test(t) && /\b(hud|ecra|mostra|mostrar|esconde|esconder|tira|remove|sem|so a vida|so vida)\b/.test(t))) {
+    const off = /tira|remove|esconde|desliga|sem /.test(t);
+    const patch: Partial<HudConfig> = {};
+    const onlyHealth = /so (a )?vida|apenas (a )?vida/.test(t);
+    if (/sem hud|tira (o )?hud|esconde (o )?hud/.test(t)) { patch.scoreEnabled=false; patch.coinsEnabled=false; patch.healthEnabled=false; patch.ammoEnabled=false; }
+    if (onlyHealth) { patch.scoreEnabled=false; patch.coinsEnabled=false; patch.ammoEnabled=false; patch.healthEnabled=true; }
+    if (/taca|trofeu|pontos|placar de pontos/.test(t)) patch.scoreEnabled = !off;
+    if (/moeda|dinheiro/.test(t)) patch.coinsEnabled = !off;
+    if (/municoes|balas/.test(t) && /hud|ecra|mostra|esconde|tira|sem/.test(t)) patch.ammoEnabled = !off;
+    if (/vida|coracao|coracoes/.test(t)) {
+      patch.healthEnabled = !(/sem vida|tira a vida|esconde a vida/.test(t));
+      if (/coracao|coracoes/.test(t)) patch.healthStyle = 'hearts';
+      else if (/numero|numeros/.test(t)) patch.healthStyle = 'number';
+      else if (/barra/.test(t)) patch.healthStyle = 'bar';
+      const max = num(t, /(?:vida|barra)[^0-9]*(\d{2,4})/) ?? num(t, /(\d{2,4})\s*(?:de vida|pontos de vida)/);
+      if (max != null) patch.healthMax = max;
+      const colors: Record<string,string> = {vermelha:'#ef4444',vermelho:'#ef4444',verde:'#22c55e',azul:'#38bdf8',roxa:'#a855f7',rosa:'#ec4899',laranja:'#f97316',dourada:'#facc15'};
+      const cn = Object.keys(colors).find(c=>t.includes(c)); if (cn) patch.healthColor = colors[cn];
+      if (/coracao verde/.test(t)) patch.healthIcon = '💚'; else if (/coracao azul/.test(t)) patch.healthIcon = '💙';
+    }
+    return { kind: 'hud', instruction: text, hud: patch, enabled: !off };
   }
   // v224 sistemas tradicionais: espectador/respawn/municoes/inventario/
   // kill feed/placar/equipas/ronda/power-ups pelo chat.
@@ -294,6 +321,7 @@ export function logicCode(project: Studio3DProject): string {
     `moedas enabled=${logic.coinsEnabled} valor=${logic.coinValue} objetivo=${logic.coinTarget}`,
     `menu enabled=${logic.menuEnabled} titulo="${logic.menuTitle || project.name}" estilo=${logic.menuStyle} cor=${logic.menuColor} start="${logic.startLabel}" loja=${logic.shopEnabled} configuracoes=${logic.settingsEnabled}`,
     `minimapa enabled=${logic.minimapEnabled} gps=${logic.gpsEnabled} alvo="${logic.gpsLabel}" x=${logic.gpsX} z=${logic.gpsZ}`,
+    `hud taca=${logic.hud.scoreEnabled} moedas=${logic.hud.coinsEnabled} vida=${logic.hud.healthEnabled}/${logic.hud.healthStyle}/max${logic.hud.healthMax}/${logic.hud.healthColor} municoes=${logic.hud.ammoEnabled}`,
     `chatNoJogo enabled=${logic.chatEnabled} (opcional, so quando pedido) titulo="${logic.chatTitle}"`,
     ...project.objects.filter((o) => o.role === 'npc' || o.role === 'enemy').map((o) =>
       `${o.role} "${o.name}" spawn=${o.spawnMode || 'fixed'} x=${o.x} z=${o.z} raio=${o.spawnRadius ?? 5} comportamento=${o.behavior || 'idle'} objetivo="${o.objective || ''}"${o.dialogue ? ` fala="${o.dialogue}"` : ''}`),
@@ -317,8 +345,8 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
   const logic = sanitizeGameLogic(game.logic);
   const t = normText(cmd.instruction);
 
-  if (cmd.kind === 'coins' || cmd.kind === 'build') {
-    const count = cmd.count ?? (cmd.kind === 'build' ? 12 : 12);
+  if (cmd.kind === 'coins' || (cmd.kind === 'build' && (cmd.count ?? (/moeda/.test(normText(cmd.instruction)) ? 12 : 0)) > 0)) {
+    const count = cmd.count ?? 12;
     logic.coinsEnabled = cmd.enabled !== false;
     if (cmd.value) logic.coinValue = cmd.value;
     logic.coinTarget = Math.min(count, logic.coinTarget || count);
@@ -416,6 +444,17 @@ export function applyGameChatCommand(projectIn: Studio3DProject, cmd: GameChatCo
       ? '💬 chat dentro do jogo LIGADO (pediste): botão 💬 no preview, NPC responde, polícia/inimigos avisam os outros'
       : '💬 chat dentro do jogo DESLIGADO: sem botão nem painel no jogo');
   }
+  if (cmd.kind === 'hud' && cmd.hud) {
+    logic.hud = { ...logic.hud, ...cmd.hud };
+    const h = logic.hud;
+    notes.push(`HUD deste jogo: taça/pontos ${h.scoreEnabled?'ON':'OFF'} · moedas ${h.coinsEnabled?'ON':'OFF'} · vida ${h.healthEnabled?`${h.healthStyle} 0..${h.healthMax} ${h.healthColor}`:'OFF'} · munições ${h.ammoEnabled?'ON':'OFF'} (só aparece o que pediste)`);
+  }
+  if (cmd.kind === 'build' && !/moeda/.test(t)) logic.coinsEnabled = false; // v227 sem moedas pedidas, sem dinheiro
+  if (cmd.kind === 'build') { // v227 HUD nasce da ideia: so o que o jogo pede
+    logic.hud = inferHudForIdea(cmd.instruction);
+    if (/moeda/.test(t)) logic.hud.coinsEnabled = true;
+    notes.push(`HUD inferido da ideia: taça ${logic.hud.scoreEnabled?'ON':'OFF'} · moedas ${logic.hud.coinsEnabled?'ON':'OFF'} · vida ${logic.hud.healthEnabled?'barra 0..100':'OFF'} · munições ${logic.hud.ammoEnabled?'ON':'OFF'}`);
+  }
   if (cmd.kind === 'systems' && cmd.systems) {
     logic.systems = { ...logic.systems, ...cmd.systems };
     const sy = logic.systems;
@@ -469,6 +508,7 @@ export const GAME_CHAT_HELP = [
   'Lógica: “quando apanhar 10 moedas ganha o jogo” · “quando bater no inimigo perde 1 vida” · “a cada 10 segundos ganha 5 pontos” · “quando saltar mostra mensagem: Boa!” · “quando chegar ao GPS ganha o jogo”',
   'NPC/inimigos: “adiciona 3 inimigos chamados Guarda spawn aleatório raio 8 patrulha objetivo proteger o castelo” · “cria NPC chamado Aldeão em x=4 z=-2 fala: Boa sorte objetivo dar a missão” · “spawn do Guarda aleatório” · “comportamento do Guarda perseguir” · “usa jogador animado”.',
   'Chat no jogo (OPCIONAL, só se pedires): “mete chat neste jogo” · “chat com a polícia a avisar” · “tira o chat do jogo”. Sem pedido, nenhum jogo tem chat.',
+  'HUD/vida (opcional por jogo): “tira a taça e as moedas do HUD” · “mete barra de vida vermelha de 100” · “vida em corações” · “mostra só a vida” · “sem HUD”.',
   'Sistemas tradicionais: “liga modo espectador” · “espectador quando morrer” · “respawn em 5 segundos” · “liga munições carregador 12 recarregar 2 segundos” · “liga inventário e kill feed” · “placar com equipas” · “ronda de 90 segundos” · “liga power-ups” · “quando morrer entra em modo espectador”.',
   'Posições: “move Caixa para x=3 z=-2” · “move o inimigo 2 para a esquerda” · também sliders/números/setas em Propriedades.',
   'Conversa normal continua conversa; só comandos claros de construção executam. Sandbox valida antes de aplicar.',

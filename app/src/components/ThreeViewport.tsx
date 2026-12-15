@@ -3,7 +3,7 @@
 // (AnimationMixer), terreno HD com detalhe/água/pássaros/nuvens/sol e
 // sombras. Sem original guardado, o pai cai para o WebGL leve de reserva.
 import React, { useEffect, useRef } from 'react';
-import { biomeAt, normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d'; // biomas-zonas-sem-chip-v221
+import { biomeAt, decorSpots, normalizeWorld3D, terrainHeightAt, waterY } from '../services/terrain3d'; // biomas-zonas-sem-chip-v221
 import { ambientFxFor, rippleHeightAt, volcanoSpot, waveHeightAt } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
 import { rainEnabledFor, stepRainDrop } from '../services/gameSwap'; // v223 chuva
 import { transformAtFrame, type Camera3D, type Object3D, type Studio3DProject } from '../services/studio3d';
@@ -231,23 +231,16 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           // Água animada com brilho do sol.
           const waterTex = detailTexture('#1b7fc1', '#cdefff', false); waterTex.repeat.set(9, 9);
           // v222: malha segmentada — ondas reais nos vértices, não folha lisa
-          const waterGeo = new THREE.PlaneGeometry(view, view, 72, 72); // npc-ia-local-menus-agua-controlos-v225 waterGeo.rotateX(-Math.PI / 2);
+          const waterGeo = new THREE.PlaneGeometry(view, view, 72, 72); waterGeo.rotateX(-Math.PI / 2); // v227 agua horizontal (rotacao estava comentada)
           water = new THREE.Mesh(waterGeo,
             new THREE.MeshPhysicalMaterial({ color: '#0e8fd0', map: waterTex, transparent: true, opacity: 0.66, depthWrite: false, roughness: 0.03, metalness: 0.02, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5, emissive: new THREE.Color('#043d63'), emissiveIntensity: 0.42 }));
-          water.visible /* v225: geometria já rodada; rodar outra vez punha a água vertical/invisível */ = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
+          water.visible = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
           water.receiveShadow = true; worldGroup.add(water); // v219 água entra mesmo na cena (antes ficava no comentário)
           const foamTex=detailTexture('#dff6ff','#ffffff',false); foamTex.repeat.set(16,16);
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
-          const spots: Array<{ x: number; y: number; z: number; s: number; r: number; env: string }> = []; // v221 decoração por bioma
-          for (let i = 0; i < prof.trees * 3 && spots.length < prof.trees; i++) {
-            const x = (hash(w.seed + 31, i, 3) - 0.5) * (view - 3), z = (hash(w.seed + 37, i, 5) - 0.5) * (view - 3);
-            if (Math.hypot(x, z) < (w.environment === 'city' ? 6.4 : 4.6)) continue; // v212 prédio nunca entre câmara e jogador no spawn
-            const y = terrainHeightAt(w, x, z);
-            if (y < waterY(w) + 0.06 || hash(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
-            spots.push({ x, y, z, s: 0.8 + hash(w.seed, i, 6) * 0.85, r: hash(w.seed, i, 8) * Math.PI * 2, env: biomeAt(w, x, z) });
-          }
+          const spots = decorSpots(w, prof.trees); // v227 mesma fonte da fisica: arvore vista = arvore solida
           treeCount = spots.length;
           const dummy = new THREE.Object3D();
           const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void, subset: typeof spots = spots) => {
@@ -265,7 +258,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             if (kind === 'city') {
               addInstanced(new THREE.BoxGeometry(1.25, 1, 1.25),
                 new THREE.MeshStandardMaterial({ map: spriteTexture((g) => { g.fillStyle = '#93a7bd'; g.fillRect(0,0,256,256); for (let wy=14; wy<240; wy+=30) for (let wx=14; wx<240; wx+=30) { g.fillStyle = hash(w.seed, wx, wy) > 0.35 ? '#cfe9ff' : '#42566e'; g.fillRect(wx, wy, 18, 20); } }), roughness: 0.5, metalness: 0.15 }),
-                (spot) => { const h = 1.8 + hash(w.seed, Math.round(spot.x * 10), Math.round(spot.z * 10)) * 4.6; dummy.position.set(spot.x, spot.y + h / 2, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(1, h, 1); }, subset);
+                (spot) => { const h = spot.h; dummy.position.set(spot.x, spot.y + h / 2, spot.z); dummy.rotation.set(0, spot.r, 0); dummy.scale.set(1, h, 1); }, subset);
             } else if (kind === 'cactus') {
               addInstanced(new THREE.CapsuleGeometry(0.17, 0.95, 5, 10),
                 new THREE.MeshStandardMaterial({ color: '#3e8e4f', roughness: 0.85 }),

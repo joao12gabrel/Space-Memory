@@ -881,6 +881,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {logic.chatEnabled?'✓ Chat ligado neste jogo':'Chat desligado (normal)'}</button>
                 <p className="text-[11px] text-zinc-400">Só liga quando pedires para este jogo (jogar com mais pessoas, NPC/polícia a avisar). Sem pedido, o jogo não tem chat nenhum. Pelo chat: “mete chat neste jogo” · “tira o chat do jogo”.</p>
               </div>
+              {/* soco-fisica-sem-atravessar-vida-hud-opcional-v227 HUD opcional + vida */}
+              <div className="rounded-xl bg-red-400/8 border border-red-300/25 p-2.5 space-y-2">
+                <p className="text-xs font-black">❤️ HUD e vida · só o que este jogo pede</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {([['🏆 Taça/pontos','scoreEnabled'],['🪙 Moedas','coinsEnabled'],['❤️ Vida','healthEnabled'],['🧨 Munições','ammoEnabled']] as const).map(([label,key])=>(
+                    <button key={key} type="button" aria-pressed={logic.hud[key]} onClick={()=>setLogic({hud:{...logic.hud,[key]:!logic.hud[key]}})}
+                      className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${logic.hud[key]?'bg-red-300 text-red-950 border-red-100':'bg-white/7 border-white/12'}`}>{logic.hud[key]?'✓ ':''}{label}</button>))}
+                  {(['bar','hearts','number'] as const).map(st=>(
+                    <button key={st} type="button" aria-pressed={logic.hud.healthStyle===st} onClick={()=>setLogic({hud:{...logic.hud,healthStyle:st,healthEnabled:true}})}
+                      className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${logic.hud.healthStyle===st?'bg-red-300 text-red-950':'bg-white/7 border-white/12'}`}>{st==='bar'?'▰ Barra':st==='hearts'?'❤️ Corações':'🔢 Número'}</button>))}
+                  <label className="flex items-center gap-2 text-[11px] font-bold">Cor da vida <input type="color" value={logic.hud.healthColor} onChange={e=>setLogic({hud:{...logic.hud,healthColor:e.target.value}})} className="w-11 h-11 rounded-lg bg-black/35 border border-white/10" /></label>
+                  <label className="flex items-center gap-2 text-[11px] font-bold">Ícone <input value={logic.hud.healthIcon} onChange={e=>setLogic({hud:{...logic.hud,healthIcon:e.target.value.slice(0,4)}})} className="w-14 min-h-[42px] rounded-lg bg-black/35 border border-white/10 px-2 text-center text-base" /></label>
+                </div>
+                {slider('Vida máxima (100 estilo GTA)', logic.hud.healthMax, 10, 500, 10, (v)=>setLogic({hud:{...logic.hud,healthMax:Math.round(v)}}), false)}
+                <div className="h-3 rounded-full bg-black/50 border border-white/20 overflow-hidden" aria-hidden>
+                  <div className="h-full" style={{width:'72%',background:logic.hud.healthColor}}/></div>
+                <p className="text-[11px] text-zinc-400">Taça/moedas/vida/munições só aparecem se ligares aqui ou pedires no chat (“tira a taça e as moedas do HUD”, “barra de vida vermelha de 100”, “mostra só a vida”, “sem HUD”). Jogo novo infere da ideia. Soco: mão à frente e volta à guarda; nada atravessa árvores/paredes/prédios — balas e espada param na primeira superfície.</p>
+              </div>
               {/* modo-espectador-sistemas-tradicionais-v224 */}
               <div className="rounded-xl bg-cyan-400/8 border border-cyan-300/25 p-2.5 space-y-2">
                 <p className="text-xs font-black">👁️ Sistemas tradicionais · espectador, respawn, munições, inventário, placar</p>

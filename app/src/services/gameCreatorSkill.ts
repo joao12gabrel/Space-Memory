@@ -9,7 +9,7 @@ import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
 
-export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217+agua-real-todos-glb-cara-heroi-chat-opcional-v226';
+export const gameCreatorSkillVersion = 'skill-criador-jogos-zero-fontes-datasets-imagem-v217+soco-fisica-sem-atravessar-vida-hud-opcional-v227';
 const EVO_KEY = 'sm_game_creator_evolution_v217';
 
 export const GAME_STRUCTURE_KNOWLEDGE = [
@@ -25,6 +25,7 @@ export const GAME_STRUCTURE_KNOWLEDGE = [
   '9) Sandbox: codigo compila, personagem em pe, limites finitos, fisica simulada; falhou = nada muda e erro dito. Dual AI cria/critica/verifica quando ha chaves.',
   '11) Build Game Chat v218: ' + 'logica composta ilimitada, moedas, menu inicial/pausa, GPS/minimapa, objetivos e posicoes editaveis falando ou na aba.',
   '12) Sistemas tradicionais v224 (modo-espectador-sistemas-tradicionais-v224): espectador estilo CS (morrer -> ver os outros em campo, setas anterior/seguinte, camara livre), respawn/checkpoint, municoes/carregador/recarregar, inventario/hotbar 1-6, kill feed, placar/equipas, temporizador de ronda e power-ups — configuraveis no painel e pelo chat («liga modo espectador», «respawn em 5 segundos», «ronda de 90 segundos»), guardados no projeto; regras disparam em morte/respawn/recarregar/power-up/espectador.',
+  '14) Soco/fisica/HUD v227 (soco-fisica-sem-atravessar-vida-hud-opcional-v227): soco com mao a frente e volta a guarda; NADA atravessa chao/paredes/arvores/predios/rochas/personagens — jogador, NPC, balas e espada param na primeira superficie (AABB+raycast, decoracao solida nos mesmos pontos do render). Vida estilo GTA 0..100 barra/coracoes/numero personalizavel (cor/icone/imagem galeria). HUD opcional por jogo: taca/moedas/vida/municoes so quando a pessoa pede ou a ideia/genero pede (inferido na criacao); chat «tira a taca e as moedas do HUD», «barra de vida vermelha 100», «mostra so a vida», «sem HUD».',
   '13) Chat dentro do jogo v226: OPCIONAL e desligado por omissao — so entra se a pessoa pedir para aquele jogo (multiplayer/amigos/NPC-policia a falar). Sem pedido, nunca meter chat. Todos os personagens/GLB mexem e sao controlaveis; agua so com pes submersos; heroi com cara.',
   '10) Auto-evolucao: cada criacao/feedback vira licao+registo local reutilizavel (genero/ambiente/gosto); nao e retreino de pesos nem magia.',
 ].join('\n');
@@ -80,10 +81,11 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
   const cmd = parseCreatorCommand(`cria um jogo ${bp.genre} ${bp.environment}`) || { kind: 'game' as const, instruction };
   const baseApplied = applyCreatorCommand(project, { ...cmd, kind: 'game' });
   // v218: jogo do zero ja nasce com moedas/menu/GPS/minimapa + regra de vitoria
+  const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(normText(instruction)) || /aventura|plataformas/.test(bp.genre);
   const enriched = baseApplied.ok
-    ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: 'cria jogo com 12 moedas menu gps minimapa logica', count: 12 })
+    ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;
-  const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n🪙 Moedas + menu inicial + minimapa/GPS + regra “apanhar moedas ganha” ligados (Build Game Chat v218).` } : baseApplied;
+  const applied = enriched.ok ? { ...enriched, message: `${baseApplied.message}\n${wantsCoins ? '🪙 Moedas + ' : ''}Menu inicial + minimapa/GPS + HUD só com o que este jogo pede (taça/moedas/vida/munições conforme a ideia) ligados (v227).` } : baseApplied;
   const evo = recordEvolution({ at: Date.now(), title: bp.title, genre: bp.genre, environment: bp.environment, fromImage, ok: applied.ok });
   const message = [
     `🎮 **${bp.title} — criado do zero pelo chat** (${gameCreatorSkillVersion})${fromImage ? ' a partir da imagem/cena indicada' : ''}.`,

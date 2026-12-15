@@ -2,9 +2,9 @@
 // determinística. Sub-passos + resolução por eixo impedem atravessar chão,
 // paredes e objetos mesmo com velocidade alta ou frames lentos no Android.
 import type { Object3D, Studio3DProject } from './studio3d';
-import { normalizeWorld3D, terrainHeightAt } from './terrain3d'; // v226 chao fisico = terreno visual suave
+import { decorSpots, normalizeWorld3D, terrainHeightAt, type World3DConfig } from './terrain3d'; // v227 decoracao com colisao
 
-export const physics3dVersion = 'fisicas-terreno-camara-sprites-3ias-v200';
+export const physics3dVersion = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227 fisicas-terreno-camara-sprites-3ias-v200';
 
 export interface Collider3D {
   id: string; name: string;
@@ -261,3 +261,65 @@ export function validateGamePhysics(project: Studio3DProject): PhysicsValidation
   const ok = checks.every((c) => c.ok);
   return { ok, checks, summary: checks.map((c) => `${c.ok ? '✓' : '✗'} ${c.name} — ${c.detail}`).join('\n') };
 }
+
+/** v227: arvores/cactos/palmeiras/predios/rochas da decoracao sao SOLIDOS.
+ * Mesmos pontos que o ThreeViewport desenha (decorSpots) — tronco fino mas
+ * impassavel, predio caixa inteira, rocha baixa que da para subir. */
+export function collidersFromDecor(world: Partial<World3DConfig> | null | undefined, count = 260): Collider3D[] {
+  const w = normalizeWorld3D(world);
+  const spots = decorSpots(w, count);
+  const out: Collider3D[] = spots.map((sp, i) => {
+    if (sp.kind === 'city') {
+      const h = sp.h;
+      return { id: `decor_city_${i}`, name: 'Prédio', minX: sp.x - 0.72, maxX: sp.x + 0.72, minZ: sp.z - 0.72, maxZ: sp.z + 0.72, bottom: sp.y - 0.4, top: sp.y + h };
+    }
+    const r = sp.kind === 'cactus' ? 0.24 * sp.s : 0.3 * sp.s; // tronco/cacto
+    const top = sp.y + (sp.kind === 'cactus' ? 1.35 : 2.6) * sp.s;
+    return { id: `decor_${sp.kind}_${i}`, name: sp.kind === 'cactus' ? 'Cacto' : sp.kind === 'palm' ? 'Palmeira' : 'Árvore',
+      minX: sp.x - r, maxX: sp.x + r, minZ: sp.z - r, maxZ: sp.z + r, bottom: sp.y - 0.4, top };
+  });
+  // Rochas desenhadas ao lado das primeiras 46 arvores (mesma regra do render).
+  spots.slice(0, 46).forEach((sp, i) => {
+    const x = sp.x + 1.3, z = sp.z - 1.1, y = terrainHeightAt(w, x, z);
+    out.push({ id: `decor_rock_${i}`, name: 'Rocha', minX: x - 0.34, maxX: x + 0.34, minZ: z - 0.34, maxZ: z + 0.34, bottom: y - 0.3, top: y + 0.42 });
+  });
+  return out;
+}
+
+export interface SegmentHit { collider: Collider3D; t: number; x: number; y: number; z: number; distance: number }
+/** v227 raycast de segmento contra AABBs (slab method): bala/espada/soco
+ * param na PRIMEIRA parede/arvore/objeto — nunca atravessam para acertar
+ * quem esta atras. Devolve o impacto mais perto ou null. */
+export function firstSegmentHit(
+  from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number },
+  colliders: Collider3D[],
+): SegmentHit | null {
+  const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
+  const len = Math.hypot(dx, dy, dz);
+  if (!len || ![from.x, from.y, from.z, to.x, to.y, to.z].every(Number.isFinite)) return null;
+  let best: SegmentHit | null = null;
+  for (const c of colliders) {
+    let tmin = 0, tmax = 1;
+    const axes: Array<[number, number, number, number]> = [
+      [from.x, dx, c.minX, c.maxX], [from.y, dy, c.bottom, c.top], [from.z, dz, c.minZ, c.maxZ],
+    ];
+    let ok = true;
+    for (const [o, d, lo, hi] of axes) {
+      if (Math.abs(d) < 1e-9) { if (o < lo || o > hi) { ok = false; break; } continue; }
+      let t1 = (lo - o) / d, t2 = (hi - o) / d;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      if (tmin > tmax) { ok = false; break; }
+    }
+    if (!ok || tmin > 1) continue;
+    const t = Math.max(0, tmin);
+    if (!best || t < best.t) {
+      best = { collider: c, t, x: from.x + dx * t, y: from.y + dy * t, z: from.z + dz * t, distance: len * t };
+    }
+  }
+  return best;
+}
+/** Linha de vista livre? (inimigo nao dispara atraves de parede/arvore) */
+export const hasLineOfSight = (
+  from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }, colliders: Collider3D[],
+) => firstSegmentHit(from, to, colliders) === null;

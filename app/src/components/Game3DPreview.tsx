@@ -9,10 +9,11 @@ import { particleAlpha, particleGrow, screenShake, spawnEffect, stepParticles, t
 import { drawTexturedPolygon } from '../services/materials3d'; // texturas-materiais-animacao-realista-v191
 import { actionForKey, CONTROL_PROFILES, controlProfile, controlsSummary, readGamepadActions, type GameAction } from '../services/gameControls';
 import { endlessObstacles, normalizeWorld3D, terrainHeightAt, waterY, worldHalf, worldLabel, wrapLoop } from '../services/terrain3d'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
-import { collidersFromObjects, feetY, makePhysicsBody, stepPhysics, type PhysicsBody } from '../services/physics3d'; // fisicas-terreno-camara-sprites-3ias-v200
+import { collidersFromDecor, collidersFromObjects, feetY, firstSegmentHit, hasLineOfSight, makePhysicsBody, stepPhysics, type Collider3D, type PhysicsBody } from '../services/physics3d'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { advanceGaitPhase, footfallsBetween, genreAttackAnimation } from '../services/rigAnimation'; // andar-realista-bracos-pes-poeira-sons-v219
 import { ThreeViewport } from './ThreeViewport'; // preview-threejs-personagem-mapa-realista-v212: Three.js open source também no jogo
-import { loadQuality } from '../services/realistic3d';
+import { loadQuality, qualityProfile } from '../services/realistic3d';
+import { DAMAGE, damageHealth, healHealth, healthPercent, heartsFilled } from '../services/gameHud'; // v227 vida/HUD
 import { waterInteraction } from '../services/environmentFx'; // agua-fisica-lava-vulcao-gelo-poeiras-v222
 import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponIndex, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // comandos-ecra-troca-arma-personagem-chuva-v223
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
@@ -21,7 +22,7 @@ import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameCha
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 
 interface Runtime {
-  body:PhysicsBody;dir:number;score:number;lives:number;camX:number;camY:number;camZ:number;
+  body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
   collected:Set<string>;enemyDir:number;enemyOffset:number;enemyKnock:number;
   invincibleUntil:number;attackUntil:number;attackReadyAt:number;message:string;messageUntil:number;
   cameraYaw:number;cameraMode:CameraFollowMode;faceVx:number;faceVz:number;state:'playing'|'won'|'lost';distance:number;lane:number;hitIds:Set<string>;
@@ -58,7 +59,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false);
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});
+  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
@@ -66,7 +67,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [threeFailed,setThreeFailed]=useState(false); // v212 reserva canvas
   const candidates=project.objects.filter(isPlayableCharacter); // v226 TODOS os personagens/GLB trocaveis
   const [activeId,setActiveId]=useState(player?.id||''); const activeIdRef=useRef(player?.id||'');
-  const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:1);
+  const [weaponIndex,setWeaponIndex]=useState(profileId==='fps'?2:0); // v227 punho/soco por omissao
   const [rainOn,setRainOn]=useState(()=>rainEnabledFor(normalizeWorld3D(project.world).weather,normalizeWorld3D(project.world).environment));
   const switchRequestRef=useRef(''); const weaponRequestRef=useRef(false); const weaponIndexRequestRef=useRef(-1); const spectatorRequestRef=useRef(0); const reloadRequestRef=useRef(false); const respawnRequestRef=useRef(false); const [showScoreboard,setShowScoreboard]=useState(false); const [menuTab,setMenuTab]=useState<'main'|'shop'|'settings'>('main'); const shopRequestRef=useRef(''); const [shopNote,setShopNote]=useState(''); // v225 menus/shop/settings
   const rainOnRef=useRef(rainOn); rainOnRef.current=rainOn;
@@ -100,7 +101,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});setRunId(v=>v+1);},[game.lives]);
+  const restart=useCallback(()=>{setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],roundLeft:logic.systems.roundTimerSeconds,checkpoint:''});setRunId(v=>v+1);},[game.lives]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const enterFullscreen=useCallback(async()=>{
     try{
@@ -148,11 +149,13 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const world=normalizeWorld3D(project.world);const half=Math.max(4,worldHalf(world)-0.6);
     const groundAt=(x:number,z:number)=>terrainHeightAt(world,x,z); // v226 chao fisico = terreno visual suave (sem agua falsa)
     const groundY=groundAt(player.x,player.z||0);
+    const decorColliders:Collider3D[]=world.mode==='endless'?[]:collidersFromDecor(world,qualityProfile(loadQuality()).trees); // v227 arvores/predios/rochas solidos
+    const collidersRef={current:decorColliders};
     const halfHeight=player.kind==='ball'?0.55:player.kind==='sprite'||player.kind==='character'||player.kind==='glb'?0.95:0.6;
-    const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,
+    const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:0,attackUntil:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,activeId:player.id,weaponIndex:profileId==='fps'?2:1,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false};
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,activeId:player.id,weaponIndex:profileId==='fps'?2:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false};
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -187,7 +190,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       const at=logic.systems.checkpointEnabled&&rt.checkpoint?rt.checkpoint:{x:player.x,z:player.z||0,label:'spawn'};
       rt.body.x=at.x; rt.body.z=at.z; rt.body.y=groundAt(at.x,at.z)+halfHeight;
       rt.body.vx=0; rt.body.vz=0; rt.body.vy=0; rt.body.grounded=true;
-      rt.lives=Math.max(1,game.lives); rt.dead=false; rt.spectator=false; rt.freeCam=false; rt.state='playing';
+      rt.lives=Math.max(1,game.lives); rt.health=logic.hud.healthMax; rt.dead=false; rt.spectator=false; rt.freeCam=false; rt.state='playing';
       rt.invincibleUntil=now+1800; rt.ammo=makeAmmo(logic.systems); rt.ammoByWeapon.clear();
       rt.camX=rt.body.x; rt.camZ=rt.body.z; rt.camY=rt.body.y;
       say(`♻️ Renasceu em ${at.label}`,now); feed(`♻️ Jogador renasceu (${at.label})`,now);
@@ -199,12 +202,17 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       if(shouldEnterSpectator(rt.lives,logic.systems)) enterSpectator(now,reason);
       else rt.state='lost';
     };
+    // v227 vida em pontos (estilo GTA): dano tira pontos, 0 morre.
+    const syncLives=()=>{rt.lives=rt.health<=0?0:Math.max(1,Math.ceil(rt.health/logic.hud.healthMax*Math.max(1,game.lives)));};
+    const hurt=(amount:number,now:number,reason:string)=>{ if(rt.dead)return; rt.health=damageHealth(rt.health,amount); syncLives();
+      if(rt.health<=0)handleDeath(now,reason); };
+    const heal=(amount:number)=>{ rt.health=healHealth(rt.health,amount,logic.hud.healthMax); syncLives(); };
     // v218 logica ilimitada: regras do projeto disparam nos eventos reais
     const fireLogic=(trigger:Parameters<typeof evaluateLogicRules>[1],now:number)=>{
       for(const fxRule of evaluateLogicRules(logic.rules,trigger,{score:rt.score,coins:rt.coins,lives:rt.lives,elapsed:rt.elapsed},rt.firedRules)){
         if(fxRule.action==='score')rt.score+=fxRule.value;
         else if(fxRule.action==='coins')rt.coins+=fxRule.value;
-        else if(fxRule.action==='lives'){rt.lives+=fxRule.value;if(rt.lives<=0)handleDeath(now,'Sem vidas');}
+        else if(fxRule.action==='lives'){if(fxRule.value<0)hurt(Math.abs(fxRule.value)/Math.max(1,game.lives)*logic.hud.healthMax,now,'Sem vidas');else heal(fxRule.value/Math.max(1,game.lives)*logic.hud.healthMax);}
         else if(fxRule.action==='win')rt.state='won';
         else if(fxRule.action==='lose')rt.state='lost';
         else if(fxRule.action==='speed')rt.speedMul=Math.max(0.3,Math.min(3,fxRule.value||1.4));
@@ -214,7 +222,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         else if(fxRule.action==='spectator')enterSpectator(now,'Regra: modo espectador');
         else if(fxRule.action==='respawn')respawnPlayer(now);
         else if(fxRule.action==='ammo'){rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+Math.max(1,fxRule.value||12)};}
-        else if(fxRule.action==='health'){rt.lives+=Math.max(1,fxRule.value||1);}
+        else if(fxRule.action==='health'){heal(Math.max(10,(fxRule.value||1)*10));}
         if(fxRule.message)say(fxRule.message,now);
       }
     };
@@ -236,11 +244,11 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const prices:Record<string,number>={life:3,ammo:2,speed:4,jump:4,weapon:6};const price=prices[buy]||0;
         if(rt.coins<price){setShopNote(`🪙 Precisas de ${price} moedas (tens ${rt.coins}). Apanha moedas no jogo.`);}
         else{rt.coins-=price;
-          if(buy==='life')rt.lives+=1; else if(buy==='ammo')rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+24};
+          if(buy==='life')heal(50); else if(buy==='ammo')rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+24};
           else if(buy==='speed')rt.speedUntil=now+30000; else if(buy==='jump')rt.jumpUntil=now+30000;
           else if(buy==='weapon'){rt.weaponIndex=nextWeaponIndex(rt.weaponIndex);setWeaponIndex(rt.weaponIndex);}
           setShopNote(`✅ Comprado! Moedas restantes: ${rt.coins}`);playGameAudio(audioProfileRef.current,'coin');}
-        setHud(prev=>({...prev,coins:rt.coins,lives:rt.lives,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve}));}
+        setHud(prev=>({...prev,coins:rt.coins,lives:rt.lives,health:rt.health,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve}));}
 
       if(rt.state==='playing'&&!pausedRef.current&&!menuOpenRef.current){ // v218 menu bloqueia o jogo ate Jogar
         rt.elapsed+=dt;
@@ -252,7 +260,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         { const before=rt.ammo; rt.ammo=finishReload(rt.ammo,logic.systems,now);
           if(before.reloadingUntil&&!rt.ammo.reloadingUntil){say(`🧨 Recarregado ${rt.ammo.magazine}/${rt.ammo.reserve}`,now);fireLogic('reload',now);} }
         if(!rt.roundEnded&&roundExpired(rt.elapsed,logic.systems)){rt.roundEnded=true;
-          if(rt.score>=game.scoreTarget){rt.state='won';say('⏱️ Ronda terminou — ganhaste!',now);}else{say('⏱️ Ronda terminou',now);rt.lives=0;handleDeath(now,'Ronda terminou');}
+          if(rt.score>=game.scoreTarget){rt.state='won';say('⏱️ Ronda terminou — ganhaste!',now);}else{say('⏱️ Ronda terminou',now);rt.health=0;rt.lives=0;handleDeath(now,'Ronda terminou');}
           feed('⏱️ Ronda terminou',now);}
         if(pressed.has('scoreboard'))setShowScoreboard(v=>!v);
         if((pressed.has('spectator')||spectatorRequestRef.current===9)&&logic.systems.spectatorEnabled){
@@ -317,7 +325,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             if(ob.kind==='coin'){rt.coins+=1;rt.score+=logic.coinValue;say(`🪙 ${rt.coins}/${logic.coinTarget} +${logic.coinValue}`,now);playGameAudio(audioProfileRef.current,'coin');fx('confetti',rt.body.x,rt.body.y+0.6,rt.body.z,0.7);fireLogic('coin',now);fireLogic('score',now);}
             else if(ob.kind==='jump'&&feetY(rt.body)>groundNow+0.55){rt.score+=5;say('✨ Saltaste o obstáculo +5',now);}
             else if(ob.kind==='duck'&&active.has('crouch')){rt.score+=5;say('✨ Passaste por baixo +5',now);}
-            else if(now>rt.invincibleUntil){rt.lives-=1;rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.4,rt.body.z,1.15);fx('shockwave',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,1);shake(1.4);navigator.vibrate?.([60,40,60]);feed('💥 Jogador bateu num obstáculo',now);if(rt.lives<=0)handleDeath(now,'Jogador morreu no obstáculo');}
+            else if(now>rt.invincibleUntil){hurt(DAMAGE.obstacle,now,'Jogador morreu no obstáculo');rt.invincibleUntil=now+1400;rt.body.vx=-rt.dir*2.2;say('💥 Bateste num obstáculo!',now);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.4,rt.body.z,1.15);fx('shockwave',rt.body.x,groundAt(rt.body.x,rt.body.z),rt.body.z,1);shake(1.4);navigator.vibrate?.([60,40,60]);feed('💥 Jogador bateu num obstáculo',now);}
           }
         }else if(!swapping&&!rt.spectator){
           const inputX=(active.has('right')?1:0)-(active.has('left')?1:0);
@@ -337,23 +345,29 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           st.vx=brain.vx+st.vx*0.35;st.vz=brain.vz+st.vz*0.35;
           const stepLen=Math.hypot(st.vx,st.vz)*dt;st.x+=st.vx*dt;st.z+=st.vz*dt;
           st.x=Math.max(-half,Math.min(half,st.x));st.z=Math.max(-half,Math.min(half,st.z));
+          for(const c of collidersRef.current){ if(c.id===o.id)continue; const gyA=groundAt(st.x,st.z);
+            if(gyA>c.top-0.48||gyA+1.8<c.bottom)continue;
+            if(st.x+0.34>c.minX&&st.x-0.34<c.maxX&&st.z+0.34>c.minZ&&st.z-0.34<c.maxZ){
+              const pushes=[c.minX-0.34-st.x,c.maxX+0.34-st.x,c.minZ-0.34-st.z,c.maxZ+0.34-st.z];
+              const m=pushes.reduce((a,b)=>Math.abs(b)<Math.abs(a)?b:a,pushes[0]);
+              if(m===pushes[0]||m===pushes[1]){st.x+=m;st.vx=0;}else{st.z+=m;st.vz=0;} } } // v227 NPC/inimigo nao atravessa arvore/parede
           if(stepLen>0.001)st.phase+=stepLen*5.2;
           if(logic.chatEnabled&&o.role==='enemy'&&Math.hypot(rt.body.x-st.x,rt.body.z-st.z)<6.5&&now-(chatAlertAtRef.current.get(o.id)||0)>14000){
             chatAlertAtRef.current.set(o.id,now);
             pushChat(o.name,chatAlert({name:o.name,role:'enemy',objective:o.objective},'spotted'),'enemy'); // v226 policia/inimigo avisa
           }
-          if(brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500){
-            rt.brainAttackAt.set(o.id,now);rt.lives-=1;rt.invincibleUntil=now+1400;
+          if(brain.attack&&o.role==='enemy'&&!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now-(rt.brainAttackAt.get(o.id)||0)>1500
+            &&hasLineOfSight({x:st.x,y:groundAt(st.x,st.z)+1.3,z:st.z},{x:rt.body.x,y:rt.body.y+0.3,z:rt.body.z},collidersRef.current.filter(c=>c.id!==o.id))){ // v227 nao dispara atraves de parede/arvore
+            rt.brainAttackAt.set(o.id,now);hurt(DAMAGE.enemyShot,now,`Jogador morreu (${o.name})`);rt.invincibleUntil=now+1400;
             say(`🎯 ${o.name}: ${brain.label}`,now);feed(`💥 ${o.name} acertou no jogador`,now);
             playGameAudio(audioProfileRef.current,'hit');fx('sparks',rt.body.x,rt.body.y+0.5,rt.body.z,1);shake(0.8);
-            if(rt.lives<=0)handleDeath(now,`Jogador morreu (${o.name})`);
           }
         }
         const actorOffsets:Record<string,{x:number;z:number}>={};
         for(const o of project.objects){const st=rt.actors.get(o.id);if(st)actorOffsets[o.id]={x:st.x-o.x,z:st.z-(o.z||0)};}
         const colliderObjects=project.objects.filter(o=>o.id!==rt.activeId).map(o=>{const st=rt.actors.get(o.id);return st?{...o,x:st.x,z:st.z,y:groundAt(st.x,st.z)+0.95}
           :o.kind==='plane'?o:{...o,y:groundAt(o.x,o.z||0)+Math.max(0.25,o.y+1.05)};});
-        const colliders=endless?[]:collidersFromObjects(colliderObjects.filter(o=>!rt.actors.get(o.id)?.dead),groundAt,{});
+        const colliders=endless?[]:[...collidersFromObjects(colliderObjects.filter(o=>!rt.actors.get(o.id)?.dead),groundAt,{}),...decorColliders]; collidersRef.current=colliders; // v227
         // v222 física da água: entrar abranda/arrasta/flutua; fundo = nadar
         {
           const gyW=groundAt(rt.body.x,rt.body.z); const wyW=waterY(world);
@@ -408,11 +422,20 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           if(!shot.fired){say(shot.needsReload?'🧨 Sem munições — a recarregar (L)':'🧨 A recarregar…',now);
             if(shot.needsReload)rt.ammo=startReload(rt.ammo,logic.systems,now);playGameAudio(audioProfileRef.current,'ui');}
           else{
-          rt.attackUntil=now+300;rt.attackReadyAt=now+weapon.cooldownMs;
+          rt.attackUntil=now+(weapon.id==='punho'?560:380);rt.attackReadyAt=now+weapon.cooldownMs; // v227 soco ve-se sair e voltar
           const enemy=project.objects.filter(o=>o.role==='enemy'&&o.visible&&o.id!==rt.activeId&&!rt.actors.get(o.id)?.dead)
             .sort((a,b)=>Math.hypot(rt.body.x-(rt.actors.get(a.id)?.x??a.x),rt.body.z-(rt.actors.get(a.id)?.z??(a.z||0)))-Math.hypot(rt.body.x-(rt.actors.get(b.id)?.x??b.x),rt.body.z-(rt.actors.get(b.id)?.z??(b.z||0))))[0];
           const est=enemy?rt.actors.get(enemy.id):undefined;
-          if(enemy&&est&&Math.hypot(rt.body.x-est.x,rt.body.z-est.z)<weapon.range){
+          // v227 raycast: bala/espada/soco param na 1a parede/arvore/objeto.
+          const fr2=rt.faceRy*Math.PI/180;
+          const origin={x:rt.body.x,y:rt.body.y+0.35,z:rt.body.z};
+          const end={x:rt.body.x+Math.sin(fr2)*weapon.range,y:rt.body.y+0.35,z:rt.body.z+Math.cos(fr2)*weapon.range};
+          const blockHit=firstSegmentHit(origin,end,collidersRef.current.filter(c=>c.id!==enemy?.id&&c.id!==rt.activeId));
+          const enemyDist=enemy&&est?Math.hypot(rt.body.x-est.x,rt.body.z-est.z):Infinity;
+          const blocked=!!blockHit&&blockHit.distance<Math.min(weapon.range,enemyDist-0.25);
+          if(blocked&&blockHit){say(`🧱 ${weapon.name} bateu em ${blockHit.collider.name} — não atravessa`,now);playGameAudio(audioProfileRef.current,'hit');
+            fx('sparks',blockHit.x,blockHit.y,blockHit.z,1);navigator.vibrate?.(20);fireLogic('attack',now);}
+          else if(enemy&&est&&enemyDist<weapon.range){
             est.health-=weapon.damage;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
             if(est.health<=0){est.dead=true;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);}else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
             navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
@@ -438,7 +461,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             if(now<backAt)continue;
             if(Math.hypot(rt.body.x-px2,rt.body.z-pz2)<0.85){
               rt.powerCollected.set(key,now+20000);
-              if(def.kind==='health')rt.lives+=1;
+              if(def.kind==='health')heal(35);
               else if(def.kind==='speed')rt.speedUntil=now+def.seconds*1000;
               else if(def.kind==='jump')rt.jumpUntil=now+def.seconds*1000;
               else rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+24};
@@ -450,15 +473,14 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         for(const enemy of project.objects.filter(o=>o.role==='enemy'&&o.visible&&o.id!==rt.activeId&&!rt.actors.get(o.id)?.dead)){
           const est=rt.actors.get(enemy.id);const ex=est?.x??enemy.x,ez=est?.z??(enemy.z||0);
           if(!rt.spectator&&!rt.dead&&now>rt.invincibleUntil&&now>rt.attackUntil&&Math.abs(rt.body.x-ex)<0.72&&Math.abs(rt.body.z-ez)<0.85&&feetY(rt.body)<groundAt(ex,ez)+0.75){
-            rt.lives-=1;rt.invincibleUntil=now+1400;
+            hurt(DAMAGE.enemyTouch,now,`Jogador morreu (${enemy.name})`);rt.invincibleUntil=now+1400;
             rt.body.vx=(rt.body.x<ex?-1:1)*3.4;rt.body.vz=(rt.body.z<ez?-1:1)*1.6;rt.body.vy=Math.max(rt.body.vy,2.4);rt.body.grounded=false;
             fireLogic('enemy-hit',now);feed(`💥 ${enemy.name} atingiu o jogador`,now);say(`💥 ${enemy.name} empurrou-te!`,now);navigator.vibrate?.([60,40,60]);playGameAudio(audioProfileRef.current,'hit');fx('explosion',rt.body.x,rt.body.y+0.35,rt.body.z,1);shake(1.15);
-            if(rt.lives<=0)handleDeath(now,`Jogador morreu (${enemy.name})`);
           }
         }
         if(rt.state!=='playing'&&!rt.hitIds.has('__end_sound__')){rt.hitIds.add('__end_sound__');playGameAudio(audioProfileRef.current,rt.state==='won'?'win':'lose');if(rt.state==='won')fx('confetti',rt.body.x,rt.body.y+1.2,rt.body.z,2.2);else{fx('smoke',rt.body.x,rt.body.y+0.4,rt.body.z,1.6);shake(1);}}
         const message=now<rt.messageUntil?rt.message:'';
-        const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
+        const dist=Math.floor(rt.distance);if(frame%5===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
             feed:[...rt.feed],roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||''})); // v218 minimapa/GPS/moedas
@@ -641,7 +663,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
+    <div ref={rootRef} data-game-preview="soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
       {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
@@ -659,11 +681,16 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <h2 className="font-black truncate drop-shadow">▶ {project.name}</h2>
           <p className="text-[11px] text-zinc-200 truncate">{game.objective} · {worldLabel(project.world)} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
         </div>
-        <span className="font-black flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300"/>{hud.score}{normalizeWorld3D(project.world).mode==='endless'?` · ♾️ ${hud.distance}m`:`/${game.scoreTarget}`}</span>
-        <span className="font-black flex items-center gap-1"><Heart className="w-4 h-4 text-red-400"/>{Math.max(0,hud.lives)}</span>
-        {logic.coinsEnabled&&<span className="font-black" aria-label="Moedas">🪙 {hud.coins}/{logic.coinTarget}</span>}
+        {/* v227 HUD opcional por jogo: so o que foi pedido / a ideia pede */}
+        {logic.hud.scoreEnabled&&<span className="font-black flex items-center gap-1"><Trophy className="w-4 h-4 text-amber-300"/>{hud.score}{normalizeWorld3D(project.world).mode==='endless'?` · ♾️ ${hud.distance}m`:`/${game.scoreTarget}`}</span>}
+        {logic.hud.healthEnabled&&logic.hud.healthStyle==='hearts'&&<span className="font-black flex items-center gap-0.5" aria-label={`Vida ${Math.round(hud.health)} de ${logic.hud.healthMax}`}>
+          {Array.from({length:5},(_,i)=><Heart key={i} className="w-4 h-4" style={{color:i<heartsFilled(hud.health,logic.hud.healthMax)?logic.hud.healthColor:'rgba(255,255,255,.25)'}} fill={i<heartsFilled(hud.health,logic.hud.healthMax)?logic.hud.healthColor:'transparent'}/>)}</span>}
+        {logic.hud.healthEnabled&&logic.hud.healthStyle==='number'&&<span className="font-black flex items-center gap-1" aria-label="Vida">
+          {logic.hud.healthIconUrl?<img src={logic.hud.healthIconUrl} alt="" className="w-5 h-5 rounded object-cover"/>:<span aria-hidden>{logic.hud.healthIcon}</span>}
+          {Math.round(hud.health)}/{logic.hud.healthMax}</span>}
+        {logic.hud.coinsEnabled&&logic.coinsEnabled&&<span className="font-black" aria-label="Moedas">🪙 {hud.coins}/{logic.coinTarget}</span>}
         {logic.systems.roundTimerSeconds>0&&<span className="font-black" aria-label="Tempo de ronda">⏱️ {hud.roundLeft}s</span>}
-        {logic.systems.ammoEnabled&&<span className="font-black" aria-label="Munições">🧨 {hud.reloading?'…':hud.ammo}/{hud.reserve}</span>}
+        {logic.hud.ammoEnabled&&logic.systems.ammoEnabled&&<span className="font-black" aria-label="Munições">🧨 {hud.reloading?'…':hud.ammo}/{hud.reserve}</span>}
         <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         <button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>
@@ -674,7 +701,14 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>
       </header>
 
-      {!!hud.message&&<div className="absolute z-20 top-[74px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
+      {logic.hud.healthEnabled&&logic.hud.healthStyle==='bar'&&<div className="absolute z-20 left-3 top-[64px] w-[min(46vw,220px)]" role="meter" aria-label="Barra de vida" aria-valuemin={0} aria-valuemax={logic.hud.healthMax} aria-valuenow={Math.round(hud.health)}>
+        <div className="flex items-center gap-1.5 text-[11px] font-black drop-shadow">
+          {logic.hud.healthIconUrl?<img src={logic.hud.healthIconUrl} alt="" className="w-5 h-5 rounded object-cover"/>:<span aria-hidden>{logic.hud.healthIcon}</span>}
+          <span>{Math.round(hud.health)}/{logic.hud.healthMax}</span></div>
+        <div className="h-3 rounded-full bg-black/60 border border-white/30 overflow-hidden">
+          <div className="h-full rounded-full transition-[width] duration-200" style={{width:`${healthPercent(hud.health,logic.hud.healthMax)}%`,background:healthPercent(hud.health,logic.hud.healthMax)<=25?'#f97316':logic.hud.healthColor}}/></div>
+      </div>}
+      {!!hud.message&&<div className="absolute z-20 top-[104px] left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
       <div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw]">
         {candidates.length>1&&<div className="flex gap-1.5 overflow-x-auto max-w-[72vw] pb-1" aria-label="Trocar personagem">
           {candidates.map(c=><button key={c.id} type="button" aria-pressed={c.id===activeId}
@@ -751,7 +785,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {WEAPONS.map((w,i)=><button key={w.id} type="button" aria-pressed={i===weaponIndex} aria-label={`Arma ${i+1}: ${w.name}`}
           onClick={()=>{startAudio();weaponIndexRequestRef.current=i;}}
           className={`min-h-[44px] min-w-[40px] rounded-xl text-lg relative ${i===weaponIndex?'bg-emerald-400 text-emerald-950':'bg-white/10'}`}>{w.icon}<span className="absolute top-0 right-1 text-[9px] font-black">{i+1}</span></button>)}
-        <span className="px-1.5 pb-1 text-[11px] font-black leading-tight">🎒 {hud.collected.length}<br/>🪙 {hud.coins}</span>
+        <span className="px-1.5 pb-1 text-[11px] font-black leading-tight">🎒 {hud.collected.length}{logic.hud.coinsEnabled&&<><br/>🪙 {hud.coins}</>}</span>
       </div>}
       {showScoreboard&&logic.systems.scoreboardEnabled&&<section className="absolute z-40 inset-x-3 top-[70px] max-w-md mx-auto rounded-2xl bg-zinc-950/94 backdrop-blur border border-amber-300/30 p-3 space-y-1.5 max-h-[70dvh] overflow-y-auto" aria-label="Placar">
         <div className="flex items-center gap-2"><h3 className="font-black flex-1">🏆 Placar{logic.systems.teamsEnabled?' · equipas':''}</h3>

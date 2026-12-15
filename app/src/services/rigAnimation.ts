@@ -36,6 +36,16 @@ export function genreAttackAnimation(profileId?: string): Animation3DKind {
   }
 }
 
+/** v227 extensao do soco 0..1: guarda -> mao totalmente a frente -> guarda.
+ * Rapido a sair, breve pausa no impacto, volta controlada (nao e seno mole). */
+export function punchExtension(t: number): number {
+  const cycle = ((t * 5.2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  const u = cycle / (Math.PI * 2); // 0..1 por soco de um braco
+  if (u < 0.32) { const k = u / 0.32; return k * k * (3 - 2 * k); }        // sai
+  if (u < 0.45) return 1;                                                    // impacto
+  if (u < 0.8) { const k = (u - 0.45) / 0.35; return 1 - k * k * (3 - 2 * k); } // volta a guarda
+  return 0;                                                                  // guarda
+}
 export type PoseAngles = Partial<Record<BoneRole, [number, number, number]>>; // graus [x,y,z]
 const D = Math.PI / 180;
 export const poseRad = (a: [number, number, number]): [number, number, number] => [a[0] * D, a[1] * D, a[2] * D];
@@ -73,13 +83,15 @@ export function poseAngles(animation: Animation3DKind, t: number, phaseOverride?
         chest: [6 + power * 10, -power * 22, 0], head: [4, power * 12, 0], hips: [0, -power * 18, 3],
       };
     }
-    case 'punch': { // murros alternados com guarda
-      const p = s(t * 5.2); const r = Math.pow(Math.max(0, p), 1.3), l = Math.pow(Math.max(0, -p), 1.3);
+    case 'punch': { // v227 SOCO: mao sai da guarda, estica a frente e VOLTA; outra mao guarda a cara
+      const r = punchExtension(t), l = punchExtension(t + Math.PI / 5.2);
       return {
-        armR: [-52 - r * 42, 0, -10 + r * 8], foreR: [-95 + r * 88, 0, 0],
-        armL: [-52 - l * 42, 0, 10 - l * 8], foreL: [-95 + l * 88, 0, 0],
-        chest: [8, (l - r) * 24, 0], head: [6, (l - r) * 10, 0],
-        legL: [-20, 0, 6], shinL: [26, 0, 0], legR: [18, 0, -6], shinR: [20, 0, 0], hips: [3, (l - r) * 16, 0],
+        armR: [-46 - r * 50, -r * 14, -8 + r * 6], foreR: [-108 + r * 104, 0, 0],
+        armL: [-46 - l * 50, l * 14, 8 - l * 6], foreL: [-108 + l * 104, 0, 0],
+        chest: [10 + Math.max(r, l) * 6, (l - r) * 34, (r - l) * 4], head: [7, (l - r) * 14, 0],
+        legL: [-24 - r * 8, 0, 6], shinL: [30, 0, 0], footL: [-8, 0, 0],
+        legR: [20 + l * 8, 0, -6], shinR: [24, 0, 0], footR: [14, 0, 0],
+        hips: [4, (l - r) * 22, 0],
       };
     }
     case 'walk': case 'walkback': case 'run': {
@@ -129,4 +141,4 @@ export function bodyLife(animation: Animation3DKind, t: number): { rx: number; r
   }
 }
 
-export const GENRE_ANIMATION_HINT = 'andar-realista-bracos-pes-poeira-sons-v219 animacoes-genero-rig-arma-chute-vida-v214';
+export const GENRE_ANIMATION_HINT = 'soco-fisica-sem-atravessar-vida-hud-opcional-v227 andar-realista-bracos-pes-poeira-sons-v219 animacoes-genero-rig-arma-chute-vida-v214';

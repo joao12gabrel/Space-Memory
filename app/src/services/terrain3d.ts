@@ -218,6 +218,29 @@ export function terrainGroundHeightAt(worldInput: Partial<World3DConfig> | null 
 
 export const waterY = (world?: Partial<World3DConfig> | null) => -1.02 + normalizeWorld3D(world).waterLevel * 0.55;
 
+/** v227 soco-fisica-sem-atravessar-vida-hud-opcional-v227: posicoes da
+ * decoracao (arvores/cactos/palmeiras/predios) como FONTE UNICA — o
+ * ThreeViewport desenha exatamente estes pontos e a fisica cria colisores
+ * nos mesmos sitios, por isso ninguem atravessa uma arvore/predio que ve.
+ * Deterministico por seed; count = qualidade (70/150/260). */
+export interface DecorSpot { x: number; y: number; z: number; s: number; r: number; h: number; env: WorldEnvironment; kind: 'city' | 'cactus' | 'palm' | 'tree' }
+export function decorSpots(worldInput: Partial<World3DConfig> | null | undefined, count = 150): DecorSpot[] {
+  const w = normalizeWorld3D(worldInput);
+  if (!w.enabled) return [];
+  const view = Math.min(w.size, 52);
+  const spots: DecorSpot[] = [];
+  for (let i = 0; i < count * 3 && spots.length < count; i++) {
+    const x = (hash2(w.seed + 31, i, 3) - 0.5) * (view - 3), z = (hash2(w.seed + 37, i, 5) - 0.5) * (view - 3);
+    if (Math.hypot(x, z) < (w.environment === 'city' ? 6.4 : 4.6)) continue;
+    const y = terrainHeightAt(w, x, z);
+    if (y < waterY(w) + 0.06 || hash2(w.seed + 91, i, 9) > 0.25 + w.treeDensity * 0.75) continue;
+    const env = biomeAt(w, x, z);
+    const kind = env === 'city' ? 'city' : (env === 'desert' || env === 'canyon') ? 'cactus' : env === 'island' ? 'palm' : 'tree';
+    spots.push({ x, y, z, s: 0.8 + hash2(w.seed, i, 6) * 0.85, r: hash2(w.seed, i, 8) * Math.PI * 2, h: 1.8 + hash2(w.seed, Math.round(x * 10), Math.round(z * 10)) * 4.6, env, kind });
+  }
+  return spots;
+}
+
 const PALETTES: Record<WorldEnvironment, { low: string; mid: string; high: string; side: string; tree: string; trunk: string }> = {
   plains: { low: '#65a30d', mid: '#22c55e', high: '#84cc16', side: '#8b5a2b', tree: '#15803d', trunk: '#7c4a21' },
   forest: { low: '#166534', mid: '#16a34a', high: '#4ade80', side: '#6b4423', tree: '#14532d', trunk: '#5b3a1e' },
