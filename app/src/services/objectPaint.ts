@@ -14,10 +14,12 @@ export interface ObjectSelection {
   label: string;
 }
 
-function colorDist(data: Uint8ClampedArray, i: number, r: number, g: number, b: number): number {
+// mascara-sem-travar-v165: distância ao quadrado (sem sqrt) — o flood da
+// máscara corre até 1024px no telemóvel e cada sqrt/array por píxel conta.
+function colorDistSq(data: Uint8ClampedArray, i: number, r: number, g: number, b: number): number {
   const dr = data[i] - r, dg = data[i + 1] - g, db = data[i + 2] - b;
   // Distância ponderada (olho humano é mais sensível ao verde).
-  return Math.sqrt(0.30 * dr * dr + 0.59 * dg * dg + 0.11 * db * db);
+  return 0.30 * dr * dr + 0.59 * dg * dg + 0.11 * db * db;
 }
 
 /**
@@ -40,30 +42,48 @@ export function selectConnectedColorRegion(
   const x1 = box ? Math.min(width - 1, Math.ceil((box.x + box.w + 0.02) * width)) : width - 1;
   const y1 = box ? Math.min(height - 1, Math.ceil((box.y + box.h + 0.02) * height)) : height - 1;
   const tol = Math.max(6, Math.min(110, tolerance));
+  const tolSq = tol * tol;
+  const tolMeanSq = (tol * 0.72) * (tol * 0.72);
   // Cor média móvel da região: acompanha gradientes suaves (pele, pelo,
   // carroceria) sem saltar para o fundo de outra cor.
   let mr = sample.r, mg = sample.g, mb = sample.b, seen = 1;
-  const stack: number[] = [sy * width + sx];
+  // mascara-sem-travar-v165: pilha tipada pré-alocada, vizinhos inline.
+  const stack = new Int32Array(width * height);
+  let sp = 0;
+  stack[sp++] = sy * width + sx;
   mask[sy * width + sx] = 1;
   let count = 0;
-  while (stack.length) {
-    const idx = stack.pop()!;
+  const sr = sample.r, sg = sample.g, sb = sample.b;
+  while (sp > 0) {
+    const idx = stack[--sp];
     count++;
     const x = idx % width, y = (idx / width) | 0;
     const i = idx * 4;
     seen++;
     const lr = 1 / Math.min(seen, 4000);
     mr += (data[i] - mr) * lr; mg += (data[i + 1] - mg) * lr; mb += (data[i + 2] - mb) * lr;
-    const nb = [x > x0 ? idx - 1 : -1, x < x1 ? idx + 1 : -1, y > y0 ? idx - width : -1, y < y1 ? idx + width : -1];
-    for (const n of nb) {
-      if (n < 0 || mask[n]) continue;
-      const ni = n * 4;
-      if (data[ni + 3] < 12) continue;
-      // Aceita se perto da cor do toque OU da média da região (gradiente).
-      if (colorDist(data, ni, sample.r, sample.g, sample.b) <= tol ||
-          colorDist(data, ni, mr, mg, mb) <= tol * 0.72) {
-        mask[n] = 1;
-        stack.push(n);
+    if (x > x0 && !mask[idx - 1]) {
+      const ni = (idx - 1) * 4;
+      if (data[ni + 3] >= 12 && (colorDistSq(data, ni, sr, sg, sb) <= tolSq || colorDistSq(data, ni, mr, mg, mb) <= tolMeanSq)) {
+        mask[idx - 1] = 1; stack[sp++] = idx - 1;
+      }
+    }
+    if (x < x1 && !mask[idx + 1]) {
+      const ni = (idx + 1) * 4;
+      if (data[ni + 3] >= 12 && (colorDistSq(data, ni, sr, sg, sb) <= tolSq || colorDistSq(data, ni, mr, mg, mb) <= tolMeanSq)) {
+        mask[idx + 1] = 1; stack[sp++] = idx + 1;
+      }
+    }
+    if (y > y0 && !mask[idx - width]) {
+      const ni = (idx - width) * 4;
+      if (data[ni + 3] >= 12 && (colorDistSq(data, ni, sr, sg, sb) <= tolSq || colorDistSq(data, ni, mr, mg, mb) <= tolMeanSq)) {
+        mask[idx - width] = 1; stack[sp++] = idx - width;
+      }
+    }
+    if (y < y1 && !mask[idx + width]) {
+      const ni = (idx + width) * 4;
+      if (data[ni + 3] >= 12 && (colorDistSq(data, ni, sr, sg, sb) <= tolSq || colorDistSq(data, ni, mr, mg, mb) <= tolMeanSq)) {
+        mask[idx + width] = 1; stack[sp++] = idx + width;
       }
     }
   }

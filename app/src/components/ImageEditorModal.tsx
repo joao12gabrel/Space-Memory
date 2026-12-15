@@ -180,7 +180,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const objectMaskRef = useRef<{ mask: Uint8Array; width: number; height: number } | null>(null); // editor-objeto-pintar-v162
   const objectOverlayRef = useRef<HTMLCanvasElement | null>(null); // editor-objeto-pintar-v162
   const renderTokenRef = useRef(0); // editor-render-sem-travar-v164
-  const renderQueuedRef = useRef(false); // editor-render-sem-travar-v164
+  const renderQueuedRef = useRef(false); // editor-render-sem-travar-v164: pedido pendente (dirty)
+  const renderBusyRef = useRef(false); // mascara-sem-travar-v165: um render de cada vez
+  const paintSyncRafRef = useRef(0); // mascara-sem-travar-v165: toDataURL do pincel por frame
+  const lassoRafRef = useRef(0); // mascara-sem-travar-v165: pontos do lasso por frame
+  const lassoPointsRef = useRef<Array<{ x: number; y: number }>>([]); // mascara-sem-travar-v165
 
   const pushHistory = useCallback(
     (nextLayers: EditorLayer[], nextAdj: ImageAdjustments, label: string, size = canvasSize) => {
@@ -286,6 +290,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     }
     setActiveTool('objects');
     setSheetCollapsed(false);
+    setMaskMode(false); setBgPickMode(false); // mascara-sem-travar-v165: modos não vazam entre imagens
+    objectMaskRef.current = null; objectOverlayRef.current = null; setObjectSelInfo(null);
+    pointersRef.current.clear(); pinchRef.current = null; dragModeRef.current = 'none'; isDrawingRef.current = false;
     setObjectStatus('');
     setZoom(1);
     setPan({ x: 0, y: 0 });
@@ -621,24 +628,39 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // imagem grande -> xadrez transparente + página travada. Agora: coalesce
   // por frame, desenha fora de ecrã e só mostra o render mais recente.
   const renderSceneRef = useRef(renderSceneToCanvas); renderSceneRef.current = renderSceneToCanvas; // editor-render-sem-travar-v164
+  // mascara-sem-travar-v165: single-flight a sério. Antes, pedidos repetidos
+  // geravam timers e renders PARALELOS (recolorir/codificar PNG ao mesmo
+  // tempo) que saturavam a thread e travavam abas/sliders/máscara. Agora:
+  // um render de cada vez; pedidos durante o render marcam dirty e o ciclo
+  // repete uma vez com o estado mais recente.
   const renderCanvas = useCallback(async () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    if (renderQueuedRef.current) { renderTokenRef.current++; setTimeout(() => void renderCanvas(), 50); return; }
-    renderQueuedRef.current = true;
-    await new Promise<void>((r) => requestAnimationFrame(() => r()));
-    renderQueuedRef.current = false;
-    const token = ++renderTokenRef.current;
-    const off = document.createElement('canvas');
-    off.width = canvas.width; off.height = canvas.height;
-    await renderSceneRef.current(off, true);
-    if (token !== renderTokenRef.current || canvasRef.current !== canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.save(); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(off, 0, 0);
-    ctx.restore();
+    if (renderBusyRef.current) { renderQueuedRef.current = true; return; }
+    renderBusyRef.current = true;
+    try {
+      do {
+        renderQueuedRef.current = false;
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        const canvas = canvasRef.current;
+        if (!canvas) break;
+        const token = ++renderTokenRef.current;
+        const off = document.createElement('canvas');
+        off.width = canvas.width; off.height = canvas.height;
+        await renderSceneRef.current(off, true);
+        if (canvasRef.current !== canvas) break;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) break;
+        ctx.save(); ctx.filter = 'none'; ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(off, 0, 0);
+        ctx.restore();
+        void token;
+      } while (renderQueuedRef.current);
+    } catch {
+      // Prévia falhou (ex.: imagem sem CORS): mantém a última imagem boa,
+      // nunca deita o editor abaixo por causa de um render.
+    } finally {
+      renderBusyRef.current = false;
+    }
   }, []);
 
   useEffect(() => {
@@ -743,6 +765,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const identifiedSubject = [...safeObjectBoxes].sort((a, b) => (b.confidence || 0) - (a.confidence || 0))[0];
   const subjectLabel = identifiedSubject?.labelPt || identifiedSubject?.label || (Array.isArray(item.objects) ? item.objects[0] : undefined) || item.name || item.visionTitle || 'sujeito';
   const yieldToPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+  // mascara-sem-travar-v165: erros do editor NUNCA silenciosos. Antes, um
+  // getImageData em canvas "tainted" (imagem remota sem CORS) rebentava a
+  // promessa sem catch: máscara/abas pareciam mortas e nada era dito.
+  const failStatus = (action: string, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    const cors = /taint|security|cross-origin|insecure|origin/i.test(msg);
+    setObjectStatus(cors
+      ? `${action}: esta imagem veio de um site que bloqueia a leitura de píxeis (CORS). Importa-a para a galeria ou usa uma cópia local — nada foi apagado.`
+      : `${action}: ${msg}. Nada foi apagado; tenta outra vez.`);
+  };
 
   /**
    * Remoção de fundo em imagem real por amostra de cor (bordas automáticas ou cor tocada).
@@ -803,25 +835,29 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       pushHistory(nextLayers, adjustments, `Remover fundo por cor (${subjectLabel})`);
       setPendingBgFeedback({ method: 'leve-cor', color: colorHex || pickedBgColor, tolerance: bgTolerance, coverage });
       setObjectStatus(`Fundo por cor removido (${Math.round(coverage * 100)}% da imagem${residualRemoved ? `, manchas residuais limpas` : ''}). Contorno desligado para veres limpo — liga em “Contorno” se quiseres.  ${identifiedSubject ? `${subjectLabel} identificado ficou protegido.` : 'Brancos/cores dentro do sujeito foram preservados por não estarem ligados às bordas.'}`);
-    } finally { setBgColorBusy(false); }
+    } catch (err) { failStatus('Remover fundo por cor falhou', err); } finally { setBgColorBusy(false); }
   };
 
 
   // editor-objeto-pintar-v162: tocar num objeto seleciona a região ligada
   // daquela cor (limitada à caixa da visão); pintar muda só a seleção.
   const objectWorkCanvas = async () => {
-    const target = getTargetImageLayerIn(layers);
-    if (!target?.dataUrl) return null;
-    const img = await loadImage(target.dataUrl);
-    const scale = Math.min(1, 1024 / Math.max(canvasSize.width, canvasSize.height));
-    const off = document.createElement('canvas');
-    off.width = Math.max(8, Math.round(canvasSize.width * scale));
-    off.height = Math.max(8, Math.round(canvasSize.height * scale));
+    // mascara-sem-travar-v165: base = composição visível (imagem + objetos),
+    // exatamente o que o João vê e toca, a <=1024px para não travar.
+    const off = await composeRasterLayersToCanvas(layers, { maxSide: 1024, includeObjects: true });
+    if (!off) return null;
     const octx = off.getContext('2d')!;
-    octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
-    octx.drawImage(img, 0, 0, off.width, off.height);
-    return { target, off, octx, scale };
+    return { off, octx, scale: off.width / Math.max(1, canvasSize.width) };
   };
+  // Base nova a partir da composição editada (pintar/separar/apagar máscara):
+  // substitui imagem+objetos compostos, mantém pincel/texto. Desfazer volta.
+  const composedBaseLayer = (dataUrl: string, name = 'Imagem base'): EditorLayer => ({
+    id: `layer_base_${Date.now()}`, name, type: 'image', visible: true, opacity: 1,
+    blendMode: 'source-over', dataUrl,
+    x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2),
+    width: canvasSize.width, height: canvasSize.height, scale: 1, rotation: 0,
+  });
+  const keepPaintText = () => layers.filter((l) => l.type === 'paint' || l.type === 'text');
 
   const refreshObjectOverlay = () => {
     const sel = objectMaskRef.current;
@@ -841,6 +877,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const handleSelectObjectAtPoint = async (pt: { x: number; y: number }) => {
     if (objectPaintBusy) return;
     setObjectPaintBusy(true);
+    setObjectStatus('A selecionar o objeto…');
+    await yieldToPaint(); // mascara-sem-travar-v165: pintar o estado antes do flood
     try {
       const work = await objectWorkCanvas();
       if (!work) { setObjectStatus('Sem imagem base para selecionar o objeto.'); return; }
@@ -870,7 +908,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         : `Selecionado: ${label} (${Math.round(coverage * 100)}% da imagem, cor ${rgbHex(sample.r, sample.g, sample.b)}). Toca noutras partes para somar, escolhe a cor e pinta só isto.`);
       if (maskMode) setSheetCollapsed(false); // editor-mascara-objeto-v163: mostrar nome/ações
       void renderCanvas();
-    } finally { setObjectPaintBusy(false); }
+    } catch (err) { failStatus('Selecionar objeto falhou', err); } finally { setObjectPaintBusy(false); }
   };
 
   const handlePaintSelectedObject = async (hex: string) => {
@@ -881,20 +919,19 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     await yieldToPaint();
     try {
       const work = await objectWorkCanvas();
-      if (!work) return;
-      const { target, off, octx } = work;
+      if (!work) { setObjectStatus('Sem imagem visível para pintar.'); return; }
+      const { off, octx } = work;
       if (off.width !== sel.width || off.height !== sel.height) { setObjectStatus('A imagem mudou de tamanho — seleciona o objeto outra vez.'); return; }
       const imgData = octx.getImageData(0, 0, off.width, off.height);
       const changed = recolorMaskedPixels(imgData.data, sel.mask, hex, objectPaintStrength);
       if (!changed) { setObjectStatus('Nada pintado — seleciona o objeto outra vez.'); return; }
       octx.putImageData(imgData, 0, 0);
-      const nextLayers = layers.map((l) => l.id === target.id
-        ? { ...l, dataUrl: off.toDataURL('image/png'), x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height }
-        : l);
-      setLayers(nextLayers);
+      const base = composedBaseLayer(off.toDataURL('image/png'));
+      const nextLayers = [base, ...keepPaintText()];
+      setLayers(nextLayers); setActiveLayerId(base.id);
       pushHistory(nextLayers, adjustments, `Pintar objeto ${objectSelInfo?.label || ''} ${hex}`);
       setObjectStatus(`Objeto pintado de ${hex} — luz, sombra e textura mantidas. Podes pintar outra cor ou limpar a seleção.`);
-    } finally { setObjectPaintBusy(false); }
+    } catch (err) { failStatus('Pintar objeto falhou', err); } finally { setObjectPaintBusy(false); }
   };
 
   const clearObjectSelection = () => {
@@ -919,7 +956,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     try {
       const work = await objectWorkCanvas();
       if (!work) { setObjectStatus('Sem imagem base para criar a camada da máscara.'); return; }
-      const { target, off, octx, scale } = work;
+      const { off, octx, scale } = work;
       if (off.width !== sel.width || off.height !== sel.height) { setObjectStatus('A imagem mudou de tamanho — seleciona o objeto outra vez.'); return; }
       const bounds = maskBounds(sel.mask, sel.width, sel.height);
       if (!bounds) { setObjectStatus('Máscara vazia — toca dentro do objeto.'); return; }
@@ -949,9 +986,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         const restData = extractMaskedPixels(imgData.data, sel.mask, 'remove');
         const restImg = octx.createImageData(off.width, off.height);
         restImg.data.set(restData); octx.putImageData(restImg, 0, 0);
-        next = [...layers.map((l) => l.id === target.id
-          ? { ...l, dataUrl: off.toDataURL('image/png'), x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height }
-          : l), layer];
+        next = [composedBaseLayer(off.toDataURL('image/png')), ...keepPaintText(), layer];
       }
       setLayers(next); setActiveLayerId(layer.id); setMaskMode(false);
       objectMaskRef.current = null; objectOverlayRef.current = null; setObjectSelInfo(null);
@@ -961,7 +996,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         : `Só ficou “${name}”; o resto ficou oculto nas camadas`;
       setObjectStatus(label + '. Desfazer volta atrás.');
       pushHistory(next, adjustments, `Máscara: ${name} (${mode})`);
-    } finally { setObjectPaintBusy(false); }
+    } catch (err) { failStatus('Criar camada da máscara falhou', err); } finally { setObjectPaintBusy(false); }
   };
 
   /**
@@ -971,104 +1006,80 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     sourceLayers: EditorLayer[],
     maskCanvas: HTMLCanvasElement
   ): Promise<{ nextLayers: EditorLayer[]; changed: boolean }> => {
+    // mascara-sem-travar-v165: BFS a partir das bordas da máscara, a
+    // <=1024px. Antes eram 30 passagens sobre a imagem inteira (até
+    // 1536px) na thread principal — a aba Limpar travava a app toda.
     const target = getTargetImageLayerIn(sourceLayers);
     if (!target?.dataUrl) return { nextLayers: sourceLayers, changed: false };
-
     const img = await loadImage(target.dataUrl);
-    const w = canvasSize.width;
-    const h = canvasSize.height;
+    const scale = Math.min(1, 1024 / Math.max(canvasSize.width, canvasSize.height));
+    const w = Math.max(8, Math.round(canvasSize.width * scale));
+    const h = Math.max(8, Math.round(canvasSize.height * scale));
     const work = document.createElement('canvas');
-    work.width = w;
-    work.height = h;
+    work.width = w; work.height = h;
     const wctx = work.getContext('2d')!;
     wctx.imageSmoothingEnabled = true; wctx.imageSmoothingQuality = 'high';
     wctx.drawImage(img, 0, 0, w, h);
-
     const imgData = wctx.getImageData(0, 0, w, h);
     const maskScaled = document.createElement('canvas');
     maskScaled.width = w; maskScaled.height = h;
     maskScaled.getContext('2d')!.drawImage(maskCanvas, 0, 0, w, h);
-    const mctx = maskCanvas.getContext('2d')!;
     const maskData = maskScaled.getContext('2d')!.getImageData(0, 0, w, h).data;
-
     const px = imgData.data;
     const masked = new Uint8Array(w * h);
     let maskedCount = 0;
     for (let i = 0; i < w * h; i++) {
-      if (maskData[i * 4 + 3] > 20) {
-        masked[i] = 1;
-        maskedCount++;
-      }
+      if (maskData[i * 4 + 3] > 20) { masked[i] = 1; maskedCount++; }
     }
-
     if (maskedCount === 0) return { nextLayers: sourceLayers, changed: false };
-
-    for (let pass = 0; pass < 30; pass++) {
-      let remaining = 0;
-      const updates: Array<[number, number, number, number, number]> = [];
-      for (let y = 1; y < h - 1; y++) {
-        for (let x = 1; x < w - 1; x++) {
-          const idx = y * w + x;
-          if (masked[idx] !== 1) continue;
-
-          let sr = 0;
-          let sg = 0;
-          let sb = 0;
-          let sa = 0;
-          let n = 0;
-
-          const neighbors = [
-            idx - 1,
-            idx + 1,
-            idx - w,
-            idx + w,
-            idx - w - 1,
-            idx - w + 1,
-            idx + w - 1,
-            idx + w + 1,
-          ];
-          for (const nb of neighbors) {
-            if (masked[nb] === 0) {
-              const p = nb * 4;
-              sr += px[p];
-              sg += px[p + 1];
-              sb += px[p + 2];
-              sa += px[p + 3];
-              n++;
-            }
-          }
-
-          if (n > 0) {
-            updates.push([
-              idx,
-              Math.round(sr / n),
-              Math.round(sg / n),
-              Math.round(sb / n),
-              Math.round(sa / n),
-            ]);
-          } else {
-            remaining++;
-          }
-        }
+    // Fila BFS: píxeis mascarados junto a píxeis conhecidos entram primeiro;
+    // cada um é preenchido pela média dos vizinhos já conhecidos.
+    const queue = new Int32Array(w * h);
+    const inQueue = new Uint8Array(w * h);
+    let qHead = 0, qTail = 0;
+    const enqueueIfEdge = (idx: number) => {
+      if (!masked[idx] || inQueue[idx]) return;
+      const x = idx % w, y = (idx / w) | 0;
+      if ((x > 0 && !masked[idx - 1]) || (x < w - 1 && !masked[idx + 1]) ||
+          (y > 0 && !masked[idx - w]) || (y < h - 1 && !masked[idx + w])) {
+        inQueue[idx] = 1; queue[qTail++] = idx;
       }
-
-      for (const [idx, r, g, b, a] of updates) {
-        const p = idx * 4;
-        px[p] = r;
-        px[p + 1] = g;
-        px[p + 2] = b;
-        px[p + 3] = a;
-        masked[idx] = 0;
-      }
-
-      if (remaining === 0) break;
+    };
+    for (let i = 0; i < w * h; i++) if (masked[i]) enqueueIfEdge(i);
+    while (qHead < qTail) {
+      const idx = queue[qHead++];
+      if (!masked[idx]) continue;
+      const x = idx % w, y = (idx / w) | 0;
+      let sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
+      const visit = (nb: number) => {
+        if (masked[nb]) return;
+        const pp = nb * 4;
+        sr += px[pp]; sg += px[pp + 1]; sb += px[pp + 2]; sa += px[pp + 3]; n++;
+      };
+      if (x > 0) visit(idx - 1);
+      if (x < w - 1) visit(idx + 1);
+      if (y > 0) visit(idx - w);
+      if (y < h - 1) visit(idx + w);
+      if (x > 0 && y > 0) visit(idx - w - 1);
+      if (x < w - 1 && y > 0) visit(idx - w + 1);
+      if (x > 0 && y < h - 1) visit(idx + w - 1);
+      if (x < w - 1 && y < h - 1) visit(idx + w + 1);
+      if (!n) continue;
+      const pp = idx * 4;
+      px[pp] = Math.round(sr / n); px[pp + 1] = Math.round(sg / n);
+      px[pp + 2] = Math.round(sb / n); px[pp + 3] = Math.round(sa / n);
+      masked[idx] = 0;
+      if (x > 0) enqueueIfEdge(idx - 1);
+      if (x < w - 1) enqueueIfEdge(idx + 1);
+      if (y > 0) enqueueIfEdge(idx - w);
+      if (y < h - 1) enqueueIfEdge(idx + w);
     }
-
     wctx.putImageData(imgData, 0, 0);
-    mctx.clearRect(0, 0, w, h);
+    const mctx = maskCanvas.getContext('2d');
+    if (mctx) mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
     const nextDataUrl = work.toDataURL('image/png');
     const nextLayers = sourceLayers.map((l) =>
-      l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(w / 2), y: Math.round(h / 2), width: w, height: h } : l
+      l.id === target.id ? { ...l, dataUrl: nextDataUrl, x: Math.round(canvasSize.width / 2), y: Math.round(canvasSize.height / 2), width: canvasSize.width, height: canvasSize.height } : l
     );
     return { nextLayers, changed: true };
   };
@@ -1079,10 +1090,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const applyInpaintRemoval = async () => {
     const maskCanvas = inpaintMaskRef.current;
     if (!maskCanvas) return;
-    const { nextLayers, changed } = await computeInpaintedLayers(layers, maskCanvas);
-    if (!changed) return;
-    setLayers(nextLayers);
-    pushHistory(nextLayers, adjustments, 'Limpar texto/logo');
+    setObjectStatus('A limpar a zona marcada…');
+    await yieldToPaint();
+    try {
+      const { nextLayers, changed } = await computeInpaintedLayers(layers, maskCanvas);
+      if (!changed) { setObjectStatus('Nada limpo — passa o dedo por cima do texto/logo.'); return; }
+      setLayers(nextLayers);
+      pushHistory(nextLayers, adjustments, 'Limpar texto/logo');
+      setObjectStatus('Zona limpa com o fundo vizinho. Desfazer volta atrás.');
+    } catch (err) { failStatus('Limpar texto/logo falhou', err); }
   };
 
   const applyInpaintOnRegion = async (
@@ -1191,6 +1207,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       isDrawingRef.current = true;
       dragModeRef.current = 'lasso';
       lastPointRef.current = pt;
+      lassoPointsRef.current = [pt];
       setLassoPoints([pt]);
       setObjectStatus('A marcar à volta do objeto… fecha o contorno e depois cria a camada ou fica só com isto.');
       return;
@@ -1306,7 +1323,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const prev = lastPointRef.current;
       if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) >= 3) {
         lastPointRef.current = pt;
-        setLassoPoints((points) => [...points, pt]);
+        lassoPointsRef.current = [...lassoPointsRef.current, pt];
+        if (!lassoRafRef.current) {
+          lassoRafRef.current = requestAnimationFrame(() => {
+            lassoRafRef.current = 0;
+            setLassoPoints(lassoPointsRef.current);
+          });
+        }
       }
       return;
     }
@@ -1357,9 +1380,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     bctx.restore();
 
     lastPointRef.current = pt;
-    const paintLayer = getActivePaintLayer();
-    const dataUrl = buf.toDataURL('image/png');
-    setLayers((prev) => prev.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l)));
+    // mascara-sem-travar-v165: codificar PNG 1536px + render a cada
+    // pointermove travava a aba Pincel; sincroniza no máximo 1x/frame.
+    if (!paintSyncRafRef.current) {
+      paintSyncRafRef.current = requestAnimationFrame(() => {
+        paintSyncRafRef.current = 0;
+        const paintLayer = getActivePaintLayer();
+        const dataUrl = buf.toDataURL('image/png');
+        setLayers((prev) => prev.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l)));
+      });
+    }
   };
 
   const handlePointerUp = async (e?: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1377,6 +1407,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       isDrawingRef.current = false;
       dragModeRef.current = 'none';
       lastPointRef.current = null;
+      if (lassoRafRef.current) { cancelAnimationFrame(lassoRafRef.current); lassoRafRef.current = 0; }
+      setLassoPoints(lassoPointsRef.current);
       setLassoPoints((points) => {
         if (points.length < 3) {
           setObjectStatus('Marca uma volta maior à volta do objeto.');
@@ -1403,6 +1435,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     isDrawingRef.current = false;
     dragModeRef.current = 'none';
     lastPointRef.current = null;
+    if (paintSyncRafRef.current) { cancelAnimationFrame(paintSyncRafRef.current); paintSyncRafRef.current = 0; }
+    if (activeTool === 'draw' && paintBufferRef.current) {
+      const paintLayer = getActivePaintLayer();
+      const dataUrl = paintBufferRef.current.toDataURL('image/png');
+      const next = latestLayersRef.current.map((l) => (l.id === paintLayer.id ? { ...l, dataUrl } : l));
+      latestLayersRef.current = next;
+      setLayers(next);
+    }
 
     if (activeTool === 'clean' && cleanMode === 'inpaint') {
       await applyInpaintRemoval();
@@ -1439,7 +1479,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // camadas-imagem-multiplas-v154: varias imagens, reordenar, juntar, avancado
   const handleAddImageLayers = async (files: FileList | null) => {
     if (!files?.length) return;
-    const imported = await filesToImageLayers(files);
+    let imported;
+    try { imported = await filesToImageLayers(files); }
+    catch (err) { failStatus('Adicionar imagens falhou', err); return; }
     if (!imported.length) { setObjectStatus('Nenhuma imagem válida nesses ficheiros.'); return; }
     const stamp = Date.now();
     const added: EditorLayer[] = imported.map((im, i) => {
@@ -1470,7 +1512,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const handleMergeVisibleLayers = async () => {
     const visible = layers.filter((l) => l.visible);
     if (visible.length < 2) { setObjectStatus('Precisas de pelo menos 2 camadas visíveis para juntar.'); return; }
-    const url = await renderCleanSnapshotDataUrl('png');
+    let url: string;
+    try { url = await renderCleanSnapshotDataUrl('png'); }
+    catch (err) { failStatus('Juntar camadas falhou', err); return; }
     const merged: EditorLayer = {
       id: `layer_merged_${Date.now()}`, name: '🧩 Camadas juntas', type: 'image', visible: true,
       opacity: 1, blendMode: 'source-over', dataUrl: url,
@@ -1483,15 +1527,22 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectStatus('Camadas visíveis juntas numa só. Desfazer volta atrás.');
   };
 
-  const composeRasterLayersToCanvas = async (sourceLayers: EditorLayer[]): Promise<HTMLCanvasElement | null> => {
-    const rasterTargets = sourceLayers.filter((l) => l.visible && l.type === 'image' && l.dataUrl);
+  const composeRasterLayersToCanvas = async (
+    sourceLayers: EditorLayer[],
+    opts?: { maxSide?: number; includeObjects?: boolean },
+  ): Promise<HTMLCanvasElement | null> => {
+    // mascara-sem-travar-v165: maxSide limita o trabalho no telemóvel;
+    // includeObjects compõe também camadas de objeto (o que se vê).
+    const rasterTargets = sourceLayers.filter((l) => l.visible && l.dataUrl && (l.type === 'image' || (opts?.includeObjects && l.type === 'object')));
     if (rasterTargets.length === 0) return null;
 
+    const workScale = opts?.maxSide ? Math.min(1, opts.maxSide / Math.max(canvasSize.width, canvasSize.height)) : 1;
     const off = document.createElement('canvas');
-    off.width = canvasSize.width;
-    off.height = canvasSize.height;
+    off.width = Math.max(8, Math.round(canvasSize.width * workScale));
+    off.height = Math.max(8, Math.round(canvasSize.height * workScale));
     const octx = off.getContext('2d')!;
     octx.imageSmoothingEnabled = true; octx.imageSmoothingQuality = 'high';
+    octx.scale(workScale, workScale);
 
     for (const layer of rasterTargets) {
       if (!layer.dataUrl) continue;
@@ -1504,7 +1555,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         const fit = Math.min(canvasSize.width / Math.max(1, img.naturalWidth), canvasSize.height / Math.max(1, img.naturalHeight));
         const lw = (layer.width ?? img.naturalWidth * fit) * sc;
         const lh = (layer.height ?? img.naturalHeight * fit) * sc;
-        octx.drawImage(img, (layer.x ?? canvasSize.width / 2) - lw / 2, (layer.y ?? canvasSize.height / 2) - lh / 2, lw, lh);
+        octx.translate(layer.x ?? canvasSize.width / 2, layer.y ?? canvasSize.height / 2);
+        octx.rotate(((layer.rotation ?? 0) * Math.PI) / 180);
+        if (layer.flipH) octx.scale(-1, 1);
+        octx.drawImage(img, -lw / 2, -lh / 2, lw, lh);
         octx.restore();
       } catch {
         // Ignora
@@ -1557,6 +1611,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       pushHistory(next, adjustments, `Só ${ob.labelPt || ob.label}`);
       return;
     }
+    setObjectStatus(`A separar ${ob.labelPt || ob.label}…`);
+    await yieldToPaint();
+    try {
     const off = await composeRasterLayersToCanvas(layers);
     if (!off) { setObjectStatus('Sem imagem base para separar este objeto.'); return; }
     const crop = document.createElement('canvas');
@@ -1571,6 +1628,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setLayers(next); setActiveLayerId(layer.id); setActiveTool('objects');
     setObjectStatus(keepOnly ? `Só ficou ${ob.labelPt || ob.label}; o resto foi apagado.` : `Selecionado: ${ob.labelPt || ob.label} separado em camada. Arrasta ou usa Cor/Matiz só nele.`);
     pushHistory(next, adjustments, keepOnly ? `Só ${ob.labelPt || ob.label}` : `Separar ${ob.labelPt || ob.label}`);
+    } catch (err) { failStatus('Separar objeto falhou', err); }
   };
 
 
@@ -1610,7 +1668,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setLayers(next); setActiveLayerId(objectLayersNext[0].id); setActiveTool('objects');
       setObjectStatus(`Separados em camadas: fundo + ${objectLayersNext.map((l) => l.name.replace('Objeto: ', '')).join(', ')}. Oculta um objeto para o remover, ou “Só este” para ficar só com ele.`);
       pushHistory(next, adjustments, `Separar ${boxes.length} objetos da visão`);
-    } finally { setObjectBusy(false); }
+    } catch (err) { failStatus('Separar objetos da visão falhou', err); } finally { setObjectBusy(false); }
   };
 
   const handleToggleVisionObject = (ob: ObjectBox) => {
@@ -1624,6 +1682,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handleDetectObjects = async () => {
+    if (objectBusy || bgColorBusy) return;
+    setObjectBusy(true);
+    setObjectStatus('A detetar contornos…');
+    await yieldToPaint();
+    try {
     const res = await computeDetectedObjectsLayers(layers);
     if (res.nextLayers === layers) {
       setObjectStatus(res.summary);
@@ -1635,6 +1698,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectStatus(res.summary);
     setActiveTool('objects');
     pushHistory(res.nextLayers, adjustments, `Detetar ${res.objectCount} objetos`);
+    } catch (err) { failStatus('Detetar contornos falhou', err); } finally { setObjectBusy(false); }
   };
 
   const computeDecomposedRealLayers = async (
@@ -1668,7 +1732,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       mode === 'subject-bg' ? 'Separar Fundo/Frente' : `Separar ${count} regiões`
     );
     setObjectStatus(mode === 'subject-bg' ? 'Fundo e frente separados em camadas. “Ocultar fundo” isola o sujeito; toca outra vez para mostrar.' : `${count} regiões separadas em camadas.`);
-    } finally { setObjectBusy(false); }
+    } catch (err) { failStatus('Separar fundo/frente falhou', err); } finally { setObjectBusy(false); }
   };
 
   const handleToggleBackgroundLayer = async () => {
@@ -1703,7 +1767,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setActiveLayerId(subject.id);
       setObjectStatus('Fundo oculto; sujeito isolado na sua camada. Toca “Mostrar fundo” para voltar.');
       pushHistory(next, adjustments, 'Separar e ocultar fundo');
-    } finally { setObjectBusy(false); }
+    } catch (err) { failStatus('Ocultar fundo falhou', err); } finally { setObjectBusy(false); }
   };
 
 
@@ -1774,7 +1838,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       const found = detectBorderColor(sctx.getImageData(0, 0, sample.width, sample.height).data, sample.width, sample.height);
       setDetectedBg(found); setPickedBgColor(found.hex); setPickedBgPoint(undefined);
       setObjectStatus(`Cor do fundo detetada nas bordas: ${colorNamePt(found.hex)} ${found.hex} (${Math.round(found.share * 100)}% das bordas). Toca “Remover esta cor”.`);
-    } finally { setBgColorBusy(false); }
+    } catch { setDetectedBg(null); } finally { setBgColorBusy(false); }
   };
 
   // fundo-leve-v143: rota principal leve — visão (título/caixa do sujeito) +
@@ -1926,6 +1990,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       setObjectStatus('Marca primeiro uma volta fechada à volta do objeto.');
       return;
     }
+    setObjectStatus('A recortar a seleção manual…');
+    await yieldToPaint();
+    try {
     const off = await composeRasterLayersToCanvas(layers);
     if (!off) {
       setObjectStatus('Sem imagem base para recortar a seleção.');
@@ -1985,6 +2052,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setShowObjectOutline(true);
     setObjectStatus(keepOnly ? `Só ficou ${label}; o resto foi apagado.` : `${label} criado como camada separada com o contorno que marcaste.`);
     pushHistory(next, adjustments, keepOnly ? 'Só objeto marcado' : 'Objeto marcado à volta');
+    } catch (err) { failStatus('Recortar seleção manual falhou', err); }
   };
 
   const handleApplyCrop = async () => {
@@ -2072,7 +2140,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handleExportImage = async (format: 'png' | 'jpg') => {
-    const url = await renderCleanSnapshotDataUrl(format);
+    let url: string;
+    try { url = await renderCleanSnapshotDataUrl(format); }
+    catch (err) { failStatus('Descarregar imagem falhou', err); return; }
     const a = document.createElement('a');
     a.href = url;
     a.download = `space-memory-final-${item.id}.${format}`;
@@ -2080,7 +2150,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   };
 
   const handleSaveAndClose = async () => {
-    const finalUrl = await renderCleanSnapshotDataUrl();
+    let finalUrl: string;
+    try { finalUrl = await renderCleanSnapshotDataUrl(); }
+    catch (err) { failStatus('Guardar falhou', err); return; }
     onSave({
       ...item,
       pinned,
@@ -2292,6 +2364,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           )}
       </div>
 
+      {objectStatus && (sheetCollapsed || activeTool !== 'objects') && (
+        <p role="status" className="editor-status shrink-0 px-3 py-1.5 bg-sky-500/12 border-t border-sky-400/25 text-[11px] font-semibold text-sky-100">{objectStatus}</p>
+      )}
       {/* Folha de ferramentas reais do editor */}
       <div className="editor-sheet rounded-t-3xl border-t border-white/15 bg-[#0a0f0d]/95 backdrop-blur-md shadow-[0_-14px_36px_rgba(0,0,0,0.72)] px-3 pt-1.5 pb-2 shrink-0 w-full max-w-3xl mx-auto min-w-0">
         <div className="flex items-center gap-2 pb-1">
@@ -2359,7 +2434,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                   <p className="text-xs font-black text-pink-100">🎭 Máscara de objeto</p>
                   <p className="text-[11px] text-zinc-300">Ativa e toca no objeto (ex.: o copo na mesa): a seleção rosa soma a cada toque. Dá-lhe um nome e cria a camada, separa, apaga ou fica só com ele. O “Contorno” é só prévia visual — não apaga nada.</p>
                 </div>
-                <button type="button" aria-pressed={maskMode} onClick={() => { setMaskMode((v) => !v); setLassoMode(false); setBgPickMode(false); setPanMode(false); setSheetCollapsed(!maskMode); setObjectStatus(maskMode ? 'Máscara desligada.' : 'Máscara ligada: toca dentro do objeto. Folha recolhida para veres a imagem maior; volta a Objetos para dar o nome.'); }} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-black shrink-0 ${maskMode ? 'bg-pink-400 text-zinc-950' : 'bg-pink-500/25 border border-pink-400/45 text-pink-100'}`}>{maskMode ? '✓ Máscara ligada' : 'Ativar máscara'}</button>
+                <button type="button" aria-pressed={maskMode} onClick={() => { setMaskMode((v) => !v); setLassoMode(false); setBgPickMode(false); setPanMode(false); setSheetCollapsed(!maskMode); setObjectStatus(maskMode ? 'Máscara desligada.' : 'Máscara ligada: toca dentro do objeto. Folha recolhida para veres a imagem maior; volta a Objetos para dar o nome.'); }} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-black shrink-0 ${maskMode ? 'bg-pink-400 text-zinc-950' : 'bg-pink-500/25 border border-pink-400/45 text-pink-100'}`}>{objectPaintBusy ? '⏳ A selecionar…' : maskMode ? '✓ Máscara ligada' : 'Ativar máscara'}</button>
               </div>
               {objectSelInfo && <p className="text-[11px] font-bold text-pink-100">🎯 {objectSelInfo.label} · {Math.round(objectSelInfo.coverage * 100)}% da imagem · cor {objectSelInfo.sampleHex}</p>}
               <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-200">
@@ -3420,9 +3495,19 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               key={tab.id}
               type="button"
               onClick={() => {
+                // mascara-sem-travar-v165: modos transitórios não vazam
+                // entre abas (máscara/lasso/pan presos = aba "morta").
                 setActiveTool(tab.id);
                 setShowIdeas(false);
                 setSheetCollapsed(false);
+                setMaskMode(false);
+                setLassoMode(false);
+                setBgPickMode(false);
+                setPanMode(false);
+                pointersRef.current.clear();
+                pinchRef.current = null;
+                dragModeRef.current = 'none';
+                isDrawingRef.current = false;
               }}
               className={`min-h-[46px] min-w-[56px] sm:min-w-[62px] px-1.5 sm:px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium shrink-0 transition-colors ${
                 active ? 'bg-emerald-500/18 text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'
