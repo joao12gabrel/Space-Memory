@@ -6,6 +6,8 @@ import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Pause, Play
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
+import { Assets3DPanel } from './Assets3DPanel'; // assets-texturas-licenciados-v192
+import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { loadSavedGames, persistSavedGames, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // biblioteca-jogos-guardados-v189
@@ -82,7 +84,21 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     // yaw-null-personagem-real-menus-v186: cache de imagens reais — não
     // recriar Image a cada frame (flicker/personagem que nunca aparece).
     const imgs = new Map<string, HTMLImageElement>();
+    const textureImgs = new Map<string, HTMLImageElement>(); // assets-texturas-licenciados-v192
+    const loadImg = (url: string) => {
+      let img = imageCacheRef.current.get(url);
+      if (!img) {
+        img = new Image();
+        img.onload = () => setImageTick((t) => t + 1);
+        img.onerror = () => setImageTick((t) => t + 1);
+        img.src = url;
+        imageCacheRef.current.set(url, img);
+      }
+      return img;
+    };
     for (const o of project.objects) {
+      const textureUrl = (o.textureGalleryId ? imageById.get(o.textureGalleryId) : '') || o.textureImageUrl || '';
+      if (textureUrl) textureImgs.set(o.id, loadImg(textureUrl));
       const url = (o.galleryId ? imageById.get(o.galleryId) : '') || o.imageUrl || '';
       if (!url) continue;
       let img = imageCacheRef.current.get(url);
@@ -129,7 +145,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         ctx.beginPath();
         poly.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
         ctx.closePath();
-        if (project.shading === 'solid') drawTexturedPolygon(ctx, poly); // texturas-materiais-animacao-realista-v191
+        if (project.shading === 'solid') drawTexturedPolygon(ctx, poly, textureImgs.get(poly.objectId)); // assets-texturas-licenciados-v192
         ctx.strokeStyle = selected?.id === poly.objectId ? '#f59e0b' : 'rgba(0,0,0,.45)';
         ctx.lineWidth = selected?.id === poly.objectId ? 2 : 1;
         ctx.stroke();
@@ -150,6 +166,14 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     setNotice(`${KIND_ICON[kind]} ${KIND_LABEL[kind]} adicionado à cena.`);
   };
 
+  const applyTexture = (source: TextureSource) => { // assets-texturas-licenciados-v192
+    const applied = applyTextureToObject(project, source, selected?.name);
+    update(applied.project);
+    if (applied.target) setSelectedId(applied.target.id);
+    setNotice(applied.message.replace(/\*\*/g, ''));
+    scrollToSection('studio3d-cena');
+  };
+
   const slider = (label: string, value: number, min: number, max: number, step: number, onChange: (v: number) => void, disabled = selected?.locked) => (
     <label className="block text-[11px] text-zinc-400">{label}: <b className="text-zinc-200">{Number(value.toFixed(2))}</b>
       <input type="range" min={min} max={max} step={step} value={value} disabled={disabled}
@@ -158,7 +182,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   );
 
   return (
-    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191">
+    <div className="h-full overflow-y-auto overscroll-contain bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192">
       <div className="max-w-7xl mx-auto p-3 space-y-3 pb-8">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="text-base font-bold flex items-center gap-2"><Box className="w-5 h-5 text-orange-400" /> Estúdio Jogo 3D</h2>
@@ -178,7 +202,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         {notice && <p className="text-xs text-orange-100 bg-orange-400/10 border border-orange-300/25 rounded-xl px-3 py-2">{notice}</p>}
         {/* biblioteca-jogos-guardados-v189: barra de workspaces profissional */}
         <div className="flex items-center gap-2 overflow-x-auto rounded-xl border border-white/10 bg-[#242424] px-2 py-1.5" aria-label="Workspaces do estúdio">
-          {([['Layout','studio3d-cena'],['Modelação','studio3d-cena'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Sprites','studio3d-sprites'],['📚 Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id],i) => (
+          {([['Layout','studio3d-cena'],['Modelação','studio3d-cena'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['Sprites','studio3d-sprites'],['🧱 Assets','studio3d-assets'],['📚 Biblioteca','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id],i) => (
             <button key={label} type="button" onClick={() => scrollToSection(id)}
               className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-bold ${i===0?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
           ))}
@@ -188,7 +212,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         {/* yaw-null-personagem-real-menus-v186: menu fácil em 3 passos */}
         <nav aria-label="Menu fácil do Estúdio 3D" className="sticky top-0 z-20 -mx-1 px-1 py-1.5 bg-[#1b1b1b]/95 backdrop-blur rounded-2xl">
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-            {([['studio3d-cena','1 · 🎬 Cena'],['studio3d-personagem','2 · 🧍 Personagem real'],['studio3d-sprites','🎨 Sprites'],['studio3d-animacao','3 · ▶ Animação'],['studio3d-jogo','🎮 Regras do jogo'],['studio3d-biblioteca','📚 Biblioteca'],['studio3d-exportar','⬇ Exportar']] as const).map(([id,label]) => (
+            {([['studio3d-cena','1 · 🎬 Cena'],['studio3d-personagem','2 · 🧍 Personagem real'],['studio3d-sprites','🎨 Sprites'],['studio3d-assets','🧱 Assets/Texturas'],['studio3d-animacao','3 · ▶ Animação'],['studio3d-jogo','🎮 Regras do jogo'],['studio3d-biblioteca','📚 Biblioteca'],['studio3d-exportar','⬇ Exportar']] as const).map(([id,label]) => (
               <button key={id} type="button" onClick={() => scrollToSection(id)}
                 className="shrink-0 min-h-[46px] px-3.5 rounded-xl bg-orange-400/15 border border-orange-300/30 text-orange-100 text-[13px] font-bold">
                 {label}
@@ -347,6 +371,13 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   {slider('Brilho emissivo', selected.emissive ?? 0, 0, 1, 0.05, (emissive) => patch(selected.id, { emissive }))}
                   {slider('Opacidade', selected.opacity ?? 1, 0.15, 1, 0.05, (opacity) => patch(selected.id, { opacity }))}
                 </div>
+                {selected.textureName ? (
+                  <div className="flex items-center gap-2 rounded-lg bg-cyan-400/10 border border-cyan-300/25 px-2 py-1.5">
+                    <p className="flex-1 min-w-0 text-[10px] leading-tight text-cyan-100">🧱 Textura real: <b>{selected.textureName}</b>{selected.textureLicense ? ` · ${selected.textureLicense}` : ''}</p>
+                    <button type="button" disabled={selected.locked} onClick={() => { patch(selected.id, { textureGalleryId: undefined, textureImageUrl: undefined, textureName: undefined, textureAttribution: undefined, textureLicense: undefined, textureSourceUrl: undefined }); setNotice(`Textura real removida de ${selected.name}; ficou o material procedural.`); }}
+                      className="shrink-0 min-h-[38px] px-2.5 rounded-lg bg-white/8 text-[11px] font-bold">Remover</button>
+                  </div>
+                ) : <p className="text-[10px] text-zinc-500">Sem textura real — procura/importa em 🧱 Assets/Texturas ou diz /assets madeira no chat.</p>}
                 <p className="text-[10px] leading-relaxed text-zinc-400">Pelo chat: “aplica textura madeira ao {selected.name}” · “material armadura” · “anima a correr/atacar/agachar/nadar”.</p>
               </div>
               <label className="block text-[11px] text-zinc-400">Animação pronta
@@ -467,6 +498,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <span className="float-right">{project.durationFrames} frames · {(project.durationFrames / project.fps).toFixed(1)}s</span>
           </div>
         </section>
+
+        <Assets3DPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} selected={selected}
+          onSaveGalleryItem={onSaveGalleryItem} onApplyTexture={applyTexture}
+          onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item, 'idle', 'prop'); update(added.project); setSelectedId(added.object.id); setNotice(`📦 Asset “${added.object.name}” entrou na cena.`); scrollToSection('studio3d-cena'); }}
+          onNotice={setNotice} />
 
         <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
           onSaveGalleryItem={onSaveGalleryItem}

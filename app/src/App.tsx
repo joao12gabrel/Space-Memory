@@ -9,6 +9,7 @@ import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './s
 import { addGameReference, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, saveGameToLibrary, savedGamesSummary, stepsChecklist } from './services/savedGames'; // biblioteca-jogos-guardados-v189
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
+import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
 import { MenuDrawer } from './components/MenuDrawer';
@@ -1024,6 +1025,84 @@ export default function App() {
     }
 
 
+
+    // 1a00b. assets-texturas-licenciados-v192: /assets, /texturas, procura
+    // licenciada/importar/galeria e aplicar textura real ao jogo pelo chat.
+    const assetCmd = parseAssetChatCommand(text);
+    if (assetCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      let content = ASSETS_HELP;
+      try {
+        if (assetCmd.kind === 'open' || assetCmd.kind === 'import') {
+          setActiveTab('studio3d');
+          content = assetCmd.kind === 'import'
+            ? '⬆ Abri o **Jogo 3D → 🧱 Assets/Texturas**: toca **Importar** para trazer uma textura/asset do telemóvel — entra na galeria e aplica logo ao objeto selecionado.'
+            : '🧱 Abri o **Jogo 3D → 🧱 Assets/Texturas**: pesquisa licenciada, importar do telemóvel ou usar a galeria. Diz “/assets madeira” para procurar já.';
+        } else if (assetCmd.kind === 'apply-gallery' && assetCmd.mention) {
+          const found = findGalleryItem(gallery, assetCmd.mention)?.item;
+          if (!found) content = `Não encontrei @${assetCmd.mention} na galeria. Escreve \`/myphotos\` ou “/assets ${assetCmd.mention}” para procurar licenciado.`;
+          else {
+            const applied = applyTextureToObject(loadStudio3DProject(), textureSourceFromGallery(found), assetCmd.targetHint);
+            saveStudio3DProject(applied.project);
+            setActiveTab('studio3d');
+            content = applied.message;
+          }
+        } else if (assetCmd.kind === 'search' && assetCmd.query) {
+          setIsThinking(true);
+          const steps = ['A procurar em fontes licenciadas', 'A ordenar texturas/assets úteis', 'A importar para a galeria com licença', 'A aplicar ao jogo 3D'];
+          for (let i = 0; i < steps.length; i++) {
+            setThinkingStatus(`🧱 Passo ${i + 1}/${steps.length} · ${steps[i]}…`);
+            await new Promise((resolve) => setTimeout(resolve, 220));
+          }
+          const folderName = assetCmd.folder || (assetCmd.assetKind === 'texture' ? 'Texturas' : assetCmd.assetKind === 'background' ? 'Fundos' : 'Assets');
+          let dest = findProjectByName(projects, folderName);
+          if (!dest) {
+            const baseConv = createDefaultConversation('Conversa geral', []);
+            dest = { id: `proj_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`, name: folderName, createdAt: Date.now(), updatedAt: Date.now(), messages: [], conversations: [baseConv], activeConversationId: baseConv.id };
+            const folderProject = dest;
+            setProjects((prev) => (findProjectByName(prev, folderName) ? prev : [...prev, folderProject]));
+          }
+          const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
+          if (settings.pexelsKey.trim()) sources.push('Pexels');
+          if (settings.pixabayKey.trim()) sources.push('Pixabay');
+          if (settings.unsplashKey.trim()) sources.push('Unsplash');
+          const outcome = await searchLicensedImages(assetSearchQuery(assetCmd.query, assetCmd.assetKind), {
+            sources, limit: 24,
+            keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey },
+          });
+          const ranked = rankAssetResults(outcome.results, assetCmd.query, assetCmd.assetKind)
+            .filter((r) => !gallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl))
+            .slice(0, 4);
+          const imported = ranked.map((r) => licensedAssetToGalleryItem(r, dest!.id, folderName, assetCmd.assetKind));
+          if (imported.length) {
+            setGallery((prev) => [...imported, ...prev]);
+            ranked.forEach((r) => { if (r.downloadTriggerUrl) void triggerUnsplashDownload(r.downloadTriggerUrl, settings.unsplashKey || ''); });
+            if (assetCmd.assetKind === 'asset') {
+              const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0], 'idle', 'prop');
+              saveStudio3DProject(added.project);
+              content = `📦 Importei ${imported.length} asset(s) licenciado(s) de “${assetCmd.query}” para a pasta “${folderName}”:\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\nO primeiro já entrou na cena como **${added.object.name}**; os outros estão na galeria/painel Assets.`;
+            } else {
+              const targetHint = assetCmd.assetKind === 'background' ? 'chão' : assetCmd.targetHint;
+              const applied = applyTextureToObject(loadStudio3DProject(), { galleryId: imported[0].id, imageUrl: ranked[0].imageUrl, name: ranked[0].title, attribution: ranked[0].attribution, license: ranked[0].license, sourceUrl: ranked[0].sourceUrl }, targetHint);
+              saveStudio3DProject(applied.project);
+              content = `🧱 Importei ${imported.length} ${assetCmd.assetKind === 'background' ? 'fundo(s)' : 'textura(s)'} licenciado(s) de “${assetCmd.query}” para a pasta “${folderName}”:\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\n${applied.message}`;
+            }
+          } else {
+            content = `Não encontrei assets/texturas licenciados novos para “${assetCmd.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo, importa do telemóvel no painel Assets, ou usa @foto da galeria como textura.`;
+          }
+          setActiveTab('studio3d');
+        }
+      } catch (e) {
+        content = `Assets/texturas: ${e instanceof Error ? e.message : 'algo falhou'}. Nada foi fingido — tenta outra vez ou importa no painel.`;
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Assets · Texturas 3D',
+      }]);
+      addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Assets/texturas pelo chat: “${text.slice(0, 120)}”`, context: 'assets-texturas-licenciados-v192: pesquisa licenciada/importar/galeria e aplicar textura real ao jogo.' });
+      return;
+    }
+
     // 1a00. sprites-licenciados-pintar-js3d-v185: /sprites, pesquisa
     // licenciada, projetos/pastas, pintar/importar e código JS 3D pelo chat.
     const spriteCmd = parseSpriteChatCommand(text);
@@ -1985,7 +2064,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v191
+            Space Memory · v192
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

@@ -175,7 +175,7 @@ export function Game3DPreview({ project, gallery, onClose }: {
           if(poly.spriteName){ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(poly.spriteName.slice(0,24),poly.cx,poly.cy+22);}
           continue;
         }
-        drawTexturedPolygon(ctx,poly);ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));ctx.closePath();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.stroke();
+        const textureUrl=(poly.textureGalleryId?imageById.get(poly.textureGalleryId):'')||poly.textureImageUrl||'';drawTexturedPolygon(ctx,poly,textureUrl?imageFor(textureUrl):null); // assets-texturas-licenciados-v192ctx.beginPath();poly.points.forEach(([x,y],i)=>(i?ctx.lineTo(x,y):ctx.moveTo(x,y)));ctx.closePath();ctx.strokeStyle='rgba(0,0,0,.4)';ctx.stroke();
       }
       if(pausedRef.current||rt.state!=='playing'){
         ctx.fillStyle='rgba(0,0,0,.58)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';
@@ -243,7 +243,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
   };
 
   return (
-    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191"
+    <div ref={rootRef} data-game-preview="preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       {player
         ? <canvas ref={canvasRef} className="absolute inset-0 w-full h-full touch-none" />

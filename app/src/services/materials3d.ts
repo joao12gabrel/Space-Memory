@@ -29,9 +29,10 @@ export function materialFromText(t: string): Material3DKind | null {
   return WORDS.find(([re]) => re.test(t))?.[1] || null;
 }
 const hash = (n: number) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-export interface TexturedPolygon { points: Array<[number, number]>; fill: string; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number }
-/** Preenche um polígono com o material procedural (clip + padrão + luz). */
-export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: TexturedPolygon): void {
+export interface TexturedPolygon { points: Array<[number, number]>; fill: string; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number; textureGalleryId?: string; textureImageUrl?: string; textureName?: string } // assets-texturas-licenciados-v192
+/** Preenche um polígono com textura real (imagem licenciada/importada) em
+ * mosaico, ou com o material procedural (clip + padrão + luz). v192 */
+export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: TexturedPolygon, textureImage?: HTMLImageElement | null): void {
   if (!poly.points.length) return;
   const xs = poly.points.map((p) => p[0]), ys = poly.points.map((p) => p[1]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
@@ -45,6 +46,18 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
   const strength = Math.max(0, Math.min(1, poly.textureStrength ?? 0.75));
   const scale = Math.max(0.35, Math.min(3, poly.textureScale ?? 1));
   const seed = poly.seed || 0;
+  // assets-texturas-licenciados-v192: imagem real repetida em mosaico dentro
+  // da face (escala controla o tamanho do azulejo), com a luz por cima.
+  if (textureImage?.complete && textureImage.naturalWidth && strength > 0.02) {
+    const tile = Math.max(28, Math.min(260, (Math.max(w, h) / 2.2) * scale));
+    const ratio = textureImage.naturalWidth / textureImage.naturalHeight;
+    const tw = ratio >= 1 ? tile : tile * ratio, th = ratio >= 1 ? tile / ratio : tile;
+    ctx.globalAlpha *= Math.max(0.35, strength);
+    for (let y = minY - th; y < maxY + th; y += th) {
+      for (let x = minX - tw; x < maxX + tw; x += tw) ctx.drawImage(textureImage, x, y, tw, th);
+    }
+    ctx.globalAlpha = Math.max(0.08, Math.min(1, poly.opacity ?? 1));
+  } else
   if (mat !== 'smooth' && strength > 0.02 && w > 10 && h > 10 && w * h > 420) {
     ctx.globalAlpha *= strength;
     const step = Math.max(5, 13 / scale);

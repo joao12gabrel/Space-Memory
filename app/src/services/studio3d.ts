@@ -36,6 +36,9 @@ export interface Object3D {
   metallic: number; // 0..1 (visual)
   material?: Material3DKind; // texturas-materiais-animacao-realista-v191
   textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number;
+  // assets-texturas-licenciados-v192: textura real licenciada/importada/galeria
+  textureGalleryId?: string; textureImageUrl?: string; textureName?: string;
+  textureAttribution?: string; textureLicense?: string; textureSourceUrl?: string;
   x: number; y: number; z: number;
   rx: number; ry: number; rz: number; // graus
   sx: number; sy: number; sz: number;
@@ -327,7 +330,7 @@ export function addKeyframe(o: Object3D, frame: number): Object3D {
 
 // ---- Projeção para o viewport ----
 export interface Camera3D { yaw: number; pitch: number; zoom: number }
-export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number }
+export interface Polygon3D { points: Array<[number, number]>; fill: string; depth: number; objectId: string; spriteGalleryId?: string; spriteImageUrl?: string; spriteName?: string; cx: number; cy: number; size: number; material?: Material3DKind; textureScale?: number; textureStrength?: number; emissive?: number; opacity?: number; seed?: number; textureGalleryId?: string; textureImageUrl?: string; textureName?: string } // assets-texturas-licenciados-v192
 
 function hexRgb(hex: string): [number, number, number] {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -385,7 +388,7 @@ export function projectScene(p: Studio3DProject, frame: number, cameraInput: Cam
         polys.push({
           points: projected.map((q) => [q[0], q[1]] as [number, number]),
           fill: shadeColor(mesh.color || o.color, light * (1 - o.roughness * 0.25) + (o.emissive || 0) * 0.35, o.metallic),
-          material: mesh.color && o.kind === 'character' ? 'fabric' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
+          material: mesh.color && o.kind === 'character' ? 'fabric' : o.material, textureScale: o.textureScale, textureStrength: o.textureStrength, emissive: o.emissive, opacity: o.opacity, textureGalleryId: o.textureGalleryId, textureImageUrl: o.textureImageUrl, textureName: o.textureName, seed: o.id.split('').reduce((a,c)=>a+c.charCodeAt(0),0) + polys.length,
           depth, objectId: o.id,
           cx: projected.reduce((s, q) => s + q[0], 0) / projected.length,
           cy: projected.reduce((s, q) => s + q[1], 0) / projected.length,
@@ -532,6 +535,7 @@ export const STUDIO3D_HELP = [
   '• “adiciona @gato ao 3D” — a foto da galeria vira personagem animada',
   '• “anima o Robo a acenar/correr/atacar/agachar/nadar”',
   '• “aplica textura madeira ao Robo” · “material armadura no cubo” · “cria um cubo 3D de lava a girar”',
+  '• `/assets madeira` · “procura textura de pedra e aplica ao chão” · “usa @foto como textura do cubo” (assets-texturas-licenciados-v192)',
   '• No estúdio: arrasta para orbitar, seleciona no Outliner, muda posição/rotação/escala/cor/material, adiciona keyframes e exporta JSON/OBJ/HTML animado',
   '• “cria um jogo 3D com @personagem” · “programa o jogo: salto alto, 5 vidas” · “corrige o jogo” · “pré-visualizar jogo” (página à parte)',
   '• SLM opcional: Definições → Chaves API → SLM local/API (URL + chave + modelo teus); sem isso, a triagem local continua sem descarregar modelo',
