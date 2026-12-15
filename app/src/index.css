@@ -177,3 +177,31 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
   #studio3d-root section[id], #studio3d-root div[id^=studio3d-] { scroll-margin-top: 92px !important; }
   #studio3d-cena canvas { height: min(58dvh, 420px) !important; }
 }
+
+/* horizontal-todas-paginas-fluxo-cobra-v249: telemovel deitado.
+   Navegacao passa para a esquerda e deixa de roubar altura; cabecalho fino;
+   galeria/chat/estudio/editores compactos com conteudo logo visivel. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .sm-app-root { display: grid !important; grid-template-columns: 76px minmax(0,1fr); grid-template-rows: 38px minmax(0,1fr); }
+  .sm-app-header { grid-column: 2; grid-row: 1; height: 38px !important; padding-left: .5rem; padding-right: .5rem; }
+  .sm-app-main { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; }
+  .sm-app-nav { grid-column: 1; grid-row: 1 / span 2; height: auto !important; width: 76px; display: flex !important; flex-direction: column; justify-content: center; gap: .35rem; border-top: 0; border-right: 1px solid rgba(255,255,255,.1); padding: .4rem; }
+  .sm-app-nav button { flex-direction: column; gap: .15rem; min-height: 56px !important; border-radius: .85rem; font-size: 10px; }
+  .sm-app-root > [role="alert"] { grid-column: 2; }
+  /* galeria: uma linha de acoes + pesquisa fina + pastas baixas */
+  .sm-gallery { max-width: none !important; }
+  .sm-gallery-toolbar { padding: .3rem .6rem .15rem !important; flex-wrap: nowrap !important; overflow-x: auto; }
+  .sm-gallery-toolbar button, .sm-gallery-toolbar label { min-height: 36px !important; }
+  .sm-gallery-search { padding: 0 .6rem .3rem !important; }
+  .sm-gallery-search button { min-height: 38px !important; flex-direction: row !important; gap: .45rem; border-radius: .85rem; }
+  .sm-gallery-folders { padding: .25rem .6rem !important; }
+  .sm-gallery-folders button { min-height: 36px !important; }
+  /* chat: home em grelha larga, compositor baixo */
+  .sm-chat-home { max-width: 880px !important; }
+  .sm-chat-home .grid { grid-template-columns: repeat(4, minmax(0,1fr)) !important; }
+  .sm-composer-input { min-height: 34px !important; }
+  /* estudio/editor/desenho/definicoes: sem ecra comido por barras */
+  .sm-studio-wrap { padding-bottom: .6rem !important; }
+  #studio3d-cena canvas { height: min(62dvh, 420px) !important; }
+  .editor-shell { padding-left: max(.25rem, env(safe-area-inset-left,0px)); padding-right: max(.25rem, env(safe-area-inset-right,0px)); }
+}

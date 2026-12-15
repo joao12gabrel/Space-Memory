@@ -285,8 +285,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
-      <div className="px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
+    <div className="sm-gallery flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
+      <div className="sm-gallery-toolbar px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
         <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         <label className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
@@ -310,7 +310,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
       </div>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
-      <div className="px-3 pb-1.5 grid grid-cols-2 gap-1.5">
+      <div className="sm-gallery-search px-3 pb-1.5 grid grid-cols-2 gap-1.5">
         <button type="button" onClick={toggleWebSearch} aria-expanded={webOpen} className="min-w-0 min-h-[52px] px-2 py-1.5 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20 flex flex-col items-center justify-center leading-tight active:scale-[0.99]">
           <span className="text-[13px] font-black text-center">🌐 Internet</span>
           <span className="text-[10px] font-bold opacity-80 text-center">fora da app · ex.: gato</span>
@@ -329,7 +329,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </div>
       )}
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
-      <div className={`px-3 pt-1.5 pb-1.5 border-b border-white/6 ${webOpen ? 'hidden' : ''}`}>
+      <div className={`sm-gallery-folders px-3 pt-1.5 pb-1.5 border-b border-white/6 ${webOpen ? 'hidden' : ''}`}>
         <div className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar" aria-label="Pastas de projeto: arrasta uma imagem para uma pasta">
           {projects.map((proj) => {
             const active = !showAllProjects && proj.id === activeProject.id;

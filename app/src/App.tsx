@@ -2781,7 +2781,7 @@ export default function App() {
       : 'Pronto';
 
   return (
-    <div className="no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
+    <div className="sm-app-root no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
       <header className="sm-app-header h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
@@ -2795,7 +2795,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v248
+            Space Memory · v249
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
@@ -2824,7 +2824,7 @@ export default function App() {
           <button type="button" aria-label="Fechar aviso" className="min-h-[32px] min-w-[32px] text-amber-200" onClick={() => setStorageWarning('')}>✕</button>
         </div>
       )}
-      <main className="flex-1 min-h-0 overflow-hidden">
+      <main className="sm-app-main flex-1 min-h-0 overflow-hidden">
         {activeTab === 'studio3d' ? (
           <Studio3DView gallery={gallery} activeProjectId={activeProject.id}
             stockKeys={{ pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey }}
