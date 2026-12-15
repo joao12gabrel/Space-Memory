@@ -16,6 +16,7 @@ import { ThreeViewport } from './ThreeViewport'; // react-321-duplicado-v209: se
 import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQuality, saveRenderMode, type Quality3D, type RenderMode3D } from '../services/realistic3d'; // motor-realista-webgl-godot-v202
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
+import { applyAllHybridFixes, applyHybridFix, diagnoseHybridFixes } from '../services/hybridFix'; // v287 hibrido visual+codigo um clique
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { applyBlueprintToProject, buildGameBlueprint } from '../services/gameBlueprintEcs'; // v267 seletor mapa fechado/género
 import { backupProjectIfUnsaved, deleteSavedGame, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, remixSavedGame, SAVED_GAMES_EVENT, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237+v245 projetos sincronizados/remix
@@ -850,6 +851,35 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               </span>
             ))}
           </div>
+          {/* v287 híbrido visual+código: deteta o que não bate certo na cena
+              (visual) e nos dados/lógica (código), mostra a correção e
+              aplica num clique — sem copiar código. Re-diagnostica sozinho. */}
+          {(() => { const fixes = diagnoseHybridFixes(project);
+            const sev = { erro: 'bg-red-400/15 border-red-300/40 text-red-100', aviso: 'bg-amber-400/15 border-amber-300/40 text-amber-100', melhoria: 'bg-sky-400/15 border-sky-300/40 text-sky-100' } as const;
+            return (
+            <div className="rounded-xl bg-cyan-400/8 border border-cyan-300/30 p-2.5 space-y-2" aria-label="Sugestões de correção híbridas visual e código">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-black flex-1">🔀 Híbrido visual+código · {fixes.length ? `${fixes.length} correção(ões) sugerida(s)` : 'sem problemas detetados'}</p>
+                {!!fixes.length && <button type="button" onClick={() => { const r = applyAllHybridFixes(project); update(r.project); setNotice(`🔀 Híbrido: ${r.applied.length} correção(ões) aplicadas num clique. Pré-visualiza para confirmar.`); }}
+                  className="min-h-[44px] px-3 rounded-lg bg-cyan-300 text-cyan-950 text-xs font-black">Aplicar todas</button>}
+              </div>
+              {!fixes.length && <p className="text-[11px] text-zinc-300">✓ Cena e código batem certo com o género (sistemas, bola, câmara, jogador, lógica). Se vires algo mal no preview, dá feedback ⭐ e pede a correção no chat.</p>}
+              {fixes.map((f) => (
+                <article key={f.id} className="rounded-lg bg-black/30 border border-white/10 p-2.5 space-y-1.5">
+                  <p className="text-xs font-black flex flex-wrap items-center gap-1.5">
+                    <span className={`text-[10px] px-1.5 py-0.5 rounded-full border ${sev[f.severity]}`}>{f.severity}</span>{f.title}
+                  </p>
+                  <p className="text-[11px] leading-relaxed text-zinc-200">👁️ <b>Visual:</b> {f.visual}</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-400">🧩 <b>Código/lógica:</b> {f.problem}</p>
+                  <details>
+                    <summary className="min-h-[36px] flex items-center text-[11px] font-bold text-cyan-200 cursor-pointer">Ver código da correção</summary>
+                    <pre className="mt-1 overflow-x-auto rounded-lg bg-zinc-950 border border-white/10 p-2 text-[11px] leading-relaxed text-emerald-200">{f.code}</pre>
+                  </details>
+                  <button type="button" onClick={() => { update(applyHybridFix(project, f.id)); setNotice(`🔀 Aplicado: ${f.title}. Pré-visualiza para confirmar.`); }}
+                    className="w-full min-h-[44px] rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">✓ {f.actionLabel} — um clique</button>
+                </article>
+              ))}
+            </div>); })()}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
             {slider('Gravidade', project.game?.gravity ?? DEFAULT_GAME3D.gravity, 4, 30, 1, (gravity) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), gravity } }), false)}
             {slider('Velocidade jogador', project.game?.moveSpeed ?? DEFAULT_GAME3D.moveSpeed, 1, 6, 0.1, (moveSpeed) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), moveSpeed } }), false)}
