@@ -225,7 +225,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   // Linha do tempo / histórico
   const [history, setHistory] = useState<HistorySnapshot[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
-  const [timelineOpen, setTimelineOpen] = useState(false); // editor-espacoso-v140: fechada por defeito
+  const [timelineOpen, setTimelineOpen] = useState(false); const [helpOpen,setHelpOpen]=useState(false); // v254 Help imagem // editor-espacoso-v140: fechada por defeito
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [markFrame, setMarkFrame] = useState<{ layerId: string; cx: number; cy: number; w: number; h: number; rot: number; flip: boolean } | null>(null);
   const historyRef = useRef<HistorySnapshot[]>([]);
@@ -2527,7 +2527,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-1 min-w-0">
+        <div className="flex flex-wrap items-center justify-end gap-1 min-w-0"><button type="button" onClick={()=>setHelpOpen(v=>!v)} aria-expanded={helpOpen} className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-black">🆘 Help</button>
           <button type="button" onClick={() => setHeaderMore((v) => !v)} aria-expanded={headerMore} aria-label="Fixar, avaliar OK ou não OK" className={`min-h-[44px] px-2 rounded-xl flex items-center justify-center gap-1 text-[11px] font-black ${headerMore ? 'bg-amber-300 text-zinc-950' : pinned || feedback ? 'bg-amber-300/20 text-amber-200 border border-amber-300/40' : 'bg-white/6 text-zinc-200'}`}>{pinned ? '★' : '☆'} Fixar/OK</button>
           {headerMore && (<>
           <button
@@ -2595,6 +2595,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </button>
         </div>
       </header>
+      {helpOpen&&<section className="shrink-0 max-h-[42dvh] overflow-y-auto border-b border-sky-300/30 bg-sky-950/95 p-3 text-xs leading-6 text-sky-50" aria-label="Help imagem">
+        <p className="font-black text-sm">🆘 Help imagem — editor + chat</p>
+        <p>No chat: <b>/help</b> ou <b>-help</b> · <b>/myphotos</b> lista · <b>/search gato</b> importa licenciado · <b>@foto</b> escolhe · <b>-fundo noite</b> troca ambiente.</p>
+        <p>Editar: “remove o fundo de @foto”, “aplica Animé a @foto”, “mais luz nesta foto”, “escreve «Olá»”.</p>
+        <p><b>Criar efeito novo:</b> “cria um efeito novo chamado Noite Neon com neon quente e cores vivas nesta foto” — o chat inventa a receita, aplica, guarda cópia e favorito reutilizável. Não estás limitado aos efeitos prontos.</p>
+        <button type="button" onClick={()=>setHelpOpen(false)} className="mt-1 min-h-[44px] px-4 rounded-xl bg-white/12 font-black">Fechar Help</button>
+      </section>}
 
       {headerMore && metaStatus && <p role="status" className="editor-status shrink-0 px-3 py-1.5 bg-amber-300/10 border-b border-amber-300/20 text-[11px] font-semibold text-amber-100">{metaStatus}</p>}
       {/* Linha do tempo visual da imagem */}

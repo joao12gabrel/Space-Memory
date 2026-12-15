@@ -10,7 +10,7 @@ import type { GalleryItem, Project } from '../types/spaceMemory';
 export type ChatGalleryStepKind =
   | 'help' | 'list' | 'web-search' | 'create-folder' | 'move' | 'rename'
   | 'pin' | 'feedback' | 'learn' | 'open-editor' | 'edit' | 'layer-name' | 'environment'
-  | 'favorite-list' | 'favorite-apply' | 'favorite-save'; // estilos-favoritos-v181
+  | 'favorite-list' | 'favorite-apply' | 'favorite-save' | 'custom-effect'; // v254 // estilos-favoritos-v181
 
 export interface ChatGalleryStep {
   kind: ChatGalleryStepKind;
@@ -26,6 +26,7 @@ export interface ChatGalleryStep {
   envQuery?: string; // fundo-ambiente-v177: ambiente/fundo novo pedido (-fundo noite)
   favoriteQuery?: string; // estilos-favoritos-v181: nome do favorito a aplicar
   favoriteName?: string; // estilos-favoritos-v181: nome ao guardar favorito
+  customEffectName?: string; // v254
 }
 
 export interface ChatGalleryTask {
@@ -142,11 +143,18 @@ export function parseChatGalleryTask(
   const steps: ChatGalleryStep[] = [];
 
   if (/^[-*]?(ajuda|comandos)\s+(galeria|fotos?|imagens?)\b/.test(t) || t === '-galeria' || t === '*galeria' ||
-      /^\/(ajuda|help|comandos)(\s+(galeria|fotos?|imagens?))?$/.test(t) || t === '/search' || t === '/buscar' || /^[-*/](fundo|ambiente|background)$/.test(t) || /\b(como (uso|usar|funciona)|explica)\b[^.?!]{0,40}\b(chat|galeria|@foto|fotos)\b/.test(t)) {
+      /^[-*/](ajuda|help|comandos)(\s+(galeria|fotos?|imagens?|editor|efeitos?))?$/.test(t) || t === '/search' || t === '/buscar' || /^[-*/](fundo|ambiente|background)$/.test(t) || /\b(como (uso|usar|funciona)|explica)\b[^.?!]{0,40}\b(chat|galeria|@foto|fotos)\b/.test(t)) {
     return { steps: [{ kind: 'help' }], mention, useLatest, instruction: raw };
   }
 
 
+  // v254 chat cria efeito NOVO (não só os prontos do editor)
+  const customMatch = raw.match(/\b(?:cria|criar|inventa|inventar|faz|fazer|gera|gerar)\b[^.?!]{0,24}?\b(?:um\s+)?efeito\s+(?:novo\s+)?(?:chamado\s+["'«]?([^"'».,;!?]{2,48})["'»]?)?/i)
+    || raw.match(/\bnovo efeito\b\s*(?:chamado\s+["'«]?([^"'».,;!?]{2,48})["'»]?)?/i);
+  if (customMatch) {
+    const nm=(customMatch[1]||'').replace(/\s+(?:com|para|nesta|na|em)\b.*$/i,'').trim();
+    return { steps:[{kind:'custom-effect',customEffectName:nm||undefined}], mention, useLatest: useLatest||!mention, instruction:raw };
+  }
   // estilos-favoritos-v181: /favoritos · aplica o meu favorito X a @foto ·
   // guarda este estilo como favorito chamado X
   if (/^[-*/](favoritos?|estilos?|myfavorites?|favorites?)\b/.test(t) ||
@@ -347,7 +355,7 @@ export function buildTaskSuggestions(label: string, folderName?: string): string
 }
 
 export const CHAT_GALLERY_HELP = [
-  '📸 **Chat ligado à galeria** — a mesma edição do editor, mas a falar aqui. Como funciona:',
+  '🆘 **Help imagem** — `/help` ou `-help`.\n📸 **Chat ligado à galeria** — a mesma edição do editor, mas a falar aqui. Como funciona:',
   '1️⃣ Escolhe a foto: `/myphotos` (ou `-fotos`) lista a galeria aqui no chat; escreve `@` e toca na miniatura, ou diz `@nome da foto`. Também podes anexar uma foto e dizer o que queres.',
   '2️⃣ Diz a tarefa em linguagem simples e eu executo passo a passo, mostro o resultado aqui no chat e guardo uma cópia nova na galeria (o original fica intacto).',
   '• `/search gato` (ou `-buscar gato`) — pesquisar nas bibliotecas licenciadas (Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash com a tua chave) e importar com atribuição guardada',
@@ -358,5 +366,6 @@ export const CHAT_GALLERY_HELP = [
   '• ⭐ Favoritos: “guarda este estilo como favorito chamado Noite neon” guarda a receita (efeito+opções); `/favoritos` lista os teus estilos; “aplica o meu favorito Noite neon a @carro” reutiliza — a IA aprende como gostas de editar',
   '• “Cria a pasta Viagens e mete @praia lá” — organizar por pastas',
   '• “Renomeia @carro para Audi”, “Fixa @gato”, “Aprende @gato”, “Abre @gato no editor”',
+  '✨ **Efeito novo inventado pelo chat:** “cria um efeito novo chamado Noite Neon com neon quente e cores vivas nesta foto” — crio a receita, aplico e guardo como favorito reutilizável.',
   'Exemplo completo: escreve `/myphotos`, toca numa foto para ficar `@carro` e depois escreve `-fundo noite`.',
 ].join('\n');

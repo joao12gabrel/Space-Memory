@@ -68,7 +68,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const pressedRef = useRef(new Set<GameAction>());
   const imageCacheRef = useRef(new Map<string,HTMLImageElement>());
   const pausedRef = useRef(false);
-  const [profileId,setProfileId]=useState(()=>game.controlProfile||'platform'); // v253 perfil do projeto/blueprint manda, nao localStorage antigo
+  const [profileId,setProfileId]=useState(()=>logic.blueprint?.genre||game.controlProfile||'platform'); // v254 blueprint/shooter manda no perfil
   const profile=controlProfile(profileId);
   const swipeCameraOn=resolveSwipeCamera(logic.swipeCamera,profileId); // v236 ligado em TODOS os jogos, so desliga a pedido
   const profileRef=useRef(profile); profileRef.current=profile;
@@ -862,7 +862,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
     <div ref={rootRef} data-game-preview="memoria-semantica-recast-mapa-projeto-partilha-v238 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
       className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
-      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:game.cameraYaw??-18,pitch:Math.max(22,game.cameraPitch??27),zoom:Math.max(1.3,game.cameraZoom??1.38)}}
+      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:Number(game.cameraYaw)||-18,pitch:Math.max(22,Number(game.cameraPitch)||27),zoom:Math.max(1.3,Number(game.cameraZoom)||1.38)}}
         quality={loadQuality()} imageById={imageById} focusId={hud.spectator?(hud.freeCam?'__spectator_cam__':hud.spectatorId||activeId||player.id):activeId||player.id} onError={()=>setThreeFailed(true)}
         projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponsOn?weaponAt(weaponIndex).id:'punho'}
         className="absolute inset-0 block w-full h-full touch-none" />}
@@ -873,7 +873,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {player&&swipeCameraOn&&<div {...swipeHandlers} aria-label="Desliza o dedo para rodar a câmara" data-swipe-camera="swipe-animais-semaforos-som-espacial-v236"
         className="absolute inset-0 z-[5] touch-none select-none" />}
 
-      <header className="absolute top-0 inset-x-0 z-20 px-3 pt-safe pb-2 flex items-center gap-2 bg-gradient-to-b from-black/75 to-transparent">
+      <header className="absolute top-0 inset-x-0 z-20 pointer-events-none [&_button]:pointer-events-auto px-3 pt-safe pb-2 flex items-center gap-2 bg-gradient-to-b from-black/75 to-transparent">
         <button type="button" onClick={onClose} className="min-h-[44px] px-3 rounded-xl bg-white/14 backdrop-blur text-sm font-bold flex items-center gap-1.5">
           <ArrowLeft className="w-4 h-4"/> Estúdio</button>
         <div className="flex-1 min-w-0">
@@ -918,7 +918,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <p className="text-[11px] font-black drop-shadow">😮‍💨 Fôlego {hud.stamina}%{hud.stamina<=1?' · cansado':''}</p>
         <div className="h-2.5 rounded-full bg-black/70 border border-white/40 overflow-hidden"><div className="h-full transition-[width] duration-150" style={{width:`${hud.stamina}%`,background:hud.stamina<25?'#f97316':'#38bdf8'}}/></div>
       </div>}
-      <div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw]">
+      <div className="absolute z-20 left-2 top-[68px] flex flex-col gap-1.5 max-w-[46vw] pointer-events-none [&_button]:pointer-events-auto">
         {candidates.length>1&&<div className="flex gap-1.5 overflow-x-auto max-w-[72vw] pb-1" aria-label="Trocar personagem">
           {candidates.map(c=><button key={c.id} type="button" aria-pressed={c.id===activeId}
             onClick={()=>{startAudio();switchRequestRef.current=c.id;}}
@@ -1034,8 +1034,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
       {/* npc-ia-local-menus-agua-controlos-v225: menu personalizado Start/Loja/Configurações */}
       {(menuOpen||paused)&&logic.menuEnabled&&(
-        <section className="absolute z-40 inset-0 grid place-items-center bg-black/55 backdrop-blur-[2px] p-4 overflow-y-auto" aria-label="Menu do jogo">
-          <div className={`w-full max-w-md rounded-3xl border p-5 text-center space-y-3 shadow-2xl ${logic.menuStyle==='neon'?'bg-zinc-950/95':logic.menuStyle==='fantasy'?'bg-[#1c1207]/95':logic.menuStyle==='racing'?'bg-[#160b0b]/95':'bg-zinc-950/92'}`}
+        <section className="absolute z-40 inset-x-0 bottom-0 grid place-items-center p-3 overflow-y-auto pointer-events-none" aria-label="Menu do jogo"> {/* v254 popup nao bloqueia camara */}
+          <div className={`pointer-events-auto w-full max-w-md rounded-3xl border p-4 text-center space-y-3 shadow-2xl ${logic.menuStyle==='neon'?'bg-zinc-950/95':logic.menuStyle==='fantasy'?'bg-[#1c1207]/95':logic.menuStyle==='racing'?'bg-[#160b0b]/95':'bg-zinc-950/92'}`}
             style={{borderColor:logic.menuColor,boxShadow:`0 0 34px ${logic.menuColor}55`}}>
             <p className="text-4xl" aria-hidden>{logic.menuStyle==='fantasy'?'🏰':logic.menuStyle==='racing'?'🏁':logic.menuStyle==='neon'?'🕹️':'🎮'}</p>
             <h3 className="text-2xl font-black" style={{color:logic.menuColor}}>{logic.menuTitle||project.name}</h3>

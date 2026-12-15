@@ -25,6 +25,7 @@ export interface FavoriteStyle {
   opts: Required<Omit<EffectOptions, 'intensity'>>;
   /** Ajustes de luz/curvas/nitidez guardados com a receita (opcional). */
   adjustments?: Partial<ImageAdjustments>;
+  recipe?: string[]; // v254 efeito novo criado pelo chat
   source: 'editor' | 'chat' | 'trace';
   /** Avaliação do João: 👍 bom / 👎 mau (mau nunca vira favorito). */
   rating?: 'ok' | 'nok';
@@ -64,6 +65,7 @@ export function parseFavoriteStyles(raw: unknown): FavoriteStyle[] {
       },
       adjustments: r.adjustments && typeof r.adjustments === 'object'
         ? (r.adjustments as Partial<ImageAdjustments>) : undefined,
+      recipe: Array.isArray(r.recipe) ? r.recipe.filter(x=>typeof x==='string').slice(0,4) : undefined,
       source: r.source === 'chat' || r.source === 'trace' ? r.source : 'editor',
       rating: r.rating === 'ok' || r.rating === 'nok' ? r.rating : undefined,
       uses: Math.max(0, Math.floor(clampNum(r.uses, 0, 9999, 0))),
@@ -94,13 +96,13 @@ export function saveFavoriteStyles(list: FavoriteStyle[]): boolean {
 }
 
 /** Assinatura da receita: mesmo efeito+opções+ajustes = mesmo favorito. */
-export function favoriteSignature(f: Pick<FavoriteStyle, 'effectId' | 'intensity' | 'opts' | 'adjustments'>): string {
+export function favoriteSignature(f: Pick<FavoriteStyle, 'effectId' | 'intensity' | 'opts' | 'adjustments' | 'recipe'>): string {
   const adj = f.adjustments || {};
   const adjKeys = ['brightness', 'contrast', 'saturation', 'temperature',
     'curveShadows', 'curveMidtones', 'curveHighlights', 'levelsBlack',
     'levelsWhite', 'levelsGamma', 'sharpness', 'effect', 'effectIntensity'] as const;
   return [
-    f.effectId, f.intensity,
+    f.effectId, (f.recipe||[]).join('+'), f.intensity,
     f.opts.light, f.opts.contrast, f.opts.saturation, f.opts.warmth,
     Math.round(f.opts.split * 100),
     ...adjKeys.map((k) => String((adj as Record<string, unknown>)[k] ?? '')),
@@ -115,6 +117,7 @@ export interface NewFavoriteInput {
   intensity?: number;
   opts?: Partial<Required<Omit<EffectOptions, 'intensity'>>>;
   adjustments?: Partial<ImageAdjustments>;
+  recipe?: string[];
   source?: FavoriteStyle['source'];
   rating?: 'ok' | 'nok';
 }
@@ -157,6 +160,7 @@ export function upsertFavoriteStyle(
       split: clampNum(input.opts?.split, 0.1, 0.9, 0.5),
     },
     adjustments: input.adjustments,
+    recipe: input.recipe?.slice(0,4),
     source: input.source || 'editor',
     rating: input.rating,
     uses: 0,

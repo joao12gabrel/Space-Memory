@@ -54,6 +54,10 @@ import { runEndToEndFlow } from '../services/endToEndFlow'; // v249
 import { validateGameRoutePrecedence, validateSubwayEndless } from '../services/chatCreator'; // v250+v251
 import { validateBlueprintEcs } from '../services/gameBlueprintEcs'; // v252
 import { validateGalleryTitle } from '../services/galleryTitle'; // v253
+import { validateCustomEffects } from '../services/customEffects'; // v254
+import { parseChatGalleryTask } from '../services/chatGalleryTasks';
+import { parseGame3DChatCommand } from '../services/game3d';
+import { parseCreatorCommand } from '../services/chatCreator';
 import { exportLearningLoopJsonl, learningStats, loadLearningEvents, validateLearningLoop } from '../services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { buildAnswerQuality } from '../services/answerQuality';
 import { createTasksIcs, isValidLocalDateTime } from '../services/productivityTools';
@@ -435,6 +439,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('video-referencia-captura-v247','Video referencia fotogramas + captura erro v247',()=>({ok:validateVideoReference(),detail:'YouTube metadados/legendas/3 fotogramas URL sem guardar video; video local fotogramas no aparelho; captura de erro ligada ao contexto.'}));
     runCheck('mediabunny-webcodecs-v248','Video local Mediabunny+WebCodecs leve v248',()=>({ok:validateMediabunnyFrames(),detail:'Mediabunny lazy + WebCodecs do aparelho extrai ate 4 fotogramas JPEG pequenos sem enviar/guardar video; sem WebCodecs/codec cai para fallback video+seek+canvas.'}));
     runCheck('subway-endless-v250','Subway/endless: loop, comboios, 3 faixas, moedas, controlos v250',()=>({ok:validateSubwayEndless(),detail:'Prompt Subway ativa endless cidade, loop 48, faixas/moedas/controlos e passos.'}));
+    runCheck('chat-cria-efeitos-novos-help-v254','Help + efeito novo + shooter/intent v254',()=>({ok:validateCustomEffects()&&parseChatGalleryTask('/help')?.steps[0].kind==='help'&&parseChatGalleryTask('cria um efeito novo chamado Neon Quente nesta foto')?.steps[0].kind==='custom-effect'&&parseCreatorCommand('cria um jogo de tiros')?.genre==='fps'&&parseGame3DChatCommand('apaga o jogo Arena e pré-visualiza')?.kind==='delete-game',detail:'Help, receita nova guardável, tiros=fps, destrutivo vence preview.'}));
     runCheck('blueprint-manda-cena-v253','Blueprint manda cena/câmara/sistemas v253',()=>({ok:validateBlueprintEcs()&&validateGalleryTitle(),detail:'Subway: carris/comboios/moedas pequenas sem armas/inventário; depois pesca: ilha/cais/peixes sem comboios, oxigénio/peixes; título árabe vira PT.'}));
     runCheck('rota-criacao-jogo-v251','Rota criação jogo: género/ambiente/noite/controlos v251',()=>({ok:validateGameRoutePrecedence(),detail:'Subway com moedas não cai em lógica genérica; corrida cidade noite aplica racing+cidade+noite e substitui cena antiga (não Plataformas).'}));
     runCheck('horizontal-fluxo-cobra-v249','Horizontal todas paginas + fluxo entrada-saida/cobra v249',()=>{const f=runEndToEndFlow();return {ok:f.ok,detail:`${f.detail}. Total ${f.totalMs.toFixed(1)}ms.`};});

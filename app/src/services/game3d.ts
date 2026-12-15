@@ -46,6 +46,11 @@ export function parseGame3DChatCommand(text: string): Game3DChatCommand | null {
   if (/^\/(jogo|jogo3d|game|game3d)\s+(ajuda|help)\b/.test(t) || /como (crio|faco|programo|uso).{0,36}jogo/.test(t)) {
     return { kind: 'help', role, mention, name, animation, instruction: raw };
   }
+  // v254 intent: destrutivo vence preview na mesma frase (nunca abrir popup/jogo por engano)
+  if (/\b(apaga|apagar|elimina|eliminar|remove|remover|destroi|destruir)\b.{0,32}\bjogo\b/.test(t) && !/\b(nao|não)\s+(apaga|elimina|remove)/.test(t)) {
+    const gameName = raw.match(/jogo\s+(?:chamado\s+)?["“]?([\p{L}\p{N} _-]{1,32}?)(?:["”]|\s+e\s+(?:pre|pré|jogar|testar)|$)/iu)?.[1]?.trim();
+    return { kind:'delete-game', role, mention, name: gameName || name, animation, instruction: raw };
+  }
   if (/^\/(preview|previsualizar|jogar|testar-jogo)\b/.test(t)
     || /\b(pre[- ]?visualizar|previsualizacao|testar|jogar|abrir)\b.{0,28}\bjogo\b/.test(t)
     || /\bjogo\b.{0,28}\b(pre[- ]?visualizar|testar|jogar)\b/.test(t)) {

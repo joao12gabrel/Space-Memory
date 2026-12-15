@@ -75,7 +75,7 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
   }
   if (/\bjogo\b/.test(t) || /\b(mundo|mapa|nivel|fase)\b/.test(t) && /\b(com|de|tipo)\b/.test(t)) {
     const genre = /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(t) ? 'endless' // v250 antes de corrida
-      : /futebol|bola|desporto|esporte/.test(t) ? 'sports' : /tiro|fps|arma|guerra/.test(t) ? 'fps'
+      : /futebol|bola|desporto|esporte/.test(t) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'fps'
       : /corrida|carro|kart|racing|velocidade/.test(t) ? 'racing' : /luta|boxe|murro/.test(t) ? 'fighting'
       : /terror|horror|sobrevivencia/.test(t) ? 'survival'
       : /puzzle|quebra|labirinto/.test(t) ? 'puzzle'

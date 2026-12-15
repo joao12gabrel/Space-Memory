@@ -56,11 +56,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(true);
-  const [camera, setCameraState] = useState<Camera3D>(() => { const bp:any=(project.game?.logic as any)?.blueprint; return normalizeCamera(bp?.camera?{yaw:bp.camera.yaw,pitch:bp.camera.pitch,zoom:bp.camera.zoom}:{ yaw: project.game?.cameraYaw ?? -18, pitch: project.game?.cameraPitch ?? 20, zoom: project.game?.cameraZoom ?? 1.55 }); }) // v253 camara do blueprint
+  const [camera, setCameraState] = useState<Camera3D>(() => { const bp:any=(project.game?.logic as any)?.blueprint; return normalizeCamera(bp?.camera?{yaw:bp.camera?.yaw,pitch:bp.camera?.pitch,zoom:bp.camera?.zoom}:{ yaw: project.game?.cameraYaw ?? -18, pitch: project.game?.cameraPitch ?? 20, zoom: project.game?.cameraZoom ?? 1.55 }); }) // v253 camara do blueprint
   const setCamera = (next: Camera3D | ((c: Camera3D) => Camera3D)) =>
     setCameraState((prev) => normalizeCamera(typeof next === 'function' ? (next as (c: Camera3D) => Camera3D)(normalizeCamera(prev)) : next)); // yaw-null-personagem-real-menus-v186
   const bpCamKeyRef = useRef('');
-  useEffect(() => { const bp:any=(project.game?.logic as any)?.blueprint; const key=bp?`${bp.sceneKind}:${bp.title}:${bp.camera?.yaw}:${bp.camera?.pitch}`:''; if(key&&key!==bpCamKeyRef.current){bpCamKeyRef.current=key;setCameraState(normalizeCamera({yaw:bp.camera.yaw,pitch:bp.camera.pitch,zoom:bp.camera.zoom}));} }, [project.game?.logic]); // v253 novo jogo = nova camara
+  useEffect(() => { const bp:any=(project.game?.logic as any)?.blueprint; const key=bp?.camera?`${bp.sceneKind}:${bp.title}:${bp.camera?.yaw}:${bp.camera?.pitch}`:''; if(key&&key!==bpCamKeyRef.current){bpCamKeyRef.current=key;setCameraState(normalizeCamera({yaw:bp.camera?.yaw,pitch:bp.camera?.pitch,zoom:bp.camera?.zoom}));} }, [project.game?.logic]); // v254 yaw crash guard
   const [notice, setNotice] = useState('');
   useEffect(() => { // v215 aviso desaparece sozinho (ecrã limpo)
     if (!notice) return; const id = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(id);
@@ -1268,7 +1268,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                   <button type="button" aria-label={`Remix do jogo ${g.name} como versão seguinte`} onClick={() => { const r = remixSavedGame(savedGames, g.id); if (r) { setSavedGames(r.list); update(r.game.project); setSelectedId(null); setNotice(`🔁 Remix criado: «${r.game.name}» v${r.game.version} reutiliza mapa/regras/armas/cheats de «${g.name}» — original intacto. Edita esta versão ou pede no chat.`); scrollToSection('studio3d-cena'); } }}
                     className="min-h-[42px] px-2.5 rounded-lg bg-violet-400 text-violet-950 text-xs font-black">🔁 Remix</button>
                   <button type="button" aria-label={`Apagar jogo guardado ${g.name}`} onClick={() => { if (confirmDeleteId !== g.id) { setConfirmDeleteId(g.id); setNotice(`⚠️ Apagar “${g.name}” de vez? Toca outra vez no lixo para confirmar — só apaga quando abandonares o projeto.`); return; } const next=deleteSavedGame(savedGames,g.id); setSavedGames(next); setConfirmDeleteId(''); setNotice(`🗑 Jogo guardado “${g.name}” apagado dos Projetos de jogos, do menu e do chat (cena atual intacta).`); }}
-                    className={`min-h-[42px] min-w-[40px] rounded-lg ${confirmDeleteId===g.id?'bg-red-500 text-white':'bg-red-400/15 text-red-200'}`}><Trash2 className="w-4 h-4 mx-auto" /></button>
+                    onPointerDown={(e)=>e.stopPropagation()} className={`relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black ${confirmDeleteId===g.id?'bg-red-500 text-white':'bg-red-400/15 text-red-200'}`}>{confirmDeleteId===g.id?'Apagar?':'✕'}</button> {/* v254 X projeto clicavel */}
                 </div>
               ))}
             </div>

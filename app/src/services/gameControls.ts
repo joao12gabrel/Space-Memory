@@ -62,7 +62,7 @@ export function controlProfileFromText(text:string):ControlProfileId|null{
  if(/\b(estrategia|rts|exercito|tropas|tabuleiro)\b/.test(t))return'strategy';
  if(/\b(ritmo|musica|musical|notas)\b/.test(t))return'rhythm';
  if(/\b(simulacao|construcao|construir cidade|fazenda|gestao)\b/.test(t))return'simulation';
- if(/\b(fps|arena|tiro|disparar)\b/.test(t))return'fps';
+ if(/\b(fps|arena|tiros?|disparos?|disparar|atirador|shooter)\b/.test(t))return'fps'; // v254 tiros plural
  if(/\b(corrida|carro|racing|kart)\b/.test(t))return'racing';
  if(/\b(puzzle|labirinto|quebra cabeca)\b/.test(t))return'puzzle';
  if(/\b(rpg|aventura|minecraft|sandbox)\b/.test(t))return'adventure';

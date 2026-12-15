@@ -251,9 +251,9 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   className="min-h-[44px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
                   onClick={()=>{const r=remixSavedGame(savedGames,g.id);if(r){setSavedGames(r.list);onOpenSavedGame?.(r.game);onClose();}}}>🔁</button>
                 <button type="button" aria-label={`Apagar jogo ${g.name}`} title={confirmGameDelete===g.id?'Toca outra vez para apagar de vez (Estúdio + menu + chat)':'Apagar jogo'}
-                  className={`min-h-[44px] min-w-[40px] rounded-lg ${confirmGameDelete===g.id?'bg-red-500 text-white':'bg-red-400/12 text-red-200'}`}
+                  onPointerDown={(e)=>e.stopPropagation()} className={`relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black ${confirmGameDelete===g.id?'bg-red-500 text-white':'bg-red-400/12 text-red-200'}`}
                   onClick={()=>{if(confirmGameDelete!==g.id){setConfirmGameDelete(g.id);return;}setSavedGames(deleteSavedGame(savedGames,g.id));setConfirmGameDelete('');}}>
-                  <Trash2 className="w-4 h-4 mx-auto" /></button>
+                  {confirmGameDelete===g.id?'Apagar?':'✕'}</button> {/* v254 X projeto */}
               </div>))}
             {confirmGameDelete && <p className="px-1 text-[11px] text-red-200">⚠️ Toca outra vez no lixo para apagar de vez — sai dos Projetos de jogos, do menu e do chat.</p>}
           </section>

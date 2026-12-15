@@ -104,6 +104,7 @@ import {
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
+import { applyCustomEffectRecipe, buildCustomEffectRecipe } from './services/customEffects'; // v254
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageSource } from './services/imageWebSearch';
 import { detectBorderColor, hexToRgb, removeConnectedColorBackground } from './services/colorBackground';
 import { compositeEnvironment, environmentPresetFor } from './services/environmentSwap'; // fundo-ambiente-v177
@@ -408,6 +409,7 @@ export default function App() {
       activeConversation.messages.filter((m) => m.role === 'user').map((m) => m.content),
       projects.map((p) => p.name),
     );
+    const lastUser=[...activeConversation.messages].reverse().find(m=>m.role==='user')?.content||''; if(/pre[- ]?visualizar|jogar|cria.*jogo|apaga.*jogo/i.test(lastUser)) return null; // v254 popup nao bloqueia preview
     return found && !isSuggestionDismissed(found.topic, activeConversation.id) ? found : null;
   }, [activeProject, activeConversation, projects, suggestionTick]);
 
@@ -796,6 +798,20 @@ export default function App() {
           continue;
         }
 
+        if (step.kind === 'custom-effect') { // v254 inventa, aplica e guarda
+          if (!focusItem) { problems.push('Anexa uma foto ou escolhe com @nome para eu criar e aplicar o efeito novo.'); continue; }
+          const recipe = buildCustomEffectRecipe(task.instruction, step.customEffectName);
+          setThinkingStatus(`A criar efeito novo “${recipe.name}”: ${recipe.description}…`);
+          const source = focusItem;
+          const url = await applyCustomEffectRecipe(await ensureImageDataUrl(source.imageUrl), recipe);
+          const savedFav = upsertFavoriteStyle(loadFavoriteStyles(), { name:recipe.name, effectId:recipe.steps[0], effectLabel:recipe.name, kind:'code', intensity:88, opts:recipe.opts, recipe:recipe.steps, source:'chat', rating:'ok' });
+          if (savedFav.saved) saveFavoriteStyles(savedFav.list);
+          const dims = await loadCanvasImage(url).then((img)=>({width:img.naturalWidth,height:img.naturalHeight})).catch(()=>({width:source.width,height:source.height}));
+          resultItem = { ...source, id:`img_chat_custom_${Date.now()}`, name:`${galleryItemLabel(source)} · ✨ ${recipe.name}`.slice(0,60), imageUrl:url, originalUrl:source.originalUrl||source.imageUrl, layers:undefined, adjustments:undefined, svgCode:undefined, createdAt:Date.now(), width:dims.width, height:dims.height, provider:'Chat · efeito novo criado', feedbackNote:`Efeito novo criado pelo chat: ${recipe.name} = ${recipe.description}; receita ${recipe.steps.join('>')}. Reutilizar: aplica o meu favorito ${recipe.name} a @foto.`, learningStatus:source.trainingExcluded?undefined:'pending' };
+          nextGallery=[resultItem,...nextGallery]; focusItem=resultItem;
+          done.push(`✨ **Efeito novo criado: “${recipe.name}”** (${recipe.description}). Apliquei nesta foto, guardei cópia nova na galeria e guardei a receita nos favoritos — reutiliza com “aplica o meu favorito ${recipe.name} a @foto”. Original intacto. Ficou bom? Diz 👍/👎 para eu aprender.`);
+          continue;
+        }
         // estilos-favoritos-v181: ⭐ favoritos/receitas pelo chat
         if (step.kind === 'favorite-list') {
           const favs = loadFavoriteStyles();
@@ -839,7 +855,7 @@ export default function App() {
           const codeId = effect?.kind === 'ai'
             ? ({ 'anime-ia': 'anime', 'cartoon3d-ia': 'cartoon', 'marcador-ia': 'esboco-marcador', 'noite-ia': 'noite' } as Record<string, string>)[fav.effectId] || 'auto-ajuste'
             : fav.effectId;
-          const url = await applyEffectToDataUrl(await ensureImageDataUrl(source.imageUrl), codeId, { intensity: fav.intensity / 100, ...fav.opts }, 1536);
+          const url = fav.recipe?.length ? await applyCustomEffectRecipe(await ensureImageDataUrl(source.imageUrl), {steps:fav.recipe,opts:fav.opts}) : await applyEffectToDataUrl(await ensureImageDataUrl(source.imageUrl), codeId, { intensity: fav.intensity / 100, ...fav.opts }, 1536); // v254 receita nova
           saveFavoriteStyles(recordFavoriteUse(favs, fav.id));
           const dims = await loadCanvasImage(url).then((img) => ({ width: img.naturalWidth, height: img.naturalHeight })).catch(() => ({ width: source.width, height: source.height }));
           resultItem = {
@@ -2814,7 +2830,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v253
+            Space Memory · v254
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>

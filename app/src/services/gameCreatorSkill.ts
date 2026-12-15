@@ -51,7 +51,7 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
 export function buildBlueprint(instruction: string, fromImage = false, imageHint = ''): GameBlueprint {
   const t = normText(`${instruction} ${imageHint}`);
   const genre = /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
-    : /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiro|fps|arma|guerra/.test(t) ? 'FPS/arena'
+    : /futebol|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
     : /corrida|carro/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
     : /minecraft|voxel|blocos/.test(t) ? 'sandbox voxel' : 'aventura/plataformas';
