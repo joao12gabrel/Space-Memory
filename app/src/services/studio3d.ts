@@ -277,6 +277,16 @@ export function sanitizeGame3DConfig(game: Partial<Game3DConfig> | null | undefi
   };
 }
 
+
+// personagem-em-pe-v216: jogador/personagem/GLB nunca deitado por rotação
+// guardada (~90/180° de slider/keyframe antigo) — volta a ficar em pé.
+export function uprightDeg(v: unknown, fb: number, kind?: string, role?: unknown): number {
+  const raw = clamp(finiteOr(v, fb), -360, 360);
+  if (role !== 'player' && kind !== 'character' && kind !== 'glb' && kind !== 'sprite') return raw;
+  const norm = ((raw % 360) + 360) % 360;
+  const signed = norm > 180 ? norm - 360 : norm;
+  return Math.abs(signed) > 40 ? 0 : signed;
+}
 export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, index = 0): Object3D {
   const o = (raw || {}) as Partial<Object3D>;
   const kind = (OBJECT_KINDS.has(String(o.kind)) ? o.kind : 'cube') as Object3DKind;
@@ -305,7 +315,7 @@ export function sanitizeObject3D(raw: Partial<Object3D> | null | undefined, inde
     opacity: clamp(finiteOr(o.opacity, 1), 0.05, 1),
     glb: glb ? (glb.repairVersion === GLB_REPAIR_VERSION ? glb : repairGlbMesh(glb)) : undefined,
     x: clamp(finiteOr(o.x, base.x), -96, 96), y: clamp(finiteOr(o.y, base.y), -24, 48), z: clamp(finiteOr(o.z, base.z), -96, 96),
-    rx: clamp(finiteOr(o.rx, base.rx), -360, 360), ry: clamp(finiteOr(o.ry, base.ry), -360, 360), rz: clamp(finiteOr(o.rz, base.rz), -360, 360),
+    rx: uprightDeg(o.rx, base.rx, kind, o.role), ry: clamp(finiteOr(o.ry, base.ry), -360, 360), rz: uprightDeg(o.rz, base.rz, kind, o.role), // personagem-em-pe-v216
     sx: clamp(Math.abs(finiteOr(o.sx, base.sx)) || base.sx, 0.05, 24),
     sy: clamp(Math.abs(finiteOr(o.sy, base.sy)) || base.sy, 0.05, 24),
     sz: clamp(Math.abs(finiteOr(o.sz, base.sz)) || base.sz, 0.05, 24),

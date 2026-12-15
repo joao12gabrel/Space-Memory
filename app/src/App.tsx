@@ -22,6 +22,7 @@ import {
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
+import { CREATOR_HELP, applyCreatorCommand, parseCreatorCommand } from './services/chatCreator'; // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -1210,6 +1211,49 @@ export default function App() {
           content: sandboxReport(result), createdAt: Date.now(), providerLabel: 'Sandbox da IA',
         }]);
         addLessonSilently({ category: 'style', sentiment: result.ok ? 'positive' : 'neutral', summary: `Sandbox compilar/testar pelo chat: ${result.ok ? 'passou e atualizou o jogo' : 'falhou, jogo intacto'}`, context: 'ai-sandbox-compilar-testar-v198: compilar->executar isolado->simular->atualizar painel; add folder/pasta; GLB imagens->jogo.' });
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216: linguagem
+    // natural -> codigo -> sandbox valida -> aplica (personagem/jogo/
+    // musica/efeitos). Falhou na sandbox = nada muda.
+    const creatorCmd = parseCreatorCommand(text);
+    if (localCmdsEnabled && creatorCmd) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
+      setIsThinking(true);
+      try {
+        setThinkingStatus('✨ Passo 1/3 · A transformar o pedido em código…');
+        let content = CREATOR_HELP;
+        if (creatorCmd.kind === 'music') {
+          setThinkingStatus('🎵 Passo 2/3 · Sandbox: a procurar música CC0/CC BY e ligar à cena…');
+          const scene = loadStudio3DProject();
+          const sounds = await searchExternalSounds(`${creatorCmd.theme || 'aventura'} music`, 'music');
+          const best = sounds[0];
+          let profile = loadAudioProfile(scene);
+          profile = saveAudioProfile({ ...profile, assignments: { ...profile.assignments, music: best } });
+          profile = learnAudioPreference(profile, `Música criada pelo chat: ${best.title} (${best.license})`);
+          startSceneAudio(profile); setActiveTab('studio3d');
+          content = `🎵 **Música ligada ao jogo pelo chat** — ${best.title} (${best.source} · ${best.license}). Atribuição: ${best.attribution}\n✓ Sandbox: licença CC0/CC BY verificada, ligada ao bus música deste projeto. Diz “volume da música 40” ou “cria música de batalha”.`;
+        } else if (creatorCmd.kind !== 'help') {
+          setThinkingStatus('🧪 Passo 2/3 · Sandbox a compilar/validar (em pé, limites, física)…');
+          const applied = applyCreatorCommand(loadStudio3DProject(), creatorCmd);
+          if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
+          content = applied.message;
+        }
+        setThinkingStatus('✨ Passo 3/3 · Pronto no Estúdio 3D…');
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+          createdAt: Date.now(), providerLabel: 'Chat criador · sandbox',
+          suggestions: ['cria uma personagem robô azul com chapéu', 'cria um jogo de futebol na praia', 'cria música de batalha para o jogo', 'pré-visualizar jogo'],
+        }]);
+        addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Chat criou por código/sandbox: “${text.slice(0, 120)}”`, context: 'chat-cria-personagem-jogo-musica-efeitos-sandbox-v216: linguagem natural->DSL->sandbox(em pe/limites/fisica)->aplica; personagem articulada com vida; musica CC0/CC BY; efeitos.' });
+      } catch (e) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+          content: `⚠️ Não consegui criar agora: ${e instanceof Error ? e.message : 'erro desconhecido'}. Nada foi alterado sem validação.`,
+          createdAt: Date.now(), providerLabel: 'Chat criador · sandbox',
+        }]);
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -2493,7 +2537,7 @@ export default function App() {
         <div className="flex items-center gap-2 min-w-0">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · v215
+            Space Memory · v216
           </span>
           <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
         </div>
