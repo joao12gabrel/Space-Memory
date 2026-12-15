@@ -1447,81 +1447,6 @@ export async function transcribeAudioWithGroq(audioBlob: Blob, groqKey: string):
   return (data.text || '').trim();
 }
 
-/**
- * Chama um Space Gradio público no Hugging Face via gradio_api SSE gratuito.
- */
-async function callHuggingFaceSpaceGradio(
-  spaceOrigin: string,
-  apiName: string,
-  payloadData: unknown[],
-  hfToken: string,
-  signal?: AbortSignal
-): Promise<string> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (hfToken.trim()) {
-    headers.Authorization = `Bearer ${hfToken.trim()}`;
-  }
-
-  const submitRes = await fetchWithTimeout(
-    `${spaceOrigin}/gradio_api/call/${apiName}`,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ data: payloadData }),
-    },
-    9000,
-    signal
-  );
-
-  if (!submitRes.ok) {
-    throw new Error(`HTTP ${submitRes.status}`);
-  }
-
-  const submitData = (await submitRes.json()) as { event_id?: string };
-  if (!submitData.event_id) {
-    throw new Error('sem event_id');
-  }
-
-  const sseRes = await fetchWithTimeout(
-    `${spaceOrigin}/gradio_api/call/${apiName}/${submitData.event_id}`,
-    {
-      headers: hfToken.trim() ? { Authorization: `Bearer ${hfToken.trim()}` } : {},
-    },
-    20000,
-    signal
-  );
-
-  if (!sseRes.ok) {
-    throw new Error(`SSE HTTP ${sseRes.status}`);
-  }
-
-  const rawText = await sseRes.text();
-  const blocks = rawText.split(/\r?\n\r?\n/);
-  for (const block of blocks) {
-    if (block.includes('event: error')) {
-      const dataLine = block.split(/\r?\n/).find((l) => l.startsWith('data:'));
-      throw new Error(dataLine ? dataLine.slice(5).trim() : 'Erro no worker Hugging Face');
-    }
-    if (block.includes('event: complete')) {
-      const dataLine = block.split(/\r?\n/).find((l) => l.startsWith('data:'));
-      if (!dataLine) continue;
-      const parsed = JSON.parse(dataLine.slice(5).trim()) as Array<
-        { url?: string; path?: string } | string
-      >;
-      const first = parsed?.[0];
-      if (typeof first === 'string' && first) return first;
-      if (first && typeof first === 'object' && first.url) return first.url;
-      if (first && typeof first === 'object' && first.path) {
-        return `${spaceOrigin}/gradio_api/file=${first.path}`;
-      }
-    }
-  }
-
-  throw new Error('resposta SSE sem imagem');
-}
-
 function verifyImageElementLoads(
   url: string,
   timeoutMs = 16000,
@@ -1618,9 +1543,28 @@ async function generateRealImageFreeOnly(
     }
 
     if (engine === 'aihorde') {
-      onProgress?.('A entrar na fila gratuita AI Horde…');
+      // imagem-horde-hf-v149: AI Horde = fila de voluntários + kudos.
+      // Anónimo (0000000000) tem a prioridade mais baixa; não há nº fixo/dia,
+      // a espera depende de workers/modelo/fila. Modelos leves SD1.5 primeiro:
+      // SDXL/Albedo pedem kudos à cabeça e davam 403 no anónimo.
+      const hordeKey = settings.aiHordeKey?.trim() || '0000000000';
+      const anonymous = hordeKey === '0000000000';
+      onProgress?.(
+        anonymous
+          ? 'AI Horde: a entrar na fila gratuita (anónimo = prioridade mais baixa, pode demorar minutos)…'
+          : 'AI Horde: a entrar na fila gratuita com a tua chave (prioridade pelos teus kudos)…'
+      );
+      let jobId = '';
+      const cancelHordeJob = () => {
+        if (!jobId) return;
+        // Best-effort: liberta a fila se cancelarmos/desistirmos.
+        void fetch(`https://aihorde.net/api/v2/generate/status/${jobId}`, {
+          method: 'DELETE',
+          headers: { apikey: hordeKey, 'Client-Agent': 'SpaceMemory:3.0:personal-mobile' },
+          keepalive: true,
+        }).catch(() => undefined);
+      };
       try {
-        const hordeKey = settings.aiHordeKey?.trim() || '0000000000';
         const startRes = await fetchWithTimeout(
           'https://aihorde.net/api/v2/generate/async',
           {
@@ -1635,94 +1579,129 @@ async function generateRealImageFreeOnly(
               params: {
                 width: 512,
                 height: 512,
-                steps: 14,
+                steps: 16,
                 n: 1,
                 sampler_name: 'k_euler_a',
               },
-              models: [
-                'Deliberate',
-                'AlbedoBase XL (SDXL)',
-                'SDXL 1.0',
-                'Anything Diffusion',
-                'stable_diffusion',
-              ],
+              models: ['Deliberate', 'Anything Diffusion', 'stable_diffusion'],
               nsfw: false,
+              censor_nsfw: true,
+              slow_workers: true,
+              allow_downgrade: true,
               r2: true,
             }),
           },
-          10000,
+          15000,
           signal
         );
 
-        if (!startRes.ok) {
-          errors.push(`AI Horde: HTTP ${startRes.status} ao iniciar pedido`);
+        const startData = (await startRes.json().catch(() => ({}))) as {
+          id?: string;
+          message?: string;
+          kudos?: number;
+        };
+        if (!startRes.ok || !startData.id) {
+          const detail = String(startData.message || '').slice(0, 160);
+          if (startRes.status === 403) {
+            errors.push(
+              `AI Horde recusou à entrada (403${detail ? `: ${detail}` : ''}). Normalmente é kudos insuficientes para o pedido; já usamos modelo leve 512px com allow_downgrade. Uma chave registada grátis melhora a prioridade.`
+            );
+          } else if (startRes.status === 429) {
+            errors.push('AI Horde: demasiados pedidos seguidos (429). Espera um pouco e tenta outra vez.');
+          } else {
+            errors.push(`AI Horde: HTTP ${startRes.status} ao entrar na fila${detail ? ` — ${detail}` : ''}`);
+          }
           continue;
         }
 
-        const startData = (await startRes.json()) as { id?: string; message?: string };
-        if (!startData.id) {
-          errors.push(`AI Horde: ${startData.message || 'não devolveu ID de fila'}`);
-          continue;
-        }
-
-        const jobId = startData.id;
+        jobId = startData.id;
+        // Espera realista pela fila: até ~3 min, a mostrar posição/estimativa.
+        // Fila longa não é erro; o utilizador pode cancelar a qualquer momento.
+        const deadline = Date.now() + 180000;
         let finished = false;
-        for (let attempt = 0; attempt < 11; attempt++) {
+        let faulted = false;
+        let lastQueue = '';
+        while (Date.now() < deadline) {
           if (signal?.aborted) {
+            cancelHordeJob();
             throw new DOMException('Geração cancelada.', 'AbortError');
           }
-          await new Promise((r) => setTimeout(r, 2000));
+          await new Promise((r) => setTimeout(r, 3000));
+          if (signal?.aborted) {
+            cancelHordeJob();
+            throw new DOMException('Geração cancelada.', 'AbortError');
+          }
           const checkRes = await fetchWithTimeout(
             `https://aihorde.net/api/v2/generate/check/${jobId}`,
-            {},
-            6500,
+            { headers: { 'Client-Agent': 'SpaceMemory:3.0:personal-mobile' } },
+            8000,
             signal
-          );
-          if (!checkRes.ok) continue;
-          const check = (await checkRes.json()) as {
+          ).catch((err) => {
+            if (signal?.aborted) throw err;
+            return null;
+          });
+          if (!checkRes || !checkRes.ok) continue;
+          const check = (await checkRes.json().catch(() => ({}))) as {
             done?: boolean;
             faulted?: boolean;
             wait_time?: number;
             queue_position?: number;
+            processing?: number;
+            waiting?: number;
           };
-          if (check.faulted) {
-            errors.push('AI Horde: o worker reportou falha na geração.');
-            break;
-          }
-          if (check.done) {
-            finished = true;
-            break;
-          }
+          if (check.faulted) { faulted = true; break; }
+          if (check.done) { finished = true; break; }
+          const elapsed = Math.round((180000 - (deadline - Date.now())) / 1000);
+          const queueLabel =
+            (check.processing ?? 0) > 0
+              ? 'um voluntário já está a gerar'
+              : `fila #${check.queue_position ?? '?'}${typeof check.wait_time === 'number' ? `, estimativa ~${check.wait_time}s` : ''}`;
+          lastQueue = queueLabel;
           onProgress?.(
-            `AI Horde: fila #${check.queue_position ?? '?'} (~${check.wait_time ?? '?'}s)…`
+            `AI Horde: ${queueLabel} · à espera há ${elapsed}s (máx. 3 min, podes cancelar). Fila longa não é erro${anonymous ? ' — anónimo vai atrás de quem tem kudos' : ''}.`
           );
         }
 
-        if (finished) {
-          const statusRes = await fetchWithTimeout(
-            `https://aihorde.net/api/v2/generate/status/${jobId}`,
-            {},
-            8000,
-            signal
-          );
-          if (statusRes.ok) {
-            const statusData = (await statusRes.json()) as {
-              generations?: Array<{ img?: string; model?: string }>;
-            };
-            const gen = statusData.generations?.[0];
-            if (gen?.img) {
-              return {
-                imageUrl: gen.img,
-                provider: `AI Horde (${gen.model || 'SD'})`,
-                width: 512,
-                height: 512,
-              };
-            }
-          }
+        if (faulted) {
+          errors.push('AI Horde: o worker voluntário reportou falha nesta geração. Tenta outra vez (outro worker pode apanhar).');
+          continue;
         }
-        errors.push('AI Horde: fila pública demorou mais de 22s.');
+        if (!finished) {
+          cancelHordeJob();
+          errors.push(
+            `AI Horde: a fila não terminou em 3 min${lastQueue ? ` (${lastQueue})` : ''}. Não é erro teu nem limite diário fixo: é fila de voluntários${anonymous ? ' e anónimo tem a prioridade mais baixa' : ''}. Tenta outra vez ou regista uma chave grátis para prioridade.`
+          );
+          continue;
+        }
+
+        const statusRes = await fetchWithTimeout(
+          `https://aihorde.net/api/v2/generate/status/${jobId}`,
+          { headers: { 'Client-Agent': 'SpaceMemory:3.0:personal-mobile' } },
+          10000,
+          signal
+        );
+        if (statusRes.ok) {
+          const statusData = (await statusRes.json().catch(() => ({}))) as {
+            generations?: Array<{ img?: string; model?: string; censored?: boolean }>;
+          };
+          const gen = statusData.generations?.find((g) => g.img && !g.censored);
+          if (gen?.img) {
+            return {
+              imageUrl: gen.img,
+              provider: `AI Horde grátis (${gen.model || 'SD leve'}, 512px)`,
+              width: 512,
+              height: 512,
+            };
+          }
+          errors.push('AI Horde: terminou sem imagem utilizável (pode ter sido censurada). Tenta reformular o prompt.');
+        } else {
+          errors.push(`AI Horde: HTTP ${statusRes.status} ao recolher a imagem.`);
+        }
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
+        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
+          cancelHordeJob();
+          throw err;
+        }
         const msg = err instanceof Error ? err.message : 'erro de rede';
         errors.push(`AI Horde: ${msg}`);
       }

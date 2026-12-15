@@ -719,20 +719,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="space-y-2 pt-2 border-t border-white/8">
                   <label className="text-xs font-medium text-emerald-300">
-                    Motores gratuitos de Imagem (opcionais para maior prioridade)
+                    Imagem grátis: OVH principal · Kavel/AI Horde reservas (imagem-horde-hf-v149)
                   </label>
-                  <input
-                    type="password"
-                    value={draft.hfToken}
-                    onChange={(e) => updateDraft({ hfToken: e.target.value })}
-                    placeholder="Token Hugging Face grátis (hf_...) — opcional"
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
-                  />
+                  <p className="text-[11px] leading-relaxed text-zinc-500">
+                    <b className="text-zinc-300">AI Horde</b> = voluntários com GPU + fila por <b className="text-zinc-300">kudos</b>: sem conta (anónimo) funciona mas vai para o fim da fila e pode demorar minutos — não há número fixo por dia. Chave registada grátis melhora a prioridade.{' '}
+                    <a href="https://aihorde.net/register" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">registar em aihorde.net ↗</a>
+                  </p>
                   <input
                     type="password"
                     value={draft.aiHordeKey}
                     onChange={(e) => updateDraft({ aiHordeKey: e.target.value })}
-                    placeholder="Chave AI Horde grátis (opcional, padrão anónimo)"
+                    placeholder="Chave AI Horde (opcional — sem ela: anónimo, fila mais lenta)"
+                    autoComplete="off"
+                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                  />
+                  <p className="text-[11px] leading-relaxed text-zinc-500">
+                    <b className="text-zinc-300">Hugging Face</b> = biblioteca de modelos/datasets e demos (Spaces). A API de imagem <b className="text-zinc-300">não é grátis</b> em conta free: hoje não inclui créditos (só créditos comprados ou PRO com $2/mês), por isso não a usamos como motor escondido. Spaces ZeroGPU têm quota grátis pequena (5 min GPU/dia em conta free), mas são demos de terceiros, sem garantia.
+                  </p>
+                  <input
+                    type="password"
+                    value={draft.hfToken}
+                    onChange={(e) => updateDraft({ hfToken: e.target.value })}
+                    placeholder="Token Hugging Face (hf_..., opcional — não gera imagem grátis)"
+                    autoComplete="off"
                     className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                   />
                   <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Bancos de imagens grandes (pesquisa web)</b> — chaves grátis tuas, só neste telemóvel e fora dos backups. Sem chave, a pesquisa usa Openverse/Wikimedia CC. Imagens destes bancos servem para usar/editar/desenhar e ficam fora de dataset/treino IA (termos das fontes).</p>

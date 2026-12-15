@@ -203,3 +203,83 @@ export function buildDrawingGuide(ctx: DrawingGuideContext): DrawingGuideStep[] 
   ];
 }
 export const drawingGuideVersion = 'drawing-guide-v128';
+
+// Cantos robustos: reamostra por comprimento de arco, suaviza e procura
+// picos de mudança de direção (ruído do dedo não conta como canto).
+function countShapeCorners(raw: SketchPoint[]): number {
+  const N = 72; const seg: number[] = []; let total = 0;
+  for (let i = 1; i < raw.length; i++) { const d = dist(raw[i - 1], raw[i]); seg.push(d); total += d; }
+  if (total <= 0) return 0;
+  const pts: SketchPoint[] = []; let acc = 0, j = 0;
+  for (let i = 0; i < N; i++) {
+    const target = (i / N) * total;
+    while (j < seg.length - 1 && acc + seg[j] < target) { acc += seg[j]; j++; }
+    const t = seg[j] > 0 ? (target - acc) / seg[j] : 0;
+    pts.push({ x: raw[j].x + (raw[j + 1].x - raw[j].x) * t, y: raw[j].y + (raw[j + 1].y - raw[j].y) * t });
+  }
+  const sm = pts.map((_, i) => { let x = 0, y = 0; for (let k = -2; k <= 2; k++) { const q = pts[(i + k + N) % N]; x += q.x; y += q.y; } return { x: x / 5, y: y / 5 }; });
+  const turn = sm.map((_, i) => {
+    const a = sm[(i - 5 + N) % N], b = sm[i], c = sm[(i + 5) % N];
+    const v1 = { x: b.x - a.x, y: b.y - a.y }, v2 = { x: c.x - b.x, y: c.y - b.y };
+    const m = Math.hypot(v1.x, v1.y) * Math.hypot(v2.x, v2.y);
+    return m > 0 ? Math.acos(Math.min(1, Math.max(-1, (v1.x * v2.x + v1.y * v2.y) / m))) : 0;
+  });
+  let corners = 0, last = -99;
+  const order = turn.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]);
+  const taken: number[] = [];
+  for (const [v, i] of order) {
+    if (v < 0.72) break;
+    if (taken.some((t) => Math.min(Math.abs(t - i), N - Math.abs(t - i)) < 9)) continue;
+    taken.push(i); corners++; last = i;
+  }
+  void last;
+  return corners;
+}
+
+// v150: auto-correção do último traço (linha/círculo/elipse/retângulo/
+// triângulo) no mesmo lugar e tamanho. Geometria local, sem quota.
+export interface AutoCorrectedShape { kind: 'line' | 'circle' | 'rectangle' | 'triangle'; label: string; points: SketchPoint[] }
+export function autoCorrectStroke(raw: SketchPoint[]): AutoCorrectedShape | null {
+  const pts = (raw || []).filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
+  if (pts.length < 2) return null;
+  const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const w = maxX - minX, h = maxY - minY, diag = Math.hypot(w, h);
+  if (diag < 18) return null;
+  let path = 0; for (let i = 1; i < pts.length; i++) path += dist(pts[i - 1], pts[i]);
+  const first = pts[0], last = pts[pts.length - 1];
+  const chord = dist(first, last);
+  const closed = pts.length > 5 && chord < diag * 0.28;
+  if (!closed) {
+    // Linha: traço aberto quase reto (desvio pequeno face ao comprimento).
+    if (path > 0 && chord / path > 0.8) {
+      let a = { ...first }, b = { ...last };
+      const ang = Math.atan2(b.y - a.y, b.x - a.x);
+      const snap = Math.round(ang / (Math.PI / 12)) * (Math.PI / 12); // múltiplos de 15°
+      if (Math.abs(ang - snap) < 0.11) {
+        const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2, half = chord / 2;
+        a = { x: cx - Math.cos(snap) * half, y: cy - Math.sin(snap) * half };
+        b = { x: cx + Math.cos(snap) * half, y: cy + Math.sin(snap) * half };
+      }
+      return { kind: 'line', label: 'linha reta', points: [a, b] };
+    }
+    return null;
+  }
+  const corners = countShapeCorners(pts);
+  let area = 0, per = 0;
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a.x * b.y - b.x * a.y; if (i > 0) per += dist(pts[i - 1], a); }
+  const circularity = per > 0 ? Math.abs(area / 2) / (per * per) : 0;
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  if (corners <= 3 && circularity > 0.058) {
+    const ellipse: SketchPoint[] = [];
+    for (let i = 0; i <= 64; i++) { const a = (i / 64) * Math.PI * 2; ellipse.push({ x: cx + Math.cos(a) * (w / 2), y: cy + Math.sin(a) * (h / 2) }); }
+    return { kind: 'circle', label: Math.abs(w - h) / Math.max(w, h) < 0.18 ? 'círculo' : 'elipse', points: ellipse };
+  }
+  if (corners === 3 || (corners <= 4 && circularity < 0.052 && h > w * 0.75)) {
+    const top = pts.reduce((a, b) => (b.y < a.y ? b : a), pts[0]);
+    const apexX = Math.min(maxX - w * 0.12, Math.max(minX + w * 0.12, top.x));
+    return { kind: 'triangle', label: 'triângulo', points: [{ x: apexX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }, { x: apexX, y: minY }] };
+  }
+  return { kind: 'rectangle', label: Math.abs(w - h) / Math.max(w, h) < 0.14 ? 'quadrado' : 'retângulo', points: [{ x: minX, y: minY }, { x: maxX, y: minY }, { x: maxX, y: maxY }, { x: minX, y: maxY }, { x: minX, y: minY }] };
+}
+export const autoCorrectVersion = 'desenho-zoom-autocorrigir-v150';
