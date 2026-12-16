@@ -1,10 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Clapperboard, Copy, Download, Film, ListVideo, Plus, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, ListVideo, Plus, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
 import type { GalleryItem } from '../types/spaceMemory';
 import {
-  VIDEO_MODELS, VIDEO_QUEUE_STEPS, clampSeconds, loadVideoClips, loadVideoRequests,
+  VIDEO_CONNECTION, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, clampSeconds, loadVideoClips, loadVideoRequests,
   loadVideoSequence, saveVideoClips, saveVideoRequests, saveVideoSequence,
-  sequenceTotalSeconds, videoModel, videoRequestPackage,
+  sequenceTotalSeconds, videoModel, videoRequestNotebook, videoRequestPackage, videoStats,
   type VideoClip, type VideoModelId, type VideoRequest,
 } from '../services/videoStudio';
 
@@ -56,6 +56,15 @@ export function VideosView({ gallery, onFeedback }: {
     URL.revokeObjectURL(a.href);
     persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
   };
+  const downloadNotebook = (req: VideoRequest) => {
+    const blob = new Blob([videoRequestNotebook(req)], { type: 'application/x-ipynb+json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `video-${req.id}.ipynb`; a.click();
+    URL.revokeObjectURL(a.href);
+    persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
+    setMsg('📓 Notebook pronto: abre no Kaggle/Colab com o teu login, liga a GPU grátis, corre as células e traz o clipe.mp4 de volta.');
+  };
+  const stats = videoStats(requests, clips);
   const addClip = (url: string, title: string) => {
     const clip: VideoClip = {
       id: `clip_${Date.now()}`, title: title || prompt.trim().slice(0, 60) || 'Clipe de vídeo',
@@ -85,20 +94,33 @@ export function VideosView({ gallery, onFeedback }: {
   return (
     <div className="h-full overflow-y-auto px-3 py-3 pb-24">
       <div className="max-w-[880px] mx-auto flex flex-col gap-4">
-        <header>
-          <h2 className="text-lg font-black flex items-center gap-2"><Clapperboard className="w-5 h-5 text-violet-300" /> Vídeos</h2>
-          <p className="text-xs text-zinc-400 mt-1">
+        <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
+          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> Vídeos</h2>
+          <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
             Modelos abertos a correr <b>fora do telemóvel</b> (Kaggle/Colab, GPU grátis com limites).
-            A app prepara o pedido, guarda a fila e os clipes validados — sem geração falsa no telemóvel e sem chaves no chat.
+            A app prepara o pedido e o notebook, guarda a fila e os clipes validados — sem geração falsa e sem chaves no chat.
           </p>
+          <div className="flex flex-wrap gap-2 mt-3" aria-label="Resumo">
+            {[`${stats.pedidos} pedido(s)`, `${stats.naFila} na fila`, `${stats.clipes} clipe(s)`, `👍 ${stats.fixe} Fixe`, `👎 ${stats.naoFixe} Não fixe`].map((t) => (
+              <span key={t} className="min-h-[32px] px-3 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{t}</span>
+            ))}
+          </div>
+          <div className="mt-3 rounded-2xl bg-black/35 border border-white/10 p-3">
+            <p className="text-xs font-black flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-amber-300" /> {VIDEO_CONNECTION.titulo}</p>
+            <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">{VIDEO_CONNECTION.detalhe}</p>
+            <div className="flex flex-wrap gap-2 mt-2">
+              <a href={VIDEO_CONNECTION.kaggle} target="_blank" rel="noreferrer" className={`${chip} bg-white/10`}><ExternalLink className="w-4 h-4" /> Abrir Kaggle</a>
+              <a href={VIDEO_CONNECTION.colab} target="_blank" rel="noreferrer" className={`${chip} bg-white/10`}><ExternalLink className="w-4 h-4" /> Abrir Colab</a>
+            </div>
+          </div>
         </header>
 
         <section aria-label="Modelo" className="grid gap-2 sm:grid-cols-3">
           {VIDEO_MODELS.map((m) => (
             <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((s) => clampSeconds(m.id, s)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
               aria-pressed={modelId === m.id}
-              className={`min-h-[48px] text-left rounded-2xl border p-3 ${modelId === m.id ? 'border-violet-400/60 bg-violet-500/15' : 'border-white/10 bg-white/5'}`}>
-              <span className="block text-sm font-black">{m.name}</span>
+              className={`min-h-[48px] text-left rounded-3xl border p-3.5 transition ${modelId === m.id ? 'border-violet-300/70 bg-violet-500/20 ring-2 ring-violet-400/40' : 'border-white/10 bg-white/5'}`}>
+              <span className="flex items-center justify-between gap-2 text-sm font-black">{m.name}{modelId === m.id && <span className="text-[10px] px-2 py-1 rounded-full bg-violet-400 text-zinc-950 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Escolhido</span>}</span>
               <span className="block text-[11px] text-zinc-400 mt-0.5">{m.engine}</span>
               <span className="block text-[11px] mt-1">Até {m.maxSeconds}s · {m.resolutions.join('/')} · {m.fps}fps</span>
               <span className="block text-[11px] text-zinc-400 mt-1">{m.bestFor}</span>
@@ -142,8 +164,13 @@ export function VideosView({ gallery, onFeedback }: {
           <button type="button" onClick={addRequest} className={`${btn} bg-violet-500 text-white`}>
             <Plus className="w-4 h-4" /> Adicionar à fila
           </button>
-          <ol className="text-[11px] text-zinc-400 list-none flex flex-col gap-1">
-            {VIDEO_QUEUE_STEPS.map((s) => <li key={s}>{s}</li>)}
+          <ol className="list-none grid gap-1.5" aria-label="Como funciona">
+            {VIDEO_QUEUE_STEPS.map((step, i) => (
+              <li key={step} className="flex gap-2.5 rounded-xl bg-black/25 border border-white/5 px-3 py-2">
+                <span className="shrink-0 w-6 h-6 rounded-full bg-violet-500/30 text-violet-100 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
+                <span className="text-[11px] text-zinc-300 leading-relaxed">{step.replace(/^\d\)\s*/, '')}</span>
+              </li>
+            ))}
           </ol>
         </section>
 
@@ -155,9 +182,12 @@ export function VideosView({ gallery, onFeedback }: {
           {requests.map((r) => (
             <article key={r.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
               <p className="text-sm font-bold">{r.prompt}</p>
-              <p className="text-[11px] text-zinc-400">{videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''} · estado: {r.status}</p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">{videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
+              <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{VIDEO_STATUS_META[r.status].label}</span>
+              <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint}</span></p>
               <div className="flex flex-wrap gap-2 mt-2">
-                <button type="button" onClick={() => downloadPackage(r)} className={`${chip} bg-white/10`}><Download className="w-4 h-4" /> Pacote Kaggle/Colab</button>
+                <button type="button" onClick={() => downloadNotebook(r)} className={`${chip} bg-violet-500 text-white`}><BookOpen className="w-4 h-4" /> Notebook pronto</button>
+                <button type="button" onClick={() => downloadPackage(r)} className={`${chip} bg-white/10`}><Download className="w-4 h-4" /> Pacote JSON</button>
                 <button type="button" onClick={() => { void navigator.clipboard?.writeText(videoRequestPackage(r)); setMsg('📋 Pacote copiado.'); }} className={`${chip} bg-white/10`}><Copy className="w-4 h-4" /> Copiar pacote</button>
                 <button type="button" aria-label="Apagar pedido" onClick={() => persistReq(requests.filter((x) => x.id !== r.id))} className={`${chip} bg-red-500/15 text-red-200`}><Trash2 className="w-4 h-4" /> Apagar</button>
               </div>
@@ -186,7 +216,7 @@ export function VideosView({ gallery, onFeedback }: {
           {clips.length === 0 && <p className="text-xs text-zinc-500">Ainda sem clipes. Gera no Kaggle/Colab e traz o resultado para validar.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             {clips.map((c) => (
-              <article key={c.id} className="rounded-2xl border border-white/10 bg-white/5 p-2">
+              <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
                 <p className="text-[11px] text-zinc-400">{videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''}</p>
@@ -204,6 +234,9 @@ export function VideosView({ gallery, onFeedback }: {
         <section aria-label="Sequência" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
           <h3 className="text-sm font-black">Sequência — {seqClips.length} clipe(s), ≈{sequenceTotalSeconds(clips, sequence)}s</h3>
           <p className="text-[11px] text-zinc-400">Junta clipes validados: 6×5s ≈ 30s com a mesma personagem/referência.</p>
+          <div className="h-2.5 rounded-full bg-black/40 overflow-hidden" role="progressbar" aria-valuenow={Math.min(30, sequenceTotalSeconds(clips, sequence))} aria-valuemin={0} aria-valuemax={30} aria-label="Progresso para 30 segundos">
+            <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-emerald-400" style={{ width: `${Math.min(100, sequenceTotalSeconds(clips, sequence) / 30 * 100)}%` }} />
+          </div>
           {seqClips[playingSeq] && (
             <video key={seqClips[playingSeq].id + playingSeq} src={seqClips[playingSeq].url} controls autoPlay playsInline
               onEnded={() => setPlayingSeq((i) => Math.min(i + 1, seqClips.length - 1))}

@@ -231,6 +231,7 @@ c('Fluxos menus correção v351',has('fluxos-menus-correcao-v351','validateFlowF
 c('Cena limpa género v352',has('cena-limpa-genero-v352','validateCleanGenreScene','foreignSceneObjects','cleanWorldPatch','cena-fora-do-genero','Relva do campo'));
 c('Enquadramento HUD placas v355',has('enquadramento-hud-placas-v355','validateFramingFixes','cappedRenderScale','layoutPlates','crouchButtonBottomPx','decorAllowedForGenre','fishRenderRz'));
 c('Aba Videos modelos abertos v357',has('aba-videos-modelos-abertos-v357','validateVideoStudio','VIDEO_MODELS','Ecto / Wan','CogVideoX-2B','LTX-Video','videoRequestPackage','Kaggle/Colab','Fixe','Sequência','VideosView'));
+c('Videos design notebook v359',has('videos-design-notebook-v359','validateVideoFlow','videoRequestNotebook','VIDEO_CONNECTION','Notebook pronto','Ligação Kaggle/Colab: manual e honesta'));
 c('Sem Jogo foco video v358',has('sem-jogo-foco-video-v358','backup/jogo-3d-v357','três áreas')&&!src.includes("activeTab === 'studio3d'")&&!src.includes('<span>Jogo 3D</span>'));
 c('Fluidez FPS adaptativa v356',has('fluidez-fps-adaptativa-v356','validateFrameFluidity','frameDelta','physicsSubsteps','stepFluidity','tierPlan','fxDue'));
 c('Orcamento cena telemovel v354',has('orcamento-cena-telemovel-v354','validateSceneBudget','phoneScenePlan','triangleBudgetFor','renderObjectsFor','prioritizeEssentialObjects','endlessMissionForHud','zoom: 1.05','zoom:0.95','Rede defesa','cena voxel pacífica'));

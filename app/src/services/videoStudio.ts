@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'aba-videos-modelos-abertos-v357';
+export const videoStudioVersion = 'videos-design-notebook-v359';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -74,7 +74,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', versao: 357,
+    tipo: 'space-memory-pedido-video', versao: 359,
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
@@ -93,6 +93,73 @@ export function sequenceTotalSeconds(clips: VideoClip[], sequence: string[]): nu
   const byId = new Map(clips.map((c) => [c.id, c]));
   return sequence.reduce((sum, id) => sum + (byId.get(id)?.seconds || 0), 0);
 }
+
+/** v359 estado honesto da ligação: não há ligação automática à conta
+ *  Kaggle/Colab do Joao — a app prepara pacote+notebook e ele corre na
+ *  sessão dele (login dele). Nunca prometer envio direto. */
+export const VIDEO_CONNECTION = {
+  automatica: false,
+  titulo: 'Ligação Kaggle/Colab: manual e honesta',
+  detalhe: 'A app não entra na tua conta nem envia sozinha. Ela prepara o pacote e o notebook prontos; tu abres o Kaggle/Colab com o teu login, corres, e trazes o clipe de volta para validar.',
+  kaggle: 'https://www.kaggle.com/code',
+  colab: 'https://colab.research.google.com/',
+} as const;
+export const VIDEO_STATUS_META: Record<VideoRequestStatus,{label:string;hint:string}> = {
+  fila:{label:'Na fila',hint:'Pronto a descarregar pacote/notebook'},
+  enviado:{label:'Pacote descarregado',hint:'Corre no Kaggle/Colab e traz o clipe'},
+  pronto:{label:'Clipe recebido',hint:'Valida com Fixe/Não fixe'},
+  falhou:{label:'Falhou',hint:'Tenta outro modelo/seed ou prompt mais simples'},
+};
+export function videoStats(requests:VideoRequest[],clips:VideoClip[]){
+  return { pedidos:requests.length, naFila:requests.filter(r=>r.status==='fila').length,
+    clipes:clips.length, fixe:clips.filter(c=>c.feedback==='fixe').length,
+    naoFixe:clips.filter(c=>c.feedback==='nao-fixe').length };
+}
+/** Notebook .ipynb pronto a correr no Kaggle/Colab (GPU grátis).
+ *  Sem chaves: o pedido vai embutido; saída clipe.mp4 para trazer à app. */
+export function videoRequestNotebook(req:VideoRequest):string{
+  const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
+  const frames=Math.max(17,Math.round(secs*m.fps));
+  const code=[
+    '# Space Memory — pedido de vídeo (v359)','import json, torch',
+    `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,fps:m.fps,referencia:req.referenceName||null}))})`,
+    'print(PEDIDO)','print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa GPU grátis nas definições do notebook")',
+  ].join('\n');
+  const gen = req.modelId==='cogvideox-2b'
+    ? ['from diffusers import CogVideoXPipeline','from diffusers.utils import export_to_video',
+       'pipe = CogVideoXPipeline.from_pretrained("THUDM/CogVideoX-2b", torch_dtype=torch.float16).to("cuda")',
+       `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=50, num_frames=${frames}, guidance_scale=6).frames[0]`,
+       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
+    : req.modelId==='ltx-video'
+    ? ['from diffusers import LTXPipeline','from diffusers.utils import export_to_video',
+       'pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16).to("cuda")',
+       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
+       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
+    : ['from diffusers import WanPipeline','from diffusers.utils import export_to_video',
+       'pipe = WanPipeline.from_pretrained("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16).to("cuda")',
+       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
+       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
+  const cell=(type:string,src:string)=>({cell_type:type,metadata:{},source:src.split('\n').map(l=>l+'\n'),...(type==='code'?{execution_count:null,outputs:[]}:{})});
+  return JSON.stringify({cells:[
+    cell('markdown',`# ${m.name} — ${req.prompt}\nLicença: ${m.license}\nLimites: ${m.limits}\nCorre as células com GPU grátis ligada. No fim descarrega **clipe.mp4** e traz para a app (Vídeos → Trazer o clipe) para validar Fixe/Não fixe.`),
+    cell('code','!pip -q install -U diffusers transformers accelerate imageio imageio-ffmpeg'),
+    cell('code',code), cell('code',gen),
+    cell('markdown','Pronto: descarrega `clipe.mp4` e valida na app. Se falhar (sem GPU/memória), tenta 480p, menos segundos ou CogVideoX-2B.'),
+  ],metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'}},nbformat:4,nbformat_minor:5},null,2);
+}
+/** Fluxo testado: pedido → pacote → notebook → clipe → Fixe. */
+export function validateVideoFlow():boolean{
+  const req:VideoRequest={id:'fluxo',modelId:'ecto-wan',prompt:'cão a sorrir na neve',seconds:5,resolution:'720p',status:'fila',createdAt:0};
+  const pkg=JSON.parse(videoRequestPackage(req)); const nb=JSON.parse(videoRequestNotebook(req));
+  const clip:VideoClip={id:'c1',title:'cão',modelId:req.modelId,prompt:req.prompt,url:'https://exemplo/clipe.mp4',seconds:5,createdAt:0,feedback:'fixe'};
+  const st=videoStats([req],[clip]);
+  return pkg.prompt===req.prompt && pkg.destino.includes('Kaggle/Colab')
+    && nb.nbformat===4 && nb.cells.length===5 && JSON.stringify(nb).includes('clipe.mp4')
+    && !/api[_-]?key|sk-/i.test(videoRequestNotebook(req))
+    && VIDEO_CONNECTION.automatica===false && st.fixe===1 && st.naFila===1
+    && VIDEO_STATUS_META.fila.label.length>2;
+}
+
 export function validateVideoStudio(): boolean {
   const req: VideoRequest = { id: 't', modelId: 'cogvideox-2b', prompt: 'gato a correr', seconds: 99, resolution: '480p', status: 'fila', createdAt: 0 };
   const pkg = videoRequestPackage(req);
@@ -101,5 +168,5 @@ export function validateVideoStudio(): boolean {
     && clampSeconds('ecto-wan', 99) === 5 && clampSeconds('cogvideox-2b', 99) === 6 && clampSeconds('ltx-video', 1) === 2
     && pkg.includes('Kaggle/Colab') && pkg.includes('Apache') && !/api[_-]?key|sk-/i.test(pkg)
     && VIDEO_QUEUE_STEPS.length === 4
-    && sequenceTotalSeconds([{ id: 'a', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }], ['a', 'a']) === 10;
+    && validateVideoFlow() && sequenceTotalSeconds([{ id: 'a', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }], ['a', 'a']) === 10;
 }
