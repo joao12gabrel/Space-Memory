@@ -2,7 +2,7 @@
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
-export const gameGenreBasesVersion = 'rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v293 texto só promete o que a cena cria e o híbrido verifica
+export const gameGenreBasesVersion = 'ia-super-confianca-verificada-v296 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v293 texto só promete o que a cena cria e o híbrido verifica
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['armas/tiros/mira','inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Subway puro: sem disparar alvos nem armas — tiros só se a pessoa pedir explicitamente (aí vira híbrido)','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Túnel fechado ou estação aberta?'] },
@@ -105,7 +105,7 @@ export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
   validation.push(base.systemsOn.some(s=>base.systemsOff.includes(s))?'✗ Sistemas contraditórios':'✓ Sistemas ligados/desligados sem contradição (só o necessário)');
   validation.push(`✓ Mapa/câmara/controlos definidos pela base do género — ao gerar, o híbrido visual+código confere a cena aplicada contra este plano antes da mensagem final e corrige o que faltar (ex.: FPS sem arena)`); // v293 sem afirmar «não herdado» sem verificar a cena
   if(base.id==='fishing') validation.push('✓ Pesca confirmada parte a parte: cana e bóia · lançar/recolher · peixe morde com reação · contador de peixes · sem comboios/munições');
-  const confidence=Math.min(95,50+relevant.length*13);
+  const hybrid=/hibrido|\+|mistura/.test(norm(prompt))||base.id.includes('-shooter')||base.id.includes('sandbox-')&&/futebol|shooter|tiro/.test(norm(prompt)); const confidence=20+(hybrid?12:25)+(relevant.length>=2?15:relevant.length===1?8:0); // v296 confiança verificada do plano: base+género+fontes; sobe com cena×plano e validação IA, nunca inflacionada
   return {prompt,baseId:base.id,label:presentedBaseForPrompt(prompt).label,sources:relevant,confidence,validation,createdAt:Date.now()}; // v290 variante na etiqueta do plano
 }
 
@@ -199,7 +199,7 @@ export function parseTemplateChoice(text:string):number|null{
 }
 export function gamePlanMessage(plan:GamePlan):string{
   const base=presentedBaseForPrompt(plan.prompt); const core=coreLoopFor(plan); const qs=openQuestions(plan);
-  return [`🎮 **Ficha do jogo — antes de gerar, confirma o plano** (confiança ${plan.confidence}%)`,
+  return [`🎮 **Ficha do jogo — antes de gerar, confirma o plano** (confiança verificada do plano ${plan.confidence}% — sobe após cena verificada e validação IA Super)`,
   `**Passos:** ✓ pesquisar género/fontes · ✓ validar contra a base · ⏳ confirmar contigo · ○ gerar · ○ testar no Estúdio (checkpoint/backup antes de substituir)`,
   `**Tipo:** ${base.label} · **Verbo central:** ${core.verb}`,`**Loop:** ${core.loop}`,`**Objetivo:** ${core.objective}`,`**Vitória/derrota:** ${core.winLose}`,
   `**Mapa:** ${base.map}`,`**${expectedSceneSummary(plan.prompt)}**`,`**Câmara:** ${base.camera} · **Controlos:** ${base.controls}`,
@@ -220,7 +220,7 @@ export function validateGameGenreBases():boolean{
   const fish=validateGamePlan('cria um jogo de pesca no lago com cana',[
     {title:'Fishing lake boat game',url:'https://example.com/fish',origin:'FreeToGame',snippet:'fishing rod lake boat fish dock'},
     {title:'Farm Valley simulation',url:'https://example.com/farm',origin:'FreeToGame',snippet:'farm crops simulation'}]);
-  return p.baseId==='endless-metro-shooter'&&p.confidence>60&&genreBaseFor('jogo de pesca no lago').id==='fishing'
+  return p.baseId==='endless-metro-shooter'&&p.confidence===40&&genreBaseFor('jogo de pesca no lago').id==='fishing'
     &&fish.baseId==='fishing'&&fish.sources.length===1&&fish.sources[0].title.includes('Fishing')
     &&gamePlanMessage(fish).includes('contador de peixes')&&gamePlanMessage(fish).includes('lançar/recolher')&&genreBaseFor('shooter fps arena').id==='fps'&&isPlanConfirmation('✅ Confirmo, cria o jogo')&&wantsDirectCreation('cria já sem perguntas')&&gamePlanMessage(p).includes('Fica desligado')&&gamePlanMessage(p).includes('Verbo central')&&gamePlanMessage(p).includes('Ajustes deste jogo')&&openQuestions(validateGamePlan('Subway shooter no túnel fechado com tiros',[])).length===0&&isGamePlanCommand('/templates')&&isGamePlanCommand('game plan')&&looksLikeGameUpdate('atualiza o jogo para Subway shooter no túnel fechado')&&templatesFor(p).length===3&&parseTemplateChoice('quero o template 2')===2&&parseTemplateChoice('o número dois parece melhor')===2&&genreBaseFor('cria Subway Surfers sem disparar alvos').id==='endless-metro'&&genreBaseFor('Subway, não quero tiros').id==='endless-metro'&&genreBaseFor('jogo de futebol com equipas e balizas').id==='sports'&&gamePlanMessage(validateGamePlan('jogo de futebol completo',[])).includes('guarda-redes')&&!gamePlanMessage(validateGamePlan('cria Subway no túnel fechado',[])).includes('Com tiros ou sem tiros')&&genreBaseFor('jogo de pesca sem comboios nem metro').id==='fishing'&&genreBaseFor('não quero um jogo de tiros, quero futebol').id==='sports'&&genreBaseFor('futebol sem tiros nem armas').id==='sports'&&genreBaseFor('jogo de tiros sem metro nem comboios').id==='fps'
     &&genreBaseFor('cria jogo estilo Minecraft sem futebol nem monstros').id==='sandbox-voxel'

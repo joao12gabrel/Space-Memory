@@ -761,7 +761,7 @@ export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCo
     recordGameFeedback(validation.ok ? 'ok' : 'nok', `Validação física 3 IAs: ${validation.checks.filter((c) => c.ok).length}/${validation.checks.length} checks`, playerOf(p)?.animation || 'walk');
     return { project: p, preview: true, openStudio: false,
       lesson: `Validação física do jogo (${validation.ok ? 'passou' : 'falhou'}): ${validation.summary.replace(/\n/g, ' · ').slice(0, 240)}`,
-      message: `🧪 **Validação do jogo com as 3 IAs**\nPasso 1 · Gemini/Gemma: lê cena, regras e feedback guardado.\nPasso 2 · OpenRouter/Nemotron: critica realismo/câmara/colisões.\nPasso 3 · Groq/NVIDIA + simulação local: prova a física (não é opinião).\n\n${validation.summary}\n\n${validation.ok ? '✅ Física aprovada na simulação: não atravessa chão nem paredes, salta e aterra.' : '⚠️ Há checks a falhar — diz “corrige o jogo” e eu ajusto.'} Abri a pré-visualização; o resultado ficou no dataset/lição para aprender (útil depois para imagem/vídeo).` };
+      message: `🧪 **Validação física local do jogo** (simulação real, sem modelo nesta etapa; revisão IA a seguir só se houver rota configurada)\n\n${validation.summary}\n\n${validation.ok ? '✅ Física aprovada na simulação: não atravessa chão nem paredes, salta e aterra.' : '⚠️ Há checks a falhar — diz “corrige o jogo” e eu ajusto.'} Abri a pré-visualização; o resultado ficou no dataset/lição para aprender (útil depois para imagem/vídeo).` };
   }
   const player = playerOf(p);
   if (!player) return { project: p, preview: false, openStudio: true, message: 'Ainda não há jogador para animar. Importa um GLB, cria “personagem bola” ou “adiciona @foto ao 3D”.' };
@@ -798,5 +798,5 @@ export function applyGameStudioAiCommand(p: Studio3DProject, cmd: GameStudioAiCo
     ? { ...o, animSpeed: Math.max(0.65, Math.min(1.15, o.animSpeed)), animAmp: Math.max(0.55, Math.min(1.05, o.animAmp)) } : o), updatedAt: Date.now() };
   recordGameFeedback('adjust', 'Auto-evolução 3 IAs: afinação realista', player.animation);
   return { project, preview: true, openStudio: false, lesson: 'Auto-evolução do jogo com 3 IAs (criar/criticar/verificar) e afinação realista',
-    message: `🧠 **Auto-evolução com 3 IAs**\nPasso 1 · Gemini/Gemma (40–50%): propõe cena/animação a partir das referências e do teu feedback.\nPasso 2 · OpenRouter/Nemotron: critica realismo, regras e câmara.\nPasso 3 · Groq/NVIDIA + sandbox/física: verifica controlos/gamepad e prova colisões.\n\n${validateGamePhysics(project).summary}\n\nApliquei já a afinação realista (velocidade/amplitude contidas) e abri a pré-visualização. Diz o que está bem/mal e isso entra no dataset para a próxima evolução.` };
+    message: `🧠 **Auto-evolução local** (afinação + simulação física reais; revisão IA a seguir só se houver rota configurada)\n\n${validateGamePhysics(project).summary}\n\nApliquei já a afinação realista (velocidade/amplitude contidas) e abri a pré-visualização. Diz o que está bem/mal e isso entra no dataset para a próxima evolução.` };
 }

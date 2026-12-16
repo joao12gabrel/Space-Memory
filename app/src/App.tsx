@@ -13,7 +13,7 @@ import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './serv
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist, backupProjectIfUnsaved } from './services/savedGames'; // v245 projetos/remix
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
-import { sanitizeStudio3DProject, defaultStudio3DProject } from './services/studio3d'; // v275 repor limpo // v239 validar jogo partilhado
+import { sanitizeStudio3DProject, defaultStudio3DProject, type Studio3DProject } from './services/studio3d'; // v275 repor limpo // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
 import {
@@ -27,6 +27,7 @@ import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCo
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
+import { captureSceneImage, confidenceLine, currentHybridProblems, feedbackRulesNote, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
 import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
@@ -254,6 +255,34 @@ async function drawTextOverlay(dataUrl: string, text: string): Promise<string> {
   ctx.strokeText(text, w / 2, y, w * 0.92);
   ctx.fillText(text, w / 2, y, w * 0.92);
   return canvas.toDataURL('image/png');
+}
+
+// v296: validação Super + confiança verificada na criação de jogo.
+// Só não chama modelo quando a confiança local já é alta por provas
+// (género claro + fontes + diagnóstico limpo); sem chave, fallback honesto.
+async function aiGameCheckNote(settings: AppSettings, input: {
+  prompt: string; genre: string; label: string; project: Studio3DProject;
+  relevantSources: number; onStatus?: (s: string) => void;
+}): Promise<string> {
+  const problems = currentHybridProblems(input.project);
+  const genreKnown = !!input.genre && !/adventure|generic/i.test(input.genre);
+  const local = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0 });
+  const need = needsAiValidation({ prompt: input.prompt, confidence: local.score, hybridProblems: problems.length });
+  const learned = feedbackRulesNote(input.prompt);
+  if (!need.needed) {
+    return `\n${confidenceLine(local, 'Validação IA: não foi preciso chamar modelo — confiança já verificada alta por provas locais.')}${learned ? `\n${learned}` : ''}`;
+  }
+  input.onStatus?.(`🧠 Validação Super (${need.reasons.join(' · ')}) — principal + crítico…`);
+  await new Promise((r) => setTimeout(r, 650)); // deixa o Estúdio desenhar para fotografar a cena
+  const image = captureSceneImage();
+  const result = await validateGameWithAi(settings, {
+    prompt: input.prompt, localGenre: input.genre, localLabel: input.label,
+    project: input.project, problems, imageDataUrl: image || undefined,
+  });
+  const final = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0, aiVerdict: result.verdict, visionRan: !!image && result.ran });
+  const visionNote = image && result.ran ? 'Visão da cena: sim (fotografia reduzida da cena aplicada).' : 'Visão da cena: não — comparei dados × plano (sem fotografia/modelo de visão agora).';
+  const missingNote = result.verdict?.missing.length ? `\n🛠 Para corrigir num clique/chat: diz “corrige: ${result.verdict.missing.slice(0, 3).join(', ')}” ou abre Jogo 3D → Jogo jogável → Híbrido.` : '';
+  return `\n${confidenceLine(final, result.note)} ${visionNote}${missingNote}${learned ? `\n${learned}` : ''}`;
 }
 
 export default function App() {
@@ -1170,9 +1199,24 @@ export default function App() {
         summary: `Feedback ${fbFirst.label} (chat): ${fbFirst.note.slice(0, 180) || loadStudio3DProject().name}`,
         context: `feedback-routing-v284: feedback local antes de sandbox/gamechat; meio nunca positivo. Jogo: ${loadStudio3DProject().name}. Nota: ${fbFirst.note.slice(0, 600)}` });
       recordLearningEvent(fbFirst.note || `Feedback ${fbFirst.label}`, loadStudio3DProject().name, fbFirst.vote === 'up' ? 'positive' : fbFirst.vote === 'mid' ? 'neutral' : 'negative');
+      // v296: feedback altera comportamento — regra persistente visível,
+      // aplicada nas próximas criações semelhantes; «Não fixe» valida com IA/visão.
+      const fbProject = loadStudio3DProject();
+      const fbGenre = String(fbProject.game?.controlProfile || '');
+      const learnedRule = fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
+      let fbAiNote = '';
+      if (fbFirst.vote === 'down') {
+        setIsThinking(true); setThinkingStatus('🧠 A validar o «Não fixe» com IA Super + visão da cena…');
+        try {
+          const problems = currentHybridProblems(fbProject);
+          const image = captureSceneImage();
+          const result = await validateGameWithAi(settings, { prompt: `Feedback Não fixe: ${fbFirst.note}. Jogo: ${fbProject.name}`, localGenre: fbGenre, localLabel: fbProject.name, project: fbProject, problems, imageDataUrl: image || undefined });
+          fbAiNote = `\n${result.note} ${image && result.ran ? 'Visão da cena: sim.' : 'Visão da cena: não — só dados × plano.'}${result.verdict?.missing.length ? `\n🛠 Correção sugerida: diz “corrige: ${result.verdict.missing.slice(0, 3).join(', ')}”.` : ''}`;
+        } finally { setIsThinking(false); setThinkingStatus(''); }
+      }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'} Não alterei o jogo nem tratei isto como código.`,
+        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${fbAiNote} Não alterei o jogo nem tratei isto como código.`,
         createdAt: Date.now(), providerLabel: 'Feedback · local',
         suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
       }]);
@@ -1330,11 +1374,10 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
-        setThinkingStatus('🧪 Passo 1/4 · Gemini/Gemma prepara o código do jogo…');
+        setThinkingStatus('🧪 Sandbox local a compilar/testar o código (sem modelo nesta etapa)…');
         const sceneBeforeSandbox = loadStudio3DProject(); // v294
         const { result, project: nextProject } = await compileTestAndUpdate(sceneBeforeSandbox, sandboxCmd.code);
         if (result.ok) { snapshotBeforeEdit(sceneBeforeSandbox, 'Antes da edição da sandbox'); saveStudio3DProject(nextProject); }
-        setThinkingStatus('🧪 Passo 4/4 · Sandbox atualizou o painel do jogo…');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
           content: sandboxReport(result), createdAt: Date.now(), providerLabel: 'Sandbox da IA',
@@ -1663,6 +1706,7 @@ export default function App() {
           if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(made.project, bp)); made.project = auto.project; blueprintNote = `\n${blueprintMessage(bp, made.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}\n${ROLLBACK_CHAT_NOTE}`; } // v290 contagem final; v293 híbrido antes da mensagem; v294 rollback
           recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           saveStudio3DProject(made.project); setActiveTab('studio3d');
+          blueprintNote += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: made.project, relevantSources: validateGamePlan(text, blueprintSources).sources.length, onStatus: setThinkingStatus }); // v296 Super + confiança verificada
         }
         setThinkingStatus('🧬 Passo 5/5 · Fontes/datasets + memória da aba + auto-evolução…'); recordTabMemory('studio3d', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
@@ -1713,6 +1757,7 @@ export default function App() {
             const sim = simulateBlueprintEcs(bp);
             if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(applied.project, bp)); applied.project = auto.project; content += `\n${blueprintMessage(bp, applied.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}\n${ROLLBACK_CHAT_NOTE}`; } // v290 contagem final; v293 híbrido antes da mensagem; v294 rollback
             recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
+            if (sim.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); content += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: applied.project, relevantSources: validateGamePlan(text, sources).sources.length, onStatus: setThinkingStatus }); } // v296
           }
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
         }
@@ -1763,11 +1808,9 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
-        const steps = ['Passo 1 · Gemini/Gemma percebe o pedido e o dataset do jogo', 'Passo 2 · OpenRouter/Nemotron critica realismo/regras', 'Passo 3 · Groq/NVIDIA + Estúdio 3D aplica e verifica', 'Passo 4 · Pré-visualização/feedback guardado'];
-        for (let i = 0; i < steps.length; i++) {
-          setThinkingStatus(`🎮 ${steps[i]}…`);
-          await new Promise((resolve) => setTimeout(resolve, 200));
-        }
+        // v296 passos honestos: só o que corre mesmo (local; IA só na revisão abaixo).
+        const steps = ['Estúdio local aplica/verifica o pedido'];
+        setThinkingStatus('🎮 Estúdio local a aplicar/verificar…');
         const applied = applyGameStudioAiCommand(loadStudio3DProject(), gameStudioCmd);
         saveStudio3DProject(applied.project);
         // v200: revisão IA real (rotas configuradas/Dual) sobre a prova física.
@@ -1790,7 +1833,7 @@ export default function App() {
         else if (applied.openStudio) setActiveTab('studio3d');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-          content: `${applied.message}${aiReview}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
+          content: `${applied.message}${aiReview}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}${aiReview ? '\n✓ Revisão IA real acima (modelo indicado)' : ''}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
           createdAt: Date.now(), providerLabel: 'Game Studio AI', suggestions: gameIdeaChips(applied.project), // ideias-jogo-sprites-assets-chat-v199
         }]);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: applied.lesson || `Game Studio AI pelo chat: “${text.slice(0, 120)}”`, context: 'fisicas-terreno-camara-sprites-3ias-v200: física sem atravessar chão/paredes, câmara perto, sprite desenhado real, validação 3 IAs vira lição/dataset.' });
@@ -2521,6 +2564,7 @@ export default function App() {
       )
     );
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
+    if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
     recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,

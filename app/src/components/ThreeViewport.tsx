@@ -57,7 +57,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const SkeletonUtils: AnyObj = await import('three/addons/utils/SkeletonUtils.js');
         if (disposed) return;
 
-        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }) // v296 permite fotografar a cena p/ visão IA;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.08;
@@ -1049,6 +1049,6 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
     return () => { disposed = true; cancelAnimationFrame(raf); cleanup?.(); };
   }, []);
 
-  return <canvas ref={ref} aria-label="Viewport Three.js HD: GLB com texturas e animação por ossos, arrasta para orbitar, pinça para zoom"
+  return <canvas ref={ref} data-scene-canvas="1" aria-label="Viewport Three.js HD: GLB com texturas e animação por ossos, arrasta para orbitar, pinça para zoom"
     className={className || "block w-full h-[min(62dvh,128vw)] lg:h-[78dvh] rounded-xl touch-none cursor-grab active:cursor-grabbing"} />;
 }

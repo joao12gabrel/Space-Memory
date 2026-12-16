@@ -967,6 +967,44 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
   return null;
 }
 
+// v296 chamada estruturada curta para validação de jogo (JSON), fora do
+// chat completo: principal Gemini Flash-Lite (multimodal, mesma chave das
+// Definições), crítico existente (Groq/Nemotron) ou juiz raro Gemini Flash
+// não-Lite com a mesma chave. Sem chave/rota: null — quem chama faz
+// fallback local honesto, nunca finge que o modelo correu.
+export async function callStructuredModel(settings: AppSettings, input: {
+  system: string; user: string; imageDataUrl?: string;
+  timeoutMs?: number; prefer: 'gemini' | 'critic' | 'judge';
+}): Promise<{ text: string; label: string } | null> {
+  const timeoutMs = Math.max(4000, Math.min(20000, input.timeoutMs || 12000));
+  if (input.prefer === 'critic') {
+    return callVerifierModel(settings, 'Gemini Flash-Lite', input.system, input.user, timeoutMs, undefined, 0.1, 700);
+  }
+  const key = settings.geminiKey?.trim();
+  if (!key) {
+    // Sem chave Google: crítico existente ainda pode validar texto (sem visão).
+    if (input.imageDataUrl) return null;
+    return callVerifierModel(settings, '', input.system, input.user, timeoutMs, undefined, 0.1, 700);
+  }
+  const model = input.prefer === 'judge' ? 'gemini-3.5-flash' : 'gemini-3.5-flash-lite';
+  const label = input.prefer === 'judge' ? 'Gemini Flash (juiz)' : 'Gemini Flash-Lite';
+  const userContent = input.imageDataUrl
+    ? [{ type: 'text', text: input.user }, { type: 'image_url', image_url: { url: input.imageDataUrl } }]
+    : input.user;
+  try {
+    const res = await streamOpenAICompatibleChat({
+      url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+      body: { model, temperature: 0.1, max_tokens: 700, messages: [{ role: 'system', content: input.system }, { role: 'user', content: userContent }] },
+      providerLabel: label, connectTimeoutMs: timeoutMs, deadlineMs: timeoutMs + 4000, usageKind: 'gemini',
+    });
+    if (res.ok && res.content) return { text: res.content, label };
+  } catch { /* fallback abaixo */ }
+  if (input.prefer === 'judge') return null; // juiz falhou: fica o veredito anterior, dito honestamente
+  if (input.imageDataUrl) return null; // visão só em rota multimodal; não fingir
+  return callVerifierModel(settings, label, input.system, input.user, timeoutMs, undefined, 0.1, 700);
+}
+
 export async function sendChatMessage(params: {
   prompt: string;
   quotedContext?: { role: 'user' | 'assistant'; content: string };
