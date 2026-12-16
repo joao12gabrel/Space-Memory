@@ -212,6 +212,7 @@ c('Hibrido visual codigo sugestoes um clique v287',has('hibrido-visual-codigo-su
 c('Kart plataformas futebol camara HUD v286',has('kart-plataformas-futebol-camara-hud-v286','Pista de kart','Plataforma inicial','Checkpoint plataformas'));
 c('Pesca cabecalho/fontes v285',has('pesca-cabecalho-fontes-v285','validateGamePlan(prompt, sources)','Pesca na margem'));
 c('Blueprint sem heranca + feedback + Knight ranking v284',has('blueprint-sem-heranca-genero-v284','feedback-routing-v284','knight-ranking-fontes-v284','parseFeedbackCommand','rankGameSourceResults','validateKnightRanking'));
+c('Texturas objeto personagem genero v320',has('texturas-objeto-personagem-genero-v320','validateGenreSkins','defaultSkinForGenre','materialForObjectName','Comboio azul','farol esquerdo'));
 c('Regras categoria aprendizagem permanente v319',has('regras-categoria-aprendizagem-permanente-v319','validateGenreRules','GENRE_RULES','genreRuleNote','applyFeedbackToGenreRules','fim imediato','sem barra de vida'));
 c('Painel Studio essencial sem duplicados v307',has('painel-studio-essencial-v307','order-3 grid','order-4 rounded-2xl','order-20 rounded-2xl','🎲 Gerar mapa','Jogo jogável')&&!src.includes('Abrir menu do Estúdio 3D')&&!src.includes('Ajuda no chat'));
 fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v166\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');

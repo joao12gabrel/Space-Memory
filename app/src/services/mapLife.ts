@@ -46,6 +46,15 @@ export function cleanPlaceholders(projectIn: Studio3DProject): { project: Studio
 
 // ---------- inteligência de materiais: parede é parede, chão é chão ----------
 const MATERIAL_RULES: Array<[RegExp, Material3DKind]> = [
+  // v320 textura da própria coisa primeiro: comboio não é «metal genérico»,
+  // barreira é listrada, caixa tem cruz de madeira, pneu é borracha.
+  [/comboio|locomotiva|vagao|carruagem/, 'train'],
+  [/barreira|cone de|barra de salto|obstaculo/, 'hazard'],
+  [/caixa de madeira|caixote|caixa da|caixa do/, 'crate'],
+  [/telhado|telha/, 'roof'],
+  [/carril|travessa|linha ferrea|via ferrea/, 'rail'],
+  [/janela|vidro|para-brisas|montra/, 'glass'],
+  [/pneu|borracha/, 'rubber'],
   [/chao da arena|chao.*bet[aã]o|bet[aã]o/, 'concrete'],
   [/parede.*arena|cobertura.*arena|canto reforçado/, 'concrete'],
   [/parede|muro|tijolo/, 'brick'],
@@ -54,7 +63,7 @@ const MATERIAL_RULES: Array<[RegExp, Material3DKind]> = [
   [/rua|asfalto|estrada|pista/, 'asphalt'],
   [/passeio|praca|calcada/, 'stone'],
   [/madeira|cais|tabua|tronco|travessa|banco/, 'wood'],
-  [/metal|portao|carril|comboio|poste|candeeiro|grade/, 'metal'],
+  [/metal|portao|poste|candeeiro|grade|barril/, 'metal'],
   [/areia|praia/, 'sand'],
   [/neve|gelo/, 'ice'],
   [/pedra|rocha|predio|loja|plataforma|tunel/, 'stone'],
@@ -73,9 +82,13 @@ export function applyGenreMaterials(projectIn: Studio3DProject): { project: Stud
   const objects = p.objects.map((o) => {
     if (['character', 'ball', 'glb', 'sprite', 'animal', 'vehicle'].includes(o.kind)) return o;
     if (o.textureImageUrl || o.textureGalleryId) return o;
-    if (o.material && o.material !== 'smooth') return o;
     const mat = materialForObjectName(o.name);
     if (!mat) return o;
+    // v320: material genérico (metal/madeira/liso) numa coisa com textura
+    // própria sobe para a textura dela; escolha específica do utilizador fica.
+    const SPECIFIC: Material3DKind[] = ['train', 'hazard', 'crate', 'roof', 'rail', 'glass', 'rubber'];
+    if (o.material && o.material !== 'smooth' && !(SPECIFIC.includes(mat) && ['metal', 'wood', 'stone'].includes(o.material))) return o;
+    if (o.material === mat) return o;
     changed.push(`${o.name} → ${mat}`);
     return { ...o, material: mat, textureScale: o.textureScale || 1, textureStrength: Math.max(o.textureStrength ?? 0.75, 0.7) };
   });
@@ -89,12 +102,12 @@ interface LifeProp { name: string; kind: Object3D['kind']; color: string; sx: nu
 const LIFE_PROPS: Record<string, LifeProp[]> = {
   fps: [
     { name: 'Barril da arena', kind: 'cylinder', color: '#b45309', sx: 0.8, sy: 1.1, sz: 0.8, y: -0.4, material: 'metal', objective: 'Barril de cobertura na arena' },
-    { name: 'Caixa de madeira da arena', kind: 'cube', color: '#92400e', sx: 1.1, sy: 1.1, sz: 1.1, y: -0.4, material: 'wood', objective: 'Caixa empilhável: cobertura baixa' },
+    { name: 'Caixa de madeira da arena', kind: 'cube', color: '#b45309', sx: 1.1, sy: 1.1, sz: 1.1, y: -0.4, material: 'crate', objective: 'Caixa empilhável: cobertura baixa' },
     { name: 'Cartaz da arena', kind: 'cube', color: '#0ea5e9', sx: 2.2, sy: 1.2, sz: 0.12, y: 0.9, material: 'fabric', objective: 'Cartaz da arena nas paredes' },
     { name: 'Fardo de areia da arena', kind: 'cube', color: '#a16207', sx: 1.8, sy: 0.7, sz: 0.7, y: -0.6, material: 'sand', objective: 'Fardos de areia: cobertura ao agachar' },
   ],
   sports: [
-    { name: 'Cone de treino do campo', kind: 'cone', color: '#f97316', sx: 0.5, sy: 0.7, sz: 0.5, y: -0.6, material: 'smooth', objective: 'Cone de treino junto ao campo' },
+    { name: 'Cone de treino do campo', kind: 'cone', color: '#f97316', sx: 0.5, sy: 0.7, sz: 0.5, y: -0.6, material: 'hazard', objective: 'Cone de treino junto ao campo' },
     { name: 'Bandeira de canto do campo', kind: 'cylinder', color: '#facc15', sx: 0.12, sy: 1.8, sz: 0.12, y: 0, material: 'fabric', objective: 'Bandeira de canto do campo' },
     { name: 'Cartaz da bancada', kind: 'cube', color: '#22c55e', sx: 3, sy: 1, sz: 0.12, y: 1, material: 'fabric', objective: 'Cartaz da bancada do estádio' },
     { name: 'Banco de suplentes', kind: 'cube', color: '#1d4ed8', sx: 3.2, sy: 0.8, sz: 0.8, y: -0.5, material: 'wood', objective: 'Banco de suplentes junto à linha' },
@@ -105,8 +118,8 @@ const LIFE_PROPS: Record<string, LifeProp[]> = {
     { name: 'Banco do treinador', kind: 'cube', color: '#78350f', sx: 1.8, sy: 0.6, sz: 0.6, y: -0.6, material: 'wood', objective: 'Banco do treinador no canto' },
   ],
   racing: [
-    { name: 'Pneu da pista', kind: 'torus', color: '#27272a', sx: 0.9, sy: 0.9, sz: 0.9, y: -0.5, material: 'smooth', objective: 'Pneus de proteção na curva' },
-    { name: 'Cone da pista', kind: 'cone', color: '#f97316', sx: 0.5, sy: 0.7, sz: 0.5, y: -0.6, material: 'smooth', objective: 'Cone a marcar a trajetória' },
+    { name: 'Pneu da pista', kind: 'torus', color: '#27272a', sx: 0.9, sy: 0.9, sz: 0.9, y: -0.5, material: 'rubber', objective: 'Pneus de proteção na curva' },
+    { name: 'Cone da pista', kind: 'cone', color: '#f97316', sx: 0.5, sy: 0.7, sz: 0.5, y: -0.6, material: 'hazard', objective: 'Cone a marcar a trajetória' },
     { name: 'Cartaz da corrida', kind: 'cube', color: '#eab308', sx: 3, sy: 1.2, sz: 0.12, y: 1.1, material: 'fabric', objective: 'Cartaz publicitário da pista' },
   ],
   puzzle: [
@@ -235,6 +248,12 @@ export function validateMapLife(): boolean {
     const noAccumulate = again.project.objects.filter((o) => o.collection === 'Mapa gerado · vida').length <= 5;
     return sigs.size === 3 && enemySafe && noPlaceholders && ballKept && wallKept && concrete && life && noAccumulate
       && materialForObjectName('Relva do campo') === 'grass' && materialForObjectName('Rua principal') === 'asphalt'
-      && materialForObjectName('Lona do ringue') === 'canvas';
+      && materialForObjectName('Lona do ringue') === 'canvas'
+      && materialForObjectName('Comboio da faixa 2') === 'train'
+      && materialForObjectName('Barreira baixa') === 'hazard'
+      && materialForObjectName('Caixa de madeira da arena') === 'crate'
+      && materialForObjectName('Pneu da pista') === 'rubber'
+      && materialForObjectName('Carril esquerdo') === 'rail'
+      && applyGenreMaterials({ ...base, objects: [{ ...makeObject3D('cube', 'Comboio parado', '#64748b'), material: 'metal', objective: 'Comboio' }] } as never).project.objects[0].material === 'train';
   } catch { return false; }
 }

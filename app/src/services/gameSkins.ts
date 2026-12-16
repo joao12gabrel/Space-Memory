@@ -25,6 +25,11 @@ export const SKINS: SkinDef[] = [
   { id: 'praia', name: 'Praia', icon: '🏖️', desc: 'Camisa clara, óculos de sol', shirt: '#38bdf8', pants: '#f59e0b', skin: '#c98a5a', hair: '#1f140d', shoes: '#f8fafc', accessory: 'glasses', accessoryColor: '#111827' },
   { id: 'robo', name: 'Robô', icon: '🤖', desc: 'Metal azul com auscultadores', shirt: '#64748b', pants: '#475569', skin: '#cbd5e1', hair: '#334155', shoes: '#334155', accessory: 'headphones', accessoryColor: '#0ea5e9' },
   { id: 'rei', name: 'Rei', icon: '👑', desc: 'Manto roxo e coroa dourada', shirt: '#7c3aed', pants: '#4c1d95', skin: '#e8b58c', hair: '#3b2a20', shoes: '#78350f', accessory: 'crown', accessoryColor: '#f59e0b' },
+  { id: 'corredor', name: 'Corredor', icon: '🏃', desc: 'Fato de corrida e boné virado', shirt: '#f97316', pants: '#1e3a8a', skin: '#c98a5a', hair: '#120d0a', shoes: '#f8fafc', accessory: 'cap', accessoryColor: '#dc2626' },
+  { id: 'pescador', name: 'Pescador', icon: '🎣', desc: 'Colete verde e chapéu', shirt: '#166534', pants: '#57534e', skin: '#d9a066', hair: '#3b2a20', shoes: '#292524', accessory: 'hat', accessoryColor: '#a16207' },
+  { id: 'lutador', name: 'Lutador', icon: '🥊', desc: 'Calções de boxe e faixa', shirt: '#dc2626', pants: '#f8fafc', skin: '#8a5a3b', hair: '#0b0d12', shoes: '#dc2626', accessory: 'headphones', accessoryColor: '#111827' },
+  { id: 'soldado', name: 'Soldado', icon: '🪖', desc: 'Camuflado e capacete', shirt: '#4d7c0f', pants: '#365314', skin: '#c98a5a', hair: '#201612', shoes: '#1c1917', accessory: 'helmet', accessoryColor: '#365314' },
+  { id: 'construtor', name: 'Construtor', icon: '⛏️', desc: 'Camisa azul e mochila', shirt: '#2563eb', pants: '#0ea5e9', skin: '#e8b58c', hair: '#5b3a1e', shoes: '#78350f', accessory: 'backpack', accessoryColor: '#92400e' },
   { id: 'explorador', name: 'Explorador', icon: '🧭', desc: 'Verde selva, chapéu e mochila', shirt: '#4d7c0f', pants: '#78716c', skin: '#d9a066', hair: '#2f2118', shoes: '#57534e', accessory: 'hat', accessoryColor: '#a16207' },
 ];
 export const skinById = (id: string | undefined): SkinDef => SKINS.find((s) => s.id === id) || SKINS[0];
@@ -220,4 +225,19 @@ export function skinVehicleDatasetLesson(): { title: string; text: string; tags:
     text: SKINS_KNOWLEDGE,
     tags: ['jogo-3d', 'skins', 'acessorios', 'armas', 'veiculos', 'fontes-glb', 'dataset'],
   };
+}
+
+/** v320 personagem certo por género quando a loja não tem escolha equipada:
+ * corredor no endless, futebolista no futebol, pescador na pesca… à escala
+ * humana e orientação certa tratadas na cena; isto é só a roupa/forma. */
+export const GENRE_DEFAULT_SKIN: Record<string, string> = {
+  endless: 'corredor', sports: 'futebol', fishing: 'pescador', fighting: 'lutador',
+  fps: 'soldado', survival: 'soldado', sandbox: 'construtor', adventure: 'explorador',
+  city: 'heroi', racing: 'motoqueiro', horror: 'explorador', tower: 'cavaleiro', hide: 'ninja', puzzle: 'explorador', platform: 'corredor',
+};
+export const defaultSkinForGenre = (genre: string) => GENRE_DEFAULT_SKIN[genre] || 'heroi';
+export function validateGenreSkins(): boolean {
+  return Object.values(GENRE_DEFAULT_SKIN).every((id) => SKINS.some((s) => s.id === id))
+    && defaultSkinForGenre('endless') === 'corredor' && defaultSkinForGenre('sports') === 'futebol'
+    && SKINS.length >= 17;
 }

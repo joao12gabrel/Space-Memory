@@ -2,7 +2,7 @@
 // (sem downloads nem assets copiados). Desenhados em canvas dentro de cada
 // polígono projetado: madeira, pedra, relva, metal, tecido, armadura, lava,
 // gelo, tijolo, camuflado e xadrez — com luz/relevo simples para dar vida.
-export type Material3DKind = 'smooth' | 'wood' | 'stone' | 'grass' | 'metal' | 'fabric' | 'armor' | 'lava' | 'ice' | 'brick' | 'camo' | 'checker' | 'concrete' | 'asphalt' | 'canvas' | 'sand'; // v301 betão/asfalto/lona/areia: parede é parede, chão é chão
+export type Material3DKind = 'smooth' | 'wood' | 'stone' | 'grass' | 'metal' | 'fabric' | 'armor' | 'lava' | 'ice' | 'brick' | 'camo' | 'checker' | 'concrete' | 'asphalt' | 'canvas' | 'sand' | 'train' | 'hazard' | 'crate' | 'roof' | 'rail' | 'glass' | 'rubber'; // v320 textura desenhada por código para cada coisa: comboio, barreira listrada, caixa, telhado, carris, vidro, borracha
 export interface MaterialPreset { id: Material3DKind; label: string; icon: string; swatch: string; roughness: number; metallic: number; emissive: number }
 export const MATERIAL_PRESETS: MaterialPreset[] = [
   { id: 'smooth', label: 'Liso HD', icon: '✨', swatch: 'linear-gradient(135deg,#a7f3d0,#059669)', roughness: 0.32, metallic: 0.05, emissive: 0 },
@@ -21,6 +21,13 @@ export const MATERIAL_PRESETS: MaterialPreset[] = [
   { id: 'asphalt', label: 'Asfalto', icon: '🛣️', swatch: 'radial-gradient(circle at 60% 30%,#4b5563,#111827 80%)', roughness: 0.97, metallic: 0, emissive: 0 },
   { id: 'canvas', label: 'Lona', icon: '🥊', swatch: 'repeating-linear-gradient(0deg,#e7e5e4 0 3px,#d6d3d1 3px 6px)', roughness: 0.9, metallic: 0, emissive: 0 },
   { id: 'sand', label: 'Areia', icon: '🏖️', swatch: 'radial-gradient(circle at 40% 35%,#fde68a,#d97706 85%)', roughness: 1, metallic: 0, emissive: 0 },
+  { id: 'train', label: 'Comboio', icon: '🚇', swatch: 'linear-gradient(180deg,#334155 0 28%,#93c5fd 28% 52%,#f97316 52% 62%,#64748b 62%)', roughness: 0.35, metallic: 0.55, emissive: 0 },
+  { id: 'hazard', label: 'Barreira listrada', icon: '🚧', swatch: 'repeating-linear-gradient(45deg,#f97316 0 10px,#f8fafc 10px 20px)', roughness: 0.6, metallic: 0.05, emissive: 0 },
+  { id: 'crate', label: 'Caixa de madeira', icon: '📦', swatch: 'repeating-linear-gradient(0deg,#92400e 0 8px,#78350f 8px 11px)', roughness: 0.85, metallic: 0, emissive: 0 },
+  { id: 'roof', label: 'Telhado', icon: '🏠', swatch: 'repeating-linear-gradient(0deg,#991b1b 0 7px,#7f1d1d 7px 10px)', roughness: 0.9, metallic: 0, emissive: 0 },
+  { id: 'rail', label: 'Carril e travessas', icon: '🛤️', swatch: 'repeating-linear-gradient(90deg,#44403c 0 8px,#a8a29e 8px 11px)', roughness: 0.7, metallic: 0.4, emissive: 0 },
+  { id: 'glass', label: 'Vidro', icon: '🪟', swatch: 'linear-gradient(135deg,#e0f2fe,#38bdf8 55%,#0369a1)', roughness: 0.15, metallic: 0.3, emissive: 0.05 },
+  { id: 'rubber', label: 'Borracha', icon: '🛞', swatch: 'radial-gradient(circle,#3f3f46,#09090b 75%)', roughness: 0.95, metallic: 0, emissive: 0 },
 ];
 export const materialPreset = (id?: string) => MATERIAL_PRESETS.find((m) => m.id === id) || MATERIAL_PRESETS[0];
 const WORDS: Array<[RegExp, Material3DKind]> = [
@@ -30,6 +37,9 @@ const WORDS: Array<[RegExp, Material3DKind]> = [
   [/\b(camuflado|camo|militar)\b/, 'camo'], [/\b(xadrez|checker|quadriculado)\b/, 'checker'], [/\b(liso|smooth|hd)\b/, 'smooth'],
   [/\b(bet[aã]o|concrete|cimento)\b/, 'concrete'], [/\b(asfalto|asphalt|alcatr[aã]o)\b/, 'asphalt'],
   [/\b(lona|canvas|ringue)\b/, 'canvas'], [/\b(areia|sand)\b/, 'sand'],
+  [/comboio|trem|metro|locomotiva/, 'train'], [/barreira|cone|obstaculo listrado/, 'hazard'],
+  [/caixa de madeira|caixote|crate/, 'crate'], [/telhado|telha|roof/, 'roof'],
+  [/carril|travessa|linha ferrea/, 'rail'], [/janela|vidro|glass|para-brisas/, 'glass'], [/pneu|borracha|rubber/, 'rubber'],
 ];
 export function materialFromText(t: string): Material3DKind | null {
   return WORDS.find(([re]) => re.test(t))?.[1] || null;
@@ -111,6 +121,59 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
           : (i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.16)');
         ctx.beginPath(); ctx.moveTo(cx, cy);
         ctx.lineTo(cx + (hash(seed + i * 4) - 0.5) * len, cy - len); ctx.stroke();
+      }
+    } else if (mat === 'train' || mat === 'hazard' || mat === 'crate' || mat === 'roof' || mat === 'rail' || mat === 'glass' || mat === 'rubber') {
+      // v320 «desenhar com estilo»: cada coisa reconhecível sem asset externo.
+      if (mat === 'train') {
+        ctx.fillStyle = 'rgba(15,23,42,.85)'; ctx.fillRect(minX, minY + h * 0.16, w, h * 0.3); // banda de janelas
+        ctx.fillStyle = 'rgba(147,197,253,.9)';
+        const winW = Math.max(10, w / 7);
+        for (let x = minX + winW * 0.25; x < maxX - winW * 0.5; x += winW) ctx.fillRect(x, minY + h * 0.2, winW * 0.62, h * 0.22);
+        ctx.fillStyle = 'rgba(249,115,22,.95)'; ctx.fillRect(minX, minY + h * 0.52, w, Math.max(3, h * 0.09)); // faixa
+        ctx.fillStyle = 'rgba(15,23,42,.55)'; ctx.fillRect(minX, minY + h * 0.82, w, h * 0.18); // saia/rodas
+        ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+        for (let x = minX + w / 4; x < maxX; x += w / 4) { ctx.beginPath(); ctx.moveTo(x, minY); ctx.lineTo(x, maxY); ctx.stroke(); } // portas/painéis
+      } else if (mat === 'hazard') {
+        ctx.save(); ctx.beginPath(); ctx.rect(minX, minY, w, h); ctx.clip();
+        const stripe = Math.max(10, step * 1.1);
+        for (let x = minX - h; x < maxX + h; x += stripe * 2) {
+          ctx.fillStyle = 'rgba(249,115,22,.92)';
+          ctx.beginPath(); ctx.moveTo(x, maxY); ctx.lineTo(x + stripe, maxY); ctx.lineTo(x + stripe + h, minY); ctx.lineTo(x + h, minY); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(15,23,42,.6)'; ctx.lineWidth = Math.max(2, step * 0.16); ctx.strokeRect(minX + 1, minY + 1, w - 2, h - 2);
+      } else if (mat === 'crate') {
+        const plank = Math.max(9, h / 4);
+        for (let y = minY; y < maxY; y += plank) { ctx.fillStyle = 'rgba(69,26,3,.5)'; ctx.fillRect(minX, y, w, Math.max(2, plank * 0.14)); }
+        ctx.strokeStyle = 'rgba(69,26,3,.75)'; ctx.lineWidth = Math.max(3, step * 0.32);
+        ctx.strokeRect(minX + 2, minY + 2, w - 4, h - 4);
+        ctx.beginPath(); ctx.moveTo(minX, minY); ctx.lineTo(maxX, maxY); ctx.moveTo(maxX, minY); ctx.lineTo(minX, maxY); ctx.stroke(); // cruz da caixa
+      } else if (mat === 'roof') {
+        const row = Math.max(8, step * 0.9);
+        for (let y = minY, r = 0; y < maxY; y += row, r++) {
+          ctx.fillStyle = r % 2 ? 'rgba(127,29,29,.55)' : 'rgba(185,28,28,.5)'; ctx.fillRect(minX, y, w, row - 2);
+          ctx.strokeStyle = 'rgba(69,10,10,.6)'; ctx.lineWidth = 1;
+          for (let x = minX + (r % 2) * row; x < maxX; x += row * 1.4) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + row); ctx.stroke(); }
+        }
+      } else if (mat === 'rail') {
+        ctx.fillStyle = 'rgba(68,64,60,.9)';
+        const tie = Math.max(10, w / 6);
+        for (let x = minX; x < maxX; x += tie) ctx.fillRect(x + tie * 0.18, minY, tie * 0.5, h); // travessas
+        ctx.fillStyle = 'rgba(226,232,240,.95)';
+        ctx.fillRect(minX, minY + h * 0.22, w, Math.max(3, h * 0.09));
+        ctx.fillRect(minX, minY + h * 0.68, w, Math.max(3, h * 0.09)); // carris brilhantes
+      } else if (mat === 'glass') {
+        const g = ctx.createLinearGradient(minX, minY, maxX, maxY);
+        g.addColorStop(0, 'rgba(224,242,254,.85)'); g.addColorStop(0.45, 'rgba(56,189,248,.45)'); g.addColorStop(1, 'rgba(3,105,161,.65)');
+        ctx.fillStyle = g; ctx.fillRect(minX, minY, w, h);
+        ctx.strokeStyle = 'rgba(15,23,42,.7)'; ctx.lineWidth = Math.max(2, step * 0.18);
+        ctx.strokeRect(minX + 1, minY + 1, w - 2, h - 2);
+        ctx.beginPath(); ctx.moveTo(minX + w / 2, minY); ctx.lineTo(minX + w / 2, maxY); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = Math.max(2, step * 0.22);
+        ctx.beginPath(); ctx.moveTo(minX + w * 0.12, maxY); ctx.lineTo(minX + w * 0.48, minY); ctx.stroke(); // reflexo
+      } else { // rubber: piso do pneu
+        ctx.strokeStyle = 'rgba(255,255,255,.22)'; ctx.lineWidth = Math.max(2, step * 0.2);
+        for (let x = minX - step; x < maxX + step; x += step * 0.8) { ctx.beginPath(); ctx.moveTo(x, maxY); ctx.lineTo(x + step * 0.7, minY); ctx.stroke(); }
       }
     } else if (mat === 'metal' || mat === 'armor' || mat === 'ice') {
       const g = ctx.createLinearGradient(minX, minY, maxX, maxY);

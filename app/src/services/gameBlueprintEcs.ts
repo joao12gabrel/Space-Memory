@@ -14,6 +14,7 @@ import { cleanHudForGenre } from './gameHud'; // v302 HUD só essencial do géne
 import { applyLearnedDefaults, validateBlueprintSchema } from './blueprintEditor'; // v305 esquema + defaults aprendidos
 import { SHOP_ITEMS, loadShopWallet } from './horrorTower'; // v317 skin equipada na loja aplica ao criar
 import { applySkinToObject } from './studio3d';
+import { defaultSkinForGenre } from './gameSkins'; // v320 personagem do género
 
 export const gameBlueprintEcsVersion = 'endless-runner-logicas-genero-v318 terror-camaras-casa-esconde-esconde-loja-skins-v317 terror-tower-defense-v316 luta-rondas-genero-puro-hud-limpo-noite-v311 cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
@@ -607,7 +608,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
   // penáltis mesmo atrás da bola na marca (antes nascia longe).
   const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : bp.genre === 'tower' ? { x:0, z:1.5 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
-  const equippedSkin = (() => { try { const w = loadShopWallet(); const item = SHOP_ITEMS.find((i) => i.id === (w.equippedByGenre[bp.genre] || w.equippedByGenre.todos) && i.skinId); return item?.skinId; } catch { return undefined; } })(); // v317 escolha da loja guardada por género
+  const equippedSkin = (() => { try { const w = loadShopWallet(); const item = SHOP_ITEMS.find((i) => i.id === (w.equippedByGenre[bp.genre] || w.equippedByGenre.todos) && i.skinId); return item?.skinId; } catch { return undefined; } })() || defaultSkinForGenre(bp.genre); // v317 loja manda; v320 sem escolha, personagem do género
   const out: Object3D[] = [{ ...(equippedSkin ? applySkinToObject(player, equippedSkin) : player), x:spawn.x, z:spawn.z, y:0, rx:0, ry:180, rz:0, sx:1, sy:1, sz:1, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
@@ -645,14 +646,18 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube', `Sinal do metro ${i + 1}`, '#16a34a', { x:0, y:1.92, z:z - 0.28, sx:1.7, sy:0.42, sz:0.1, emissive:0.55, objective:'Sinal da estação' }));
     }
     const train = (lane: number, z: number, color: string, name: string) => {
-      out.push(obj('cube', name, color, { x:lane * 1.7, y:-0.08, z, sx:1.45, sy:1.95, sz:7.6, material:'metal', metallic:0.55, objective:'Comboio comprido numa faixa — muda de faixa' }));
-      out.push(obj('cube', `${name} · frente`, '#e2e8f0', { x:lane * 1.7, y:0.18, z:z + 3.86, sx:1.2, sy:0.85, sz:0.12, material:'metal', metallic:0.4 }));
-      out.push(obj('cube', `${name} · janelas`, '#bae6fd', { x:lane * 1.7, y:0.42, z:z + 1.2, sx:1.5, sy:0.42, sz:4.6, material:'smooth', emissive:0.25 }));
+      // v320 comboio reconhecível: textura desenhada (janelas/faixa/portas),
+      // frente com para-brisas de vidro e faróis — nunca caixa lisa.
+      out.push(obj('cube', name, color, { x:lane * 1.7, y:-0.08, z, sx:1.45, sy:1.95, sz:7.6, material:'train', metallic:0.45, textureStrength:0.9, objective:'Comboio comprido numa faixa — muda de faixa' }));
+      out.push(obj('cube', `${name} · frente para-brisas`, '#bae6fd', { x:lane * 1.7, y:0.32, z:z + 3.86, sx:1.15, sy:0.62, sz:0.12, material:'glass', emissive:0.3 }));
+      out.push(obj('sphere', `${name} · farol esquerdo`, '#fef9c3', { x:lane * 1.7 - 0.42, y:-0.42, z:z + 3.88, sx:0.2, sy:0.2, sz:0.1, emissive:1.2 }));
+      out.push(obj('sphere', `${name} · farol direito`, '#fef9c3', { x:lane * 1.7 + 0.42, y:-0.42, z:z + 3.88, sx:0.2, sy:0.2, sz:0.1, emissive:1.2 }));
+      out.push(obj('cube', `${name} · janelas`, '#bae6fd', { x:lane * 1.7, y:0.42, z:z + 1.2, sx:1.5, sy:0.42, sz:4.6, material:'glass', emissive:0.25 }));
     };
     train(-1, -17, '#2563eb', 'Comboio azul');
     train(1, -31, '#dc2626', 'Comboio vermelho');
-    out.push(obj('cube', 'Barreira para saltar', '#ef4444', { x:0, y:-0.62, z:-9, sx:1.3, sy:0.85, sz:0.42, material:'stone', objective:'Salta (A/Espaço)' }));
-    out.push(obj('cube', 'Barra baixa para agachar', '#f97316', { x:1.7, y:0.55, z:-13, sx:1.35, sy:0.42, sz:0.42, material:'metal', objective:'Agacha/desliza (C/▼)' }));
+    out.push(obj('cube', 'Barreira para saltar', '#f8fafc', { x:0, y:-0.62, z:-9, sx:1.3, sy:0.85, sz:0.42, material:'hazard', textureStrength:0.95, objective:'Salta (A/Espaço)' }));
+    out.push(obj('cube', 'Barreira alta para agachar', '#f8fafc', { x:1.7, y:0.55, z:-13, sx:1.35, sy:0.42, sz:0.42, material:'hazard', textureStrength:0.95, objective:'Agacha/desliza (C/▼)' }));
     if (bp.sceneKind === 'endless-metro-shooter') {
       // Inimigos visíveis nas faixas, longe da linha de moedas central inicial.
       out.push(obj('character', 'Inimigo da faixa', '#ef4444', { role:'enemy', x:1.7, y:0, z:-15, ry:-6, animation:'walk', behavior:'patrol', objective:'Dispara com X/J enquanto corres' }));
