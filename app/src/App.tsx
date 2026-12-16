@@ -33,6 +33,7 @@ import { autocorrectSceneAtCreation, genreInheritanceIssues } from './services/h
 import { applySceneRefinement, isSceneRefinement } from './services/sceneRefine'; // v314 refinamento aplica à cena ou diz que não conseguiu
 import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
 import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, objectiveResearchQueries, recordResearch, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende
+import { applyFeedbackToGenreRules } from './services/genreRules'; // v319 regras por categoria aprendem com feedback
 import { applyFeedbackToVisualRefs, collectVisualReferences, compareSceneWithReferences, markVisualRefsReused, recordVisualRefs, reusableVisualRefs, visualRefsNote } from './services/visualGameReferences'; // referências visuais do género + comparação com a cena
 import { appliedLearningNote, recordGenreDiagnosis } from './services/fpsLife'; // v298 autoaprendizagem no ciclo
 import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
@@ -1242,7 +1243,7 @@ export default function App() {
       const fbProject = loadStudio3DProject();
       const fbGenre = String(fbProject.game?.controlProfile || '');
       const learnedRule = fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
-      const researchFbNote = fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
+      const researchFbNote = fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToGenreRules(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
       const defaultsNote = fbFirst.vote === 'up' ? learnBlueprintDefaults(fbProject) : null; // v305 Fixe guarda defaults do género
       let fbAiNote = '';
       if (fbFirst.vote === 'down') {
@@ -2699,7 +2700,7 @@ export default function App() {
     );
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
-    if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); } // v302 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
+    if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); } // v302+v319 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
     recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,

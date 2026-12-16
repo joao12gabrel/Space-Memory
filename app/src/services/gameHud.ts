@@ -50,10 +50,11 @@ export function inferHudForIdea(text: string): HudConfig {
   const combat = /tiro|fps|arma|guerra|inimigo|luta|boxe|zumbi|terror|sobreviv|policia|gta|aventura|plataforma|saltar/.test(t);
   const ammo = /tiro|fps|arma|guerra|policia|gta|zumbi/.test(t);
   const calm = /explora|passeio|calmo|relax|desenho|puzzle|construir|criativo/.test(t) && !combat && !coins;
+  const endlessPure = /subway|endless|metro|comboio/.test(t) && !/tiro|fps|arma|dispar/.test(t); // v319 endless puro sem barra de vida: bater de frente é fim imediato
   return sanitizeHud({
     scoreEnabled: score && !calm,
     coinsEnabled: coins,
-    healthEnabled: combat || !calm,
+    healthEnabled: !endlessPure && (combat || !calm),
     healthStyle: /coracao|coracoes/.test(t) ? 'hearts' : 'bar',
     healthMax: 100,
     ammoEnabled: ammo,
@@ -94,7 +95,7 @@ const ESSENTIAL: Record<string, HudElement[]> = {
   sandbox: ['inventory','health'],
   fighting: ['health','clock','score'], // v311 duas barras + ronda/tempo/vitórias
   puzzle: ['score'],
-  city: ['minimap','health'],
+  city: ['minimap'], // v319 cidade sem barra de vida por defeito
   adventure: ['health','coins','inventory'],
   horror: ['health','score'], // v316 vida/sanidade + chaves/bateria nas variáveis
   tower: ['coins','score','waves'], // v316 moedas/vidas da base/onda
