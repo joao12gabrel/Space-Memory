@@ -39,7 +39,7 @@ import {
 import { BlendMode, EditorLayer, GalleryItem, ImageAdjustments, ObjectBox } from '../types/spaceMemory';
 import { parseNaturalEdit } from '../services/naturalEdit';
 import { colorNamePt, detectBorderColor, hexToRgb, removeConnectedColorBackground, rgbToHex } from '../services/colorBackground'; // fundo-por-cor-v142
-import { maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NETP_SIZE } from '../services/backgroundRemoval'; // fundo-u2netp-v148
+import { completeContour, maskAlpha, maskCoverage, removeBackgroundWithPoof, runU2NetpMask, U2NETP_SIZE } from '../services/backgroundRemoval'; // fundo-u2netp-v148 completar-contorno-v328
 import { loadLessons, loadSettings, saveLessons } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
@@ -1982,9 +1982,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       for (let i = 0; i < imageData.data.length; i += 4) {
         imageData.data[i + 3] = Math.round(imageData.data[i + 3] * (alpha[i + 3] / 255));
       }
+      // completar-contorno-v328: fechar falhas, suavizar borda, limpar franja.
+      setObjectStatus('A completar o contorno (fechar falhas e limpar a franja)…');
+      await yieldToPaint();
+      const contour = completeContour(imageData.data, off.width, off.height);
       octx.putImageData(imageData, 0, 0);
       if (!applyCutoutDataUrl(off.toDataURL('image/png'), 'u2netp', 1 - coverage, target.id)) throw new Error('sem camada alvo');
-      setObjectStatus(`Fundo removido com IA leve U²-Netp: ${subjectLabel} mantido (${Math.round(coverage * 100)}% da imagem). Sem chave, sem upload. Se sobrar/cortar, diz 👍/👎 para aprender.`);
+      setObjectStatus(`Fundo removido com IA leve U²-Netp: ${subjectLabel} mantido (${Math.round(coverage * 100)}% da imagem), contorno completado (${contour.closedPixels} píxeis de falhas fechadas). Sem chave, sem upload. Se sobrar/cortar, diz 👍/👎 para aprender.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setObjectStatus(`IA leve não conseguiu (${message}). A tentar a rota por cor das bordas…`);

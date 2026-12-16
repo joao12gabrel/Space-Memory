@@ -33,6 +33,17 @@ export const SEEDED_LESSONS: LearnedLesson[] = [
       'Lição diária 2026-12-15 (backlog do Joao: Completar contorno). Fontes: artaimis.com/guides/ai-transparent-png-white-halo-2px-matte-choke-edge-math; nandai.org/blog/alpha-matting-luminance-trimap-edge-decontamination-browser; comfy.icu/node/1hew_ImageAlphaEdge.',
     sentiment: 'positive',
     createdAt: 1797357120000,
+  },
+  {
+    id: 'seed_daily_2026_12_16_fecho_morfologico_contorno',
+    category: 'style',
+    summary:
+      'Completar contorno implementado (v328) com fecho morfológico do alfa: dilatar (máximo local) seguido de erodir (mínimo local) com o mesmo raio fecha buracos e falhas mais estreitos que 2x o raio sem fazer o objeto crescer; raio 1 em imagens pequenas e 2 a partir de 720px no lado menor, nunca maior, para não juntar objetos próximos nem apagar detalhe fino (cabelo, raios de roda). Píxeis preenchidos pelo fecho onde o RGB era fundo pintam-se com a cor propagada dos vizinhos opacos do objeto (média ponderada por alfa ao quadrado); a banda semitransparente descontamina-se com F=(C-(1-a)*B)/a usando B dos vizinhos transparentes, protegendo alfa baixo; feather só no alfa, nunca desfocar o RGB do objeto. Testar sempre com fixture antes/depois (buraco dentro, entalhe na borda, franja colorida, fundo limpo) e registar píxeis fechados/descontaminados com o feedback para o treino futuro, sem afirmar aprendizagem antes de treino real.',
+    context:
+      'Lição diária 2026-12-16 (implementação do backlog Completar contorno). Fontes: docs.opencv.org/4.13.0/d9/d61/tutorial_py_morphological_ops.html (fecho = dilatação seguida de erosão, fecha pequenos buracos); lição 2026-12-15 para a descontaminação da franja.',
+    sentiment: 'positive',
+    // 2026-12-16T17:52:00Z — momento da execução diária que criou a lição.
+    createdAt: 1797443520000,
   }
 ];
 

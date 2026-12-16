@@ -28,6 +28,163 @@ export function maskCoverage(mask: Float32Array): number {
   return sum / mask.length;
 }
 
+// completar-contorno-v328: backlog do Joao (2026-12-15) — depois do recorte,
+// fechar pequenas falhas junto ao objeto, suavizar a borda e pintar a franja
+// com a cor dos píxeis vizinhos do objeto, leve e sem inventar objeto novo.
+// Método (lição diária 2026-12-15/16): fecho morfológico do alfa (dilatar→
+// erodir, fecha buracos/falhas mais estreitos que 2×raio sem fazer o objeto
+// crescer), curva suave que corta a franja mais fraca, feather só no alfa e
+// descontaminação F=(C-(1-a)*B)/a na banda semitransparente, com B estimado
+// dos vizinhos transparentes; píxeis preenchidos pelo fecho recebem a cor
+// propagada dos vizinhos opacos do objeto.
+export interface ContourStats {
+  closedPixels: number;
+  decontaminatedPixels: number;
+  radius: number;
+}
+
+function separableExtreme(
+  src: Float32Array, width: number, height: number, radius: number, wantMax: boolean,
+): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      let best = src[row + x];
+      for (let k = -radius; k <= radius; k++) {
+        const xx = Math.min(width - 1, Math.max(0, x + k));
+        const v = src[row + xx];
+        if (wantMax ? v > best : v < best) best = v;
+      }
+      tmp[row + x] = best;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let best = tmp[y * width + x];
+      for (let k = -radius; k <= radius; k++) {
+        const yy = Math.min(height - 1, Math.max(0, y + k));
+        const v = tmp[yy * width + x];
+        if (wantMax ? v > best : v < best) best = v;
+      }
+      out[y * width + x] = best;
+    }
+  }
+  return out;
+}
+
+function boxBlurChannel(
+  src: Float32Array, width: number, height: number, radius: number,
+): Float32Array {
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  const span = radius * 2 + 1;
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    let sum = 0;
+    for (let k = -radius; k <= radius; k++) sum += src[row + Math.min(width - 1, Math.max(0, k))];
+    for (let x = 0; x < width; x++) {
+      tmp[row + x] = sum / span;
+      const leave = src[row + Math.max(0, x - radius)];
+      const enter = src[row + Math.min(width - 1, x + radius + 1)];
+      sum += enter - leave;
+    }
+  }
+  for (let x = 0; x < width; x++) {
+    let sum = 0;
+    for (let k = -radius; k <= radius; k++) sum += tmp[Math.min(height - 1, Math.max(0, k)) * width + x];
+    for (let y = 0; y < height; y++) {
+      out[y * width + x] = sum / span;
+      const leave = tmp[Math.max(0, y - radius) * width + x];
+      const enter = tmp[Math.min(height - 1, y + radius + 1) * width + x];
+      sum += enter - leave;
+    }
+  }
+  return out;
+}
+
+/**
+ * Completa o contorno de um recorte RGBA no lugar (RGB original + alfa do
+ * recorte). Não cria objeto novo: só fecha falhas pequenas, suaviza a borda
+ * e limpa a cor da franja. Devolve contagens para registo/feedback.
+ */
+export function completeContour(
+  rgba: Uint8ClampedArray, width: number, height: number,
+): ContourStats {
+  const n = width * height;
+  const stats: ContourStats = { closedPixels: 0, decontaminatedPixels: 0, radius: 0 };
+  if (!n || rgba.length < n * 4 || width < 3 || height < 3) return stats;
+  const radius = Math.min(width, height) >= 720 ? 2 : 1;
+  stats.radius = radius;
+
+  const alpha0 = new Float32Array(n);
+  for (let i = 0; i < n; i++) alpha0[i] = rgba[i * 4 + 3] / 255;
+
+  // 1) Fecho morfológico: dilatar depois erodir fecha buracos/falhas
+  // estreitos sem aumentar o objeto; nunca reduz o alfa original.
+  const dilated = separableExtreme(alpha0, width, height, radius, true);
+  const closedRaw = separableExtreme(dilated, width, height, radius, false);
+  const closed = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    closed[i] = Math.max(alpha0[i], closedRaw[i]);
+    if (closed[i] - alpha0[i] > 0.25) stats.closedPixels++;
+  }
+
+  // 2) Curva suave (corta a franja mais contaminada) + feather só no alfa.
+  const curved = new Float32Array(n);
+  for (let i = 0; i < n; i++) curved[i] = Math.max(0, Math.min(1, (closed[i] - 0.04) / 0.96));
+  const feathered = boxBlurChannel(curved, width, height, 1);
+  const alpha = new Float32Array(n);
+  for (let i = 0; i < n; i++) alpha[i] = Math.max(0, Math.min(1, curved[i] * 0.65 + feathered[i] * 0.35));
+
+  // 3) Cores vizinhas: objeto opaco (para pintar falhas/franja) e fundo
+  // transparente (para descontaminar), por média ponderada local.
+  const colorRadius = radius + 2;
+  const channels: Float32Array[] = [];
+  for (let c = 0; c < 3; c++) {
+    const fg = new Float32Array(n);
+    const bg = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = alpha0[i];
+      fg[i] = rgba[i * 4 + c] * a * a;
+      bg[i] = rgba[i * 4 + c] * (1 - a);
+    }
+    channels.push(boxBlurChannel(fg, width, height, colorRadius));
+    channels.push(boxBlurChannel(bg, width, height, colorRadius));
+  }
+  const fgWeight = boxBlurChannel(
+    Float32Array.from(alpha0, (a) => a * a), width, height, colorRadius,
+  );
+  const bgWeight = boxBlurChannel(
+    Float32Array.from(alpha0, (a) => 1 - a), width, height, colorRadius,
+  );
+
+  for (let i = 0; i < n; i++) {
+    const a = alpha[i];
+    const p = i * 4;
+    if (a < 0.02) { rgba[p + 3] = 0; continue; }
+    const filled = closed[i] - alpha0[i] > 0.25 && alpha0[i] < 0.5;
+    if (a < 0.97 || filled) {
+      for (let c = 0; c < 3; c++) {
+        const fgColor = fgWeight[i] > 0.001 ? channels[c * 2][i] / fgWeight[i] : rgba[p + c];
+        if (filled) {
+          // Falha fechada: pinta com a cor vizinha do objeto, não com o fundo.
+          rgba[p + c] = Math.round(Math.max(0, Math.min(255, fgColor)));
+        } else if (bgWeight[i] > 0.001 && a > 0.05) {
+          const bgColor = channels[c * 2 + 1][i] / bgWeight[i];
+          const clean = (rgba[p + c] - (1 - a) * bgColor) / a;
+          const mixed = rgba[p + c] * 0.15 + Math.max(0, Math.min(255, clean)) * 0.85;
+          rgba[p + c] = Math.round(Math.max(0, Math.min(255, mixed)));
+        }
+      }
+      stats.decontaminatedPixels++;
+    }
+    rgba[p + 3] = Math.round(a * 255);
+  }
+  return stats;
+}
+
 const workerSource = `
 const ORT_BASE = ${JSON.stringify(ORT_BASE)};
 const MODEL_URL = ${JSON.stringify(U2NETP_MODEL_URL)};

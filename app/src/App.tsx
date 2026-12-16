@@ -128,7 +128,7 @@ import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageSource
 import { detectBorderColor, hexToRgb, removeConnectedColorBackground } from './services/colorBackground';
 import { compositeEnvironment, environmentPresetFor } from './services/environmentSwap'; // fundo-ambiente-v177
 import { imageUrlToBackgroundDataUrl } from './services/backgrounds'; // fundo-ambiente-v177
-import { maskAlpha, maskCoverage, runU2NetpMask, U2NETP_SIZE } from './services/backgroundRemoval'; // fundo-ambiente-v177
+import { completeContour, maskAlpha, maskCoverage, runU2NetpMask, U2NETP_SIZE } from './services/backgroundRemoval'; // fundo-ambiente-v177 completar-contorno-v328
 import {
   AppSettings,
   AppTab,
@@ -237,8 +237,10 @@ async function cutoutSubject(dataUrl: string, onStage?: (s: string) => void): Pr
     for (let i = 0; i < imageData.data.length; i += 4) {
       imageData.data[i + 3] = Math.round(imageData.data[i + 3] * (alpha[i + 3] / 255));
     }
+    // completar-contorno-v328: fechar falhas, suavizar borda, limpar franja.
+    completeContour(imageData.data, w, h);
     octx.putImageData(imageData, 0, 0);
-    return { url: off.toDataURL('image/png'), method: `IA leve U²-Netp (sujeito ${Math.round(coverage * 100)}% da foto)` };
+    return { url: off.toDataURL('image/png'), method: `IA leve U²-Netp + contorno completado (sujeito ${Math.round(coverage * 100)}% da foto)` };
   } catch {
     const removed = await removeBackgroundByColor(dataUrl);
     return { url: removed.url, method: `cor das bordas (fundo removido ${Math.round(removed.coverage * 100)}%)` };
