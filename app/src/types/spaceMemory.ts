@@ -315,6 +315,7 @@ export interface AppSettings {
   nvidiaModel: string;
   metaImageKey: string;
   metaImageEnabled: boolean;
+  imageGenerationEnabled: boolean; // v342 geração IA desligada por defeito; referências primeiro
   metaImageMode: 'after-free' | 'meta-first';
   metaImageConfirmEach: boolean;
   renderApiUrl: string;

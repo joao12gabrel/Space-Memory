@@ -10,6 +10,7 @@ export interface ChatImageCandidate {
   width: number;
   height: number;
   licensedFallback?: boolean;
+  license?: string; attribution?: string; sourceUrl?: string; trainingExcluded?: boolean; // v342 referência
   saved?: boolean;
   best?: boolean;
   reason?: string;

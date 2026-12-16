@@ -868,7 +868,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <div className="max-w-4xl mx-auto space-y-2">
           {isGenerating && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
-              <span className="truncate">{progressText || 'A gerar imagem…'}</span>
+              <span className="truncate">{progressText || (settings.imageGenerationEnabled ? 'A gerar imagem…' : 'A pesquisar referências…')}</span>
               <div className="flex items-center gap-2 shrink-0">
                 <span className="h-2 w-12 rounded-full bg-white/10 overflow-hidden">
                   <span className="block h-full w-1/2 bg-emerald-400 animate-thinking-bar" />
@@ -958,7 +958,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }
                 }}
                 rows={1}
-                placeholder="Descreve a imagem real a gerar…"
+                placeholder={settings.imageGenerationEnabled ? "Descreve a imagem real a gerar…" : "Descreve a referência a pesquisar (ex.: cão deitado)…"}
                 className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
               />
 
@@ -966,7 +966,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 type="button"
                 onClick={handleSubmit}
                 disabled={!prompt.trim() || isGenerating}
-                aria-label="Gerar imagem"
+                aria-label={settings.imageGenerationEnabled ? "Gerar imagem" : "Pesquisar referências"}
                 className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
               >
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />

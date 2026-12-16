@@ -128,6 +128,7 @@ import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './serv
 import { markBestCandidate, bestCandidate, MAX_CHAT_IMAGE_CANDIDATES, type ChatImageCandidate } from './services/chatImageCandidates'; // v339 imagem no chat
 import { recordChatImage, updateImageMemory, applyImageFeedback, referenceHintForPrompt, similarValidatedReferences, tagsFromPrompt, validationLabel } from './services/imageMemory'; // v340 memória de imagens
 import { searchSerpApiImageReferences, imageReferencesNote } from './services/serpApiImageReferences'; // v341 referências SerpApi
+import { imageGenerationOn, searchImageReferenceCandidates } from './services/imageReferenceMode'; // v342 referências primeiro, geração desligada por defeito
 import { parseImageQa, imageQaPrompt } from './services/imageAssist'; // v326/v340 validação visão
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
@@ -2635,7 +2636,14 @@ export default function App() {
           const rawCandidates: ChatImageCandidate[] = [];
           const failures: string[] = [];
           let lastWarning = '';
-          for (let i = 0; i < want; i++) {
+          const referenceMode = !imageGenerationOn(settings); // v342
+          if (referenceMode) {
+            const found = await searchImageReferenceCandidates(imgPrompt, settings, Math.max(want, 3), {
+              onProgress: (status) => setThinkingStatus(status),
+            });
+            rawCandidates.push(...found.candidates);
+            failures.push(...found.errors);
+          } else for (let i = 0; i < want; i++) {
             try {
               const realResult = await generateRealImageFree(
                 imgPrompt + referenceHintForPrompt(imgPrompt), settings, // v340 referência validada parecida (só lógica)
@@ -2649,7 +2657,7 @@ export default function App() {
               failures.push(e instanceof RealImageError ? e.details.join(' · ') : (e instanceof Error ? e.message : 'erro'));
             }
           }
-          if (!rawCandidates.length) throw new RealImageError('sem candidatas', failures.length ? failures : ['nenhum motor real respondeu']);
+          if (!rawCandidates.length) throw new RealImageError('sem candidatas', failures.length ? failures : [referenceMode ? 'nenhuma referência licenciada encontrada' : 'nenhum motor real respondeu']);
           let destProjectId = genFolder?.id || projectId;
           let destName = genFolder?.name || currentProject.name;
           if (genFolderName && !genFolder) {
@@ -2662,7 +2670,7 @@ export default function App() {
           const best = bestCandidate(candidates)!;
           // v340: cada imagem mostrada fica registada (pedido/etiquetas/origem);
           // a melhor é validada por visão quando houver modelo, senão honesto.
-          candidates.forEach((c) => recordChatImage({ id: c.id, prompt: imgPrompt, provider: c.provider, origin: c.licensedFallback ? 'licensed' : 'generated', license: c.licensedFallback ? 'imagem licenciada (ver Galeria)' : undefined }));
+          candidates.forEach((c) => { recordChatImage({ id: c.id, prompt: imgPrompt, provider: c.provider, origin: c.licensedFallback ? 'licensed' : 'generated', license: c.license || (c.licensedFallback ? 'imagem licenciada (ver Galeria)' : undefined), attribution: c.attribution, sourceUrl: c.sourceUrl }); if (c.trainingExcluded !== undefined) updateImageMemory(c.id, { trainingExcluded: c.trainingExcluded }); }); // v342 origem/licença da referência
           let validationNote = '◐ Por validar: sem modelo de visão a confirmar se condiz com o pedido.';
           if (best.url.startsWith('data:image/')) {
             try {
@@ -2692,8 +2700,8 @@ export default function App() {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
             content: candidates.length > 1
-              ? `Gerei **${candidates.length} candidatas** aqui no chat. A melhor que encontrei foi a destacada ⭐ — ${best.reason || best.provider}. Gostaste? Escolhe uma e toca **Guardar na Galeria**, abre no editor ou gera outra.${failures.length ? `\n\n⚠️ ${failures.length} candidata(s) falharam nos motores reais.` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}${serpRefsNote}`
-              : `${best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Gostaste? Toca **Guardar na Galeria** para a passar para a pasta **${destName}**, abre no editor ou gera outra.\n\n${validationNote}${refsUsed ? ` Usei ${refsUsed} referência(s) validada(s) parecida(s) da memória de imagens (só lógica, sem copiar).` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}${serpRefsNote}`,
+              ? `${referenceMode ? `Encontrei **${candidates.length} referências** de pesquisa aqui no chat (não geradas por IA — geração desligada por agora). A melhor foi a destacada ⭐ — ${best.provider}. Condiz com o que pediste? Valida com Fixe/Não fixe e toca **Guardar na Galeria** para ficar como referência etiquetada para aprendizagem/destilação.` : `Gerei **${candidates.length} candidatas** aqui no chat. A melhor que encontrei foi a destacada ⭐ — ${best.reason || best.provider}. Gostaste? Escolhe uma e toca **Guardar na Galeria**, abre no editor ou gera outra.`}${failures.length && !referenceMode ? `\n\n⚠️ ${failures.length} candidata(s) falharam nos motores reais.` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}\n\n${validationNote}${serpRefsNote}`
+              : `${referenceMode ? 'Encontrei esta **referência de pesquisa** (não gerada por IA)' : best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Condiz com o que pediste? Valida com Fixe/Não fixe e toca **Guardar na Galeria** para a passar para a pasta **${destName}** como referência etiquetada.\n\n${validationNote}${refsUsed ? ` Usei ${refsUsed} referência(s) validada(s) parecida(s) da memória de imagens (só lógica, sem copiar).` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}${serpRefsNote}`,
             createdAt: Date.now(),
             providerLabel: best.provider,
             generatedImage: {
@@ -2711,9 +2719,9 @@ export default function App() {
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
-            content: `Não foi possível gerar a imagem real gratuita neste momento${
+            content: `${imageGenerationOn(settings) ? 'Não foi possível gerar a imagem real gratuita' : 'Não encontrei referências licenciadas para esse pedido'} neste momento${
               details ? ` (${details})` : ''
-            }. Tenta outra vez ou gera na aba **Imagens**.`,
+            }. Tenta outra vez com outras palavras ou procura na aba **Imagens**.`,
             createdAt: Date.now(),
             providerLabel: 'Estúdio de Imagem',
           };
@@ -2809,11 +2817,11 @@ export default function App() {
   // v339: guardar candidata do chat na Galeria (fonte de verdade), uma vez.
   const handleSaveChatImage = (msg: ChatMessage, candidateId: string, open: 'none' | 'gallery' | 'editor') => {
     const gi = msg.generatedImage; if (!gi) return;
-    const cand = (gi.candidates || []).find((c) => c.id === candidateId)
+    const cand: ChatImageCandidate | undefined = (gi.candidates || []).find((c) => c.id === candidateId)
       || (gi.id === candidateId ? { id: gi.id, url: gi.url, prompt: gi.prompt, provider: gi.provider || msg.providerLabel || 'Motor real', width: gi.width || 768, height: gi.height || 768, licensedFallback: gi.licensedFallback, saved: gi.saved } : undefined);
     if (!cand) return;
     const existing = gallery.find((g) => g.id === cand.id);
-    const item: GalleryItem = existing || { id: cand.id, projectId: gi.projectId, prompt: cand.prompt, mode: 'real', provider: cand.provider, imageUrl: cand.url, createdAt: Date.now(), width: cand.width, height: cand.height, tags: tagsFromPrompt(cand.prompt), sourceKind: cand.licensedFallback ? 'external' : 'generated', trainingExcluded: !!cand.licensedFallback }; // v340 etiquetas/origem na Galeria
+    const item: GalleryItem = existing || { id: cand.id, projectId: gi.projectId, prompt: cand.prompt, mode: 'real', provider: cand.provider, imageUrl: cand.url, createdAt: Date.now(), width: cand.width, height: cand.height, tags: tagsFromPrompt(cand.prompt), sourceKind: cand.licensedFallback ? 'external' : 'generated', attribution: cand.attribution, trainingExcluded: cand.trainingExcluded ?? !!cand.licensedFallback }; // v340/v342 referência etiquetada; stock fora de treino
     updateImageMemory(cand.id, { galleryId: cand.id });
     if (!existing) setGallery((prev) => prev.some((g) => g.id === item.id) ? prev : capGalleryItems([item, ...prev]));
     setHighlightedImageId(item.id);
@@ -2882,6 +2890,18 @@ export default function App() {
         const finalPrompt = referenceDataUrl
           ? `${prompt} (inspirado na imagem de referência anexada)`
           : prompt;
+        if (!imageGenerationOn(settings)) { // v342 galeria: referências, não geração
+          const found = await searchImageReferenceCandidates(prompt, settings, 4, {
+            onProgress: (status) => { if (imageRunRef.current === imageRun) setImageProgress(status); },
+          });
+          if (!found.candidates.length) throw new RealImageError('Não encontrei referências licenciadas para esse pedido.', found.errors.length ? found.errors : ['Tenta outras palavras.']);
+          const items: GalleryItem[] = found.candidates.map((c) => ({ id: c.id, projectId: activeProject.id, prompt, mode: 'real', provider: c.provider, imageUrl: c.url, createdAt: Date.now(), width: c.width, height: c.height, tags: tagsFromPrompt(prompt), sourceKind: 'external', attribution: c.attribution, trainingExcluded: c.trainingExcluded ?? true }));
+          items.forEach((it) => recordChatImage({ id: it.id, prompt, provider: it.provider, origin: 'licensed', license: found.candidates.find((c) => c.id === it.id)?.license, attribution: it.attribution, sourceUrl: found.candidates.find((c) => c.id === it.id)?.sourceUrl }));
+          setGallery((prev) => capGalleryItems([...items, ...prev.filter((g) => !items.some((it) => it.id === g.id))]));
+          setHighlightedImageId(items[0].id);
+          setImageProgress(`🔎 ${items.length} referência(s) licenciada(s) guardada(s) na Galeria (não geradas). Valida com Fixe/Não fixe para alimentar a aprendizagem.`);
+          return;
+        }
         const result = await generateRealImageFree(
           finalPrompt,
           settings,
