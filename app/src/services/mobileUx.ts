@@ -1,8 +1,8 @@
-// ux-telemovel-ecra-pequeno-v346: correções do teste em ecrã pequeno
+// ux-telemovel-ecra-pequeno-v349: correções do teste em ecrã pequeno
 // (v336/v341 servidos), por cima da v343. Lógica pura e testável.
 import { conversationDisplayTitle, type MenuConversationLike } from './menuDrawer';
 
-export const mobileUxVersion = 'ux-telemovel-ecra-pequeno-v346';
+export const mobileUxVersion = 'ux-telemovel-ecra-pequeno-v349';
 
 /** Título da conversa em todo o lado: nunca «Nova conversa» numa antiga. */
 export function conversationTitleEverywhere(conv: MenuConversationLike): string {

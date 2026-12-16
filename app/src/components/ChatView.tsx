@@ -50,6 +50,7 @@ import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMess
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
 import { inspectUpload } from '../services/uploadGuard';
 import { chatHeaderLabels } from '../services/designSystem';
+import { conversationTitleEverywhere } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
 import { conversationSearchHits, stepSearchHit, highlightSegments, sendButtonState, internetButtonLabel } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343 // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ChatViewProps {
@@ -1647,8 +1648,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
           className="flex-1 min-w-0 min-h-[48px] px-2 rounded-xl flex items-center gap-2 text-left hover:bg-white/6">
           <span className="shrink-0 w-7 h-7 rounded-lg grid place-items-center text-sm" style={{ background: `${activeProject.color || '#10b981'}26`, border: `1px solid ${activeProject.color || '#10b981'}55` }}>{isDefaultProject(activeProject) ? '💬' : activeProject.icon || '📁'}</span>
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold text-zinc-100">{chatHeaderLabels(activeProject.name, activeConversation.title, isDefaultProject(activeProject)).title}</span>
-            <span className="block truncate text-[10px] text-zinc-500">{chatHeaderLabels(activeProject.name, activeConversation.title, isDefaultProject(activeProject)).subtitle}</span>
+            <span className="block truncate text-[13px] font-semibold text-zinc-100">{chatHeaderLabels(activeProject.name, conversationTitleEverywhere(activeConversation), isDefaultProject(activeProject)).title}</span>
+            <span className="block truncate text-[10px] text-zinc-500">{chatHeaderLabels(activeProject.name, conversationTitleEverywhere(activeConversation), isDefaultProject(activeProject)).subtitle}</span>
           </span>
         </button>
         <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
@@ -1667,7 +1668,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               <div role="menu" aria-label="Opções da conversa" className="absolute right-0 top-[calc(100%+6px)] z-50 w-[min(280px,calc(100vw-24px))] rounded-2xl border border-white/12 bg-[#0d1310] shadow-2xl shadow-black/70 p-2 space-y-1">
                 <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Conversa</p>
                 <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); onCreateConversation(); }}><MessageSquarePlus className="w-4 h-4 text-emerald-400 shrink-0" /> Nova conversa</button>
-                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameConvText(activeConversation.title); setRenameConvOpen(true); }}><Pencil className="w-4 h-4 text-sky-400 shrink-0" /> Renomear conversa</button>
+                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameConvText(conversationTitleEverywhere(activeConversation)); setRenameConvOpen(true); }}><Pencil className="w-4 h-4 text-sky-400 shrink-0" /> Renomear conversa</button>
                 <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setSearchOpen(true); }}><Search className="w-4 h-4 text-sky-400 shrink-0" /> Pesquisar na conversa</button>
                 {!isDefaultProject(activeProject) && (<>
                   <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 border-t border-white/8">Projeto</p>
@@ -1687,7 +1688,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-4 bg-black/70" role="alertdialog" aria-modal="true" aria-label="Confirmar apagar conversa atual" onClick={() => setConfirmDeleteConv(false)}>
           <div className="w-full max-w-[360px] rounded-2xl border border-red-500/40 bg-[#14100f] p-4 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <p className="text-sm font-bold text-red-100">Apagar a conversa atual?</p>
-            <p className="text-xs text-zinc-400">«{activeConversation.title}» e as suas mensagens são apagadas. Isto não dá para desfazer.</p>
+            <p className="text-xs text-zinc-400">«{conversationTitleEverywhere(activeConversation)}» e as suas mensagens são apagadas. Isto não dá para desfazer.</p>
             <div className="flex gap-2">
               <button type="button" autoFocus className="flex-1 min-h-[48px] rounded-xl bg-red-500 text-white text-sm font-black" onClick={() => { setConfirmDeleteConv(false); onDeleteConversation(activeConversation.id); }}>Apagar de vez</button>
               <button type="button" className="flex-1 min-h-[48px] rounded-xl bg-white/10 text-zinc-100 text-sm font-bold" onClick={() => setConfirmDeleteConv(false)}>Cancelar</button>
@@ -2059,9 +2060,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
 
           {!ideaOpen && input.trim().length >= 3 && promptSuggestions.completions.length > 0 && (
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar px-0.5" aria-label="Completar o que estás a escrever">
+            <div className="flex flex-wrap gap-1.5 px-0.5 max-w-full" aria-label="Completar o que estás a escrever">
               {promptSuggestions.completions.map((t) => (
-                <button key={t} type="button" onClick={() => applySuggestion(t, true)} className="shrink-0 min-h-[36px] px-3 rounded-full bg-amber-400/10 border border-amber-400/25 text-[11px] text-amber-200">{t}</button>
+                <button key={t} type="button" onClick={() => applySuggestion(t, true)} className="min-h-[48px] px-3 py-1.5 rounded-2xl bg-amber-400/10 border border-amber-400/25 text-[11px] leading-snug text-amber-200 text-left max-w-full">{t}</button>
               ))}
             </div>
           )}

@@ -23,7 +23,7 @@ import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, power
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { gameControlsVisible, previewTimeOfDay } from '../services/phoneTestFixes'; // v338
 import { previewCameraZoom } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343
-import { initialPreviewZoom, PREVIEW_SKY_BACKGROUND } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v346
+import { initialPreviewZoom, PREVIEW_SKY_BACKGROUND } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe';
 import { ambientLifeFor, animSpeedForVelocity } from '../services/movementLife'; // v303 velocidade/vida // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos

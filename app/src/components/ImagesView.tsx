@@ -28,7 +28,8 @@ import { displayGalleryTitle } from '../services/galleryTitle'; // v253 titulo P
 import { attachGlbSource, glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 threejs-glb-texturas-skinning-v208
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { inspectUpload } from '../services/uploadGuard';
-import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSystem'; // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSystem';
+import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
   projects: Project[];
@@ -303,7 +304,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <div className="sm-gallery-toolbar px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
         <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
-        <label className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
+        {moreOpen && <label className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
           🧍 GLB → Jogo
           <input type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar GLB das imagens para o jogo" onChange={async (e) => {
             const file = e.target.files?.[0]; e.target.value = '';
@@ -319,8 +320,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               onOpenGameStudio?.();
             } catch (err) { setFolderNotice(`⚠️ ${err instanceof Error ? err.message : 'Não consegui importar esse GLB.'}`); }
           }} />
-        </label>
-        <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>
+        </label>}
+        {moreOpen && <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>}
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
       </div>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
@@ -362,18 +363,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 onDragOver={(e) => { e.preventDefault(); setDropFolderId(proj.id); }}
                 onDragLeave={() => setDropFolderId((v) => (v === proj.id ? null : v))}
                 onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragItemId; setDropFolderId(null); setDragItemId(null); if (id) { onMoveItemToProject?.(id, proj.id); setFolderNotice(`Imagem movida para a pasta “${proj.name}”.`); } }}
-                className={`relative shrink-0 w-[92px] rounded-xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
+                className={`relative shrink-0 w-[104px] rounded-xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
                 <button type="button" onClick={() => { setShowAllProjects(false); onSelectProject(proj.id); }} aria-current={active ? 'true' : undefined} className="block w-full text-left">
                   <span className="block h-[30px] bg-black/60">{cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={(e)=>{e.currentTarget.style.display='none';}} className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-base">📁</span>}</span>
                   <span className={`block px-2 py-1 ${active ? 'bg-sky-400 text-zinc-950' : 'bg-[#0f1613] text-zinc-200'}`}>
-                    <span className="block text-[11px] font-bold truncate">📁 {proj.name}</span>
+                    <span className="block text-[11px] font-bold leading-tight line-clamp-2 break-words">📁 {proj.name}</span>
                     <span className="block text-[10px] opacity-80">{items.length} imagem(ns){active ? ' · aberta' : ''}</span>
                   </span>
                 </button>
                 {projects.length > 1 && onDeleteProject && (
                   <button type="button" aria-label={`Apagar pasta ${proj.name}`} title="Apagar pasta (imagens vão para outra pasta, não são apagadas)"
                     onClick={() => setPendingDelete({ kind: 'project', id: proj.id, name: proj.name, count: items.length })}
-                    className="absolute top-1 right-1 min-h-[32px] min-w-[32px] rounded-lg bg-black/70 text-red-300 flex items-center justify-center"><Trash2 className="w-3.5 h-3.5" /></button>
+                    className="w-full min-h-[48px] bg-red-500/10 text-red-300 text-[11px] font-bold flex items-center justify-center gap-1"><Trash2 className="w-4 h-4" />Apagar pasta</button>
                 )}
               </div>
             );
@@ -634,6 +635,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             <p className="text-2xl" aria-hidden>🎨</p><p className="font-display text-[15px] font-semibold text-zinc-100">
               {showAllProjects ? 'Galeria vazia' : `Projeto "${activeProject.name}" vazio`}
             </p>
+            {album !== 'todas' && gallery.length > 0 && <p role="status" className="mt-1 text-xs leading-relaxed text-sky-200 max-w-sm">{emptyAlbumNote(GALLERY_ALBUMS.find((a) => a.id === album)?.label || album, gallery.length)}</p>}
             <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm">
               Gera uma <span className="text-emerald-400">imagem real</span>, pesquisa na internet, desenha à mão ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e descrição para a galeria e Kaggle.
             </p>
