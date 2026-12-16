@@ -272,27 +272,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             </>)}
           </section>
 
-          {/* v245 Projetos de jogos: mesma lista do Estudio/chat; apagar aqui apaga la */}
-          <section aria-label="Projetos de jogos" className="space-y-2">
-            <SectionHeader section="jogos" label="🎮 Projetos de jogos" count={savedGames.length} />
-            {sectionOpen('jogos') && (<>
-            {savedGames.length === 0 && <p className="px-1 text-xs text-zinc-500">Ainda sem jogos guardados. No chat: “guarda o jogo chamado Aventura”.</p>}
-            {q && filteredGames.length === 0 && savedGames.length > 0 && <p className="px-1 text-xs text-zinc-500">Sem jogos para a pesquisa.</p>}
-            {mainGames.map(renderGame)}
-            {backupGames.length > 0 && (
-              <div className="space-y-1.5">
-                <button type="button" onClick={() => setBackupsOpen((v) => !v)} aria-expanded={!!q || backupsOpen}
-                  className="w-full min-h-[48px] px-3 rounded-xl border border-dashed border-white/12 text-left flex items-center gap-2 text-xs font-semibold text-zinc-400">
-                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${q || backupsOpen ? '' : '-rotate-90'}`} aria-hidden="true" />
-                  📁 Backups
-                  <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{backupGames.length}</span>
-                  <span className="ml-auto text-[11px] font-normal text-zinc-500">{q || backupsOpen ? 'esconder' : 'mostrar'}</span>
-                </button>
-                {(!!q || backupsOpen) && backupGames.map(renderGame)}
-              </div>
-            )}
-            </>)}
-          </section>
+          {/* v358 Projetos de jogos removidos da UI (backup/jogo-3d-v357; dados guardados no telemóvel, não apagados) */}
           {/* Gestão de Conversas do projeto ativo */}
           <div className="space-y-2">
             <SectionHeader section="conversas" count={conversations.length}

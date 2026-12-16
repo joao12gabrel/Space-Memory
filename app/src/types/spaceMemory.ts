@@ -1,4 +1,4 @@
-export type AppTab = 'chat' | 'images' | 'videos' | 'studio3d'; // v357 aba Vídeos (jogos mantidos)
+export type AppTab = 'chat' | 'images' | 'videos'; // v358 foco Conversa·Imagens·Vídeos (Jogo 3D removido, backup/jogo-3d-v357)
 
 export type RuleScope = 'general' | 'project' | 'chat';
 

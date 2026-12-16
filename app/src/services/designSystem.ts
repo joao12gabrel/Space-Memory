@@ -2,13 +2,13 @@
 // verdade por resultado, hierarquia clara, alvos de toque ≥48dp.
 export const designSystemVersion = 'desenho-app-inteira-v330';
 export const TOUCH_TARGET_DP = 48;
-export type AppArea = 'chat' | 'images' | 'videos' | 'studio3d';
+export type AppArea = 'chat' | 'images' | 'videos'; // v358 sem Jogo 3D
 /** Onde vive cada resultado: imagem na Galeria, jogo no Estúdio. */
 export function resultHome(kind: 'image' | 'game' | 'text'): AppArea {
-  return kind === 'image' ? 'images' : kind === 'game' ? 'studio3d' : 'chat';
+  return kind === 'image' ? 'images' : 'chat'; // v358: jogo arquivado (backup), resultado antigo abre na conversa
 }
 export function resultCardAction(kind: 'image' | 'game'): string {
-  return kind === 'image' ? 'Abrir no editor' : 'Abrir no estúdio';
+  return kind === 'image' ? 'Abrir no editor' : 'Abrir na conversa';
 }
 /** Fluxo visível do Jogo 3D. */
 export const GAME_FLOW_STEPS = ['Ideia', 'Plano', 'Gerar', 'Ajustar'] as const;
@@ -30,24 +30,23 @@ export function inAlbum(item: { pinned?: boolean; feedback?: string; createdAt: 
   return true;
 }
 /** Itens «Continuar» da página inicial: último de cada área. */
-export function continueItems(input: { conversationTitle?: string; imageName?: string; gameName?: string; videoName?: string }) {
+export function continueItems(input: { conversationTitle?: string; imageName?: string; videoName?: string }) {
   return [
     { area: 'chat' as AppArea, label: '💬 Conversa', title: input.conversationTitle || 'Nova conversa' },
     { area: 'images' as AppArea, label: '🖼️ Imagem', title: input.imageName || 'Nova imagem' },
     { area: 'videos' as AppArea, label: '🎬 Vídeo', title: input.videoName || 'Novo vídeo' },
-    { area: 'studio3d' as AppArea, label: '🎮 Jogo', title: input.gameName || 'Novo jogo' },
   ];
 }
 export function validateDesignSystem(): boolean {
   const now = 1_000_000_000_000;
   return TOUCH_TARGET_DP >= 48
-    && resultHome('image') === 'images' && resultHome('game') === 'studio3d'
-    && resultCardAction('image').includes('editor') && resultCardAction('game').includes('estúdio')
+    && resultHome('image') === 'images' && resultHome('game') === 'chat'
+    && resultCardAction('image').includes('editor') && resultCardAction('game').includes('conversa')
     && GAME_FLOW_STEPS.length === 4 && gameFlowStep(true, true) === 3
     && inAlbum({ pinned: true, createdAt: now, imageUrl: 'a' }, 'favoritos', now)
     && inAlbum({ createdAt: now, imageUrl: 'b', originalUrl: 'a' }, 'editadas', now)
     && !inAlbum({ createdAt: now - 30 * 24 * 3600 * 1000, imageUrl: 'a' }, 'recentes', now)
-    && continueItems({}).length === 4;
+    && continueItems({}).length === 3;
 }
 
 /** v334 responsivo Android: uma navegação por orientação; teclado não vira paisagem. */
@@ -98,11 +97,11 @@ export function chatHeaderLabels(projectName: string, conversationTitle: string,
 }
 export const SLM_SIMPLE_NOTE = 'Opcional — só para quem tem um servidor próprio. Se usas só o telemóvel, ignora: a app funciona sem isto e não precisas de buscar nenhuma API.';
 export function validateLayoutFix(): boolean {
-  const h = chatHeaderLabels('Jogo 3D', 'Quem é vc', false);
+  const h = chatHeaderLabels('Vídeos', 'Quem é vc', false);
   return keyboardOpenFor(true, 400, 400, 740) // Android: janela encolhida, foco manda
     && !keyboardOpenFor(false, 740, 740, 740)
     && keyboardOpenFor(false, 740, 400, 740)
-    && h.title === 'Quem é vc' && h.subtitle === 'Projeto: Jogo 3D'
+    && h.title === 'Quem é vc' && h.subtitle === 'Projeto: Vídeos'
     && chatHeaderLabels('Geral', '', true).subtitle === 'Conversa'
     && SLM_SIMPLE_NOTE.includes('Opcional') && SLM_SIMPLE_NOTE.includes('telemóvel');
 }

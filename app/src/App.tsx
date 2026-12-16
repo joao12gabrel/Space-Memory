@@ -1,12 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Clapperboard, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
+import { Clapperboard, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
-import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
 import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggestionDismissed, parseProjectIconCommand } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
@@ -14,7 +13,6 @@ import { importGameSource, searchGameSources } from './services/gameSources'; //
 import { compileTestAndUpdate, parseSandboxCommand, sandboxReport } from './services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './services/gameIdeas'; // ideias-jogo-sprites-assets-chat-v199
 import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist, backupProjectIfUnsaved } from './services/savedGames'; // v245 projetos/remix
-import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { sanitizeStudio3DProject, defaultStudio3DProject, type Studio3DProject } from './services/studio3d'; // v275 repor limpo // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, sanitizeGameLogic, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { parseWeaponChatEdit } from './services/genreAccessories'; // v302 editar arma/efeito/HUD pelo chat via hibrido
@@ -394,7 +392,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
   const [openDrawingSignal, setOpenDrawingSignal] = useState(0); // v331 chat -> desenho manual
   useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
-  const [gamePreviewOpen, setGamePreviewOpen] = useState(false); // jogo-3d-chat-preview-v188: página à parte
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
@@ -1380,12 +1377,12 @@ export default function App() {
           if (!latest) content = '📸 Ainda não há snapshot para restaurar. Diz `/snapshot antes da alteração` primeiro.';
           else {
             const result = restoreSceneSnapshot(currentScene, latest.id, 'chat');
-            if (result.receipt.ok) { saveStudio3DProject(result.project); setActiveTab('studio3d'); }
+            if (result.receipt.ok) { saveStudio3DProject(result.project); setActiveTab('chat'); }
             content = result.message;
           }
         } else if (sceneCmd.kind === 'undo') {
           const result = undoLastSceneCommand(currentScene, 'chat');
-          if (result.receipt.ok) { saveStudio3DProject(result.project); setActiveTab('studio3d'); }
+          if (result.receipt.ok) { saveStudio3DProject(result.project); setActiveTab('chat'); }
           content = result.message;
         }
       }
@@ -1419,7 +1416,7 @@ export default function App() {
           content = `🔊 ${AUDIO_BUS_LABEL[audioCmd.bus]} a **${Math.round((audioCmd.volume ?? 0.5) * 100)}%** neste projeto.\n\n${audioProfileSummary(profile)}`;
           playGameAudio(profile, 'ui');
         } else if (audioCmd.kind === 'test') {
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           startSceneAudio(profile);
           (['jump', 'coin', 'attack', 'win'] as const).forEach((event, i) => window.setTimeout(() => playGameAudio(profile, event), i * 420));
           content = '🔊 A testar: música+ambiente da cena e salto → moeda → ataque → vitória. Ajusta buses/eventos em Jogo 3D → 🔊 Áudio.';
@@ -1435,7 +1432,7 @@ export default function App() {
           profile = learnAudioPreference(profile, `${AUDIO_EVENT_LABEL[event]}: ${best.title} (${best.license})`);
           setThinkingStatus('🔊 Passo 3/3 · Skill de áudio aprendeu este projeto…');
           playGameAudio(profile, event === 'music' || event === 'ambience' ? 'interact' : event);
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = `🔊 **Sons externos dentro da app** para “${audioCmd.query}” (Openverse CC0/CC BY):\n${sounds.slice(0, 6).map((snd) => `• ${snd.title} — ${snd.source} · ${snd.license}${snd.durationSec ? ` · ${snd.durationSec}s` : ''}`).join('\n')}\n\nLiguei **${best.title}** a ${AUDIO_EVENT_LABEL[event]} neste projeto. Atribuição: ${best.attribution}\nA skill de áudio guardou o gosto/ambiente deste jogo — quando voltares, reutiliza sem refazer. Troca no painel 🔊 Áudio ou diz “procura outro som de ${audioCmd.query} para o jogo”.`;
         }
       } catch (e) {
@@ -1512,7 +1509,7 @@ export default function App() {
         const playerObj = scene.objects.find((o) => o.role === 'player' && o.kind === 'character') || scene.objects.find((o) => o.kind === 'character');
         if (playerObj) {
           const next = { ...scene, objects: scene.objects.map((o) => o.id === playerObj.id ? { ...applyAppearanceToObject(o, made.appearance), name: made.name } : o), updatedAt: Date.now() };
-          saveStudio3DProject(next); setActiveTab('studio3d');
+          saveStudio3DProject(next); setActiveTab('chat');
         }
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
@@ -1551,7 +1548,7 @@ export default function App() {
           saveStudio3DProject({ ...sceneNow, name: projectCmd.name, updatedAt: Date.now() });
           const journal = recordProjectMemory(projectCmd.name, 'decision', `Nome do projeto definido: ${projectCmd.name}. Pedido: ${text}`);
           content = `📓 Projeto chamado **«${projectCmd.name}»**. A partir de agora guardo a memória exata (prompts, decisões, música, mapa, regras, missões).\n${journal ? projectJournalSummary(journal, 12) : ''}`;
-          setActiveTab('studio3d');
+          setActiveTab('chat');
         } else if (projectCmd?.type === 'continue' || projectCmd?.type === 'recall') {
           const wanted = projectCmd.name || gameName;
           const journal = findProjectJournal(loadProjectJournals(), wanted);
@@ -1560,7 +1557,7 @@ export default function App() {
           if (journal && projectCmd.type === 'continue') {
             recordProjectMemory(journal.name, 'system', 'Projeto retomado pelo chat para continuar exatamente daqui.');
             content += '\n\n✅ Retomado: os próximos pedidos de jogo editam este projeto com esta memória. Diz o que queres mudar a seguir.';
-            setActiveTab('studio3d');
+            setActiveTab('chat');
           }
         } else if (projectCmd?.type === 'delete') {
           const journal = findProjectJournal(loadProjectJournals(), projectCmd.name);
@@ -1597,7 +1594,7 @@ export default function App() {
           const next = { ...sceneNow, objects: [...keep, ...plan.objects],
             world: normalizeWorld3D({ ...normalizeWorld3D(sceneNow.world), ...plan.worldPatch }),
             updatedAt: Date.now() };
-          snapshotBeforeEdit(sceneNow, 'Antes de aplicar este mapa'); saveStudio3DProject(next); setActiveTab('studio3d'); // v294
+          snapshotBeforeEdit(sceneNow, 'Antes de aplicar este mapa'); saveStudio3DProject(next); setActiveTab('chat'); // v294
           recordProjectMemory(gameName, 'map', `${plan.title} (${plan.source}): ${plan.summary.join('; ')}. Jogador/NPC/missões preservados.`);
           rememberSemanticNow(`Mapa do jogo ${gameName}: ${plan.summary.join(', ')}`, { projectId, scope: 'project', kind: 'game' });
           content = `🗺️ **${plan.title}** aplicado ao projeto «${gameName}».\n• ${plan.summary.join('\n• ')}\n• ${plan.objects.length} objeto(s) editáveis em Jogo 3D; jogador, NPC, missões e regras preservados.\n• NPC/inimigos contornam paredes/casas com Recast navmesh (fallback A*).\n${img ? 'Honesto: é uma interpretação jogável da foto/planta, não reconstrução arquitetónica exata — edita qualquer parede/casa no estúdio.' : 'Diz “mais casas”, “rio maior” ou anexa uma foto/planta e diz “faz mapa desta planta”.'}`;
@@ -1637,7 +1634,7 @@ export default function App() {
       snapshotBeforeEdit(sceneNow, 'Antes de editar o blueprint pelo chat');
       const r = bpEdit.camera ? editBlueprintCamera(sceneNow, bpEdit.camera)
         : bpEdit.key ? editBlueprintSystem(sceneNow, bpEdit.key, bpEdit.on) : null;
-      if (r) { saveStudio3DProject(r.project); setActiveTab('studio3d'); }
+      if (r) { saveStudio3DProject(r.project); setActiveTab('chat'); }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: r ? `${r.note}\n${ROLLBACK_CHAT_NOTE}` : '🧩 O jogo aberto ainda não tem blueprint guardado — cria um jogo pelo chat e depois edita o blueprint aqui ou no painel Jogo jogável.',
@@ -1666,7 +1663,7 @@ export default function App() {
         if (weaponEdit.hudNote && weaponEdit.hudNote !== 'próxima arma') { nextLogic.weaponHudStyle = weaponEdit.hudNote; changes.push(`HUD da arma ${weaponEdit.hudNote} (arma atual + munições + próxima, toca para trocar)`); }
         if (weaponEdit.grenade) { nextLogic.grenadesEnabled = true; changes.push('granadas ligadas (só porque pediste)'); }
         saveStudio3DProject({ ...sceneNow, game: { ...(sceneNow.game || {}), logic: sanitizeGameLogic(nextLogic) } as typeof sceneNow.game, updatedAt: Date.now() });
-        setActiveTab('studio3d');
+        setActiveTab('chat');
         content = `🔫 **Arma editada no jogo aberto** — ${changes.join(' · ')}. ${ROLLBACK_CHAT_NOTE}`;
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
@@ -1685,7 +1682,7 @@ export default function App() {
       const refined = applySceneRefinement(sceneNow, text);
       if (refined.ok) {
         snapshotBeforeEdit(sceneNow, 'Antes do refinamento pelo chat');
-        saveStudio3DProject(refined.project); setActiveTab('studio3d');
+        saveStudio3DProject(refined.project); setActiveTab('chat');
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
@@ -1711,7 +1708,7 @@ export default function App() {
           : applyGameChatCommand(sceneBeforeGameChat, gameChatCmd);
         if (applied.ok && gameChatCmd.kind !== 'help') snapshotBeforeEdit(sceneBeforeGameChat, 'Antes da edição pelo chat');
         setThinkingStatus('🧪 Passo 2/3 · Sandbox: em pé, limites, física e regras…');
-        if (applied.ok && gameChatCmd.kind !== 'help') { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
+        if (applied.ok && gameChatCmd.kind !== 'help') { saveStudio3DProject(applied.project); setActiveTab('chat'); }
         setThinkingStatus('🎮 Passo 3/3 · Pronto no Estúdio 3D / Jogar…');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: applied.message,
@@ -1720,7 +1717,7 @@ export default function App() {
             ? ['cria já, sem perguntas, um jogo de luta 1 contra 1 com rondas', 'pré-visualizar jogo', 'voltar atrás']
             : ['liga modo espectador quando morrer', 'respawn em 5 segundos com checkpoint', 'liga munições carregador 12 e kill feed', 'ronda de 90 segundos com placar e equipas', 'pré-visualizar jogo'], // v311 sem espectador/munições numa luta
         }]);
-        recordTabMemory('studio3d', projectId, text.slice(0, 240)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
+        recordTabMemory('chat', projectId, text.slice(0, 240)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -1731,7 +1728,7 @@ export default function App() {
       const sceneNow = loadStudio3DProject();
       snapshotBeforeEdit(sceneNow, 'Antes de gerar outro mapa'); // v301
       const gen = generateClosedMap(sceneNow);
-      saveStudio3DProject(gen.project); setActiveTab('studio3d');
+      saveStudio3DProject(gen.project); setActiveTab('chat');
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: `🎲 **${gen.summary}**\n${ROLLBACK_CHAT_NOTE}`,
@@ -1746,7 +1743,7 @@ export default function App() {
     if (localCmdsEnabled && /^(voltar atr[aá]s|desfazer|desfaz|undo|refazer|refaz|redo)\b/i.test(text.trim())) {
       const wantsRedo = /^(refazer|refaz|redo)\b/i.test(text.trim());
       const r = wantsRedo ? redoSceneEdit(loadStudio3DProject()) : rollbackSceneEdit(loadStudio3DProject());
-      if (r) { saveStudio3DProject(r.project); setActiveTab('studio3d'); }
+      if (r) { saveStudio3DProject(r.project); setActiveTab('chat'); }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: r ? (wantsRedo ? `↪ **Edição refeita** — o jogo voltou ao estado depois da edição. Escreve «voltar atrás» para desfazer outra vez.` : `↩ **Voltou atrás** — restaurei exatamente o estado anterior (${r.label}). O jogo está como estava antes dessa edição; escreve «refazer» se afinal querias a edição.`)
@@ -1771,7 +1768,7 @@ export default function App() {
     if (localCmdsEnabled && /^(repor|repõe|repoe|reset|fechar jogo|fecha o jogo|mapa limpo|começar do zero|comecar do zero)\b/i.test(text.trim()) && /mapa|jogo|limpo|zero|repor|reset/i.test(text)) {
       const warn = backupProjectIfUnsaved(loadStudio3DProject());
       snapshotBeforeEdit(loadStudio3DProject(), 'Antes de repor o mapa limpo'); // v294
-      const fresh = defaultStudio3DProject(); saveStudio3DProject(fresh); savePendingGamePlan(null); setActiveTab('studio3d');
+      const fresh = defaultStudio3DProject(); saveStudio3DProject(fresh); savePendingGamePlan(null); setActiveTab('chat');
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: `🧹 **Mapa genérico limpo reposto** — só personagem + mapa, tudo o resto desligado.${warn ? ` ${warn}` : ''} Pede um jogo e só ligo o que esse género precisa.`,
@@ -1792,7 +1789,7 @@ export default function App() {
       const openGenre = String(sceneNow.game?.logic?.blueprint?.genre || '');
       if (!refined.ok && openGenre === 'fighting' && /\b(luta|ringue|rondas?)\b/i.test(text)) { /* cai para a rota da luta abaixo */ }
       else {
-      if (refined.ok) { snapshotBeforeEdit(sceneNow, 'Antes da correção pelo chat'); saveStudio3DProject(refined.project); setActiveTab('studio3d'); }
+      if (refined.ok) { snapshotBeforeEdit(sceneNow, 'Antes da correção pelo chat'); saveStudio3DProject(refined.project); setActiveTab('chat'); }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: refined.ok
@@ -1875,7 +1872,7 @@ export default function App() {
           done.push(`✓ **${bp.title}** — ${bp.layout} Cena final: **${current.objects.length} objetos** com nomes únicos.${autoPart.corrected.length ? ` 🔀 Híbrido conferiu a cena com o plano e corrigiu: ${autoPart.corrected.join(' · ')}.` : ''} Guardado na Biblioteca.`); // v290 contagem final; v293 correção híbrida dita
         }
         persistSavedGames(list); saveStudio3DProject(current); // v338 resposta na conversa
-        recordTabMemory('studio3d', projectId, text.slice(0, 240));
+        recordTabMemory('chat', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
           content: [`🧩 **Pedido multi-parte feito de uma vez** — sem repetir correção nem confirmação:`, ...done,
@@ -1914,7 +1911,7 @@ export default function App() {
             const openQs = openQuestions(validateGamePlan(text, blueprintSources)); // v290 só perguntas do que falta
             refNote = `\n${found.note}\n🔎 Referência pesquisada: ${src || 'sem fontes relevantes deste género — uso a base do género e assinalo a incerteza (irrelevantes fora).'}${openQs.length ? `\n❓ Só falta saber: ${openQs.join(' ')} Podes responder agora ou ajustar depois.` : '\n✓ Sem perguntas redundantes — já disseste o essencial.'}`;
           } catch { const openQs = openQuestions(validateGamePlan(text, [])); refNote = `\n🔎 Não consegui pesquisar fontes agora; construí pela base do género sem copiar assets.${openQs.length ? ` ❓ Só falta saber: ${openQs.join(' ')}` : ' ✓ Sem perguntas redundantes.'}`; }
-          recordTabMemory('studio3d', projectId, `Blueprint/fontes pesquisados: ${refGame || text.slice(0, 120)}`); // v252
+          recordTabMemory('chat', projectId, `Blueprint/fontes pesquisados: ${refGame || text.slice(0, 120)}`); // v252
         }
         setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🚇 Passo 2/5 · Endless: género + cidade/metro + loop + 3 faixas…' : '🎮 Passo 2/5 · Skill de jogos: plano género/ambiente/personagem/regras…'); // v250 passos visiveis
         const hint = attachments.map((a) => a.name || '').join(' ');
@@ -1933,7 +1930,7 @@ export default function App() {
           saveStudio3DProject(made.project); // v338 fica na conversa: resposta visível, abrir no Estúdio pelo cartão/sugestão
           try { blueprintNote += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: made.project, relevantSources: validateGamePlan(text, blueprintSources).sources.length, onStatus: setThinkingStatus }); } catch { blueprintNote += '\n⚠️ A validação IA não respondeu agora; o jogo ficou criado e guardado no Estúdio.'; } // v296 Super + confiança verificada · v338 erro não apaga a resposta
         }
-        setThinkingStatus('🧬 Passo 5/5 · Fontes/datasets + memória da aba + auto-evolução…'); recordTabMemory('studio3d', projectId, text.slice(0, 240));
+        setThinkingStatus('🧬 Passo 5/5 · Fontes/datasets + memória da aba + auto-evolução…'); recordTabMemory('chat', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: made.message + blueprintNote + refNote + `\n${taskEfficiencySummary()}`, // v252
           createdAt: Date.now(), providerLabel: 'Skill criador de jogos · sandbox',
@@ -1966,7 +1963,7 @@ export default function App() {
           let profile = loadAudioProfile(scene);
           profile = saveAudioProfile({ ...profile, assignments: { ...profile.assignments, music: best } });
           profile = learnAudioPreference(profile, `Música criada pelo chat: ${best.title} (${best.license})`);
-          startSceneAudio(profile); setActiveTab('studio3d');
+          startSceneAudio(profile); setActiveTab('chat');
           content = `🎵 **Música ligada ao jogo pelo chat** — ${best.title} (${best.source} · ${best.license}). Atribuição: ${best.attribution}\n✓ Sandbox: licença CC0/CC BY verificada, ligada ao bus música deste projeto. Diz “volume da música 40” ou “cria música de batalha”.`;
         } else if (creatorCmd.kind !== 'help') {
           let sources: Array<{title:string;url:string;origin:string;snippet?:string}> = []; let creatorResearchNote = ''; // v302
@@ -1984,9 +1981,9 @@ export default function App() {
             const sim = simulateBlueprintEcs(bp);
             if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(applied.project, bp)); applied.project = auto.project; content += `\n${blueprintMessage(bp, applied.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}\n${ROLLBACK_CHAT_NOTE}`; } // v290 contagem final; v293 híbrido antes da mensagem; v294 rollback
             recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
-            if (sim.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); content += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: applied.project, relevantSources: validateGamePlan(text, sources).sources.length, onStatus: setThinkingStatus }); } // v296
+            if (sim.ok) { saveStudio3DProject(applied.project); setActiveTab('chat'); content += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: applied.project, relevantSources: validateGamePlan(text, sources).sources.length, onStatus: setThinkingStatus }); } // v296
           }
-          if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
+          if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('chat'); }
         }
         setThinkingStatus(creatorCmd.genre==='endless' ? '🚇 Passo 3/3 · Pronto: Pré-visualizar e correr ◀ ▶ / saltar / agachar…' : '✨ Passo 3/3 · Pronto no Estúdio 3D…'); // v250
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
@@ -2016,7 +2013,7 @@ export default function App() {
         const code = modelingCmd.kind === 'preset' && modelingCmd.preset
           ? MODELING_PRESETS[modelingCmd.preset].code : (modelingCmd.code || '');
         const applied = applyModelingToProject(loadStudio3DProject(), code);
-        if (applied.result.objects.length) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
+        if (applied.result.objects.length) { saveStudio3DProject(applied.project); setActiveTab('chat'); }
         content = applied.message;
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
@@ -2056,8 +2053,8 @@ export default function App() {
             aiReview = `\n\n⚠️ Revisão IA indisponível agora (${e instanceof Error ? e.message.slice(0, 140) : 'sem rota'}). A simulação física local acima continua válida; não fingi resposta das 3 IAs.`;
           }
         }
-        if (applied.preview) setGamePreviewOpen(true);
-        else if (applied.openStudio) setActiveTab('studio3d');
+        if (applied.preview) setActiveTab('videos');
+        else if (applied.openStudio) setActiveTab('chat');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
           content: `${applied.message}${aiReview}\n\n${steps.map((x) => `✓ ${x}`).join('\n')}${aiReview ? '\n✓ Revisão IA real acima (modelo indicado)' : ''}\n\n💡 Ideias a seguir para este jogo — toca numa sugestão ou diz \`/ideias\`:`,
@@ -2075,7 +2072,7 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       let content = GAME3D_HELP;
       if (game3dCmd.kind === 'open') {
-        setActiveTab('studio3d');
+        setActiveTab('chat');
         content = '🎮 Abri o **Estúdio Jogo 3D** — é aqui que o jogo vive (a aba 2D saiu). Diz “cria um jogo 3D com @personagem”, “programa o jogo: salto alto e 5 vidas” ou “pré-visualizar jogo”.';
       } else if (game3dCmd.kind !== 'help') {
         // biblioteca-jogos-guardados-v189: loading com passos numerados —
@@ -2094,14 +2091,14 @@ export default function App() {
             if (!src) content = `Não encontrei esse jogo nos Projetos de jogos.\n${savedGamesSummary(loadSavedGames())}`;
             else if (game3dCmd.kind === 'remix-game') {
               const r = remixSavedGame(loadSavedGames(), src.id);
-              if (r) { saveStudio3DProject(r.game.project); setActiveTab('studio3d');
+              if (r) { saveStudio3DProject(r.game.project); setActiveTab('chat');
                 content = `🔁 **Remix criado: ${r.game.name} (v${r.game.version})** — reutiliza mapa, regras, armas/tiro, cheats e música de **${src.name}**; o original ficou intacto. Edita esta versão no Estúdio ou pede alterações aqui.\n${stepsChecklist(steps)}`; }
             } else if (game3dCmd.kind === 'delete-game') {
               deleteSavedGame(loadSavedGames(), src.id);
               content = `🗑 **${src.name} apagado** dos Projetos de jogos, do menu e do chat (mesma lista sincronizada). A cena aberta no Estúdio não foi mexida.`;
             } else {
               const next = reuseFromGame(loadStudio3DProject(), src, game3dCmd.instruction);
-              saveStudio3DProject(next); setActiveTab('studio3d');
+              saveStudio3DProject(next); setActiveTab('chat');
               content = `♻️ Reutilizei de **${src.name}** o que pediste («${game3dCmd.instruction}») no jogo atual — sem apagar o original. Pré-visualiza para ver.\n${stepsChecklist(steps)}`;
             }
           } else if (game3dCmd.kind === 'list-games') {
@@ -2110,7 +2107,7 @@ export default function App() {
             const scene = loadStudio3DProject();
             const { list, game, created } = saveGameToLibrary(loadSavedGames(), scene, { name: game3dCmd.name, folder: game3dCmd.folder });
             persistSavedGames(list);
-            setActiveTab('studio3d');
+            setActiveTab('chat');
             content = `📚 Jogo **${game.name}** ${created ? 'guardado' : 'atualizado'} na pasta **${game.folder}** (${game.objects} objetos, regras e câmara incluídas).\n${stepsChecklist(steps)}\nDiz \`/jogos\` para ver a biblioteca ou “abre o jogo ${game.name}” quando quiseres continuar.`;
           } else if (game3dCmd.kind === 'open-game') {
             const game = findSavedGame(loadSavedGames(), game3dCmd.name || '');
@@ -2118,7 +2115,7 @@ export default function App() {
               content = `Não encontrei esse jogo guardado.\n${savedGamesSummary(loadSavedGames())}`;
             } else {
               saveStudio3DProject(game.project);
-              setActiveTab('studio3d');
+              setActiveTab('chat');
               content = `📚 Abri **${game.name}** (pasta ${game.folder}) no Estúdio 3D${game.reference ? ` — referência guardada: ${game.reference}` : ''}.\n${stepsChecklist(steps)}\nDiz “pré-visualizar jogo” para jogar ou pede alterações em linguagem natural.`;
             }
           } else if (game3dCmd.kind === 'save-reference') {
@@ -2138,8 +2135,8 @@ export default function App() {
             const applied = applyGame3DChatCommand(loadStudio3DProject(), game3dCmd, found);
             saveStudio3DProject(applied.project);
             content = `${applied.message}\n\n${stepsChecklist(steps)}`;
-            if (applied.preview) setGamePreviewOpen(true);
-            else setActiveTab('studio3d');
+            if (applied.preview) setActiveTab('videos');
+            else setActiveTab('chat');
           }
         } finally {
           setIsThinking(false);
@@ -2166,7 +2163,7 @@ export default function App() {
       let content = ASSETS_HELP;
       try {
         if (assetCmd.kind === 'open' || assetCmd.kind === 'import') {
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = assetCmd.kind === 'import'
             ? '⬆ Abri o **Jogo 3D → 🧱 Assets/Texturas**: toca **Importar** para trazer uma textura/asset do telemóvel — entra na galeria e aplica logo ao objeto selecionado.'
             : '🧱 Abri o **Jogo 3D → 🧱 Assets/Texturas**: pesquisa licenciada, importar do telemóvel ou usar a galeria. Diz “/assets madeira” para procurar já.';
@@ -2176,7 +2173,7 @@ export default function App() {
           else {
             const applied = applyTextureToObject(loadStudio3DProject(), textureSourceFromGallery(found), assetCmd.targetHint);
             saveStudio3DProject(applied.project);
-            setActiveTab('studio3d');
+            setActiveTab('chat');
             content = applied.message;
           }
         } else if (assetCmd.kind === 'search' && assetCmd.query) {
@@ -2270,7 +2267,7 @@ export default function App() {
             content = `Não encontrei assets de jogo nem imagens licenciadas novas para “${assetCmd.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo, importa do telemóvel no painel Assets, ou usa @foto da galeria como textura.`;
           }
           }
-          setActiveTab('studio3d');
+          setActiveTab('chat');
         }
       } catch (e) {
         content = `Assets/texturas: ${e instanceof Error ? e.message : 'algo falhou'}. Nada foi fingido — tenta outra vez ou importa no painel.`;
@@ -2303,7 +2300,7 @@ export default function App() {
       let content = SPRITE_HELP;
       try {
         if (spriteCmd.kind === 'open' || spriteCmd.kind === 'paint' || spriteCmd.kind === 'import') {
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = spriteCmd.kind === 'paint'
             ? '🎨 Abri o **pintor de sprites** no Estúdio 3D: escolhe cor, pinta na grelha 16×16, espelha/encher se quiseres e toca **Guardar sprite** — entra na galeria e na cena.'
             : spriteCmd.kind === 'import'
@@ -2313,7 +2310,7 @@ export default function App() {
           ensureAppFolder(spriteCmd.folder);
           const { list, project } = upsertSpriteProject(loadSpriteProjects(), { name: spriteCmd.folder, folder: spriteCmd.folder });
           saveSpriteProjects(list);
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = `📁 Pasta “${spriteCmd.folder}” criada na app e na biblioteca de sprites (projeto “${project.name}”). Pesquisa com “/sprites gato” ou pinta/importa no painel.`;
         } else if (spriteCmd.kind === 'create-project' && spriteCmd.projectName) {
           const folderName = spriteCmd.folder || 'Sprites';
@@ -2321,7 +2318,7 @@ export default function App() {
           const code = buildJs3DCode(loadStudio3DProject(), new Map(gallery.map((g) => [g.id, g.imageUrl])));
           const { list, project, created } = upsertSpriteProject(loadSpriteProjects(), { name: spriteCmd.projectName, folder: folderName, code });
           saveSpriteProjects(list);
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = `📦 Projeto de sprites “${project.name}” ${created ? 'criado' : 'atualizado'} na pasta “${project.folder}”, já com código JavaScript 3D da cena guardado. No painel podes pesquisar/pintar/importar sprites e abrir o código.`;
         } else if (spriteCmd.kind === 'code') {
           const scene = loadStudio3DProject();
@@ -2329,7 +2326,7 @@ export default function App() {
           const folderName = spriteCmd.folder || 'Sprites';
           const { list, project } = upsertSpriteProject(loadSpriteProjects(), { name: scene.name, folder: folderName, code });
           saveSpriteProjects(list);
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = `💻 Código JavaScript 3D gerado da cena “${scene.name}” e guardado no projeto “${project.name}” (pasta “${project.folder}”). No painel podes editar, pré-visualizar e descarregar JS/HTML.\n\n\`\`\`js\n${code}\n\`\`\``;
         } else if (spriteCmd.kind === 'add-gallery' && spriteCmd.mention) {
           const found = findGalleryItem(gallery, spriteCmd.mention)?.item;
@@ -2340,7 +2337,7 @@ export default function App() {
             const added = addGalleryCharacter3D(loadStudio3DProject(), found);
             saveStudio3DProject(added.project);
             saveSpriteAssets(addSpriteAsset(loadSpriteAssets(), { name: galleryItemLabel(found), folder: folderName, source: 'gallery', galleryId: found.id }).list);
-            setActiveTab('studio3d');
+            setActiveTab('chat');
             content = `🎨 “${galleryItemLabel(found)}” entrou como sprite/personagem na cena 3D e na pasta “${folderName}”.`;
           }
         } else if (spriteCmd.kind === 'draw' && spriteCmd.query) {
@@ -2364,7 +2361,7 @@ export default function App() {
           setThinkingStatus('🎨 Passo 3/3 · Meter o sprite no jogo como jogador…');
           const added = addGalleryCharacter3D(loadStudio3DProject(), item, 'walk', 'player');
           saveStudio3DProject(added.project);
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = `🎨 Sprite desenhado pela IA: **${spriteCmd.query}** (${result.provider}).\nGuardado na galeria/pasta “${folderName}” e já entrou no jogo como jogador. Diz “pré-visualizar jogo” para ver, ou “a animação está artificial” para afinar. Se a geração real falhar, digo o erro — nunca substituo por desenho programado.`;
         } else if (spriteCmd.kind === 'search' && spriteCmd.query) {
           setIsThinking(true);
@@ -2394,7 +2391,7 @@ export default function App() {
             const added = addGalleryCharacter3D(loadStudio3DProject(), imported[0]);
             saveStudio3DProject(added.project);
           }
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = imported.length
             ? `🎨 Importei ${imported.length} sprite(s) licenciado(s) de “${spriteCmd.query}” para a pasta “${folderName}” (licença/atribuição guardadas):\n${ranked.map((r) => `• ${r.title} — ${r.source} · ${r.license} · ${r.creator}`).join('\n')}\nO primeiro já entrou na cena 3D; os outros estão na galeria/painel Sprites.`
             : `Não encontrei sprites licenciados novos para “${spriteCmd.query}”${outcome.errors.length ? ` (${outcome.errors[0]})` : ''}. Tenta outro termo, ou pinta/importa o teu no painel Sprites.`;
@@ -2417,7 +2414,7 @@ export default function App() {
     const realisticCmd = parseRealisticCommand(text);
     if (localCmdsEnabled && realisticCmd) {
       const content = applyRealisticCommand(realisticCmd);
-      setActiveTab('studio3d');
+      setActiveTab('chat');
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
         createdAt: Date.now(), providerLabel: 'Motor realista WebGL',
@@ -2432,7 +2429,7 @@ export default function App() {
     if (localCmdsEnabled && studio3dCmd) {
       let content = STUDIO3D_HELP;
       if (studio3dCmd.kind === 'open') {
-        setActiveTab('studio3d');
+        setActiveTab('chat');
         content = '🧊 Abri o **Estúdio 3D** estilo Blender: outliner, viewport orbitável, propriedades e timeline. Diz no chat “cria uma personagem 3D chamada Robo azul a dançar” ou adiciona objetos no painel.';
       } else if (studio3dCmd.kind !== 'help') {
         setIsThinking(true);
@@ -2445,7 +2442,7 @@ export default function App() {
           const found = studio3dCmd.mention ? findGalleryItem(gallery, studio3dCmd.mention)?.item : null;
           const applied = applyStudio3DChatCommand(loadStudio3DProject(), studio3dCmd, found);
           saveStudio3DProject(applied.project);
-          setActiveTab('studio3d');
+          setActiveTab('chat');
           content = `${applied.message}\n\n${stepsChecklist(steps)}`;
         } finally { setIsThinking(false); setThinkingStatus(''); }
       }
@@ -3376,7 +3373,6 @@ export default function App() {
           <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
           <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
           <button type="button" role="tab" aria-selected={activeTab === 'videos'} onClick={() => setActiveTab('videos')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'videos' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Clapperboard className="w-4 h-4" /> Vídeos</button>
-          <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> Jogo 3D</button>
         </div>
         <button
           type="button"
@@ -3410,7 +3406,7 @@ export default function App() {
       {/* v330 Continuar: último de cada área, uma fonte de verdade por resultado */}
       <div className="sm-continue shrink-0 w-full max-w-[880px] mx-auto px-3 pt-2 pb-2 gap-1.5" aria-label="Continuar">
         <span className="sm-continue-label min-h-[48px] items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
-        {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name, videoName: loadVideoClips()[0]?.title }).map((it) => (
+        {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, videoName: loadVideoClips()[0]?.title }).map((it) => (
           <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
             className={`min-h-[48px] px-2.5 rounded-xl text-left min-w-0 ${activeTab === it.area ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-white/5 border border-white/10'}`}>
             <span className="block text-[10px] font-black text-zinc-400">{it.label}</span>
@@ -3419,15 +3415,7 @@ export default function App() {
         ))}
       </div>
       <main className="sm-app-main flex-1 min-h-0 overflow-hidden">
-        {activeTab === 'studio3d' ? (
-          <Studio3DView gallery={gallery} activeProjectId={activeProject.id}
-            stockKeys={{ pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey }}
-            onSaveGalleryItem={(item) => setGallery((prev) => [item, ...prev])}
-            onOpenGallery={() => setActiveTab('images')}
-            slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
-            onOpenSettings={() => { setSettingsSection('slm'); setSettingsOpen(true); }} // slm-api-v189: abre direto na secção SLM
-            onPreviewGame={() => { setActiveTab('studio3d'); setGamePreviewOpen(true); }} />
-        ) : activeTab === 'videos' ? (
+        {activeTab === 'videos' ? (
           <VideosView gallery={gallery} onFeedback={(clip, vote) => addLessonSilently({ category: 'feedback', sentiment: vote === 'fixe' ? 'positive' : 'negative', summary: `Clipe de vídeo ${vote === 'fixe' ? 'APROVADO (Fixe)' : 'REJEITADO (Não fixe)'}: ${clip.title}`, context: `Modelo: ${clip.modelId} | Prompt: ${clip.prompt.slice(0, 320)} | ${clip.seconds}s. Feedback v357 aba Vídeos para destilação/aprendizagem.` })} />
         ) : activeTab === 'chat' ? (
           <ChatView
@@ -3495,7 +3483,7 @@ export default function App() {
             onRenameItem={(id, name) => { setGallery((prev) => prev.map((g) => g.id === id ? { ...g, name } : g)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João deu o nome “${name}” a uma imagem da galeria (pesquisável por esse nome).`, context: `Nome da imagem: ${name}` }); }}
             onImportFiles={(files) => void handleImportFilesToGallery(files)}
           onImportGalleryItems={(items) => void handleImportGalleryItems(items)}
-            onOpenGameStudio={() => setActiveTab('studio3d')} // ai-sandbox-compilar-testar-v198: GLB imagens->jogo
+            onOpenGameStudio={() => setActiveTab('chat')} // ai-sandbox-compilar-testar-v198: GLB imagens->jogo
             onGenerate={handleGenerateImage}
             onCancelGenerate={handleCancelImageGeneration}
             onEditItem={setEditingImage}
@@ -3574,7 +3562,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="sm-app-nav kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-4 shrink-0 pb-safe z-30"
+        className="sm-app-nav kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
@@ -3609,21 +3597,8 @@ export default function App() {
           <span>Vídeos</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab('studio3d')}
-          className={`min-h-[48px] flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
-            activeTab === 'studio3d' ? 'text-orange-300' : 'text-zinc-400 hover:text-zinc-200'
-          }`}
-        >
-          <Box className="w-4 h-4" />
-          <span>Jogo 3D</span>
-        </button>
       </nav>
 
-      {gamePreviewOpen && (
-        <Game3DPreview project={loadStudio3DProject()} gallery={gallery} onClose={() => { setGamePreviewOpen(false); setActiveTab('studio3d'); }} />
-      )}
 
       <MenuDrawer
         open={menuOpen}
@@ -3651,7 +3626,6 @@ export default function App() {
         }}
         onSelectProjectConversation={handleSelectProjectConversation}
           onDeleteCurrentConversation={() => handleDeleteConversation(activeConversation.id)}
-          onOpenSavedGame={(game) => { saveStudio3DProject(game.project); setActiveTab('studio3d'); }} // v245 menu/chat -> Estudio
       />
 
       <ErrorBoundary label="O editor de imagem" onClose={() => setEditingImage(null)}>
@@ -3686,7 +3660,7 @@ export default function App() {
                   const clean = sanitizeStudio3DProject({ ...(pendingSharedGame.scene as object), name: pendingSharedGame.name, world: normalizeWorld3D((pendingSharedGame.world || (pendingSharedGame.scene as { world?: unknown }).world) as never), updatedAt: Date.now() } as never);
                   saveStudio3DProject(clean);
                   recordProjectMemory(clean.name, 'system', 'Jogo importado de link partilhado offline apos confirmacao; projeto anterior guardado como backup.');
-                  setActiveTab('studio3d');
+                  setActiveTab('chat');
                 } catch { /* link invalido: nao parte a app */ }
                 setPendingSharedGame(null);
                 window.history.replaceState(null, '', window.location.pathname + window.location.search);

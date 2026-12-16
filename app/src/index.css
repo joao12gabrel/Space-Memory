@@ -219,11 +219,11 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
 .sm-app-root :where(main, header, nav, section, div, form) { min-width: 0; }
 .sm-app-root :where(button, label, input, textarea, select) { max-width: 100%; }
 /* Continuar: grelha de 3 dentro do ecra, sem scroll escondido nem corte */
-.sm-continue { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sm-continue { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .sm-continue-label { display: none; }
 .sm-continue button { min-width: 0; overflow: hidden; }
 @media (min-width: 640px) {
-  .sm-continue { grid-template-columns: auto repeat(4, minmax(0, 1fr)); }
+  .sm-continue { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
   .sm-continue-label { display: flex; }
 }
 /* Teclado aberto: sem faixa/banner a roubar altura, sem layout paisagem */
