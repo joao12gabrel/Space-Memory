@@ -13,6 +13,7 @@ import { applyBlueprintToProject, buildGameBlueprint, fpsArenaObjects, type Game
 import { cleanHudForGenre, foreignHudElements } from './gameHud'; // v302 HUD essencial
 import { applyGenreMaterials, cleanPlaceholders, materialForObjectName, placeholderObjects } from './mapLife'; // v301 placeholder/materiais
 import { orientationIssues } from './genreAccessories'; // v300 orientação do personagem
+import { genreWantsEnemyPlates, isCombatActor } from './enemyPlates'; // v312 placas inimigos
 
 export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
 
@@ -134,6 +135,28 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
       problem: `hud/variáveis têm ${foreign.join(', ')} ligados fora do HUD essencial de ${genre}.`,
       code: 'hud = só essencial do género\n// taça/moedas/munições/vida conforme o género\n// ondas só em sobrevivência; sem bomba genérica',
       actionLabel: 'Limpar HUD (só o essencial)',
+    });
+  }
+  // v312 placas nome+vida: inimigo de combate sem placa num género que
+  // a pede (FPS/ondas/luta/monstro), ou placas ligadas onde não pertencem.
+  {
+    const foes = p.objects.filter((o) => o.visible && isCombatActor(o.role, o.behavior, o.name));
+    const wants = genreWantsEnemyPlates(genre, sceneKind, variant);
+    if (wants && foes.length && logic.nameplates === false) push({
+      id: 'inimigos-sem-placa-vida', severity: 'aviso',
+      title: 'Inimigos sem nome e barra de vida por cima',
+      visual: `${foes.length} inimigo(s) na cena sem placa — não se vê quem são nem a vida que resta.`,
+      problem: 'logic.nameplates=false num género de combate; o blueprint pede placas de inimigo.',
+      code: 'nameplates=true\n// placa: nome próprio + barra que desce com o dano',
+      actionLabel: 'Ligar nome+vida dos inimigos',
+    });
+    if (!wants && genre && logic.nameplates === true && ['sports','fishing','puzzle','racing','platform','city'].includes(genre)) push({
+      id: 'placas-fora-do-genero', severity: 'aviso',
+      title: 'Placas de vida ligadas fora do género',
+      visual: 'Barras de vida sobre personagens num jogo sem combate — tapam a cena sem servir.',
+      problem: `logic.nameplates=true em ${genre}, género sem placas de inimigo.`,
+      code: 'nameplates=false',
+      actionLabel: 'Desligar placas neste género',
     });
   }
   if (['sports', 'fishing', 'platform', 'puzzle'].includes(genre) && (logic.gpsEnabled || logic.minimapEnabled)) push({
@@ -406,6 +429,10 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
         if (essential.includes('contador de bombas genérico')) { delete variables.bomba; delete variables.bombas; }
         return { ...l, variables, hud: cleanHudForGenre(genre, variant, sceneKind, l.hud) };
       });
+    case 'inimigos-sem-placa-vida':
+      return withLogic(p, (l) => ({ ...l, nameplates: true }));
+    case 'placas-fora-do-genero':
+      return withLogic(p, (l) => ({ ...l, nameplates: false }));
     case 'gps-minimapa-fora-genero':
       return withLogic(p, (l) => ({ ...l, gpsEnabled: false, minimapEnabled: false }));
     case 'bola-redonda': {

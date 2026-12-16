@@ -28,7 +28,7 @@ import { CHEATS, cheatCode, cheatLayoutLabel, cheatSequence, cheatSequenceLabel,
 import { enemyNearAlert, enemyNearMessage, insideHouse, missionProgress, nearDoor, staminaStep, structureGroundOffset, undergroundAt } from '../services/gameHome'; // v237 casas/escadas/folego/missoes
 import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
-import { defaultPerspectiveFor, findCoverSpot, nameplate, perspectiveLabel, type Perspective } from '../services/gameView'; // v235
+import { defaultPerspectiveFor, findCoverSpot, perspectiveLabel, type Perspective } from '../services/gameView'; // v235
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
 import { recordTestFeedback } from '../services/gameCamera';
 import { carRoutePoints, pedestrianRoutePoints, stepPedestrian, stepTrafficCar } from '../services/cityLife'; // v297 cidade viva
@@ -36,6 +36,7 @@ import { loadYuka, yukaSteeringVelocity } from '../services/auxEngine'; // v297 
 import { viewmodelPose, viewmodelState } from '../services/fpsLife'; // v298 braço+arma 1ª pessoa
 import { ENDLESS_POWERUPS, endlessPowerupForRow } from '../services/genreAccessories';
 import { advanceFightRound, fightRoundLabel, fightRoundWinner, newFightRoundState, type FightRoundState } from '../services/fightingRounds'; // v311 rondas luta // v300 power-ups endless + HUD arma
+import { enemyPlatesFor } from '../services/enemyPlates'; // v312 placas nome+vida inimigos
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
@@ -1175,16 +1176,16 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             className="min-h-[48px] px-4 rounded-xl bg-emerald-400 text-emerald-950 font-black disabled:opacity-40">Enviar</button>
         </div>
       </section>}
-      {logic.nameplates!==false&&player&&<div className="absolute inset-0 z-[15] pointer-events-none" aria-label="Nome e vida dos jogadores">
-        {[{id:player.id,name:player.name,role:'player',x:hud.px,z:hud.pz,health:hud.health,max:logic.hud.healthMax},
-          ...project.objects.filter(o=>o.visible&&(o.role==='npc'||o.role==='enemy')&&!hud.actors[o.id]?.dead).map(o=>({id:o.id,name:o.name,role:o.role||'npc',x:hud.actors[o.id]?.x??o.x,z:hud.actors[o.id]?.z??(o.z||0),health:(hud.actors[o.id]?.health??o.actorHealth??3)*34,max:Math.max(34,(o.actorHealth??3)*34)}))]
-          .filter(n=>!(perspective==='first'&&n.role==='player')).map(n=>{
-            const [sx,sy]=projectPoint3D([n.x,1.55,n.z],{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom},1000,600,[hud.camX,hud.camY,hud.camZ]);
-            if(sx<20||sx>980||sy<30||sy>560)return null;
-            const plate=nameplate(n.name,n.health,n.max,n.role);
-            return <div key={n.id} className="absolute -translate-x-1/2 text-center" style={{left:`${sx/10}%`,top:`${sy/6}%`}}>
-              <p className="text-[11px] font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.9)] whitespace-nowrap">{plate.name}</p>
-              <div className="w-14 h-1.5 mx-auto rounded bg-black/70 border border-white/40 overflow-hidden"><div className="h-full" style={{width:`${plate.healthPct}%`,background:plate.color}}/></div>
+      {/* placas nome+vida só inimigos/combate, género certo, máx. 12 perto */}
+      {player&&<div className="absolute inset-0 z-[15] pointer-events-none" aria-label="Nome e vida dos inimigos">
+        {enemyPlatesFor(project.objects.filter(o=>o.visible).map(o=>({id:o.id,name:o.name,role:o.role,behavior:o.behavior,x:hud.actors[o.id]?.x??o.x,z:hud.actors[o.id]?.z??(o.z||0),health:hud.actors[o.id]?.health??o.actorHealth??3,maxHealth:Math.max(o.actorHealth??3,hud.actors[o.id]?.health??0),dead:!!hud.actors[o.id]?.dead})),
+          {genre:logic.blueprint?.genre||profileId,sceneKind:logic.blueprint?.sceneKind||'',variant:logic.blueprint?.variant||'',enabled:logic.nameplates!==false,playerX:hud.px,playerZ:hud.pz})
+          .map(plate=>{
+            const [sx,sy]=projectPoint3D([plate.x,2.05,plate.z],{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom},1000,600,[hud.camX,hud.camY,hud.camZ]);
+            if(sx<30||sx>970||sy<36||sy>540)return null;
+            return <div key={plate.id} className="absolute -translate-x-1/2 -translate-y-full text-center" style={{left:`${sx/10}%`,top:`${sy/6}%`}} role="meter" aria-label={`${plate.name} vida ${plate.healthPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={plate.healthPct}>
+              <p className="text-[11px] leading-tight font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.95)] whitespace-nowrap">{plate.name}</p>
+              <div className="w-16 h-[7px] mx-auto rounded-full bg-black/75 border border-white/50 overflow-hidden"><div className="h-full rounded-full transition-[width] duration-150" style={{width:`${plate.healthPct}%`,background:plate.color}}/></div>
             </div>;})}
       </div>}
       {/* v218 minimapa + GPS: jogador, moedas/itens, inimigos, NPC e alvo */}

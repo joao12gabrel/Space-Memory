@@ -50,7 +50,7 @@ export function parseViewChat(raw: string): ViewCommand | null {
   if (!t || isQuestion(raw)) return null;
   if (/primeira pessoa|1a pessoa|vista fps|olhos do personagem/.test(t) && /(mete|coloca|liga|quero|usa|muda|troca|poe)/.test(t)) return { kind: 'perspective', perspective: 'first' };
   if (/terceira pessoa|3a pessoa|ver o personagem todo/.test(t) && /(mete|coloca|liga|quero|usa|muda|troca|poe|volta)/.test(t)) return { kind: 'perspective', perspective: 'third' };
-  if (/(nome|nomes).*(vida|por cima|em cima|jogadores)|vida por cima|nameplate/.test(t)) {
+  if (/(nome|nomes|placas?).*(vida|por cima|em cima|jogadores|inimigos)|vida por cima|nameplate|barra de vida (dos|em cada|por cima)/.test(t)) {
     return { kind: 'nameplates', enabled: !/(tira|remove|sem|desliga|esconde)/.test(t) };
   }
   if (/(encostar|cover|esconder atras|esconde-esconde)/.test(t) && /(botao|mete|coloca|liga|quero|adiciona|tira|sem|desliga)/.test(t)) {
@@ -66,7 +66,7 @@ export function parseViewChat(raw: string): ViewCommand | null {
 export interface Nameplate { name: string; healthPct: number; color: string; label: string }
 export function nameplate(name: string, health: number, maxHealth: number, role?: string): Nameplate {
   const pct = Math.max(0, Math.min(100, Math.round((health / Math.max(1, maxHealth)) * 100)));
-  const color = role === 'enemy' ? '#ef4444' : role === 'player' ? '#22c55e' : '#38bdf8';
+  const color = role === 'enemy' ? (pct > 55 ? '#22c55e' : pct > 25 ? '#f59e0b' : '#ef4444') : role === 'player' ? '#22c55e' : '#38bdf8'; // v312 barra muda de cor ao baixar
   return { name: String(name || 'Jogador').slice(0, 28), healthPct: pct, color, label: `${name} · ${pct}%` };
 }
 
