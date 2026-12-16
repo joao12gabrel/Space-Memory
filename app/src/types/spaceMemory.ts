@@ -346,7 +346,8 @@ export interface AppSettings {
   poofKey: string;
   rawgKey: string; // v257 RAWG opcional, so neste aparelho/cofre
   serpApiKey: string; // v289 SerpApi opcional, so neste aparelho/cofre
-  giantBombKey: string; // v324 Giant Bomb opcional (conceitos/mecanicas), so neste aparelho/cofre
+  giantBombKey: string;
+  polyPizzaKey: string; // v325 Poly Pizza opcional (modelos GLB CC0), so neste aparelho/cofre // v324 Giant Bomb opcional (conceitos/mecanicas), so neste aparelho/cofre
   webSearchEnabled: boolean;
   reasoningMode: ReasoningMode;
   saveGemmaDualAi: boolean;
