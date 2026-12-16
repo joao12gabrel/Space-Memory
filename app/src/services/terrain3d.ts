@@ -125,27 +125,44 @@ export function wrapLoop(value: number, length: number): number {
   const len = Math.max(1, length);
   return ((value % len) + len) % len;
 }
-export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin' | 'train' | 'powerup'; } // v250 comboio; v300 power-ups do genero nas faixas
-/** Obstáculos/moedas determinísticos por segmento — reciclados, nunca acabam. */
+export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin' | 'train' | 'powerup' | 'ramp'; y?: number } // v250 comboio; v300 power-ups; v318 rampa para o teto + arco de moedas (y)
+/** Obstáculos/moedas determinísticos por segmento — reciclados, nunca acabam.
+ * v318 padrões justos por banda de dificuldade: abertura espaçada, depois
+ * duas faixas bloqueadas no máximo (sempre uma livre), comboio com rampa
+ * antes em algumas linhas, moedas em linha/arco a indicar o caminho. */
 export function endlessObstacles(worldInput: Partial<World3DConfig> | null | undefined, fromDistance: number, ahead = 72): EndlessObstacle[] {
   const w = normalizeWorld3D(worldInput);
   const out: EndlessObstacle[] = [];
   const rowGap = 7;
   const from = Number.isFinite(fromDistance) ? Math.max(0, fromDistance) : 0;
   const firstRow = Math.max(1, Math.floor(from / rowGap));
+  const halfLane = Math.floor(w.lanes / 2);
   for (let row = firstRow; row * rowGap < from + Math.min(200, Math.max(0, ahead)); row++) {
+    const dist = row * rowGap;
+    const band = dist < 250 ? 0 : dist < 800 ? 1 : 2; // v318 dificuldade sobe com a distância
     const roll = hash2(w.seed + 4242, row, 7);
-    if (roll > 0.25 + w.obstacleDensity * 0.7) continue;
-    const lane = Math.floor(hash2(w.seed + 99, row, 3) * w.lanes) - Math.floor(w.lanes / 2);
+    if (roll > 0.25 + w.obstacleDensity * 0.7 + band * 0.08) continue;
+    const lane = Math.floor(hash2(w.seed + 99, row, 3) * w.lanes) - halfLane;
     const kindRoll = hash2(w.seed + 7, row, 11);
     const kind: EndlessObstacle['kind'] = row % 5 === 3 ? 'train' : kindRoll < 0.3 ? 'coin' : kindRoll < 0.58 ? 'jump' : kindRoll < 0.82 ? 'barrier' : 'duck'; // v250 comboio regular, sempre com faixas livres
-    out.push({ id: `endless-${row}`, distance: row * rowGap, lane, kind });
+    out.push({ id: `endless-${row}`, distance: dist, lane, kind });
+    // v318 rampa antes de alguns comboios: sobe para o teto em vez de bater
+    if (kind === 'train' && hash2(w.seed + 77, row, 17) < 0.55)
+      out.push({ id: `endless-ramp-${row}`, distance: dist - 4.2, lane, kind: 'ramp' });
+    // v318 banda média/densa: segundo obstáculo noutra faixa, nunca as 3
+    if (band >= 1 && kind !== 'coin' && w.lanes >= 3 && hash2(w.seed + 88, row, 19) < 0.3 + band * 0.15) {
+      const lane2 = lane >= halfLane ? lane - 1 : lane + 1;
+      const k2: EndlessObstacle['kind'] = hash2(w.seed + 89, row, 23) < 0.5 ? 'jump' : 'duck';
+      out.push({ id: `endless-${row}-x`, distance: dist, lane: lane2, kind: k2 });
+    }
     // v300 power-up do género a cada ~6 linhas, numa faixa livre
-    if (row % 6 === 4) out.push({ id: `endless-power-${row}`, distance: row * rowGap + 3.5, lane: Math.floor(hash2(w.seed + 31, row, 13) * w.lanes) - Math.floor(w.lanes / 2), kind: 'powerup' });
+    if (row % 6 === 4) out.push({ id: `endless-power-${row}`, distance: dist + 3.5, lane: Math.floor(hash2(w.seed + 31, row, 13) * w.lanes) - halfLane, kind: 'powerup' });
     if (w.lanes >= 3 && hash2(w.seed + 55, row, 5) < w.obstacleDensity * 0.45) {
-      const lane2 = lane >= Math.floor(w.lanes / 2) ? lane - 1 : lane + 1;
-      out.push({ id: `endless-${row}-b`, distance: row * rowGap, lane: lane2, kind: 'coin' });
-      out.push({ id: `endless-${row}-c`, distance: row * rowGap + 2.2, lane: lane2, kind: 'coin' }); // v250 linha de moedas
+      const lane2 = lane >= halfLane ? lane - 1 : lane + 1;
+      // v318 arco de moedas sobre a barreira baixa / linha na faixa livre
+      const arc = kind === 'jump';
+      for (let i = 0; i < 3; i++)
+        out.push({ id: `endless-${row}-c${i}`, distance: dist + (arc ? -2.2 + i * 2.2 : i * 2.2), lane: arc ? lane : lane2, kind: 'coin', y: arc ? [0.4, 1.1, 0.4][i] : 0 });
     }
   }
   return out;
