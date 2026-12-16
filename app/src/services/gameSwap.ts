@@ -59,9 +59,8 @@ export function stepRainDrop(drop: RainDrop, dt: number, groundY: number, waterL
   }
   return { drop: { ...drop, x, y }, impact: null };
 }
-export const rainEnabledFor = (weather: string | undefined, environment: string): boolean =>
-  weather === 'rain' ? true : weather === 'clear' ? false
-    : ['forest', 'island', 'plains', 'mountains'].includes(environment);
+export const rainEnabledFor = (weather: string | undefined, _environment: string): boolean =>
+  weather === 'rain'; // v299 chuva constante so quando pedida, nunca automatica
 
 /** v231: frente e frente, tras e tras, direita/esquerda do ecra em TODOS
  * os modos de camara. A inversao da camara a frente (v225) fazia o teclado

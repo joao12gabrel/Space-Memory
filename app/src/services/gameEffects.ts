@@ -3,7 +3,12 @@
 // partículas físicas leves para telemóvel: gravidade, arrasto, ricochete
 // no chão, vida/alpha e teto de partículas. Lógica pura e testável; o
 // preview projeta e desenha em canvas 2D sobre a cena 3D.
-export const gameEffectsVersion = 'efeitos-explosao-queda-particulas-v209';
+export const gameEffectsVersion = 'efeitos-explosao-queda-particulas-v209 sem-efeitos-chao-constantes-v299';
+// v299 regra do Joao: nada de poeira/fumo/rasto no chao ao andar/correr/
+// saltar/cair/aterar — interrompe a parte visual. So efeitos pontuais
+// com funcao no genero (impacto, golo, explosao pedida), curtos e poucos.
+export const DISABLED_GROUND_EFFECTS: EffectKind[] = ['foot-dust','trail','fall-dust','land-ring','smoke'];
+export const isGroundOrConstantEffect = (kind: EffectKind) => DISABLED_GROUND_EFFECTS.includes(kind);
 export type EffectKind = 'explosion' | 'fall-dust' | 'land-ring' | 'sparks' | 'smoke' | 'confetti' | 'trail' | 'shockwave' | 'foot-dust' | 'splash';
 export const EFFECT_LABEL: Record<EffectKind, string> = {
   explosion: '💥 Explosão', 'fall-dust': '🌫️ Poeira da queda', 'land-ring': '⭕ Onda de aterragem',
@@ -15,7 +20,7 @@ export interface Particle {
   life: number; maxLife: number; size: number; color: string;
   gravity: number; drag: number; bounce: number; floorY: number; spin: number;
 }
-export const MAX_PARTICLES = 140;
+export const MAX_PARTICLES = 80; // v299 teto baixo
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 // RNG determinístico (seed) — testes reproduzíveis, sem Math.random solto.
 export function effectRng(seed = 1) {
@@ -36,6 +41,7 @@ const PALETTES: Record<EffectKind, string[]> = {
 };
 export interface SpawnOptions { intensity?: number; seed?: number; floorY?: number; dirX?: number; color?: string }
 export function spawnEffect(kind: EffectKind, x: number, y: number, z: number, opts: SpawnOptions = {}): Particle[] {
+  if (isGroundOrConstantEffect(kind)) return []; // v299 correr/andar nao emite particulas de chao
   const intensity = clamp(opts.intensity ?? 1, 0.2, 3);
   const rnd = effectRng(opts.seed ?? Math.floor(x * 131 + z * 17 + y * 7 + 99));
   const floorY = opts.floorY ?? y;
@@ -54,7 +60,7 @@ export function spawnEffect(kind: EffectKind, x: number, y: number, z: number, o
         maxLife: 0.55 + rnd() * 0.9, size: 0.07 + rnd() * 0.16 * intensity, drag: 1.6, bounce: 0.45 });
     }
     // Núcleo de fumo que sobe devagar depois do clarão.
-    for (let i = 0; i < Math.round(6 * intensity); i++) {
+    for (let i = 0; i < 0; i++) { // v299 sem nucleo de fumo
       const a = rnd() * Math.PI * 2;
       push({ kind: 'smoke', vx: Math.cos(a) * (0.4 + rnd()), vy: 1.1 + rnd() * 1.6, vz: Math.sin(a) * (0.4 + rnd()),
         maxLife: 1.1 + rnd() * 1.2, size: 0.22 + rnd() * 0.3, gravity: 1.4, drag: 1.1, bounce: 0 });
@@ -142,7 +148,14 @@ export function screenShake(intensity: number, ageSec: number, seed = 7): [numbe
 }
 export const GAME_EFFECTS_HELP = [
   `💥 **Efeitos especiais realistas** (${gameEffectsVersion})`,
-  '• No preview jogável: explosão + onda de choque + tremor ao bater/perder vida, poeira e onda ao cair/aterar (mais forte = maior), faíscas ao atacar, confete ao apanhar moeda/item e na vitória, rasto ao correr.',
+  '• No preview jogável: só efeitos pontuais curtos — impacto/faíscas ao atacar ou bater, confete em moeda/golo/vitória. Sem poeira, fumo ou rasto no chão ao andar, correr, saltar, cair ou aterar.',
   '• Partículas com física própria (gravidade, arrasto, ricochete no chão), teto leve para o telemóvel — sem quota nem downloads.',
   '• Testa: Jogo 3D → ▶ Jogar, corre contra um obstáculo/inimigo, salta de alto e ataca.',
 ].join('\n');
+
+export function validateGameEffects(): boolean {
+  const ground = DISABLED_GROUND_EFFECTS.every((k) => spawnEffect(k, 0, 0, 0, { intensity: 3 }).length === 0);
+  const punctual = spawnEffect('sparks', 0, 1, 0).length > 0 && spawnEffect('confetti', 0, 1, 0).length > 0;
+  const explosion = spawnEffect('explosion', 0, 1, 0, { intensity: 1 });
+  return ground && punctual && explosion.length > 0 && explosion.every((pt) => pt.kind !== 'smoke' && pt.maxLife <= 1.5) && MAX_PARTICLES <= 80;
+}

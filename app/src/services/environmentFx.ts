@@ -72,16 +72,14 @@ export function volcanoSpot(size: number, seed: number): { x: number; z: number;
 export function ambientFxFor(
   environment: WorldEnvironment, biomes: WorldEnvironment[], volcano: boolean, override?: AmbientFxKind,
 ): Exclude<AmbientFxKind, 'auto'> {
+  // v299: particulas ambientais constantes desligadas por defeito;
+  // so ligam se a pessoa escolher explicitamente no Studio/chat.
   if (override && override !== 'auto') return override;
-  const envs = biomes.length > 1 ? biomes : [environment];
-  if (volcano) return 'embers';
-  if (envs.includes('snow')) return 'cold';
-  if (envs.includes('desert') || envs.includes('canyon')) return 'heat';
-  return 'pollen';
+  return 'off';
 }
 
 export const AMBIENT_FX_LABEL: Record<AmbientFxKind, string> = {
-  auto: '🌦️ Poeiras automáticas', heat: '🔥 Poeira de calor', cold: '🥶 Poeira de frio/neve',
+  auto: '✕ Sem poeiras (defeito)', heat: '🔥 Poeira de calor', cold: '🥶 Poeira de frio/neve',
   embers: '🌋 Brasas do vulcão', pollen: '🌿 Pólen/poeira leve', off: '✕ Sem poeiras',
 };
 
@@ -126,4 +124,11 @@ export function waterWarning(deep: boolean, deepSeconds: number): string {
   if (deepSeconds > DROWN_GRACE_SECONDS) return '🫧 Estás a afogar-te — sai da água já!';
   if (deepSeconds > 1.2) return '💦 Água ao peito — estás a afogar-te, volta para a margem!';
   return '';
+}
+
+export function validateEnvironmentFx(): boolean {
+  return ambientFxFor('forest', [], false, 'auto') === 'off'
+    && ambientFxFor('snow', [], false) === 'off'
+    && ambientFxFor('desert', [], true, 'auto') === 'off'
+    && ambientFxFor('forest', [], false, 'pollen') === 'pollen';
 }

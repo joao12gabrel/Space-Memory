@@ -15,6 +15,7 @@ import type { RealisticStats } from './RealisticViewport';
 import { animalById, trafficAxisForRy, trafficLightState } from '../services/gameLife'; // v236
 import { obstacleFromObject, resolveCameraPose } from '../services/gameCamera'; // v256 camara sem tunel/inclinacao
 import { smoothVec } from '../services/optimizationFlow'; // v259 camara independente FPS
+import { drawTexturedPolygon, type Material3DKind } from '../services/materials3d'; // v301 textura procedural do material no objeto
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -323,7 +324,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const lavaLight = new THREE.PointLight('#ff7a1a', 60, 26, 1.8);
             lavaLight.position.set(spot.x, craterY + 1.2, spot.z); worldGroup.add(lavaLight);
             // fogo/brasas/fumo a subir da cratera
-            const fireN = 300; const firePos = new Float32Array(fireN * 3); const fireSeed = new Float32Array(fireN * 2);
+            const fireN = 0; // v299 sem brasas/fumo constantes da cratera (lava e luz ficam)
+            const firePos = new Float32Array(fireN * 3); const fireSeed = new Float32Array(fireN * 2);
             for (let i = 0; i < fireN; i++) { fireSeed.set([Math.random(), Math.random()], i * 2); }
             const fireGeo = new THREE.BufferGeometry(); fireGeo.setAttribute('position', new THREE.BufferAttribute(firePos, 3));
             const fire = new THREE.Points(fireGeo, new THREE.PointsMaterial({ color: '#ffb347', size: 0.22, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
@@ -413,11 +415,34 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         interface Entry { group: AnyObj; object: Object3D; mixer?: AnyObj; action?: AnyObj; clipName?: string; bones?: Partial<Record<BoneRole, AnyObj>>; rest?: Map<AnyObj, AnyObj>; pivots?: Partial<Record<BoneRole, AnyObj>> }
         const entries = new Map<string, Entry>();
         let objectsKey = '';
-        const materialFor = (o: Object3D) => new THREE.MeshStandardMaterial({
-          color: o.color, roughness: o.roughness ?? 0.55, metalness: o.metallic ?? 0.08,
-          transparent: (o.opacity ?? 1) < 0.99, opacity: o.opacity ?? 1,
-          emissive: new THREE.Color(o.color), emissiveIntensity: (o.emissive ?? 0) * 0.7,
-        });
+        // v301 textura procedural leve por material (cache 128px, tiling
+        // pela escala do objeto): parede de betão/tijolo, chão de relva/
+        // asfalto, lona do ringue — nunca quadrado liso sem textura.
+        const materialTexCache = new Map<string, AnyObj>();
+        const materialTexture = (mat: Material3DKind, repeat: number) => {
+          const key = `${mat}:${repeat}`;
+          const hit = materialTexCache.get(key); if (hit) return hit;
+          const c = document.createElement('canvas'); c.width = c.height = 128;
+          const g = c.getContext('2d')!;
+          drawTexturedPolygon(g, { points: [[0, 0], [128, 0], [128, 128], [0, 128]], fill: '#e8edf2', material: mat, textureScale: 1.6, textureStrength: 0.85, seed: 7 });
+          const tex = new THREE.CanvasTexture(c);
+          tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(repeat, repeat);
+          tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+          materialTexCache.set(key, tex); return tex;
+        };
+        const materialFor = (o: Object3D) => {
+          const mat = new THREE.MeshStandardMaterial({
+            color: o.color, roughness: o.roughness ?? 0.55, metalness: o.metallic ?? 0.08,
+            transparent: (o.opacity ?? 1) < 0.99, opacity: o.opacity ?? 1,
+            emissive: new THREE.Color(o.color), emissiveIntensity: (o.emissive ?? 0) * 0.7,
+          });
+          if (o.material && o.material !== 'smooth' && !o.textureImageUrl
+            && ['cube', 'sphere', 'cylinder', 'cone', 'torus', 'capsule', 'plane', 'house', 'stairs'].includes(o.kind)) {
+            const repeat = Math.max(1, Math.min(12, Math.round(Math.max(o.sx, o.sz, o.sy) * (o.textureScale || 1))));
+            mat.map = materialTexture(o.material, repeat);
+          }
+          return mat;
+        };
         const primitive = (o: Object3D): AnyObj => {
           const group = new THREE.Group();
           const mat = materialFor(o);
@@ -738,7 +763,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const p = liveProject();
           const w = normalizeWorld3D(p.world);
           const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
-          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]));
+          const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic, o.material, o.textureScale]));
           if (key === objectsKey) {
             visible.forEach((o) => { const e = entries.get(o.id); if (e) e.object = o; });
             return;
@@ -747,7 +772,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const keep = new Set(visible.map((o) => o.id));
           for (const [id, entry] of entries) if (!keep.has(id)) { disposeGroup(entry.group); objectGroup.remove(entry.group); entries.delete(id); }
           for (const o of visible) {
-            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic]);
+            const signature = JSON.stringify([o.kind, o.color, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic, o.material, o.textureScale]);
             const existing = entries.get(o.id);
             if (existing && existing.group.userData.signature === signature) { existing.object = o; continue; }
             if (existing) { disposeGroup(existing.group); objectGroup.remove(existing.group); entries.delete(o.id); }
@@ -883,7 +908,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                   if (Math.random() < 0.5) spawnImpact(d.x, stepped.drop.y, d.z, stepped.impact === 'water');
                   if (stepped.impact === 'water' && Math.random() < 0.06 && ripples.length < 14)
                     ripples.push({ x: d.x, z: d.z - worldGroup.position.z, born: t, power: 0.55 });
-                  if (stepped.impact === 'water' && Math.random() < 0.1) spawnSplash(d.x, wy + 0.05, d.z, 0.35);
+                  /* v299 chuva pedida sem salpicos extra */
                   d = { x: cx + (Math.random() - 0.5) * 38, y: 13 + Math.random() * 6, z: cz + (Math.random() - 0.5) * 38, speed: 13 + Math.random() * 9 };
                 } else d = stepped.drop;
                 rainDrops[i] = d;
@@ -988,7 +1013,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const moved = lastPlayerPos ? Math.hypot(player.x - lastPlayerPos.x, (player.z || 0) - lastPlayerPos.z) : 0;
             if (gy < wy - 0.14 && feet < wy - 0.05 && (moved > 0.012 || t - lastRippleAt > 0.9)) { // v226 margem seca sem ripple
               if (t - lastRippleAt > 0.26) { lastRippleAt = t; ripples.push({ x: player.x, z: (player.z || 0) - worldGroup.position.z, born: t, power: Math.min(2, 0.7 + moved * 22) }); if (ripples.length > 14) ripples.shift(); }
-              if (moved > 0.02) spawnSplash(player.x, wy + 0.08, player.z || 0, Math.min(1.8, 0.6 + moved * 18));
+              /* v299 mover na agua sem salpicos constantes; ripple discreto fica */
             }
             lastPlayerPos = { x: player.x, z: player.z || 0 };
           }

@@ -34,7 +34,7 @@ export interface World3DConfig {
 
 export const DEFAULT_WORLD3D: World3DConfig = {
   enabled: true, environment: 'plains', size: 48, height: 2.2,
-  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto', weather: 'auto', timeOfDay: 'day',
+  treeDensity: 0.45, waterLevel: -0.55, seed: 19415, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.55, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'off', weather: 'auto', timeOfDay: 'day',
 };
 
 export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; icon: string; hint: string }> = [
@@ -75,7 +75,7 @@ export function normalizeWorld3D(world?: Partial<World3DConfig> | null): World3D
       : [],
     volcano: typeof world?.volcano === 'boolean' ? world.volcano : (env === 'island' || env === 'mountains'),
     ambientFx: ['auto', 'heat', 'cold', 'embers', 'pollen', 'off'].includes(world?.ambientFx as string)
-      ? world!.ambientFx as World3DConfig['ambientFx'] : 'auto',
+      ? world!.ambientFx as World3DConfig['ambientFx'] : 'off', // v299 defeito sem poeiras
     weather: ['auto', 'rain', 'clear'].includes(world?.weather as string)
       ? world!.weather as World3DConfig['weather'] : 'auto', // v223
     timeOfDay: ['day', 'night', 'sunset'].includes(world?.timeOfDay as string)
@@ -125,7 +125,7 @@ export function wrapLoop(value: number, length: number): number {
   const len = Math.max(1, length);
   return ((value % len) + len) % len;
 }
-export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin' | 'train'; } // v250 comboio numa faixa
+export interface EndlessObstacle { id: string; distance: number; lane: number; kind: 'barrier' | 'jump' | 'duck' | 'coin' | 'train' | 'powerup'; } // v250 comboio; v300 power-ups do genero nas faixas
 /** Obstáculos/moedas determinísticos por segmento — reciclados, nunca acabam. */
 export function endlessObstacles(worldInput: Partial<World3DConfig> | null | undefined, fromDistance: number, ahead = 72): EndlessObstacle[] {
   const w = normalizeWorld3D(worldInput);
@@ -140,6 +140,8 @@ export function endlessObstacles(worldInput: Partial<World3DConfig> | null | und
     const kindRoll = hash2(w.seed + 7, row, 11);
     const kind: EndlessObstacle['kind'] = row % 5 === 3 ? 'train' : kindRoll < 0.3 ? 'coin' : kindRoll < 0.58 ? 'jump' : kindRoll < 0.82 ? 'barrier' : 'duck'; // v250 comboio regular, sempre com faixas livres
     out.push({ id: `endless-${row}`, distance: row * rowGap, lane, kind });
+    // v300 power-up do género a cada ~6 linhas, numa faixa livre
+    if (row % 6 === 4) out.push({ id: `endless-power-${row}`, distance: row * rowGap + 3.5, lane: Math.floor(hash2(w.seed + 31, row, 13) * w.lanes) - Math.floor(w.lanes / 2), kind: 'powerup' });
     if (w.lanes >= 3 && hash2(w.seed + 55, row, 5) < w.obstacleDensity * 0.45) {
       const lane2 = lane >= Math.floor(w.lanes / 2) ? lane - 1 : lane + 1;
       out.push({ id: `endless-${row}-b`, distance: row * rowGap, lane: lane2, kind: 'coin' });
@@ -514,5 +516,5 @@ export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () =
   return normalizeWorld3D({ ...w, enabled: true, mode: 'finite', seed,
     environment: envs[Math.floor(rand() * envs.length)] || 'plains',
     height: 1.6 + rand() * 2.2, treeDensity: 0.35 + rand() * 0.5,
-    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [], volcano: rand() > 0.55, ambientFx: 'auto', weather: rand() > 0.62 ? 'rain' : 'auto' });
+    waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [], volcano: rand() > 0.55, ambientFx: 'off', weather: rand() > 0.62 ? 'rain' : 'auto' });
 }
