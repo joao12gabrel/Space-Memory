@@ -23,6 +23,7 @@ const PAL: Record<string, [string, string, string, string]> = {
   mountains: ['#5b7a3a', '#8d8577', '#f5f7fa', '#1e6b2e'], desert: ['#d9a441', '#e8bc62', '#f2d492', '#3e8e4f'],
   snow: ['#cfe3f5', '#eef6fd', '#ffffff', '#1e5b34'], island: ['#ecd28a', '#43a047', '#2e7d32', '#00897b'],
   city: ['#4b5563', '#6b7280', '#9ca3af', '#2e7d32'], canyon: ['#a85b24', '#c47a35', '#e0a458', '#6b8e3a'],
+  arena: ['#475569', '#64748b', '#94a3b8', '#334155'], // v293 betão da arena FPS
 };
 
 export function ThreeViewport({ project, frame, camera, quality, imageById, onStats, focusId, onError, projectRef, cameraRef, frameRef, className, weaponId }: {
@@ -213,7 +214,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const slope = Math.min(1, Math.abs(terrainHeightAt(w, x + e, z) - y) + Math.abs(terrainHeightAt(w, x, z + e) - y));
             let col = y < -0.45 ? pal[0].clone().lerp(pal[1], Math.max(0, (y + 1.7) / 1.25))
               : pal[1].clone().lerp(pal[2], Math.min(1, (y + 0.45) / 2.3));
-            if (y < waterY(w) + 0.22 && envHere !== 'city') col.lerp(sand, 0.72);
+            if (y < waterY(w) + 0.22 && envHere !== 'city' && envHere !== 'arena') col.lerp(sand, 0.72); // v293 arena sem areia/água
             if (envHere === 'city') { // v212 ruas/passeios legíveis, sem placas escuras gigantes
               const rx = Math.abs(((x % 6) + 6) % 6), rz = Math.abs(((z % 6) + 6) % 6);
               const road = Math.min(rx, 6 - rx) < 0.62 || Math.min(rz, 6 - rz) < 0.62;
@@ -227,7 +228,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
           geo.computeVertexNormals();
           const detail = detailTexture('#ffffff', w.environment === 'desert' || w.environment === 'canyon' ? '#8a5a24' : '#2e6b2e',
-            !['desert', 'snow', 'city', 'canyon'].includes(w.environment));
+            !['desert', 'snow', 'city', 'canyon', 'arena'].includes(w.environment)); // v293 sem textura de relva na arena
           const terrain = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
             vertexColors: true, map: detail, bumpMap: detail, bumpScale: 0.55, roughness: 0.96, metalness: 0,
           }));
@@ -238,7 +239,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const waterGeo = new THREE.PlaneGeometry(view, view, 72, 72); waterGeo.rotateX(-Math.PI / 2); // v227 agua horizontal (rotacao estava comentada)
           water = new THREE.Mesh(waterGeo,
             new THREE.MeshPhysicalMaterial({ color: '#0e8fd0', map: waterTex, transparent: true, opacity: 0.66, depthWrite: false, roughness: 0.03, metalness: 0.02, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5, emissive: new THREE.Color('#043d63'), emissiveIntensity: 0.42 }));
-          water.visible = !(w.biomes.length < 2 && w.environment === 'city'); water.position.y = waterY(w);
+          water.visible = !(w.biomes.length < 2 && (w.environment === 'city' || w.environment === 'arena')); water.position.y = waterY(w); // v293 arena fechada sem água
           water.receiveShadow = true; worldGroup.add(water); // v219 água entra mesmo na cena (antes ficava no comentário)
           const foamTex=detailTexture('#dff6ff','#ffffff',false); foamTex.repeat.set(16,16);
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));

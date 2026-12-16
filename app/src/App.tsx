@@ -26,6 +26,7 @@ import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSou
 import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand, parseMultiPartGameRequest } from './services/chatCreator'; // v267 multi-parte // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
+import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
 import { gamePlanMessage, isGamePlanCommand, openQuestions, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
@@ -1579,10 +1580,10 @@ export default function App() {
           const part = multiPart.parts[i];
           setThinkingStatus(`🧩 Parte ${i + 1}/${multiPart.parts.length} · ${part.label} (plano/controlos/sistemas próprios)…`);
           const bp = buildGameBlueprint(part.prompt, part.genre, part.environment, []);
-          current = applyBlueprintToProject(current, bp);
+          const autoPart = autocorrectSceneAtCreation(applyBlueprintToProject(current, bp)); current = autoPart.project; // v293
           const saved = saveGameToLibrary(list, current, { name: bp.title, folder: 'Os meus jogos', reference: `Multi-parte v267: ${text.slice(0, 90)}` });
           list = saved.list; recordBlueprintAttempt(part.prompt, bp.genre, bp.missingSystems, true);
-          done.push(`✓ **${bp.title}** — ${bp.layout} Cena final: **${current.objects.length} objetos** com nomes únicos. Guardado na Biblioteca.`); // v290 contagem final, sem perfil cru
+          done.push(`✓ **${bp.title}** — ${bp.layout} Cena final: **${current.objects.length} objetos** com nomes únicos.${autoPart.corrected.length ? ` 🔀 Híbrido conferiu a cena com o plano e corrigiu: ${autoPart.corrected.join(' · ')}.` : ''} Guardado na Biblioteca.`); // v290 contagem final; v293 correção híbrida dita
         }
         persistSavedGames(list); saveStudio3DProject(current); setActiveTab('studio3d');
         recordTabMemory('studio3d', projectId, text.slice(0, 240));
@@ -1636,7 +1637,7 @@ export default function App() {
         if (made.ok) { // v252 blueprint ECS a partir de prompt+fontes; sistemas em falta criados
           const bp = buildGameBlueprint(text, String(made.project.game?.controlProfile || 'adventure'), String(normalizeWorld3D(made.project.world).environment), blueprintSources);
           const sim = simulateBlueprintEcs(bp);
-          if (sim.ok) { made.project = applyBlueprintToProject(made.project, bp); blueprintNote = `\n${blueprintMessage(bp, made.project)}`; } // v290 contagem da cena final
+          if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(made.project, bp)); made.project = auto.project; blueprintNote = `\n${blueprintMessage(bp, made.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}`; } // v290 contagem final; v293 híbrido antes da mensagem
           recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           saveStudio3DProject(made.project); setActiveTab('studio3d');
         }
@@ -1685,7 +1686,7 @@ export default function App() {
           if (applied.ok && creatorCmd.kind === 'game') {
             const bp = buildGameBlueprint(text, creatorCmd.genre || String(applied.project.game?.controlProfile || 'adventure'), String(creatorCmd.environment || normalizeWorld3D(applied.project.world).environment), sources);
             const sim = simulateBlueprintEcs(bp);
-            if (sim.ok) { applied.project = applyBlueprintToProject(applied.project, bp); content += `\n${blueprintMessage(bp, applied.project)}`; } // v290 contagem da cena final
+            if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(applied.project, bp)); applied.project = auto.project; content += `\n${blueprintMessage(bp, applied.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}`; } // v290 contagem final; v293 híbrido antes da mensagem
             recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           }
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }

@@ -105,10 +105,10 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
       : /plataforma|platformer/.test(tPos) ? 'platform' : 'adventure';
     const timeOfDay = /\b(noite|noturno|noturna|meia noite|madrugada)\b/.test(tPos) ? 'night' as const
       : /por do sol|entardecer|sunset/.test(tPos) ? 'sunset' as const : 'day' as const; // v251+v266
-    const defaultEnv: WorldEnvironment = genre === 'endless' || genre === 'racing' || genre === 'fps' || genre === 'fighting' ? 'city'
+    const defaultEnv: WorldEnvironment = genre === 'fps' ? 'arena' : genre === 'endless' || genre === 'racing' || genre === 'fighting' ? 'city' // v293 FPS nasce em arena fechada, não cidade/terreno genérico
       : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'sandbox' ? 'plains' : 'forest'; // v285+v288
     return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 && hasPositiveShooterAsk(text) ? 'mundo voxel com campo de futebol e arena shooter' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : 'floresta'), timeOfDay }; // v290 tema PT, nunca plains/city crus
+      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 && hasPositiveShooterAsk(text) ? 'mundo voxel com campo de futebol e arena shooter' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : defaultEnv === 'arena' ? 'arena fechada FPS' : 'floresta'), timeOfDay }; // v293 // v290 tema PT, nunca plains/city crus
   }
   return null;
 }
@@ -339,7 +339,7 @@ export function validateGameRoutePrecedence(): boolean {
   if (parseCreatorCommand('cria um jogo estilo Minecraft sem futebol nem monstros')?.genre !== 'sandbox'
     || parseCreatorCommand('cria um jogo de futebol sem Minecraft')?.genre !== 'sports'
     || parseCreatorCommand('cria um jogo de penáltis com guarda-redes')?.genre !== 'sports'
-    || parseCreatorCommand('cria um jogo de futebol estilo Minecraft')?.genre !== 'sports'
+    || parseCreatorCommand('cria um jogo de futebol estilo Minecraft')?.genre !== 'sandbox' // v291 híbrido Minecraft+futebol (antes sports)
     || parseCreatorCommand('cria um jogo Minecraft com campo de futebol')?.genre !== 'sandbox') return false; // v288
   const old = sanitizeStudio3DProject({ name: 'antigo', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
     objects: [{ ...makeObject3D('character', 'Guarda antigo'), role: 'enemy' }],

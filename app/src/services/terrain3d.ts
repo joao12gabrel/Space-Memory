@@ -7,7 +7,7 @@ import type { Polygon3D } from './studio3d';
 
 export const terrain3dVersion = 'comandos-ecra-troca-arma-personagem-chuva-v223 agua-fisica-lava-vulcao-gelo-poeiras-v222 biomas-zonas-sem-chip-v221 botoes-novo-mapa-glb-visivel-v211 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195 graficos-3d-limpos-fullscreen-bola-v196 fisicas-terreno-camara-sprites-3ias-v200';
 
-export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon';
+export type WorldEnvironment = 'plains' | 'forest' | 'mountains' | 'desert' | 'snow' | 'island' | 'city' | 'canyon' | 'arena'; // v293 arena FPS fechada (chão plano, sem árvores/água)
 
 export interface World3DConfig {
   enabled: boolean;
@@ -46,6 +46,7 @@ export const WORLD_ENVIRONMENTS: Array<{ id: WorldEnvironment; label: string; ic
   { id: 'island', label: 'Ilha', icon: '🏝️', hint: 'praia, água à volta e palmeiras' },
   { id: 'city', label: 'Cidade voxel', icon: '🏙️', hint: 'ruas e prédios em blocos' },
   { id: 'canyon', label: 'Cânion', icon: '🧱', hint: 'falésias e rio no fundo' },
+  { id: 'arena', label: 'Arena FPS', icon: '🎯', hint: 'chão plano de betão fechado, sem árvores nem água' }, // v293
 ];
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -191,6 +192,7 @@ function terrainHeightRaw(w: World3DConfig, x: number, z: number): number {
   if (envHere === 'mountains') { n = Math.pow(Math.max(0, n + 0.28), 1.7) * 2.4 - 0.25; amp *= 1.65; }
   if (envHere === 'desert') n = Math.sin(x * 0.22 + fbm(w.seed, x * 0.05, z * 0.05) * 5) * 0.28 + n * 0.55;
   if (envHere === 'city') n *= 0.12;
+  if (envHere === 'arena') return -1.05; // v293 arena: chão plano de betão, sem colinas/água (o mapa é a arena, não o terreno genérico)
   if (envHere === 'snow') n *= 0.65;
   if (envHere === 'canyon') n = Math.abs(n) * 2.2 - Math.max(0, 0.55 - Math.abs(nx)) * 1.1;
   let y = -1.05 + n * amp;
@@ -231,7 +233,7 @@ export const waterY = (world?: Partial<World3DConfig> | null) => -1.02 + normali
 export interface DecorSpot { x: number; y: number; z: number; s: number; r: number; h: number; env: WorldEnvironment; kind: 'city' | 'cactus' | 'palm' | 'tree' }
 export function decorSpots(worldInput: Partial<World3DConfig> | null | undefined, count = 150): DecorSpot[] {
   const w = normalizeWorld3D(worldInput);
-  if (!w.enabled) return [];
+  if (!w.enabled || w.environment === 'arena') return []; // v293 arena fechada: zero árvores/prédios/rochas de decoração
   const view = Math.min(w.size, 52);
   const spots: DecorSpot[] = [];
   for (let i = 0; i < count * 3 && spots.length < count; i++) {
@@ -259,6 +261,7 @@ const PALETTES: Record<WorldEnvironment, { low: string; mid: string; high: strin
   island: { low: '#fde68a', mid: '#22c55e', high: '#16a34a', side: '#d6a84b', tree: '#059669', trunk: '#92400e' },
   city: { low: '#475569', mid: '#64748b', high: '#94a3b8', side: '#334155', tree: '#22c55e', trunk: '#7c4a21' },
   canyon: { low: '#b45309', mid: '#d97706', high: '#f59e0b', side: '#92400e', tree: '#65a30d', trunk: '#7c4a21' },
+  arena: { low: '#475569', mid: '#64748b', high: '#94a3b8', side: '#334155', tree: '#64748b', trunk: '#475569' }, // v293 betão
 };
 
 type ProjectFn = (v: [number, number, number]) => [number, number, number];
@@ -308,7 +311,7 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       // nunca se ver buracos/falhas no terreno seja qual for o ângulo.
       const ov = step * 0.035, cellSeed = w.seed + ix * 131 + iz * 197;
       push([[x0 - ov, y, z0 - ov], [x1 + ov, y, z0 - ov], [x1 + ov, y, z1 + ov], [x0 - ov, y, z1 + ov]], fill, 1,
-        cellEnv === 'desert' || cellEnv === 'island' || cellEnv === 'snow' ? 'smooth' : 'grass', 0, cellSeed);
+        cellEnv === 'desert' || cellEnv === 'island' || cellEnv === 'snow' || cellEnv === 'arena' ? 'smooth' : 'grass', 0, cellSeed); // v293 arena betão
       const qy = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.42) * 0.42;
       const yFront = qy(cx, z1 + step / 2), yBack = qy(cx, z0 - step / 2);
       const yRight = qy(x1 + step / 2, cz), yLeft = qy(x0 - step / 2, cz);
@@ -317,15 +320,15 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       if (y - yRight > 0.2) push([[x1, y, z0], [x1, y, z1], [x1, yRight, z1], [x1, yRight, z0]], palette.side, 1, 'stone', -0.01, cellSeed + 3);
       if (y - yLeft > 0.2) push([[x0, y, z1], [x0, y, z0], [x0, yLeft, z0], [x0, yLeft, z1]], palette.side, 1, 'stone', 0.01, cellSeed + 4);
 
-      // Água onde o terreno desce abaixo do nível.
-      if (y < waterY(w) - 0.05) {
+      // Água onde o terreno desce abaixo do nível (nunca na arena FPS).
+      if (cellEnv !== 'arena' && y < waterY(w) - 0.05) { // v293
         push([[x0, waterY(w), z0], [x1, waterY(w), z0], [x1, waterY(w), z1], [x0, waterY(w), z1]], 'rgba(14,165,233,0.72)', 0.72, 'smooth');
         continue;
       }
       // Decorações determinísticas: árvores/cactos/prédios/rochas.
       const roll = hash2(w.seed + 991, ix * 3, iz * 3);
       const farFromSpawn = w.mode === 'endless' ? Math.abs(cx) > w.lanes * 0.95 + 0.7 : Math.hypot(cx, cz) > 4.2;
-      if (!farFromSpawn) continue;
+      if (!farFromSpawn || cellEnv === 'arena') continue; // v293 arena sem flores/árvores/rochas
       // v200 vida no terreno: flores, tufos e arbustos determinísticos.
       const life = hash2(w.seed + 31337, ix * 7, iz * 11);
       if ((cellEnv === 'plains' || cellEnv === 'forest' || cellEnv === 'island') && life > 0.72) {
@@ -505,7 +508,7 @@ export function wrapWorldCodeTest(code: string, worldInput?: Partial<World3DConf
 /** v211: novo mapa garantidamente diferente (seed+ambiente+água segura). */
 export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () => number = Math.random): World3DConfig {
   const w = normalizeWorld3D(current);
-  const envs = WORLD_ENVIRONMENTS.map((e) => e.id).filter((id) => id !== w.environment);
+  const envs = WORLD_ENVIRONMENTS.map((e) => e.id).filter((id) => id !== w.environment && id !== 'arena'); // v293 arena não é mapa aleatório
   let seed = Math.floor(rand() * 90000000) + 1000;
   if (seed === w.seed) seed += 7919;
   return normalizeWorld3D({ ...w, enabled: true, mode: 'finite', seed,

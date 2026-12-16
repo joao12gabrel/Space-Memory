@@ -670,7 +670,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       systems: { ...game0.logic!.systems,
         spectatorEnabled: !!rel.spectator, spectatorOnDeath: !!rel.spectator,
         respawnEnabled: genre === 'fps' || genre === 'survival' || scene.startsWith('endless-metro') || bp.variant === 'sandbox-football-shooter',
-        checkpointEnabled: !!rel.checkpoint || !!rel.gps, // v286 kart/plataformas ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory,
+        checkpointEnabled: !!rel.checkpoint || !!rel.gps, ammoEnabled: !!rel.ammo, inventoryEnabled: !!rel.inventory, // v286 kart/plataformas; v293 ammo/inventário fora do comentário (ressincronização não os desligava)
         killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams && bp.variant !== 'penalty', teamsEnabled: !!rel.teams && bp.variant !== 'penalty', // v288 penaltis sem equipas
         // v283 futebol so acaba no apito 180s; pesca sem timer herdado que
         // terminava cedo; municoes nao herdam fora do shooter.
@@ -685,9 +685,9 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     // v270: painel Mundo nao fica dessincronizado (pesca com Cidade voxel/
     // endless ligado, Subway com mundo aberto desligado). Blueprint manda
     // ambiente+modo uma vez; ajustes manuais depois persistem (stamp).
-    const bpEnv = ['plains','forest','mountains','desert','snow','island','city','canyon'].includes(String(bp.environment)) ? bp.environment : undefined;
+    const bpEnv = ['plains','forest','mountains','desert','snow','island','city','canyon','arena'].includes(String(bp.environment)) ? bp.environment : undefined; // v293
     syncedWorld = normalizeWorld3D({ ...normalizeWorld3D(raw.world), enabled: true,
-      environment: (scene === 'fishing' ? 'island' : scene.startsWith('endless-metro') ? 'city' : bpEnv || normalizeWorld3D(raw.world).environment) as never,
+      environment: (scene === 'fishing' ? 'island' : scene.startsWith('endless-metro') ? 'city' : genre === 'fps' || genre === 'survival' ? 'arena' : bpEnv || normalizeWorld3D(raw.world).environment) as never, // v293 FPS nunca herda planície/floresta/cidade do jogo anterior
       biomes: [], mode: scene.startsWith('endless-metro') ? 'endless' : 'finite',
       lanes: scene.startsWith('endless-metro') ? 3 : normalizeWorld3D(raw.world).lanes,
       loopLength: scene.startsWith('endless-metro') ? 48 : normalizeWorld3D(raw.world).loopLength,

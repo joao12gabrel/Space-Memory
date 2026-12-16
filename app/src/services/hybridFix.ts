@@ -9,8 +9,9 @@ import {
   type Object3D, type Studio3DProject,
 } from './studio3d';
 import { normalizeWorld3D } from './terrain3d';
+import { applyBlueprintToProject, buildGameBlueprint, fpsArenaObjects, type GameBlueprint } from './gameBlueprintEcs'; // v293 cena × blueprint
 
-export const hybridFixVersion = 'hibrido-triplo-minecraft-futebol-shooter-v292'; // v292 triplo legítimo
+export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293'; // v293 compara a cena com o blueprint/género (FPS sem arena e equivalentes)
 
 export type HybridFixSeverity = 'erro' | 'aviso' | 'melhoria';
 export interface HybridFixSuggestion {
@@ -42,6 +43,61 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   const out: HybridFixSuggestion[] = [];
   const player = p.objects.find((o) => o.role === 'player');
   const push = (s: HybridFixSuggestion) => { if (!out.some((x) => x.id === s.id)) out.push(s); };
+
+  // 0) v293 CENA × BLUEPRINT: o mapa do género tem de existir mesmo na
+  // cena visível. Era aqui que o FPS falhava: o texto prometia «arena
+  // fechada com paredes, cobertura e spawns» mas a cena era o terreno
+  // genérico inicial (planície/cidade com árvores/água), igual aos
+  // outros géneros — e nenhuma regra antiga comparava cena com plano.
+  {
+    const names = p.objects.filter((o) => o.visible).map((o) => norm(o.name));
+    const has = (re: RegExp) => names.some((n) => re.test(n));
+    const count = (re: RegExp) => names.filter((n) => re.test(n)).length;
+    const world = normalizeWorld3D(p.world);
+    if ((genre === 'fps' || genre === 'survival') && variant !== 'sandbox-football-shooter') {
+      const missing: string[] = [];
+      if (!has(/chao da arena/)) missing.push('chão da arena');
+      if (count(/^parede .* da arena$/) < 4) missing.push(`paredes da arena (${count(/^parede .* da arena$/)}/4)`);
+      if (!has(/spawn do jogador/)) missing.push('spawn do jogador');
+      if (count(/^cobertura .* da arena$/) < 2) missing.push('coberturas');
+      if (!has(/municoes da arena/)) missing.push('caixa de munições');
+      if (world.environment !== 'arena') missing.push(`ambiente «${world.environment}» herdado (terreno genérico com árvores/água)`);
+      if (missing.length) push({
+        id: 'fps-sem-arena', severity: 'erro',
+        title: 'FPS sem arena (mapa genérico herdado)',
+        visual: 'O texto diz arena fechada, mas na cena vê-se o terreno inicial genérico — sem chão/paredes/spawn de arena.',
+        problem: `Cena × blueprint (${genre}): falta ${missing.join(', ')}.`,
+        code: "world.environment='arena' // plano, sem árvores/água\n+ chão da arena + 4 paredes + spawn\n+ coberturas + caixa de munições/kit de vida\ninimigos ≥10 m do spawn",
+        actionLabel: 'Construir a arena FPS',
+      });
+    } else if (genre && genre !== 'adventure') {
+      // Equivalentes óbvios: género sem o seu mapa na cena.
+      const need: Record<string, Array<[RegExp, string]>> = {
+        sports: variant === 'penalty'
+          ? [[/bola/, 'bola'], [/rede/, 'baliza com rede'], [/marca de penalti/, 'marca de penálti']]
+          : [[/bola/, 'bola'], [/rede ataque/, 'baliza de ataque'], [/rede defesa/, 'baliza de defesa'], [/linha de meio-campo/, 'linhas do campo']],
+        fishing: [[/cais/, 'cais'], [/peixe/, 'peixes visíveis'], [/cana/, 'cana de pesca']],
+        racing: [[/pista/, 'pista fechada'], [/meta/, 'meta'], [/checkpoint/, 'checkpoints']],
+        platform: [[/plataforma inicial/, 'plataformas'], [/checkpoint/, 'checkpoint'], [/bandeira meta/, 'bandeira/meta']],
+        sandbox: variant === 'sandbox-football' || variant === 'sandbox-football-shooter'
+          ? [[/bloco de relva/, 'blocos voxel'], [/bola/, 'bola'], [/rede ataque/, 'balizas do campo']]
+          : [[/bloco de relva/, 'blocos voxel'], [/crafting/, 'mesa de crafting']],
+        endless: [[/parede .* do tunel/, 'paredes do túnel fechado'], [/comboio/, 'comboios'], [/carril/, 'carris']],
+        puzzle: [[/parede labirinto/, 'paredes do labirinto'], [/meta do labirinto/, 'meta']],
+        fighting: [[/ringue/, 'ringue'], [/rival/, 'rival']],
+      };
+      const req = need[genre] || (isEndless(sceneKind) ? need.endless : undefined);
+      const missing = (req || []).filter(([re]) => !has(re)).map(([, label]) => label);
+      if (req && missing.length) push({
+        id: 'genero-sem-mapa', severity: 'erro',
+        title: `Género ${genre} sem o seu mapa na cena`,
+        visual: `O plano é ${genre}, mas na cena falta: ${missing.join(', ')} — parece o mapa genérico inicial.`,
+        problem: `Cena × blueprint (${genre}${variant ? `/${variant}` : ''}): objetos do mapa em falta (${missing.join(', ')}).`,
+        code: `reconstruir a cena a partir do blueprint ${genre}\n// objetos do mapa do género, nomes únicos\n// sistemas/HUD/controlos só deste género`,
+        actionLabel: 'Reconstruir o mapa do género',
+      });
+    }
+  }
 
   // 1) Sistemas de outro género ligados (contaminação herdada).
   if (genre && !isShooter(genre, sceneKind, variant)) {
@@ -184,7 +240,9 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
 
   // 8) Inimigos colados ao spawn (morte instantânea no shooter).
   if (player && isShooter(genre, sceneKind, variant)) {
-    const close = p.objects.filter((o) => o.role === 'enemy' && o.visible && Math.hypot(o.x - player.x, (o.z || 0) - (player.z || 0)) < 8);
+    const close = p.objects.filter((o) => o.role === 'enemy' && o.visible
+      && (variant !== 'sandbox-football-shooter' || /shooter/.test(norm(o.name))) // v293 futebol perto da bola é normal
+      && Math.hypot(o.x - player.x, (o.z || 0) - (player.z || 0)) < 8);
     if (close.length) push({
       id: 'spawn-inimigos-perto', severity: 'erro',
       title: 'Inimigos colados ao spawn',
@@ -196,7 +254,7 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   }
 
   // 9) Itens genéricos (estrela/objetivo) em géneros que não os pedem.
-  if (['sports', 'fishing', 'racing'].includes(genre)) {
+  if (['sports', 'fishing', 'racing', 'fps', 'survival'].includes(genre)) { // v293 estrela/objetivo genérico também fora da arena
     const generic = p.objects.filter((o) => o.visible && o.role === 'item' && /estrela|objetivo|star/.test(norm(o.name)));
     if (generic.length) push({
       id: 'itens-genericos', severity: 'aviso',
@@ -233,6 +291,45 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
   const p = sanitizeStudio3DProject(projectIn);
   const { genre, sceneKind, variant } = genreOf(p);
   switch (id) {
+    case 'fps-sem-arena': {
+      // v293 constrói a arena no projeto aberto (sem apagar o resto):
+      // objetos em falta entram com nomes únicos, ambiente passa a arena
+      // plana sem árvores/água e inimigos saem de perto do spawn.
+      const existing = new Set(p.objects.map((o) => norm(o.name)));
+      const add = fpsArenaObjects().filter((o) => !existing.has(norm(o.name)));
+      const playerObj = p.objects.find((o) => o.role === 'player');
+      const px = playerObj?.x || 0, pz = playerObj?.z || 0;
+      let objects = [...p.objects, ...add].map((o) => {
+        if (o.role !== 'enemy') return o;
+        return Math.hypot(o.x - px, (o.z || 0) - pz) >= 10 ? o : { ...o, x: px + (o.x >= px ? 4.2 : -4.2), z: pz - 14.5 };
+      }).filter((o) => !(o.role === 'item' && /estrela|objetivo|star/.test(norm(o.name))));
+      const seen = new Map<string, number>();
+      objects = objects.map((o) => { const n = (seen.get(o.name) || 0) + 1; seen.set(o.name, n); return n > 1 ? { ...o, name: `${o.name} ${n}` } : o; });
+      const w = normalizeWorld3D(p.world);
+      return sanitizeStudio3DProject({ ...p, objects: objects.slice(0, 140),
+        world: normalizeWorld3D({ ...w, enabled: true, environment: 'arena', biomes: [], mode: 'finite', height: 0, treeDensity: 0, waterLevel: -1, volcano: false, ambientFx: 'off', weather: 'clear' }),
+        updatedAt: Date.now() });
+    }
+    case 'genero-sem-mapa': {
+      // v293 reconstrói a cena a partir do blueprint guardado (o mapa do
+      // género passa a existir mesmo); sem blueprint, reconstrói pelo género.
+      const bp = sanitizeGameLogic(p.game?.logic).blueprint as GameBlueprint | undefined;
+      // Blueprint antigo/incompleto (sem paleta/sistemas/entidades) não
+      // reconstrói — nesse caso gera-se um plano fresco do mesmo género.
+      const complete = !!(bp?.genre && bp.palette && bp.relevant && bp.entities?.length);
+      const promptByGenre: Record<string, string> = {
+        sports: variant === 'penalty' ? 'cria penáltis com guarda-redes' : variant === 'full11' ? 'cria futebol 11 contra 11 equipas completas' : 'cria jogo de futebol completo com equipas balizas',
+        fishing: 'cria jogo de pesca no lago com cais', racing: 'cria kart com pista voltas checkpoints',
+        platform: 'cria plataformas com checkpoint e bandeira', puzzle: 'cria labirinto puzzle com meta',
+        fighting: 'cria jogo de luta em ringue', endless: 'cria Subway Surfers túnel fechado comboios sem tiros',
+        sandbox: variant === 'sandbox-football-shooter' ? 'cria Minecraft + futebol + shooter blocos campo bola arena pistola'
+          : variant === 'sandbox-football' ? 'cria Minecraft + futebol blocos campo bola balizas' : 'cria Minecraft voxel blocos crafting sem futebol',
+      };
+      const rebuilt = complete
+        ? applyBlueprintToProject(p, bp!)
+        : applyBlueprintToProject(p, buildGameBlueprint(promptByGenre[genre] || p.name || genre, genre || 'adventure', bp?.environment || 'plains', bp?.sources || []));
+      return { ...rebuilt, name: p.name || rebuilt.name };
+    }
     case 'sistemas-outro-genero':
       return withLogic(p, (l) => ({ ...l, coverEnabled: false, hud: { ...l.hud, ammoEnabled: false },
         systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' && l.blueprint?.variant !== 'sandbox-football-shooter' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' && l.blueprint?.variant !== 'sandbox-football-shooter' ? false : l.systems.scoreboardEnabled } })); // v288
@@ -291,6 +388,7 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
       if (!player) return p;
       const objects = p.objects.map((o, i) => {
         if (o.role !== 'enemy') return o;
+        if (variant === 'sandbox-football-shooter' && !/shooter/.test(norm(o.name))) return o; // v293 não mexer na formação de futebol
         const d = Math.hypot(o.x - player.x, (o.z || 0) - (player.z || 0));
         if (d >= 10) return o;
         const ang = (i * 1.7) % (Math.PI * 2);
@@ -323,6 +421,17 @@ export function applyAllHybridFixes(projectIn: Studio3DProject): { project: Stud
   return { project, applied };
 }
 
+/** v293: logo na criação, antes da mensagem final — o híbrido confere a
+ * cena contra o blueprint/género e corrige o que faltar (ex.: FPS sem
+ * arena). Devolve os títulos corrigidos para a mensagem dizer a verdade. */
+export function autocorrectSceneAtCreation(projectIn: Studio3DProject): { project: Studio3DProject; corrected: string[] } {
+  const before = diagnoseHybridFixes(projectIn);
+  if (!before.length) return { project: sanitizeStudio3DProject(projectIn), corrected: [] };
+  const { project, applied } = applyAllHybridFixes(projectIn);
+  const titles = before.filter((f) => applied.includes(f.id)).map((f) => f.title);
+  return { project, corrected: [...new Set(titles)] };
+}
+
 export function validateHybridFix(): boolean {
   const base = sanitizeStudio3DProject({
     name: 'Futebol partido', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
@@ -339,9 +448,40 @@ export function validateHybridFix(): boolean {
   const before = diagnoseHybridFixes(base).map((f) => f.id);
   const { project, applied } = applyAllHybridFixes(base);
   const after = diagnoseHybridFixes(project);
-  const ball = project.objects.find((o) => o.name === 'Bola');
+  const ball = project.objects.find((o) => /Bola/.test(o.name)); // v293 reconstrução do mapa pode trocar a bola genérica pela do género
   const logic = sanitizeGameLogic(project.game?.logic);
-  return before.includes('sistemas-outro-genero') && before.includes('bola-redonda')
+  // v293 FPS antigo sobre terreno genérico: diagnóstico apanha, clique constrói a arena.
+  const fpsOld = sanitizeStudio3DProject({
+    name: 'Shooter FPS', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
+    world: { enabled: true, environment: 'forest', size: 48, height: 2.2, treeDensity: 0.8, waterLevel: 0.2, seed: 7, mode: 'finite', loopLength: 48, lanes: 3, autoRunSpeed: 6, obstacleDensity: 0.5, mapName: '', mapDescription: '', biomes: [], volcano: false, ambientFx: 'auto', weather: 'clear', timeOfDay: 'day' } as never,
+    objects: [
+      { id: 'p', name: 'Jogador', kind: 'character', role: 'player', animation: 'idle', x: 0, y: 0, z: 0 },
+      { id: 'e', name: 'Guarda inimigo', kind: 'character', role: 'enemy', animation: 'walk', behavior: 'patrol', objective: 'Patrulhar', x: 0, y: 0, z: -11.5 },
+      { id: 'c', name: 'Cobertura', kind: 'cube', role: 'prop', x: -3.2, y: -0.35, z: -4.5 },
+    ] as never,
+    game: { ...DEFAULT_GAME3D, controlProfile: 'fps', logic: { ...sanitizeGameLogic(undefined),
+      systems: { ...sanitizeGameLogic(undefined).systems, ammoEnabled: true },
+      blueprint: { version: 'v292', title: 'Shooter FPS', genre: 'fps', environment: 'city', objective: 'Arena', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'fps', layout: 'Arena fechada', camera: { mode: 'first', yaw: 0, pitch: 0, zoom: 1 }, relevant: { ammo: true, weapons: true, health: true } } } },
+  } as Studio3DProject);
+  const fpsBefore = diagnoseHybridFixes(fpsOld).map((f) => f.id);
+  const fpsFixed = applyHybridFix(fpsOld, 'fps-sem-arena');
+  const fpsNames = fpsFixed.objects.map((o) => o.name);
+  const fpsAfter = diagnoseHybridFixes(fpsFixed).map((f) => f.id);
+  // v293 equivalente: futebol sem balizas/bola é apanhado e reconstruído.
+  const footBp = buildGameBlueprint('cria jogo de futebol completo com equipas balizas', 'sports', 'plains', []);
+  const footFull = applyBlueprintToProject(sanitizeStudio3DProject({ name: 'x', objects: [], durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0 } as Studio3DProject), footBp);
+  const footBroken = { ...footFull, objects: footFull.objects.filter((o) => !/Bola|Rede|Poste|Travessão/.test(o.name)) };
+  const footBefore = diagnoseHybridFixes(footBroken).map((f) => f.id);
+  const footFixed = applyHybridFix(footBroken, 'genero-sem-mapa');
+  const auto = autocorrectSceneAtCreation(fpsOld);
+  return fpsBefore.includes('fps-sem-arena') && !fpsAfter.includes('fps-sem-arena')
+    && fpsNames.includes('Chão da arena FPS') && fpsNames.filter((n) => /^Parede .* da arena$/.test(n)).length === 4
+    && fpsNames.includes('Spawn do jogador') && normalizeWorld3D(fpsFixed.world).environment === 'arena'
+    && normalizeWorld3D(fpsFixed.world).treeDensity === 0 && new Set(fpsNames).size === fpsNames.length
+    && footBefore.includes('genero-sem-mapa')
+    && footFixed.objects.some((o) => o.name === 'Bola de futebol') && footFixed.objects.some((o) => /Rede ataque/.test(o.name))
+    && auto.corrected.length >= 1 && !diagnoseHybridFixes(auto.project).some((f) => f.id === 'fps-sem-arena')
+    && before.includes('sistemas-outro-genero') && before.includes('bola-redonda')
     && before.includes('futebol-base') && before.includes('camara-enquadramento')
     && applied.length >= 5 && after.length === 0
     && ball?.kind === 'sphere' && ball.sx === ball.sy && ball.sy === ball.sz

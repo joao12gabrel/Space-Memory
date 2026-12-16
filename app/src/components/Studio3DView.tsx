@@ -16,7 +16,7 @@ import { ThreeViewport } from './ThreeViewport'; // react-321-duplicado-v209: se
 import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQuality, saveRenderMode, type Quality3D, type RenderMode3D } from '../services/realistic3d'; // motor-realista-webgl-godot-v202
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
-import { applyAllHybridFixes, applyHybridFix, diagnoseHybridFixes } from '../services/hybridFix'; // v287 hibrido visual+codigo um clique
+import { applyAllHybridFixes, applyHybridFix, autocorrectSceneAtCreation, diagnoseHybridFixes } from '../services/hybridFix'; // v287 hibrido um clique; v293 autocorreção cena×plano
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { applyBlueprintToProject, buildGameBlueprint } from '../services/gameBlueprintEcs'; // v267 seletor mapa fechado/género
 import { backupProjectIfUnsaved, deleteSavedGame, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, remixSavedGame, SAVED_GAMES_EVENT, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237+v245 projetos sincronizados/remix
@@ -444,11 +444,11 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <span className="text-[11px] font-black text-zinc-300">🗺️ Tipo de mapa:</span>
             {([['🌍 Aberto','cria um jogo de aventura explorar objetivo','adventure','plains',''],
                ['🚇 Fechado · túnel metro','cria um jogo tipo Subway Surfers mapa fechado túnel 3 faixas comboios moedas sem tiros','endless','city','endless-metro'],
-               ['🎯 Arena fechada FPS','cria um jogo shooter primeira pessoa arena cidade mira disparar inimigos','fps','city','fps'],
+               ['🎯 Arena fechada FPS','cria um jogo shooter primeira pessoa arena fechada mira disparar inimigos','fps','arena','fps'], // v293 arena, não cidade
                ['🎣 Lago/cais pesca','cria um jogo de pesca com oxigénio','adventure','island','fishing']] as const).map(([label,prompt,genre,env,scene]) => {
               const active = scene ? project.game?.logic?.blueprint?.sceneKind === scene : !project.game?.logic?.blueprint?.sceneKind;
               return <button key={label} type="button" aria-pressed={active}
-                onClick={() => { const bp = buildGameBlueprint(prompt, genre, env, []); const next = applyBlueprintToProject(project, bp); update(next); setWorldCode(buildWorldCode(next.world)); setNotice(`🗺️ Mapa aplicado: ${label} — género, controlos, skill e sistemas sincronizados (só os deste jogo).`); scrollToSection('studio3d-cena'); }}
+                onClick={() => { const bp = buildGameBlueprint(prompt, genre, env, []); const auto = autocorrectSceneAtCreation(applyBlueprintToProject(project, bp)); const next = auto.project; update(next); setWorldCode(buildWorldCode(next.world)); setNotice(`🗺️ Mapa aplicado: ${label} — ${next.objects.length} objetos na cena, género/controlos/sistemas só deste jogo.${auto.corrected.length ? ` 🔀 Híbrido corrigiu: ${auto.corrected.join(' · ')}.` : ''}`); scrollToSection('studio3d-cena'); }} // v293 aviso só com o verificado
                 className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${active ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-black/30 border-white/12'}`}>{label}</button>;
             })}
           </div>

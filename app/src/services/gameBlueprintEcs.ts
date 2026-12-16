@@ -9,7 +9,7 @@ import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D,
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { validateGamePlan } from './gameGenreBases'; // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
 
-export const gameBlueprintEcsVersion = 'hibrido-triplo-minecraft-futebol-shooter-v292'; // v292 triplo
+export const gameBlueprintEcsVersion = 'arena-fps-mapa-genero-hibrido-v293'; // v293 arena FPS a sério (antes: texto prometia arena, cena era terreno genérico)
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -60,7 +60,7 @@ export function recordBlueprintAttempt(prompt: string, genre: string, missing: s
     return attempt;
   } catch { return 1; }
 }
-const ENVS: WorldEnvironment[] = ['plains','forest','mountains','desert','snow','island','city','canyon'];
+const ENVS: WorldEnvironment[] = ['plains','forest','mountains','desert','snow','island','city','canyon','arena']; // v293
 function presentationFor(sceneKind: string, genre: string, env: string, t: string, variant?: string) { // v290 variante manda nas etiquetas/sistemas
   const night = /\b(noite|noturno|noturna|madrugada)\b/.test(t);
   const base = {
@@ -109,7 +109,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     palette: { sky:'#8fd3f4', ground:'#65a30d', accent:'#facc15', menu:'#65a30d' },
     relevant: { ...base.relevant, health:true, coins:true, checkpoint:true, nameplates:false, score:true } };
   if (genre === 'fps' || genre === 'survival') return { ...base,
-    layout: 'Arena com cobertura, inimigos e pontos de respawn; armas/munições só aqui.',
+    layout: 'Arena fechada FPS: chão de betão, 4 paredes, spawn do jogador marcado, coberturas, caixa de munições e inimigos longe do spawn; sem árvores, água nem terreno genérico dentro — armas/munições só aqui.', // v293 o texto descreve objetos que a cena cria mesmo
     camera: { mode:genre==='fps'?'first':'behind', yaw:0, pitch:genre==='fps'?0:18, zoom:genre==='fps'?1:1.15 }, // v264 shooter 1a pessoa coerente
     palette: { sky:night?'#0b1026':'#9db8d2', ground:'#475569', accent:'#ef4444', menu:'#dc2626' },
     relevant: { ...base.relevant, ammo:true, weapons:true, inventory:true, spectator:true, teams:genre==='fps', killFeed:true, powerups:true, cover:true, stamina:true, minimap:true } };
@@ -166,7 +166,11 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const shooterAsk = /tiros?|dispar\w*|shooter|fps|pistola|arma de fogo|inimigos? armados?/.test(promptT); // v266 promptT já sem negações («sem pistola» = Subway puro)
   const hybrid = endless && (shooterAsk || genre === 'fps');
   const sceneKind = hybrid ? 'endless-metro-shooter' : endless ? 'endless-metro' : fishing && !sandbox ? 'fishing' : sandbox ? 'sandbox-voxel' : genre || 'adventure';
-  const env: WorldEnvironment = endless ? 'city' : fishing && !sandbox ? 'island' : sandbox && !ENVS.includes(environment as WorldEnvironment) ? 'plains'
+  // v293: FPS/sobrevivência NUNCA herda o ambiente do projeto anterior
+  // (planície/floresta/ilha/cidade) — o mapa do género é a arena fechada.
+  const env: WorldEnvironment = endless ? 'city' : fishing && !sandbox ? 'island'
+    : (genre === 'fps' || genre === 'survival') && !sandbox ? 'arena'
+    : sandbox && !ENVS.includes(environment as WorldEnvironment) ? 'plains'
     : ENVS.includes(environment as WorldEnvironment) ? environment as WorldEnvironment : 'plains';
   const systems: BlueprintSystem[] = [
     { id: 'movimento', name: 'Movimento e câmara', trigger: 'input', variable: 'distancia_m', delta: 0, created: false, description: 'Controlos do género + câmara do blueprint, sem ir debaixo do terreno.' },
@@ -223,7 +227,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
       : genre === 'racing'
         ? [{id:'jogador',name:'Piloto kart',components:['position','velocity','input']},{id:'pista',name:'Pista fechada',components:['position','obstacle']},{id:'karts',name:'Karts rivais',components:['position','velocity']},{id:'checkpoints',name:'Checkpoints e voltas',components:['position','custom']},{id:'meta',name:'Meta',components:['position','collectible']}]
       : genre === 'fps' || genre === 'survival'
-        ? [{id:'jogador',name:'Jogador (1ª pessoa)',components:['position','velocity','health','input']},{id:'inimigos',name:'Inimigos da arena',components:['position','health','obstacle']},{id:'cobertura',name:'Cobertura da arena',components:['position','obstacle']},{id:'arma',name:'Arma, mira e munições',components:['custom']}]
+        ? [{id:'jogador',name:'Jogador (1ª pessoa)',components:['position','velocity','health','input']},{id:'arena',name:'Arena fechada (chão de betão e 4 paredes)',components:['position','obstacle']},{id:'spawn',name:'Spawn do jogador',components:['position']},{id:'inimigos',name:'Inimigos da arena',components:['position','health','obstacle']},{id:'cobertura',name:'Coberturas da arena',components:['position','obstacle']},{id:'municoes',name:'Caixa de munições e kit de vida',components:['position','collectible']},{id:'arma',name:'Arma, mira e munições',components:['custom']}] // v293 entidades = objetos reais da cena
       : genre === 'platform'
         ? [{id:'jogador',name:'Saltador',components:['position','velocity','health','input']},{id:'plataformas',name:'Plataformas e vãos',components:['position','obstacle']},{id:'checkpoint',name:'Checkpoint',components:['position','custom']},{id:'estrelas',name:'Moedas/estrelas',components:['position','collectible']},{id:'meta',name:'Bandeira/meta',components:['position','collectible']}]
       : [{ id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
@@ -284,6 +288,36 @@ function uniqueObjectNames(objects: Object3D[]): Object3D[] {
     const n = (seen.get(o.name) || 0) + 1; seen.set(o.name, n);
     return { ...o, name: `${o.name} ${n}` };
   });
+}
+/** v293 objetos reais da arena FPS fechada (chão, 4 paredes, spawn,
+ * coberturas, munições/vida, alvo e inimigos longe do spawn). O híbrido
+ * visual+código reutiliza isto para construir a arena num clique quando
+ * um projeto FPS antigo ainda está sobre terreno genérico. */
+export function fpsArenaObjects(): Object3D[] {
+  const out: Object3D[] = [];
+  out.push(obj('cube', 'Chão da arena FPS', '#475569', { x:0, y:-1.0, z:-7, sx:18, sy:0.1, sz:24, material:'stone', objective:'Chão de betão da arena fechada — sem relva, árvores nem água' }));
+  out.push(obj('cube', 'Linha central da arena', '#f8fafc', { x:0, y:-0.94, z:-7, sx:16, sy:0.04, sz:0.22, emissive:0.3, objective:'Linha central da arena' }));
+  out.push(obj('cube', 'Parede fundo da arena', '#334155', { x:0, y:0.65, z:-19, sx:18.6, sy:3.4, sz:0.6, material:'stone', objective:'Parede da arena fechada — bloqueia tiros e saída' }));
+  out.push(obj('cube', 'Parede trás do spawn da arena', '#334155', { x:0, y:0.65, z:5, sx:18.6, sy:3.4, sz:0.6, material:'stone', objective:'Parede atrás do spawn — arena fechada' }));
+  out.push(obj('cube', 'Parede esquerda da arena', '#3f4c63', { x:-9, y:0.65, z:-7, sx:0.6, sy:3.4, sz:24.6, material:'stone', objective:'Parede lateral da arena fechada' }));
+  out.push(obj('cube', 'Parede direita da arena', '#3f4c63', { x:9, y:0.65, z:-7, sx:0.6, sy:3.4, sz:24.6, material:'stone', objective:'Parede lateral da arena fechada' }));
+  for (const [x, z] of [[-9,-19],[9,-19],[-9,5],[9,5]] as const)
+    out.push(obj('cube', 'Canto reforçado da arena', '#1e293b', { x, y:0.85, z, sx:1.1, sy:3.8, sz:1.1, material:'metal', metallic:0.4, objective:'Canto reforçado da arena' }));
+  out.push(obj('cylinder', 'Spawn do jogador', '#22c55e', { x:0, y:-0.93, z:0, sx:2.2, sy:0.07, sz:2.2, emissive:0.55, objective:'Nasces aqui, longe dos inimigos, com graça de spawn' }));
+  out.push(obj('cube', 'Cobertura esquerda da arena', '#64748b', { x:-3.2, y:-0.35, z:-4.5, sx:2.6, sy:1.4, sz:0.7, material:'stone', objective:'Cobertura: bloqueia tiros' }));
+  out.push(obj('cube', 'Cobertura direita da arena', '#64748b', { x:3.2, y:-0.35, z:-5.5, sx:2.6, sy:1.4, sz:0.7, material:'stone', objective:'Cobertura: bloqueia tiros' }));
+  out.push(obj('cube', 'Cobertura central da arena', '#7488a3', { x:0, y:-0.35, z:-8.5, sx:3.2, sy:1.4, sz:0.7, material:'stone', objective:'Cobertura central: avança por aqui' }));
+  out.push(obj('cube', 'Cobertura fundo da arena', '#64748b', { x:-4.6, y:-0.35, z:-13, sx:2.6, sy:1.4, sz:0.7, material:'stone', objective:'Cobertura do fundo, perto dos inimigos' }));
+  out.push(obj('cube', 'Cobertura alta da arena', '#7488a3', { x:5.2, y:0.05, z:-11, sx:1.6, sy:2.2, sz:1.6, material:'stone', objective:'Bloco alto: esconde-te atrás dele' }));
+  out.push(obj('cube', 'Caixa de munições da arena', '#166534', { role:'item', collection:'Blueprint · Munições', x:2.4, y:-0.55, z:-1.6, sx:0.65, sy:0.55, sz:0.65, material:'metal', emissive:0.35, objective:'Munições: recarrega (L/R) e continua' }));
+  out.push(obj('cube', 'Kit de vida da arena', '#dc2626', { role:'item', collection:'Blueprint · Vida', x:-2.4, y:-0.55, z:-1.6, sx:0.6, sy:0.5, sz:0.6, emissive:0.35, objective:'Kit de vida da arena' }));
+  out.push(obj('cube', 'Alvo da arena FPS', '#dc2626', { x:0, y:0.35, z:-18.2, sx:1.2, sy:1.7, sz:0.25, emissive:0.3, objective:'Alvo de treino no fundo da arena' }));
+  // v283 spawn shooter: inimigos visíveis à frente mas FORA do alcance de
+  // tiro inicial — antes disparavam no spawn e matavam sem jogar.
+  out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-11.5, ry:180, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
+  out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-4.2, y:0, z:-14.5, ry:160, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo da arena' }));
+  out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:4.2, y:0, z:-14.5, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito da arena' }));
+  return out;
 }
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
@@ -518,13 +552,10 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return uniqueObjectNames(out);
   }
   if (bp.genre === 'fps' || bp.genre === 'survival') {
-    // v283 spawn shooter: visiveis a frente mas FORA do alcance de tiro
-    // inicial (7.5m) — antes z=-7 disparava no spawn e matava sem jogar.
-    out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-11.5, ry:180, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
-    out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-4.2, y:0, z:-14.5, ry:160, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo' }));
-    out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:4.2, y:0, z:-14.5, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito' }));
-    out.push(obj('cube', 'Cobertura', '#64748b', { x:-3.2, y:-0.35, z:-4.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
-    out.push(obj('cube', 'Cobertura 2', '#64748b', { x:3.2, y:-0.35, z:-5.5, sx:2.2, sy:1.4, sz:0.7, material:'stone' }));
+    // v293 ARENA A SÉRIO: antes eram só 3 inimigos + 2 coberturas sobre o
+    // terreno genérico (planície/cidade com árvores/água) enquanto o
+    // texto prometia «arena fechada com paredes, cobertura e spawns».
+    out.push(...fpsArenaObjects());
     return uniqueObjectNames(out);
   }
   if (bp.genre === 'fighting') {
@@ -560,7 +591,9 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     : foundPlayer.kind === 'character'
       ? { ...makeDefaultGlbPlayer(), id: foundPlayer.id, name: foundPlayer.name || 'Personagem', x: foundPlayer.x, y: foundPlayer.y, z: foundPlayer.z, ry: foundPlayer.ry }
       : foundPlayer;
+  const arenaWorld = bp.environment === 'arena'; // v293
   const world = normalizeWorld3D({ ...project.world, enabled:true, environment:bp.environment as WorldEnvironment,
+    ...(arenaWorld ? { height:0, treeDensity:0, waterLevel:-1, ambientFx:'off' as const } : {}), // v293 arena: nada de colinas/árvores/água herdadas
     biomes:[], mode:bp.sceneKind.startsWith('endless-metro') ? 'endless' : 'finite',
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,
     autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : undefined,
@@ -606,7 +639,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     updatedAt:Date.now() });
 }
 const GENRE_LABEL_PT: Record<string,string> = { endless:'Corrida infinita no metro', fishing:'Pesca', sandbox:'Sandbox voxel', sports:'Futebol', racing:'Corrida/kart', platform:'Plataformas 3D', fps:'Shooter FPS', survival:'Sobrevivência', fighting:'Luta', puzzle:'Puzzle/labirinto', adventure:'Aventura' };
-const ENV_LABEL_PT: Record<string,string> = { plains:'planície/campo de relva', forest:'floresta', mountains:'montanhas', desert:'deserto', snow:'neve', island:'ilha/lago', city:'cidade', canyon:'cânion' };
+const ENV_LABEL_PT: Record<string,string> = { plains:'planície/campo de relva', forest:'floresta', mountains:'montanhas', desert:'deserto', snow:'neve', island:'ilha/lago', city:'cidade', canyon:'cânion', arena:'arena fechada' }; // v293
 const SYSTEM_LABEL_PT: Record<string,string> = { coins:'moedas', health:'vida', ammo:'munições', weapons:'armas', inventory:'inventário', shop:'loja', settings:'definições', minimap:'minimapa', gps:'GPS', chat:'chat do jogo', spectator:'espectador', teams:'equipas', killFeed:'feed de abates', powerups:'power-ups', missions:'missões', stamina:'fôlego', cover:'cobertura', nameplates:'nomes sobre personagens', score:'pontos/contador', checkpoint:'checkpoint' };
 export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): string {
   // v290: etiquetas em português e contagens da cena FINAL aplicada
@@ -627,9 +660,23 @@ export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): 
       : `${role('npc')} NPCs · ${role('enemy')} inimigos/monstros · ${role('item')} itens`;
     counts = `Cena final aplicada: ${objs.length} objetos no painel (nomes únicos) · ${detail} · ${bp.entities.length} grupos de entidades do plano.`;
   }
+  // v293: a mensagem só afirma o que existe MESMO na cena aplicada —
+  // contagem real de objetos da arena, não a promessa do plano.
+  let verified = '';
+  if (project?.objects?.length && (bp.genre === 'fps' || bp.genre === 'survival')) {
+    const names = project.objects.map((o) => o.name);
+    const walls = names.filter((n) => /^Parede .* da arena$/.test(n)).length;
+    const covers = names.filter((n) => /^Cobertura .* da arena$/.test(n)).length;
+    const playerObj = project.objects.find((o) => o.role === 'player');
+    const foes = project.objects.filter((o) => o.role === 'enemy' && o.visible);
+    const minFoe = playerObj && foes.length ? Math.min(...foes.map((o) => Math.hypot(o.x - playerObj.x, (o.z || 0) - (playerObj.z || 0)))) : 0;
+    const mark = (ok: boolean) => ok ? '✓' : '✗ falta';
+    verified = `• Verificado na cena aplicada: chão da arena ${mark(names.includes('Chão da arena FPS'))} · ${walls}/4 paredes · spawn ${mark(names.includes('Spawn do jogador'))} · ${covers} coberturas · munições ${mark(names.some((n) => /munições da arena/.test(n)))} · ${foes.length} inimigos (mais perto a ${minFoe.toFixed(0)} m do spawn) · ambiente ${normalizeWorld3D(project.world).environment === 'arena' ? 'arena fechada, sem árvores/água ✓' : 'NÃO é arena ✗'}.`;
+  }
   return [
     `🧩 **${bp.title} · ${GENRE_LABEL_PT[bp.genre] || 'Jogo'} em ${ENV_LABEL_PT[bp.environment] || 'cenário do género'}** — plano aplicado à cena · tentativa ${bp.attempt}: ${sim.detail}`,
-    `• Mapa: ${bp.layout}`,
+    `• Mapa do plano: ${bp.layout}`,
+    verified,
     `• Câmara ${cameraLabel} · objetivo: ${bp.objective}`,
     `• ${counts}`,
     `• Só sistemas deste jogo ligados: ${on || 'nenhum extra'}. Desligados: ${off}.`,
@@ -640,7 +687,7 @@ export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): 
     bp.sources.length ? `• Fontes relevantes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte relevante deste género voltou (irrelevantes fora); plano pela base do género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }
-export const BLUEPRINT_ECS_KNOWLEDGE = 'HIBRIDO TRIPLO MINECRAFT FUTEBOL SHOOTER v292 (hibrido-triplo-minecraft-futebol-shooter-v292): Minecraft+futebol+shooter positivos = UM jogo triplo (nunca multi-parte nem duplo sem armas): mundo voxel + campo/balizas/bola/equipas/placar 180s + arena shooter com cobertura/inimigos longe do spawn/municoes; sistemas ammo/weapons/killFeed/minimap/cover ligados so no triplo, negado fora (sem tiros=duplo); controlos A colocar X chutar Y passar B remover F/RT disparar L recarregar. HIBRIDO MINECRAFT FUTEBOL v291 (hibrido-minecraft-futebol-cena-controlos-fontes-v291): Minecraft+futebol positivos = um so jogo hibrido com mundo voxel (blocos/base/crafting/inventario) E campo ao lado (linhas/circulo/2 balizas/redes/bola/equipas/guarda-redes/placar), controlos A colocar bloco X chutar Y passar B remover, fontes dos dois generos validadas; negado continua fora (Minecraft sem futebol=sandbox puro, futebol sem Minecraft=futebol puro). ETIQUETAS CONTAGENS PERGUNTAS MINECRAFT FUTEBOL v290 (etiquetas-contagens-perguntas-minecraft-futebol-v290): etiquetas PT sem genero/ambiente/sistema crus, perguntas so do que falta, contagem final de objetos separada de grupos de entidades e codigo-semente; Minecraft base/castelo completos com nomes unicos e monstro nas entidades; futebol 5v5 equilibrado, 11v11 22 jogadores, penaltis focados sem equipas/apito e spawn junto da bola. BLUEPRINT SEM HERANCA v284 (blueprint-sem-heranca-genero-v284). SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
+export const BLUEPRINT_ECS_KNOWLEDGE = 'ARENA FPS MAPA GENERO HIBRIDO v293 (arena-fps-mapa-genero-hibrido-v293): shooter FPS nasce em arena fechada a serio — chao de betao, 4 paredes, spawn marcado, coberturas, caixa de municoes/kit de vida, alvo e inimigos longe do spawn, ambiente arena plano sem arvores/agua/terreno generico e sem herdar ambiente do projeto anterior; texto so afirma objetos verificados na cena aplicada; hibrido visual+codigo compara cena com blueprint (FPS sem arena e equivalentes de genero sem mapa) logo na criacao, antes da mensagem final, e corrige num clique. HIBRIDO TRIPLO MINECRAFT FUTEBOL SHOOTER v292 (hibrido-triplo-minecraft-futebol-shooter-v292): Minecraft+futebol+shooter positivos = UM jogo triplo (nunca multi-parte nem duplo sem armas): mundo voxel + campo/balizas/bola/equipas/placar 180s + arena shooter com cobertura/inimigos longe do spawn/municoes; sistemas ammo/weapons/killFeed/minimap/cover ligados so no triplo, negado fora (sem tiros=duplo); controlos A colocar X chutar Y passar B remover F/RT disparar L recarregar. HIBRIDO MINECRAFT FUTEBOL v291 (hibrido-minecraft-futebol-cena-controlos-fontes-v291): Minecraft+futebol positivos = um so jogo hibrido com mundo voxel (blocos/base/crafting/inventario) E campo ao lado (linhas/circulo/2 balizas/redes/bola/equipas/guarda-redes/placar), controlos A colocar bloco X chutar Y passar B remover, fontes dos dois generos validadas; negado continua fora (Minecraft sem futebol=sandbox puro, futebol sem Minecraft=futebol puro). ETIQUETAS CONTAGENS PERGUNTAS MINECRAFT FUTEBOL v290 (etiquetas-contagens-perguntas-minecraft-futebol-v290): etiquetas PT sem genero/ambiente/sistema crus, perguntas so do que falta, contagem final de objetos separada de grupos de entidades e codigo-semente; Minecraft base/castelo completos com nomes unicos e monstro nas entidades; futebol 5v5 equilibrado, 11v11 22 jogadores, penaltis focados sem equipas/apito e spawn junto da bola. BLUEPRINT SEM HERANCA v284 (blueprint-sem-heranca-genero-v284). SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
 export function validateBlueprintEcs(): boolean {
   const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];
   const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', src);
@@ -682,6 +729,7 @@ export function validateBlueprintEcs(): boolean {
     && (()=>{const baseMc=applyBlueprintToProject(base,buildGameBlueprint('cria Minecraft criativo sem monstros com casa','adventure','plains',[]));const bn=baseMc.objects.map(o=>o.name);return ['Chão da base','Parede de trás da base','Parede esquerda da base','Parede direita da base','Porta aberta da base','Telhado esquerdo da base'].every(n=>bn.includes(n))&&new Set(bn).size===bn.length;})() // v290 base completa
     && (()=>{const footBp=buildGameBlueprint('cria futebol completo','adventure','plains',[]);const foot=applyBlueprintToProject(base,footBp);const player=foot.objects.find(o=>o.role==='player')!;const ball=foot.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(footBp,foot);return foot.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===10&&Math.hypot(player.x-ball.x,player.z-ball.z)<2&&footBp.entities.some(e=>/5|Tua equipa/.test(e.name))&&msg.includes('10 jogadores (5 contra 5)')&&!/sports em plains|killFeed|nameplates/.test(msg)&&new Set(foot.objects.map(o=>o.name)).size===foot.objects.length;})() // v290 futebol 5v5 spawn junto à bola
     && (()=>{const triBp=buildGameBlueprint('cria Minecraft + futebol + shooter com blocos campo bola balizas arena pistola inimigos','adventure','plains',[{title:'Voxel sandbox building',url:'https://example.com/a',origin:'FreeToGame',snippet:'minecraft voxel block crafting'},{title:'Soccer stadium',url:'https://example.com/b',origin:'FreeToGame',snippet:'soccer football ball stadium'},{title:'Arena shooter FPS',url:'https://example.com/c',origin:'FreeToGame',snippet:'shooter fps arena gun pistola'}]);const tri=applyBlueprintToProject(base,triBp);const tn=tri.objects.map(o=>o.name);const pl=tri.objects.find(o=>o.role==='player')!;const foes=tri.objects.filter(o=>/Inimigo shooter/.test(o.name));return triBp.variant==='sandbox-football-shooter'&&triBp.sources.length===3&&tn.includes('Bola de futebol')&&tn.some(n=>/Bloco de relva/.test(n))&&tn.some(n=>/Arena shooter|arena shooter/.test(n))&&foes.length===3&&foes.every(o=>Math.hypot(o.x-pl.x,(o.z||0)-(pl.z||0))>10)&&triBp.relevant.ammo&&triBp.relevant.weapons&&triBp.relevant.teams&&triBp.relevant.inventory&&tri.game?.controlProfile==='sandbox-sports-shooter'&&tri.game?.logic?.systems.ammoEnabled===true&&tri.game?.logic?.systems.teamsEnabled===true&&tri.game?.logic?.systems.roundTimerSeconds===180&&tri.game?.logic?.variables.golos===0&&tri.game?.logic?.variables.inimigos_abatidos===0&&new Set(tn).size===tn.length;})() // v292 triplo cena/sistemas/controlos
+    && (()=>{const fpsBp=buildGameBlueprint('cria um jogo de tiro FPS arena fechada','adventure','forest',[]);const fps=applyBlueprintToProject(applyBlueprintToProject(base,buildGameBlueprint('jogo de pesca no lago','fishing','island',[])),fpsBp);const fn=fps.objects.map(o=>o.name);const msg=blueprintMessage(fpsBp,fps);const w=normalizeWorld3D(fps.world);return fpsBp.genre==='fps'&&fpsBp.environment==='arena'&&fn.includes('Chão da arena FPS')&&fn.filter(n=>/^Parede .* da arena$/.test(n)).length===4&&fn.includes('Spawn do jogador')&&fn.filter(n=>/^Cobertura .* da arena$/.test(n)).length>=4&&fn.some(n=>/Caixa de munições da arena/.test(n))&&fps.objects.filter(o=>o.role==='enemy').every(o=>Math.hypot(o.x,o.z||0)>10)&&w.environment==='arena'&&w.height===0&&w.treeDensity===0&&w.waterLevel===-1&&msg.includes('Verificado na cena aplicada')&&msg.includes('4/4 paredes')&&msg.includes('arena fechada')&&new Set(fn).size===fn.length;})() // v293 arena FPS real, sem herdar floresta/ilha
     && buildGameBlueprint('cria Minecraft + futebol sem tiros','adventure','plains',[]).variant==='sandbox-football'
     && (()=>{const penBp=buildGameBlueprint('cria penáltis com guarda-redes','adventure','plains',[]);const pen=applyBlueprintToProject(base,penBp);const player=pen.objects.find(o=>o.role==='player')!;const ball=pen.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(penBp,pen);return penBp.relevant.teams===false&&pen.objects.filter(o=>/Rede /.test(o.name)).length===1&&pen.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===2&&Math.abs(player.z-(ball.z+1.4))<0.01&&msg.includes('tu + guarda-redes')&&!/equipas completas.*ligados|killFeed/.test(msg);})(); // v290 penáltis focados
 }

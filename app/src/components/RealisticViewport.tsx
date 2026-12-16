@@ -79,6 +79,7 @@ const PAL: Record<string, { low: string; mid: string; high: string; rock: string
   island: { low: '#ecd28a', mid: '#43a047', high: '#2e7d32', rock: '#a1887f', tree: '#00897b', trunk: '#8d5a2b' },
   city: { low: '#4b5563', mid: '#6b7280', high: '#9ca3af', rock: '#374151', tree: '#2e7d32', trunk: '#6b4423' },
   canyon: { low: '#a85b24', mid: '#c47a35', high: '#e0a458', rock: '#8d4e22', tree: '#6b8e3a', trunk: '#7a4a21' },
+  arena: { low: '#475569', mid: '#64748b', high: '#94a3b8', rock: '#334155', tree: '#64748b', trunk: '#475569' }, // v293
 };
 
 export interface RealisticStats { triangles: number; vertices: number; trees: number }
@@ -110,13 +111,15 @@ function buildStatic(p: Studio3DProject, quality: Quality3D): { buf: Buf; trees:
       pushTri(b, [pts[0], pts[2], pts[1]], [nors[0], nors[2], nors[1]], col, [0.95, 0, 0, 1]);
       pushTri(b, [pts[0], pts[3], pts[2]], [nors[0], nors[3], nors[2]], col, [0.95, 0, 0, 1]);
     }
-    // Água suave com especular.
+    // Água suave com especular (nunca na arena FPS fechada).
     const wy = waterY(w);
-    pushTri(b, [[-half, wy, -half], [half, wy, half], [half, wy, -half]], [[0,1,0],[0,1,0],[0,1,0]], hexRgb('#1d7fb8'), [0.12, 0.1, 0.05, 0.72]);
-    pushTri(b, [[-half, wy, -half], [-half, wy, half], [half, wy, half]], [[0,1,0],[0,1,0],[0,1,0]], hexRgb('#1d7fb8'), [0.12, 0.1, 0.05, 0.72]);
+    if (w.environment !== 'arena') { // v293
+      pushTri(b, [[-half, wy, -half], [half, wy, half], [half, wy, -half]], [[0,1,0],[0,1,0],[0,1,0]], hexRgb('#1d7fb8'), [0.12, 0.1, 0.05, 0.72]);
+      pushTri(b, [[-half, wy, -half], [-half, wy, half], [half, wy, half]], [[0,1,0],[0,1,0],[0,1,0]], hexRgb('#1d7fb8'), [0.12, 0.1, 0.05, 0.72]);
+    }
     // Árvores/rochas/prédios determinísticos fundidos.
     const treeC = hexRgb(pal.tree), trunkC = hexRgb(pal.trunk);
-    for (let i = 0; i < prof.trees * 3 && trees < prof.trees; i++) {
+    for (let i = 0; i < prof.trees * 3 && trees < prof.trees && w.environment !== 'arena'; i++) { // v293 arena sem árvores
       const gx = Math.floor(hash(w.seed + 31, i, 3) * 60) - 30, gz = Math.floor(hash(w.seed + 37, i, 5) * 60) - 30;
       const x = gx * 0.72 + hash(w.seed, i, 1) * 0.4, z = gz * 0.72 + hash(w.seed, i, 2) * 0.4;
       if (Math.hypot(x, z) < 4.4 || Math.abs(x) > half - 1 || Math.abs(z) > half - 1) continue;
@@ -138,7 +141,7 @@ function buildStatic(p: Studio3DProject, quality: Quality3D): { buf: Buf; trees:
       }
       blobShadow(b, x, y + 0.03, z, w.environment === 'city' ? 0.95 : 0.62);
     }
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 42 && w.environment !== 'arena'; i++) { // v293 arena sem rochas genéricas
       const x = (hash(w.seed + 51, i, 1) - 0.5) * view * 0.92, z = (hash(w.seed + 53, i, 2) - 0.5) * view * 0.92;
       if (Math.hypot(x, z) < 3.6) continue; const y = terrainHeightAt(w, x, z); if (y < wy) continue;
       const m = sphere(0.22 + hash(w.seed, i, 3) * 0.34, 10, 7);
