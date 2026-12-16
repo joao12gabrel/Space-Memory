@@ -1741,12 +1741,24 @@ function verifyImageElementLoads(
 }
 
 async function generateRealImageFreeOnly(
-  prompt: string,
+  rawPrompt: string,
   settings: AppSettings,
   onProgress?: (status: string) => void,
   signal?: AbortSignal
 ): Promise<RealImageResult> {
   const errors: string[] = [];
+  // v326: API de texto melhora o prompt (curto, opcional); sem modelo ou
+  // falha, o prompt original segue intacto — nunca bloqueia a geração.
+  let prompt = rawPrompt;
+  try {
+    const { IMAGE_ENHANCE_SYSTEM } = await import('./imageAssist');
+    const enhanced = await Promise.race([
+      callStructuredModel(settings, { system: IMAGE_ENHANCE_SYSTEM, user: rawPrompt.slice(0, 500), timeoutMs: 8000, prefer: 'gemini' }),
+      new Promise<null>((r) => setTimeout(() => r(null), 8500)),
+    ]);
+    const text = enhanced?.text?.trim();
+    if (text && text.length > 10 && text.length < 600) { prompt = text; onProgress?.('Prompt melhorado pela IA de texto antes de gerar a imagem real.'); }
+  } catch { /* prompt original */ }
   let imageCreditId: string | undefined;
   let imageCreditSettled = false;
   if (settings.imagePriority.length) {

@@ -1,3 +1,4 @@
+// fontes-dados-jogos-auditadas-v324
 // v324 fontes externas de dados de jogos auditadas (pedido do Joao
 // 2026-12-16): procurar bases/repositórios existentes para alimentar a
 // nossa base de dados de jogos (v323) sem scraping proibido nem assets
