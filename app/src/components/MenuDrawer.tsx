@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Brain,
+  ChevronDown,
   ChevronRight,
   Check,
   FolderKanban,
@@ -19,6 +20,7 @@ import {
 import { Project } from '../types/spaceMemory';
 import { isDefaultProject, PROJECT_ICON_CHOICES } from '../services/projectAuto'; // projetos-so-quando-existem-icone-v210
 import { deleteSavedGame, loadSavedGames, remixSavedGame, SAVED_GAMES_EVENT, type SavedGame } from '../services/savedGames'; // v245 projetos de jogos sincronizados
+import { conversationDisplayTitle, groupConversations, splitSavedGames, MENU_SECTION_DEFAULTS, type MenuSection } from '../services/menuDrawer'; // v336 menu lateral profissional
 
 interface MenuDrawerProps {
   open: boolean;
@@ -90,6 +92,17 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   const [savedGames, setSavedGames] = useState<SavedGame[]>(() => loadSavedGames());
   const [creatingProj, setCreatingProj] = useState(false); const [projName, setProjName] = useState(''); // v270 criar projeto no menu
   useEffect(() => { if (!open) return; const sync = () => setSavedGames(loadSavedGames()); sync(); window.addEventListener(SAVED_GAMES_EVENT, sync); return () => window.removeEventListener(SAVED_GAMES_EVENT, sync); }, [open]); // v245 mesma fonte do Estudio
+  // v336 secções recolhíveis (estado guardado) + backups fechados
+  const [openSections, setOpenSections] = useState<Record<MenuSection, boolean>>(() => {
+    try { return { ...MENU_SECTION_DEFAULTS, ...(JSON.parse(localStorage.getItem('sm_menu_sections_v336') || '{}') as Partial<Record<MenuSection, boolean>>) }; }
+    catch { return { ...MENU_SECTION_DEFAULTS }; }
+  });
+  const [backupsOpen, setBackupsOpen] = useState(false);
+  const toggleSection = (section: MenuSection) => setOpenSections((prev) => {
+    const next = { ...prev, [section]: !prev[section] };
+    try { localStorage.setItem('sm_menu_sections_v336', JSON.stringify(next)); } catch {}
+    return next;
+  });
   const [creatingConv, setCreatingConv] = useState(false);
   const [convName, setConvName] = useState('');
   const [renamingConvId, setRenamingConvId] = useState<string | null>(null);
@@ -99,7 +112,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
   const q = query.trim().toLowerCase();
   const conversations = [...(activeProject.conversations || [])]
-    .filter((c) => !q || c.title.toLowerCase().includes(q))
+    .filter((c) => !q || conversationDisplayTitle(c).toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q)))
     .sort((a, b) => {
       const pa = validPinnedIds.includes(a.id) ? 0 : 1;
       const pb = validPinnedIds.includes(b.id) ? 0 : 1;
@@ -108,9 +121,13 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   // projetos-so-quando-existem-icone-v210: "Geral" nunca aparece como projeto;
   // a secção só nasce quando há um projeto criado/aceite.
   const visibleProjects = projects.filter((pr) => !isDefaultProject(pr) && (!q || pr.name.toLowerCase().includes(q)));
+  const conversationGroups = groupConversations(conversations, validPinnedIds);
+  const sectionOpen = (section: MenuSection) => !!q || openSections[section]; // pesquisa filtra tudo: secções abertas
+  const filteredGames = savedGames.filter((g) => !q || g.name.toLowerCase().includes(q) || (g.folder || '').toLowerCase().includes(q));
+  const { main: mainGames, backups: backupGames } = splitSavedGames(filteredGames);
   const globalResults = q
     ? projects.flatMap((pr) => (pr.conversations || [])
-        .filter((c) => c.title.toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q)))
+        .filter((c) => conversationDisplayTitle(c).toLowerCase().includes(q) || c.messages.some((m) => m.content.toLowerCase().includes(q)))
         .map((c) => ({ project: pr, conv: c })))
         .slice(0, 30)
     : [];
@@ -140,6 +157,33 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
     setRenamingConvId(null);
     setRenameConvValue('');
   };
+
+  // v336 cabeçalho de secção recolhível: alvo 48dp, contagem, chevron
+  const SectionHeader = ({ section, label, count, action }: { section: MenuSection; label: React.ReactNode; count?: number; action?: React.ReactNode }) => (
+    <div className="flex items-center gap-1 px-1">
+      <button type="button" onClick={() => toggleSection(section)} aria-expanded={sectionOpen(section)}
+        className="flex-1 min-w-0 min-h-[48px] flex items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">
+        <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${sectionOpen(section) ? '' : '-rotate-90'}`} aria-hidden="true" />
+        <span className="truncate">{label}</span>
+        {typeof count === 'number' && <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400 shrink-0">{count}</span>}
+      </button>
+      {action}
+    </div>
+  );
+  const renderGame = (g: SavedGame) => (
+    <div key={g.id} className="flex items-center gap-1.5 rounded-xl bg-[#0e1512] border border-white/8 px-2 py-1.5">
+      <button type="button" className="flex-1 min-w-0 min-h-[48px] text-left" onClick={()=>{onOpenSavedGame?.(g);onClose();}}>
+        <span className="block text-xs font-bold text-zinc-100 truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</span>
+        <span className="block text-[11px] text-zinc-500 truncate">📁 {g.folder}{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}</span>
+      </button>
+      <button type="button" aria-label={`Remix do jogo ${g.name}`} title="Remix: nova versão reutilizando tudo"
+        className="min-h-[48px] min-w-[48px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
+        onClick={()=>{const r=remixSavedGame(savedGames,g.id);if(r){setSavedGames(r.list);onOpenSavedGame?.(r.game);onClose();}}}>🔁</button>
+      <button type="button" aria-label={`Apagar jogo ${g.name}`} title="Apagar jogo (Estúdio + menu + chat)"
+        onPointerDown={(e)=>e.stopPropagation()} className="relative z-20 pointer-events-auto min-h-[48px] min-w-[48px] px-2 rounded-lg font-black bg-red-400/12 text-red-200"
+        onClick={()=>setConfirmDelete({kind:'game',id:g.id,label:`o jogo “${g.name}” dos Projetos de jogos, do Estúdio, do menu e do chat`})}>✕</button>
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex">
@@ -185,14 +229,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     else { onSelectProject(project.id); onSelectConversation(conv.id); }
                     onClose();
                   }}>
-                  <span className="block text-xs font-medium text-zinc-100 truncate">{conv.title}</span>
+                  <span className="block text-xs font-medium text-zinc-100 truncate">{conversationDisplayTitle(conv)}</span>
                   <span className="block text-[11px] text-zinc-500 truncate">{project.name} · {conv.messages.length} mensagens</span>
                 </button>
               ))}
             </section>
           )}
-          <section aria-label="Ações rápidas" className="space-y-2">
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Memória e regras</p>
+          <section aria-label="Memória e regras" className="space-y-2">
+            <SectionHeader section="memoria" label="Memória e regras" />
+            {sectionOpen('memoria') && (<>
             <button
               type="button"
               onClick={() => {
@@ -222,43 +267,41 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 <span className="min-w-6 px-1.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-mono text-emerald-300 text-center">{memoryFactsCount}</span>
               )}
             </button>
+            </>)}
           </section>
 
           {/* v245 Projetos de jogos: mesma lista do Estudio/chat; apagar aqui apaga la */}
           <section aria-label="Projetos de jogos" className="space-y-2">
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">🎮 Projetos de jogos <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{savedGames.length}</span></p>
+            <SectionHeader section="jogos" label="🎮 Projetos de jogos" count={savedGames.length} />
+            {sectionOpen('jogos') && (<>
             {savedGames.length === 0 && <p className="px-1 text-xs text-zinc-500">Ainda sem jogos guardados. No chat: “guarda o jogo chamado Aventura”.</p>}
-            {savedGames.filter(g=>!q||g.name.toLowerCase().includes(q)).map(g=>(
-              <div key={g.id} className="flex items-center gap-1.5 rounded-xl bg-[#0e1512] border border-white/8 px-2 py-1.5">
-                <button type="button" className="flex-1 min-w-0 min-h-[48px] text-left" onClick={()=>{onOpenSavedGame?.(g);onClose();}}>
-                  <span className="block text-xs font-bold text-zinc-100 truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</span>
-                  <span className="block text-[11px] text-zinc-500 truncate">📁 {g.folder}{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}</span>
+            {q && filteredGames.length === 0 && savedGames.length > 0 && <p className="px-1 text-xs text-zinc-500">Sem jogos para a pesquisa.</p>}
+            {mainGames.map(renderGame)}
+            {backupGames.length > 0 && (
+              <div className="space-y-1.5">
+                <button type="button" onClick={() => setBackupsOpen((v) => !v)} aria-expanded={!!q || backupsOpen}
+                  className="w-full min-h-[48px] px-3 rounded-xl border border-dashed border-white/12 text-left flex items-center gap-2 text-xs font-semibold text-zinc-400">
+                  <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${q || backupsOpen ? '' : '-rotate-90'}`} aria-hidden="true" />
+                  📁 Backups
+                  <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{backupGames.length}</span>
+                  <span className="ml-auto text-[11px] font-normal text-zinc-500">{q || backupsOpen ? 'esconder' : 'mostrar'}</span>
                 </button>
-                <button type="button" aria-label={`Remix do jogo ${g.name}`} title="Remix: nova versão reutilizando tudo"
-                  className="min-h-[48px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
-                  onClick={()=>{const r=remixSavedGame(savedGames,g.id);if(r){setSavedGames(r.list);onOpenSavedGame?.(r.game);onClose();}}}>🔁</button>
-                <button type="button" aria-label={`Apagar jogo ${g.name}`} title="Apagar jogo (Estúdio + menu + chat)"
-                  onPointerDown={(e)=>e.stopPropagation()} className="relative z-20 pointer-events-auto min-h-[48px] min-w-[48px] px-2 rounded-lg font-black bg-red-400/12 text-red-200"
-                  onClick={()=>setConfirmDelete({kind:'game',id:g.id,label:`o jogo “${g.name}” dos Projetos de jogos, do Estúdio, do menu e do chat`})}>✕</button> {/* v270 X abre confirmacao visivel */}
-              </div>))}
+                {(!!q || backupsOpen) && backupGames.map(renderGame)}
+              </div>
+            )}
+            </>)}
           </section>
           {/* Gestão de Conversas do projeto ativo */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 flex items-center gap-1.5 min-w-0 truncate">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0 text-sky-400" />
-                <span className="truncate">Conversas</span><span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{conversations.length}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setCreatingConv((v) => !v)}
-                className="min-h-[48px] px-2.5 rounded-lg text-xs font-medium text-sky-300 hover:bg-sky-500/10 flex items-center gap-1 shrink-0"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Nova conversa
-              </button>
-            </div>
-
+            <SectionHeader section="conversas" count={conversations.length}
+              label={<span className="flex items-center gap-1.5"><MessageSquare className="w-3.5 h-3.5 shrink-0 text-sky-400" aria-hidden="true" />Conversas</span>}
+              action={(
+                <button type="button" onClick={() => setCreatingConv((v) => !v)}
+                  className="min-h-[48px] px-2.5 rounded-lg text-xs font-medium text-sky-300 hover:bg-sky-500/10 flex items-center gap-1 shrink-0">
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Nova conversa
+                </button>
+              )} />
+            {sectionOpen('conversas') && (<>
             {creatingConv && (
               <form onSubmit={handleCreateConv} className="flex items-center gap-1.5">
                 <input
@@ -278,9 +321,11 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               </form>
             )}
 
-            <div className="space-y-1.5">
-              {conversations.length === 0 && <p className="px-3 py-3 rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">{q ? 'Sem resultados para a pesquisa.' : 'Sem conversas neste projeto.'}</p>}
-              {conversations.map((conv) => {
+            {conversations.length === 0 && <p className="px-3 py-3 rounded-xl border border-dashed border-white/10 text-xs text-zinc-500">{q ? 'Sem resultados para a pesquisa.' : 'Sem conversas neste projeto.'}</p>}
+            {conversationGroups.map(({ group, items }) => (
+              <div key={group} className="space-y-1.5">
+                <p className="px-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-600">{group}</p>
+                {items.map((conv) => {
                 const isActiveConv = conv.id === activeConversationId;
                 const isRenaming = renamingConvId === conv.id;
                 return (
@@ -323,7 +368,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           }}
                           className="flex-1 min-h-[48px] py-1.5 px-3 text-left text-xs font-medium text-zinc-100 flex items-center justify-between min-w-0"
                         >
-                          <span className="truncate">{conv.title}</span>
+                          <span className="truncate">{conversationDisplayTitle(conv)}</span>
                           <span className="min-w-6 px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400 ml-2 shrink-0 text-center">
                             {conv.messages.length}
                           </span>
@@ -331,7 +376,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => togglePin(conv.id)}
-                          aria-label={validPinnedIds.includes(conv.id) ? `Desafixar conversa ${conv.title}` : `Fixar conversa ${conv.title}`}
+                          aria-label={validPinnedIds.includes(conv.id) ? `Desafixar conversa ${conversationDisplayTitle(conv)}` : `Fixar conversa ${conversationDisplayTitle(conv)}`}
                           aria-pressed={validPinnedIds.includes(conv.id)}
                           className={`min-h-[48px] min-w-[48px] flex items-center justify-center ${validPinnedIds.includes(conv.id) ? 'text-emerald-400' : 'text-zinc-600 hover:text-emerald-300'}`}
                         >
@@ -341,17 +386,17 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           type="button"
                           onClick={() => {
                             setRenamingConvId(conv.id);
-                            setRenameConvValue(conv.title);
+                            setRenameConvValue(conversationDisplayTitle(conv));
                           }}
-                          aria-label={`Renomear conversa ${conv.title}`}
+                          aria-label={`Renomear conversa ${conversationDisplayTitle(conv)}`}
                           className="min-h-[48px] min-w-[48px] text-zinc-500 hover:text-sky-300 flex items-center justify-center"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
-                          onClick={() => setConfirmDelete({ kind: 'conversation', id: conv.id, label: `a conversa “${conv.title}”` })}
-                          aria-label={`Eliminar conversa ${conv.title}`}
+                          onClick={() => setConfirmDelete({ kind: 'conversation', id: conv.id, label: `a conversa “${conversationDisplayTitle(conv)}”` })}
+                          aria-label={`Eliminar conversa ${conversationDisplayTitle(conv)}`}
                           title="Eliminar conversa"
                           className="min-h-[48px] min-w-[48px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
                         >
@@ -361,20 +406,20 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     )}
                   </div>
                 );
-              })}
-            </div>
+                })}
+              </div>
+            ))}
+            </>)}
           </div>
 
           {/* v270 Projetos sempre visivel: criar aqui, X apaga tudo do projeto */}
           <div className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 flex items-center gap-1.5">
-                <FolderKanban className="w-3.5 h-3.5" />
-                Projetos
-                <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{visibleProjects.length}</span>
-              </span>
-              <button type="button" onClick={()=>setCreatingProj(v=>!v)} className="min-h-[48px] px-2.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Novo projeto</button>
-            </div>
+            <SectionHeader section="projetos" count={visibleProjects.length}
+              label={<span className="flex items-center gap-1.5"><FolderKanban className="w-3.5 h-3.5" aria-hidden="true" />Projetos</span>}
+              action={(
+                <button type="button" onClick={()=>setCreatingProj(v=>!v)} className="min-h-[48px] px-2.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-1 shrink-0"><Plus className="w-3.5 h-3.5" aria-hidden="true" /> Novo projeto</button>
+              )} />
+            {sectionOpen('projetos') && (<>
             {creatingProj && (
               <form className="flex items-center gap-1.5" onSubmit={(e)=>{e.preventDefault();const n=projName.trim();if(!n)return;onCreateProject(n);setProjName('');setCreatingProj(false);onClose();}}>
                 <input value={projName} onChange={(e)=>setProjName(e.target.value)} placeholder="Nome do projeto…" aria-label="Nome do novo projeto" autoFocus className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-emerald-400" />
@@ -487,10 +532,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 );
               })}
             </div>
+            </>)}
           </div>
 
           <section aria-label="Sistema" className="space-y-2 pt-4 border-t border-white/8">
-            <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Sistema</p>
+            <SectionHeader section="sistema" label="Sistema" />
+            {sectionOpen('sistema') && (<>
             <button
               type="button"
               onClick={() => {
@@ -516,6 +563,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               Definições
               <ChevronRight className="w-4 h-4 text-zinc-500 ml-auto shrink-0" />
             </button>
+            </>)}
           </section>
         </nav>
 
