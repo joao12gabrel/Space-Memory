@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, Library, ListVideo, PenLine, Plus, Sparkles, Square, CheckSquare, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Camera, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, ImagePlus, Library, ListVideo, PenLine, Plus, Sparkles, Square, CheckSquare, ThumbsDown, ThumbsUp, Trash2, Type, Upload, Wand2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { GalleryItem } from '../types/spaceMemory';
 import {
-  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_LIBRARY_FILTERS, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, videoTrainingSummary,
+  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_LIBRARY_FILTERS, VIDEO_MODES, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, validateVideoMode, videoModeOf, videoTrainingSummary,
   clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage,
-  type VideoClip, type VideoLibraryFilter, type VideoModelId, type VideoRequest, type VideoRetention,
+  type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
@@ -49,6 +49,9 @@ export function VideosView({ gallery, onFeedback }: {
   const [seconds, setSeconds] = useState(5);
   const [resolution, setResolution] = useState('720p');
   const [referenceId, setReferenceId] = useState('');
+  const [mode, setMode] = useState<VideoMode>('texto');
+  const [ownPhoto, setOwnPhoto] = useState<{ name: string; url: string } | null>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [requests, setRequests] = useState<VideoRequest[]>(() => loadVideoRequests());
   const [clips, setClips] = useState<VideoClip[]>(() => loadVideoClips());
   const [sequence, setSequence] = useState<string[]>(() => loadVideoSequence());
@@ -64,7 +67,9 @@ export function VideosView({ gallery, onFeedback }: {
   const fileRef = useRef<HTMLInputElement>(null);
   const model = videoModel(modelId);
   const reference = gallery.find((g) => g.id === referenceId);
-  useEffect(() => { let live = true; void makeReferenceThumb(reference?.imageUrl).then((t) => { if (live) setRefThumb(t); }); return () => { live = false; }; }, [reference?.imageUrl]);
+  const refName = ownPhoto?.name || reference?.name || reference?.visionTitle || undefined;
+  const refUrl = ownPhoto?.url || reference?.imageUrl;
+  useEffect(() => { let live = true; void makeReferenceThumb(refUrl).then((t) => { if (live) setRefThumb(t); }); return () => { live = false; }; }, [refUrl]);
   const usage = videoStorageUsage(clips, requests);
   const prunePlan = planRetention(clips, retention.keep);
   const seqClips = useMemo(() => sequence.map((id) => clips.find((c) => c.id === id)).filter(Boolean) as VideoClip[], [sequence, clips]);
@@ -96,17 +101,27 @@ export function VideosView({ gallery, onFeedback }: {
     if (next.auto && planRetention(clips, next.keep).length) askPrune(clips, next.keep, () => persistClips(clips));
   };
 
+  const onOwnPhoto = (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setMsg('⚠️ Escolhe uma imagem (foto) para Imagem → Vídeo.'); return; }
+    if (file.size > 8 * 1024 * 1024) { setMsg('⚠️ Foto grande demais (>8MB) — escolhe uma mais leve.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => { setOwnPhoto({ name: file.name, url: String(reader.result || '') }); setReferenceId(''); setMode('imagem'); setMsg('🖼️ Foto tua escolhida. No Kaggle/Colab carrega a mesma foto como referencia.jpg.'); };
+    reader.readAsDataURL(file);
+  };
   const addRequest = () => {
     if (!prompt.trim()) { setMsg('Escreve primeiro o que queres ver no vídeo.'); return; }
+    const modeError = validateVideoMode(mode, modelId, !!refUrl);
+    if (modeError) { setMsg(`⚠️ ${modeError}`); return; }
     const req: VideoRequest = {
-      id: `vid_${Date.now()}`, modelId, prompt: prompt.trim(), negative: negative.trim() || undefined,
+      id: `vid_${Date.now()}`, modelId, mode, prompt: prompt.trim(), negative: negative.trim() || undefined,
       seconds: clampSeconds(modelId, seconds), resolution,
-      referenceName: reference?.name || reference?.visionTitle || undefined,
-      referenceId: reference?.id, referenceThumb: refThumb,
+      referenceName: mode === 'imagem' ? refName : undefined,
+      referenceId: mode === 'imagem' ? reference?.id : undefined, referenceThumb: mode === 'imagem' ? refThumb : undefined,
       status: 'fila', createdAt: Date.now(),
     };
     persistReq([req, ...requests]);
-    setMsg(`🎬 Pedido na fila (${model.name}, ${req.seconds}s). Descarrega o pacote e corre-o no Kaggle/Colab — a geração é lá fora, não no telemóvel.`);
+    setMsg(`🎬 Pedido na fila — ainda não gerado (${mode === 'imagem' ? 'Imagem → Vídeo' : 'Texto → Vídeo'}, ${model.name}, ${req.seconds}s). Descarrega o notebook e corre-o no Kaggle/Colab.`);
   };
   const downloadPackage = (req: VideoRequest) => {
     const blob = new Blob([videoRequestPackage(req)], { type: 'application/json' });
@@ -127,9 +142,9 @@ export function VideosView({ gallery, onFeedback }: {
   const addClip = (url: string, title: string, sizeBytes = 0) => {
     const clip: VideoClip = {
       id: `clip_${Date.now()}`, title: title || prompt.trim().slice(0, 60) || 'Clipe de vídeo',
-      modelId, prompt: prompt.trim(), url, seconds: clampSeconds(modelId, seconds), createdAt: Date.now(),
-      referenceId: reference?.id, referenceName: reference?.name || reference?.visionTitle || undefined,
-      referenceThumb: refThumb, sizeBytes,
+      modelId, mode, prompt: prompt.trim(), url, seconds: clampSeconds(modelId, seconds), createdAt: Date.now(),
+      referenceId: mode === 'imagem' ? reference?.id : undefined, referenceName: mode === 'imagem' ? refName : undefined,
+      referenceThumb: mode === 'imagem' ? refThumb : undefined, sizeBytes,
     };
     const next = [clip, ...clips]; setArea('biblioteca');
     if (retention.auto && planRetention(next, retention.keep).length) {
@@ -179,7 +194,7 @@ export function VideosView({ gallery, onFeedback }: {
     <div className="h-full overflow-y-auto px-3 py-3 pb-24">
       <div className="max-w-[880px] mx-auto flex flex-col gap-4">
         <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
-          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> Vídeos</h2>
+          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> Estúdio de Vídeo</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
             Modelos abertos a correr <b>fora do telemóvel</b> (Kaggle/Colab, GPU grátis com limites).
             A app prepara o pedido e o notebook, guarda a fila e os clipes validados — sem geração falsa e sem chaves no chat.
@@ -256,7 +271,7 @@ export function VideosView({ gallery, onFeedback }: {
               className={`min-h-[48px] text-left rounded-3xl border p-3.5 transition ${modelId === m.id ? 'border-violet-300/70 bg-violet-500/20 ring-2 ring-violet-400/40' : 'border-white/10 bg-white/5'}`}>
               <span className="flex items-center justify-between gap-2 text-sm font-black">{m.name}{modelId === m.id && <span className="text-[10px] px-2 py-1 rounded-full bg-violet-400 text-zinc-950 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Escolhido</span>}</span>
               <span className="block text-[11px] text-zinc-400 mt-0.5">{m.engine}</span>
-              <span className="block text-[11px] mt-1">Até {m.maxSeconds}s · {m.resolutions.join('/')} · {m.fps}fps</span>
+              <span className="block text-[11px] mt-1">Até {m.maxSeconds}s · {m.resolutions.join('/')} · {m.fps}fps · {m.imageToVideo ? 'Texto + Imagem → Vídeo' : 'Só Texto → Vídeo'}</span>
               <span className="block text-[11px] text-zinc-400 mt-1">{m.bestFor}</span>
               <span className="block text-[10px] text-zinc-500 mt-1">Licença: {m.license}</span>
               <span className="block text-[10px] text-amber-200/80 mt-1">Limites: {m.limits}</span>
@@ -264,8 +279,43 @@ export function VideosView({ gallery, onFeedback }: {
           ))}
         </section>
 
-        <section aria-label="Novo pedido" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
-          <label className="text-xs font-black" htmlFor="vid-prompt">O que queres ver?</label>
+        <section aria-label="Novo pedido" className="rounded-3xl border border-violet-400/25 bg-gradient-to-b from-white/10 to-white/5 p-3 flex flex-col gap-3 shadow-[0_18px_50px_-20px_rgba(139,92,246,0.55)]">
+          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/45 border border-white/10 p-1" role="group" aria-label="Modo de geração">
+            {VIDEO_MODES.map((m) => (
+              <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}
+                className={`min-h-[52px] rounded-xl px-2 text-sm font-black flex items-center justify-center gap-1.5 ${mode === m.id ? 'bg-violet-500 text-white shadow' : 'text-zinc-300'}`}>
+                {m.id === 'texto' ? <Type className="w-4 h-4" /> : <ImagePlus className="w-4 h-4" />}{m.label.replace(/^\S+\s/, '')}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-zinc-400 -mt-1">{VIDEO_MODES.find((m) => m.id === mode)?.hint}</p>
+          {mode === 'imagem' && (
+            <div className="rounded-2xl border border-dashed border-violet-300/40 bg-black/30 p-3 flex flex-col gap-2">
+              {refUrl ? (
+                <div className="relative">
+                  <img src={refUrl} alt={`Foto de partida: ${refName || 'referência'}`} className="w-full max-h-64 rounded-2xl object-contain bg-black" />
+                  <span className="absolute left-2 top-2 min-h-[28px] px-2.5 rounded-full bg-black/70 text-[11px] font-black flex items-center gap-1"><Camera className="w-3.5 h-3.5" /> {refName || 'Foto escolhida'}</span>
+                </div>
+              ) : <p className="text-xs text-zinc-400 text-center py-3">Sem foto ainda — a pessoa e o lugar do vídeo vêm desta imagem.</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => photoRef.current?.click()} className={`${btn} bg-violet-500 text-white`}><Upload className="w-4 h-4" /> Foto minha</button>
+                <button type="button" onClick={() => { setOwnPhoto(null); setReferenceId(''); }} className={`${btn} bg-white/10`}>Limpar foto</button>
+              </div>
+              <input ref={photoRef} type="file" accept="image/*" className="hidden" aria-label="Carregar foto minha"
+                onChange={(e) => { onOwnPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              <label className="text-xs font-bold">…ou da Galeria
+                <select value={referenceId} onChange={(e) => { setReferenceId(e.target.value); if (e.target.value) setOwnPhoto(null); }}
+                  className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base">
+                  <option value="">Escolher da Galeria</option>
+                  {gallery.slice(0, 60).map((g) => (
+                    <option key={g.id} value={g.id}>{g.name || g.visionTitle || g.prompt.slice(0, 48)}</option>
+                  ))}
+                </select>
+              </label>
+              {!videoModel(modelId).imageToVideo && <p role="status" className="text-xs rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ {model.name} é só texto→vídeo. Para imagem→vídeo escolhe Ecto/Wan ou LTX-Video acima.</p>}
+            </div>
+          )}
+          <label className="text-xs font-black flex items-center gap-1.5" htmlFor="vid-prompt"><Wand2 className="w-4 h-4 text-violet-300" /> {mode === 'imagem' ? 'Que movimento queres dar à foto?' : 'O que queres ver?'}</label>
           <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
             placeholder="Ex.: a Mia sorri e acena na praia ao pôr do sol, câmara lenta"
             className="min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-base" />
@@ -285,18 +335,8 @@ export function VideosView({ gallery, onFeedback }: {
               </select>
             </label>
           </div>
-          <label className="text-xs font-bold">Imagem de referência (Galeria, opcional)
-            <select value={referenceId} onChange={(e) => setReferenceId(e.target.value)}
-              className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base">
-              <option value="">Sem referência (só texto)</option>
-              {gallery.slice(0, 60).map((g) => (
-                <option key={g.id} value={g.id}>{g.name || g.visionTitle || g.prompt.slice(0, 48)}</option>
-              ))}
-            </select>
-          </label>
-          {reference && <img src={reference.imageUrl} alt="Referência escolhida" className="max-h-40 w-auto rounded-xl object-contain" />}
           <button type="button" onClick={addRequest} className={`${btn} bg-violet-500 text-white`}>
-            <Plus className="w-4 h-4" /> Adicionar à fila
+            <Plus className="w-4 h-4" /> {mode === 'imagem' ? 'Criar vídeo da foto (fila)' : 'Criar vídeo do texto (fila)'}
           </button>
           <ol className="list-none grid gap-1.5" aria-label="Como funciona">
             {VIDEO_QUEUE_STEPS.map((step, i) => (
@@ -326,7 +366,7 @@ export function VideosView({ gallery, onFeedback }: {
                 )}
                 <div className="min-w-0">
               <p className="text-sm font-bold">{r.prompt}</p>
-              <p className="text-[11px] text-zinc-400 mt-0.5">{videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">{videoModeOf(r) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
               <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{VIDEO_STATUS_META[r.status].label}</span>
               <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint}</span></p>
                 </div>
@@ -385,7 +425,7 @@ export function VideosView({ gallery, onFeedback }: {
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
-                <p className="text-[11px] text-zinc-400">{videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''} · {c.url.startsWith('data:') ? formatBytes(c.sizeBytes ?? 0) : 'link (sem memória)'}</p>
+                <p className="text-[11px] text-zinc-400">{videoModeOf(c) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''} · {c.url.startsWith('data:') ? formatBytes(c.sizeBytes ?? 0) : 'link (sem memória)'}</p>
                 {(c.referenceName || referenceThumbFor(c, gallery)) && (
                   <p className="flex items-center gap-2 mt-1.5 text-[11px] text-zinc-400">
                     {referenceThumbFor(c, gallery)
