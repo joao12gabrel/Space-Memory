@@ -64,6 +64,16 @@ export function endLifeFor(profileId: string, genre = ''): EndLife {
     defeatTitle: '🏁 Fim da corrida', defeatSub: 'Da próxima vez a meta é tua.',
     victoryTitle: '🏆 Ganhaste a corrida!', victorySub: 'Pódio merecido.',
   });
+  if (/horror|terror/.test(id)) return base({ // v316
+    enemyFall: 'nenhuma', playerFall: 'tombar',
+    defeatTitle: '👁️ Apanhado!', defeatSub: 'O monstro encontrou-te no escuro. Tenta outra vez — e poupa a bateria.',
+    victoryTitle: '🔦 Escapaste!', victorySub: 'Saíste da casa escura com as chaves.',
+  });
+  if (/tower/.test(id)) return base({ // v316
+    enemyFall: 'tombar', playerFall: 'nenhuma',
+    defeatTitle: '🏰 A base caiu', defeatSub: 'Os monstros passaram. Coloca torres mais cedo e usa o gelo nas curvas.',
+    victoryTitle: '🏰 Base defendida!', victorySub: 'Sobreviveste às 5 ondas.',
+  });
   if (/survival|sobreviv/.test(id)) return base({
     defeatTitle: '🌊 Sobreviveste o que deu', defeatSub: 'As ondas venceram desta vez. Outra tentativa?',
     victoryTitle: '🏆 Arena limpa!', victorySub: 'Sobreviveste a todas as ondas.',

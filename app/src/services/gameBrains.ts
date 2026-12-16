@@ -20,6 +20,8 @@ export function brainForGenre(genre=''):string{
   const g=norm(genre);
   if(/fps|tiro|arena|sobreviv|stealth|furtivo/.test(g))return 'tiro: manter distância, strafear, procurar cobertura, atacar em rajadas e recuar ferido';
   if(/futebol|desporto|bola|corrida/.test(g))return 'desporto: ir à bola/objetivo, marcar espaço e voltar à posição';
+  if(/terror|horror/.test(g))return 'terror: monstro patrulha a casa, persegue quando vê/ouve o jogador e perde-o quando se esconde'; // v316
+  if(/tower/.test(g))return 'tower: monstros seguem o caminho até à base, torres disparam no alcance (gelo abranda)'; // v316
   if(/luta|fighting/.test(g))return 'luta: aproximar, guardar distância, atacar e recuar';
   if(/aventura|rpg|plataforma/.test(g))return 'aventura: patrulhar, ajudar/proteger a zona e perseguir quem entra';
   return 'geral: patrulhar o spawn, reagir ao jogador e cumprir o objetivo';

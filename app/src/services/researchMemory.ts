@@ -26,6 +26,7 @@ const GENRE_HINTS: Array<[RegExp, string]> = [
   [/pesca|peixe|cais/, 'fishing'], [/kart|corrida|pista/, 'racing'],
   [/plataforma|saltar/, 'platform'], [/minecraft|voxel|blocos/, 'sandbox'],
   [/luta|ringue|boxe/, 'fighting'], [/puzzle|labirinto/, 'puzzle'],
+  [/tower defense|defesa da torre|defender a base/, 'tower'], [/terror|horror|lanterna|assombrad/, 'horror'], // v316 antes de ondas
   [/cidade|transito|carros|mundo aberto/, 'city'], [/aventura|rpg/, 'adventure'],
 ];
 export function guessResearchGenre(text: string): string {
@@ -46,6 +47,8 @@ const GENRE_QUERY: Record<string, string> = {
   puzzle: 'puzzle labirinto regras meta HUD movimentos controlos',
   city: 'cidade mundo aberto trânsito semáforos peões carros NPC regras HUD minimapa',
   adventure: 'aventura 3D regras missões HUD vida inventário controlos',
+  horror: 'jogo terror regras lanterna bateria chaves monstro patrulha HUD sanidade controlos escapar', // v316
+  tower: 'tower defense regras caminho torres custo moedas ondas vidas base HUD controlos colocar melhorar vender', // v316
 };
 /** Consultas objetivas: objetivo do jogo, regras, HUD essencial e exclusões. */
 export function objectiveResearchQueries(prompt: string, genre?: string): string[] {

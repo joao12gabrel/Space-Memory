@@ -23,6 +23,8 @@ const SPEEDS: Record<string, SpeedProfile> = {
   fishing: { walk: 4.6, sprintMul: 1.7, crouchMul: 0.5 },
   racing: { walk: 5.6, sprintMul: 1.8, crouchMul: 0.5 },
   endless: { walk: 5.8, sprintMul: 1.6, crouchMul: 0.5 },
+  horror: { walk: 4.4, sprintMul: 1.7, crouchMul: 0.4 }, // v316 tensão: andar cauteloso, correr gasta fôlego
+  tower: { walk: 5.2, sprintMul: 1.6, crouchMul: 0.5 }, // v316 cursor/comandante rápido no mapa
 };
 export const speedProfileFor = (genre?: string | null): SpeedProfile =>
   SPEEDS[(genre || '').toLowerCase()] || { walk: 4.8, sprintMul: 1.8, crouchMul: 0.48 };
@@ -41,7 +43,7 @@ export interface AmbientLifePlan { birds: number; groundAnimals: number; kinds: 
  * (arena fechada, ringue, pista, campo, metro, noite fechada). */
 export function ambientLifeFor(environment?: string | null, genre?: string | null): AmbientLifePlan {
   const env = (environment || '').toLowerCase(); const g = (genre || '').toLowerCase();
-  if (['arena'].includes(env) || ['fps', 'fighting', 'sports', 'racing', 'endless', 'puzzle'].includes(g))
+  if (['arena'].includes(env) || ['fps', 'fighting', 'sports', 'racing', 'endless', 'puzzle', 'horror', 'tower'].includes(g))
     return { birds: 0, groundAnimals: 0, kinds: [] };
   if (env === 'city' || g === 'city') return { birds: 4, groundAnimals: 2, kinds: ['bird', 'cat'] };
   if (env === 'forest') return { birds: 6, groundAnimals: 4, kinds: ['bird', 'fox', 'rabbit'] };

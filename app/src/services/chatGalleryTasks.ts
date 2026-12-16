@@ -51,7 +51,7 @@ export const normText = (s: string) =>
 /** v266: remove termos NEGADOS («sem pistola», «não quero tiros», «sem mapa
  * aberto», «nem comboios») antes de detetar género/sistemas — antes a palavra
  * negada ativava exatamente o que a pessoa tinha recusado. */
-const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas de fogo|guarda-redes|jogo de futebol|futebol|penaltis?|balizas?|golos?|equipas?|adversarios?|companheiros?|jogadores?|minecraft|voxel|sandbox|blocos?|monstros?|zombies?|zumbis?|creepers?|construcao|crafting|sobrevivencia|aventura|rpg|plataformas?|karts?|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais|hud|placar|kill feed|loja|chat|cheats|feedback|alvos?|bola|corrida|carros?';
+const NEGATED_TERMS = 'mapa aberto|mundo aberto|mapa fechado|mundo fechado|armas de fogo|guarda-redes|jogo de futebol|futebol|penaltis?|balizas?|golos?|equipas?|adversarios?|companheiros?|jogadores?|minecraft|voxel|sandbox|blocos?|monstros?|zombies?|zumbis?|creepers?|construcao|crafting|sobrevivencia|aventura|rpg|plataformas?|karts?|armas?|tiros?|dispar\\w*|shooter|fps|pistola|municoes|inimigos?(?: armados?)?|metro|subway|surfers?|comboios?|trem|tuneis|tunel|faixas?|endless|runner|imagem|foto|capa|poster|cartaz|moedas?|casas?|aldeia|floresta|rio|escadas?|subterraneo|caverna|semaforos?|muros?|paredes?|ponte|minimapa|mapa|gps|inventario|espectador|noite|aberto|fechado|infinito|pesca|peixes?|portais?|magia|mana|oxigenio|chuva|neve|lava|vulcao|ilha|praia|deserto|montanhas?|cidade|predios?|arvores?|barco|cais|hud|placar|kill feed|loja|chat|cheats|feedback|alvos?|bola|corrida|carros?|terror|horror|tower defense|torres?';
 export function stripNegatedTerms(text: string): string {
   // v288: negações encadeadas e com género nomeado — «sem futebol nem
   // Minecraft», «não é futebol, é Minecraft», «nada de monstros»,
@@ -82,6 +82,8 @@ export function pureGenreAsk(raw: string): string | null {
   if (/kart|corrida|racing/.test(pos)) return 'racing';
   if (/plataforma/.test(pos)) return 'platform';
   if (/puzzle|labirinto/.test(pos)) return 'puzzle';
+  if (/terror|horror|assombrad|lanterna/.test(pos)) return 'horror'; // v316
+  if (/tower defense|defesa da torre|defender a base|torres/.test(pos)) return 'tower'; // v316
   if (/cidade|mundo aberto/.test(pos)) return 'city';
   return null;
 }
@@ -105,7 +107,9 @@ export function validateNegationRouting(): boolean {
     && pureGenreAsk('cria já, sem perguntas, um jogo de futebol puro') === 'sports' // v311
     && pureGenreAsk('não fixe: quero só futebol, sem híbrido') === 'sports'
     && pureGenreAsk('cria Minecraft + futebol + shooter') === null
-    && pureGenreAsk('cria um jogo de luta puro') === 'fighting';
+    && pureGenreAsk('cria um jogo de luta puro') === 'fighting'
+    && pureGenreAsk('cria um jogo de terror puro') === 'horror' // v316
+    && pureGenreAsk('quero só tower defense, sem híbrido') === 'tower';
 }
 export function hasPositiveTerm(text: string, re: RegExp): boolean { return re.test(stripNegatedTerms(text)); }
 

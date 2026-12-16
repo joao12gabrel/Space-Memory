@@ -11,7 +11,7 @@ export const blueprintEditorVersion = 'blueprint-editavel-versoes-defaults-v305'
 export const BLUEPRINT_EDITOR_KNOWLEDGE = 'BLUEPRINT EDITAVEL v305 (blueprint-editavel-versoes-defaults-v305): painel Jogo jogavel mostra o blueprint do jogo aberto e deixa ligar/desligar sistemas/HUD/acessorios e mudar camara — a cena/HUD reagem ja, com snapshot antes e voltar atras; historico curto de versoes do blueprint com voltar atras/refazer; chat aceita «blueprint: liga minimapa / desliga moedas / camara primeira pessoa»; feedback Fixe guarda defaults preferidos do genero (sistemas/camara/tempo) aplicados nas proximas criacoes e ditos na mensagem; nenhum blueprint invalido chega a cena (validacao de esquema leve propria antes de aplicar — zod/ajv/rete/xstate avaliados e recusados por peso sem ganho no telemovel).';
 
 // ---------- validação de esquema (leve, própria) ----------
-const GENRES = new Set(['endless','fishing','sandbox','sports','racing','platform','fps','survival','fighting','puzzle','adventure','city']);
+const GENRES = new Set(['endless','fishing','sandbox','sports','racing','platform','fps','survival','fighting','puzzle','adventure','city','horror','tower']);
 const ENVS = new Set(['plains','forest','mountains','desert','snow','island','city','canyon','arena']);
 const CAMERA_MODES = new Set(['behind','front','side','top','first']);
 export function validateBlueprintSchema(bp: unknown): { ok: boolean; errors: string[] } {

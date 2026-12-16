@@ -125,6 +125,8 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
         endless: [[/parede .* do tunel/, 'paredes do túnel fechado'], [/comboio/, 'comboios'], [/carril/, 'carris']],
         puzzle: [[/parede labirinto/, 'paredes do labirinto'], [/meta do labirinto/, 'meta']],
         fighting: [[/ringue/, 'ringue'], [/rival/, 'rival']],
+        horror: [[/casa escura/, 'casa escura'], [/chave/, 'chaves escondidas'], [/saida trancada/, 'saída trancada'], [/monstro da casa/, 'monstro a patrulhar']], // v316
+        tower: [[/caminho dos monstros/, 'caminho dos monstros'], [/base a defender/, 'base com vidas'], [/torre rapida/, 'torre rápida'], [/torre de gelo/, 'torre de gelo']], // v316
         city: [[/rua vertical/, 'ruas em grelha'], [/loja /, 'lojas nomeadas'], [/semaforo/, 'semáforos'], [/carro npc/, 'carros NPC em rotas'], [/peao/, 'peões nos passeios'], [/o teu carro/, 'carro do jogador']], // v297
       };
       const req = need[genre] || (isEndless(sceneKind) ? need.endless : undefined);
@@ -471,7 +473,7 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
         sports: variant === 'penalty' ? 'cria penáltis com guarda-redes' : variant === 'full11' ? 'cria futebol 11 contra 11 equipas completas' : 'cria jogo de futebol completo com equipas balizas',
         fishing: 'cria jogo de pesca no lago com cais', racing: 'cria kart com pista voltas checkpoints',
         platform: 'cria plataformas com checkpoint e bandeira', puzzle: 'cria labirinto puzzle com meta',
-        fighting: 'cria jogo de luta em ringue', city: 'cria cidade viva com carros transito semaforos peoes', // v297 endless: 'cria Subway Surfers túnel fechado comboios sem tiros',
+        fighting: 'cria jogo de luta em ringue', horror: 'cria jogo de terror com lanterna chaves monstro', tower: 'cria tower defense torres caminho monstros base', city: 'cria cidade viva com carros transito semaforos peoes', // v297 endless: 'cria Subway Surfers túnel fechado comboios sem tiros',
         sandbox: variant === 'sandbox-football-shooter' ? 'cria Minecraft + futebol + shooter blocos campo bola arena pistola'
           : variant === 'sandbox-football' ? 'cria Minecraft + futebol blocos campo bola balizas' : 'cria Minecraft voxel blocos crafting sem futebol',
       };

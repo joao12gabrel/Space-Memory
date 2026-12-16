@@ -40,6 +40,8 @@ export function accessoriesForGenre(genre: string, sceneKind = '', variant = '')
   if (g === 'city') return ['carro do jogador', 'semáforos', 'lojas nomeadas'];
   if (g === 'platform') return ['moedas/estrelas', 'checkpoint', 'bandeira/meta'];
   if (g === 'fighting') return ['ringue', 'barra de vida', 'rondas'];
+  if (g === 'horror') return ['lanterna com bateria', 'chaves', 'pilhas', 'saída trancada']; // v316
+  if (g === 'tower') return ['torre rápida', 'torre forte', 'torre de gelo', 'moedas', 'vidas da base']; // v316
   return [];
 }
 export const genreHasEndlessPowerups = (sceneKind: string) => sceneKind.toLowerCase().startsWith('endless-metro');

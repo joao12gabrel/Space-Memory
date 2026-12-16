@@ -43,9 +43,9 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
   const t = normText(raw || '');
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return { instruction: raw, fromImage: hasImage };
   const create = /\b(cria|criar|faz|fazer|constroi|construir|gera|gerar|inventa|monta)\b/.test(t);
-  const game = /\b(jogo|game|mundo|mapa|nivel|fase|futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca|luta|ringue)\b/.test(t); // v311 luta // v290 género claro sem palavra jogo
+  const game = /\b(jogo|game|mundo|mapa|nivel|fase|futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca|luta|ringue|terror|horror|tower defense)\b/.test(t); // v316 terror/tower // v290 género claro sem palavra jogo
   const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|tipo|como (esta|essa|na) (imagem|foto|cena)|subway|endless|moedas.*(menu|gps|minimapa)|(menu|gps|minimapa).*moedas/.test(t); // v251 // v250 referencia Subway cria jogo completo
-  if (create && game && (zero || hasImage || /futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca|luta|ringue/.test(t))) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
+  if (create && game && (zero || hasImage || /futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca|luta|ringue|terror|horror|tower defense/.test(t))) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
   if (hasImage && create && /\b(isto|isso|esta cena|essa cena)\b/.test(t)) return { instruction: raw, fromImage: true };
   return null;
 }
@@ -53,15 +53,16 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
   const t = stripNegatedTerms(`${instruction} ${imageHint}`); // v288 «sem futebol»/«sem Minecraft» nunca escolhe género
   const pure = pureGenreAsk(instruction); // v311 puro manda, sem híbrido herdado
   const mcFirst = !pure && /minecraft|voxel|sandbox|blocos/.test(t) && (!/futebol|penalti/.test(t) || t.search(/minecraft|voxel|sandbox|blocos/) < t.search(/futebol|penalti/));
-  const genre = pure === 'sports' ? 'desporto/bola' : pure === 'fighting' ? 'luta' : pure === 'fishing' ? 'pesca' : pure === 'sandbox' ? 'sandbox voxel' : pure === 'fps' ? 'FPS/arena' : pure === 'endless' ? 'endless runner' : pure === 'racing' ? 'corrida' : pure === 'platform' ? 'plataformas' : pure === 'puzzle' ? 'puzzle'
+  const genre = pure === 'sports' ? 'desporto/bola' : pure === 'fighting' ? 'luta' : pure === 'fishing' ? 'pesca' : pure === 'sandbox' ? 'sandbox voxel' : pure === 'fps' ? 'FPS/arena' : pure === 'endless' ? 'endless runner' : pure === 'racing' ? 'corrida' : pure === 'platform' ? 'plataformas' : pure === 'puzzle' ? 'puzzle' : pure === 'horror' ? 'terror' : pure === 'tower' ? 'tower defense'
+    : /tower defense|defesa da torre|defender a base/.test(t) ? 'tower defense' : /terror|horror|assombrad|lanterna/.test(t) ? 'terror' // v316
     : /luta|fighting|ringue|boxe|1 contra 1|1v1/.test(t) ? 'luta' // v311 luta antes de genérico
     : /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
     : /pesca|peixe|fishing|cana|anzol/.test(t) ? 'pesca' // v285 nunca aventura/floresta
     : mcFirst ? 'sandbox voxel' : /futebol|penalti|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
-    : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
+    : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
     : /plataforma|platformer/.test(t) ? 'plataformas' : 'aventura';
-  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'desporto/bola' ? 'campo de relva' : genre === 'sandbox voxel' ? 'planície voxel' : genre === 'FPS/arena' ? (/sobrevivencia|ondas|vagas|zumbis|zombies/.test(t) ? 'arena fechada de sobrevivência (ondas)' : 'arena fechada') : genre === 'sobrevivencia' ? 'arena fechada de sobrevivência (ondas)' : genre === 'luta' ? 'ringue' : genre === 'puzzle' ? 'labirinto' : genre === 'plataformas' ? 'plataformas' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v295 ambiente do género real, nunca floresta herdada
+  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'desporto/bola' ? 'campo de relva' : genre === 'sandbox voxel' ? 'planície voxel' : genre === 'FPS/arena' ? (/sobrevivencia|ondas|vagas|zumbis|zombies/.test(t) ? 'arena fechada de sobrevivência (ondas)' : 'arena fechada') : genre === 'sobrevivencia' ? 'arena fechada de sobrevivência (ondas)' : genre === 'luta' ? 'ringue' : genre === 'terror' ? 'casa escura com lanterna' : genre === 'tower defense' ? 'mapa de torres e caminho dos monstros' : genre === 'puzzle' ? 'labirinto' : genre === 'plataformas' ? 'plataformas' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v295 ambiente do género real, nunca floresta herdada
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';
   const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
@@ -83,7 +84,7 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
       : genre.includes('bola') ? 'Futebol 5 contra 5: passa (Y), chuta (X), marca golos e defende a baliza'
       : genre.includes('FPS') ? 'Mira, dispara e sobrevive na arena' : genre === 'corrida' ? 'Acelera, curva dentro da pista, passa checkpoints e completa voltas'
       : genre === 'plataformas' ? 'Salta os vãos, apanha estrelas, ativa o checkpoint e chega à bandeira'
-      : genre === 'luta' ? 'Luta 1 contra 1: melhor de 3 rondas de 60s, duas barras de vida, KO ou decisão por vida no tempo' : 'Explora, apanha estrelas/moedas e chega à meta',
+      : genre === 'luta' ? 'Luta 1 contra 1: melhor de 3 rondas de 60s, duas barras de vida, KO ou decisão por vida no tempo' : genre === 'terror' ? 'Recolhe as 3 chaves com a lanterna e escapa do monstro' : genre === 'tower defense' ? 'Coloca torres rápida/forte/gelo e defende a base das 5 ondas' : 'Explora, apanha estrelas/moedas e chega à meta',
     controls: genre === 'sandbox voxel' ? 'Sandbox voxel: analógico move · A colocar bloco · X remover bloco · Y usar/abrir · deslizar câmara'
       : genre === 'desporto/bola' ? 'Futebol: analógico move · X chutar/rematar · Y passar · sprint/defender · deslizar câmara'
       : genre === 'pesca' ? 'Pesca: analógico move no cais · X lançar cana · Y recolher na mordida · câmara'
@@ -120,7 +121,7 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
   const wantsCoins = /moeda|dinheiro|tesouro|loja/.test(stripNegatedTerms(instruction)) || /aventura|plataformas|endless/.test(bp.genre); // v250+v288 sandbox/futebol sem moedas genéricas
   // v251: endless não leva GPS/minimapa por cima (loop/faixas/moedas já
   // estão aplicados); outros géneros ganham menu/moedas sem perder perfil.
-  const enriched = baseApplied.ok && !bp.genre.includes('endless') && bp.genre !== 'pesca' && bp.genre !== 'sandbox voxel' && bp.genre !== 'desporto/bola' // v285+v288 sem menu/GPS/minimapa genéricos nestes géneros
+  const enriched = baseApplied.ok && !bp.genre.includes('endless') && bp.genre !== 'pesca' && bp.genre !== 'sandbox voxel' && bp.genre !== 'desporto/bola' && bp.genre !== 'terror' && bp.genre !== 'tower defense' // v316 sem GPS/minimapa genéricos sem menu/GPS/minimapa genéricos nestes géneros
     ? applyGameChatCommand(baseApplied.project, { kind: 'build', instruction: `cria jogo ${bp.genre} ${wantsCoins ? 'com 12 moedas ' : ''}menu gps minimapa logica ${instruction}`, count: wantsCoins ? 12 : 0 })
     : baseApplied;
   const didEnrich = enriched !== baseApplied;

@@ -13,7 +13,7 @@ import { CITY_ROADS, CITY_SHOPS, carRoutePoints } from './cityLife'; // v297 cid
 import { cleanHudForGenre } from './gameHud'; // v302 HUD só essencial do género
 import { applyLearnedDefaults, validateBlueprintSchema } from './blueprintEditor'; // v305 esquema + defaults aprendidos
 
-export const gameBlueprintEcsVersion = 'luta-rondas-genero-puro-hud-limpo-noite-v311 cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
+export const gameBlueprintEcsVersion = 'terror-tower-defense-v316 luta-rondas-genero-puro-hud-limpo-noite-v311 cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -129,6 +129,16 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     camera: { mode:'side', yaw:90, pitch:16, zoom:1.5 },
     palette: { sky:'#312e81', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' },
     relevant: { ...base.relevant, health:true, score:true, weapons:false, ammo:false, spectator:false, stamina:true, teams:false, killFeed:false, coins:false, inventory:false, gps:false, minimap:false } };
+  if (genre === 'horror') return { ...base, // v316 terror escuro com lanterna
+    layout: 'Casa/corredor escuro fechado: paredes e portas, 3 chaves escondidas, saída trancada, pilhas para a lanterna e monstro a patrulhar longe do spawn; sem gore nem armas por defeito.',
+    camera: { mode:'behind', yaw:0, pitch:20, zoom:1.25 },
+    palette: { sky:'#05070f', ground:'#1f2937', accent:'#facc15', menu:'#111827' },
+    relevant: { ...base.relevant, health:true, score:true, stamina:true, nameplates:true, weapons:false, ammo:false, coins:false, teams:false, killFeed:false, minimap:false, gps:false, inventory:false } };
+  if (genre === 'tower') return { ...base, // v316 tower defense
+    layout: 'Mapa tower defense: caminho em S dos monstros até à base, portão de entrada, base com vidas e torres rápida/forte/gelo colocadas; HUD moedas/vidas/onda.',
+    camera: { mode:'top', yaw:0, pitch:58, zoom:2.1 },
+    palette: { sky:'#79b8ec', ground:'#4d7c0f', accent:'#f59e0b', menu:'#92400e' },
+    relevant: { ...base.relevant, coins:true, score:true, health:true, nameplates:true, weapons:false, ammo:false, teams:false, killFeed:false, minimap:false, gps:false, inventory:false } };
   if (genre === 'puzzle') return { ...base,
     layout: 'Labirinto visto de topo com meta; sem vida/armas/HUD de combate.',
     camera: { mode:'top', yaw:0, pitch:64, zoom:1.9 },
@@ -147,6 +157,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const fishing = /pesca|peixe|anzol|mergulho/.test(promptT);
   // v290: género claro no pedido nunca cai em aventura genérica só
   // porque a rota passou adventure (ex.: «cria shooter FPS…»).
+  if (/tower defense|defesa da torre|defender a base/.test(promptT)) genre = 'tower'; // v316 antes de ondas/sobrevivência
+  else if (/terror|horror|assombrad|lanterna/.test(promptT)) genre = 'horror'; // v316 antes de fps/monstro
   if (!genre || genre === 'adventure') {
     if (/shooter|\bfps\b|primeira pessoa|1a pessoa/.test(promptT)) genre = 'fps';
     else if (/cidade|mundo aberto|transito|peoes|semaforos?/.test(promptT) && !/kart|corrida|racing|pista/.test(promptT)) genre = 'city'; // v297 cidade viva
@@ -166,9 +178,10 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const sandboxFootball = !pureGenre && mcAt >= 0 && footAt >= 0; // v291 os dois positivos = híbrido; v311 puro nunca híbrido
   const shooterAskEarly = /tiros?|dispar\w*|shooter|fps|pistola|arma de fogo|inimigos? armados?/.test(promptT); // v292 positivo (negado já saiu)
   const tripleHybrid = sandboxFootball && shooterAskEarly; // v292 Minecraft+futebol+shooter
-  const survivalWaves = !pureGenre && !sandboxFootball && !/subway|endless|comboio|metro/.test(promptT) && /sobrevivencia|ondas|vagas|zumbis|zombies/.test(promptT) && (genre === 'fps' || genre === 'survival' || shooterAskEarly); // v295 sobrevivência com tiros = ondas, não FPS renomeado
+  const survivalWaves = genre !== 'tower' && genre !== 'horror' && !pureGenre && !sandboxFootball && !/subway|endless|comboio|metro/.test(promptT) && /sobrevivencia|ondas|vagas|zumbis|zombies/.test(promptT) && (genre === 'fps' || genre === 'survival' || shooterAskEarly); // v295 sobrevivência com tiros = ondas, não FPS renomeado
   const sandbox = pureGenre ? pureGenre === 'sandbox' : mcAt >= 0;
   if (pureGenre) genre = pureGenre;
+  else if (genre === 'tower' || genre === 'horror') { /* v316 género próprio manda */ }
   else if (sandbox) genre = 'sandbox';
   else if (footAt >= 0) genre = 'sports';
   if (survivalWaves && genre !== 'fps') genre = 'survival'; // v295
@@ -186,8 +199,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   // v293: FPS/sobrevivência NUNCA herda o ambiente do projeto anterior
   // (planície/floresta/ilha/cidade) — o mapa do género é a arena fechada.
   const env: WorldEnvironment = endless || genre === 'city' ? 'city' : fishing && !sandbox ? 'island' // v297
-    : (genre === 'fps' || genre === 'survival' || genre === 'fighting') && !sandbox ? 'arena' // v295 ringue/arena planos, sem ambiente herdado
-    : (genre === 'sports' || genre === 'platform' || genre === 'puzzle') && !sandbox ? 'plains' // v295 campo/plataformas/labirinto nunca «ilha/lago» herdado
+    : (genre === 'fps' || genre === 'survival' || genre === 'fighting' || genre === 'horror') && !sandbox ? 'arena' // v295 ringue/arena planos, sem ambiente herdado
+    : (genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'tower') && !sandbox ? 'plains' // v295 campo/plataformas/labirinto nunca «ilha/lago» herdado
     : sandbox && !ENVS.includes(environment as WorldEnvironment) ? 'plains'
     : ENVS.includes(environment as WorldEnvironment) ? environment as WorldEnvironment : 'plains';
   const systems: BlueprintSystem[] = [
@@ -227,6 +240,16 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     variables.ronda = 1; variables.vitorias_jogador = 0; variables.vitorias_rival = 0; variables.tempo_ronda = 60;
     delete variables.onda; delete variables.municoes; delete variables.golos;
   }
+  if (genre === 'horror') { // v316 lanterna/chaves/monstro
+    if (!systems.some((x) => x.id === 'terror-lanterna')) systems.push({ id:'terror-lanterna', name:'Terror: lanterna, chaves e monstro', trigger:'interact', variable:'chaves', delta:1, created:false, description:'Lanterna com bateria que gasta, 3 chaves para recolher, monstro que patrulha e persegue; escapar vence, ser apanhado perde.' });
+    variables.chaves = 0; variables.chaves_total = 3; variables.bateria = 100; variables.sanidade = 100;
+    delete variables.municoes; delete variables.onda; delete variables.golos;
+  }
+  if (genre === 'tower') { // v316 torres/ondas/base
+    if (!systems.some((x) => x.id === 'tower-defense')) systems.push({ id:'tower-defense', name:'Tower defense: torres, ondas e base', trigger:'interact', variable:'onda', delta:1, created:false, description:'Colocar/melhorar/vender torres rápida/forte/gelo com moedas; monstros seguem o caminho em ondas crescentes; cada um que passa tira vida à base.' });
+    variables.moedas = 150; variables.vidas_base = 10; variables.onda = 1; variables.ondas_total = 5; variables.monstros_restantes = 6;
+    delete variables.municoes; delete variables.golos;
+  }
   if (sandbox) { variables.blocos = 12; variables.blocos_colocados = 0; if (sandboxFootball) variables.golos = 0; else delete variables.golos; if (!tripleHybrid) { delete variables.municoes; delete variables.inimigos_abatidos; } } // v292 triplo conta blocos+golos+abates
   if (variant === 'penalty') { variables.golos = 0; variables.tentativas = 0; }
   if (genre === 'platform') { variables.checkpoints = 0; variables.estrelas = 0; }
@@ -259,6 +282,10 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
         ? [{id:'jogador',name:'Jogador (1ª pessoa)',components:['position','velocity','health','input']},{id:'arena',name:'Arena fechada (chão de betão e 4 paredes)',components:['position','obstacle']},{id:'spawn',name:'Spawn do jogador',components:['position']},{id:'inimigos',name:variant==='survival-waves'?'Inimigos da onda 1 (repõem a cada onda)':'Inimigos da arena',components:['position','health','obstacle']},{id:'cobertura',name:'Coberturas da arena',components:['position','obstacle']},{id:'municoes',name:variant==='survival-waves'?'Reabastecimento entre ondas (munições e vida)':'Caixa de munições e kit de vida',components:['position','collectible']},{id:'arma',name:'Arma, mira e munições',components:['custom']},...(variant==='survival-waves'?[{id:'ondas',name:'Ondas: contador de onda e inimigos restantes no HUD',components:['custom']},{id:'portao',name:'Portão de entrada das ondas',components:['position','obstacle']}]:[])] // v293+v295 entidades = objetos reais
       : genre === 'fighting' // v311 entidades = ringue + 2 lutadores + rondas
         ? [{id:'jogador',name:'Tu (lutador)',components:['position','velocity','health','input']},{id:'rival',name:'Rival',components:['position','health','obstacle']},{id:'ringue',name:'Ringue com lona e cordas',components:['position','obstacle']},{id:'rondas',name:'Rondas melhor de 3: Ronda 1/3, vitórias e 60s no HUD',components:['custom']}]
+      : genre === 'horror' // v316 entidades = cena real
+        ? [{id:'jogador',name:'Sobrevivente com lanterna',components:['position','velocity','health','input']},{id:'casa',name:'Casa escura (paredes e portas)',components:['position','obstacle']},{id:'chaves',name:'3 chaves escondidas',components:['position','collectible']},{id:'saida',name:'Saída trancada',components:['position','obstacle']},{id:'monstro',name:'Monstro que patrulha e persegue',components:['position','health','obstacle']},{id:'lanterna',name:'Lanterna com bateria',components:['custom']}]
+      : genre === 'tower' // v316 entidades = cena real
+        ? [{id:'jogador',name:'Comandante das torres',components:['position','input']},{id:'caminho',name:'Caminho em S dos monstros',components:['position']},{id:'base',name:'Base com vidas',components:['position','health']},{id:'torres',name:'Torres rápida, forte e de gelo',components:['position','custom']},{id:'monstros',name:'Monstros da onda 1',components:['position','health','velocity']},{id:'portao',name:'Portão de entrada dos monstros',components:['position','obstacle']}]
       : genre === 'platform'
         ? [{id:'jogador',name:'Saltador',components:['position','velocity','health','input']},{id:'plataformas',name:'Plataformas e vãos',components:['position','obstacle']},{id:'checkpoint',name:'Checkpoint',components:['position','custom']},{id:'estrelas',name:'Moedas/estrelas',components:['position','collectible']},{id:'meta',name:'Bandeira/meta',components:['position','collectible']}]
       : [{ id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
@@ -279,7 +306,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   }
   const built: GameBlueprint = {
     version: gameBlueprintEcsVersion,
-    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (variant === 'sandbox-football-shooter' ? 'Minecraft + Futebol + Shooter (híbrido triplo)' : variant === 'sandbox-football' ? 'Minecraft + Futebol (híbrido)' : /castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'city' ? 'Cidade Viva 3D' : genre === 'platform' ? 'Plataformas 3D' : variant === 'survival-waves' ? 'Sobrevivência FPS — ondas' : genre === 'fps' ? 'Shooter FPS' : genre === 'survival' ? 'Sobrevivência' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : 'Aventura 3D', // v290 título PT, sem género interno
+    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (variant === 'sandbox-football-shooter' ? 'Minecraft + Futebol + Shooter (híbrido triplo)' : variant === 'sandbox-football' ? 'Minecraft + Futebol (híbrido)' : /castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'city' ? 'Cidade Viva 3D' : genre === 'platform' ? 'Plataformas 3D' : variant === 'survival-waves' ? 'Sobrevivência FPS — ondas' : genre === 'fps' ? 'Shooter FPS' : genre === 'survival' ? 'Sobrevivência' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : genre === 'horror' ? 'Terror — Escapar no Escuro' : genre === 'tower' ? 'Tower Defense — Defender a Base' : 'Aventura 3D', // v290 título PT, sem género interno
     genre: endless ? 'endless' : fishing && !sandbox ? 'fishing' : genre || 'adventure', environment: env, variant, // v274 pesca nao herda adventure; v288 variant
     objective: hybrid ? 'Corre nas 3 vias entre comboios, apanha moedas e dispara (X/J) nos inimigos das faixas; recarrega quando precisares.' : endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
       : fishing ? 'Pesca no cais: lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde; contador de peixes no HUD.'
@@ -292,6 +319,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
       : genre === 'platform' ? 'Plataformas: corre, salta os vãos, apanha moedas/estrelas, ativa o checkpoint e chega à bandeira.'
       : variant === 'survival-waves' ? 'Sobrevivência por ondas: derrota os 3 inimigos da onda 1; a onda seguinte entra pelo portão mais resistente, o contador de onda sobe no HUD e munições/vida reabastecem entre ondas. Sobrevive o máximo de ondas.'
       : genre === 'fps' ? 'Shooter FPS: move-te pela arena, usa cobertura, mira e dispara nos inimigos; recarrega quando precisares.'
+      : genre === 'horror' ? 'Terror: explora a casa escura com a lanterna (Y liga/desliga, bateria gasta), recolhe as 3 chaves escondidas, foge ou esconde-te do monstro que patrulha e persegue, e escapa pela saída. Ser apanhado perde.'
+      : genre === 'tower' ? 'Tower defense: coloca torres rápida/forte/gelo junto ao caminho em S (custam moedas), melhora ou vende, e impede os monstros das 5 ondas de chegar à base. Cada monstro que passa tira 1 vida à base.'
       : genre === 'fighting' ? 'Luta 1 contra 1: melhor de 3 rondas de 60s — soco (X), pontapé (Y), defende e ganha 2 rondas por KO ou por mais vida no tempo.'
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
@@ -425,15 +454,72 @@ export function cityObjects(): Object3D[] {
   return out;
 }
 
+
+/** v316 terror: casa/corredor escuro, 3 chaves, saída trancada, pilhas
+ * e monstro a patrulhar longe do spawn. Sem gore, sem placeholders. */
+export function horrorObjects(): Object3D[] {
+  const out: Object3D[] = [];
+  out.push(obj('cube', 'Chão da casa escura', '#1f2937', { x:0, y:-1.0, z:-7, sx:18, sy:0.1, sz:24, material:'wood', objective:'Chão da casa assombrada — escuro, a lanterna é a tua luz' }));
+  out.push(obj('cube', 'Parede fundo da casa', '#111827', { x:0, y:0.65, z:-19, sx:18.6, sy:3.4, sz:0.6, material:'stone', objective:'Parede da casa fechada' }));
+  out.push(obj('cube', 'Parede trás do spawn da casa', '#111827', { x:0, y:0.65, z:5, sx:18.6, sy:3.4, sz:0.6, material:'stone', objective:'Parede atrás de ti' }));
+  out.push(obj('cube', 'Parede esquerda da casa', '#1f2937', { x:-9, y:0.65, z:-7, sx:0.6, sy:3.4, sz:24.6, material:'stone', objective:'Parede lateral da casa' }));
+  out.push(obj('cube', 'Parede direita da casa', '#1f2937', { x:9, y:0.65, z:-7, sx:0.6, sy:3.4, sz:24.6, material:'stone', objective:'Parede lateral da casa' }));
+  // divisórias com portas: esconderijos e voltas ao monstro
+  out.push(obj('cube', 'Divisória do corredor esquerdo', '#374151', { x:-4.5, y:0.65, z:-6, sx:0.5, sy:3.4, sz:9, material:'wood', objective:'Divisória: esconde-te do monstro' }));
+  out.push(obj('cube', 'Divisória do corredor direito', '#374151', { x:4.5, y:0.65, z:-11, sx:0.5, sy:3.4, sz:9, material:'wood', objective:'Divisória: esconde-te do monstro' }));
+  out.push(obj('cube', 'Mesa da sala escura', '#5b3a1e', { x:-6.5, y:-0.55, z:-2, sx:2.2, sy:0.9, sz:1.2, material:'wood', objective:'Mesa antiga da casa' }));
+  out.push(obj('cube', 'Armário para esconder', '#4a2f18', { x:7.8, y:0.1, z:-3, sx:1.6, sy:2.4, sz:0.9, material:'wood', objective:'Armário: agacha aqui quando o monstro passar' }));
+  out.push(obj('cube', 'Estante da biblioteca escura', '#3f2a14', { x:-7.8, y:0.1, z:-14, sx:1.4, sy:2.4, sz:3.2, material:'wood', objective:'Estante velha da casa' }));
+  out.push(obj('cube', 'Saída trancada', '#7c2d12', { x:0, y:0.1, z:-18.6, sx:2.2, sy:2.6, sz:0.35, material:'metal', metallic:0.4, emissive:0.2, objective:'Saída trancada: abre com as 3 chaves e escapa' }));
+  out.push(obj('sphere', 'Luz fraca da saída', '#fde68a', { x:0, y:1.9, z:-18.3, sx:0.3, sy:0.3, sz:0.3, emissive:0.9, animation:'bounce', objective:'A luz da saída — o teu objetivo' }));
+  const keys: Array<[number, number, string]> = [[-6.5, -2, 'Chave da mesa'], [7.2, -13, 'Chave do fundo direito'], [-6.8, -16.5, 'Chave da estante']];
+  keys.forEach(([x, z, name]) => out.push(obj('sphere', name, '#facc15', { role:'item', collection:'Blueprint · Terror', x, y:-0.25, z, sx:0.34, sy:0.34, sz:0.34, emissive:0.9, animation:'spin', objective:'Chave escondida: recolhe as 3 para abrir a saída' })));
+  for (const [x, z] of [[2.5, -4], [-2.5, -12]] as const)
+    out.push(obj('cylinder', 'Pilha para a lanterna', '#22c55e', { role:'item', collection:'Blueprint · Terror', x, y:-0.7, z, sx:0.28, sy:0.5, sz:0.28, emissive:0.5, objective:'Pilha: repõe a bateria da lanterna' }));
+  out.push(obj('character', 'Monstro da casa', '#111827', { role:'enemy', x:0, y:0, z:-14.5, ry:0, animation:'walk', behavior:'patrol', actorHealth:30, objective:'Monstro: patrulha a casa e persegue quando te vê — foge ou esconde-te' }));
+  return out;
+}
+/** v316 tower defense: caminho em S, base, portão, torres dos 3 tipos
+ * e monstros da onda 1 com placa de vida. */
+export function towerObjects(): Object3D[] {
+  const out: Object3D[] = [];
+  out.push(obj('cube', 'Relva do mapa tower', '#4d7c0f', { x:0, y:-1.02, z:-6, sx:22, sy:0.08, sz:26, objective:'Mapa tower defense: coloca torres junto ao caminho' }));
+  // caminho em S: três troços horizontais ligados por curvas
+  const seg = (name: string, x: number, z: number, sx: number, sz: number) =>
+    out.push(obj('cube', name, '#a16207', { x, y:-0.97, z, sx, sy:0.06, sz, material:'stone', objective:'Caminho dos monstros até à base' }));
+  seg('Caminho dos monstros entrada', -5, -16, 12, 2.4);
+  seg('Caminho dos monstros curva esquerda', -10, -11, 2.4, 12.4);
+  seg('Caminho dos monstros meio', 0, -6, 22.4, 2.4);
+  seg('Caminho dos monstros curva direita', 10, -1, 2.4, 12.4);
+  seg('Caminho dos monstros saída para a base', 4, 4, 14.4, 2.4);
+  out.push(obj('cube', 'Portão de entrada dos monstros', '#7c2d12', { x:-10.8, y:0.7, z:-16, sx:0.6, sy:3.2, sz:3.4, material:'metal', metallic:0.4, emissive:0.2, objective:'Os monstros entram por aqui, onda a onda' }));
+  out.push(obj('cube', 'Base a defender', '#2563eb', { x:-3.4, y:0.35, z:4, sx:3.2, sy:2.7, sz:3.2, material:'stone', emissive:0.25, objective:'A tua base: 10 vidas — monstro que chega tira 1' }));
+  out.push(obj('cone', 'Telhado da base', '#1e40af', { x:-3.4, y:2.35, z:4, sx:3.8, sy:1.4, sz:3.8, material:'wood', objective:'Telhado da base' }));
+  const tower = (name: string, color: string, x: number, z: number, objective: string) => {
+    out.push(obj('cylinder', name, color, { x, y:-0.1, z, sx:1.5, sy:1.9, sz:1.5, material:'stone', objective }));
+    out.push(obj('cone', `Topo ${name}`, color, { x, y:1.25, z, sx:1.7, sy:0.9, sz:1.7, material:'wood', emissive:0.3, objective }));
+  };
+  tower('Torre rápida', '#38bdf8', -6, -12.8, 'Torre rápida (50 moedas): dispara depressa');
+  tower('Torre forte', '#f97316', 3, -9.2, 'Torre forte (100 moedas): dano alto, lenta');
+  tower('Torre de gelo', '#a5f3fc', 6.5, -2.8, 'Torre de gelo (75 moedas): abranda os monstros');
+  for (const [x, z] of [[-6, -3], [0, 0.5], [-3, -12.8]] as const)
+    out.push(obj('cylinder', 'Espaço para torre', '#facc15', { x, y:-0.93, z, sx:1.6, sy:0.07, sz:1.6, emissive:0.45, objective:'Espaço livre: coloca aqui uma torre com moedas' }));
+  const foes: Array<[number, number, string]> = [[-8, -16, 'Monstro da onda 1'], [-5.5, -16, 'Monstro da onda 2'], [-3, -16, 'Monstro da onda 3']];
+  foes.forEach(([x, z, name]) => out.push(obj('character', name, '#65a30d', { role:'enemy', x, y:0, z, ry:90, animation:'walk', behavior:'patrol', actorHealth:5, objective:'Monstro da onda: segue o caminho até à base — as torres disparam nele' })));
+  return out;
+}
+
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
   // penáltis mesmo atrás da bola na marca (antes nascia longe).
-  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
+  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : bp.genre === 'tower' ? { x:0, z:1.5 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
   const out: Object3D[] = [{ ...player, x:spawn.x, z:spawn.z, y:0, rx:0, ry:180, rz:0, sx:1, sy:1, sz:1, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
     objective: bp.objective }];
   if (bp.genre === 'city') { out.push(...cityObjects()); return out; } // v297 cidade viva
+  if (bp.genre === 'horror') { out.push(...horrorObjects()); return uniqueObjectNames(out); } // v316
+  if (bp.genre === 'tower') { out.push(...towerObjects()); return uniqueObjectNames(out); } // v316
   if (bp.sceneKind.startsWith('endless-metro')) {
     for (const lane of [-1, 0, 1]) {
       const x = lane * 1.7;
@@ -727,7 +813,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     menuColor:bp.palette.menu, shopEnabled:!!rel.shop, settingsEnabled:rel.settings !== false,
     minimapEnabled:!!rel.minimap, gpsEnabled:!!rel.gps, chatEnabled:!!rel.chat,
     perspective:bp.genre === 'fps' ? 'first' : 'third', nameplates:rel.nameplates !== false,
-    coverEnabled:!!rel.cover, staminaEnabled:!!rel.stamina, enemyAlertEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter',
+    coverEnabled:!!rel.cover, staminaEnabled:!!rel.stamina, enemyAlertEnabled:bp.genre === 'horror' || bp.genre === 'tower' || bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter',
     missions:[], cheats:{ ...DEFAULT_GAME_LOGIC.cheats, enabled:false, active:[] } as typeof logic.cheats,
     rules:rules.slice(-96), variables:{ ...bp.variables }, blueprint:bp, blueprintSyncedFor:undefined, // v267 novo blueprint ressincroniza painel/controlos/skill
     systems:{ ...DEFAULT_GAME_LOGIC.systems,
@@ -751,14 +837,14 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     objects:sceneObjects(bp, { ...player, role:'player',
       accessory:(bp.genre==='fps'||bp.sceneKind==='endless-metro-shooter'||bp.variant==='sandbox-football-shooter')?player.accessory:(player.accessory==='shield'||player.accessory==='helmet'?'backpack':player.accessory) }), // v275 skin sem arma herdada fora de tiros
     game:sanitizeGame3DConfig({ ...DEFAULT_GAME3D, gamepadLayout:project.game?.gamepadLayout, enabled:true, objective:bp.objective,
-      controlProfile:bp.genre==='sandbox'?'simulation':bp.genre, // v288 blocos colocar/remover cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
+      controlProfile:bp.genre==='sandbox'?'simulation':bp.genre==='horror'?'horror':bp.genre, // v316 // v288 blocos colocar/remover cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
       cameraMode:bp.camera.mode === 'first' ? '1ª pessoa' : bp.camera.mode === 'side' ? 'lateral' : bp.camera.mode === 'top' ? 'de topo' : 'atrás do jogador', // v290 etiqueta PT
       moveSpeed:speedProfileFor(bp.sceneKind.startsWith('endless-metro') ? 'endless' : bp.genre).walk, // v303 velocidade viva por genero
       customRules:[`Plano do jogo manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }
-const GENRE_LABEL_PT: Record<string,string> = { endless:'Corrida infinita no metro', fishing:'Pesca', sandbox:'Sandbox voxel', sports:'Futebol', racing:'Corrida/kart', platform:'Plataformas 3D', fps:'Shooter FPS', survival:'Sobrevivência', fighting:'Luta', puzzle:'Puzzle/labirinto', adventure:'Aventura', city:'Cidade / mundo aberto' }; // v297
+const GENRE_LABEL_PT: Record<string,string> = { endless:'Corrida infinita no metro', fishing:'Pesca', sandbox:'Sandbox voxel', sports:'Futebol', racing:'Corrida/kart', platform:'Plataformas 3D', fps:'Shooter FPS', survival:'Sobrevivência', fighting:'Luta', puzzle:'Puzzle/labirinto', adventure:'Aventura', city:'Cidade / mundo aberto', horror:'Terror', tower:'Tower Defense' }; // v316
 const ENV_LABEL_PT: Record<string,string> = { plains:'planície/campo de relva', forest:'floresta', mountains:'montanhas', desert:'deserto', snow:'neve', island:'ilha/lago', city:'cidade', canyon:'cânion', arena:'arena fechada' }; // v293
 const SYSTEM_LABEL_PT: Record<string,string> = { coins:'moedas', health:'vida', ammo:'munições', weapons:'armas', inventory:'inventário', shop:'loja', settings:'definições', minimap:'minimapa', gps:'GPS', chat:'chat do jogo', spectator:'espectador', teams:'equipas', killFeed:'feed de abates', powerups:'power-ups', missions:'missões', stamina:'fôlego', cover:'cobertura', nameplates:'nomes sobre personagens', score:'pontos/contador', checkpoint:'checkpoint' };
 export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): string {
@@ -794,13 +880,15 @@ export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): 
     verified = `• Verificado na cena aplicada: chão da arena ${mark(names.includes('Chão da arena FPS'))} · ${walls}/4 paredes · spawn ${mark(names.includes('Spawn do jogador'))} · ${covers} coberturas · munições ${mark(names.some((n) => /munições da arena/.test(n)))} · ${foes.length} inimigos (mais perto a ${minFoe.toFixed(0)} m do spawn) · ambiente ${normalizeWorld3D(project.world).environment === 'arena' ? 'arena fechada, sem árvores/água ✓' : 'NÃO é arena ✗'}.`;
   }
   // v295: rótulo nasce da cena/género reais, nunca do ambiente herdado
-  const sceneEnvLabel = bp.variant === 'survival-waves' ? 'arena fechada de sobrevivência (ondas)' : bp.genre === 'fps' || bp.genre === 'survival' ? 'arena fechada' : bp.genre === 'sports' ? 'campo de relva' : bp.sceneKind === 'fishing' ? 'lago/cais' : bp.sceneKind.startsWith('endless-metro') ? 'túnel de metro fechado' : bp.genre === 'sandbox' ? 'mundo voxel' : bp.genre === 'racing' ? 'pista fechada' : bp.genre === 'platform' ? 'plataformas' : bp.genre === 'fighting' ? 'ringue' : bp.genre === 'puzzle' ? 'labirinto' : bp.genre === 'city' ? 'cidade viva com trânsito' : ENV_LABEL_PT[bp.environment] || 'cenário do género';
+  const sceneEnvLabel = bp.variant === 'survival-waves' ? 'arena fechada de sobrevivência (ondas)' : bp.genre === 'fps' || bp.genre === 'survival' ? 'arena fechada' : bp.genre === 'sports' ? 'campo de relva' : bp.sceneKind === 'fishing' ? 'lago/cais' : bp.sceneKind.startsWith('endless-metro') ? 'túnel de metro fechado' : bp.genre === 'sandbox' ? 'mundo voxel' : bp.genre === 'racing' ? 'pista fechada' : bp.genre === 'platform' ? 'plataformas' : bp.genre === 'fighting' ? 'ringue' : bp.genre === 'puzzle' ? 'labirinto' : bp.genre === 'city' ? 'cidade viva com trânsito' : bp.genre === 'horror' ? 'casa escura com lanterna' : bp.genre === 'tower' ? 'mapa de torres e caminho dos monstros' : ENV_LABEL_PT[bp.environment] || 'cenário do género';
   const cityVerified = bp.genre === 'city' && project?.objects?.length ? (()=>{const names=project.objects.map((o)=>o.name);const cars=project.objects.filter((o)=>/Carro NPC/.test(o.name)).length;const peds=project.objects.filter((o)=>/^Peão/.test(o.name)).length;const lights=project.objects.filter((o)=>o.kind==='traffic-light').length;const shops=CITY_SHOPS.filter((n)=>names.some((x)=>x.includes(n))).length;return `• Cidade verificada na cena: ruas em grelha ${names.some((n)=>/Rua /.test(n))?'✓':'✗ falta'} · ${shops} lojas nomeadas · ${lights} semáforos · ${cars} carros NPC em rotas (param no vermelho, travam por peões) · ${peds} peões nos passeios · comboio elevado ${names.some((n)=>/Comboio elevado/.test(n))?'✓':'✗ falta'} · o teu carro ${names.some((n)=>/O teu carro/.test(n))?'✓ (Y entra/sai)':'✗ falta'}.`;})() : ''; // v297 só o verificado
+  const horrorVerified = bp.genre === 'horror' && project?.objects?.length ? `• Terror verificado na cena: casa escura ${project.objects.some((o)=>o.name==='Chão da casa escura')?'✓':'✗ falta'} · ${project.objects.filter((o)=>/^Chave /.test(o.name)).length}/3 chaves · saída trancada ${project.objects.some((o)=>o.name==='Saída trancada')?'✓':'✗ falta'} · monstro a patrulhar ${project.objects.some((o)=>o.name==='Monstro da casa')?'✓ longe do spawn':'✗ falta'} · lanterna com bateria no HUD, sem armas.` : ''; // v316
+  const towerVerified = bp.genre === 'tower' && project?.objects?.length ? `• Tower verificado na cena: caminho em S ${project.objects.some((o)=>/Caminho dos monstros/.test(o.name))?'✓':'✗ falta'} · base ${project.objects.some((o)=>o.name==='Base a defender')?'✓ (10 vidas)':'✗ falta'} · torres ${['Torre rápida','Torre forte','Torre de gelo'].filter((n)=>project.objects.some((o)=>o.name===n)).length}/3 tipos · ${project.objects.filter((o)=>o.role==='enemy').length} monstros da onda 1 · HUD moedas/vidas/onda.` : ''; // v316
   const wavesVerified = bp.variant === 'survival-waves' && project?.objects?.length ? `• Ondas verificadas na cena: sistema de ondas ligado · onda ${bp.variables.onda ?? 1} · ${project.objects.filter((o) => o.role === 'enemy' && o.visible).length} inimigos da onda · portão das ondas ${project.objects.some((o) => o.name === 'Portão de entrada das ondas') ? '✓' : '✗ falta'} · reabastecimento entre ondas ${project.objects.some((o) => /entre ondas/.test(o.name)) ? '✓' : '✗ falta'} · contador de onda/inimigos restantes no HUD.` : '';
   return [
     `🧩 **${bp.title} · ${GENRE_LABEL_PT[bp.genre] || 'Jogo'} em ${sceneEnvLabel}** — plano aplicado à cena · tentativa ${bp.attempt}: ${sim.detail}`,
     `• Mapa do plano: ${bp.layout}`,
-    verified, wavesVerified, cityVerified,
+    verified, wavesVerified, cityVerified, horrorVerified, towerVerified,
     `• Câmara ${cameraLabel} · objetivo: ${bp.objective}`,
     `• ${counts}`,
     `• Só sistemas deste jogo ligados: ${on || 'nenhum extra'}. Desligados: ${off}.`,
@@ -861,5 +949,7 @@ export function validateBlueprintEcs(): boolean {
     && (()=>{const fpsBp=buildGameBlueprint('cria já, sem perguntas, um jogo de tiro FPS à noite','adventure','forest',[]);const fps=applyBlueprintToProject(base,fpsBp);const msg=blueprintMessage(fpsBp,fps);const footBp=buildGameBlueprint('cria já, sem perguntas, um jogo de futebol','adventure','island',[]);const foot=applyBlueprintToProject(base,footBp);const fmsg=blueprintMessage(footBp,foot);return msg.includes('em arena fechada')&&!msg.includes('floresta')&&footBp.environment==='plains'&&fmsg.includes('em campo de relva')&&!fmsg.includes('ilha/lago');})() // v295 rótulos do ambiente real
     && (()=>{const svBp=buildGameBlueprint('cria já, sem perguntas, um FPS de sobrevivência com ondas de inimigos','adventure','forest',[]);const sv=applyBlueprintToProject(base,svBp);const sn=sv.objects.map(o=>o.name);const msg=blueprintMessage(svBp,sv);const a=fpsArenaObjects(1).find(o=>o.name==='Cobertura central da arena')!;const b=fpsArenaObjects(2).find(o=>o.name==='Cobertura central da arena')!;return svBp.variant==='survival-waves'&&svBp.title.includes('ondas')&&svBp.systems.some(s=>s.id==='ondas-sobrevivencia')&&sv.game?.logic?.variables.onda===1&&sv.game?.logic?.variables.inimigos_restantes===3&&sn.includes('Portão de entrada das ondas')&&sn.some(n=>/entre ondas/.test(n))&&sv.objects.filter(o=>o.role==='enemy').length===3&&msg.includes('Ondas verificadas')&&msg.includes('arena fechada de sobrevivência')&&a.x!==b.x&&new Set(sn).size===sn.length;})() // v295 ondas + arena varia com seed
     && (()=>{const tri=applyBlueprintToProject(base,buildGameBlueprint('cria Minecraft + futebol + shooter com blocos campo bola pistola','adventure','plains',[]));const pureBp=buildGameBlueprint('cria já, sem perguntas, um jogo de futebol puro','sandbox-sports-shooter','plains',[]);const pure=applyBlueprintToProject(tri,pureBp);const pn=pure.objects.map(o=>o.name).join(' ');return pureBp.genre==='sports'&&!pureBp.variant&&pure.game?.controlProfile==='sports'&&/Bola de futebol/.test(pn)&&!/Bloco|crafting|Inimigo shooter|Caixa de munições/.test(pn)&&pure.game?.logic?.systems.ammoEnabled===false&&pure.game?.logic?.hud.healthEnabled===false&&pure.objects.length<60;})() // v311 futebol puro à primeira a partir do triplo
-    && (()=>{const fightBp=buildGameBlueprint('cria já, sem perguntas, um jogo de luta 1 contra 1 com barra de vida e rondas','adventure','forest',[]);const fight=applyBlueprintToProject(base,fightBp);const fn=fight.objects.map(o=>o.name);return fightBp.genre==='fighting'&&fightBp.systems.some(x=>x.id==='rondas-luta')&&fightBp.variables.ronda===1&&fightBp.variables.vitorias_jogador===0&&fightBp.variables.vitorias_rival===0&&fightBp.variables.tempo_ronda===60&&fn.includes('Lona do ringue')&&fn.includes('Rival')&&fn.some(n=>/Corda/.test(n))&&fight.game?.controlProfile==='fighting'&&fight.game?.logic?.systems.roundTimerSeconds===60&&fight.game?.logic?.systems.ammoEnabled===false&&fight.game?.logic?.systems.spectatorEnabled===false&&fight.game?.logic?.hud.healthEnabled===true;})(); // v311 luta com rondas melhor de 3
+    && (()=>{const fightBp=buildGameBlueprint('cria já, sem perguntas, um jogo de luta 1 contra 1 com barra de vida e rondas','adventure','forest',[]);const fight=applyBlueprintToProject(base,fightBp);const fn=fight.objects.map(o=>o.name);return fightBp.genre==='fighting'&&fightBp.systems.some(x=>x.id==='rondas-luta')&&fightBp.variables.ronda===1&&fightBp.variables.vitorias_jogador===0&&fightBp.variables.vitorias_rival===0&&fightBp.variables.tempo_ronda===60&&fn.includes('Lona do ringue')&&fn.includes('Rival')&&fn.some(n=>/Corda/.test(n))&&fight.game?.controlProfile==='fighting'&&fight.game?.logic?.systems.roundTimerSeconds===60&&fight.game?.logic?.systems.ammoEnabled===false&&fight.game?.logic?.systems.spectatorEnabled===false&&fight.game?.logic?.hud.healthEnabled===true;})() // v311 luta com rondas melhor de 3
+    && (()=>{const hBp=buildGameBlueprint('cria já, sem perguntas, um jogo de terror puro com lanterna e monstro','adventure','forest',[]);const h=applyBlueprintToProject(base,hBp);const hn=h.objects.map(o=>o.name);const msg=blueprintMessage(hBp,h);return hBp.genre==='horror'&&hBp.environment==='arena'&&h.game?.controlProfile==='horror'&&hn.includes('Saída trancada')&&hn.filter(n=>/^Chave /.test(n)).length===3&&hn.includes('Monstro da casa')&&h.objects.filter(o=>o.role==='enemy').every(o=>Math.hypot(o.x,o.z||0)>10)&&h.game?.logic?.systems.ammoEnabled===false&&h.game?.logic?.variables.chaves===0&&h.game?.logic?.variables.bateria===100&&msg.includes('Terror verificado')&&msg.includes('casa escura com lanterna')&&new Set(hn).size===hn.length;})() // v316 terror puro
+    && (()=>{const tBp=buildGameBlueprint('cria já, sem perguntas, um tower defense com torres e ondas de monstros','adventure','forest',[]);const t=applyBlueprintToProject(base,tBp);const tn=t.objects.map(o=>o.name);const msg=blueprintMessage(tBp,t);return tBp.genre==='tower'&&!tBp.variant&&t.game?.controlProfile==='tower'&&tn.includes('Base a defender')&&['Torre rápida','Torre forte','Torre de gelo'].every(n=>tn.includes(n))&&tn.some(n=>/Caminho dos monstros/.test(n))&&t.objects.filter(o=>o.role==='enemy').length===3&&t.game?.logic?.variables.moedas===150&&t.game?.logic?.variables.vidas_base===10&&t.game?.logic?.variables.onda===1&&t.game?.logic?.systems.ammoEnabled===false&&msg.includes('Tower verificado')&&new Set(tn).size===tn.length;})(); // v316 tower defense
 }

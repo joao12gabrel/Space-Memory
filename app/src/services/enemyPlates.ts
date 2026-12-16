@@ -14,7 +14,7 @@ export function genreWantsEnemyPlates(genre: string, sceneKind = '', variant = '
   if (['sports', 'fishing', 'puzzle', 'racing', 'platform'].includes(g)) return false;
   if (sk === 'endless-metro' || sk === 'fishing') return false; // Subway puro/pesca: sem barras de inimigo
   if (sk === 'endless-metro-shooter') return true;
-  if (['fps', 'survival', 'fighting', 'stealth', 'adventure', 'rpg'].includes(g)) return true;
+  if (['fps', 'survival', 'fighting', 'stealth', 'adventure', 'rpg', 'horror', 'tower'].includes(g)) return true; // v316 monstro/monstros da onda com placa
   if (g === 'sandbox') return v === 'sandbox-football-shooter' || /monster|monstro/.test(v);
   if (g === 'city') return false; // peões/carros não são inimigos
   return false;

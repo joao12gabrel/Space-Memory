@@ -96,8 +96,11 @@ const ESSENTIAL: Record<string, HudElement[]> = {
   puzzle: ['score'],
   city: ['minimap','health'],
   adventure: ['health','coins','inventory'],
+  horror: ['health','score'], // v316 vida/sanidade + chaves/bateria nas variáveis
+  tower: ['coins','score','waves'], // v316 moedas/vidas da base/onda
 };
 export function essentialHudElements(genre: string, variant = '', sceneKind = ''): HudElement[] {
+  if (genre === 'tower') return ESSENTIAL.tower; // v316 onda aqui é do tower, não contaminação
   if (variant === 'survival-waves' || genre === 'survival') return ESSENTIAL.survival;
   if (variant === 'sandbox-football-shooter') return ['health','ammo','scoreboard','clock','inventory'];
   if (variant === 'sandbox-football') return ['scoreboard','clock','inventory'];

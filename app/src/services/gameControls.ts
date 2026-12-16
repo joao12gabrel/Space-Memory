@@ -1,7 +1,7 @@
 // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'shoot'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v292 shoot separado de attack (chutar ≠ disparar no triplo)
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'|'city'; // v292 perfil triplo
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'|'city'|'horror'; // v316 // v292 perfil triplo
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
@@ -42,8 +42,10 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({attack:['j','f'],interact:['e'],crouch:['c','Control']}),gamepad:pad(),touch:touch('Saltar','Defender','Recolher','Olhar'),runHint:'Correr',crouchHint:'Furtivo'},
  {id:'stealth',name:'Furtivo / Stealth',icon:'🥷',description:'Agachar, andar devagar, distrair/interagir, ataque silencioso e câmara.',
   keyboard:keys({attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad(),touch:touch('Saltar','Silencioso','Distrair','Câmara'),runHint:'—',crouchHint:'Esconder'},
- {id:'tower',name:'Tower Defense',icon:'🏰',description:'Cursor no mapa, colocar defesa, iniciar onda, vender/confirmar e pausa.',
-  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar','Vender','Onda','Mapa'),runHint:'—',crouchHint:'—'},
+ {id:'tower',name:'Tower Defense',icon:'🏰',description:'Cursor no mapa, colocar/melhorar/vender torres, iniciar onda e pausa.',
+  keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar torre','Melhorar','Vender/Iniciar onda','Mapa'),runHint:'—',crouchHint:'Vender'}, // v316
+ {id:'horror',name:'Terror / Escapar',icon:'🔦',description:'Explorar no escuro com lanterna, recolher chaves, fugir/esconder do monstro.',
+  keyboard:keys({attack:['j'],interact:['e'],camera:['q'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Recolher/Abrir','Lanterna','Olhar'),runHint:'Correr (fôlego)',crouchHint:'Furtivo'}, // v316
  {id:'strategy',name:'Estratégia / RTS',icon:'♟️',description:'Cursor, selecionar, ordenar mover/atacar, construir e câmara do mapa.',
   keyboard:keys({jump:['Enter',' '],attack:['j'],interact:['e','Enter']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Selecionar','Ordenar','Construir','Mapa'),runHint:'—',crouchHint:'—'},
  {id:'rhythm',name:'Ritmo / Música',icon:'🎵',description:'Setas no tempo, confirmar notas, especial e pausa; precisão conta pontos.',
@@ -62,6 +64,8 @@ export const CONTROL_PROFILES: ControlProfile[]=[
 export const controlProfile=(id?:string)=>CONTROL_PROFILES.find(p=>p.id===id)||CONTROL_PROFILES[0];
 export function controlProfileFromText(text:string):ControlProfileId|null{
  const t=stripNegatedTerms(text); // v273 termos negados fora
+ if(/\b(tower defense|defesa da torre|defender a base)\b/.test(t))return'tower'; // v316 antes de ondas
+ if(/\b(terror|horror|assombrad\w*|lanterna)\b/.test(t))return'horror'; // v316
  if(/\b(cidade|mundo aberto|transito|peoes|semaforos?)\b/.test(t)&&!/\b(kart|corrida|racing|pista)\b/.test(t))return'city'; // v297 cidade antes de corrida/carro
  if(/\b(pesca|peixe|fishing|cana de pesca)\b/.test(t))return'fishing';
  if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
@@ -72,9 +76,9 @@ export function controlProfileFromText(text:string):ControlProfileId|null{
  if(mcAt>=0&&footAt>=0)return'sandbox-sports'; // v291 híbrido: blocos + chutar/passar
  if(mcAt>=0)return'simulation'; // colocar/remover blocos
  if(/\b(desporto|esporte|futebol|penaltis?|baliza|bola|basquetebol|tenis|golo)\b/.test(t))return'sports';
- if(/\b(sobrevivencia|survival|horror|terror|zumbis|zombies)\b/.test(t))return'survival';
+ if(/\b(sobrevivencia|survival|zumbis|zombies)\b/.test(t))return'survival';
  if(/\b(furtivo|stealth|ninja|escondido|silencioso)\b/.test(t))return'stealth';
- if(/\b(tower defense|defesa da torre|defender base|ondas)\b/.test(t))return'tower';
+ if(/\b(defender base)\b/.test(t))return'tower';
  if(/\b(estrategia|rts|exercito|tropas|tabuleiro)\b/.test(t))return'strategy';
  if(/\b(ritmo|musica|musical|notas)\b/.test(t))return'rhythm';
  if(/\b(simulacao|construcao|construir cidade|fazenda|gestao)\b/.test(t))return'simulation';
@@ -110,6 +114,8 @@ export const controlsSummary=(id?:string)=>{const p=controlProfile(id);const par
  parts.push('Q câmara','P pausa','R reiniciar');
  if(p.id==='fps')parts.push('Tab/V trocar arma','L recarregar','segurar Q/RB mirar','C/B agachar','encostar à parede/cobertura no botão do preview','O espectador','B placar'); // v298 FPS com vida
  if(p.id==='sandbox-sports-shooter')parts.push('F/RT disparar','L recarregar','Tab/V trocar arma'); // v292
+ if(p.id==='horror')parts.push('Y/E lanterna','X/J recolher/abrir','C/B furtivo'); // v316
+ if(p.id==='tower')parts.push('A colocar torre','X melhorar','Y vender/iniciar onda'); // v316
  return parts.join(' · ')+ ' · gamepad standard';}; // v273 só controlos deste género
 export function validateGameControls():boolean{
  const sports=controlProfile('sports'),fish=controlProfile('fishing'),endless=controlProfile('endless');
@@ -128,5 +134,6 @@ export function validateGameControls():boolean{
   &&controlProfileFromText('Minecraft + futebol sem tiros')==='sandbox-sports'
   &&actionForKey(controlProfile('sandbox-sports-shooter'),'f')==='shoot'&&actionForKey(controlProfile('sandbox-sports-shooter'),'j')==='attack'
   &&controlsSummary('sandbox-sports-shooter').includes('F/RT disparar')
+  &&controlProfileFromText('jogo de terror com lanterna')==='horror'&&controlProfileFromText('tower defense com ondas')==='tower'&&controlProfile('tower').touch[0].hint==='Colocar torre'&&controlProfile('horror').touch[2].hint==='Lanterna' // v316
   &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar')&&controlsSummary('fps').includes('mirar')&&controlsSummary('fps').includes('agachar');
 }
