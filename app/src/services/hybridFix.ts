@@ -16,7 +16,8 @@ import { orientationIssues } from './genreAccessories'; // v300 orientação do 
 import { genreWantsEnemyPlates, isCombatActor } from './enemyPlates'; // v312 placas inimigos
 import { endLifeFor } from './deathWinLife'; // v313 morte/queda por genero
 import { VOXEL_CAMERA, VOXEL_PLAYER_RY, voxelCameraBehind } from './voxelLife';
-import { ENDLESS_OPENING, KAYKIT_GLB_BASE, genreCameraFix, genreGlbFile, humanActorScale, signBlocksView, signSideSpot } from './visualFixes'; // v327 vista/escala/placas/câmara
+import { ENDLESS_OPENING, genreCameraFix, genreGlbFile, genreGlbSource, glbHasVisibleWeapon, humanActorScale, signBlocksView, signSideSpot } from './visualFixes'; // v327 vista/escala/placas/câmara; v352 GLB sem armas
+import { cleanPlayerAccessory, cleanWorldIssues, cleanWorldPatch, foreignSceneObjects } from './cleanGenreScene'; // v352 cena limpa por género
 
 export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
 
@@ -194,6 +195,24 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
       problem: `Título/menu/HUD/objetos não batem com o blueprint ${genre}: ${inherited.join('; ')}.`,
       code: 'nome/menu = título do plano\nHUD = só essencial do género (sem vida/corações fora dele)\nárvores: painel e cena concordam (0 = nenhuma visível)',
       actionLabel: 'Limpar herança do género anterior',
+    });
+  }
+  // v352 CENA LIMPA POR GÉNERO: objetos fora do género (floresta/armas/
+  // cubos no futebol, futebol/tiros/monstros não pedidos no Voxel) e
+  // mundo procedural herdado — remove num clique, autocorrige na criação.
+  {
+    const foreign = foreignSceneObjects(p.objects, genre, sceneKind, variant);
+    const worldIssues = cleanWorldIssues(normalizeWorld3D(p.world), genre, sceneKind, variant);
+    const weaponPlayer = player?.kind === 'glb' && glbHasVisibleWeapon(player.glb?.fileName || '')
+      && !glbHasVisibleWeapon(genreGlbFile(genre));
+    if (genre && (foreign.length || worldIssues.length || weaponPlayer)) push({
+      id: 'cena-fora-do-genero', severity: 'erro',
+      title: `Cena com coisas que não são deste género (${genre})`,
+      visual: [foreign.length ? `${foreign.length} objeto(s) fora do género (${foreign.slice(0, 4).map((o) => o.name).join(', ')})` : '',
+        ...worldIssues, weaponPlayer ? 'personagem com arma visível no modelo GLB' : ''].filter(Boolean).join('; ') + '.',
+      problem: `Cena × género (${genre}${variant ? `/${variant}` : ''}): só fica o que pertence ao jogo pedido.`,
+      code: 'remover objetos fora do género\nmundo: sem floresta/relevo/água herdados\npersonagem: GLB realista sem armas fora de combate',
+      actionLabel: 'Limpar a cena do género',
     });
   }
   // v312 placas nome+vida: inimigo de combate sem placa num género que
@@ -575,6 +594,19 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
         world: normalizeWorld3D({ ...w, mapName: bpTitle,
           ...(dropTrees ? { treeDensity: 0 } : {}) }), updatedAt: Date.now() });
     }
+    case 'cena-fora-do-genero': {
+      const foreign = new Set(foreignSceneObjects(p.objects, genre, sceneKind, variant).map((o) => o.id));
+      const src = genreGlbSource(genre);
+      const objects = p.objects.filter((o) => !foreign.has(o.id)).map((o) => o.role === 'player'
+        ? { ...o, accessory: cleanPlayerAccessory(o.accessory, genre, sceneKind, variant) as typeof o.accessory,
+            glb: o.kind === 'glb' && o.glb && glbHasVisibleWeapon(o.glb.fileName || '') && !glbHasVisibleWeapon(src.fileName)
+              ? { ...o.glb, fileName: src.fileName, sourceUrl: src.sourceUrl, bounds: [0.85, 1.82, 0.85] as [number, number, number] } : o.glb }
+        : o);
+      const w = normalizeWorld3D(p.world);
+      return sanitizeStudio3DProject({ ...p, objects,
+        world: normalizeWorld3D({ ...w, ...cleanWorldPatch(genre, sceneKind, variant) }),
+        updatedAt: Date.now() });
+    }
     case 'inimigos-sem-placa-vida':
       return withLogic(p, (l) => ({ ...l, nameplates: true }));
     case 'placas-fora-do-genero':
@@ -685,7 +717,7 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
           const scale = humanActorScale(o.sx, o.sy, o.sz);
           const file = genreGlbFile(genre);
           const glb = o.kind === 'glb' && o.glb && /Knight\.glb/.test(o.glb.fileName || '') && file !== 'Knight.glb'
-            ? { ...o.glb, fileName: file, sourceUrl: `${KAYKIT_GLB_BASE}/${file}`, bounds: [0.85, 1.82, 0.85] as [number, number, number] } : o.glb;
+            ? { ...o.glb, fileName: file, sourceUrl: genreGlbSource(genre).sourceUrl, bounds: [0.85, 1.82, 0.85] as [number, number, number] } : o.glb;
           return { ...o, ...scale, glb };
         }
         if (/power-up iman/.test(norm(o.name))) return { ...o, x: ENDLESS_OPENING.magnet.x, y: ENDLESS_OPENING.magnet.y, z: ENDLESS_OPENING.magnet.z, sx: ENDLESS_OPENING.magnet.size, sy: ENDLESS_OPENING.magnet.size, sz: ENDLESS_OPENING.magnet.size, visible: true };
@@ -796,10 +828,22 @@ export function validateHybridFix(): boolean {
       hud: { ...sanitizeGameLogic(undefined).hud, healthEnabled: true },
       blueprint: { version: 'v314', title: 'Pesca na margem', genre: 'fishing', environment: 'island', objective: 'Pescar', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'fishing', layout: 'Cais', relevant: { health: false } } } },
   } as Studio3DProject);
+  const dirtyFoot = sanitizeStudio3DProject({ ...footFull,
+    world: { ...footFull.world, environment: 'forest', height: 2.2, treeDensity: 0.9, waterLevel: 0.4 } as never,
+    objects: [...footFull.objects,
+      { id: 'pin', name: 'Pinheiro gigante', kind: 'cone', role: 'prop', visible: true, x: 5, y: 0, z: -6 },
+      { id: 'arc', name: 'Arco e flechas', kind: 'cube', role: 'prop', visible: true, x: 2, y: 0, z: -6 },
+      { id: 'cub', name: 'Cubo solto', kind: 'cube', role: 'prop', visible: true, x: -2, y: 0, z: -6 }] as never });
+  const dirtyBefore = diagnoseHybridFixes(dirtyFoot).map((f) => f.id);
+  const dirtyFixed = applyHybridFix(dirtyFoot, 'cena-fora-do-genero');
   const inhIssues = genreInheritanceIssues(inherited);
   const inhFixed = applyHybridFix(inherited, 'heranca-genero');
   const inhLogic = sanitizeGameLogic(inhFixed.game?.logic);
-  return inhIssues.length >= 3 && diagnoseHybridFixes(inherited).some((f) => f.id === 'heranca-genero')
+  return dirtyBefore.includes('cena-fora-do-genero')
+    && !dirtyFixed.objects.some((o) => /Pinheiro|Arco|Cubo solto/.test(o.name))
+    && dirtyFixed.objects.some((o) => o.name === 'Bola de futebol')
+    && normalizeWorld3D(dirtyFixed.world).treeDensity === 0 && normalizeWorld3D(dirtyFixed.world).height === 0
+    && inhIssues.length >= 3 && diagnoseHybridFixes(inherited).some((f) => f.id === 'heranca-genero')
     && inhFixed.name === 'Pesca na margem' && inhLogic.menuTitle === 'Pesca na margem'
     && inhLogic.hud.healthEnabled === false
     && !inhFixed.objects.some((o) => /arvore/i.test(norm(o.name)))

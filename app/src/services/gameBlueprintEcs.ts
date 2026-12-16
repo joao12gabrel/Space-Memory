@@ -15,7 +15,8 @@ import { applyLearnedDefaults, validateBlueprintSchema } from './blueprintEditor
 import { SHOP_ITEMS, loadShopWallet } from './horrorTower'; // v317 skin equipada na loja aplica ao criar
 import { applySkinToObject } from './studio3d';
 import { defaultSkinForGenre } from './gameSkins'; // v320 personagem do género
-import { ENDLESS_OPENING, KAYKIT_GLB_BASE, genreCameraFix, genreGlbFile, humanActorScale, signSideSpot } from './visualFixes'; // v327 falhas visuais
+import { ENDLESS_OPENING, genreCameraFix, genreGlbFile, genreGlbSource, glbHasVisibleWeapon, humanActorScale, signSideSpot } from './visualFixes'; // v327 falhas visuais; v352 GLB sem armas fora de combate
+import { cleanPlayerAccessory, cleanWorldPatch, foreignSceneObjects, validateCleanGenreScene } from './cleanGenreScene'; // v352 cena limpa por género
 
 export const gameBlueprintEcsVersion = 'endless-runner-logicas-genero-v318 terror-camaras-casa-esconde-esconde-loja-skins-v317 terror-tower-defense-v316 luta-rondas-genero-puro-hud-limpo-noite-v311 cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
@@ -624,15 +625,15 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   const genrePlayer = (() => { const base = equippedSkin ? applySkinToObject(player, equippedSkin) : player;
     // v327 sem cavaleiro gigante fora do género: GLB animado do género
     // (corredor/lutador/soldado) à escala humana; loja equipada manda.
-    if (!shopSkin && base.kind === 'glb' && base.glb && /Knight\.glb/.test(base.glb.fileName || '')) {
-      const file = genreGlbFile(bp.genre);
-      if (file !== 'Knight.glb') return { ...base, glb: { ...base.glb, fileName: file, sourceUrl: `${KAYKIT_GLB_BASE}/${file}`, bounds: [0.85, 1.82, 0.85] as [number, number, number] } };
+    if (!shopSkin && base.kind === 'glb' && base.glb && glbHasVisibleWeapon(base.glb.fileName || '')) {
+      const src = genreGlbSource(bp.genre); // v352 futebol/Voxel sem arco/espada no modelo
+      if (src.fileName !== base.glb.fileName) return { ...base, glb: { ...base.glb, fileName: src.fileName, sourceUrl: src.sourceUrl, bounds: [0.85, 1.82, 0.85] as [number, number, number] } };
     }
     return base; })();
   const pScale = humanActorScale(genrePlayer.sx, genrePlayer.sy, genrePlayer.sz);
   const out: Object3D[] = [{ ...genrePlayer, x:spawn.x, z:spawn.z, y:0, rx:0, ry:180, rz:0, sx:pScale.sx, sy:pScale.sy, sz:pScale.sz, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
-    accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
+    accessory: (bp.sceneKind === 'endless-metro-shooter' ? 'cap' : cleanPlayerAccessory(player.accessory, bp.genre, bp.sceneKind, bp.variant || '')) as typeof player.accessory, // v352 sem escudo no futebol
     objective: bp.objective }];
   if (bp.genre === 'city') { out.push(...cityObjects()); return out; } // v297 cidade viva
   if (bp.genre === 'horror') { out.push(...(bp.variant === 'horror-cameras' ? horrorCamerasObjects() : bp.variant === 'horror-house' ? horrorHouseObjects() : horrorObjects())); return uniqueObjectNames(out); } // v316+v317
@@ -840,6 +841,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   if (bp.genre === 'sports') {
     // v272 futebol completo: campo com linhas, 2 balizas, equipas e GR.
     const penaltyScene = bp.variant === 'penalty'; // v290 penáltis focados na área, sem campo inteiro/equipas
+    out.push(obj('cube','Relva do campo','#16a34a',{x:0,y:-1.02,z:penaltyScene?-14.5:-6,sx:18,sy:0.08,sz:penaltyScene?10:26,material:'grass',textureStrength:0.9,objective:'Relva plana do campo de futebol — sem floresta nem relevo'})); // v352 campo é campo
     const line = (name:string,x:number,z:number,sx:number,sz:number)=>out.push(obj('cube',name,'#f8fafc',{x,y:-0.97,z,sx,sy:0.05,sz,emissive:0.25,objective:'Linha do campo'}));
     if (penaltyScene) {
       line('Linha de fundo do penálti',0,-18,16,0.18);
@@ -939,6 +941,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     ...(arenaWorld ? { height:0, treeDensity:0, waterLevel:-1, ambientFx:'off' as const } : {}), // v293 arena: nada de colinas/árvores/água herdadas
     ...(bp.sceneKind === 'fishing' ? { height:0.35, treeDensity:0.15, waterLevel:0.3, volcano:false } : {}), // v347 lago junto ao cais, nunca água só no horizonte nem vulcão herdado
     ...(bp.genre === 'platform' ? { height:0.5, treeDensity:0.12, waterLevel:-1, volcano:false } : {}), // v347 plataformas acima do chão, sem lago/vulcão herdados
+    ...cleanWorldPatch(bp.genre, bp.sceneKind, bp.variant || ''), // v352 cena limpa: sem floresta/relevo/água herdados no mapa do género
     biomes:[], mode:bp.sceneKind.startsWith('endless-metro') ? 'endless' : 'finite',
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,
     autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : undefined,
@@ -973,9 +976,12 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       deathAnim:true, deathDrama:1, // v313 queda ao morrer ligada de nascença
       crowdSounds:bp.genre === 'sports' || bp.genre === 'fighting' || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' },
   });
+  const cleanObjects = (() => { const all = sceneObjects(bp, { ...player, role:'player',
+      accessory: cleanPlayerAccessory(player.accessory, bp.genre, bp.sceneKind, bp.variant || '') as typeof player.accessory }); // v352
+    const foreign = new Set(foreignSceneObjects(all, bp.genre, bp.sceneKind, bp.variant || '').map((o) => o.id));
+    return all.filter((o) => !foreign.has(o.id)); })(); // v352 autocorrige na criação: só o que pertence ao género
   return sanitizeStudio3DProject({ ...project, name:bp.title, world,
-    objects:sceneObjects(bp, { ...player, role:'player',
-      accessory:(bp.genre==='fps'||bp.sceneKind==='endless-metro-shooter'||bp.variant==='sandbox-football-shooter')?player.accessory:(player.accessory==='shield'||player.accessory==='helmet'?'backpack':player.accessory) }), // v275 skin sem arma herdada fora de tiros
+    objects:cleanObjects,
     game:sanitizeGame3DConfig({ ...DEFAULT_GAME3D, gamepadLayout:project.game?.gamepadLayout, enabled:true, objective:bp.objective,
       controlProfile:bp.genre==='sandbox'?'simulation':bp.genre==='horror'?'horror':bp.genre==='hide'?'hide':bp.genre, // v316+v317 // v288 blocos colocar/remover cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
@@ -1056,6 +1062,12 @@ export function validateGenreSceneFixes(): boolean {
   const player = fish.objects.find((o) => o.role === 'player');
   const plat = applyBlueprintToProject(base, buildGameBlueprint('cria já, sem perguntas, um jogo de plataformas com estrelas', 'platform', 'plains', []));
   const stars = plat.objects.filter((o) => /^Estrela plataforma/.test(o.name));
+  const dirtyBase = sanitizeStudio3DProject({ ...base, world: { ...base.world, environment: 'forest', height: 2.2, treeDensity: 0.9, waterLevel: 0.4 } } as Studio3DProject); // v352 floresta herdada
+  const foot = applyBlueprintToProject(dirtyBase, buildGameBlueprint('cria já, sem perguntas, um jogo de futebol puro', 'sports', 'forest', []));
+  const footWorld = normalizeWorld3D(foot.world);
+  const footPlayer = foot.objects.find((o) => o.role === 'player');
+  const voxel = applyBlueprintToProject(dirtyBase, buildGameBlueprint('cria já, sem perguntas, um mundo Minecraft voxel de blocos', 'sandbox', 'forest', []));
+  const voxelWorld = normalizeWorld3D(voxel.world);
   return !!lake && !!dock && !!player
     && Math.abs(dock.x) < lake.sx / 2 && (dock.z || 0) > (lake.z || 0) - lake.sz / 2 && (dock.z || 0) < (lake.z || 0) + lake.sz / 2 // cais sobre o lago
     && fishes.length === 5 && fishes.every((f) => Math.abs(f.x) < lake.sx / 2 && (f.z || 0) > (lake.z || 0) - lake.sz / 2 && f.y > lake.y) // peixes na água
@@ -1066,7 +1078,15 @@ export function validateGenreSceneFixes(): boolean {
     && stars.length === 4 && plat.objects.some((o) => o.name === 'Bandeira meta plataformas' && o.kind === 'cube')
     && plat.objects.some((o) => /Árvore das plataformas/.test(o.name) && o.material === 'leaves')
     && plat.game?.logic?.hud.coinsEnabled === false && plat.game?.logic?.hud.healthEnabled === false
-    && plat.game?.controlProfile === 'platform';
+    && plat.game?.controlProfile === 'platform'
+    && validateCleanGenreScene() // v352 cena limpa por género
+    && footWorld.treeDensity === 0 && footWorld.height === 0 && footWorld.waterLevel === -1
+    && foot.objects.some((o) => o.name === 'Relva do campo') && foot.objects.some((o) => o.name === 'Bola de futebol')
+    && foreignSceneObjects(foot.objects, 'sports', 'sports').length === 0
+    && footPlayer?.accessory === 'none' && !glbHasVisibleWeapon(footPlayer?.glb?.fileName || '')
+    && voxelWorld.treeDensity === 0 && voxelWorld.height === 0
+    && foreignSceneObjects(voxel.objects, 'sandbox', 'sandbox-voxel', 'sandbox-voxel').length === 0
+    && voxel.objects.some((o) => /Bloco de relva/.test(o.name));
 }
 export function validateBlueprintEcs(): boolean {
   const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];

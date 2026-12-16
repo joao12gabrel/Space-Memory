@@ -7,15 +7,25 @@
 export const visualFixesVersion = 'falhas-visuais-vista-escala-placas-camara-v327';
 
 /** GLB animado do género (KayKit CC0): cavaleiro só onde pertence. */
-export const GENRE_GLB_FILE: Record<string, string> = {
-  endless: 'Rogue.glb', platform: 'Rogue.glb', fighting: 'Barbarian.glb',
-  fps: 'Rogue_Hooded.glb', survival: 'Rogue_Hooded.glb', horror: 'Rogue_Hooded.glb',
-  hide: 'Rogue_Hooded.glb', sports: 'Rogue.glb', fishing: 'Mage.glb',
-  city: 'Rogue.glb', racing: 'Rogue.glb', puzzle: 'Mage.glb',
-  tower: 'Knight.glb', sandbox: 'Knight.glb', adventure: 'Barbarian.glb',
-};
-export const genreGlbFile = (genre: string) => GENRE_GLB_FILE[genre] || 'Rogue.glb';
 export const KAYKIT_GLB_BASE = 'https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf';
+/** v352 personagem sem armas fora de combate: Rogue traz arco/adagas no
+ * próprio GLB (futebolista armado nas capturas v349) — géneros sem
+ * combate usam X Bot animado sem armas; combate mantém KayKit. */
+export const XBOT_GLB_URL = 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb';
+export const GENRE_GLB_FILE: Record<string, string> = {
+  endless: 'Xbot.glb', platform: 'Xbot.glb', fighting: 'Barbarian.glb',
+  fps: 'Rogue_Hooded.glb', survival: 'Rogue_Hooded.glb', horror: 'Rogue_Hooded.glb',
+  hide: 'Xbot.glb', sports: 'Xbot.glb', fishing: 'Xbot.glb',
+  city: 'Xbot.glb', racing: 'Xbot.glb', puzzle: 'Xbot.glb',
+  tower: 'Knight.glb', sandbox: 'Xbot.glb', adventure: 'Barbarian.glb',
+};
+export const genreGlbFile = (genre: string) => GENRE_GLB_FILE[genre] || 'Xbot.glb';
+export const genreGlbSource = (genre: string): { fileName: string; sourceUrl: string } => {
+  const fileName = genreGlbFile(genre);
+  return { fileName, sourceUrl: fileName === 'Xbot.glb' ? XBOT_GLB_URL : `${KAYKIT_GLB_BASE}/${fileName}` };
+};
+/** GLB KayKit com arma visível no modelo (arco/adagas/espada/cajado). */
+export const glbHasVisibleWeapon = (fileName = '') => /Rogue|Knight|Barbarian|Mage/.test(fileName);
 
 /** Escala humana real: ator nunca gigante nem minúsculo. */
 export function humanActorScale(sx = 1, sy = 1, sz = 1): { sx: number; sy: number; sz: number } {
@@ -93,6 +103,7 @@ export function validateVisualFixes(): boolean {
   return signBlocksView(sign) && Math.abs(side.x) > 2.6 && side.sx < 0.2
     && genreGlbFile('endless') !== 'Knight.glb' && genreGlbFile('fps') !== 'Knight.glb'
     && genreGlbFile('fighting') !== 'Knight.glb' && genreGlbFile('tower') === 'Knight.glb'
+    && genreGlbFile('sports') === 'Xbot.glb' && genreGlbFile('sandbox') === 'Xbot.glb' && !glbHasVisibleWeapon(genreGlbFile('sports'))
     && scale.sy <= 1.05 && scale.sx <= 1.1
     && ENDLESS_OPENING.magnet.z > -10 && ENDLESS_OPENING.rocket.z > -14
     && ENDLESS_OPENING.coinStartZ > -5 && ENDLESS_OPENING.chaser.z > 0
