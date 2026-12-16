@@ -1024,8 +1024,8 @@ export const DrawingStudio: React.FC<{
 
   return (
     <div ref={rootRef} role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] h-[100dvh] max-h-[100dvh] bg-[#050706] flex flex-col min-h-0 overflow-hidden">
-      <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
+      <div className="sm-drawing-header relative z-30 shrink-0 px-2 py-2 flex flex-wrap items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <p className="flex-1 min-w-[120px] text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
         <button type="button" onClick={undo} disabled={!past.length} aria-label="Desfazer último traço" className="min-h-[48px] min-w-[48px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Undo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Desfazer</span></button>
         <button type="button" onClick={redo} disabled={!future.length} aria-label="Refazer traço desfeito" className="min-h-[48px] min-w-[48px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Refazer</span></button>
         <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[48px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>

@@ -991,7 +991,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
         )}
 
         {!isUser && isFeedbackOpen && feedbackVote && (
-          <div className="mt-2.5 p-2.5 rounded-xl bg-black/50 border border-white/10 space-y-2">
+          <div ref={(el)=>{el?.scrollIntoView({block:'nearest',behavior:'smooth'})}} className="mt-2.5 p-2.5 rounded-xl bg-black/50 border border-white/10 space-y-2 scroll-mb-40">
             <input
               type="text"
               value={feedbackNote}
@@ -1003,7 +1003,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                     ? 'O que ficou mais ou menos? O que falta para ficar fixe?'
                     : 'O que devo melhorar para ficar fixe?'
               }
-              className="w-full min-h-[38px] px-3 rounded-lg bg-[#090d0b] border border-white/10 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
+              className="w-full min-h-[48px] px-3 rounded-lg bg-[#090d0b] border border-white/10 text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-emerald-500"
             />
             <div className="flex items-center justify-end gap-2">
               <button
@@ -1724,7 +1724,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto"><div className="sm-chat-scroll w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-6 space-y-6">
+      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto" style={{scrollPaddingBottom:'180px'}}><div className="sm-chat-scroll w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-24 space-y-6">
         {filteredMessages.length === 0 ? (
           <div className="sm-chat-home w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
             <div className="flex flex-col items-center gap-2.5">

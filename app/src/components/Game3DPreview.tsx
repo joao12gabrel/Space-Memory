@@ -21,6 +21,7 @@ import { drowningDamage, lavaDangerAt, volcanoSpot, waterInteraction, waterWarni
 import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponIndex, nextLoadoutIndex, loadoutForGenre, rainEnabledFor, weaponAt, WEAPONS } from '../services/gameSwap'; // v315 loadout shooter // comandos-ecra-troca-arma-personagem-chuva-v223
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
+import { gameControlsVisible, previewTimeOfDay } from '../services/phoneTestFixes'; // v338
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe';
 import { ambientLifeFor, animSpeedForVelocity } from '../services/movementLife'; // v303 velocidade/vida // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
@@ -1094,9 +1095,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
   return (
     <div ref={rootRef} data-game-preview="memoria-semantica-recast-mapa-projeto-partilha-v238 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
-      className="fixed inset-0 z-50 bg-black text-zinc-100 overflow-hidden" role="dialog" aria-label="Jogo em tela cheia">
+      className="fixed inset-0 z-50 text-zinc-100 overflow-hidden" style={{background:'linear-gradient(180deg,#1d6fd1 0%,#9fd3f2 55%,#cfe8d8 100%)'}} role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
-      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear'}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:logic.perspective==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),firstPerson:logic.perspective==='first'} as any}
+      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear',timeOfDay:previewTimeOfDay(profileId,normalizeWorld3D(project.world).timeOfDay) as any}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:logic.perspective==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),firstPerson:logic.perspective==='first'} as any}
         quality={loadQuality()} imageById={imageById} focusId={hud.spectator?(hud.freeCam?'__spectator_cam__':hud.spectatorId||activeId||player.id):activeId||player.id} onError={()=>setThreeFailed(true)}
         projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponsOn?weaponAt(weaponIndex).id:'punho'}
         className="absolute inset-0 block w-full h-full touch-none" />}
@@ -1285,8 +1286,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
       {/* npc-ia-local-menus-agua-controlos-v225: menu personalizado Start/Loja/Configurações */}
       {(menuOpen||(paused&&!feedbackOpen))&&logic.menuEnabled&&(
-        <section className="absolute z-40 inset-x-0 bottom-0 grid place-items-center p-3 overflow-y-auto pointer-events-none" aria-label="Menu do jogo"> {/* v254 popup nao bloqueia camara */}
-          <div className={`pointer-events-auto w-full max-w-md rounded-3xl border p-4 text-center space-y-3 shadow-2xl ${logic.menuStyle==='neon'?'bg-zinc-950/95':logic.menuStyle==='fantasy'?'bg-[#1c1207]/95':logic.menuStyle==='racing'?'bg-[#160b0b]/95':'bg-zinc-950/92'}`}
+        <section className="absolute z-40 inset-0 grid place-items-center p-3 overflow-y-auto" aria-label="Menu do jogo"> {/* v254 popup nao bloqueia camara */}
+          <div className={`w-[min(92vw,28rem)] max-h-[86dvh] overflow-y-auto rounded-3xl border p-4 text-center space-y-3 shadow-2xl ${logic.menuStyle==='neon'?'bg-zinc-950/95':logic.menuStyle==='fantasy'?'bg-[#1c1207]/95':logic.menuStyle==='racing'?'bg-[#160b0b]/95':'bg-zinc-950/92'}`}
             style={{borderColor:logic.menuColor,boxShadow:`0 0 34px ${logic.menuColor}55`}}>
             <p className="text-4xl" aria-hidden>{logic.menuStyle==='fantasy'?'🏰':logic.menuStyle==='racing'?'🏁':logic.menuStyle==='neon'?'🕹️':'🎮'}</p>
             <h3 className="text-2xl font-black" style={{color:logic.menuColor}}>{logic.menuTitle||project.name}</h3>
@@ -1355,7 +1356,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         </section>)}
 
       {/* v278 analogico PSP (telemovel) · PC nao mostra pad */}
-      {touchUI&&<div className="absolute z-20 left-3 bottom-[max(16px,env(safe-area-inset-bottom))] w-[min(38vw,150px)] aspect-square rounded-full bg-white/10 backdrop-blur border border-white/25 touch-none select-none" aria-label="Analogico de movimento"
+      {touchUI&&gameControlsVisible(menuOpen)&&<div className="absolute z-20 left-3 bottom-[max(16px,env(safe-area-inset-bottom))] w-[min(38vw,150px)] aspect-square rounded-full bg-white/10 backdrop-blur border border-white/25 touch-none select-none" aria-label="Analogico de movimento"
         onPointerDown={(e)=>{e.preventDefault();startAudio();stickRef.current=e.pointerId;try{(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);}catch{/*ok*/}stickMove(e);}}
         onPointerMove={(e)=>{if(stickRef.current===e.pointerId)stickMove(e);}}
         onPointerUp={stickEnd} onPointerCancel={stickEnd} onLostPointerCapture={stickEnd} onContextMenu={(e)=>e.preventDefault()}>
@@ -1363,13 +1364,13 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <span className="absolute left-1.5 top-1/2 text-white/60 text-xs">◀</span><span className="absolute right-1.5 top-1/2 text-white/60 text-xs">▶</span>
         <span className="absolute left-1/2 top-1/2 w-[44%] aspect-square rounded-full bg-white/25 border border-white/40 shadow-xl" style={{transform:`translate(calc(-50% + ${stick.x*34}px),calc(-50% + ${stick.y*34}px))`}} />
       </div>}
-      {profile.crouchHint!=='—'&&touchUI&&<button type="button" {...hold('crouch')} className={`${btn} absolute z-20 left-[min(42vw,170px)] bottom-[max(16px,env(safe-area-inset-bottom))] min-w-[56px] min-h-[44px] px-2 text-[10px]`}>{profile.crouchHint.toUpperCase()}</button>}
+      {profile.crouchHint!=='—'&&touchUI&&gameControlsVisible(menuOpen)&&<button type="button" {...hold('crouch')} className={`${btn} absolute z-20 left-[min(42vw,170px)] bottom-[max(16px,env(safe-area-inset-bottom))] min-w-[56px] min-h-[44px] px-2 text-[10px]`}>{profile.crouchHint.toUpperCase()}</button>}
       {!touchUI&&<p className="absolute z-20 bottom-2 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/85 bg-black/55 rounded-full px-3 py-1.5 whitespace-nowrap">⌨️ WASD/setas mover · Espaço {profile.touch[0].hint} · J {profile.touch[1].hint||'ação'} · K {profile.touch[2].hint||'interagir'}{profileId==='sandbox-sports-shooter'?' · F disparar · L recarregar':''} · arrasta o rato: câmara</p>}
-      {touchUI&&profileId==='sandbox-sports-shooter'&&<button type="button" {...hold('shoot')} className={`${btn} absolute z-20 right-[76px] bottom-[min(52vw,196px)] min-w-[64px] min-h-[52px] px-1 flex-col !bg-red-500/85`} aria-label="Disparar"><span className="text-lg leading-none">🎯</span><span className="text-[9px] font-black leading-none">Disparar</span></button>}
+      {touchUI&&gameControlsVisible(menuOpen)&&profileId==='sandbox-sports-shooter'&&<button type="button" {...hold('shoot')} className={`${btn} absolute z-20 right-[76px] bottom-[min(52vw,196px)] min-w-[64px] min-h-[52px] px-1 flex-col !bg-red-500/85`} aria-label="Disparar"><span className="text-lg leading-none">🎯</span><span className="text-[9px] font-black leading-none">Disparar</span></button>}
 
       {/* Botões de ação estilo PSP */}
 
-      {touchUI&&<div className="absolute z-20 right-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 w-[min(38vw,142px)]" aria-label="Ações PSP">
+      {touchUI&&gameControlsVisible(menuOpen)&&<div className="absolute z-20 right-2 bottom-[max(14px,env(safe-area-inset-bottom))] grid grid-cols-2 gap-2 w-[min(38vw,142px)]" aria-label="Ações PSP">
         {profile.touch[1].hint?<button type="button" {...hold('attack')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">□</span><span className="text-[9px]">{profile.touch[1].hint}</span></button>:<span/>}
         {profile.touch[2].hint?<button type="button" {...hold('interact')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">△</span><span className="text-[9px]">{profile.touch[2].hint}</span></button>:<span/>}
         {profile.runHint!=='—'?<button type="button" {...hold('run')} className={`${btn} w-full aspect-square flex-col`}><span className="text-xl leading-none">○</span><span className="text-[9px]">{profile.runHint}</span></button>:<span/>}

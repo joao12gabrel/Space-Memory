@@ -57,6 +57,7 @@ import { Mascot } from './components/Mascot';
 import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion, hasUpdate } from './services/appVersion'; // v263 versao central; v329 hash de build
 import { cascadeDecision, contractReportLine, runGenreContract } from './services/genreContract'; // v329 contrato local autoridade + cascata quota
 import { continueItems, keyboardOpenFor } from './services/designSystem'; // v337
+import { updateDismissKey, lessonsCountOf, capLessons } from './services/phoneTestFixes'; // v338
 import { wantsManualDrawing } from './services/drawingHome'; // v331 desenho manual // v330 desenho app inteira: Continuar + fonte de verdade
 import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
@@ -431,8 +432,8 @@ export default function App() {
   const imageRunRef = useRef(0);
   const imageBusyRef = useRef(false);
   const [storageWarning, setStorageWarning] = useState('');
-  const [updateVersion, setUpdateVersion] = useState<number | null>(null); // v263
-  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (hasUpdate(v) && localStorage.getItem(`sm-update-dismissed-${v!.version}-${v!.hash}`) !== '1') setUpdateVersion(v!.version); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado) // v329 hash
+  const [updateVersion, setUpdateVersion] = useState<{version:number;hash:string} | null>(null); // v263 v338 hash junto
+  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (hasUpdate(v) && localStorage.getItem(updateDismissKey(v!.version, v!.hash)) !== '1') setUpdateVersion({version:v!.version,hash:v!.hash}); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado) // v329 hash
   useEffect(() => { const t = window.setTimeout(() => { void dailySerpApiStudy(loadSettings()).catch(() => {}); }, 5000); return () => window.clearTimeout(t); }, []); // v322 estudo SerpApi 1 género/dia, só com chave+orçamento
   useEffect(() => {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
@@ -551,14 +552,14 @@ export default function App() {
   const addLessonSilently = (lesson: Omit<LearnedLesson, 'id' | 'createdAt'>) => {
     if (!settings.autoLearnEnabled) return;
     recordLearningEvent(lesson.summary, lesson.context || lesson.category, lesson.sentiment); // v241
-    setLessons((prev) => [
+    setLessons((prev) => capLessons([
       {
         ...lesson,
         id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         createdAt: Date.now(),
       },
       ...prev,
-    ]);
+    ]));
   };
 
   const mutateProjectConversation = (
@@ -1866,7 +1867,7 @@ export default function App() {
           list = saved.list; recordBlueprintAttempt(part.prompt, bp.genre, bp.missingSystems, true);
           done.push(`✓ **${bp.title}** — ${bp.layout} Cena final: **${current.objects.length} objetos** com nomes únicos.${autoPart.corrected.length ? ` 🔀 Híbrido conferiu a cena com o plano e corrigiu: ${autoPart.corrected.join(' · ')}.` : ''} Guardado na Biblioteca.`); // v290 contagem final; v293 correção híbrida dita
         }
-        persistSavedGames(list); saveStudio3DProject(current); setActiveTab('studio3d');
+        persistSavedGames(list); saveStudio3DProject(current); // v338 resposta na conversa
         recordTabMemory('studio3d', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
@@ -1922,8 +1923,8 @@ export default function App() {
           const sim = simulateBlueprintEcs(bp);
           if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(made.project, bp)); made.project = auto.project; blueprintNote = `\n${blueprintMessage(bp, made.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}\n${ROLLBACK_CHAT_NOTE}`; } // v290 contagem final; v293 híbrido antes da mensagem; v294 rollback
           recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
-          saveStudio3DProject(made.project); setActiveTab('studio3d');
-          blueprintNote += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: made.project, relevantSources: validateGamePlan(text, blueprintSources).sources.length, onStatus: setThinkingStatus }); // v296 Super + confiança verificada
+          saveStudio3DProject(made.project); // v338 fica na conversa: resposta visível, abrir no Estúdio pelo cartão/sugestão
+          try { blueprintNote += await aiGameCheckNote(settings, { prompt: text, genre: bp.genre, label: bp.title, project: made.project, relevantSources: validateGamePlan(text, blueprintSources).sources.length, onStatus: setThinkingStatus }); } catch { blueprintNote += '\n⚠️ A validação IA não respondeu agora; o jogo ficou criado e guardado no Estúdio.'; } // v296 Super + confiança verificada · v338 erro não apaga a resposta
         }
         setThinkingStatus('🧬 Passo 5/5 · Fontes/datasets + memória da aba + auto-evolução…'); recordTabMemory('studio3d', projectId, text.slice(0, 240));
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
@@ -1934,6 +1935,8 @@ export default function App() {
         const combinedZero = made.ok ? parseCombinedGameImage(text) : null; // v264 combinado também nesta rota
         if (combinedZero) await runCombinedGameImage(combinedZero, projectId, convId);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Jogo do zero pelo chat: “${text.slice(0, 120)}”`, context: 'skill-criador-jogos-zero-fontes-datasets-imagem-v217: blueprint completo, fontes licenciadas/datasets, imagem->jogo, sandbox, auto-evolucao local.' });
+      } catch (e) { // v338 resposta sempre na conversa, mesmo com erro
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, { id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: `⚠️ Não consegui criar o jogo agora: ${e instanceof Error ? e.message : 'erro desconhecido'}. Nada foi confirmado como feito — tenta outra vez ou diz «cria já, sem perguntas, um jogo de futebol puro».`, createdAt: Date.now(), providerLabel: 'Skill criador de jogos · sandbox', suggestions: ['cria já, sem perguntas, um jogo de futebol puro', 'pré-visualizar jogo'] }]);
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
@@ -3309,11 +3312,11 @@ export default function App() {
 
       {updateVersion && (
         <div className="sm-update shrink-0 mx-3 mt-2 flex items-stretch gap-1.5">
-          <button type="button" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('v', String(updateVersion)); u.searchParams.set('r', String(Date.now())); void (async () => { try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map((r) => r.unregister())); const ks = await caches?.keys?.() || []; await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* sem SW */ } window.location.replace(u.toString()); })(); }}
+          <button type="button" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('v', String(updateVersion.version)); u.searchParams.set('r', String(Date.now())); void (async () => { try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map((r) => r.unregister())); const ks = await caches?.keys?.() || []; await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* sem SW */ } window.location.replace(u.toString()); })(); }}
             className="flex-1 min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 px-3 py-2 text-xs font-black text-left">
-            🔄 Nova versão v{updateVersion} pronta — toca para atualizar (estás na {APP_VERSION_LABEL}; dados/chaves ficam)
+            🔄 Nova versão v{updateVersion.version} pronta — toca para atualizar (estás na {APP_VERSION_LABEL}; dados/chaves ficam)
           </button>
-          <button type="button" aria-label="Dispensar aviso de atualização" onClick={() => { try { localStorage.setItem(`sm-update-dismissed-${updateVersion}`, '1'); } catch { /* privado */ } setUpdateVersion(null); }}
+          <button type="button" aria-label="Dispensar aviso de atualização" onClick={() => { try { localStorage.setItem(updateDismissKey(updateVersion.version, updateVersion.hash), '1'); } catch { /* privado */ } setUpdateVersion(null); }}
             className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-zinc-100 text-sm font-black">✕</button>
         </div>
       )}
@@ -3352,7 +3355,7 @@ export default function App() {
             activeProject={activeProject}
             activeConversation={activeConversation}
             activeRulesCount={applicableRules.length}
-            lessonsCount={lessons.length}
+            lessonsCount={lessonsCountOf(lessons)}
             memoryFactsCount={memoryProfile.facts.length}
             webSearchEnabled={settings.webSearchEnabled}
             reasoningMode={settings.reasoningMode}
@@ -3533,7 +3536,7 @@ export default function App() {
         activeProject={activeProject}
         activeConversationId={activeConversation.id}
         memoryFactsCount={memoryProfile.facts.length}
-        lessonsCount={lessons.length}
+        lessonsCount={lessonsCountOf(lessons)}
         onClose={() => setMenuOpen(false)}
         onNewConversation={() => handleCreateConversation()}
         onSelectConversation={handleSelectConversation}

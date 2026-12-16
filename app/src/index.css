@@ -290,3 +290,18 @@ body.kb-open .sm-continue, body.kb-open .sm-app-nav, body.kb-open .kb-nav { disp
   .sm-gallery { overflow-y: auto; }
   .sm-gallery-folders > div { max-height: 96px; }
 }
+
+/* falhas-telemovel-v338: teste v334/v335 no telemovel.
+   Banner em fluxo (nunca sobre o compositor), galeria/desenho sem
+   cortes a direita, cabecalho do desenho dobra em vez de cortar. */
+.sm-update { position: static; flex: 0 0 auto; max-width: 100%; }
+.sm-update button { min-height: 48px; }
+.sm-gallery, .sm-gallery * { min-width: 0; }
+.sm-gallery-toolbar button, .sm-gallery-toolbar label,
+.sm-gallery-search button, .sm-gallery-folders button { white-space: normal; overflow-wrap: anywhere; }
+.sm-drawing-header { max-width: 100dvw; }
+.sm-drawing-header button { flex: 0 1 auto; white-space: nowrap; }
+@media (max-width: 767px) {
+  .sm-drawing-header { row-gap: .35rem; }
+  .sm-gallery-toolbar > button, .sm-gallery-toolbar > label { flex: 1 1 42%; }
+}
