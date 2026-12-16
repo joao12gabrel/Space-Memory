@@ -18,6 +18,8 @@ import { applyTextureToObject, type TextureSource } from '../services/assets3d';
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyAllHybridFixes, applyHybridFix, autocorrectSceneAtCreation, diagnoseHybridFixes } from '../services/hybridFix'; // v287 hibrido um clique; v293 autocorreção cena×plano
 import { canRedoSceneEdit, latestSceneSnapshot, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from '../services/sceneSnapshots'; // v294 snapshot/rollback por edição
+import { generateClosedMap } from '../services/mapLife'; // v301 gerar mapa à vontade
+import { EDITABLE_SYSTEMS, blueprintHistoryState, editBlueprintCamera, editBlueprintSystem, redoBlueprint, undoBlueprint } from '../services/blueprintEditor'; // v305 blueprint editável/versões
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { applyBlueprintToProject, buildGameBlueprint } from '../services/gameBlueprintEcs'; // v267 seletor mapa fechado/género
 import { backupProjectIfUnsaved, deleteSavedGame, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, remixSavedGame, SAVED_GAMES_EVENT, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237+v245 projetos sincronizados/remix
@@ -366,6 +368,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}<span className="hidden sm:inline">{playing ? 'Pausar' : 'Reproduzir'}</span>
             </button>
             <button type="button" onClick={() => openFullscreen()} aria-label="Estúdio em tela cheia" className="min-h-[46px] px-3 rounded-xl bg-cyan-300 text-cyan-950 font-black text-xs">⛶<span className="hidden sm:inline"> Estúdio</span></button>
+            <button type="button" onClick={() => { snapshotBeforeEdit(project, 'Antes de gerar outro mapa'); const gen = generateClosedMap(project); update(gen.project); setSnapshotTick((t) => t + 1); setNotice(`🎲 ${gen.summary}`); }}
+              className="min-h-[42px] px-3 rounded-lg bg-amber-400 text-amber-950 text-xs font-black">🎲 Gerar mapa</button>
             <button type="button" onClick={onPreviewGame} className="min-h-[46px] px-3 rounded-xl bg-emerald-400 text-emerald-950 font-black text-xs flex items-center gap-1.5">
               <Gamepad2 className="w-4 h-4" /><span className="hidden sm:inline">Pré-visualizar</span><span className="sm:hidden">Jogar</span>
             </button>
@@ -889,6 +893,33 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                     className="w-full min-h-[44px] rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">✓ {f.actionLabel} — um clique</button>
                 </article>
               ))}
+            </div>); })()}
+          {/* v305 blueprint editável: sistemas/HUD/câmara do plano do jogo
+              aberto — a cena reage já, snapshot antes, versões guardadas. */}
+          {(() => { const bp = sanitizeGameLogic(project.game?.logic).blueprint; if (!bp) return null;
+            const hist = blueprintHistoryState(bp.title);
+            return (
+            <div className="rounded-xl bg-violet-400/8 border border-violet-300/30 p-2.5 space-y-2" aria-label="Blueprint editável do jogo">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-black flex-1">🧩 Blueprint · {bp.title} <span className="font-bold text-zinc-400">({bp.genre})</span></p>
+                <button type="button" disabled={!hist.canUndo} onClick={() => { snapshotBeforeEdit(project, 'Antes de voltar atrás no blueprint'); const r = undoBlueprint(project); if (r) { update(r.project); setNotice(r.note); } setSnapshotTick((t) => t + 1); }}
+                  className="min-h-[44px] px-3 rounded-lg bg-white/10 text-xs font-black disabled:opacity-40">↩ Blueprint anterior</button>
+                <button type="button" disabled={!hist.canRedo} onClick={() => { const r = redoBlueprint(project); if (r) { update(r.project); setNotice(r.note); } setSnapshotTick((t) => t + 1); }}
+                  className="min-h-[44px] px-3 rounded-lg bg-white/10 text-xs font-black disabled:opacity-40">↪ Refazer blueprint</button>
+              </div>
+              <p className="text-[11px] text-zinc-300">Liga/desliga sistemas e HUD do plano — o jogo reage já, sem reconstruir o mapa. Também pelo chat: «blueprint: liga minimapa». Dá «Fixe» e estes defaults ficam aprendidos para o género.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {EDITABLE_SYSTEMS.map(({ key, label }) => { const on = !!(bp.relevant || {})[key]; return (
+                  <button key={key} type="button" aria-pressed={on}
+                    onClick={() => { snapshotBeforeEdit(project, `Antes de editar blueprint: ${label}`); const r = editBlueprintSystem(project, key); if (r) { update(r.project); setNotice(r.note); } setSnapshotTick((t) => t + 1); }}
+                    className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${on ? 'bg-violet-300 text-violet-950 border-violet-200' : 'bg-white/7 border-white/12'}`}>{on ? '✓ ' : ''}{label}</button>); })}
+              </div>
+              <div className="flex flex-wrap gap-1.5" aria-label="Câmara do blueprint">
+                {([['behind','🎥 Atrás'],['first','🎥 1ª pessoa'],['side','🎥 Lateral'],['top','🎥 De topo']] as const).map(([mode, label]) => (
+                  <button key={mode} type="button" aria-pressed={bp.camera?.mode === mode}
+                    onClick={() => { snapshotBeforeEdit(project, 'Antes de mudar câmara do blueprint'); const r = editBlueprintCamera(project, mode); if (r) { update(r.project); setNotice(r.note); } setSnapshotTick((t) => t + 1); }}
+                    className={`min-h-[42px] px-3 rounded-full text-xs font-black border ${bp.camera?.mode === mode ? 'bg-violet-300 text-violet-950 border-violet-200' : 'bg-white/7 border-white/12'}`}>{label}</button>))}
+              </div>
             </div>); })()}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
             {slider('Gravidade', project.game?.gravity ?? DEFAULT_GAME3D.gravity, 4, 30, 1, (gravity) => update({ ...project, game: { ...DEFAULT_GAME3D, ...(project.game || {}), gravity } }), false)}

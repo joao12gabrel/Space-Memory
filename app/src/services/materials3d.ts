@@ -2,7 +2,7 @@
 // (sem downloads nem assets copiados). Desenhados em canvas dentro de cada
 // polígono projetado: madeira, pedra, relva, metal, tecido, armadura, lava,
 // gelo, tijolo, camuflado e xadrez — com luz/relevo simples para dar vida.
-export type Material3DKind = 'smooth' | 'wood' | 'stone' | 'grass' | 'metal' | 'fabric' | 'armor' | 'lava' | 'ice' | 'brick' | 'camo' | 'checker';
+export type Material3DKind = 'smooth' | 'wood' | 'stone' | 'grass' | 'metal' | 'fabric' | 'armor' | 'lava' | 'ice' | 'brick' | 'camo' | 'checker' | 'concrete' | 'asphalt' | 'canvas' | 'sand'; // v301 betão/asfalto/lona/areia: parede é parede, chão é chão
 export interface MaterialPreset { id: Material3DKind; label: string; icon: string; swatch: string; roughness: number; metallic: number; emissive: number }
 export const MATERIAL_PRESETS: MaterialPreset[] = [
   { id: 'smooth', label: 'Liso HD', icon: '✨', swatch: 'linear-gradient(135deg,#a7f3d0,#059669)', roughness: 0.32, metallic: 0.05, emissive: 0 },
@@ -17,6 +17,10 @@ export const MATERIAL_PRESETS: MaterialPreset[] = [
   { id: 'brick', label: 'Tijolo', icon: '🧱', swatch: 'repeating-linear-gradient(0deg,#7f1d1d 0 8px,#d6d3d1 8px 10px),repeating-linear-gradient(90deg,#991b1b 0 18px,#d6d3d1 18px 20px)', roughness: 0.9, metallic: 0, emissive: 0 },
   { id: 'camo', label: 'Camuflado', icon: '🎖️', swatch: 'radial-gradient(circle at 25% 30%,#365314 0 22%,transparent 23%),radial-gradient(circle at 70% 65%,#713f12 0 25%,transparent 26%),#4d7c0f', roughness: 0.85, metallic: 0, emissive: 0 },
   { id: 'checker', label: 'Xadrez', icon: '🏁', swatch: 'repeating-conic-gradient(#111827 0 25%,#f8fafc 0 50%) 0 0/16px 16px', roughness: 0.5, metallic: 0.05, emissive: 0 },
+  { id: 'concrete', label: 'Betão', icon: '🧱', swatch: 'radial-gradient(circle at 30% 40%,#cbd5e1,#64748b 75%)', roughness: 0.94, metallic: 0, emissive: 0 },
+  { id: 'asphalt', label: 'Asfalto', icon: '🛣️', swatch: 'radial-gradient(circle at 60% 30%,#4b5563,#111827 80%)', roughness: 0.97, metallic: 0, emissive: 0 },
+  { id: 'canvas', label: 'Lona', icon: '🥊', swatch: 'repeating-linear-gradient(0deg,#e7e5e4 0 3px,#d6d3d1 3px 6px)', roughness: 0.9, metallic: 0, emissive: 0 },
+  { id: 'sand', label: 'Areia', icon: '🏖️', swatch: 'radial-gradient(circle at 40% 35%,#fde68a,#d97706 85%)', roughness: 1, metallic: 0, emissive: 0 },
 ];
 export const materialPreset = (id?: string) => MATERIAL_PRESETS.find((m) => m.id === id) || MATERIAL_PRESETS[0];
 const WORDS: Array<[RegExp, Material3DKind]> = [
@@ -24,6 +28,8 @@ const WORDS: Array<[RegExp, Material3DKind]> = [
   [/\b(metal|aco|ferro|cromo)\b/, 'metal'], [/\b(tecido|pano|fabric|roupa)\b/, 'fabric'], [/\b(armadura|armor|escudo)\b/, 'armor'],
   [/\b(lava|magma|fogo)\b/, 'lava'], [/\b(gelo|ice|cristal)\b/, 'ice'], [/\b(tijolo|brick|parede)\b/, 'brick'],
   [/\b(camuflado|camo|militar)\b/, 'camo'], [/\b(xadrez|checker|quadriculado)\b/, 'checker'], [/\b(liso|smooth|hd)\b/, 'smooth'],
+  [/\b(bet[aã]o|concrete|cimento)\b/, 'concrete'], [/\b(asfalto|asphalt|alcatr[aã]o)\b/, 'asphalt'],
+  [/\b(lona|canvas|ringue)\b/, 'canvas'], [/\b(areia|sand)\b/, 'sand'],
 ];
 export function materialFromText(t: string): Material3DKind | null {
   return WORDS.find(([re]) => re.test(t))?.[1] || null;
@@ -73,7 +79,26 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
         ctx.fillStyle = mat === 'checker' ? ((row + Math.round(x / bw)) % 2 ? 'rgba(15,23,42,.72)' : 'rgba(248,250,252,.72)') : `rgba(${120 + hash(x + y + seed) * 70},45,32,.5)`;
         ctx.fillRect(x + 1, y + 1, bw - 2, bh - 2);
       }
-    } else if (mat === 'grass' || mat === 'fabric') {
+    } else if (mat === 'concrete' || mat === 'asphalt' || mat === 'sand') {
+      // v301 grão fino + juntas de placa (betão) — chão/parede com textura
+      // real, nunca quadrado liso. Pontinhos determinísticos, sem linhas.
+      const count = Math.max(24, Math.min(220, Math.round(w * h / (step * step * 0.9))));
+      for (let i = 0; i < count; i++) {
+        const cx = minX + hash(seed + i * 3.3) * w, cy = minY + hash(seed + i * 5.9) * h;
+        const r = 0.7 + hash(seed + i * 7.1) * (mat === 'sand' ? 1.4 : 2.2);
+        ctx.fillStyle = mat === 'asphalt'
+          ? (i % 4 ? 'rgba(255,255,255,.20)' : 'rgba(0,0,0,.5)')
+          : mat === 'sand' ? (i % 3 ? 'rgba(255,251,235,.5)' : 'rgba(146,64,14,.35)')
+          : (i % 3 ? 'rgba(255,255,255,.28)' : 'rgba(15,23,42,.32)');
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      }
+      if (mat === 'concrete') {
+        ctx.strokeStyle = 'rgba(15,23,42,.4)'; ctx.lineWidth = Math.max(1, step * 0.09);
+        const seam = step * 4.5;
+        for (let x = minX + seam; x < maxX; x += seam) { ctx.beginPath(); ctx.moveTo(x, minY); ctx.lineTo(x, maxY); ctx.stroke(); }
+        for (let y = minY + seam; y < maxY; y += seam) { ctx.beginPath(); ctx.moveTo(minX, y); ctx.lineTo(maxX, y); ctx.stroke(); }
+      }
+    } else if (mat === 'grass' || mat === 'fabric' || mat === 'canvas') {
       // graficos-3d-limpos-fullscreen-bola-v196: pontinhos/cerdas curtas,
       // nunca linhas longas atravessando a face (os "risquinhos" do terreno).
       const count = Math.max(8, Math.min(90, Math.round(w * h / (step * step * 2.4))));

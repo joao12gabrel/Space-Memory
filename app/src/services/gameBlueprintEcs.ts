@@ -11,6 +11,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { validateGamePlan } from './gameGenreBases';
 import { CITY_ROADS, CITY_SHOPS, carRoutePoints } from './cityLife'; // v297 cidade viva // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
 import { cleanHudForGenre } from './gameHud'; // v302 HUD só essencial do género
+import { applyLearnedDefaults, validateBlueprintSchema } from './blueprintEditor'; // v305 esquema + defaults aprendidos
 
 export const gameBlueprintEcsVersion = 'cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
@@ -24,6 +25,7 @@ export interface GameBlueprint {
   camera: { mode: string; yaw: number; pitch: number; zoom: number };
   palette: { sky: string; ground: string; accent: string; menu: string };
   relevant: Record<string, boolean>;
+  defaultsNote?: string; // v305 defaults aprendidos aplicados (ditos na mensagem)
 }
 type EcsEntity = { id: string; name: string; position: { x: number; z: number }; velocity?: { x: number; z: number }; health?: { current: number }; collectible?: true; obstacle?: true; custom?: Record<string, number> };
 const LEARN_KEY = 'sm_blueprint_attempts_v252';
@@ -254,7 +256,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
          { id: 'obstaculo', name: 'Obstáculo/desafio', components: ['position','obstacle','health'] },
          ...systems.filter((s) => s.created).map((s) => ({ id: `sistema-${s.id}`, name: s.name, components: ['position','custom'] }))];
   const pres = presentationFor(sceneKind, genre, env, promptT, variant);
-  return {
+  const built: GameBlueprint = {
     version: gameBlueprintEcsVersion,
     title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (variant === 'sandbox-football-shooter' ? 'Minecraft + Futebol + Shooter (híbrido triplo)' : variant === 'sandbox-football' ? 'Minecraft + Futebol (híbrido)' : /castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'city' ? 'Cidade Viva 3D' : genre === 'platform' ? 'Plataformas 3D' : variant === 'survival-waves' ? 'Sobrevivência FPS — ondas' : genre === 'fps' ? 'Shooter FPS' : genre === 'survival' ? 'Sobrevivência' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : 'Aventura 3D', // v290 título PT, sem género interno
     genre: endless ? 'endless' : fishing && !sandbox ? 'fishing' : genre || 'adventure', environment: env, variant, // v274 pesca nao herda adventure; v288 variant
@@ -276,6 +278,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     attempt: previous.length + 1, learnedFromPrevious: learned, seed: [...promptT].reduce((a,c)=>a+c.charCodeAt(0)*7,0) % 997, // v295 disposição da arena varia com o pedido
     ...pres,
   };
+  const withDefaults = applyLearnedDefaults(built); // v305 Fixe anterior manda nos defaults do género
+  return { ...withDefaults.bp, defaultsNote: withDefaults.note || undefined };
 }
 export function simulateBlueprintEcs(bp: GameBlueprint): { ok: boolean; entities: number; variables: Record<string, number>; detail: string } {
   const world = new World<EcsEntity>();
@@ -657,6 +661,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   return uniqueObjectNames(out);
 }
 export function applyBlueprintToProject(project: Studio3DProject, bp: GameBlueprint): Studio3DProject {
+  if (!validateBlueprintSchema(bp).ok) return project; // v305 nenhum blueprint inválido chega à cena
   const sim = simulateBlueprintEcs(bp);
   if (!sim.ok) return project;
   const logic = sanitizeGameLogic(project.game?.logic);
@@ -773,6 +778,7 @@ export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): 
     `• Sistemas: ${bp.systems.map((s) => `${s.name}${s.created ? ' (criado do zero)' : ''}`).join(' · ')}`,
     bp.missingSystems.length ? `• Não existia na aba e foi criado: ${bp.missingSystems.join(' · ')}.` : '• Todos os sistemas já existiam na aba Jogo 3D.',
     bp.learnedFromPrevious.length ? `• Aprendido da tentativa anterior: ${bp.learnedFromPrevious.join(' · ')}.` : '',
+    bp.defaultsNote ? `• ${bp.defaultsNote}` : '', // v305
     bp.sources.length ? `• Fontes relevantes usadas: ${bp.sources.map((s, i) => `[${i + 1}] ${s.title} (${s.origin}) ${s.url}${s.attribution ? ` · ${s.attribution}` : ''}`).join(' · ')}` : '• Fontes: nenhuma fonte relevante deste género voltou (irrelevantes fora); plano pela base do género, sem inventar referências.',
   ].filter(Boolean).join('\n');
 }

@@ -16,6 +16,7 @@ import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v
 import { sanitizeStudio3DProject, defaultStudio3DProject, type Studio3DProject } from './services/studio3d'; // v275 repor limpo // v239 validar jogo partilhado
 import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, sanitizeGameLogic, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
 import { parseWeaponChatEdit } from './services/genreAccessories'; // v302 editar arma/efeito/HUD pelo chat via hibrido
+import { editBlueprintCamera, editBlueprintSystem, learnBlueprintDefaults, parseBlueprintChatEdit } from './services/blueprintEditor'; // v305 blueprint editável por chat + defaults do Fixe
 import { WEAPONS } from './services/gameSwap'; // v300 nomes das armas
 import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
 import {
@@ -31,6 +32,7 @@ import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBl
 import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
 import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
 import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, objectiveResearchQueries, recordResearch, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende
+import { applyFeedbackToVisualRefs, collectVisualReferences, compareSceneWithReferences, markVisualRefsReused, recordVisualRefs, reusableVisualRefs, visualRefsNote } from './services/visualGameReferences'; // referências visuais do género + comparação com a cena
 import { appliedLearningNote, recordGenreDiagnosis } from './services/fpsLife'; // v298 autoaprendizagem no ciclo
 import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
 import { generateClosedMap } from './services/mapLife'; // v301 gerar mapa à vontade
@@ -303,7 +305,20 @@ async function aiGameCheckNote(settings: AppSettings, input: {
   const final = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0, aiVerdict: result.verdict, visionRan: !!image && result.ran });
   const visionNote = image && result.ran ? 'Visão da cena: sim (fotografia reduzida da cena aplicada).' : 'Visão da cena: não — comparei dados × plano (sem fotografia/modelo de visão agora).';
   const missingNote = result.verdict?.missing.length ? `\n🛠 Para corrigir num clique/chat: diz “corrige: ${result.verdict.missing.slice(0, 3).join(', ')}” ou abre Jogo 3D → Jogo jogável → Híbrido.` : '';
-  return `\n${confidenceLine(final, result.note)} ${visionNote}${missingNote}${learned ? `\n${learned}` : ''}`;
+  // Referências visuais do género (licenciadas/YouTube leve) comparadas com
+  // a fotografia da cena; aprendidas por género como a pesquisa de texto.
+  let visualNote = '';
+  try {
+    const vGenre = guessResearchGenre(`${input.genre} ${input.prompt}`);
+    const reusedRefs = reusableVisualRefs(vGenre);
+    const refs = reusedRefs ? reusedRefs.refs : await collectVisualReferences(settings, input.prompt);
+    if (reusedRefs) markVisualRefsReused(vGenre);
+    const comparison = await compareSceneWithReferences(settings, { prompt: input.prompt, genre: vGenre, sceneImageDataUrl: image || undefined, refs });
+    if (!reusedRefs && refs.length) recordVisualRefs(vGenre, refs, [...comparison.divergences, ...comparison.missing]);
+    const fixList = [...comparison.divergences, ...comparison.missing.map((m) => `falta: ${m}`), ...comparison.extra.map((e) => `a mais: ${e}`)];
+    visualNote = `\n${visualRefsNote(refs, { reused: !!reusedRefs, genre: vGenre, serpApiOn: !!settings.serpApiKey?.trim() })}\n${comparison.note}${fixList.length ? `\n🎨 Divergências face às referências: ${fixList.slice(0, 5).join(' · ')}. Para corrigir: diz “corrige: ${fixList[0]}” ou Jogo 3D → Jogo jogável → Híbrido.` : ''}`;
+  } catch { visualNote = '\n🖼 Referências visuais: falhou a recolha/comparação agora — sem referências inventadas.'; }
+  return `\n${confidenceLine(final, result.note)} ${visionNote}${missingNote}${visualNote}${learned ? `\n${learned}` : ''}`;
 }
 
 export default function App() {
@@ -1225,7 +1240,8 @@ export default function App() {
       const fbProject = loadStudio3DProject();
       const fbGenre = String(fbProject.game?.controlProfile || '');
       const learnedRule = fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
-      const researchFbNote = fbFirst.vote !== 'mid' ? applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note) : ''; // v302
+      const researchFbNote = fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
+      const defaultsNote = fbFirst.vote === 'up' ? learnBlueprintDefaults(fbProject) : null; // v305 Fixe guarda defaults do género
       let fbAiNote = '';
       if (fbFirst.vote === 'down') {
         setIsThinking(true); setThinkingStatus('🧠 A validar o «Não fixe» com IA Super + visão da cena…');
@@ -1238,7 +1254,7 @@ export default function App() {
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${researchFbNote ? `\n${researchFbNote}` : ''}${fbAiNote} Não alterei o jogo nem tratei isto como código.`,
+        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${researchFbNote ? `\n${researchFbNote}` : ''}${defaultsNote ? `\n${defaultsNote}` : ''}${fbAiNote} Não alterei o jogo nem tratei isto como código.`,
         createdAt: Date.now(), providerLabel: 'Feedback · local',
         suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
       }]);
@@ -1554,6 +1570,25 @@ export default function App() {
     // v302 edição de arma/efeito/HUD pelo chat via híbrido: aplica direto
     // no jogo aberto (snapshot antes, «voltar atrás» desfaz), sem código
     // para copiar. Criação de jogo novo continua a vencer (v251).
+    // v305 blueprint editável pelo chat: «blueprint: liga minimapa /
+    // desliga moedas / câmara primeira pessoa» aplica no jogo aberto
+    // (snapshot antes; versão anterior do blueprint guardada).
+    const bpEdit = localCmdsEnabled && !isGameCreationPrompt(text) ? parseBlueprintChatEdit(text) : null;
+    if (bpEdit) {
+      const sceneNow = loadStudio3DProject();
+      snapshotBeforeEdit(sceneNow, 'Antes de editar o blueprint pelo chat');
+      const r = bpEdit.camera ? editBlueprintCamera(sceneNow, bpEdit.camera)
+        : bpEdit.key ? editBlueprintSystem(sceneNow, bpEdit.key, bpEdit.on) : null;
+      if (r) { saveStudio3DProject(r.project); setActiveTab('studio3d'); }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: r ? `${r.note}\n${ROLLBACK_CHAT_NOTE}` : '🧩 O jogo aberto ainda não tem blueprint guardado — cria um jogo pelo chat e depois edita o blueprint aqui ou no painel Jogo jogável.',
+        createdAt: Date.now(), providerLabel: 'Blueprint editável · v305',
+        suggestions: ['blueprint: liga minimapa', 'pré-visualizar jogo', 'voltar atrás'],
+      }]);
+      return;
+    }
+
     const weaponEdit = localCmdsEnabled && !isGameCreationPrompt(text) ? parseWeaponChatEdit(text) : null;
     if (weaponEdit) {
       const sceneNow = loadStudio3DProject();
@@ -2637,7 +2672,7 @@ export default function App() {
     );
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
-    if (vote !== 'mid') applyFeedbackToResearch(vote, guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`), note); // v302 Fixe confirma pesquisa, Não fixe força nova
+    if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); } // v302 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
     recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,
