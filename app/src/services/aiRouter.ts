@@ -28,6 +28,7 @@ import { searchSerpApiSources } from './serpApiResearch'; // v289 SerpApi opcion
 import { searchGiantBombConcepts, searchWikidataGames } from './gameDataSources'; // v324 conceitos/mecanicas + factos CC0
 import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
+import { buildAppIdentityBlock, capabilityAnswerIssues } from './appIdentity'; // v353 identidade/capacidades do chat
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -515,7 +516,8 @@ function buildSystemInstruction(
   memoryBlock: string,
   reasoningMode: ReasoningMode = 'medium',
   prompt = '',
-  skills: SpaceSkill[] = []
+  skills: SpaceSkill[] = [],
+  imageGenerationEnabled = false
 ): string {
   const activeRules = rules.filter((r) => r.active).map((r) => `- (${r.scope}) ${r.text}`);
   const profile = REASONING_PROFILES[reasoningMode];
@@ -529,6 +531,7 @@ function buildSystemInstruction(
 
   return [
     userName.trim() ? `És a Space Memory, assistente pessoal do ${userName.trim()}.` : 'És a Space Memory, assistente pessoal desta pessoa.',
+    buildAppIdentityBlock(imageGenerationEnabled), // v353
     'Responde sempre em português de Portugal (pt-PT), claro, direto e profissional. NÃO repitas nem reformules a pergunta, NÃO comeces com «Claro!»/«Como respondi…» e não faças texto longo sem necessidade. Primeira frase = resposta. Tabelas Markdown só com poucas linhas e células curtas.',
     'FERRAMENTAS: a pesquisa já foi executada pela app antes de te chamar. NUNCA devolvas JSON de ferramenta/função (ex.: {"tool":"search"...}), nunca simules uma chamada; responde diretamente com o que sabes e com as fontes fornecidas.',
     'CONTEXTO/FOLLOW-UP: pedidos como «mais detalhes», «continua» ou uma citação referem-se à mensagem citada/última resposta — desenvolve esse tema com informação NOVA, sem repetir a resposta anterior nem pedir o contexto outra vez.',
@@ -1141,7 +1144,8 @@ export async function sendChatMessage(params: {
     memoryBlock,
     reasoningMode,
     prompt,
-    skills
+    skills,
+    settings.imageGenerationEnabled === true
   );
   if (!settings.webSearchEnabled && !visionJsonOnly && !visionRawOnly) {
     systemPrompt += '\nPESQUISA DESLIGADA: o utilizador desligou a pesquisa web. Não afirmes que pesquisaste nem que leste links; responde só com o contexto da conversa e assinala limites.';
@@ -1235,6 +1239,21 @@ export async function sendChatMessage(params: {
       else content = 'A pesquisa foi executada, mas nenhum modelo devolveu uma resposta legível agora. Toca em enviar outra vez — o contexto desta conversa está guardado.';
     } else {
       content = stripToolCallLeaks(content);
+    }
+    // v353 identidade: negação de edição/desvio externo ou capacidades
+    // incompletas nunca chegam ao utilizador — modelo real reescreve com
+    // o bloco de capacidades; sem reescrita, mantém-se o rascunho (nunca
+    // resposta enlatada local a fingir modelo).
+    const identityIssues = capabilityAnswerIssues(prompt, content);
+    if (identityIssues.length && !isOutOfBudget()) {
+      onStatus?.('A corrigir a resposta com as capacidades reais da app…');
+      const rewritten = await callVerifierModel(settings, label,
+        `Reescreve a resposta em português de Portugal corrigindo estes problemas: ${identityIssues.join('; ')}.\n${buildAppIdentityBlock(settings.imageGenerationEnabled === true)}\nPrimeira frase = resposta. NUNCA devolvas JSON de ferramenta.`,
+        `Pedido: ${prompt}\n\nRascunho a corrigir:\n${content.slice(0, 6000)}`,
+        verifierTimeout(), signal, 0.35, VERIFIER_BUDGET[reasoningMode].maxTokens);
+      if (rewritten && !isToolCallOnly(rewritten.text) && capabilityAnswerIssues(prompt, rewritten.text).length < identityIssues.length) {
+        content = stripToolCallLeaks(rewritten.text); collaborators.push(rewritten.label);
+      }
     }
     // v136 anti-repetição em follow-ups («mais detalhes» ≠ mesma resposta)
     if (!hasVisionAttachments && lastAssistantAnswer && (isFollowUpPrompt(prompt) || quotedContext) && answerSimilarity(lastAssistantAnswer, content) > 0.72) {
