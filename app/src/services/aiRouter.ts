@@ -25,6 +25,7 @@ import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pess
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
 import { searchSerpApiSources } from './serpApiResearch'; // v289 SerpApi opcional
+import { searchGiantBombConcepts, searchWikidataGames } from './gameDataSources'; // v324 conceitos/mecanicas + factos CC0
 import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
@@ -305,6 +306,14 @@ export async function searchWebWithSources(
     // 2c. v289 SerpApi opcional (250 pesquisas/mês no plano grátis atual):
     // fontes web amplas para validar regras/géneros. Só com chave da pessoa;
     // query minimizada, direto do aparelho, sem chave em fontes/logs/backups.
+    // 2d. v324 Giant Bomb concepts (mecanicas) so com chave dele +
+    // Wikidata CC0 sem chave — alimentam regras/referencias por genero.
+    if (settings.giantBombKey?.trim()) {
+      tasks.push(searchGiantBombConcepts(cleanQuery, settings.giantBombKey, { signal })
+        .then((rows) => rows.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, date: today, origin: r.origin, license: r.license }))).catch(() => []));
+    }
+    tasks.push(searchWikidataGames(cleanQuery, { signal })
+      .then((rows) => rows.map((r) => ({ title: r.title, url: r.url, snippet: r.snippet, date: today, origin: r.origin, license: r.license }))).catch(() => []));
     if (settings.serpApiKey?.trim()) {
       tasks.push(searchSerpApiSources(cleanQuery, settings.serpApiKey, today, { signal }).catch(() => []));
     }

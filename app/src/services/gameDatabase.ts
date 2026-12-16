@@ -28,6 +28,8 @@ export const LICENSED_ASSET_CATALOG: LicensedAssetEntry[] = [
   { name: 'Poly Haven texturas/HDRI/modelos', kind: 'texture', source: 'Poly Haven', license: 'CC0', url: 'https://polyhaven.com/', genres: ['city', 'adventure', 'sandbox', 'horror', 'racing'] },
   { name: 'Openverse imagens CC0/CC BY', kind: 'reference', source: 'Openverse', license: 'por imagem (CC0/CC BY)', url: 'https://openverse.org/', genres: ['*'] },
   { name: 'Wikimedia Commons imagens livres', kind: 'reference', source: 'Wikimedia Commons', license: 'por ficheiro', url: 'https://commons.wikimedia.org/', genres: ['*'] },
+  { name: 'Quaternius packs low-poly animados (verificar licença por pack)', kind: 'glb', source: 'Quaternius', license: 'CC0 na maioria; QAL em kits recentes', url: 'https://quaternius.com/', genres: ['adventure', 'sandbox', 'city', 'horror', 'tower', 'hide'] },
+  { name: 'OpenGameArt arte/áudio (só CC0/CC-BY com atribuição)', kind: 'reference', source: 'OpenGameArt', license: 'por item (evitar GPL/share-alike)', url: 'https://opengameart.org/', genres: ['*'] },
   { name: 'FreeToGame screenshots de referência', kind: 'reference', source: 'FreeToGame', license: 'referência apenas, nunca copiar', url: 'https://www.freetogame.com/', genres: ['*'] },
 ];
 export function assetsForGenre(genre: string): LicensedAssetEntry[] {
