@@ -1052,9 +1052,12 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           // v251 noite/pôr do sol pedidos no prompt: céu e luz mudam mesmo.
           const tod = w.timeOfDay;
           scene.background.set(tod === 'night' ? '#0b1026' : tod === 'sunset' ? '#f2a65a' : '#79b8ec');
-          scene.fog.color.set(tod === 'night' ? '#141b38' : tod === 'sunset' ? '#f6c177' : '#a9cdf2');
-          hemi.intensity = tod === 'night' ? 0.75 : tod === 'sunset' ? 0.8 : 1.15; // v274 noite visivel, nunca preto
-          sun.intensity = tod === 'night' ? 1.0 : tod === 'sunset' ? 1.7 : 2.6;
+          scene.fog.color.set(tod === 'night' ? '#0d1329' : tod === 'sunset' ? '#f6c177' : '#a9cdf2');
+          // v311 noite escurece de verdade (paredes/chão claros demais no
+          // teste): luz ambiente/sol baixos + exposição menor, sem preto total.
+          hemi.intensity = tod === 'night' ? 0.32 : tod === 'sunset' ? 0.8 : 1.15;
+          sun.intensity = tod === 'night' ? 0.38 : tod === 'sunset' ? 1.7 : 2.6;
+          renderer.toneMappingExposure = tod === 'night' ? 0.62 : tod === 'sunset' ? 0.95 : 1.08;
           sun.color.set(tod === 'night' ? '#bcd3ff' : '#fff1cf');
           sunSprite.visible = tod !== 'night';
           renderer.render(scene, cam);

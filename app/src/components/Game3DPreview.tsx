@@ -34,7 +34,8 @@ import { recordTestFeedback } from '../services/gameCamera';
 import { carRoutePoints, pedestrianRoutePoints, stepPedestrian, stepTrafficCar } from '../services/cityLife'; // v297 cidade viva
 import { loadYuka, yukaSteeringVelocity } from '../services/auxEngine'; // v297 Yuka preguiçoso // v256 feedback de cada teste
 import { viewmodelPose, viewmodelState } from '../services/fpsLife'; // v298 braço+arma 1ª pessoa
-import { ENDLESS_POWERUPS, endlessPowerupForRow } from '../services/genreAccessories'; // v300 power-ups endless + HUD arma
+import { ENDLESS_POWERUPS, endlessPowerupForRow } from '../services/genreAccessories';
+import { advanceFightRound, fightRoundLabel, fightRoundWinner, newFightRoundState, type FightRoundState } from '../services/fightingRounds'; // v311 rondas luta // v300 power-ups endless + HUD arma
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
@@ -49,7 +50,7 @@ interface Runtime {
   activeId:string;weaponIndex:number;weaponSwapUntil:number;swapStart:number;pendingSwapId:string;swapApplied:boolean;faceRy:number; // v223
   spectator:boolean;spectatorId:string;freeCam:boolean;freeX:number;freeZ:number;diedAt:number;respawnAt:number;dead:boolean; // v224 espectador/respawn
   ammo:AmmoState;ammoByWeapon:Map<number,AmmoState>;feed:KillFeedEntry[];checkpoint:{x:number;z:number;label:string}|null;
-  powerCollected:Map<string,number>;powerUntil:Record<string,number>;brainAttackAt:Map<string,number>;cityWp:Map<string,number>;yuka:unknown;speedUntil:number;jumpUntil:number;roundEnded:boolean;
+  powerCollected:Map<string,number>;powerUntil:Record<string,number>;fight:FightRoundState;fightRoundStart:number;brainAttackAt:Map<string,number>;cityWp:Map<string,number>;yuka:unknown;speedUntil:number;jumpUntil:number;roundEnded:boolean;
   vehicleId:string;vehicles:Map<string,{x:number;z:number;ry:number}>; // v229 conduzir
   envLast:Map<string,number>;envLastAny:number;envCheckAt:number;deathReason:string; // v232
   fishState:'idle'|'cast'|'bite';fishBiteAt:number;fishEscapeAt:number;goalAt:number; // v283 pesca/golo
@@ -219,7 +220,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:(profileId==='fps'||profileId==='survival'||hybridShooter)?performance.now()+3500:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...((profileId==='sports'||profileId==='sandbox-sports'||profileId==='sandbox-sports-shooter')?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:logic.weaponIndex??(profileId==='fps'||logic.systems.ammoEnabled?3:0),weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),powerUntil:{},brainAttackAt:new Map(),cityWp:new Map(),yuka:null,speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...((profileId==='sports'||profileId==='sandbox-sports'||profileId==='sandbox-sports-shooter')?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:logic.weaponIndex??(profileId==='fps'||logic.systems.ammoEnabled?3:0),weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),powerUntil:{},fight:newFightRoundState(),fightRoundStart:0,brainAttackAt:new Map(),cityWp:new Map(),yuka:null,speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -282,7 +283,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       playGameAudio(audioProfileRef.current,'win'); fx('confetti',rt.body.x,rt.body.y+0.8,rt.body.z,1);
     };
     const handleDeath=(now:number,reason='Jogador morreu')=>{
-      if(profileId==='sports'||profileId==='fishing'||profileId==='puzzle')return; // v282 genero sem morte: futebol/pesca/puzzle nunca 'morreste'
+      if(profileId==='sports'||profileId==='fishing'||profileId==='puzzle'||profileId==='fighting')return; // v282+v311 luta: KO decide a ronda, não morte genérica
       if(rt.dead)return; rt.dead=true; rt.diedAt=now; rt.respawnAt=respawnReadyAt(now,logic.systems);
       rt.deathReason=reason; feed(`💀 ${reason}`,now); fireLogic('death',now); playGameAudio(audioProfileRef.current,'death'); if(logic.presentation.crowdSounds)playGameAudio(audioProfileRef.current,'boo'); shake(1);
       if(shouldEnterSpectator(rt.lives,logic.systems)) enterSpectator(now,reason);
@@ -293,7 +294,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const hurt=(amount:number,now:number,reason:string)=>{ if(profileId==='sports'||profileId==='fishing'||profileId==='puzzle')return; // v282 sem dano/morte herdados
       if(rt.dead||rt.cheatsOn.has('god'))return; // v245 vida infinita
       rt.health=damageHealth(rt.health,amount); syncLives();
-      if(rt.health<=0)handleDeath(now,reason); };
+      if(rt.health<=0&&profileId!=='fighting')handleDeath(now,reason); }; // v311 KO da ronda trata abaixo
     const heal=(amount:number)=>{ rt.health=healHealth(rt.health,amount,logic.hud.healthMax); syncLives(); };
     // v218 logica ilimitada: regras do projeto disparam nos eventos reais
     const fireLogic=(trigger:Parameters<typeof evaluateLogicRules>[1],now:number)=>{
@@ -370,7 +371,24 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         // v224 espectador/respawn/recarregar/ronda/power-ups temporarios
         { const before=rt.ammo; rt.ammo=finishReload(rt.ammo,logic.systems,now);
           if(before.reloadingUntil&&!rt.ammo.reloadingUntil){say(`🧨 Recarregado ${rt.ammo.magazine}/${rt.ammo.reserve}`,now);fireLogic('reload',now);} }
-        if(!rt.roundEnded&&roundExpired(rt.elapsed,logic.systems)){rt.roundEnded=true;
+        if(profileId==='fighting'&&!rt.fight.finished){ // v311 rondas melhor de 3: KO/tempo, vitórias, reposição
+          const rivalObj=project.objects.find(o=>o.role==='enemy'&&o.visible);
+          const rivalSt=rivalObj?rt.actors.get(rivalObj.id):undefined;
+          const rivalMax=rivalObj?.actorHealth??10;
+          const rivalPct=rivalSt?Math.max(0,rivalSt.health)/rivalMax*100:100;
+          const timeUp=rt.elapsed-rt.fightRoundStart>=rt.fight.roundSeconds;
+          const end=fightRoundWinner(rt.health,rivalPct,timeUp);
+          if(end){const prev=rt.fight;rt.fight=advanceFightRound(prev,end);
+            rt.blueprintVars.ronda=rt.fight.round;rt.blueprintVars.vitorias_jogador=rt.fight.winsPlayer;rt.blueprintVars.vitorias_rival=rt.fight.winsRival;rt.blueprintVars.tempo_ronda=rt.fight.roundSeconds;
+            const label=end==='draw'?'Empate na ronda':end.endsWith('player')?'Ganhaste a ronda!':'Rival ganhou a ronda';
+            if(rt.fight.finished){rt.state=rt.fight.winner==='player'?'won':'lost';say(`🥊 ${label} — combate ${rt.fight.winsPlayer}–${rt.fight.winsRival}. ${rt.fight.winner==='player'?'Vitória!':'Derrota.'}`,now);feed(`🥊 Fim do combate ${rt.fight.winsPlayer}–${rt.fight.winsRival}`,now);}
+            else{say(`🥊 ${label} · ${fightRoundLabel(rt.fight)}`,now);feed(`🥊 ${fightRoundLabel(rt.fight)}`,now);
+              rt.health=logic.hud.healthMax;rt.dead=false;rt.body.x=player.x;rt.body.z=player.z||0;rt.body.vx=0;rt.body.vz=0;
+              if(rivalSt&&rivalObj){rivalSt.dead=false;rivalSt.health=rivalMax;rivalSt.x=rivalObj.x;rivalSt.z=rivalObj.z||0;rivalSt.vx=0;rivalSt.vz=0;}
+              rt.fightRoundStart=rt.elapsed;}
+            if(logic.presentation.crowdSounds)playGameAudio(audioProfileRef.current,'cheer');}
+        }
+        if(profileId!=='fighting'&&!rt.roundEnded&&roundExpired(rt.elapsed,logic.systems)){rt.roundEnded=true;
           // v277 futebol: apito final decide pelo placar/golos, nunca mata o
           // jogador nem acaba cedo por scoreTarget herdado de outro genero.
           if(profileId==='sports'){const golos=rt.blueprintVars.golos||0;rt.state=golos>0?'won':'lost';say(golos>0?`🏁 Apito final — ganhaste ${golos} golo(s)!`:'🏁 Apito final — sem golos desta vez',now);feed('🏁 Apito final',now);}
@@ -788,7 +806,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const dist=Math.floor(rt.distance);if(frame%8===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),camX:rt.camX,camY:rt.camY,camZ:rt.camZ,power:ENDLESS_POWERUPS.filter(d=>(rt.powerUntil[d.id]||0)>now).map(d=>`${d.icon} ${Math.ceil(((rt.powerUntil[d.id]||0)-now)/1000)}s`).join(' '),vm:viewmodelState({firing:now<rt.attackUntil,reloading:now<rt.ammo.reloadingUntil,aiming:profileId==='fps'&&perspectiveRef.current==='first'&&active.has('camera'),crouching:active.has('crouch'),inCover:inCoverRef.current,sprinting:active.has('run'),moving:Math.hypot(rt.body.vx,rt.body.vz)>0.45})})); // v218 · v298 viewmodel
+            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:profileId==='fighting'?Math.max(0,Math.ceil(rt.fight.roundSeconds-(rt.elapsed-rt.fightRoundStart))):roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),camX:rt.camX,camY:rt.camY,camZ:rt.camZ,power:ENDLESS_POWERUPS.filter(d=>(rt.powerUntil[d.id]||0)>now).map(d=>`${d.icon} ${Math.ceil(((rt.powerUntil[d.id]||0)-now)/1000)}s`).join(' '),vm:viewmodelState({firing:now<rt.attackUntil,reloading:now<rt.ammo.reloadingUntil,aiming:profileId==='fps'&&perspectiveRef.current==='first'&&active.has('camera'),crouching:active.has('crouch'),inCover:inCoverRef.current,sprinting:active.has('run'),moving:Math.hypot(rt.body.vx,rt.body.vz)>0.45})})); // v218 · v298 viewmodel
       }
 
       const endlessWorld=world.mode==='endless';
@@ -1069,7 +1087,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {logic.hud.ammoEnabled&&logic.systems.ammoEnabled&&<span className="font-black" aria-label="Munições">🧨 {hud.reloading?'…':hud.ammo}/{hud.reserve}</span>}
         {weaponsOn&&<button type="button" onClick={()=>{startAudio();weaponRequestRef.current=true;}} aria-label={`Arma atual ${weaponAt(weaponIndex).name}. Tocar para trocar de arma`} className={`font-black rounded-full bg-black/55 backdrop-blur border border-white/25 px-2.5 ${logic.weaponHudStyle==='grande'?'text-base py-1.5':logic.weaponHudStyle==='discreto'?'text-[11px] py-0.5 opacity-80':'text-sm py-1'}`}>{weaponAt(weaponIndex).icon} {weaponAt(weaponIndex).name}{logic.weaponEffect&&logic.weaponEffect!=='nenhum'?` · ${logic.weaponEffect}`:''} 🧨{hud.reloading?'…':hud.ammo}/{hud.reserve} ⇄ {weaponAt(weaponIndex+1).icon}</button>}
         {!!hud.power&&<span className="font-black rounded-full bg-black/55 backdrop-blur border border-white/25 px-2.5 py-1 text-sm" aria-label="Power-up ativo">{hud.power}</span>}
-        {Object.entries(hud.vars||{}).filter(([k])=>['golos','peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas','onda','inimigos_restantes'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k==='onda'?'Onda atual':k==='inimigos_restantes'?'Inimigos restantes da onda':k}>{k==='golos'?'⚽':k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':k==='onda'?'🌊 Onda':k==='inimigos_restantes'?'👹 restam':'🧩'} {k==='onda'||k==='inimigos_restantes'?'':`${k} `}{Math.round(Number(v)||0)}</span>)} // v295 contador de onda no HUD
+        {Object.entries(hud.vars||{}).filter(([k])=>['golos','peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas','onda','inimigos_restantes'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k==='onda'?'Onda atual':k==='inimigos_restantes'?'Inimigos restantes da onda':k}>{k==='golos'?'⚽':k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':k==='onda'?'🌊 Onda':k==='inimigos_restantes'?'👹 restam':'🧩'} {k==='onda'||k==='inimigos_restantes'?'':`${k} `}{Math.round(Number(v)||0)}</span>)}
         <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         {!menuOpen&&<button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>}
@@ -1091,6 +1109,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <div className="absolute inset-0" style={{background:'repeating-linear-gradient(90deg,transparent 0 18px,rgba(0,0,0,.55) 18px 20px)'}}/>
         </div>
       </div>}
+      {profileId==='fighting'&&(()=>{const rival=project.objects.find(o=>o.role==='enemy'&&o.visible);const rivalMax=rival?.actorHealth??10;const rivalHp=rival?Math.max(0,hud.actors[rival.id]?.health??rivalMax):rivalMax;const rivalPct=Math.round(rivalHp/rivalMax*100);return <div className="absolute z-20 top-[68px] right-[64px] w-[min(42vw,220px)]" role="meter" aria-label={`Vida do rival ${rivalPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rivalPct}>
+        <div className="flex items-center justify-end gap-1.5 text-[11px] font-black drop-shadow"><span>🥊 Ronda {hud.vars.ronda||1}/3 · Vitórias {hud.vars.vitorias_jogador||0}–{hud.vars.vitorias_rival||0} · Rival {rivalPct}%</span></div>
+        <div className="relative h-3.5 rounded-[4px] bg-black/70 border border-white/40 overflow-hidden shadow-lg"><div className="absolute inset-y-0 right-0 bg-violet-400 transition-[width] duration-200" style={{width:`${rivalPct}%`}}/></div>
+      </div>;})()}
       {!!hud.message&&<div className="absolute z-20 top-[152px] left-1/2 max-w-[92vw] text-center -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
       {!!hud.missionLabel&&<div className="absolute z-20 top-[198px] left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-amber-400/90 text-amber-950 font-black text-xs max-w-[92vw] truncate" aria-label="Missão atual">{hud.missionLabel}</div>}
       {logic.staminaEnabled!==false&&hud.stamina<99&&<div className="absolute z-20 left-[64px] top-[116px] w-[min(38vw,170px)]" role="meter" aria-label="Fôlego" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.stamina}>

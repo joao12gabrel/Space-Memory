@@ -66,6 +66,25 @@ export function stripNegatedTerms(text: string): string {
   t = t.replace(neg, ' ');
   return t.replace(/\s+/g, ' ').trim();
 }
+/** v311 género PURO explícito («futebol puro», «só luta», «sem híbrido»):
+ * nasce limpo à primeira, sem herdar híbrido/projeto anterior. Devolve o
+ * género pedido ou null. «Não fixe» a dizer puro também conta na correção. */
+export function pureGenreAsk(raw: string): string | null {
+  const t = normText(String(raw || ''));
+  if (!/\b(puro|pura|so|apenas|somente)\b|sem hibrido|nada de hibrido|nao e hibrido/.test(t)) return null;
+  const pos = stripNegatedTerms(t);
+  if (/futebol|penaltis?|baliza|golo/.test(pos)) return 'sports';
+  if (/luta|fighting|ringue|boxe/.test(pos)) return 'fighting';
+  if (/pesca|peixe|anzol/.test(pos)) return 'fishing';
+  if (/subway|endless|metro|comboio/.test(pos)) return 'endless';
+  if (/minecraft|voxel|sandbox|blocos/.test(pos)) return 'sandbox';
+  if (/shooter|fps|tiros/.test(pos)) return 'fps';
+  if (/kart|corrida|racing/.test(pos)) return 'racing';
+  if (/plataforma/.test(pos)) return 'platform';
+  if (/puzzle|labirinto/.test(pos)) return 'puzzle';
+  if (/cidade|mundo aberto/.test(pos)) return 'city';
+  return null;
+}
 export function validateNegationRouting(): boolean {
   const pos = (x: string) => stripNegatedTerms(x);
   return !/futebol/.test(pos('cria jogo estilo Minecraft sem futebol'))
@@ -82,7 +101,11 @@ export function validateNegationRouting(): boolean {
     && !/futebol/.test(pos('futebol não, Minecraft sim'))
     && /minecraft/.test(pos('futebol não, Minecraft sim'))
     && !/tiro|arma/.test(pos('futebol sem tiros e sem armas'))
-    && !/comboio|metro/.test(pos('pesca sem comboios nem metro'));
+    && !/comboio|metro/.test(pos('pesca sem comboios nem metro'))
+    && pureGenreAsk('cria já, sem perguntas, um jogo de futebol puro') === 'sports' // v311
+    && pureGenreAsk('não fixe: quero só futebol, sem híbrido') === 'sports'
+    && pureGenreAsk('cria Minecraft + futebol + shooter') === null
+    && pureGenreAsk('cria um jogo de luta puro') === 'fighting';
 }
 export function hasPositiveTerm(text: string, re: RegExp): boolean { return re.test(stripNegatedTerms(text)); }
 

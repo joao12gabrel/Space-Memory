@@ -5,7 +5,7 @@
 // nada muda e o erro é dito. Personagem criado por código usa a
 // personagem articulada (braços/pernas/pés mexem); GLB estático continua
 // corpo inteiro — nunca inventamos ossos.
-import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
+import { normText, pureGenreAsk, stripNegatedTerms } from './chatGalleryTasks'; // v311 puro nasce limpo // v266 negacoes
 import { runModelingCode } from './codeModeling';
 import { validateGamePhysics } from './physics3d';
 import { makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Animation3DKind, type Studio3DProject } from './studio3d';
@@ -52,7 +52,7 @@ export function isGameCreationPrompt(raw: string): boolean {
   // v290: género claro logo a seguir ao verbo também cria, mesmo sem a
   // palavra «jogo» («cria futebol 11 contra 11», «cria shooter FPS…»,
   // «cria Minecraft com castelo»). Menu/música/mapa continuam fora.
-  const direct = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,36}?)\b(futebol|penaltis?|minecraft|sandbox voxel|shooter|fps|subway|endless|plataformas?|kart|pesca|corrida|labirinto|puzzle)\b/);
+  const direct = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,36}?)\b(futebol|penaltis?|minecraft|sandbox voxel|shooter|fps|subway|endless|plataformas?|kart|pesca|corrida|labirinto|puzzle|luta|ringue)\b/); // v311 luta direta sem palavra jogo
   if (direct && !/\b(menu|musica|som|sons|audio|mapa|mundo|personagem|boneco|cheats?|missao|missoes|casa|casas|hud|loja|ideias|sugestoes)\b/.test(direct[2])) return true;
   const m = t.match(/\b(cria|criar|cries|faz|fazer|gera|gerar|constroi|construir|monta|montar|inventa|inventar|quero|queria|preciso)\b(.{0,48}?)\b(jogo|game)\b/);
   if (!m) return false;
@@ -95,7 +95,8 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
     // v288 Minecraft×futebol: primeira menção positiva manda; negado fora.
     const mcAt = tPos.search(/minecraft|voxel|sandbox|blocos|construir mundo/);
     const footAt = tPos.search(/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11/);
-    const genre = mcAt >= 0 ? 'sandbox' // v291 híbrido se futebol também positivo
+    const pure = pureGenreAsk(text); // v311 puro manda sobre híbrido anterior/menções
+    const genre = pure ? pure : mcAt >= 0 ? 'sandbox' // v291 híbrido se futebol também positivo
       : /endless|infinito|subway|surfer|metro|comboio|trem|runner|corre sem fim/.test(tPos) ? 'endless' // v250 antes de corrida; v266 termos negados fora
       : /pesca|peixe|fishing|cana de pesca|anzol/.test(tPos) ? 'fishing' // v285 pesca nunca adventure/forest
       : /futebol|penaltis?|baliza|golo|guarda-redes|bola|desporto|esporte/.test(tPos) ? 'sports' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(tPos) ? 'fps'
@@ -161,8 +162,8 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const endless = genre === 'endless';
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
-    const mcFoot = genre === 'sandbox' && /futebol|baliza|golo/.test(stripNegatedTerms(cmd.instruction)); const triple = mcFoot && hasPositiveShooterAsk(cmd.instruction); const profile = triple ? 'sandbox-sports-shooter' : mcFoot ? 'sandbox-sports' : genre === 'sandbox' ? 'simulation' : genre; // v292 triplo
-    const hybrid = endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes
+    const mcFoot = !pureGenreAsk(cmd.instruction) && genre === 'sandbox' && /futebol|baliza|golo/.test(stripNegatedTerms(cmd.instruction)); const triple = mcFoot && hasPositiveShooterAsk(cmd.instruction); const profile = triple ? 'sandbox-sports-shooter' : mcFoot ? 'sandbox-sports' : genre === 'sandbox' ? 'simulation' : genre; // v292 triplo
+    const hybrid = !pureGenreAsk(cmd.instruction) && endless && hasPositiveShooterAsk(cmd.instruction); // v261+v266 negacoes; v311 puro
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env === 'plains' ? 'campo' : env === 'forest' ? 'floresta' : 'pista'}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
       : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : triple ? 'Constrói com blocos, joga futebol (Y passa, X chuta) e dispara na arena (F/RT)' : mcFoot ? 'Constrói com blocos e joga futebol no campo voxel: passa (Y), chuta (X)' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'

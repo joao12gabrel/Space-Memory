@@ -5,7 +5,7 @@
 // nem floresta antiga). Mecânica em falta vira variável/sistema seguro.
 import { speedProfileFor } from './movementLife'; // v303
 import { World } from 'miniplex';
-import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
+import { normText, pureGenreAsk, stripNegatedTerms } from './chatGalleryTasks'; // v311 género puro nasce limpo // v266 negacoes
 import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D, makeTrafficCrossing, makeVehicleObject, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { validateGamePlan } from './gameGenreBases';
@@ -13,7 +13,7 @@ import { CITY_ROADS, CITY_SHOPS, carRoutePoints } from './cityLife'; // v297 cid
 import { cleanHudForGenre } from './gameHud'; // v302 HUD só essencial do género
 import { applyLearnedDefaults, validateBlueprintSchema } from './blueprintEditor'; // v305 esquema + defaults aprendidos
 
-export const gameBlueprintEcsVersion = 'cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
+export const gameBlueprintEcsVersion = 'luta-rondas-genero-puro-hud-limpo-noite-v311 cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -124,11 +124,11 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     camera: { mode:genre==='fps'?'first':'behind', yaw:0, pitch:genre==='fps'?0:18, zoom:genre==='fps'?1:1.15 }, // v264 shooter 1a pessoa coerente
     palette: { sky:night?'#0b1026':'#9db8d2', ground:'#475569', accent:'#ef4444', menu:'#dc2626' },
     relevant: { ...base.relevant, ammo:true, weapons:true, inventory:true, spectator:true, teams:genre==='fps', killFeed:true, powerups:true, cover:true, stamina:true, minimap:true } };
-  if (genre === 'fighting') return { ...base,
-    layout: 'Arena de luta fechada frente a frente; sem armas de fogo nem GPS.',
+  if (genre === 'fighting') return { ...base, // v311 rondas melhor de 3
+    layout: 'Ringue fechado frente a frente: lona, cordas e dois lutadores; melhor de 3 rondas de 60s, vitórias dos dois e duas barras de vida no HUD; sem armas de fogo, espectador nem GPS.',
     camera: { mode:'side', yaw:90, pitch:16, zoom:1.5 },
     palette: { sky:'#312e81', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' },
-    relevant: { ...base.relevant, weapons:false, stamina:true } };
+    relevant: { ...base.relevant, health:true, score:true, weapons:false, ammo:false, spectator:false, stamina:true, teams:false, killFeed:false, coins:false, inventory:false, gps:false, minimap:false } };
   if (genre === 'puzzle') return { ...base,
     layout: 'Labirinto visto de topo com meta; sem vida/armas/HUD de combate.',
     camera: { mode:'top', yaw:0, pitch:64, zoom:1.9 },
@@ -139,6 +139,8 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
 }
 export function buildGameBlueprint(prompt: string, genre: string, environment: string, sources: BlueprintSource[] = []): GameBlueprint {
   const promptT = stripNegatedTerms(prompt); // v266 termos negados não ativam género/sistemas
+  const pureGenre = pureGenreAsk(prompt); // v311 «futebol puro» nasce limpo à primeira, sem herdar híbrido anterior
+  if (pureGenre) genre = pureGenre;
   const sig = blueprintSignature(prompt, genre);
   const previous = readAttempts().filter((a) => a.sig === sig);
   const learned = Array.from(new Set(previous.flatMap((a) => a.missing))).slice(0, 12);
@@ -161,12 +163,13 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   // Minecraft» sports; «futebol estilo Minecraft» sports voxel).
   const mcAt = promptT.search(/minecraft|voxel|sandbox|blocos|construir mundo/);
   const footAt = promptT.search(/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11/);
-  const sandboxFootball = mcAt >= 0 && footAt >= 0; // v291 os dois positivos = híbrido, ordem não apaga nenhum
+  const sandboxFootball = !pureGenre && mcAt >= 0 && footAt >= 0; // v291 os dois positivos = híbrido; v311 puro nunca híbrido
   const shooterAskEarly = /tiros?|dispar\w*|shooter|fps|pistola|arma de fogo|inimigos? armados?/.test(promptT); // v292 positivo (negado já saiu)
   const tripleHybrid = sandboxFootball && shooterAskEarly; // v292 Minecraft+futebol+shooter
-  const survivalWaves = !sandboxFootball && !/subway|endless|comboio|metro/.test(promptT) && /sobrevivencia|ondas|vagas|zumbis|zombies/.test(promptT) && (genre === 'fps' || genre === 'survival' || shooterAskEarly); // v295 sobrevivência com tiros = ondas, não FPS renomeado
-  const sandbox = mcAt >= 0;
-  if (sandbox) genre = 'sandbox';
+  const survivalWaves = !pureGenre && !sandboxFootball && !/subway|endless|comboio|metro/.test(promptT) && /sobrevivencia|ondas|vagas|zumbis|zombies/.test(promptT) && (genre === 'fps' || genre === 'survival' || shooterAskEarly); // v295 sobrevivência com tiros = ondas, não FPS renomeado
+  const sandbox = pureGenre ? pureGenre === 'sandbox' : mcAt >= 0;
+  if (pureGenre) genre = pureGenre;
+  else if (sandbox) genre = 'sandbox';
   else if (footAt >= 0) genre = 'sports';
   if (survivalWaves && genre !== 'fps') genre = 'survival'; // v295
   const variant = survivalWaves ? 'survival-waves' : tripleHybrid ? 'sandbox-football-shooter'
@@ -174,11 +177,11 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     : genre === 'sports' && /11 contra 11|11v11|onze contra onze|equipas completas|duas equipas de 11/.test(promptT) ? 'full11'
     : sandboxFootball ? 'sandbox-football'
     : sandbox ? (/castelo/.test(promptT) && /monstros?|zombies?|zumbis?|creepers?/.test(promptT) ? 'sandbox-castle-monsters' : /castelo/.test(promptT) ? 'sandbox-castle' : /monstros?|zombies?|zumbis?|creepers?/.test(promptT) ? 'sandbox-monsters' : 'sandbox-voxel') : undefined; // v290 castelo não vira casa
-  const endless = genre === 'endless' || /subway|endless|comboio|metro/.test(promptT);
+  const endless = pureGenre ? pureGenre === 'endless' : genre === 'endless' || /subway|endless|comboio|metro/.test(promptT);
   // v261 híbrido: Subway/endless E tiros no mesmo pedido não se anulam.
   // «sem armas/tiros» continua a ser Subway puro.
   const shooterAsk = /tiros?|dispar\w*|shooter|fps|pistola|arma de fogo|inimigos? armados?/.test(promptT); // v266 promptT já sem negações («sem pistola» = Subway puro)
-  const hybrid = endless && (shooterAsk || genre === 'fps');
+  const hybrid = !pureGenre && endless && (shooterAsk || genre === 'fps'); // v311 puro sem híbrido
   const sceneKind = hybrid ? 'endless-metro-shooter' : endless ? 'endless-metro' : fishing && !sandbox ? 'fishing' : sandbox ? 'sandbox-voxel' : genre || 'adventure';
   // v293: FPS/sobrevivência NUNCA herda o ambiente do projeto anterior
   // (planície/floresta/ilha/cidade) — o mapa do género é a arena fechada.
@@ -219,6 +222,11 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     variables.onda = 1; variables.inimigos_restantes = 3; variables.inimigos_abatidos = 0; variables.municoes = 12;
   }
   if (genre === 'racing') { variables.voltas = 0; variables.checkpoints = 0; }
+  if (genre === 'fighting') { // v311 rondas melhor de 3, 60s/ronda
+    if (!systems.some((s) => s.id === 'rondas-luta')) systems.push({ id:'rondas-luta', name:'Rondas de luta (melhor de 3)', trigger:'timer', variable:'ronda', delta:1, created:false, description:'Ronda 1/3 no HUD com vitórias dos dois e duas barras de vida; 60s por ronda, fim por KO ou por mais vida no tempo; quem ganhar 2 rondas vence.' });
+    variables.ronda = 1; variables.vitorias_jogador = 0; variables.vitorias_rival = 0; variables.tempo_ronda = 60;
+    delete variables.onda; delete variables.municoes; delete variables.golos;
+  }
   if (sandbox) { variables.blocos = 12; variables.blocos_colocados = 0; if (sandboxFootball) variables.golos = 0; else delete variables.golos; if (!tripleHybrid) { delete variables.municoes; delete variables.inimigos_abatidos; } } // v292 triplo conta blocos+golos+abates
   if (variant === 'penalty') { variables.golos = 0; variables.tentativas = 0; }
   if (genre === 'platform') { variables.checkpoints = 0; variables.estrelas = 0; }
@@ -249,6 +257,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
         ? [{id:'jogador',name:'Piloto kart',components:['position','velocity','input']},{id:'pista',name:'Pista fechada',components:['position','obstacle']},{id:'karts',name:'Karts rivais',components:['position','velocity']},{id:'checkpoints',name:'Checkpoints e voltas',components:['position','custom']},{id:'meta',name:'Meta',components:['position','collectible']}]
       : genre === 'fps' || genre === 'survival'
         ? [{id:'jogador',name:'Jogador (1ª pessoa)',components:['position','velocity','health','input']},{id:'arena',name:'Arena fechada (chão de betão e 4 paredes)',components:['position','obstacle']},{id:'spawn',name:'Spawn do jogador',components:['position']},{id:'inimigos',name:variant==='survival-waves'?'Inimigos da onda 1 (repõem a cada onda)':'Inimigos da arena',components:['position','health','obstacle']},{id:'cobertura',name:'Coberturas da arena',components:['position','obstacle']},{id:'municoes',name:variant==='survival-waves'?'Reabastecimento entre ondas (munições e vida)':'Caixa de munições e kit de vida',components:['position','collectible']},{id:'arma',name:'Arma, mira e munições',components:['custom']},...(variant==='survival-waves'?[{id:'ondas',name:'Ondas: contador de onda e inimigos restantes no HUD',components:['custom']},{id:'portao',name:'Portão de entrada das ondas',components:['position','obstacle']}]:[])] // v293+v295 entidades = objetos reais
+      : genre === 'fighting' // v311 entidades = ringue + 2 lutadores + rondas
+        ? [{id:'jogador',name:'Tu (lutador)',components:['position','velocity','health','input']},{id:'rival',name:'Rival',components:['position','health','obstacle']},{id:'ringue',name:'Ringue com lona e cordas',components:['position','obstacle']},{id:'rondas',name:'Rondas melhor de 3: Ronda 1/3, vitórias e 60s no HUD',components:['custom']}]
       : genre === 'platform'
         ? [{id:'jogador',name:'Saltador',components:['position','velocity','health','input']},{id:'plataformas',name:'Plataformas e vãos',components:['position','obstacle']},{id:'checkpoint',name:'Checkpoint',components:['position','custom']},{id:'estrelas',name:'Moedas/estrelas',components:['position','collectible']},{id:'meta',name:'Bandeira/meta',components:['position','collectible']}]
       : [{ id: 'jogador', name: 'Jogador', components: ['position','velocity','health','input'] },
@@ -271,6 +281,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
       : genre === 'platform' ? 'Plataformas: corre, salta os vãos, apanha moedas/estrelas, ativa o checkpoint e chega à bandeira.'
       : variant === 'survival-waves' ? 'Sobrevivência por ondas: derrota os 3 inimigos da onda 1; a onda seguinte entra pelo portão mais resistente, o contador de onda sobe no HUD e munições/vida reabastecem entre ondas. Sobrevive o máximo de ondas.'
       : genre === 'fps' ? 'Shooter FPS: move-te pela arena, usa cobertura, mira e dispara nos inimigos; recarrega quando precisares.'
+      : genre === 'fighting' ? 'Luta 1 contra 1: melhor de 3 rondas de 60s — soco (X), pontapé (Y), defende e ganha 2 rondas por KO ou por mais vida no tempo.'
       : 'Cumpre o objetivo deste jogo e avança só os sistemas que ele tem.',
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
@@ -647,9 +658,16 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(...fpsArenaObjects(bp.seed || 0, bp.variant === 'survival-waves')); // v295
     return uniqueObjectNames(out);
   }
-  if (bp.genre === 'fighting') {
-    out.push(obj('character', 'Rival', '#7c3aed', { role:'enemy', x:0, y:0, z:-4.5, animation:'idle', behavior:'chase', objective:'Rival da arena' }));
-    out.push(obj('cylinder', 'Ringue', '#44403c', { x:0, y:-1.0, z:-2.2, sx:7, sy:0.16, sz:7, material:'stone' }));
+  if (bp.genre === 'fighting') { // v311 ringue a sério + rival com vida de ronda
+    out.push(obj('character', 'Rival', '#7c3aed', { role:'enemy', x:0, y:0, z:-4.5, ry:0, animation:'idle', behavior:'chase', actorHealth:10, objective:'Rival: ganha rondas por KO ou por mais vida aos 60s' }));
+    out.push(obj('cube', 'Lona do ringue', '#334155', { x:0, y:-0.98, z:-2.2, sx:7, sy:0.14, sz:7, material:'canvas', objective:'Lona do ringue: luta frente a frente' }));
+    for (const [px,pz] of [[-3.4,1.2],[3.4,1.2],[-3.4,-5.6],[3.4,-5.6]] as Array<[number,number]>)
+      out.push(obj('cylinder', `Poste do ringue ${px<0?'E':'D'} ${pz>0?'frente':'fundo'}`, '#dc2626', { x:px, y:0.1, z:pz, sx:0.16, sy:2.2, sz:0.16, material:'metal', objective:'Poste do ringue' }));
+    for (const ry of [0.55,0.95,1.35]) {
+      out.push(obj('cube', `Corda fundo ${ry}`, '#f8fafc', { x:0, y:ry, z:-5.6, sx:6.8, sy:0.06, sz:0.06, objective:'Cordas do ringue' }));
+      out.push(obj('cube', `Corda esquerda ${ry}`, '#f8fafc', { x:-3.4, y:ry, z:-2.2, sx:0.06, sy:0.06, sz:6.8, objective:'Cordas do ringue' }));
+      out.push(obj('cube', `Corda direita ${ry}`, '#f8fafc', { x:3.4, y:ry, z:-2.2, sx:0.06, sy:0.06, sz:6.8, objective:'Cordas do ringue' }));
+    }
     return uniqueObjectNames(out);
   }
   if (bp.genre === 'puzzle') {
@@ -706,7 +724,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       respawnEnabled:bp.genre === 'fps' || bp.genre === 'survival' || bp.sceneKind.startsWith('endless-metro') || bp.variant === 'sandbox-football-shooter',
       checkpointEnabled:!!rel.checkpoint||!!rel.gps, ammoEnabled:!!rel.ammo, inventoryEnabled:!!rel.inventory,
       killFeedEnabled:!!rel.killFeed, scoreboardEnabled:!!rel.teams && bp.variant !== 'penalty', teamsEnabled:!!rel.teams && bp.variant !== 'penalty', // v288 penaltis sem equipas completas
-      roundTimerSeconds:(bp.genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? 180 : bp.genre === 'racing' ? 120 : 0, // v292 triplo apito do futebol
+      roundTimerSeconds:bp.genre === 'fighting' ? 60 : (bp.genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? 180 : bp.genre === 'racing' ? 120 : 0, // v311 luta 60s/ronda // v292 triplo apito do futebol
       powerupsEnabled:!!rel.powerups,
       magazineSize:rel.ammo?12:0, reserveAmmo:rel.ammo?48:0 }, // v275 municoes nao herdam
     hud:cleanHudForGenre(bp.genre, bp.variant || '', bp.sceneKind, { ...DEFAULT_GAME_LOGIC.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
@@ -829,5 +847,7 @@ export function validateBlueprintEcs(): boolean {
     && buildGameBlueprint('cria Minecraft + futebol sem tiros','adventure','plains',[]).variant==='sandbox-football'
     && (()=>{const penBp=buildGameBlueprint('cria penáltis com guarda-redes','adventure','plains',[]);const pen=applyBlueprintToProject(base,penBp);const player=pen.objects.find(o=>o.role==='player')!;const ball=pen.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(penBp,pen);return penBp.relevant.teams===false&&pen.objects.filter(o=>/Rede /.test(o.name)).length===1&&pen.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===2&&Math.abs(player.z-(ball.z+1.4))<0.01&&msg.includes('tu + guarda-redes')&&!/equipas completas.*ligados|killFeed/.test(msg);})() // v290 penáltis focados
     && (()=>{const fpsBp=buildGameBlueprint('cria já, sem perguntas, um jogo de tiro FPS à noite','adventure','forest',[]);const fps=applyBlueprintToProject(base,fpsBp);const msg=blueprintMessage(fpsBp,fps);const footBp=buildGameBlueprint('cria já, sem perguntas, um jogo de futebol','adventure','island',[]);const foot=applyBlueprintToProject(base,footBp);const fmsg=blueprintMessage(footBp,foot);return msg.includes('em arena fechada')&&!msg.includes('floresta')&&footBp.environment==='plains'&&fmsg.includes('em campo de relva')&&!fmsg.includes('ilha/lago');})() // v295 rótulos do ambiente real
-    && (()=>{const svBp=buildGameBlueprint('cria já, sem perguntas, um FPS de sobrevivência com ondas de inimigos','adventure','forest',[]);const sv=applyBlueprintToProject(base,svBp);const sn=sv.objects.map(o=>o.name);const msg=blueprintMessage(svBp,sv);const a=fpsArenaObjects(1).find(o=>o.name==='Cobertura central da arena')!;const b=fpsArenaObjects(2).find(o=>o.name==='Cobertura central da arena')!;return svBp.variant==='survival-waves'&&svBp.title.includes('ondas')&&svBp.systems.some(s=>s.id==='ondas-sobrevivencia')&&sv.game?.logic?.variables.onda===1&&sv.game?.logic?.variables.inimigos_restantes===3&&sn.includes('Portão de entrada das ondas')&&sn.some(n=>/entre ondas/.test(n))&&sv.objects.filter(o=>o.role==='enemy').length===3&&msg.includes('Ondas verificadas')&&msg.includes('arena fechada de sobrevivência')&&a.x!==b.x&&new Set(sn).size===sn.length;})(); // v295 ondas + arena varia com seed
+    && (()=>{const svBp=buildGameBlueprint('cria já, sem perguntas, um FPS de sobrevivência com ondas de inimigos','adventure','forest',[]);const sv=applyBlueprintToProject(base,svBp);const sn=sv.objects.map(o=>o.name);const msg=blueprintMessage(svBp,sv);const a=fpsArenaObjects(1).find(o=>o.name==='Cobertura central da arena')!;const b=fpsArenaObjects(2).find(o=>o.name==='Cobertura central da arena')!;return svBp.variant==='survival-waves'&&svBp.title.includes('ondas')&&svBp.systems.some(s=>s.id==='ondas-sobrevivencia')&&sv.game?.logic?.variables.onda===1&&sv.game?.logic?.variables.inimigos_restantes===3&&sn.includes('Portão de entrada das ondas')&&sn.some(n=>/entre ondas/.test(n))&&sv.objects.filter(o=>o.role==='enemy').length===3&&msg.includes('Ondas verificadas')&&msg.includes('arena fechada de sobrevivência')&&a.x!==b.x&&new Set(sn).size===sn.length;})() // v295 ondas + arena varia com seed
+    && (()=>{const tri=applyBlueprintToProject(base,buildGameBlueprint('cria Minecraft + futebol + shooter com blocos campo bola pistola','adventure','plains',[]));const pureBp=buildGameBlueprint('cria já, sem perguntas, um jogo de futebol puro','sandbox-sports-shooter','plains',[]);const pure=applyBlueprintToProject(tri,pureBp);const pn=pure.objects.map(o=>o.name).join(' ');return pureBp.genre==='sports'&&!pureBp.variant&&pure.game?.controlProfile==='sports'&&/Bola de futebol/.test(pn)&&!/Bloco|crafting|Inimigo shooter|Caixa de munições/.test(pn)&&pure.game?.logic?.systems.ammoEnabled===false&&pure.game?.logic?.hud.healthEnabled===false&&pure.objects.length<60;})() // v311 futebol puro à primeira a partir do triplo
+    && (()=>{const fightBp=buildGameBlueprint('cria já, sem perguntas, um jogo de luta 1 contra 1 com barra de vida e rondas','adventure','forest',[]);const fight=applyBlueprintToProject(base,fightBp);const fn=fight.objects.map(o=>o.name);return fightBp.genre==='fighting'&&fightBp.systems.some(x=>x.id==='rondas-luta')&&fightBp.variables.ronda===1&&fightBp.variables.vitorias_jogador===0&&fightBp.variables.vitorias_rival===0&&fightBp.variables.tempo_ronda===60&&fn.includes('Lona do ringue')&&fn.includes('Rival')&&fn.some(n=>/Corda/.test(n))&&fight.game?.controlProfile==='fighting'&&fight.game?.logic?.systems.roundTimerSeconds===60&&fight.game?.logic?.systems.ammoEnabled===false&&fight.game?.logic?.systems.spectatorEnabled===false&&fight.game?.logic?.hud.healthEnabled===true;})(); // v311 luta com rondas melhor de 3
 }

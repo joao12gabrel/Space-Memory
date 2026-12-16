@@ -92,7 +92,7 @@ const ESSENTIAL: Record<string, HudElement[]> = {
   racing: ['score','clock','minimap'],
   platform: ['score','health'],
   sandbox: ['inventory','health'],
-  fighting: ['health','score'],
+  fighting: ['health','clock','score'], // v311 duas barras + ronda/tempo/vitórias
   puzzle: ['score'],
   city: ['minimap','health'],
   adventure: ['health','coins','inventory'],
@@ -118,6 +118,7 @@ export function foreignHudElements(genre: string, variant: string, sceneKind: st
   if (hud.healthEnabled && !ok.has('health')) bad.push('barra de vida');
   if (!ok.has('waves') && ('onda' in variables || 'inimigos_restantes' in variables)) bad.push('contador de ondas');
   if ('bomba' in variables || 'bombas' in variables) bad.push('contador de bombas genérico');
+  if (genre !== 'fighting' && ('ronda' in variables || 'vitorias_jogador' in variables)) bad.push('rondas de luta'); // v311
   return bad;
 }
 /** HUD limpo: só o essencial do género fica ligado. */

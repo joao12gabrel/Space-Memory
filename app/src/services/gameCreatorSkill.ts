@@ -4,7 +4,7 @@
 // audio/efeitos/fontes/datasets) -> codigo DSL -> sandbox valida -> aplica
 // no Estudio 3D. Feedback fica registado (auto-evolucao local honesta:
 // memoria/licoes, nao retreino de pesos).
-import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v288 negações
+import { normText, pureGenreAsk, stripNegatedTerms } from './chatGalleryTasks'; // v311 puro/luta // v288 negações
 import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
@@ -43,16 +43,19 @@ export function parseGameFromZero(raw: string, hasImage = false): { instruction:
   const t = normText(raw || '');
   if (/^\/(jogo-zero|cria-jogo|game-zero)\b/.test(t)) return { instruction: raw, fromImage: hasImage };
   const create = /\b(cria|criar|faz|fazer|constroi|construir|gera|gerar|inventa|monta)\b/.test(t);
-  const game = /\b(jogo|game|mundo|mapa|nivel|fase|futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca)\b/.test(t); // v290 género claro sem palavra jogo
+  const game = /\b(jogo|game|mundo|mapa|nivel|fase|futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca|luta|ringue)\b/.test(t); // v311 luta // v290 género claro sem palavra jogo
   const zero = /do zero|de raiz|completo|inteiro|a partir|baseado|igual a|tipo|como (esta|essa|na) (imagem|foto|cena)|subway|endless|moedas.*(menu|gps|minimapa)|(menu|gps|minimapa).*moedas/.test(t); // v251 // v250 referencia Subway cria jogo completo
-  if (create && game && (zero || hasImage || /futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca/.test(t))) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
+  if (create && game && (zero || hasImage || /futebol|penaltis?|minecraft|shooter|fps|subway|plataformas?|kart|pesca|luta|ringue/.test(t))) return { instruction: raw, fromImage: hasImage || /imagem|foto|cena/.test(t) };
   if (hasImage && create && /\b(isto|isso|esta cena|essa cena)\b/.test(t)) return { instruction: raw, fromImage: true };
   return null;
 }
 export function buildBlueprint(instruction: string, fromImage = false, imageHint = ''): GameBlueprint {
   const t = stripNegatedTerms(`${instruction} ${imageHint}`); // v288 «sem futebol»/«sem Minecraft» nunca escolhe género
-  const mcFirst = /minecraft|voxel|sandbox|blocos/.test(t) && (!/futebol|penalti/.test(t) || t.search(/minecraft|voxel|sandbox|blocos/) < t.search(/futebol|penalti/));
-  const genre = /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
+  const pure = pureGenreAsk(instruction); // v311 puro manda, sem híbrido herdado
+  const mcFirst = !pure && /minecraft|voxel|sandbox|blocos/.test(t) && (!/futebol|penalti/.test(t) || t.search(/minecraft|voxel|sandbox|blocos/) < t.search(/futebol|penalti/));
+  const genre = pure === 'sports' ? 'desporto/bola' : pure === 'fighting' ? 'luta' : pure === 'fishing' ? 'pesca' : pure === 'sandbox' ? 'sandbox voxel' : pure === 'fps' ? 'FPS/arena' : pure === 'endless' ? 'endless runner' : pure === 'racing' ? 'corrida' : pure === 'platform' ? 'plataformas' : pure === 'puzzle' ? 'puzzle'
+    : /luta|fighting|ringue|boxe|1 contra 1|1v1/.test(t) ? 'luta' // v311 luta antes de genérico
+    : /infinito|endless|subway|surfer|metro|comboio|runner/.test(t) ? 'endless runner' // v250 antes de corrida
     : /pesca|peixe|fishing|cana|anzol/.test(t) ? 'pesca' // v285 nunca aventura/floresta
     : mcFirst ? 'sandbox voxel' : /futebol|penalti|bola|desporto/.test(t) ? 'desporto/bola' : /tiros?|disparos?|atirador|shooter|fps|armas?|guerra/.test(t) ? 'FPS/arena'
     : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
@@ -79,7 +82,8 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
       : /11 contra 11|11v11|equipas completas/.test(t) ? '11 contra 11: passa (Y), remata (X) e marca golos antes do apito (22 jogadores)'
       : genre.includes('bola') ? 'Futebol 5 contra 5: passa (Y), chuta (X), marca golos e defende a baliza'
       : genre.includes('FPS') ? 'Mira, dispara e sobrevive na arena' : genre === 'corrida' ? 'Acelera, curva dentro da pista, passa checkpoints e completa voltas'
-      : genre === 'plataformas' ? 'Salta os vãos, apanha estrelas, ativa o checkpoint e chega à bandeira' : 'Explora, apanha estrelas/moedas e chega à meta',
+      : genre === 'plataformas' ? 'Salta os vãos, apanha estrelas, ativa o checkpoint e chega à bandeira'
+      : genre === 'luta' ? 'Luta 1 contra 1: melhor de 3 rondas de 60s, duas barras de vida, KO ou decisão por vida no tempo' : 'Explora, apanha estrelas/moedas e chega à meta',
     controls: genre === 'sandbox voxel' ? 'Sandbox voxel: analógico move · A colocar bloco · X remover bloco · Y usar/abrir · deslizar câmara'
       : genre === 'desporto/bola' ? 'Futebol: analógico move · X chutar/rematar · Y passar · sprint/defender · deslizar câmara'
       : genre === 'pesca' ? 'Pesca: analógico move no cais · X lançar cana · Y recolher na mordida · câmara'
@@ -87,6 +91,7 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
       : genre === 'corrida' ? 'Corrida/kart: acelerar · travar · virar · turbo (teclado/rato no computador, analógico+botões no telemóvel)'
       : genre === 'plataformas' ? 'Plataformas: analógico move · A saltar · X/Y interagir · câmara atrás'
       : genre.includes('FPS') ? 'Shooter FPS: mover · deslizar para mirar · X disparar · Y recarregar/interagir · A saltar'
+      : genre === 'luta' ? 'Luta: analógico move · X soco · Y pontapé · defender · A saltar · agachar'
       : 'Analógico/botões do género no telemóvel; teclado/rato no computador',
     camera: genre.includes('FPS') ? '1ª pessoa com mira central, nunca debaixo do terreno' : 'Segue atrás do jogador (deslizar roda a câmara), nunca debaixo do terreno',
     audio: /\b(noite|noturno|noturna|madrugada)\b/.test(t) ? 'Música/ambiente noturno tenso e escuro + sons do género (Openverse CC0/CC BY ou síntese própria)' : genre === 'FPS/arena' || genre === 'sobrevivencia' ? 'Música/ambiente tenso de arena + sons de tiros/recarregar (Openverse CC0/CC BY ou síntese própria)' : 'Música/ambiente do tema + sons do género (Openverse CC0/CC BY ou síntese própria)', // v295 áudio segue hora do dia/género reais

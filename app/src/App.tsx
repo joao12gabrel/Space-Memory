@@ -113,7 +113,7 @@ import {
 import { parseImportedSvgToLayers } from './services/svgStudio';
 import {
   buildTaskSuggestions, CHAT_GALLERY_HELP, findGalleryItem, findProjectByName,
-  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, parseCombinedGameImage, parseImageGenerationIntent, scoreGalleryMatch,
+  folderNameFrom, galleryItemLabel, isExplicitImageGalleryPrompt, parseChatGalleryTask, parseCombinedGameImage, parseImageGenerationIntent, pureGenreAsk, scoreGalleryMatch, // v311
   type ChatGalleryTask, type ImageGenerationIntent,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
@@ -1620,7 +1620,8 @@ export default function App() {
     }
 
     const gameChatCmd = parseGameChatCommand(text);
-    if (localCmdsEnabled && gameChatCmd) {
+    const fightingCorrection = /\b(luta|ringue|rondas?)\b/i.test(text) && (isGameCreationPrompt(text) || /^corrige/i.test(text.trim()));
+    if (localCmdsEnabled && gameChatCmd && !fightingCorrection) { // v311 correção de luta cria luta com rondas, não Build Game Chat genérico
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -1636,7 +1637,9 @@ export default function App() {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: applied.message,
           createdAt: Date.now(), providerLabel: 'Build Game Chat · sandbox',
-          suggestions: ['liga modo espectador quando morrer', 'respawn em 5 segundos com checkpoint', 'liga munições carregador 12 e kill feed', 'ronda de 90 segundos com placar e equipas', 'pré-visualizar jogo'],
+          suggestions: sanitizeGameLogic(sceneBeforeGameChat.game?.logic).blueprint?.genre === 'fighting'
+            ? ['cria já, sem perguntas, um jogo de luta 1 contra 1 com rondas', 'pré-visualizar jogo', 'voltar atrás']
+            : ['liga modo espectador quando morrer', 'respawn em 5 segundos com checkpoint', 'liga munições carregador 12 e kill feed', 'ronda de 90 segundos com placar e equipas', 'pré-visualizar jogo'], // v311 sem espectador/munições numa luta
         }]);
         recordTabMemory('studio3d', projectId, text.slice(0, 240)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
@@ -1691,6 +1694,7 @@ export default function App() {
     // v268 PESQUISAR -> VALIDAR -> CONFIRMAR -> GERAR: plano do género
     // com fontes e sistemas liga/desliga antes de criar; confirmação vira
     // base aprendida. "cria já/sem perguntas" salta direto.
+    if (pureGenreAsk(text) && isGameCreationPrompt(text)) savePendingGamePlan(null); // v311 puro não herda plano híbrido pendente
     const pendingPlan = loadPendingGamePlan();
     // v271: comandos locais do plano (concorrentes: conceito visivel e
     // reabrivel) — nunca caem no modelo real nem falham sem chave.

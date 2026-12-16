@@ -1,7 +1,7 @@
 // v268: pesquisar -> validar -> confirmar -> gerar. Bases de género
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
-import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
+import { pureGenreAsk, stripNegatedTerms } from './chatGalleryTasks'; // v311 puro nasce limpo // v273 negações em todo o matching
 export const gameGenreBasesVersion = 'cidade-viva-transito-npc-v297 ia-super-confianca-verificada-v296 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v293 texto só promete o que a cena cria e o híbrido verifica
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
@@ -14,6 +14,7 @@ export const GENRE_BASES: GenreBase[] = [
   { id:'city', label:'Cidade / mundo aberto', match:/cidade|mundo aberto|transito|trânsito|peoes|peões|semaforo|semáforo/i, map:'Cidade em grelha: ruas com faixas e passadeiras, passeios, prédios e lojas nomeadas, semáforos funcionais, carros NPC em rotas, peões nos passeios e comboio elevado decorativo', camera:'3ª pessoa atrás, vê rua, carros e peões', controls:'Mover · sprint · entrar/sair do carro (Y) · conduzir · câmara', systemsOn:['ruas e passeios','semáforos por eixo','carros NPC em rotas (param no vermelho)','peões nos passeios','lojas nomeadas','carro do jogador (entrar/sair e conduzir)','minimapa'], systemsOff:['armas/tiros','munições','kill feed','equipas/placar','faixas endless','inventário'], rules:['Carros NPC param no vermelho e travam por peões/jogador à frente — nunca atropelam por defeito','Peões andam nos passeios e atravessam nas passadeiras','Entra no teu carro com Y, conduz pelas ruas e sai com Y','Sem armas nem sistemas de outro jogo — extras só se a pessoa pedir'], questions:['Cidade de dia ou à noite?','Com missões ou só explorar/conduzir?'] },
   { id:'adventure', label:'Aventura / RPG', match:/aventura|rpg|missao|missão|aldeia|castelo/i, map:'Mundo aberto com casas, NPCs e missões', camera:'3ª pessoa atrás', controls:'Mover · interagir · saltar', systemsOn:['missões','NPCs','vida','inventário'], systemsOff:['kill feed','faixas endless','cidade viva: comboio elevado decorativo, lojas nomeadas, NPCs a andar na rua, entrar/sair do carro, vários POV (só se a pessoa pedir)'], rules:['Falar com NPC dá missão','Completar missão dá recompensa','Cidade viva (comboio/lojas/carro/POV) só entra se a pessoa pedir — desligado por defeito'], questions:['Aldeia, floresta ou castelo?'] },
   { id:'sports', label:'Futebol / desporto de bola', match:/futebol|penaltis?|baliza|golo|guarda-redes|11 contra 11|11v11|bola|desporto|basquete|soccer/i, map:'Campo de relva fechado com linhas, círculo central, áreas, duas balizas com postes/travessão/redes e bandeiras de canto', camera:'Atrás/lado elevado, vê jogador, bola e baliza', controls:'Correr · sprint · passar (Y) · chutar/rematar (X) · deslizar câmara', systemsOn:['placar','tempo de jogo','equipas (companheiros e adversários)','guarda-redes','passe e remate','contagem decrescente e público'], systemsOff:['armas/tiros','munições','inventário','GPS','kill feed','espectador','moedas endless'], rules:['Bola com física: rola, ressalta e entra na baliza = golo no placar','Companheiros apoiam e adversários pressionam; guarda-redes guarda a baliza','Depois do golo volta ao centro; no fim do tempo o placar decide','Sem tiros nem sistemas de outros jogos — extras só se a pessoa pedir'], questions:['Contra IA ou treino livre?','Jogo curto (2 min) ou sem tempo?'] },
+  { id:'fighting', label:'Luta 1 contra 1', match:/luta|fighting|ringue|boxe|murro|1 contra 1|1v1/i, map:'Ringue fechado frente a frente: lona, cordas e dois lutadores, sem armas de fogo nem GPS', camera:'Lateral, vê os dois lutadores e o ringue inteiro', controls:'Mover · soco (X) · pontapé (Y) · defender · saltar · agachar', systemsOn:['rondas melhor de 3 (Ronda 1/3)','vitórias dos dois no HUD','duas barras de vida','tempo de ronda 60s','KO ou decisão por vida no tempo'], systemsOff:['armas de fogo','munições','espectador','GPS','equipas/placar de futebol','moedas endless'], rules:['Melhor de 3 rondas: quem ganhar 2 rondas vence o combate','Ronda acaba por KO (vida a zero) ou aos 60s — quem tiver mais vida ganha a ronda','Entre rondas a vida repõe e os lutadores voltam às posições','Sem espectador/munições nem sistemas de outro género'], questions:[] },
   { id:'puzzle', label:'Puzzle / labirinto', match:/puzzle|labirinto|quebra/i, map:'Labirinto fechado com saída e chaves', camera:'Topo/atrás', controls:'Mover · interagir', systemsOn:['chaves','tempo','pontos'], systemsOff:['munições','equipas','kill feed'], rules:['Apanhar chave abre porta'], questions:['Com tempo ou sem pressa?'] },
 ];
 const norm = (s:string)=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/1\s*[ªº]/g,'1a').replace(/3\s*[ªº]/g,'3a').replace(/\bprimeira pessoa\b/g,'1a pessoa').replace(/\bterceira pessoa\b/g,'3a pessoa'); // v290 1ª/3ª e primeira/terceira contam como dito
@@ -21,6 +22,8 @@ export function genreBaseFor(prompt:string): GenreBase {
   // v272 Subway puro: «sem disparar alvos/tiros/armas» nunca vira híbrido;
   // tiros só entram com pedido positivo explícito da pessoa.
   const t=stripNegatedTerms(prompt); // v273 «pesca sem comboios» não vira Subway; «não quero um jogo de tiros» não vira FPS
+  const pure=pureGenreAsk(prompt); // v311 «futebol puro» nunca cai no híbrido anterior
+  if(pure){const map:Record<string,string>={sports:'sports',fighting:'fighting',fishing:'fishing',endless:'endless-metro',sandbox:'sandbox-voxel',fps:'fps',racing:'racing',platform:'platform',puzzle:'puzzle',city:'city'};const b=GENRE_BASES.find(x=>x.id===map[pure]);if(b)return b;}
   const endless=/subway|endless|metro|comboio/.test(t), shooter=/shooter|fps|tiros|pistola|dispar/.test(t);
   if(endless&&shooter) return {...GENRE_BASES[0],id:'endless-metro-shooter',label:'Híbrido Subway + tiros',systemsOn:[...GENRE_BASES[0].systemsOn,'pistola/munições','inimigos nas faixas','mira central'],systemsOff:['inventário','GPS','espectador','kill feed','equipas'],rules:[...GENRE_BASES[0].rules,'Disparar enquanto corre gasta munições']};
   // v291 híbrido Minecraft+futebol: os dois positivos = um só jogo com
@@ -67,6 +70,7 @@ export function expectedSceneSummary(prompt:string):string{
   if(base.id==='platform') return 'Cena prevista: plataformas com vãos, escada/rampa, itens, checkpoint e bandeira/meta; sem armas.';
   if(base.label==='Sobrevivência FPS — ondas') return 'Cena prevista: arena fechada de sobrevivência com portão das ondas, 3 inimigos da onda 1 longe do spawn, reabastecimento entre ondas e contador de onda/inimigos restantes no HUD; sem árvores/água dentro.'; // v295
   if(base.id==='city') return 'Cena prevista: ruas em grelha com passadeiras, passeios, prédios/lojas nomeadas, semáforos, carros NPC em rotas, peões nos passeios, comboio elevado e o teu carro para entrar/conduzir; sem armas.'; // v297
+  if(base.id==='fighting') return 'Cena prevista: ringue com lona/cordas, tu e o rival frente a frente, Ronda 1/3, vitórias 0–0, duas barras de vida e 60s no HUD; sem armas/espectador.';
   if(base.id==='fps') return 'Cena prevista: arena fechada com chão de betão, 4 paredes, spawn marcado, coberturas, caixa de munições e inimigos longe do spawn; sem árvores/água dentro.'; // v293
   return 'Cena prevista: mapa, câmara, controlos e sistemas só deste género.';
 }
@@ -94,6 +98,7 @@ const SOURCE_TERMS: Record<string,string[]> = {
   'sandbox-football-shooter':['minecraft','voxel','sandbox','block','bloco','crafting','soccer','futebol','football','ball','bola','stadium','campo','shooter','fps','arena','gun','tiros','pistola'], // v292 fontes dos três
   puzzle:['puzzle','labirinto','maze','quebra'],
   city:['city','cidade','traffic','transito','open world','mundo aberto','pedestrian','peoes','semaforo'], // v297
+  fighting:['fighting','luta','ring','ringue','boxing','boxe','round','ronda','ko','versus','1v1'], // v311
 };
 export function validateGamePlan(prompt:string,sources:PlanSource[]):GamePlan{
   const base=genreBaseFor(prompt);
@@ -129,6 +134,7 @@ export const CORE_LOOP: Record<string,{verb:string;loop:string;objective:string;
   'sandbox-football-shooter':{verb:'construir, jogar futebol e disparar',loop:'recolher/colocar blocos → passar/chutar no campo → golo no placar → arena: cobertura, mirar/disparar, recarregar',objective:'base voxel + golos no campo + derrotar os inimigos da arena shooter',winLose:'placar aos 180s decide o futebol; vida a zero na arena respawn; construir é livre'},
   sports:{verb:'correr, passar e chutar',loop:'correr com a bola → passar → chutar → golo',objective:'marcar mais golos que o adversário',winLose:'placar no fim do tempo decide'},
   city:{verb:'explorar e conduzir na cidade',loop:'andar pelos passeios → entrar no carro → conduzir respeitando semáforos → explorar lojas/ruas',objective:'viver a cidade: explorar, conduzir e cumprir o objetivo pedido',winLose:'sem derrota dura por defeito; bater abranda, carros NPC travam por ti'},
+  fighting:{verb:'lutar ronda a ronda',loop:'aproximar → soco/pontapé → defender → KO ou tempo → próxima ronda',objective:'ganhar 2 rondas em melhor de 3',winLose:'KO ou mais vida aos 60s ganha a ronda; 2 rondas vencem o combate'},
   puzzle:{verb:'pensar e abrir caminho',loop:'explorar → apanhar chave → abrir porta → saída',objective:'sair do labirinto',winLose:'tempo a acabar (se ligado) recomeça o nível'},
 };
 export function coreLoopFor(plan:GamePlan){
@@ -150,6 +156,7 @@ export function directCreationDefaults(prompt:string):string{ // v295 defaults a
   if(base.id==='endless-metro'||base.id==='endless-metro-shooter') return 'túnel fechado, 3 faixas';
   if(base.id==='puzzle') return 'sem pressa de tempo, chaves e saída';
   if(base.id==='city') return 'cidade de dia, carros NPC com semáforos, peões nos passeios e o teu carro para conduzir'; // v297
+  if(base.id==='fighting') return 'melhor de 3 rondas, 60s por ronda, duas barras de vida, KO ou decisão por vida no tempo'; // v311 defaults ditos
   if(base.id==='adventure') return 'aldeia com NPCs e missões';
   return 'mapa, câmara e controlos padrão do género';
 }
