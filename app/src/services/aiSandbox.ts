@@ -8,7 +8,7 @@ import { DEFAULT_GAME3D, type Studio3DProject } from './studio3d';
 import { validateGamePhysics } from './physics3d';
 import { scanGameCode } from './gameCodeGuard'; // guarda-codigo-jogo-malicioso-v243
 
-export const aiSandboxVersion = 'ai-sandbox-compilar-testar-v198 guarda-codigo-jogo-malicioso-v243';
+export const aiSandboxVersion = 'ai-sandbox-compilar-testar-v198 guarda-codigo-jogo-malicioso-v243 linguagem-confinada-cena-v294'; // v294 sombras completas + strict (this não escapa)
 export const PENDING_GLB_KEY = 'sm_pending_glb_v198';
 
 export interface SandboxStep { label: string; ok: boolean; detail: string }
@@ -79,7 +79,7 @@ function runIsolated(code: string, project: Studio3DProject): Promise<{ ok: bool
         try {
           var world = d.world, game = d.game;
           var player = { x:0, y:0, z:0, lives:game.lives, score:0, speed:game.moveSpeed };
-          var fn = function(world,player,game,assert,console,fetch,XMLHttpRequest,WebSocket,importScripts,eval,Function,localStorage,indexedDB,document,window,navigator,location,postMessage,self,globalThis){ ${code}
+          var fn = function(world,player,game,assert,console,fetch,XMLHttpRequest,WebSocket,EventSource,sendBeacon,importScripts,Worker,SharedWorker,BroadcastChannel,RTCPeerConnection,eval,Function,setTimeout,setInterval,requestAnimationFrame,queueMicrotask,localStorage,sessionStorage,indexedDB,document,window,navigator,location,history,parent,top,opener,postMessage,self,globalThis,caches,crypto,Notification,Blob,URL,OffscreenCanvas,createImageBitmap,AudioContext,atob,btoa,TextDecoder){ 'use strict'; ${code}
 ;return (typeof config!=="undefined"?config:(typeof gameConfig!=="undefined"?gameConfig:(typeof update!=="undefined"?{update:update}:null))); };
           var returned = fn(world, player, game, assert, fakeConsole);
           var config = (returned && typeof returned === 'object') ? returned : {};

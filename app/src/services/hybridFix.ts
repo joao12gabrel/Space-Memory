@@ -11,7 +11,7 @@ import {
 import { normalizeWorld3D } from './terrain3d';
 import { applyBlueprintToProject, buildGameBlueprint, fpsArenaObjects, type GameBlueprint } from './gameBlueprintEcs'; // v293 cena × blueprint
 
-export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293'; // v293 compara a cena com o blueprint/género (FPS sem arena e equivalentes)
+export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
 
 export type HybridFixSeverity = 'erro' | 'aviso' | 'melhoria';
 export interface HybridFixSuggestion {
@@ -440,7 +440,7 @@ export function validateHybridFix(): boolean {
       { id: 'b', name: 'Bola', kind: 'cube', role: 'prop', x: 1, y: 0.3, z: -4, sx: 1, sy: 0.5, sz: 1 },
       { id: 's', name: 'Estrela', kind: 'sphere', role: 'item', x: 2, y: 1, z: -2 },
     ] as never,
-    game: { ...DEFAULT_GAME3D, logic: { ...sanitizeGameLogic(undefined), coinsEnabled: true, gpsEnabled: true,
+    game: { ...DEFAULT_GAME3D, logic: { ...sanitizeGameLogic(undefined), blueprintSyncedFor: 'sports:sports::v292', coinsEnabled: true, gpsEnabled: true, // v294 stamp: contaminação manual pós-sync é o que o híbrido tem de apanhar (sem stamp, a ressincronização v293 limpa antes)
       systems: { ...sanitizeGameLogic(undefined).systems, ammoEnabled: true, killFeedEnabled: true, roundTimerSeconds: 60 },
       hud: { ...sanitizeGameLogic(undefined).hud, ammoEnabled: true },
       blueprint: { version: 'v286', title: 'Futebol 3D', genre: 'sports', environment: 'plains', objective: 'Golos', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'sports', layout: 'Campo', camera: { mode: 'behind', yaw: 0, pitch: 20, zoom: 0.5 } } } },

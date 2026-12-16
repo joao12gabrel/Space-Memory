@@ -27,6 +27,7 @@ import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCo
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
+import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
 import { gamePlanMessage, isGamePlanCommand, openQuestions, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
@@ -1330,8 +1331,9 @@ export default function App() {
       setIsThinking(true);
       try {
         setThinkingStatus('🧪 Passo 1/4 · Gemini/Gemma prepara o código do jogo…');
-        const { result, project: nextProject } = await compileTestAndUpdate(loadStudio3DProject(), sandboxCmd.code);
-        if (result.ok) saveStudio3DProject(nextProject);
+        const sceneBeforeSandbox = loadStudio3DProject(); // v294
+        const { result, project: nextProject } = await compileTestAndUpdate(sceneBeforeSandbox, sandboxCmd.code);
+        if (result.ok) { snapshotBeforeEdit(sceneBeforeSandbox, 'Antes da edição da sandbox'); saveStudio3DProject(nextProject); }
         setThinkingStatus('🧪 Passo 4/4 · Sandbox atualizou o painel do jogo…');
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
@@ -1456,7 +1458,7 @@ export default function App() {
           const next = { ...sceneNow, objects: [...keep, ...plan.objects],
             world: normalizeWorld3D({ ...normalizeWorld3D(sceneNow.world), ...plan.worldPatch }),
             updatedAt: Date.now() };
-          saveStudio3DProject(next); setActiveTab('studio3d');
+          snapshotBeforeEdit(sceneNow, 'Antes de aplicar este mapa'); saveStudio3DProject(next); setActiveTab('studio3d'); // v294
           recordProjectMemory(gameName, 'map', `${plan.title} (${plan.source}): ${plan.summary.join('; ')}. Jogador/NPC/missões preservados.`);
           rememberSemanticNow(`Mapa do jogo ${gameName}: ${plan.summary.join(', ')}`, { projectId, scope: 'project', kind: 'game' });
           content = `🗺️ **${plan.title}** aplicado ao projeto «${gameName}».\n• ${plan.summary.join('\n• ')}\n• ${plan.objects.length} objeto(s) editáveis em Jogo 3D; jogador, NPC, missões e regras preservados.\n• NPC/inimigos contornam paredes/casas com Recast navmesh (fallback A*).\n${img ? 'Honesto: é uma interpretação jogável da foto/planta, não reconstrução arquitetónica exata — edita qualquer parede/casa no estúdio.' : 'Diz “mais casas”, “rio maior” ou anexa uma foto/planta e diz “faz mapa desta planta”.'}`;
@@ -1490,9 +1492,11 @@ export default function App() {
       setIsThinking(true);
       try {
         setThinkingStatus('🎮 Passo 1/3 · Build Game Chat: a traduzir texto/código em lógica do jogo…');
+        const sceneBeforeGameChat = loadStudio3DProject(); // v294
         const applied = gameChatCmd.kind === 'help'
-          ? { ok: true, project: loadStudio3DProject(), message: GAME_CHAT_HELP }
-          : applyGameChatCommand(loadStudio3DProject(), gameChatCmd);
+          ? { ok: true, project: sceneBeforeGameChat, message: GAME_CHAT_HELP }
+          : applyGameChatCommand(sceneBeforeGameChat, gameChatCmd);
+        if (applied.ok && gameChatCmd.kind !== 'help') snapshotBeforeEdit(sceneBeforeGameChat, 'Antes da edição pelo chat');
         setThinkingStatus('🧪 Passo 2/3 · Sandbox: em pé, limites, física e regras…');
         if (applied.ok && gameChatCmd.kind !== 'help') { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }
         setThinkingStatus('🎮 Passo 3/3 · Pronto no Estúdio 3D / Jogar…');
@@ -1506,9 +1510,25 @@ export default function App() {
       return;
     }
 
+    // v294 voltar atrás/refazer: rollback exato do snapshot guardado antes
+    // da última edição do híbrido/chat ou criação/substituição de jogo.
+    if (localCmdsEnabled && /^(voltar atr[aá]s|desfazer|desfaz|undo|refazer|refaz|redo)\b/i.test(text.trim())) {
+      const wantsRedo = /^(refazer|refaz|redo)\b/i.test(text.trim());
+      const r = wantsRedo ? redoSceneEdit(loadStudio3DProject()) : rollbackSceneEdit(loadStudio3DProject());
+      if (r) { saveStudio3DProject(r.project); setActiveTab('studio3d'); }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: r ? (wantsRedo ? `↪ **Edição refeita** — o jogo voltou ao estado depois da edição. Escreve «voltar atrás» para desfazer outra vez.` : `↩ **Voltou atrás** — restaurei exatamente o estado anterior (${r.label}). O jogo está como estava antes dessa edição; escreve «refazer» se afinal querias a edição.`)
+          : (wantsRedo ? 'Não há edição desfeita para refazer.' : 'Não há snapshot anterior guardado para voltar atrás — o snapshot nasce antes de cada edição do híbrido/chat e de cada criação de jogo.'),
+        createdAt: Date.now(), providerLabel: 'Snapshot · rollback v294',
+        suggestions: wantsRedo ? ['voltar atrás', 'pré-visualizar jogo'] : ['refazer', 'pré-visualizar jogo'],
+      }]);
+      return;
+    }
     // v275 repor mapa limpo (feedback v284 tratado no inicio).
     if (localCmdsEnabled && /^(repor|repõe|repoe|reset|fechar jogo|fecha o jogo|mapa limpo|começar do zero|comecar do zero)\b/i.test(text.trim()) && /mapa|jogo|limpo|zero|repor|reset/i.test(text)) {
       const warn = backupProjectIfUnsaved(loadStudio3DProject());
+      snapshotBeforeEdit(loadStudio3DProject(), 'Antes de repor o mapa limpo'); // v294
       const fresh = defaultStudio3DProject(); saveStudio3DProject(fresh); savePendingGamePlan(null); setActiveTab('studio3d');
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
@@ -1575,6 +1595,7 @@ export default function App() {
       setIsThinking(true);
       try {
         const backup = backupProjectIfUnsaved(loadStudio3DProject());
+        snapshotBeforeEdit(loadStudio3DProject(), 'Antes do pedido multi-parte'); // v294
         let list = loadSavedGames(); const done: string[] = []; let current = loadStudio3DProject();
         for (let i = 0; i < multiPart.parts.length; i++) {
           const part = multiPart.parts[i];
@@ -1591,7 +1612,7 @@ export default function App() {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const,
           content: [`🧩 **Pedido multi-parte feito de uma vez** — sem repetir correção nem confirmação:`, ...done,
             `No Estúdio ficou a última parte (**${current.name}**); as outras estão em **Projetos de jogos** para abrir/testar.`,
-            ...(backup ? [backup] : []),
+            ...(backup ? [backup] : []), ROLLBACK_CHAT_NOTE, // v294
             multiPart.wantsImage ? '🖼️ A gerar a imagem pedida a seguir…' : ''].filter(Boolean).join('\n'),
           createdAt: Date.now(), providerLabel: 'Multi-parte · plano por género',
           suggestions: ['pré-visualizar jogo', '/projetos', 'dá feedback deste jogo'],
@@ -1630,14 +1651,16 @@ export default function App() {
         setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🚇 Passo 2/5 · Endless: género + cidade/metro + loop + 3 faixas…' : '🎮 Passo 2/5 · Skill de jogos: plano género/ambiente/personagem/regras…'); // v250 passos visiveis
         const hint = attachments.map((a) => a.name || '').join(' ');
         setThinkingStatus(/subway|endless|metro|comboio/i.test(text) ? '🧪 Passo 3/5 · Sandbox: comboios, moedas, controlos endless e física…' : '🧪 Passo 3/5 · Código + sandbox (em pé/limites/física)…'); // v250
+        const sceneBeforeZero = loadStudio3DProject(); // v294
         const made = /ajuda|help/.test(text.toLowerCase()) && text.trim().startsWith('/jogo-zero')
-          ? { ok: true, project: loadStudio3DProject(), message: GAME_CREATOR_HELP }
-          : createGameFromZero(loadStudio3DProject(), zeroCmd.instruction, zeroCmd.fromImage, hint);
+          ? { ok: true, project: sceneBeforeZero, message: GAME_CREATOR_HELP }
+          : createGameFromZero(sceneBeforeZero, zeroCmd.instruction, zeroCmd.fromImage, hint);
+        if (made.ok) snapshotBeforeEdit(sceneBeforeZero, 'Antes de criar este jogo');
         let blueprintNote = '';
         if (made.ok) { // v252 blueprint ECS a partir de prompt+fontes; sistemas em falta criados
           const bp = buildGameBlueprint(text, String(made.project.game?.controlProfile || 'adventure'), String(normalizeWorld3D(made.project.world).environment), blueprintSources);
           const sim = simulateBlueprintEcs(bp);
-          if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(made.project, bp)); made.project = auto.project; blueprintNote = `\n${blueprintMessage(bp, made.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}`; } // v290 contagem final; v293 híbrido antes da mensagem
+          if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(made.project, bp)); made.project = auto.project; blueprintNote = `\n${blueprintMessage(bp, made.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}\n${ROLLBACK_CHAT_NOTE}`; } // v290 contagem final; v293 híbrido antes da mensagem; v294 rollback
           recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           saveStudio3DProject(made.project); setActiveTab('studio3d');
         }
@@ -1681,12 +1704,14 @@ export default function App() {
             try { sources = (await searchWebWithSources(`${text} jogo regras género gameplay referências`, settings)).sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); } catch { sources = []; }
           }
           setThinkingStatus('🧪 Passo 2/4 · Sandbox a compilar/validar (em pé, limites, física)…');
-          const applied = applyCreatorCommand(loadStudio3DProject(), creatorCmd);
+          const sceneBeforeCreator = loadStudio3DProject(); // v294
+          const applied = applyCreatorCommand(sceneBeforeCreator, creatorCmd);
+          if (applied.ok) snapshotBeforeEdit(sceneBeforeCreator, creatorCmd.kind === 'game' ? 'Antes de criar/substituir este jogo' : 'Antes da edição pelo chat');
           content = applied.message;
           if (applied.ok && creatorCmd.kind === 'game') {
             const bp = buildGameBlueprint(text, creatorCmd.genre || String(applied.project.game?.controlProfile || 'adventure'), String(creatorCmd.environment || normalizeWorld3D(applied.project.world).environment), sources);
             const sim = simulateBlueprintEcs(bp);
-            if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(applied.project, bp)); applied.project = auto.project; content += `\n${blueprintMessage(bp, applied.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}`; } // v290 contagem final; v293 híbrido antes da mensagem
+            if (sim.ok) { const auto = autocorrectSceneAtCreation(applyBlueprintToProject(applied.project, bp)); applied.project = auto.project; content += `\n${blueprintMessage(bp, applied.project)}${auto.corrected.length ? `\n🔀 Híbrido visual+código conferiu a cena com o plano antes desta mensagem e corrigiu: ${auto.corrected.join(' · ')}.` : ''}\n${ROLLBACK_CHAT_NOTE}`; } // v290 contagem final; v293 híbrido antes da mensagem; v294 rollback
             recordBlueprintAttempt(text, bp.genre, bp.missingSystems, sim.ok);
           }
           if (applied.ok) { saveStudio3DProject(applied.project); setActiveTab('studio3d'); }

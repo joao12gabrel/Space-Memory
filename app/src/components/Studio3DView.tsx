@@ -17,6 +17,7 @@ import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQu
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyAllHybridFixes, applyHybridFix, autocorrectSceneAtCreation, diagnoseHybridFixes } from '../services/hybridFix'; // v287 hibrido um clique; v293 autocorreção cena×plano
+import { canRedoSceneEdit, latestSceneSnapshot, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from '../services/sceneSnapshots'; // v294 snapshot/rollback por edição
 import { applyGameReference, GAME_REFERENCES } from '../services/gameSkill3d'; // skill-3d-inteligente-v188
 import { applyBlueprintToProject, buildGameBlueprint } from '../services/gameBlueprintEcs'; // v267 seletor mapa fechado/género
 import { backupProjectIfUnsaved, deleteSavedGame, loadSavedGames, persistSavedGames, projectNeedsSaveWarning, remixSavedGame, SAVED_GAMES_EVENT, saveGameToLibrary, type SavedGame } from '../services/savedGames'; // v237+v245 projetos sincronizados/remix
@@ -65,6 +66,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   useEffect(() => { const bp:any=(project.game?.logic as any)?.blueprint; const key=bp?.camera?`${project.name}:${project.updatedAt}:${bp.sceneKind}:${bp.title}:${bp.attempt}:${bp.camera?.mode}:${bp.camera?.yaw}:${bp.camera?.pitch}:${bp.camera?.zoom}`:''; // v257 sem cache de camara antiga
     if(key&&key!==bpCamKeyRef.current){bpCamKeyRef.current=key;setCameraState(normalizeCamera({yaw:bp.camera?.yaw,pitch:bp.camera?.pitch,zoom:bp.camera?.zoom}));} }, [project.game?.logic]); // v254 yaw crash guard
   const [notice, setNotice] = useState('');
+  const [, setSnapshotTick] = useState(0); // v294 refresca linha Voltar atrás/Refazer
   useEffect(() => { // v215 aviso desaparece sozinho (ecrã limpo)
     if (!notice) return; const id = setTimeout(() => setNotice(''), 4200); return () => clearTimeout(id);
   }, [notice]);
@@ -448,7 +450,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                ['🎣 Lago/cais pesca','cria um jogo de pesca com oxigénio','adventure','island','fishing']] as const).map(([label,prompt,genre,env,scene]) => {
               const active = scene ? project.game?.logic?.blueprint?.sceneKind === scene : !project.game?.logic?.blueprint?.sceneKind;
               return <button key={label} type="button" aria-pressed={active}
-                onClick={() => { const bp = buildGameBlueprint(prompt, genre, env, []); const auto = autocorrectSceneAtCreation(applyBlueprintToProject(project, bp)); const next = auto.project; update(next); setWorldCode(buildWorldCode(next.world)); setNotice(`🗺️ Mapa aplicado: ${label} — ${next.objects.length} objetos na cena, género/controlos/sistemas só deste jogo.${auto.corrected.length ? ` 🔀 Híbrido corrigiu: ${auto.corrected.join(' · ')}.` : ''}`); scrollToSection('studio3d-cena'); }} // v293 aviso só com o verificado
+                onClick={() => { snapshotBeforeEdit(project, `Antes do mapa ${label}`); const bp = buildGameBlueprint(prompt, genre, env, []); const auto = autocorrectSceneAtCreation(applyBlueprintToProject(project, bp)); const next = auto.project; update(next); setWorldCode(buildWorldCode(next.world)); setNotice(`🗺️ Mapa aplicado: ${label} — ${next.objects.length} objetos na cena, género/controlos/sistemas só deste jogo.${auto.corrected.length ? ` 🔀 Híbrido corrigiu: ${auto.corrected.join(' · ')}.` : ''}`); scrollToSection('studio3d-cena'); }} // v293 aviso só com o verificado
                 className={`min-h-[44px] px-3 rounded-full text-xs font-black border ${active ? 'bg-emerald-400 text-emerald-950 border-emerald-300' : 'bg-black/30 border-white/12'}`}>{label}</button>;
             })}
           </div>
@@ -839,7 +841,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         <section id="studio3d-jogo" aria-label="Regras do jogo 3D" className="rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/[.08] to-orange-400/[.06] p-3 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-black flex-1 flex items-center gap-2"><Gamepad2 className="w-4 h-4 text-emerald-300" /> Jogo jogável</h3>
-            <button type="button" onClick={() => { const repaired = repairGame3D(project); update(repaired.project); setNotice(`🔧 Auto-correção: ${repaired.steps.join('; ')}.`); }}
+            <button type="button" onClick={() => { snapshotBeforeEdit(project, 'Antes de Corrigir jogo'); const repaired = repairGame3D(project); update(repaired.project); setNotice(`🔧 Auto-correção: ${repaired.steps.join('; ')}.`); }}
               className="min-h-[42px] px-3 rounded-lg bg-white/8 text-xs font-bold flex items-center gap-1.5"><Wrench className="w-4 h-4" /> Corrigir jogo</button>
             <button type="button" onClick={onPreviewGame}
               className="min-h-[42px] px-4 rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">▶ Pré-visualizar jogo</button>
@@ -860,9 +862,17 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <div className="rounded-xl bg-cyan-400/8 border border-cyan-300/30 p-2.5 space-y-2" aria-label="Sugestões de correção híbridas visual e código">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs font-black flex-1">🔀 Híbrido visual+código · {fixes.length ? `${fixes.length} correção(ões) sugerida(s)` : 'sem problemas detetados'}</p>
-                {!!fixes.length && <button type="button" onClick={() => { const r = applyAllHybridFixes(project); update(r.project); setNotice(`🔀 Híbrido: ${r.applied.length} correção(ões) aplicadas num clique. Pré-visualiza para confirmar.`); }}
+                {!!fixes.length && <button type="button" onClick={() => { snapshotBeforeEdit(project, 'Antes de aplicar todas as correções do híbrido'); const r = applyAllHybridFixes(project); update(r.project); setSnapshotTick((t) => t + 1); setNotice(`🔀 Híbrido: ${r.applied.length} correção(ões) aplicadas num clique. Pré-visualiza para confirmar.`); }}
                   className="min-h-[44px] px-3 rounded-lg bg-cyan-300 text-cyan-950 text-xs font-black">Aplicar todas</button>}
               </div>
+              {(() => { const snap = latestSceneSnapshot(); const redo = canRedoSceneEdit(); if (!snap && !redo) return null; return (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-black/30 border border-white/10 px-2.5 py-2">
+                  <p className="text-[11px] text-zinc-300 flex-1 min-w-[140px]">{snap ? <>↩ <b>Antes desta edição:</b> {snap.label} · {new Date(snap.at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })}</> : '↩ Edição desfeita — podes refazer.'}</p>
+                  {!!snap && <button type="button" onClick={() => { const r = rollbackSceneEdit(project); if (r) { update(r.project); setWorldCode(buildWorldCode(r.project.world)); setNotice(`↩ Voltou atrás: ${r.label} — estado anterior restaurado exatamente.`); } setSnapshotTick((t) => t + 1); }}
+                    className="min-h-[44px] px-3 rounded-lg bg-white/10 text-xs font-black">↩ Voltar atrás</button>}
+                  {redo && <button type="button" onClick={() => { const r = redoSceneEdit(project); if (r) { update(r.project); setWorldCode(buildWorldCode(r.project.world)); setNotice('↪ Edição refeita.'); } setSnapshotTick((t) => t + 1); }}
+                    className="min-h-[44px] px-3 rounded-lg bg-white/10 text-xs font-black">↪ Refazer</button>}
+                </div>); })()}
               {!fixes.length && <p className="text-[11px] text-zinc-300">✓ Cena e código batem certo com o género (sistemas, bola, câmara, jogador, lógica). Se vires algo mal no preview, dá feedback ⭐ e pede a correção no chat.</p>}
               {fixes.map((f) => (
                 <article key={f.id} className="rounded-lg bg-black/30 border border-white/10 p-2.5 space-y-1.5">
@@ -875,7 +885,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                     <summary className="min-h-[36px] flex items-center text-[11px] font-bold text-cyan-200 cursor-pointer">Ver código da correção</summary>
                     <pre className="mt-1 overflow-x-auto rounded-lg bg-zinc-950 border border-white/10 p-2 text-[11px] leading-relaxed text-emerald-200">{f.code}</pre>
                   </details>
-                  <button type="button" onClick={() => { update(applyHybridFix(project, f.id)); setNotice(`🔀 Aplicado: ${f.title}. Pré-visualiza para confirmar.`); }}
+                  <button type="button" onClick={() => { snapshotBeforeEdit(project, `Antes de: ${f.title}`); update(applyHybridFix(project, f.id)); setSnapshotTick((t) => t + 1); setNotice(`🔀 Aplicado: ${f.title}. Pré-visualiza para confirmar.`); }}
                     className="w-full min-h-[44px] rounded-lg bg-emerald-400 text-emerald-950 text-xs font-black">✓ {f.actionLabel} — um clique</button>
                 </article>
               ))}
