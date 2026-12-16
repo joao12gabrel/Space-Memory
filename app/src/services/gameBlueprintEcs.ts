@@ -108,7 +108,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     layout: variant === 'sandbox-football-shooter' ? 'HÍBRIDO TRIPLO Minecraft + futebol + shooter: mundo voxel (blocos/base/crafting), campo ao lado (linhas, duas balizas com redes, bola, equipas, placar) E arena shooter do outro lado (cobertura, inimigos longe do spawn, caixa de munições); pistola/munições/minimapa ligados, sem GPS/moedas endless.'
       : variant === 'sandbox-football' ? 'HÍBRIDO Minecraft + futebol: mundo voxel (blocos, árvores, base/crafting) com campo ao lado — linhas/círculo, duas balizas com redes, bola, equipas, guarda-redes e placar; sem armas/GPS.'
       : /castelo/.test(t) ? 'Planície voxel com castelo de pedra completo: chão, muralhas, quatro torres, porta/portão, ameias e telhados; árvores e blocos recolhíveis, sem futebol.' : 'Mundo voxel de blocos: terra/relva/pedra/madeira, árvores, base completa com chão/paredes/porta/telhado, mesa de crafting e baú; sem campo/equipas/placar de futebol.',
-    camera: { mode:'behind', yaw:-18, pitch:26, zoom:1.5 },
+    camera: { mode:'behind', yaw:0, pitch:18, zoom:1.35 }, // voxel atrás do jogador, de costas à escala
     palette: { sky:night?'#0b1026':'#79b8ec', ground:'#65a30d', accent:'#22c55e', menu:'#65a30d' },
     relevant: { ...base.relevant, health:true, inventory:true, nameplates:variant === 'sandbox-football-shooter' || variant === 'sandbox-castle-monsters', score:variant === 'sandbox-football' || variant === 'sandbox-football-shooter', coins:false, ammo:variant === 'sandbox-football-shooter', weapons:variant === 'sandbox-football-shooter', teams:variant === 'sandbox-football' || variant === 'sandbox-football-shooter', killFeed:variant === 'sandbox-football-shooter', spectator:false, gps:false, minimap:variant === 'sandbox-football-shooter', cover:variant === 'sandbox-football-shooter', stamina:variant === 'sandbox-football-shooter' } }; // v292 triplo liga shooter sem apagar futebol/blocos
   if (genre === 'sports') return { ...base,
@@ -122,7 +122,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     layout: 'Plataformas 3D com vãos para saltar, escadas/rampas, moedas/estrelas, checkpoint a meio e bandeira/meta no fim; sem armas/equipas/GPS.',
     camera: { mode:'behind', yaw:-12, pitch:24, zoom:1.7 },
     palette: { sky:'#8fd3f4', ground:'#65a30d', accent:'#facc15', menu:'#65a30d' },
-    relevant: { ...base.relevant, health:true, coins:true, checkpoint:true, nameplates:false, score:true } };
+    relevant: { ...base.relevant, health:false, coins:/moeda/.test(t), checkpoint:true, nameplates:false, score:true, weapons:false, ammo:false } }; // v347 plataformas: só estrelas/checkpoint, sem moedas/corações/taça por defeito
   if (genre === 'fps' || genre === 'survival') return { ...base,
     layout: variant === 'survival-waves' ? 'Arena fechada de sobrevivência por ondas: chão de betão, 4 paredes, spawn marcado, coberturas, portão de entrada das ondas e reabastecimento (munições/vida) entre ondas; onda 1 com 3 inimigos longe do spawn, cada onda seguinte repõe inimigos mais resistentes e soma no contador de onda do HUD; sem árvores/água dentro.' // v295 ondas reais, não molde FPS renomeado
       : 'Arena fechada FPS: chão de betão, 4 paredes, spawn do jogador marcado, coberturas, caixa de munições e inimigos longe do spawn; sem árvores, água nem terreno genérico dentro — armas/munições só aqui.', // v293 o texto descreve objetos que a cena cria mesmo
@@ -618,7 +618,7 @@ export function hideObjects(): Object3D[] {
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
   // penáltis mesmo atrás da bola na marca (antes nascia longe).
-  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : bp.genre === 'tower' ? { x:0, z:1.5 } : bp.genre === 'fighting' ? { x:0, z:-0.6 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
+  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : bp.genre === 'tower' ? { x:0, z:1.5 } : bp.genre === 'fighting' ? { x:0, z:-0.6 } : bp.sceneKind === 'fishing' ? { x:0, z:-0.6 } : { x:0, z:0 } // v347 pescador nasce no cais // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
   const shopSkin = (() => { try { const w = loadShopWallet(); const item = SHOP_ITEMS.find((i) => i.id === (w.equippedByGenre[bp.genre] || w.equippedByGenre.todos) && i.skinId); return item?.skinId; } catch { return undefined; } })();
   const equippedSkin = shopSkin || defaultSkinForGenre(bp.genre); // v317 loja manda; v320 sem escolha, personagem do género
   const genrePlayer = (() => { const base = equippedSkin ? applySkinToObject(player, equippedSkin) : player;
@@ -695,12 +695,18 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return uniqueObjectNames(out);
   }
   if (bp.sceneKind === 'fishing') {
+    // v347 lago visível sob o cais: antes o cais/peixes ficavam em terra
+    // e a água só no horizonte (mundo herdado). Lago próprio + margem.
+    out.push(obj('cube', 'Lago de pesca', '#0e8fd0', { x:0, y:-0.82, z:-9.5, sx:17, sy:0.08, sz:17, material:'glass', opacity:0.88, emissive:0.25, objective:'Lago: lança a cana para a água e espera a bóia mexer' }));
+    out.push(obj('cube', 'Margem de areia', '#ecd28a', { x:0, y:-0.78, z:2.6, sx:17, sy:0.12, sz:4.5, material:'sand', objective:'Margem atrás do cais' }));
     out.push(obj('cube', 'Cais de madeira', '#8b5a2b', { x:0, y:-0.72, z:-4.2, sx:3.2, sy:0.2, sz:7, material:'wood', objective:'Cais para pescar sobre a água' }));
     for (const [x, z] of [[-1.4,-1.2],[1.4,-1.2],[-1.4,-7],[1.4,-7]] as const)
       out.push(obj('cylinder', 'Estaca do cais', '#6b4423', { x, y:-1.05, z, sx:0.22, sy:1.1, sz:0.22, material:'wood' }));
     out.push(obj('vehicle', 'Barco de pesca', '#f59e0b', { x:4.2, y:-0.72, z:-7.5, ry:-24, vehicleKind:'boat', objective:'Barco ancorado junto ao cais' }));
     out.push(obj('cylinder', 'Cana de pesca', '#334155', { x:0.55, y:0.55, z:-1.15, sx:0.05, sy:2.4, sz:0.05, rx:52, rz:-18, material:'wood', objective:'Interage (Y) para pescar' }));
-    out.push(obj('sphere', 'Bóia', '#ef4444', { x:0.9, y:-0.62, z:-3.4, sx:0.22, sy:0.22, sz:0.22, emissive:0.35, animation:'bounce' }));
+    out.push(obj('sphere', 'Bóia', '#ef4444', { x:0.9, y:-0.7, z:-3.4, sx:0.22, sy:0.22, sz:0.22, emissive:0.35, animation:'bounce', objective:'Bóia na água: recolhe (Y) quando mexer' }));
+    out.push(obj('cylinder', 'Linha da cana', '#e2e8f0', { x:0.72, y:0.15, z:-2.3, sx:0.02, sy:1.9, sz:0.02, rx:38, objective:'Linha da cana até à bóia' }));
+    out.push(obj('cylinder', 'Carreto da cana', '#f59e0b', { x:0.42, y:0.28, z:-0.95, sx:0.16, sy:0.1, sz:0.16, rz:90, material:'metal', objective:'Carreto: recolher (Y) na mordida' }));
     out.push(obj('cylinder', 'Balde de peixes', '#0ea5e9', { x:-1.15, y:-0.72, z:0.7, sx:0.55, sy:0.65, sz:0.55, material:'metal', objective:'Peixes apanhados' }));
     // v278 cais com vida: tabuas, juncos, pedras, nenufares, lanternas
     for(let i=0;i<6;i++) out.push(obj('cube',`Tabua do cais ${i+1}`,'#a06a35',{x:0,y:-0.6,z:-1.4-i*1.05,sx:3.2,sy:0.06,sz:0.12,material:'wood'}));
@@ -710,7 +716,8 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     for(const x of [-1.45,1.45]){out.push(obj('cylinder','Poste lanterna','#5b3a1e',{x,y:0.1,z:-6.8,sx:0.12,sy:1.7,sz:0.12,material:'wood'}));out.push(obj('sphere','Lanterna do cais','#fde68a',{x,y:1.05,z:-6.8,sx:0.3,sy:0.3,sz:0.3,emissive:0.9,animation:'bounce'}));}
     const fishAt: Array<[number, number, string]> = [[-2.6,-5.5,'#38bdf8'],[2.4,-4.6,'#fb923c'],[-1.8,-9,'#a78bfa'],[3.2,-10.5,'#34d399'],[0.6,-12,'#f472b6']];
     fishAt.forEach(([x, z, color], i) => {
-      out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.72, z, sx:0.75, sy:0.34, sz:0.34, rz:90, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe visível — pesca com Y/interagir' }));
+      out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.68, z, sx:0.75, sy:0.34, sz:0.34, rz:90, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe na água do lago — lança a cana (X) e recolhe (Y) na mordida' }));
+      out.push(obj('cone', `Cauda do peixe ${i + 1}`, color, { x:x - 0.48, y:-0.68, z, sx:0.34, sy:0.5, sz:0.1, rz:90, ry:i * 37, emissive:0.25, animation:'bounce', objective:'Cauda do peixe a saltar na água' })); // v347 peixe reconhecível, na água
     });
     return uniqueObjectNames(out);
   }
@@ -815,12 +822,15 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   }
   if (bp.genre === 'platform') {
     // v286 plataformas reais com vaos/checkpoint/meta (antes caia no objetivo generico)
-    const plat=(name:string,x:number,y:number,z:number,sx=3,sz=3)=>out.push(obj('cube',name,'#65a30d',{x,y,z,sx,sy:0.45,sz,material:'stone',objective:'Plataforma: salta os vãos sem cair'}));
+    const plat=(name:string,x:number,y:number,z:number,sx=3,sz=3)=>out.push(obj('cube',name,'#65a30d',{x,y,z,sx,sy:0.45,sz,material:'grass',textureStrength:0.9,objective:'Plataforma de relva: salta os vãos sem cair'})); // v344 textura do que é
     plat('Plataforma inicial',0,-0.95,1,4,4); plat('Plataforma 2',0,-0.55,-4); plat('Plataforma 3',-2.6,-0.1,-8); plat('Plataforma 4',1.8,0.35,-12); plat('Plataforma checkpoint',0,0.8,-16,4,3.4); plat('Plataforma final',0,1.25,-21,4.4,4);
     out.push(obj('cube','Escada plataformas','#a16207',{x:-1.2,y:-0.35,z:-6,sx:1.2,sy:0.3,sz:2.4,rx:-18,material:'wood',objective:'Rampa/escada entre plataformas'}));
     out.push(obj('cylinder','Checkpoint plataformas','#38bdf8',{x:0,y:1.45,z:-16,sx:0.18,sy:1.5,sz:0.18,emissive:0.7,objective:'Checkpoint: cair volta aqui'}));
-    out.push(obj('cone','Bandeira meta plataformas','#facc15',{x:0,y:2.1,z:-21,sx:0.7,sy:1.4,sz:0.7,emissive:0.6,animation:'bounce',objective:'Meta das plataformas'}));
-    [[0,-4],[-2.6,-8],[1.8,-12],[0,-16]].forEach(([x,z],i)=>out.push(obj('sphere',`Estrela plataforma ${i+1}`,'#facc15',{role:'item',collection:'Blueprint · Plataformas',x,y:0.45+i*0.45,z,sx:0.42,sy:0.42,sz:0.42,emissive:0.8,animation:'spin',objective:'Moeda/estrela da plataforma'})));
+    out.push(obj('cylinder','Mastro da meta','#e2e8f0',{x:0,y:2.1,z:-21,sx:0.09,sy:1.9,sz:0.09,material:'metal',objective:'Mastro da meta'}));
+    out.push(obj('cube','Bandeira meta plataformas','#facc15',{x:0.42,y:2.75,z:-21,sx:0.85,sy:0.5,sz:0.06,emissive:0.6,animation:'bounce',objective:'Bandeira da meta das plataformas'})); // v347 bandeira, não cone
+    out.push(obj('cube','Bandeira checkpoint','#38bdf8',{x:0.34,y:2.0,z:-16,sx:0.7,sy:0.42,sz:0.06,emissive:0.6,animation:'bounce',objective:'Bandeira do checkpoint'}));
+    for(const [x,z] of [[-3.4,-4],[3.6,-12]] as const) out.push(obj('cone','Árvore das plataformas','#16a34a',{x,y:0.1,z,sx:1.5,sy:2.6,sz:1.5,material:'leaves',textureStrength:0.9,objective:'Árvore com copa de folhas ao lado das plataformas'})); // v347 copa texturada, tronco no render
+    [[0,-4],[-2.6,-8],[1.8,-12],[0,-16]].forEach(([x,z],i)=>out.push(obj('sphere',`Estrela plataforma ${i+1}`,'#facc15',{role:'item',collection:'Blueprint · Plataformas',x,y:0.45+i*0.45,z,sx:0.42,sy:0.42,sz:0.42,emissive:0.8,animation:'spin',objective:'Estrela da plataforma: apanha as 4 estrelas'})));
     return uniqueObjectNames(out);
   }
   if (bp.genre === 'sports') {
@@ -923,6 +933,8 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
   const arenaWorld = bp.environment === 'arena'; // v293
   const world = normalizeWorld3D({ ...project.world, enabled:true, environment:bp.environment as WorldEnvironment,
     ...(arenaWorld ? { height:0, treeDensity:0, waterLevel:-1, ambientFx:'off' as const } : {}), // v293 arena: nada de colinas/árvores/água herdadas
+    ...(bp.sceneKind === 'fishing' ? { height:0.35, treeDensity:0.15, waterLevel:0.3, volcano:false } : {}), // v347 lago junto ao cais, nunca água só no horizonte nem vulcão herdado
+    ...(bp.genre === 'platform' ? { height:0.5, treeDensity:0.12, waterLevel:-1, volcano:false } : {}), // v347 plataformas acima do chão, sem lago/vulcão herdados
     biomes:[], mode:bp.sceneKind.startsWith('endless-metro') ? 'endless' : 'finite',
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,
     autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : undefined,
@@ -1029,6 +1041,29 @@ export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): 
   ].filter(Boolean).join('\n');
 }
 export const BLUEPRINT_ECS_KNOWLEDGE = 'ROTULOS AMBIENTE REAL SOBREVIVENCIA ONDAS SEM PERGUNTAS v295 (rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295): titulo/resumo/plano nascem do ambiente REAL da cena aplicada (FPS=arena fechada, futebol=campo de relva, pesca=lago/cais), nunca do ambiente herdado (floresta/ilha do jogo anterior); audio segue hora do dia real (noite=tenso escuro, arena=tensa, nunca aventura leve luminosa a noite); FPS de sobrevivencia/ondas/zumbis liga sistema de ondas proprio (variavel onda + inimigos_restantes no HUD, portao das ondas, reabastecimento municoes/vida entre ondas, inimigos repostos mais resistentes) e a disposicao da arena varia com a seed do pedido; cria ja/sem perguntas suprime perguntas de refinamento em todos os generos e diz os defaults assumidos. ARENA FPS MAPA GENERO HIBRIDO v293 (arena-fps-mapa-genero-hibrido-v293): shooter FPS nasce em arena fechada a serio — chao de betao, 4 paredes, spawn marcado, coberturas, caixa de municoes/kit de vida, alvo e inimigos longe do spawn, ambiente arena plano sem arvores/agua/terreno generico e sem herdar ambiente do projeto anterior; texto so afirma objetos verificados na cena aplicada; hibrido visual+codigo compara cena com blueprint (FPS sem arena e equivalentes de genero sem mapa) logo na criacao, antes da mensagem final, e corrige num clique. HIBRIDO TRIPLO MINECRAFT FUTEBOL SHOOTER v292 (hibrido-triplo-minecraft-futebol-shooter-v292): Minecraft+futebol+shooter positivos = UM jogo triplo (nunca multi-parte nem duplo sem armas): mundo voxel + campo/balizas/bola/equipas/placar 180s + arena shooter com cobertura/inimigos longe do spawn/municoes; sistemas ammo/weapons/killFeed/minimap/cover ligados so no triplo, negado fora (sem tiros=duplo); controlos A colocar X chutar Y passar B remover F/RT disparar L recarregar. HIBRIDO MINECRAFT FUTEBOL v291 (hibrido-minecraft-futebol-cena-controlos-fontes-v291): Minecraft+futebol positivos = um so jogo hibrido com mundo voxel (blocos/base/crafting/inventario) E campo ao lado (linhas/circulo/2 balizas/redes/bola/equipas/guarda-redes/placar), controlos A colocar bloco X chutar Y passar B remover, fontes dos dois generos validadas; negado continua fora (Minecraft sem futebol=sandbox puro, futebol sem Minecraft=futebol puro). ETIQUETAS CONTAGENS PERGUNTAS MINECRAFT FUTEBOL v290 (etiquetas-contagens-perguntas-minecraft-futebol-v290): etiquetas PT sem genero/ambiente/sistema crus, perguntas so do que falta, contagem final de objetos separada de grupos de entidades e codigo-semente; Minecraft base/castelo completos com nomes unicos e monstro nas entidades; futebol 5v5 equilibrado, 11v11 22 jogadores, penaltis focados sem equipas/apito e spawn junto da bola. BLUEPRINT SEM HERANCA v284 (blueprint-sem-heranca-genero-v284). SISTEMAS GENERO/PAINEL SINCRONIZADO v267 (sistemas-genero-painel-sincronizado-v267): sistemas tradicionais, loja, GPS/minimapa, moedas e municoes HUD DESLIGADOS por omissao; so o genero/blueprint ou pedido explicito liga. Blueprint sincroniza uma vez controlos, skill/referencia, sistemas, HUD e perspetiva (fps/city nunca fica com skill Tower defense nem tudo ON); interruptores manuais depois persistem. Inimigo/NPC nunca parado sem objetivo. Jogador em pe com proporcoes humanas. Seletor de mapa no Estudio: aberto, fechado tunel metro, arena FPS, lago pesca. MAPA SUBWAY FECHADO/COMBINADO/NEGACOES v266 (mapa-subway-fechado-combinado-negacoes-v266): «cria um mapa fechado tipo Subway/tunel/3 faixas» e criar o JOGO endless fechado, nunca mapa generico aberto; mapa de aldeia continua mapa. Negacoes mandam: sem pistola/nao quero tiros = Subway puro, tiros sem metro = FPS sem comboios, sem imagem = sem capa, sem casas/moedas/aberto nao cria isso. Combinado aceita mapa Subway + imagem e «+ imagem». MAPA FECHADO SUBWAY v265 (mapa-fechado-subway-paredes-tunel-v265): Subway/endless e MAPA FECHADO, nunca aberto: so 3 lugares esquerda/meio/direita, paredes laterais junto a 1a e 3a faixa, arcos/teto de tunel, plataformas/luzes/sinais, comboios no meio do caminho; runtime recicla paredes/arcos/carris com a distancia e sem predios/decoracao da cidade a volta. BLUEPRINT MANDA CENA v253 (blueprint-manda-cena-v253): blueprint reconstrói mapa/objetos/câmara/paleta e liga só sistemas relevantes do género; Subway=3 vias carris/travessas comboios moedas pequenas sem armas/inventário/GPS; pesca=ilha/cais/barco/peixes/cana sem comboios/floresta antiga, oxigénio desce e peixes sobem no HUD. ECS BLUEPRINT FONTES v252: pesquisa referências sem copiar assets, Miniplex simula, mecânica em falta criada do zero, segunda tentativa aprende.';
+// pesca-plataformas-formas-v347: cais sobre lago visível, peixes na água,
+// plataformas só estrelas/checkpoint/bandeira, formas reconhecíveis.
+export function validateGenreSceneFixes(): boolean {
+  const base = sanitizeStudio3DProject({ name:'teste', objects:[], durationFrames:96, fps:24, shading:'solid', updatedAt:0 } as Studio3DProject);
+  const fish = applyBlueprintToProject(base, buildGameBlueprint('cria já, sem perguntas, um jogo de pesca no lago', 'fishing', 'island', []));
+  const lake = fish.objects.find((o) => o.name === 'Lago de pesca');
+  const dock = fish.objects.find((o) => o.name === 'Cais de madeira');
+  const fishes = fish.objects.filter((o) => /^Peixe \d+$/.test(o.name));
+  const player = fish.objects.find((o) => o.role === 'player');
+  const plat = applyBlueprintToProject(base, buildGameBlueprint('cria já, sem perguntas, um jogo de plataformas com estrelas', 'platform', 'plains', []));
+  const stars = plat.objects.filter((o) => /^Estrela plataforma/.test(o.name));
+  return !!lake && !!dock && !!player
+    && Math.abs(dock.x) < lake.sx / 2 && (dock.z || 0) > (lake.z || 0) - lake.sz / 2 && (dock.z || 0) < (lake.z || 0) + lake.sz / 2 // cais sobre o lago
+    && fishes.length === 5 && fishes.every((f) => Math.abs(f.x) < lake.sx / 2 && (f.z || 0) > (lake.z || 0) - lake.sz / 2 && f.y > lake.y) // peixes na água
+    && fish.objects.some((o) => o.name === 'Linha da cana') && fish.objects.some((o) => o.name === 'Bóia')
+    && normalizeWorld3D(fish.world).waterLevel >= 0.25 && normalizeWorld3D(fish.world).volcano === false
+    && fish.game?.logic?.hud.healthEnabled === false && fish.game?.logic?.hud.ammoEnabled === false && fish.game?.logic?.systems.ammoEnabled === false
+    && player.accessory === 'hat'
+    && stars.length === 4 && plat.objects.some((o) => o.name === 'Bandeira meta plataformas' && o.kind === 'cube')
+    && plat.objects.some((o) => /Árvore das plataformas/.test(o.name) && o.material === 'leaves')
+    && plat.game?.logic?.hud.coinsEnabled === false && plat.game?.logic?.hud.healthEnabled === false
+    && plat.game?.controlProfile === 'platform';
+}
 export function validateBlueprintEcs(): boolean {
   const src = [{ title:'Endless runner', url:'https://en.wikipedia.org/wiki/Endless_runner', origin:'Wikipedia EN', snippet:'lanes trains coins weapons' }];
   const bp = buildGameBlueprint('cria jogo endless tipo Subway Surfers com comboios e sistema de portais', 'endless', 'city', src);

@@ -5,7 +5,7 @@
 // Vida estilo GTA: pontos 0..max (100 por omissao), barra/coracoes/numero,
 // cor e icone personalizaveis (chat, painel ou asset/galeria como icone).
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273
-export const gameHudVersion = 'hud-limpo-default-so-personagem-mapa-v273 sistemas-genero-painel-sincronizado-v267 hud-essencial-genero-v302';
+export const gameHudVersion = 'hud-limpo-default-so-personagem-mapa-v273 sistemas-genero-painel-sincronizado-v267 hud-essencial-genero-v302 pesca-plataformas-formas-v347';
 
 export type HealthStyle = 'bar' | 'hearts' | 'number';
 export interface HudConfig {
@@ -47,7 +47,7 @@ export function inferHudForIdea(text: string): HudConfig {
   const t = stripNegatedTerms(String(text || '')); // v273 «sem moedas/tiros» não liga HUD disso
   const coins = /moeda|dinheiro|loja|comprar|ouro|tesouro/.test(t);
   const score = /ponto|taca|placar|recorde|estrela|objetivo|missao|ganhar|vitoria|corrida|futebol|bola|endless|infinito/.test(t);
-  const combat = /tiro|fps|arma|guerra|inimigo|luta|boxe|zumbi|terror|sobreviv|policia|gta|aventura|plataforma|saltar/.test(t);
+  const combat = /tiro|fps|arma|guerra|inimigo|luta|boxe|zumbi|terror|sobreviv|policia|gta|aventura/.test(t); // v347 plataformas/saltar não ligam vida
   const ammo = /tiro|fps|arma|guerra|policia|gta|zumbi/.test(t);
   const calm = /explora|passeio|calmo|relax|desenho|puzzle|construir|criativo/.test(t) && !combat && !coins;
   const endlessPure = /subway|endless|metro|comboio/.test(t) && !/tiro|fps|arma|dispar/.test(t); // v319 endless puro sem barra de vida: bater de frente é fim imediato
@@ -91,7 +91,7 @@ const ESSENTIAL: Record<string, HudElement[]> = {
   endless: ['score','coins'],
   fishing: ['score'],
   racing: ['score','clock','minimap'],
-  platform: ['score','health'],
+  platform: ['score'], // v347 só contador de estrelas: sem moedas/corações/taça
   sandbox: ['inventory','health'],
   fighting: ['health','clock','score'], // v311 duas barras + ronda/tempo/vitórias
   puzzle: ['score'],
@@ -143,5 +143,7 @@ export function validateEssentialHud(): boolean {
   const foot = foreignHudElements('sports', '', '', sanitizeHud({ ammoEnabled: true, healthEnabled: true }));
   return bad.includes('taça/pontos') && bad.includes('contador de ondas') && bad.includes('contador de bombas genérico')
     && !clean.scoreEnabled && !clean.coinsEnabled && clean.healthEnabled && clean.ammoEnabled
-    && surv.length === 0 && foot.includes('munições');
+    && surv.length === 0 && foot.includes('munições')
+    && foreignHudElements('platform', '', '', sanitizeHud({ coinsEnabled: true, healthEnabled: true, scoreEnabled: true })).join() === 'moedas/dinheiro,barra de vida' // v344
+    && essentialHudElements('fishing').join() === 'score' && essentialHudElements('platform').join() === 'score';
 }

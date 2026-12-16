@@ -21,8 +21,8 @@ const touch=(a:string,b:string,x:string,y:string)=>[
  {action:'interact' as const,label:'Y',hint:x},{action:'camera' as const,label:'📷',hint:y}];
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273 «sem tiros» não escolhe FPS
 export const CONTROL_PROFILES: ControlProfile[]=[
- {id:'platform',name:'Plataformas',icon:'🕹️',description:'Andar, profundidade, saltar, agachar, correr e atacar.',
-  keyboard:keys(),gamepad:pad(),touch:touch('Saltar','Atacar','Interagir','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
+ {id:'platform',name:'Plataformas',icon:'🕹️',description:'Andar, profundidade, saltar vãos, impulso, agachar e correr até à bandeira.',
+  keyboard:keys(),gamepad:pad(),touch:touch('Saltar','Impulso','Checkpoint','Câmara'),runHint:'Correr',crouchHint:'Agachar'}, // v347 sem «Atacar» fora do género
  {id:'adventure',name:'Aventura / RPG',icon:'⚔️',description:'Explorar em 4 direções, falar/interagir, atacar e câmara.',
   keyboard:keys({jump:[' '],attack:['j'],interact:['e'],camera:['q']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Espada','Falar','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
  {id:'fps',name:'FPS / Arena',icon:'🎯',description:'Mover WASD/setas, disparar, interagir, correr e câmara rápida.',
@@ -61,7 +61,7 @@ export const CONTROL_PROFILES: ControlProfile[]=[
  {id:'city',name:'Cidade / Mundo aberto',icon:'🏙️',description:'Andar, sprint, entrar/sair do carro, conduzir pelas ruas e câmara.',
   keyboard:keys({attack:['j'],interact:['e','Enter'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Buzinar','Entrar/Sair carro','Câmara'),runHint:'Sprint/Acelerar',crouchHint:'Travar'},
  {id:'fishing',name:'Pesca',icon:'🎣',description:'Mover no cais, lançar a cana, recolher quando o peixe morde.',
-  keyboard:keys({attack:['j'],interact:['e']}),gamepad:pad(),touch:touch('Saltar','Lançar cana','Recolher','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
+  keyboard:keys({attack:['j'],interact:['e']}),gamepad:pad(),touch:touch('Saltar','Lançar cana','Recolher','Câmara'),runHint:'Andar no cais',crouchHint:'Agachar'}, // v347 cana lançar/recolher, sem armas
 ];
 export const controlProfile=(id?:string)=>CONTROL_PROFILES.find(p=>p.id===id)||CONTROL_PROFILES[0];
 export function controlProfileFromText(text:string):ControlProfileId|null{
@@ -125,6 +125,7 @@ export function validateGameControls():boolean{
  const sports=controlProfile('sports'),fish=controlProfile('fishing'),endless=controlProfile('endless');
  return sports.touch[1].hint==='Chutar'&&sports.touch[2].hint==='Passar'&&sports.crouchHint==='Defender'
   &&fish.touch[1].hint==='Lançar cana'&&fish.touch[2].hint==='Recolher'
+  &&controlProfile('platform').touch[1].hint==='Impulso'&&!controlsSummary('platform').includes('Atacar')&&controlsSummary('fishing').includes('Lançar cana') // v347
   &&endless.touch[1].hint===''&&endless.crouchHint==='Deslizar'
   &&controlProfileFromText('jogo de pesca sem comboios')==='fishing'
   &&controlProfileFromText('não quero um jogo de tiros, quero futebol')==='sports'

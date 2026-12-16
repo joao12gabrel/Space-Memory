@@ -23,6 +23,7 @@ import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, power
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { gameControlsVisible, previewTimeOfDay } from '../services/phoneTestFixes'; // v338
 import { previewCameraZoom } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343
+import { initialPreviewZoom, PREVIEW_SKY_BACKGROUND } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v346
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe';
 import { ambientLifeFor, animSpeedForVelocity } from '../services/movementLife'; // v303 velocidade/vida // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
@@ -72,7 +73,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}) };
   const logic = sanitizeGameLogic(game.logic); // v218 moedas/menu/GPS/minimapa/regras
   const bpRel = logic.blueprint?.relevant || {}; // v253 so sistemas deste jogo
-  const weaponsOn = bpRel.weapons===true || logic.systems.ammoEnabled || logic.systems.inventoryEnabled;
+  const weaponsOn = (bpRel.weapons===true || logic.systems.ammoEnabled || logic.systems.inventoryEnabled) && !['fishing','platform','sports'].includes(String(logic.blueprint?.genre||game.controlProfile||'')); // v347 pesca/plataformas/futebol sem armas herdadas
   // v315 HUD por zonas: loadout real do género, hotbar só sandbox, minimapa só onde pertence
   const hudGenre = logic.blueprint?.genre || game.controlProfile || '';
   const loadout = loadoutForGenre(hudGenre, logic.blueprint?.sceneKind || '');
@@ -726,7 +727,11 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             playGameAudio(audioProfileRef.current,'hit');navigator.vibrate?.(25);
           } else say('⚽ Aproxima-te da bola para chutar (X) ou passar (Y)',now);
         }
-        if(((pressed.has('attack')&&profileId!=='fishing'&&profileId!=='sports'&&profileId!=='sandbox-sports'&&profileId!=='sandbox-sports-shooter')||pressed.has('shoot'))&&!rt.spectator&&now>=rt.attackReadyAt){ // v292 F/RT dispara, X chuta
+        if(profileId==='platform'&&pressed.has('attack')&&!rt.spectator&&now>=rt.attackReadyAt){ // v347 X=impulso nas plataformas, nunca atacar
+          rt.attackReadyAt=now+650;rt.body.vx+=Math.sin(rt.faceRy*Math.PI/180)*5.5;rt.body.vz+=Math.cos(rt.faceRy*Math.PI/180)*5.5;
+          say('💨 Impulso!',now);playGameAudio(audioProfileRef.current,'jump');navigator.vibrate?.(15);
+        }
+        if(((pressed.has('attack')&&profileId!=='fishing'&&profileId!=='platform'&&profileId!=='sports'&&profileId!=='sandbox-sports'&&profileId!=='sandbox-sports-shooter')||pressed.has('shoot'))&&!rt.spectator&&now>=rt.attackReadyAt){ // v292 F/RT dispara, X chuta
           const weapon=weaponAt(rt.weaponIndex);
           const ranged=weapon.range>2;
           const shot=ranged?fireAmmo(rt.ammo,ammoCfgRef.current(rt.weaponIndex),now):{ammo:rt.ammo,fired:true,needsReload:false};
@@ -1096,9 +1101,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
   return (
     <div ref={rootRef} data-game-preview="memoria-semantica-recast-mapa-projeto-partilha-v238 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
-      className="fixed inset-0 z-[80] text-zinc-100 overflow-hidden" data-preview="lista-ux-teste-passo-v343" style={{background:'linear-gradient(180deg,#1d6fd1 0%,#9fd3f2 55%,#cfe8d8 100%)'}} role="dialog" aria-label="Jogo em tela cheia">
+      className="fixed inset-0 z-[80] text-zinc-100 overflow-hidden" data-preview="lista-ux-teste-passo-v343" style={{background:PREVIEW_SKY_BACKGROUND}} role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
-      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear',timeOfDay:previewTimeOfDay(profileId,normalizeWorld3D(project.world).timeOfDay) as any}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:previewCameraZoom(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,logic.perspective==='first'),firstPerson:logic.perspective==='first'} as any}
+      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear',timeOfDay:previewTimeOfDay(profileId,normalizeWorld3D(project.world).timeOfDay) as any}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:initialPreviewZoom(logic.blueprint?.camera?.zoom??game.cameraZoom,logic.perspective==='first'),firstPerson:logic.perspective==='first'} as any}
         quality={loadQuality()} imageById={imageById} focusId={hud.spectator?(hud.freeCam?'__spectator_cam__':hud.spectatorId||activeId||player.id):activeId||player.id} onError={()=>setThreeFailed(true)}
         projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponsOn?weaponAt(weaponIndex).id:'punho'}
         className="absolute inset-0 block w-full h-full touch-none" />}
@@ -1116,8 +1121,8 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <h2 className="font-black truncate drop-shadow">▶ {gameLabel}</h2>
           <p className="hidden sm:block text-[11px] text-zinc-200 truncate">{game.objective} · {worldLabel(project.world)} · {profile.icon} {profile.name}{padName?` · 🎮 ${padName}`:''}</p>
         </div>
-        <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
-          {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
+        <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label={paused?'Continuar':'Pausa'} className="min-h-[48px] px-3 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center gap-1.5 text-sm font-black">
+          {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}{paused?'Continuar':'Pausa'}</button>
         {!menuOpen&&<button type="button" onClick={()=>setShowMore(v=>!v)} aria-expanded={showMore} aria-label="Mais opções do jogo" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center text-lg font-black">⋯</button>}
         {!menuOpen&&<button type="button" onClick={()=>void enterFullscreen()} aria-label="Tela cheia" className="w-11 h-11 rounded-xl bg-emerald-400 text-emerald-950 flex items-center justify-center"><Expand className="w-5 h-5"/></button>}
       </header>
@@ -1133,10 +1138,11 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         else if(profileId==='horror')parts.push(`🔦 Lanterna · 🔋 Bateria ${Math.round(hud.vars?.bateria??100)}% · 🔑 Chaves ${Math.round(hud.vars?.chaves||0)}/${Math.round(hud.vars?.chaves_total||3)}`);
         if(profileId==='hide')parts.push(`⏱️ Tempo ${Math.max(0,Math.round(hud.vars?.tempo_restante??90))}s · Estado: ${(hud.vars?.detetado||0)>0?'👀 À vista':'🫥 Escondido'}`);
         if(profileId==='endless'&&hud.endlessChip)parts.push(hud.endlessChip); // v318 chip único: distância·pontos·moedas·×
-        else if(logic.hud.scoreEnabled&&(profileId==='platform'||profileId==='puzzle'))parts.push(`🏆 ${hud.score}`);
+        else if(profileId==='platform')parts.push(`⭐ ${hud.collected.filter(id=>/estrela/i.test(project.objects.find(o=>o.id===id)?.name||'')).length}/4 estrelas`); // v347 só estrelas, sem taça/moedas/corações
+        else if(logic.hud.scoreEnabled&&profileId==='puzzle')parts.push(`🏆 ${hud.score}`);
         if(logic.hud.coinsEnabled&&logic.coinsEnabled&&hudGenre==='adventure')parts.push(`🪙 ${hud.coins}`);
         if(hud.power)parts.push(hud.power);
-        return parts.length?<div className="absolute z-20 top-[64px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 w-[min(92vw,560px)] pointer-events-none"><p className="truncate px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur border border-white/20 text-sm font-black" aria-label="Estado do jogo">{parts.join('  ·  ')}</p>{hud.endlessMission&&<p className="truncate px-3 py-0.5 rounded-full bg-black/45 backdrop-blur text-[11px] font-bold text-emerald-200">{hud.endlessMission}</p>}</div>:null;})()}
+        return parts.length?<div className="absolute z-20 top-[64px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 w-[min(92vw,560px)] pointer-events-none"><p className="px-3.5 py-1.5 rounded-2xl bg-black/60 backdrop-blur border border-white/20 text-sm font-black text-center leading-snug break-words max-w-full" aria-label="Estado do jogo">{parts.join('  ·  ')}</p>{hud.endlessMission&&<p className="px-3 py-0.5 rounded-2xl bg-black/45 backdrop-blur text-[11px] font-bold text-emerald-200 text-center leading-snug break-words max-w-full">{hud.endlessMission}</p>}</div>:null;})()}
       {/* v315 zona baixo-centro: arma atual + munições grandes, toca/desliza para trocar */}
       {weaponsOn&&logic.systems.ammoEnabled&&weaponAt(weaponIndex).magazine>0&&!menuOpen&&<button type="button" aria-label={`Arma atual ${weaponAt(weaponIndex).name}, munições ${hud.ammo} de ${hud.reserve}. Tocar para trocar de arma`}
         onClick={()=>{startAudio();weaponRequestRef.current=true;}}

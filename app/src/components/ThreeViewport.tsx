@@ -715,6 +715,42 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               if (def.id === 'police') { add(new THREE.BoxGeometry(0.72, 0.16, 0.34), 0, 0.62, -0.12, new THREE.MeshStandardMaterial({ color: '#2563eb', emissive: new THREE.Color('#2563eb'), emissiveIntensity: 1.2 })); add(new THREE.BoxGeometry(0.36, 0.17, 0.35), 0.19, 0.62, -0.12, new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: new THREE.Color('#ef4444'), emissiveIntensity: 1.2 })); }
             }
             group.userData.spin = spin; group.userData.vehicleKind = def.id;
+          } else if (/estrela/i.test(o.name)) { // v347 estrela em forma de estrela, nunca esfera
+            const shape = new THREE.Shape();
+            for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 0.26 : 0.58;
+              const px = Math.cos(a) * r, py = Math.sin(a) * r; i ? shape.lineTo(px, py) : shape.moveTo(px, py); }
+            shape.closePath();
+            const star = add(new THREE.ExtrudeGeometry(shape, { depth: 0.18, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03 }), 0, 0, -0.09);
+            star.rotation.y = 0.2;
+          } else if (/[aá]rvore|palmeira/i.test(o.name) && (o.kind === 'cone' || o.kind === 'cylinder')) { // v347 árvore: tronco + copa, nunca cone liso
+            const trunkM = new THREE.MeshStandardMaterial({ map: detailTexture('#6b4423', '#3f2812', false), roughness: 0.95 });
+            const leafM = new THREE.MeshStandardMaterial({ color: o.color || '#16a34a', map: detailTexture('#ffffff', '#14532d', true), roughness: 0.92 });
+            add(new THREE.CylinderGeometry(0.09, 0.15, 0.75, 10), 0, -0.28, 0, trunkM);
+            add(new THREE.SphereGeometry(0.46, 18, 14), 0, 0.28, 0, leafM);
+            add(new THREE.SphereGeometry(0.34, 16, 12), 0.3, 0.08, 0.12, leafM);
+            add(new THREE.SphereGeometry(0.32, 16, 12), -0.3, 0.12, -0.1, leafM);
+            add(new THREE.SphereGeometry(0.28, 16, 12), 0, 0.58, 0, leafM);
+          } else if (/peixe/i.test(o.name) && o.kind === 'capsule') { // v347 peixe: corpo, cauda e olho
+            const body = add(new THREE.CapsuleGeometry(0.34, 0.72, 8, 18)); body.rotation.z = Math.PI / 2; body.scale.set(1, 1, 0.55);
+            const tail = add(new THREE.ConeGeometry(0.34, 0.55, 4), -0.72, 0, 0); tail.rotation.z = Math.PI / 2; tail.scale.set(1, 1, 0.3);
+            add(new THREE.SphereGeometry(0.07, 12, 10), 0.42, 0.12, 0.16, new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.35 }));
+          } else if (/bandeira/i.test(o.name) && o.kind === 'cone') { // v347 bandeira: mastro + pano
+            add(new THREE.CylinderGeometry(0.045, 0.045, 1.15, 10), -0.3, 0, 0, new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.4, metalness: 0.5 }));
+            add(new THREE.BoxGeometry(0.72, 0.42, 0.05), 0.08, 0.36, 0);
+          } else if (/^cone\b/i.test(o.name) && o.kind === 'cone') { // v347 cone de trânsito listrado com base
+            add(new THREE.BoxGeometry(0.85, 0.1, 0.85), 0, -0.52, 0, new THREE.MeshStandardMaterial({ color: '#7c2d12', roughness: 0.85 }));
+            add(new THREE.ConeGeometry(0.42, 1.05, 24), 0, 0.02, 0);
+            const band = add(new THREE.CylinderGeometry(0.27, 0.33, 0.2, 24), 0, -0.02, 0, new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 }));
+            band.scale.set(1, 1, 1);
+          } else if (/junco/i.test(o.name) && o.kind === 'cone') { // v347 juncos: caules finos, não cone liso
+            const reedM = new THREE.MeshStandardMaterial({ color: '#16a34a', roughness: 0.9 });
+            for (const [rx, rz, tilt] of [[-0.16, 0, -0.14], [0, 0.1, 0.05], [0.16, -0.08, 0.16]] as const) {
+              const reed = add(new THREE.CylinderGeometry(0.035, 0.05, 1.15, 8), rx, 0, rz, reedM); reed.rotation.z = tilt;
+              add(new THREE.CapsuleGeometry(0.06, 0.16, 5, 10), rx - tilt * 0.55, 0.62, rz, new THREE.MeshStandardMaterial({ color: '#92400e', roughness: 0.9 }));
+            }
+          } else if (/painel|cartaz/i.test(o.name) && o.kind === 'cube') { // v347 painel com moldura, não bloco liso
+            add(new THREE.BoxGeometry(1.02, 1.02, 0.1), 0, 0, -0.04, new THREE.MeshStandardMaterial({ color: '#1f2937', roughness: 0.6, metalness: 0.3 }));
+            add(new THREE.BoxGeometry(0.88, 0.88, 0.08), 0, 0, 0.03);
           } else if (o.kind === 'ball' || o.kind === 'sphere') add(new THREE.SphereGeometry(0.52, 36, 24));
           else if (o.kind === 'cylinder') add(new THREE.CylinderGeometry(0.42, 0.42, 1.05, 28));
           else if (o.kind === 'cone') add(new THREE.ConeGeometry(0.55, 1.15, 28));
