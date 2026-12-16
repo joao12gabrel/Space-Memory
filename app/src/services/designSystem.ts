@@ -78,3 +78,30 @@ export function validateChatMenus(): boolean {
     && CHAT_BUTTONS.length === 8
     && navForViewport(360, 740, false) === 'bottom';
 }
+
+/** v337 capturas v335: teclado Android, fluxo sem sobreposicao, SLM simples. */
+export const layoutFixVersion = 'sem-sobreposicao-teclado-v337';
+/** Teclado aberto: campo editavel focado manda (Android encolhe a janela,
+ *  innerHeight-visualViewport da ~0 e a deteccao antiga desligava-se). */
+export function keyboardOpenFor(editableFocused: boolean, innerHeight: number, visualHeight: number, baselineHeight: number): boolean {
+  if (editableFocused) return true;
+  const shrunk = baselineHeight > 0 && visualHeight > 0 && baselineHeight - visualHeight > 120;
+  return innerHeight - visualHeight > 120 || shrunk;
+}
+/** Cabecalho da conversa: conversa primeiro, projeto identificado. */
+export function chatHeaderLabels(projectName: string, conversationTitle: string, isDefault: boolean) {
+  return {
+    title: conversationTitle?.trim() || 'Nova conversa',
+    subtitle: isDefault ? 'Conversa' : `Projeto: ${projectName}`,
+  };
+}
+export const SLM_SIMPLE_NOTE = 'Opcional — só para quem tem um servidor próprio. Se usas só o telemóvel, ignora: a app funciona sem isto e não precisas de buscar nenhuma API.';
+export function validateLayoutFix(): boolean {
+  const h = chatHeaderLabels('Jogo 3D', 'Quem é vc', false);
+  return keyboardOpenFor(true, 400, 400, 740) // Android: janela encolhida, foco manda
+    && !keyboardOpenFor(false, 740, 740, 740)
+    && keyboardOpenFor(false, 740, 400, 740)
+    && h.title === 'Quem é vc' && h.subtitle === 'Projeto: Jogo 3D'
+    && chatHeaderLabels('Geral', '', true).subtitle === 'Conversa'
+    && SLM_SIMPLE_NOTE.includes('Opcional') && SLM_SIMPLE_NOTE.includes('telemóvel');
+}

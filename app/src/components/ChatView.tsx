@@ -30,6 +30,7 @@ import {
   ChevronDown,
   MoreVertical,
   MessageSquarePlus,
+  Trash2,
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
 import { buildAnswerQuality } from '../services/answerQuality';
@@ -46,7 +47,8 @@ import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare';
 import { appendTimedStep, formatTaskSeconds, recordTaskEfficiency, stepSeconds, type TimedStep } from '../services/taskSteps'; // v193+v246 tempo por passo
 import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMessageText, trimUrlPunctuation } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
-import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { inspectUpload } from '../services/uploadGuard';
+import { chatHeaderLabels } from '../services/designSystem'; // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ChatViewProps {
   userName: string;
@@ -1091,6 +1093,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [confirmDeleteConv, setConfirmDeleteConv] = useState(false); // v337 apagar conversa atual facil de encontrar
   const [chatMenuOpen, setChatMenuOpen] = useState(false); // v335 menu ⋯ profissional
   const [searchQuery, setSearchQuery] = useState('');
   const [renameOpen, setRenameOpen] = useState(false);
@@ -1598,17 +1601,16 @@ export const ChatView: React.FC<ChatViewProps> = ({
       {/* chat-limpo-projeto-automatico-v208: cabeçalho profissional sem
           chips/duplicados — projeto ativo, nova conversa, pesquisa. */}
       <div className="w-full max-w-[768px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
-        {isDefaultProject(activeProject) ? <span className="flex-1 min-w-0" aria-hidden="true" /> : (
-        <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); }}
-          aria-label="Renomear projeto atual" title="Toca para renomear o projeto"
+        {/* v337: conversa primeiro, projeto identificado — nunca «Jogo 3D» solto no topo */}
+        <button type="button" onClick={() => { if (!isDefaultProject(activeProject)) { setRenameOpen((v) => !v); setRenameText(activeProject.name); } }}
+          aria-label={isDefaultProject(activeProject) ? 'Conversa atual' : 'Renomear projeto atual'} title={isDefaultProject(activeProject) ? undefined : 'Toca para renomear o projeto'}
           className="flex-1 min-w-0 min-h-[48px] px-2 rounded-xl flex items-center gap-2 text-left hover:bg-white/6">
-          <span className="shrink-0 w-7 h-7 rounded-lg grid place-items-center text-sm" style={{ background: `${activeProject.color || '#10b981'}26`, border: `1px solid ${activeProject.color || '#10b981'}55` }}>{activeProject.icon || '💬'}</span>
+          <span className="shrink-0 w-7 h-7 rounded-lg grid place-items-center text-sm" style={{ background: `${activeProject.color || '#10b981'}26`, border: `1px solid ${activeProject.color || '#10b981'}55` }}>{isDefaultProject(activeProject) ? '💬' : activeProject.icon || '📁'}</span>
           <span className="min-w-0">
-            <span className="block truncate text-[13px] font-semibold text-zinc-100">{activeProject.name}</span>
-            <span className="block truncate text-[10px] text-zinc-500">{activeConversation.title}</span>
+            <span className="block truncate text-[13px] font-semibold text-zinc-100">{chatHeaderLabels(activeProject.name, activeConversation.title, isDefaultProject(activeProject)).title}</span>
+            <span className="block truncate text-[10px] text-zinc-500">{chatHeaderLabels(activeProject.name, activeConversation.title, isDefaultProject(activeProject)).subtitle}</span>
           </span>
         </button>
-        )}
         <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
         <button type="button" onClick={() => { setSearchOpen((v) => !v); setSearchQuery(''); setChatMenuOpen(false); }} aria-label="Pesquisar na conversa" aria-pressed={searchOpen}
           className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:bg-white/8 hover:text-white flex items-center justify-center shrink-0">
@@ -1631,6 +1633,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 border-t border-white/8">Projeto</p>
                   <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameText(activeProject.name); setRenameOpen(true); }}><FolderKanban className="w-4 h-4 text-amber-400 shrink-0" /> Renomear projeto</button>
                 </>)}
+                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-red-500/10 text-left text-sm text-red-300 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setConfirmDeleteConv(true); }}><Trash2 className="w-4 h-4 shrink-0" /> Apagar conversa atual</button>
                 <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 border-t border-white/8">Ferramentas</p>
                 <button type="button" role="menuitem" aria-pressed={webSearchEnabled} className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { onToggleWebSearch(); setChatMenuOpen(false); }}><Globe className="w-4 h-4 text-sky-400 shrink-0" /> Pesquisa na internet <span className="ml-auto text-xs font-bold text-zinc-400">{webSearchEnabled ? 'Ligada' : 'Desligada'}</span></button>
                 <button type="button" role="menuitem" aria-pressed={ideaOpen} className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setIdeaOpen((v) => !v); setChatMenuOpen(false); }}><Lightbulb className="w-4 h-4 text-amber-400 shrink-0" /> Ideias e melhorar pedido</button>
@@ -1639,6 +1642,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
         </div>
       </div>
+
+      {confirmDeleteConv && (
+        <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-4 bg-black/70" role="alertdialog" aria-modal="true" aria-label="Confirmar apagar conversa atual" onClick={() => setConfirmDeleteConv(false)}>
+          <div className="w-full max-w-[360px] rounded-2xl border border-red-500/40 bg-[#14100f] p-4 space-y-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <p className="text-sm font-bold text-red-100">Apagar a conversa atual?</p>
+            <p className="text-xs text-zinc-400">«{activeConversation.title}» e as suas mensagens são apagadas. Isto não dá para desfazer.</p>
+            <div className="flex gap-2">
+              <button type="button" autoFocus className="flex-1 min-h-[48px] rounded-xl bg-red-500 text-white text-sm font-black" onClick={() => { setConfirmDeleteConv(false); onDeleteConversation(activeConversation.id); }}>Apagar de vez</button>
+              <button type="button" className="flex-1 min-h-[48px] rounded-xl bg-white/10 text-zinc-100 text-sm font-bold" onClick={() => setConfirmDeleteConv(false)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {renameConvOpen && (
         <form onSubmit={handleRenameConversationSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">

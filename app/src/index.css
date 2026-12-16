@@ -268,3 +268,25 @@ body.kb-open .sm-app-main { flex: 1 1 auto; min-height: 0; }
   .sm-gallery-folders button { min-height: 48px !important; }
   .sm-studio-header button { min-height: 48px !important; }
 }
+
+/* sem-sobreposicao-teclado-v337: capturas v335 do Joao.
+   Continuar em fluxo normal (nunca sobrepoe), teclado esconde
+   Continuar+navegacao, galeria/chat sem filhos encolhidos a sobrepor. */
+.sm-continue { position: static; flex: 0 0 auto; }
+.sm-app-main { position: relative; }
+body.kb-open .sm-continue, body.kb-open .sm-app-nav, body.kb-open .kb-nav { display: none !important; }
+/* Filhos fixos nao encolhem: so a area de scroll cede altura */
+.sm-gallery > *, .sm-app-main > div > * { flex-shrink: 0; }
+.sm-gallery > .overflow-y-auto, .sm-app-main > div > .overflow-y-auto,
+.sm-gallery > [class*="overflow-y"], .sm-app-main > div > [class*="overflow-y"] { flex-shrink: 1; min-height: 0; }
+/* Pastas: faixa horizontal contida, cartoes inteiros, sem corte vertical */
+.sm-gallery-folders { overflow: hidden; }
+.sm-gallery-folders > div { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.sm-gallery-folders button { min-height: 48px; }
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  /* Paisagem baixa: Continuar compacta em fluxo, galeria com scroll proprio */
+  .sm-continue { padding-top: .35rem; padding-bottom: .35rem; }
+  .sm-continue button { min-height: 48px; }
+  .sm-gallery { overflow-y: auto; }
+  .sm-gallery-folders > div { max-height: 96px; }
+}

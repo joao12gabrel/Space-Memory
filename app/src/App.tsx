@@ -56,7 +56,7 @@ import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteA
 import { Mascot } from './components/Mascot';
 import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion, hasUpdate } from './services/appVersion'; // v263 versao central; v329 hash de build
 import { cascadeDecision, contractReportLine, runGenreContract } from './services/genreContract'; // v329 contrato local autoridade + cascata quota
-import { continueItems } from './services/designSystem';
+import { continueItems, keyboardOpenFor } from './services/designSystem'; // v337
 import { wantsManualDrawing } from './services/drawingHome'; // v331 desenho manual // v330 desenho app inteira: Continuar + fonte de verdade
 import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
@@ -3233,24 +3233,28 @@ export default function App() {
   // v117 teclado: visualViewport mede o teclado; --kb encolhe a app para o
   // compositor ficar acima do teclado (iOS) sem dupla subtração (Android dvh).
   useEffect(() => {
+    // v337: no Android o teclado encolhe a janela (innerHeight cai junto),
+    // por isso innerHeight-visualViewport da ~0 e a classe desligava-se com
+    // o teclado aberto (capturas v335: navegacao+Continuar visiveis).
+    // Campo editavel focado = teclado aberto, ate perder o foco.
     const vv = window.visualViewport;
+    let baseline = window.innerHeight;
+    const editableFocused = () => !!document.activeElement?.matches?.('textarea, input[type="text"], input[type="search"], input[type="url"], input[type="password"], input:not([type])');
     const update = () => {
-      const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+      if (!editableFocused()) baseline = Math.max(baseline, window.innerHeight);
+      const visual = vv ? vv.height + vv.offsetTop : window.innerHeight;
+      const open = keyboardOpenFor(editableFocused(), window.innerHeight, visual, baseline);
+      const kb = open && !editableFocused() ? Math.max(0, window.innerHeight - visual) : 0;
       document.documentElement.style.setProperty('--kb', `${kb > 120 ? kb : 0}px`);
-      document.body.classList.toggle('kb-open', kb > 120);
+      document.body.classList.toggle('kb-open', open);
     };
     const onFocusIn = (e: FocusEvent) => {
-      if ((e.target as HTMLElement)?.matches?.('textarea, input[type="text"], input[type="search"]')) {
+      if ((e.target as HTMLElement)?.matches?.('textarea, input')) {
         document.body.classList.add('kb-open');
         setTimeout(update, 350);
       }
     };
-    const onFocusOut = () => setTimeout(() => {
-      if (!document.activeElement?.matches?.('textarea, input')) {
-        document.body.classList.remove('kb-open');
-        document.documentElement.style.setProperty('--kb', '0px');
-      }
-    }, 150);
+    const onFocusOut = () => setTimeout(update, 150);
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);
     document.addEventListener('focusin', onFocusIn);
@@ -3320,7 +3324,7 @@ export default function App() {
         </div>
       )}
       {/* v330 Continuar: último de cada área, uma fonte de verdade por resultado */}
-      <div className="sm-continue shrink-0 px-3 pt-2 gap-1.5" aria-label="Continuar">
+      <div className="sm-continue shrink-0 px-3 pt-2 pb-2 gap-1.5" aria-label="Continuar">
         <span className="sm-continue-label min-h-[48px] items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
         {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name }).map((it) => (
           <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
