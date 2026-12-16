@@ -55,6 +55,8 @@ export function verifiedConfidence(input: {
   diagnosisClean: boolean | null; // null = ainda sem cena para diagnosticar
   aiVerdict?: AiValidationVerdict | null;
   visionRan?: boolean;
+  /** v314 divergências nomeadas (herança título/HUD/objetos): baixam a confiança. */
+  divergences?: string[];
 }): VerifiedConfidence {
   const parts: string[] = [];
   let score = 20; parts.push('base local 20');
@@ -74,7 +76,14 @@ export function verifiedConfidence(input: {
     else parts.push('validação IA diverge +0');
   } else parts.push('validação IA não correu +0');
   if (input.visionRan && input.aiVerdict?.agrees) { score += 10; parts.push('visão da cena confirma +10'); }
-  return { score: Math.min(97, score), parts };
+  // v314: herança/divergência visível nunca convive com 70–85% otimista.
+  const divergences = (input.divergences || []).filter(Boolean);
+  if (divergences.length) {
+    const penalty = Math.min(45, divergences.length * 15);
+    score -= penalty;
+    parts.push(`divergências −${penalty}: ${divergences.slice(0, 3).join('; ')}`);
+  }
+  return { score: Math.max(5, Math.min(97, score)), parts };
 }
 export function confidenceLine(c: VerifiedConfidence, aiNote: string): string {
   return `🎯 Confiança verificada: **${c.score}%** (${c.parts.join(' · ')}). ${aiNote}`;
@@ -252,8 +261,10 @@ export function validateAiGameValidation(): boolean {
   const withAi = verifiedConfidence({ prompt: 'cria um jogo de futebol', genreKnown: true, relevantSources: 3, diagnosisClean: true, aiVerdict: { genre: 'futebol', agrees: true, confidence: 90, systemsOn: [], systemsOff: [], missing: [], divergent: [], summary: '' }, visionRan: true });
   const parsed = parseAiValidationJson('lixo {"genre":"futebol","agrees":false,"confidence":82,"systemsOn":["equipas"],"systemsOff":["armas"],"missing":["balizas"],"divergent":["pistola"],"summary":"ok"} fim');
   const bad = parseAiValidationJson('sem json nenhum');
+  const divergent = verifiedConfidence({ prompt: 'cria um jogo de pesca', genreKnown: true, relevantSources: 3, diagnosisClean: false, divergences: ['título «Shooter FPS» herdado num jogo fishing', 'vida/corações no HUD de fishing'] }); // v314
   return hybrid.needed && !clean.needed && low.needed
     && proven.score === 85 && unproven.score === 45 && withAi.score > proven.score && withAi.score <= 97
+    && divergent.score < 55 && divergent.parts.some((p) => p.includes('divergências'))
     && parsed?.genre === 'futebol' && parsed.agrees === false && parsed.missing[0] === 'balizas'
     && bad === null && triggerWords('cria um jogo de futebol na praia').includes('futebol');
 }

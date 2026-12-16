@@ -29,7 +29,8 @@ import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSou
 import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand, parseMultiPartGameRequest } from './services/chatCreator'; // v267 multi-parte // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
-import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
+import { autocorrectSceneAtCreation, genreInheritanceIssues } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final; v314 herança baixa confiança
+import { applySceneRefinement, isSceneRefinement } from './services/sceneRefine'; // v314 refinamento aplica à cena ou diz que não conseguiu
 import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
 import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, objectiveResearchQueries, recordResearch, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende
 import { applyFeedbackToVisualRefs, collectVisualReferences, compareSceneWithReferences, markVisualRefsReused, recordVisualRefs, reusableVisualRefs, visualRefsNote } from './services/visualGameReferences'; // referências visuais do género + comparação com a cena
@@ -288,8 +289,9 @@ async function aiGameCheckNote(settings: AppSettings, input: {
   relevantSources: number; onStatus?: (s: string) => void;
 }): Promise<string> {
   const problems = currentHybridProblems(input.project);
+  const divergences = genreInheritanceIssues(input.project); // v314 herança nomeada baixa a confiança
   const genreKnown = !!input.genre && !/adventure|generic/i.test(input.genre);
-  const local = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0 });
+  const local = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0, divergences });
   const need = needsAiValidation({ prompt: input.prompt, confidence: local.score, hybridProblems: problems.length });
   const learned = [appliedLearningNote(input.prompt), recordGenreDiagnosis(input.genre, problems.length)].filter(Boolean).join('\n'); // v298 aplica aprendido + mede diagnóstico (feedbackRulesNote continua no validador)
   if (!need.needed) {
@@ -302,7 +304,7 @@ async function aiGameCheckNote(settings: AppSettings, input: {
     prompt: input.prompt, localGenre: input.genre, localLabel: input.label,
     project: input.project, problems, imageDataUrl: image || undefined,
   });
-  const final = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0, aiVerdict: result.verdict, visionRan: !!image && result.ran });
+  const final = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0, aiVerdict: result.verdict, visionRan: !!image && result.ran, divergences });
   const visionNote = image && result.ran ? 'Visão da cena: sim (fotografia reduzida da cena aplicada).' : 'Visão da cena: não — comparei dados × plano (sem fotografia/modelo de visão agora).';
   const missingNote = result.verdict?.missing.length ? `\n🛠 Para corrigir num clique/chat: diz “corrige: ${result.verdict.missing.slice(0, 3).join(', ')}” ou abre Jogo 3D → Jogo jogável → Híbrido.` : '';
   // Referências visuais do género (licenciadas/YouTube leve) comparadas com
@@ -1615,6 +1617,27 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
         createdAt: Date.now(), providerLabel: 'Híbrido · arma/HUD v302',
         suggestions: ['pré-visualizar jogo', 'voltar atrás', 'troca a arma para pistola'],
+      }]);
+      return;
+    }
+
+    // v314 refinamento do jogo aberto aplica À CENA (objetos/mundo/HUD)
+    // com snapshot antes — ou diz honestamente que não conseguiu.
+    // Antes caía em Build Game Chat/Mapa, guardava lógica e dizia feito.
+    if (localCmdsEnabled && !isGameCreationPrompt(text) && isSceneRefinement(text)) {
+      const sceneNow = loadStudio3DProject();
+      const refined = applySceneRefinement(sceneNow, text);
+      if (refined.ok) {
+        snapshotBeforeEdit(sceneNow, 'Antes do refinamento pelo chat');
+        saveStudio3DProject(refined.project); setActiveTab('studio3d');
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: refined.ok
+          ? `🛠 **Aplicado na cena** — ${refined.changes.join(' · ')}. Abre Jogar para veres; ${ROLLBACK_CHAT_NOTE}`
+          : `⚠️ ${refined.reason}`,
+        createdAt: Date.now(), providerLabel: 'Híbrido · refinamento na cena v314',
+        suggestions: ['pré-visualizar jogo', 'voltar atrás', 'põe pôr do sol'],
       }]);
       return;
     }

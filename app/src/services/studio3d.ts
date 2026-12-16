@@ -636,8 +636,8 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v292` : ''; // v292 ressincroniza triplo
-  let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; // v270 mundo tambem sincroniza
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v314` : ''; // v314 ressincroniza título/menu/árvores herdados
+  let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; let syncedName: string | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};
     const genre = String(bp.genre || '');
@@ -658,7 +658,9 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], 'sandbox-sports-shooter': ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'], stealth: ['stealth', 'Furtivo / Stealth'], city: ['city-open-world', 'Cidade / Mundo aberto'], // v297
     };
     const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : bp.variant === 'sandbox-football-shooter' ? ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'] : bp.variant === 'sandbox-football' ? ['voxel-sandbox', 'Híbrido Minecraft + Futebol'] : genre === 'sandbox' || scene === 'sandbox-voxel' ? ['voxel-sandbox', 'Sandbox voxel (estilo Minecraft)'] : refMap[controlProfile]; // v292 etiqueta tripla
+    syncedName = bp.title || undefined; // v314 nome do projeto = plano, nunca título do género anterior
     const logic = sanitizeGameLogic({ ...game0.logic,
+      menuTitle: bp.title || game0.logic!.menuTitle, menuSubtitle: bp.objective || game0.logic!.menuSubtitle, // v314 menu não herda «Shooter FPS» sobre pesca/luta
       coinsEnabled: !!rel.coins, shopEnabled: !!rel.shop, minimapEnabled: !!rel.minimap,
       gpsEnabled: !!rel.gps, chatEnabled: !!rel.chat, coverEnabled: !!rel.cover,
       staminaEnabled: !!rel.stamina, nameplates: rel.nameplates === true, // v273
@@ -694,6 +696,12 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     syncedWorld = normalizeWorld3D({ ...normalizeWorld3D(raw.world), enabled: true,
       environment: (scene === 'fishing' ? 'island' : scene.startsWith('endless-metro') ? 'city' : genre === 'fps' || genre === 'survival' ? 'arena' : bpEnv || normalizeWorld3D(raw.world).environment) as never, // v293 FPS nunca herda planície/floresta/cidade do jogo anterior
       biomes: [], mode: scene.startsWith('endless-metro') ? 'endless' : 'finite',
+      // v314 árvores: arena/campo/ringue/pista/metro sem árvores herdadas;
+      // painel (densidade) e cena concordam.
+      treeDensity: (genre === 'fps' || genre === 'survival' || genre === 'sports' || genre === 'fighting'
+        || genre === 'racing' || scene.startsWith('endless-metro')) && !String(bp.variant || '').startsWith('sandbox')
+        ? 0 : normalizeWorld3D(raw.world).treeDensity,
+      ...(genre === 'fps' || genre === 'survival' ? { height: 0, waterLevel: -1 } : {}),
       lanes: scene.startsWith('endless-metro') ? 3 : normalizeWorld3D(raw.world).lanes,
       loopLength: scene.startsWith('endless-metro') ? 48 : normalizeWorld3D(raw.world).loopLength,
       mapName: bp.title || normalizeWorld3D(raw.world).mapName,
@@ -715,7 +723,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
     }
   }
   return {
-    name: String(raw.name || base.name).slice(0, 44),
+    name: String(syncedName || raw.name || base.name).slice(0, 44), // v314
     objects,
     game,
     world: syncedWorld || normalizeWorld3D(raw.world), // v270

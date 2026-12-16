@@ -266,6 +266,17 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
          { id: 'obstaculo', name: 'Obstáculo/desafio', components: ['position','obstacle','health'] },
          ...systems.filter((s) => s.created).map((s) => ({ id: `sistema-${s.id}`, name: s.name, components: ['position','custom'] }))];
   const pres = presentationFor(sceneKind, genre, env, promptT, variant);
+  // v314 pedido explícito manda sempre: «sem vida/corações/árvores/
+  // munições» desliga mesmo que o género/defaults aprendidos liguem.
+  {
+    const raw = normText(prompt);
+    const rel = pres.relevant as Record<string, boolean>;
+    if (/sem vida|sem coracoes|sem barra de vida|nada de vida/.test(raw)) rel.health = false;
+    if (/sem municoes|sem balas/.test(raw)) { rel.ammo = false; rel.weapons = false; }
+    if (/sem moedas/.test(raw)) rel.coins = false;
+    if (/sem minimapa/.test(raw)) rel.minimap = false;
+    if (/sem gps/.test(raw)) rel.gps = false;
+  }
   const built: GameBlueprint = {
     version: gameBlueprintEcsVersion,
     title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (variant === 'sandbox-football-shooter' ? 'Minecraft + Futebol + Shooter (híbrido triplo)' : variant === 'sandbox-football' ? 'Minecraft + Futebol (híbrido)' : /castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'city' ? 'Cidade Viva 3D' : genre === 'platform' ? 'Plataformas 3D' : variant === 'survival-waves' ? 'Sobrevivência FPS — ondas' : genre === 'fps' ? 'Shooter FPS' : genre === 'survival' ? 'Sobrevivência' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : 'Aventura 3D', // v290 título PT, sem género interno

@@ -633,7 +633,7 @@ export function validateHybridFix(): boolean {
       { id: 'b', name: 'Bola', kind: 'cube', role: 'prop', x: 1, y: 0.3, z: -4, sx: 1, sy: 0.5, sz: 1 },
       { id: 's', name: 'Estrela', kind: 'sphere', role: 'item', x: 2, y: 1, z: -2 },
     ] as never,
-    game: { ...DEFAULT_GAME3D, logic: { ...sanitizeGameLogic(undefined), blueprintSyncedFor: 'sports:sports::v292', coinsEnabled: true, gpsEnabled: true, // v294 stamp: contaminação manual pós-sync é o que o híbrido tem de apanhar (sem stamp, a ressincronização v293 limpa antes)
+    game: { ...DEFAULT_GAME3D, logic: { ...sanitizeGameLogic(undefined), blueprintSyncedFor: 'sports:sports::v314', coinsEnabled: true, gpsEnabled: true, // v294 stamp: contaminação manual pós-sync é o que o híbrido tem de apanhar (sem stamp, a ressincronização v293 limpa antes)
       systems: { ...sanitizeGameLogic(undefined).systems, ammoEnabled: true, killFeedEnabled: true, roundTimerSeconds: 60 },
       hud: { ...sanitizeGameLogic(undefined).hud, ammoEnabled: true },
       blueprint: { version: 'v286', title: 'Futebol 3D', genre: 'sports', environment: 'plains', objective: 'Golos', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'sports', layout: 'Campo', camera: { mode: 'behind', yaw: 0, pitch: 20, zoom: 0.5 } } } },
@@ -667,7 +667,32 @@ export function validateHybridFix(): boolean {
   const footBefore = diagnoseHybridFixes(footBroken).map((f) => f.id);
   const footFixed = applyHybridFix(footBroken, 'genero-sem-mapa');
   const auto = autocorrectSceneAtCreation(fpsOld);
-  return fpsBefore.includes('fps-sem-arena') && !fpsAfter.includes('fps-sem-arena')
+  // v314 herança: «Shooter FPS» sobre pesca + vida no HUD + árvores com
+  // densidade 0 — diagnóstico nomeia, clique limpa título/menu/HUD/árvores.
+  const inherited = sanitizeStudio3DProject({
+    name: 'Shooter FPS', durationFrames: 96, fps: 24, shading: 'solid', updatedAt: 0,
+    world: { enabled: true, environment: 'island', treeDensity: 0, timeOfDay: 'day' } as never,
+    objects: [
+      { id: 'p', name: 'Pescador', kind: 'character', role: 'player', animation: 'idle', x: 0, y: 0, z: 0 },
+      { id: 'c', name: 'Cais de pesca', kind: 'cube', role: 'prop', x: 0, y: -0.5, z: -4 },
+      { id: 'f', name: 'Peixe azul', kind: 'capsule', role: 'item', x: 2, y: -0.2, z: -7 },
+      { id: 'r', name: 'Cana de pesca', kind: 'cylinder', role: 'prop', x: 0.5, y: 0.5, z: -1 },
+      { id: 't', name: 'Árvore herdada', kind: 'cone', role: 'prop', x: 8, y: 0, z: -8 },
+    ] as never,
+    game: { ...DEFAULT_GAME3D, controlProfile: 'fishing', logic: { ...sanitizeGameLogic(undefined),
+      blueprintSyncedFor: 'fishing:fishing::v314', menuTitle: 'Shooter FPS',
+      hud: { ...sanitizeGameLogic(undefined).hud, healthEnabled: true },
+      blueprint: { version: 'v314', title: 'Pesca na margem', genre: 'fishing', environment: 'island', objective: 'Pescar', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'fishing', layout: 'Cais', relevant: { health: false } } } },
+  } as Studio3DProject);
+  const inhIssues = genreInheritanceIssues(inherited);
+  const inhFixed = applyHybridFix(inherited, 'heranca-genero');
+  const inhLogic = sanitizeGameLogic(inhFixed.game?.logic);
+  return inhIssues.length >= 3 && diagnoseHybridFixes(inherited).some((f) => f.id === 'heranca-genero')
+    && inhFixed.name === 'Pesca na margem' && inhLogic.menuTitle === 'Pesca na margem'
+    && inhLogic.hud.healthEnabled === false
+    && !inhFixed.objects.some((o) => /arvore/i.test(norm(o.name)))
+    && genreInheritanceIssues(inhFixed).length === 0
+    && fpsBefore.includes('fps-sem-arena') && !fpsAfter.includes('fps-sem-arena')
     && fpsNames.includes('Chão da arena FPS') && fpsNames.filter((n) => /^Parede .* da arena$/.test(n)).length === 4
     && fpsNames.includes('Spawn do jogador') && normalizeWorld3D(fpsFixed.world).environment === 'arena'
     && normalizeWorld3D(fpsFixed.world).treeDensity === 0 && new Set(fpsNames).size === fpsNames.length
