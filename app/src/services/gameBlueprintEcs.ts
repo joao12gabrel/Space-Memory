@@ -29,6 +29,7 @@ export interface GameBlueprint {
   palette: { sky: string; ground: string; accent: string; menu: string };
   relevant: Record<string, boolean>;
   defaultsNote?: string; // v305 defaults aprendidos aplicados (ditos na mensagem)
+  originPrompt?: string; // v321 prompt que criou a cena (histórico sincronizado)
 }
 type EcsEntity = { id: string; name: string; position: { x: number; z: number }; velocity?: { x: number; z: number }; health?: { current: number }; collectible?: true; obstacle?: true; custom?: Record<string, number> };
 const LEARN_KEY = 'sm_blueprint_attempts_v252';
@@ -369,7 +370,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
     entities, systems: systems.slice(0, 16), variables,
     missingSystems: Array.from(new Set(missing)).slice(0, 12),
     sources: validateGamePlan(prompt, sources).sources.filter((s) => sources.some((x) => x.url === s.url)).map((s) => sources.find((x) => x.url === s.url)!).filter((s, i, all) => /^https?:\/\//.test(s.url) && all.findIndex((x) => x.url.replace(/\/$/,'') === s.url.replace(/\/$/,'') || (normText(x.title) === normText(s.title) && x.origin === s.origin)) === i).slice(0, 6).map((s) => ({ ...s, imageUrl: /^https:\/\//.test(s.imageUrl || '') ? s.imageUrl : undefined })),
-    attempt: previous.length + 1, learnedFromPrevious: learned, seed: [...promptT].reduce((a,c)=>a+c.charCodeAt(0)*7,0) % 997, // v295 disposição da arena varia com o pedido
+    attempt: previous.length + 1, learnedFromPrevious: learned, originPrompt: String(prompt||'').slice(0,240), // v321 seed: [...promptT].reduce((a,c)=>a+c.charCodeAt(0)*7,0) % 997, // v295 disposição da arena varia com o pedido
     ...pres,
   };
   const withDefaults = applyLearnedDefaults(built); // v305 Fixe anterior manda nos defaults do género

@@ -267,6 +267,12 @@ export interface MultiPartGamePart { label: string; prompt: string; genre: strin
 export function parseMultiPartGameRequest(raw: string): { parts: MultiPartGamePart[]; wantsImage: boolean } | null {
   const text = String(raw || '').trim(); const t = stripNegatedTerms(text);
   if (!/\b(cria|criar|faz|fazer|gera|gerar|quero|corrige|corrigir|ajusta|refaz|reconstr|testa|valida)\w*\b/.test(t)) return null;
+  // v321 multi-parte SÓ explícita («e um jogo de…», «dois jogos»): mera
+  // menção de dois géneros numa correção («corrige a cidade, sem pesca»)
+  // dividia/trocava o projeto aberto (Cidade→Metro+Corrida/Pesca).
+  const explicitMulti = /\b(e|mais|tambem)\s+(um\s+|o\s+|outro\s+)?jogo\s+de\b/.test(t)
+    || /\b(dois|2|tres|3)\s+jogos\b/.test(t) || /\bjogos\s+separados\b/.test(t);
+  if (!explicitMulti) return null;
   const parts: MultiPartGamePart[] = [];
   const add = (label: string, prompt: string, genre: string, environment: WorldEnvironment, sceneKind: string) => {
     if (!parts.some((x) => x.sceneKind === sceneKind)) parts.push({ label, prompt, genre, environment, sceneKind });
@@ -296,8 +302,25 @@ export function parseMultiPartGameRequest(raw: string): { parts: MultiPartGamePa
   if (parts.length < 2) return null;
   return { parts, wantsImage: /\b(imagem|foto|capa|poster|cartaz)\b/.test(t) };
 }
+/** v321: correção do jogo aberto — nunca troca de projeto/género. Só
+ *  criação explícita («cria outro jogo», «jogo novo», «do zero») ou
+ *  multi-parte explícita («e um jogo de…») sai do projeto aberto. */
+export function isOpenGameCorrection(raw: string): boolean {
+  const t = normText(String(raw || ''));
+  if (!t || /^\/?feedback\b/.test(t)) return false;
+  if (/\b(novo jogo|jogo novo|outro jogo|do zero|substitui o jogo|troca de jogo|apaga este jogo e cria)\b/.test(t)) return false;
+  if (/\b(e|mais|tambem)\s+(um\s+|o\s+|outro\s+)?jogo\s+de\b/.test(t)) return false;
+  return /^(corrige|corrigir|ajusta|ajustar|conserta|arranja|melhora|refaz)\b/.test(t)
+    || /\b(neste jogo|no jogo aberto|nesta cena|aqui no jogo|o jogo atual)\b/.test(t);
+}
 export function validateMultiPartRouting(): boolean {
-  const m = parseMultiPartGameRequest('Corrige o túnel fechado Subway e o jogo de pesca e gera uma imagem de capa');
+  const m = parseMultiPartGameRequest('Cria um jogo Subway no túnel fechado e um jogo de pesca e gera uma imagem de capa');
+  // v321 correção/menção de dois géneros nunca divide nem troca de projeto
+  if (parseMultiPartGameRequest('corrige a cidade, sem pesca nem metro') !== null) return false;
+  if (parseMultiPartGameRequest('cria uma cidade com carros e peões junto ao lago de pesca') !== null) return false;
+  if (!isOpenGameCorrection('corrige: quero futebol com balizas neste jogo')) return false;
+  if (isOpenGameCorrection('cria outro jogo de futebol')) return false;
+  if (isOpenGameCorrection('cria um FPS e um jogo de pesca')) return false;
   const hybrid = parseMultiPartGameRequest('cria um jogo Subway com tiros e uma imagem');
   const single = parseMultiPartGameRequest('cria um jogo de pesca e uma imagem');
   return !!m && m.parts.length === 2 && m.parts[0].sceneKind === 'endless-metro'

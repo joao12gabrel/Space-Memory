@@ -208,6 +208,7 @@ export interface StoredGameBlueprint { // v252 + v253 apresentação manda na ce
   camera?: { mode: string; yaw: number; pitch: number; zoom: number };
   palette?: { sky: string; ground: string; accent: string; menu: string };
   relevant?: Record<string, boolean>;
+  originPrompt?: string; // v321 prompt que criou a cena
 }
 export const DEFAULT_GAME_LOGIC: GameLogicConfig = {
   coinsEnabled: false, coinValue: 10, coinTarget: 10, // v267 só género/pedido
@@ -280,6 +281,7 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
       attempt: Math.max(1, Math.round(clamp(finiteOr(g.blueprint.attempt, 1), 1, 999))),
       learnedFromPrevious: Array.isArray(g.blueprint.learnedFromPrevious) ? g.blueprint.learnedFromPrevious.map(String).slice(0, 12) : [],
       sceneKind: String(g.blueprint.sceneKind || '').slice(0, 40), layout: String(g.blueprint.layout || '').slice(0, 180), variant: String(g.blueprint.variant || '').slice(0, 40) || undefined, // v288
+      originPrompt: typeof g.blueprint.originPrompt === 'string' ? g.blueprint.originPrompt.slice(0, 240) : undefined, // v321
       camera: g.blueprint.camera && typeof g.blueprint.camera === 'object' ? {
         mode: ['behind','front','side','top','first'].includes(String(g.blueprint.camera.mode)) ? String(g.blueprint.camera.mode) : 'behind',
         yaw: clamp(finiteOr(g.blueprint.camera.yaw, 0), -180, 180),
@@ -636,7 +638,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   // manuais da pessoa persistem (stamp). Novo blueprint limpa o stamp.
   const game0 = sanitizeGame3DConfig(raw.game);
   const bp = game0.logic?.blueprint;
-  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v314` : ''; // v314 ressincroniza título/menu/árvores herdados
+  const bpKey = bp ? `${bp.sceneKind || ''}:${bp.genre || ''}:${bp.variant || ''}:v321` : ''; // v314 ressincroniza título/menu/árvores herdados
   let game = game0; let syncedWorld: ReturnType<typeof normalizeWorld3D> | undefined; let syncedName: string | undefined; // v270 mundo tambem sincroniza
   if (bp && game0.logic?.blueprintSyncedFor !== bpKey) {
     const rel = bp.relevant || {};

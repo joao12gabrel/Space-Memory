@@ -26,7 +26,7 @@ import {
 } from './services/sceneDocument'; // scene-document-commandbus-glb-preflight-credits-v203
 import { creditsBudgetSummary, parseCreditsChatCommand } from './services/creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { AUDIO_BUS_LABEL, AUDIO_EVENT_LABEL, GAME_AUDIO_HELP, commercialMusicSourcesText, audioProfileSummary, learnAudioPreference, loadAudioProfile, parseAudioChatCommand, playGameAudio, saveAudioProfile, searchExternalSounds, startSceneAudio } from './services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205
-import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCommand, parseMultiPartGameRequest } from './services/chatCreator'; // v267 multi-parte // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
+import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, isOpenGameCorrection, parseCreatorCommand, parseMultiPartGameRequest } from './services/chatCreator'; // v321 correção fica no projeto aberto // v267 multi-parte // v251 precedencia criacao // chat-cria-personagem-jogo-musica-efeitos-sandbox-v216
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { autocorrectSceneAtCreation, genreInheritanceIssues } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final; v314 herança baixa confiança
@@ -1713,6 +1713,30 @@ export default function App() {
         suggestions: ['faz um Subway no túnel fechado', 'faz um jogo de futebol', 'faz um jogo de pesca no lago'],
       }]);
       return;
+    }
+
+    // v321 CORREÇÃO FICA NO PROJETO ABERTO: «corrige…» nunca troca de
+    // projeto/género (FPS→Futebol, Cidade→Pesca, estúdio Terror/chat Luta).
+    // Aplica refinamento à cena aberta ou diz honestamente; criar outro
+    // jogo só com pedido explícito («cria outro jogo», «e um jogo de…»).
+    if (localCmdsEnabled && isOpenGameCorrection(text)) {
+      const sceneNow = loadStudio3DProject();
+      const refined = applySceneRefinement(sceneNow, text);
+      // v311 exceção: corrigir a luta ABERTA recria a luta com rondas (mesmo projeto/género)
+      const openGenre = String(sceneNow.game?.logic?.blueprint?.genre || '');
+      if (!refined.ok && openGenre === 'fighting' && /\b(luta|ringue|rondas?)\b/i.test(text)) { /* cai para a rota da luta abaixo */ }
+      else {
+      if (refined.ok) { snapshotBeforeEdit(sceneNow, 'Antes da correção pelo chat'); saveStudio3DProject(refined.project); setActiveTab('studio3d'); }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: refined.ok
+          ? `🛠 **Correção aplicada no jogo aberto (${sceneNow.name})** — ${refined.changes.join(' · ')}. Não troquei de projeto nem de género. ${ROLLBACK_CHAT_NOTE}`
+          : `⚠️ Não apliquei essa correção ao jogo aberto (**${sceneNow.name}**) para não trocar de projeto/género sem pedires: ${refined.reason || 'não percebi uma mudança concreta para esta cena.'} Diz a mudança concreta (ex.: «põe pôr do sol», «tira as árvores») ou pede explicitamente «cria outro jogo de …» se queres mesmo outro jogo.`,
+        createdAt: Date.now(), providerLabel: 'Híbrido · correção no projeto aberto v321',
+        suggestions: ['pré-visualizar jogo', 'voltar atrás', 'cria outro jogo'],
+      }]);
+      return;
+      }
     }
 
     // v268 PESQUISAR -> VALIDAR -> CONFIRMAR -> GERAR: plano do género

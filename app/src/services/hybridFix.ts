@@ -60,8 +60,10 @@ export function genreInheritanceIssues(projectIn: Studio3DProject): string[] {
     issues.push(`título «${p.name}» de shooter herdado num jogo ${genre}`);
   if (notShooter && logic.menuTitle && shooterTitle.test(logic.menuTitle) && !shooterTitle.test(bpTitle))
     issues.push(`menu «${logic.menuTitle}» de shooter herdado num jogo ${genre}`);
-  if (bpTitle && p.name && norm(p.name) !== norm(bpTitle) && shooterTitle.test(p.name))
-    issues.push(`nome do projeto «${p.name}» não bate com o plano «${bpTitle}»`);
+  if (bpTitle && p.name && norm(p.name) !== norm(bpTitle))
+    issues.push(`nome do projeto «${p.name}» dessincronizado do plano «${bpTitle}»`); // v321 qualquer género
+  if (bpTitle && logic.menuTitle && norm(logic.menuTitle) !== norm(bpTitle))
+    issues.push(`menu/pré-visualização «${logic.menuTitle}» dessincronizado do plano «${bpTitle}»`); // v321
   if (['sports', 'fishing', 'puzzle', 'racing'].includes(genre) && logic.hud.healthEnabled)
     issues.push(`vida/corações no HUD de ${genre} (não pertence; pedido explícito manda)`);
   const world = normalizeWorld3D(p.world);
