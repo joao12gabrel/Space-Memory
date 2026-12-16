@@ -33,7 +33,7 @@ import { autocorrectSceneAtCreation, genreInheritanceIssues } from './services/h
 import { applySceneRefinement, isSceneRefinement } from './services/sceneRefine'; // v314 refinamento aplica à cena ou diz que não conseguiu
 import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
 import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, nextGenreToStudy, objectiveResearchQueries, recordResearch, researchNeedsStudy, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende; v322 estudo por género
-import { canSpendSerpApi, loadSerpApiBudget, markSerpApiStudy, serpApiBudgetNote } from './services/serpApiBudget'; // v322 contador/teto SerpApi
+import { canSpendSerpApi, loadSerpApiBudget, markSerpApiStudy, recordQuotaEvent, serpApiBudgetNote } from './services/serpApiBudget'; // v322 contador/teto SerpApi; v329 ledger quota
 import { applyFeedbackToGenreRules } from './services/genreRules'; // v319 regras por categoria aprendem com feedback
 import { recordGameDatabaseExample } from './services/gameDatabase'; // v323 base de dados cresce com feedback
 import { applyFeedbackToVisualRefs, collectVisualReferences, compareSceneWithReferences, markVisualRefsReused, recordVisualRefs, reusableVisualRefs, visualRefsNote } from './services/visualGameReferences'; // referências visuais do género + comparação com a cena
@@ -54,7 +54,8 @@ import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingC
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
-import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion } from './services/appVersion'; // v263 versao central
+import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion, hasUpdate } from './services/appVersion'; // v263 versao central; v329 hash de build
+import { cascadeDecision, contractReportLine, runGenreContract } from './services/genreContract'; // v329 contrato local autoridade + cascata quota
 import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
@@ -281,7 +282,7 @@ async function researchForGame(prompt: string, settings: AppSettings): Promise<{
   // força estudo fresco; confirmada e recente reutiliza sem gastar quota.
   const variantAsk = /penalti|camaras|casa abandonada|esconde|ondas|sobreviv/i.test(prompt);
   const reused = reusableResearch(genre);
-  if (reused && !researchNeedsStudy(genre) && !variantAsk) { markResearchReused(genre); return { sources: reused.sources, note: researchNote({ genre, reused: true, serpApiOn: serpOn, sources: reused.sources.length }) }; }
+  if (reused && !researchNeedsStudy(genre) && !variantAsk) { markResearchReused(genre); recordQuotaEvent('poupança SerpApi', `género ${genre} conhecido com pesquisa confirmada — 0 consultas`); return { sources: reused.sources, note: researchNote({ genre, reused: true, serpApiOn: serpOn, sources: reused.sources.length }) }; }
   const queries = objectiveResearchQueries(prompt, genre);
   // Com chave e orçamento: 2 consultas objetivas (regras + HUD/exclusões);
   // a 3.ª (visual/YouTube) entra nas referências visuais. Sem chave/teto: 1
@@ -331,15 +332,18 @@ async function aiGameCheckNote(settings: AppSettings, input: {
   const problems = currentHybridProblems(input.project);
   const divergences = genreInheritanceIssues(input.project); // v314 herança nomeada baixa a confiança
   const genreKnown = !!input.genre && !/adventure|generic/i.test(input.genre);
-  const local = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0, divergences });
-  const need = needsAiValidation({ prompt: input.prompt, confidence: local.score, hybridProblems: problems.length });
+  const contract = runGenreContract(input.project, input.genre); // v329 autoridade local
+  const local = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0 && contract.ok, divergences });
+  const cascade = cascadeDecision({ contractOk: contract.ok, confidence: local.score, hybridProblems: problems.length });
+  const need = needsAiValidation({ prompt: input.prompt, confidence: local.score, hybridProblems: problems.length + contract.failed });
   const learned = [appliedLearningNote(input.prompt), recordGenreDiagnosis(input.genre, problems.length)].filter(Boolean).join('\n'); // v298 aplica aprendido + mede diagnóstico (feedbackRulesNote continua no validador)
-  if (!need.needed) {
-    return `\n${confidenceLine(local, 'Validação IA: não foi preciso chamar modelo — confiança já verificada alta por provas locais.')}${learned ? `\n${learned}` : ''}`;
+  if (!need.needed || !cascade.callCritic) {
+    recordQuotaEvent('poupança crítico/visão', cascade.reason);
+    return `\n${contractReportLine(contract)}\n${confidenceLine(local, `Validação IA: ${cascade.reason}.`)}${learned ? `\n${learned}` : ''}`;
   }
   input.onStatus?.(`🧠 Validação Super (${need.reasons.join(' · ')}) — principal + crítico…`);
   await new Promise((r) => setTimeout(r, 650)); // deixa o Estúdio desenhar para fotografar a cena
-  const image = captureSceneImage();
+  const image = cascade.callVision ? captureSceneImage() : null; // v329 visão só quando vale a quota
   const result = await validateGameWithAi(settings, {
     prompt: input.prompt, localGenre: input.genre, localLabel: input.label,
     project: input.project, problems, imageDataUrl: image || undefined,
@@ -360,7 +364,7 @@ async function aiGameCheckNote(settings: AppSettings, input: {
     const fixList = [...comparison.divergences, ...comparison.missing.map((m) => `falta: ${m}`), ...comparison.extra.map((e) => `a mais: ${e}`)];
     visualNote = `\n${visualRefsNote(refs, { reused: !!reusedRefs, genre: vGenre, serpApiOn: !!settings.serpApiKey?.trim() })}\n${comparison.note}${fixList.length ? `\n🎨 Divergências face às referências: ${fixList.slice(0, 5).join(' · ')}. Para corrigir: diz “corrige: ${fixList[0]}” ou Jogo 3D → Jogo jogável → Híbrido.` : ''}`;
   } catch { visualNote = '\n🖼 Referências visuais: falhou a recolha/comparação agora — sem referências inventadas.'; }
-  return `\n${confidenceLine(final, result.note)} ${visionNote}${missingNote}${visualNote}${learned ? `\n${learned}` : ''}`;
+  return `\n${contractReportLine(contract)}\n${confidenceLine(final, result.note)} ${visionNote}${missingNote}${visualNote}${learned ? `\n${learned}` : ''}`;
 }
 
 export default function App() {
@@ -425,7 +429,7 @@ export default function App() {
   const imageBusyRef = useRef(false);
   const [storageWarning, setStorageWarning] = useState('');
   const [updateVersion, setUpdateVersion] = useState<number | null>(null); // v263
-  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (v && v > APP_VERSION && localStorage.getItem(`sm-update-dismissed-${v}`) !== '1') setUpdateVersion(v); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado)
+  useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (hasUpdate(v) && localStorage.getItem(`sm-update-dismissed-${v!.version}-${v!.hash}`) !== '1') setUpdateVersion(v!.version); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado) // v329 hash
   useEffect(() => { const t = window.setTimeout(() => { void dailySerpApiStudy(loadSettings()).catch(() => {}); }, 5000); return () => window.clearTimeout(t); }, []); // v322 estudo SerpApi 1 género/dia, só com chave+orçamento
   useEffect(() => {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));

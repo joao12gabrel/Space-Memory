@@ -76,6 +76,30 @@ export function serpApiBudgetNote(now = Date.now()): string {
   return `Pesquisas SerpApi feitas nesta app: hoje ${s.dayCount}/${s.dailyCap} (teto diário) · este mês ${s.monthCount}/${SERPAPI_MONTHLY_CAP}.${warn}`;
 }
 
+// v329 ledger simples de quota (cascata): cada gasto/poupança fica
+// registado localmente (sem chaves) para a pessoa ver onde a quota foi.
+export interface QuotaEvent { at: number; kind: string; detail: string }
+const LEDGER_KEY = 'space-memory-quota-ledger-v329';
+export function recordQuotaEvent(kind: string, detail: string, now = Date.now()): void {
+  try {
+    const raw = localStorage.getItem(LEDGER_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const next = [{ at: now, kind: kind.slice(0, 40), detail: detail.slice(0, 200) },
+      ...(Array.isArray(list) ? list : [])].slice(0, 60);
+    localStorage.setItem(LEDGER_KEY, JSON.stringify(next));
+  } catch { /* sem storage: ledger não fingido */ }
+}
+export function loadQuotaLedger(): QuotaEvent[] {
+  try { const l = JSON.parse(localStorage.getItem(LEDGER_KEY) || '[]'); return Array.isArray(l) ? l.filter((x) => x && x.kind) : []; }
+  catch { return []; }
+}
+export function quotaLedgerNote(): string {
+  const list = loadQuotaLedger();
+  if (!list.length) return 'Ledger de quota: ainda sem eventos registados nesta app.';
+  const last = list.slice(0, 3).map((e) => `${e.kind}: ${e.detail}`).join(' · ');
+  return `Ledger de quota (${list.length} eventos): ${last}`;
+}
+
 export function validateSerpApiBudget(): boolean {
   const now = Date.UTC(2026, 11, 16, 12);
   const base = freshBudget(now, 20);
