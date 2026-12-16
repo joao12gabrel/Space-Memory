@@ -3,7 +3,7 @@ import { BookOpen, Camera, CheckCircle2, Clapperboard, Copy, Download, ExternalL
 import { ConfirmDialog } from './ConfirmDialog';
 import type { GalleryItem } from '../types/spaceMemory';
 import {
-  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_LIBRARY_FILTERS, VIDEO_MODES, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, validateVideoMode, videoModeOf, videoTrainingSummary,
+  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_STUDIO_IDEAS, videoStudioStages, VIDEO_LIBRARY_FILTERS, VIDEO_MODES, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, validateVideoMode, videoModeOf, videoTrainingSummary,
   clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
@@ -196,8 +196,7 @@ export function VideosView({ gallery, onFeedback }: {
         <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
           <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> Estúdio de Vídeo</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-            Modelos abertos a correr <b>fora do telemóvel</b> (Kaggle/Colab, GPU grátis com limites).
-            A app prepara o pedido e o notebook, guarda a fila e os clipes validados — sem geração falsa e sem chaves no chat.
+            Escreve, anexa uma foto e cria. A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa.
           </p>
           <div className="flex flex-wrap gap-2 mt-3" aria-label="Resumo">
             {[`${stats.pedidos} pedido(s)`, `${stats.naFila} na fila`, `${stats.clipes} clipe(s)`, `👍 ${stats.fixe} Fixe`, `👎 ${stats.naoFixe} Não fixe`].map((t) => (
@@ -206,7 +205,7 @@ export function VideosView({ gallery, onFeedback }: {
           </div>
           <div className="mt-3 rounded-2xl bg-black/35 border border-white/10 p-3">
             <p className="text-xs font-black flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-amber-300" /> {VIDEO_CONNECTION.titulo}</p>
-            <p className="text-[11px] text-zinc-400 mt-1 leading-relaxed">{VIDEO_CONNECTION.detalhe}</p>
+            <details><summary className="min-h-[48px] flex items-center text-[11px] text-zinc-400 cursor-pointer">Como funciona a ligação?</summary><p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_CONNECTION.detalhe}</p></details>
             <div className="flex flex-wrap gap-2 mt-2">
               <a href={VIDEO_CONNECTION.kaggle} target="_blank" rel="noreferrer" className={`${chip} bg-white/10`}><ExternalLink className="w-4 h-4" /> Abrir Kaggle</a>
               <a href={VIDEO_CONNECTION.colab} target="_blank" rel="noreferrer" className={`${chip} bg-white/10`}><ExternalLink className="w-4 h-4" /> Abrir Colab</a>
@@ -227,6 +226,33 @@ export function VideosView({ gallery, onFeedback }: {
         <p className="text-[11px] text-zinc-400 -mt-2">{area === 'rascunhos'
           ? 'Rascunhos: pedidos e fila à espera de gerar no Kaggle/Colab.'
           : 'Biblioteca: vídeos gerados guardados dentro da app — seleciona, valida Fixe/Não fixe e treina sem gastar Google nem sistema externo.'}</p>
+
+        <section aria-label="Palco do estúdio" className="rounded-3xl border border-white/10 bg-black/60 overflow-hidden">
+          <div className="relative aspect-video max-h-[420px] w-full flex items-center justify-center bg-gradient-to-br from-violet-900/60 via-black to-emerald-900/40">
+            {clips[0] ? (
+              <video src={clips[0].url} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full object-contain bg-black" />
+            ) : refUrl ? (
+              <img src={refUrl} alt={`Palco: ${refName || 'foto de partida'}`} className="absolute inset-0 h-full w-full object-contain bg-black" />
+            ) : (
+              <div className="px-6 text-center">
+                <Clapperboard className="mx-auto w-10 h-10 text-violet-300" />
+                <p className="mt-2 text-sm font-black">O teu palco de vídeo</p>
+                <p className="text-xs text-zinc-400 mt-1">{prompt.trim() || 'Escreve uma ideia abaixo ou escolhe uma foto — o clipe gerado aparece aqui e fica na Biblioteca.'}</p>
+              </div>
+            )}
+            <span className="absolute left-3 top-3 min-h-[28px] px-2.5 rounded-full bg-black/70 text-[11px] font-black flex items-center">
+              {clips[0] ? '✅ Último clipe — na Biblioteca' : requests[0] ? VIDEO_STATUS_META[requests[0].status].label : '⏳ Ainda não gerado'}
+            </span>
+          </div>
+          <ol className="grid grid-cols-4 gap-1 p-2" aria-label="Percurso de criação">
+            {videoStudioStages(requests, clips).map((st, i) => (
+              <li key={st.id} title={st.hint} className={`min-h-[48px] rounded-xl px-1 py-1.5 text-center ${st.done ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/5 text-zinc-400'}`}>
+                <span className="block text-[11px] font-black">{st.done ? '✓' : i + 1} {st.label}</span>
+                <span className="hidden sm:block text-[9px] leading-tight mt-0.5">{st.hint}</span>
+              </li>
+            ))}
+          </ol></details>
+        </section>
 
         {area === 'biblioteca' && <>
         <section aria-label="Espaço e retenção" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
@@ -264,19 +290,20 @@ export function VideosView({ gallery, onFeedback }: {
 
         </>}
         {area === 'rascunhos' && <>
-        <section aria-label="Modelo" className="grid gap-2 sm:grid-cols-3">
+        <section aria-label="Modelo" className="flex flex-col gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Escolher modelo">
           {VIDEO_MODELS.map((m) => (
-            <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((s) => clampSeconds(m.id, s)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
+            <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((x) => clampSeconds(m.id, x)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
               aria-pressed={modelId === m.id}
-              className={`min-h-[48px] text-left rounded-3xl border p-3.5 transition ${modelId === m.id ? 'border-violet-300/70 bg-violet-500/20 ring-2 ring-violet-400/40' : 'border-white/10 bg-white/5'}`}>
-              <span className="flex items-center justify-between gap-2 text-sm font-black">{m.name}{modelId === m.id && <span className="text-[10px] px-2 py-1 rounded-full bg-violet-400 text-zinc-950 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> Escolhido</span>}</span>
-              <span className="block text-[11px] text-zinc-400 mt-0.5">{m.engine}</span>
-              <span className="block text-[11px] mt-1">Até {m.maxSeconds}s · {m.resolutions.join('/')} · {m.fps}fps · {m.imageToVideo ? 'Texto + Imagem → Vídeo' : 'Só Texto → Vídeo'}</span>
-              <span className="block text-[11px] text-zinc-400 mt-1">{m.bestFor}</span>
-              <span className="block text-[10px] text-zinc-500 mt-1">Licença: {m.license}</span>
-              <span className="block text-[10px] text-amber-200/80 mt-1">Limites: {m.limits}</span>
+              className={`min-h-[52px] shrink-0 rounded-full border px-4 text-sm font-black flex items-center gap-2 ${modelId === m.id ? 'border-violet-300/70 bg-violet-500 text-white' : 'border-white/10 bg-white/5'}`}>
+              {modelId === m.id && <CheckCircle2 className="w-4 h-4" />}{m.name}<span className="text-[10px] font-bold opacity-80">até {m.maxSeconds}s{m.imageToVideo ? ' · foto' : ' · só texto'}</span>
             </button>
           ))}
+          </div>
+          <details className="rounded-2xl bg-white/5 border border-white/10 px-3">
+            <summary className="min-h-[48px] flex items-center text-[11px] font-bold text-zinc-300 cursor-pointer">{model.name}: {model.bestFor} Detalhes e licença</summary>
+            <p className="text-[11px] text-zinc-400 pb-3 leading-relaxed">{model.engine} · {model.resolutions.join('/')} · {model.fps}fps. Licença: {model.license}. Limites: {model.limits}</p>
+          </details>
         </section>
 
         <section aria-label="Novo pedido" className="rounded-3xl border border-violet-400/25 bg-gradient-to-b from-white/10 to-white/5 p-3 flex flex-col gap-3 shadow-[0_18px_50px_-20px_rgba(139,92,246,0.55)]">
@@ -301,8 +328,7 @@ export function VideosView({ gallery, onFeedback }: {
                 <button type="button" onClick={() => photoRef.current?.click()} className={`${btn} bg-violet-500 text-white`}><Upload className="w-4 h-4" /> Foto minha</button>
                 <button type="button" onClick={() => { setOwnPhoto(null); setReferenceId(''); }} className={`${btn} bg-white/10`}>Limpar foto</button>
               </div>
-              <input ref={photoRef} type="file" accept="image/*" className="hidden" aria-label="Carregar foto minha"
-                onChange={(e) => { onOwnPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              
               <label className="text-xs font-bold">…ou da Galeria
                 <select value={referenceId} onChange={(e) => { setReferenceId(e.target.value); if (e.target.value) setOwnPhoto(null); }}
                   className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base">
@@ -315,9 +341,28 @@ export function VideosView({ gallery, onFeedback }: {
               {!videoModel(modelId).imageToVideo && <p role="status" className="text-xs rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ {model.name} é só texto→vídeo. Para imagem→vídeo escolhe Ecto/Wan ou LTX-Video acima.</p>}
             </div>
           )}
+          <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Ideias rápidas">
+            {VIDEO_STUDIO_IDEAS.map((idea) => (
+              <button key={idea} type="button" onClick={() => { setPrompt(idea); setMode('texto'); }}
+                className="min-h-[48px] shrink-0 max-w-[260px] rounded-full bg-white/10 px-3 text-left text-[11px] font-bold leading-tight">✨ {idea}</button>
+            ))}
+          </div>
+          <div className="rounded-2xl bg-black/45 border border-white/10 p-2 flex items-center gap-2" aria-label="Composer de vídeo">
+            <button type="button" onClick={() => photoRef.current?.click()} aria-label="Anexar foto"
+              className="min-h-[52px] min-w-[52px] rounded-full bg-white/10 flex items-center justify-center shrink-0"><ImagePlus className="w-5 h-5" /></button>
+            {refUrl ? (
+              <span className="flex items-center gap-2 min-w-0">
+                <img src={refUrl} alt={`Foto anexada: ${refName || 'referência'}`} className="w-12 h-12 rounded-xl object-cover bg-black shrink-0" />
+                <span className="text-[11px] font-bold truncate">{refName || 'Foto anexada'}<span className="block text-zinc-500">Imagem → Vídeo</span></span>
+                <button type="button" aria-label="Remover foto anexada" onClick={() => { setOwnPhoto(null); setReferenceId(''); setMode('texto'); }} className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 shrink-0">✕</button>
+              </span>
+            ) : <span className="text-[11px] text-zinc-400">Anexar foto (opcional) — ou escreve só texto.</span>}
+            <input ref={photoRef} type="file" accept="image/*" className="hidden" aria-label="Anexar foto"
+              onChange={(e) => { onOwnPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
           <label className="text-xs font-black flex items-center gap-1.5" htmlFor="vid-prompt"><Wand2 className="w-4 h-4 text-violet-300" /> {mode === 'imagem' ? 'Que movimento queres dar à foto?' : 'O que queres ver?'}</label>
-          <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
-            placeholder="Ex.: a Mia sorri e acena na praia ao pôr do sol, câmara lenta"
+          <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
+            placeholder="Descreve o vídeo… ou anexa uma foto e diz o movimento"
             className="min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-base" />
           <input value={negative} onChange={(e) => setNegative(e.target.value)} aria-label="Evitar"
             placeholder="Evitar (opcional): mãos deformadas, texto, marca de água"
@@ -338,7 +383,7 @@ export function VideosView({ gallery, onFeedback }: {
           <button type="button" onClick={addRequest} className={`${btn} bg-violet-500 text-white`}>
             <Plus className="w-4 h-4" /> {mode === 'imagem' ? 'Criar vídeo da foto (fila)' : 'Criar vídeo do texto (fila)'}
           </button>
-          <ol className="list-none grid gap-1.5" aria-label="Como funciona">
+          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">Como funciona (4 passos)</summary><ol className="list-none grid gap-1.5" aria-label="Como funciona">
             {VIDEO_QUEUE_STEPS.map((step, i) => (
               <li key={step} className="flex gap-2.5 rounded-xl bg-black/25 border border-white/5 px-3 py-2">
                 <span className="shrink-0 w-6 h-6 rounded-full bg-violet-500/30 text-violet-100 text-[11px] font-black flex items-center justify-center">{i + 1}</span>

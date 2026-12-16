@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v366';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -355,4 +355,39 @@ export function validateVideoModeStudio(): boolean {
     && txtNb.includes('CogVideoXPipeline') && !txtNb.includes('ImageToVideo')
     && VIDEO_STATUS_META.fila.label.includes('Ainda não gerado')
     && VIDEO_STATUS_META.pronto.label.includes('Biblioteca');
+}
+
+/** v365 estúdio tipo chat/criação: ideias rápidas, palco e percurso visível. */
+export const VIDEO_STUDIO_IDEAS = [
+  'Um cão a andar na rua e um gato a dançar no meio da rua, luz de fim de tarde',
+  'Ela sorri e acena na praia ao pôr do sol, câmara lenta',
+  'Um barco pequeno a atravessar o rio com neblina da manhã',
+  'Chuva suave numa rua antiga, reflexos nas pedras, câmara a avançar',
+] as const;
+export interface VideoStudioStage { id: string; label: string; done: boolean; hint: string }
+export function videoStudioStages(requests: VideoRequest[], clips: VideoClip[]): VideoStudioStage[] {
+  const hasRequest = requests.length > 0;
+  const sent = requests.some((r) => r.status === 'enviado' || r.status === 'pronto');
+  const hasClip = clips.length > 0;
+  const validated = clips.some((c) => !!c.feedback);
+  return [
+    { id: 'ideia', label: 'Ideia', done: hasRequest || hasClip, hint: 'Escreve o prompt ou anima uma foto' },
+    { id: 'pedido', label: 'Pedido', done: sent || hasClip, hint: 'Notebook pronto para Kaggle/Colab' },
+    { id: 'gerar', label: 'Gerar', done: hasClip, hint: 'GPU grátis fora do telemóvel' },
+    { id: 'biblioteca', label: 'Biblioteca', done: validated, hint: 'Valida Fixe/Não fixe e aprende' },
+  ];
+}
+export function validateVideoStudioChat(): boolean {
+  const stages = videoStudioStages([], []);
+  const req: VideoRequest = { id: 's', modelId: 'ecto-wan', mode: 'texto', prompt: 'x', seconds: 5, resolution: '720p', status: 'enviado', createdAt: 0 };
+  const clip: VideoClip = { id: 'c', title: 'c', modelId: 'ecto-wan', prompt: 'x', url: 'https://exemplo/x.mp4', seconds: 5, createdAt: 0, feedback: 'fixe' };
+  return VIDEO_STUDIO_IDEAS.length >= 4 && stages.length === 4 && !stages[0].done
+    && videoStudioStages([req], [])[1].done && videoStudioStages([req], [clip]).every((x) => x.done);
+}
+
+/** v366 composer tipo chat: modelo compacto + foto anexada visível. */
+export const VIDEO_COMPOSER = { attachLabel: 'Anexar foto', sendLabel: 'Criar vídeo', placeholder: 'Descreve o vídeo… ou anexa uma foto e diz o movimento' };
+export function validateVideoComposerDesign(): boolean {
+  return VIDEO_MODELS.length === 3 && VIDEO_COMPOSER.attachLabel.includes('foto')
+    && VIDEO_COMPOSER.placeholder.includes('anexa') && validateVideoStudioChat();
 }
