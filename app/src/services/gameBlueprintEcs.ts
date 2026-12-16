@@ -719,12 +719,12 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     // Sem campo/balizas/equipas; monstro so se o objetivo o disser
     // (pedido positivo — «sem monstros» ja saiu nas negacoes).
     const block=(name:string,color:string,x:number,y:number,z:number,mat='stone')=>out.push(obj('cube',name,color,{x,y,z,sx:1,sy:1,sz:1,material:mat as never,objective:'Bloco voxel: recolhe e coloca onde quiseres'}));
-    for(let i=0;i<5;i++){ block(`Bloco de relva ${i+1}`,'#22c55e',-4+i*2,-0.5,-6); block(`Bloco de terra ${i+1}`,'#8b5a2b',-4+i*2,-0.5,-8); }
+    for(let i=0;i<5;i++){ block(`Bloco de relva ${i+1}`,'#22c55e',-4+i*2,-0.5,-6,'grass'); block(`Bloco de terra ${i+1}`,'#8b5a2b',-4+i*2,-0.5,-8,'dirt'); } // v333 relva/terra pixel
     block('Bloco de pedra','#64748b',3.4,-0.5,-3); block('Bloco de pedra alto','#64748b',3.4,0.5,-3);
     block('Bloco de madeira','#a06a35',-3.4,-0.5,-3,'wood'); block('Bloco de madeira alto','#a06a35',-3.4,0.5,-3,'wood');
     for(const [x,z] of [[-5,-11],[5,-12],[4.5,-6]] as const){
-      out.push(obj('cube','Tronco voxel','#6b4423',{x,y:0.2,z,sx:0.55,sy:2.2,sz:0.55,material:'wood',objective:'Árvore voxel: recolhe madeira'}));
-      out.push(obj('cube','Copa voxel','#16a34a',{x,y:1.9,z,sx:1.9,sy:1.4,sz:1.9,objective:'Folhas em blocos'}));
+      out.push(obj('cube','Tronco voxel','#6b4423',{x,y:0.2,z,sx:0.55,sy:2.2,sz:0.55,material:'log',objective:'Árvore voxel: recolhe madeira'})); // v333 tronco bloco
+      out.push(obj('cube','Copa voxel','#16a34a',{x,y:1.9,z,sx:1.9,sy:1.4,sz:1.9,material:'leaves',objective:'Folhas em blocos'})); out.push(obj('cube','Copa voxel topo','#22c55e',{x,y:2.85,z,sx:1.2,sy:0.8,sz:1.2,material:'leaves',objective:'Folhas em blocos'})); // v333 copa empilhada
     }
     // v290 base/castelo completos: chão, paredes dos 4 lados, porta
     // aberta e telhado — antes era só parede de trás + telhado a flutuar.

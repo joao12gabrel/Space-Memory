@@ -227,13 +227,28 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     const W = canvas.width, H = canvas.height;
+    // v333 ceu coerente com a hora do mundo: dia azul com sol (defeito
+    // voxel/Minecraft), por do sol laranja, noite escura com estrelas e
+    // lua — nunca ceu noturno com sol nem estrelas de dia.
+    const tod = normalizeWorld3D(project.world).timeOfDay;
     const grad = ctx.createLinearGradient(0, 0, 0, H);
-    grad.addColorStop(0, '#172554'); grad.addColorStop(0.45, '#12312e'); grad.addColorStop(0.78, '#1f2937'); grad.addColorStop(1, '#090d12'); // vida-camara-reorganizado-v193
+    if (tod === 'night') { grad.addColorStop(0, '#0b1026'); grad.addColorStop(0.6, '#172554'); grad.addColorStop(1, '#090d12'); }
+    else if (tod === 'sunset') { grad.addColorStop(0, '#7c2d12'); grad.addColorStop(0.55, '#f97316'); grad.addColorStop(1, '#fde68a'); }
+    else { grad.addColorStop(0, '#38bdf8'); grad.addColorStop(0.55, '#7dd3fc'); grad.addColorStop(1, '#e0f2fe'); }
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    const sun = ctx.createRadialGradient(W*0.78,H*0.16,4,W*0.78,H*0.16,W*0.42);
-    sun.addColorStop(0,'rgba(251,191,36,.55)'); sun.addColorStop(0.25,'rgba(249,115,22,.18)'); sun.addColorStop(1,'rgba(249,115,22,0)');
-    ctx.fillStyle=sun; ctx.fillRect(0,0,W,H);
-    if (ambient) for (let i=0;i<42;i++){ const x=(i*97+lifeTick*(0.35+(i%5)*0.12))%W; const y=(i*61+Math.sin((lifeTick+i*9)/12)*14+H)%H; ctx.beginPath(); ctx.arc(x,y,1+(i%3),0,Math.PI*2); ctx.fillStyle=i%4?'rgba(167,243,208,.35)':'rgba(251,191,36,.55)'; ctx.fill(); }
+    if (tod !== 'night') {
+      const sun = ctx.createRadialGradient(W*0.78,H*0.16,4,W*0.78,H*0.16,W*0.42);
+      sun.addColorStop(0,'rgba(254,240,138,.95)'); sun.addColorStop(0.18,'rgba(251,191,36,.55)'); sun.addColorStop(1,'rgba(249,115,22,0)');
+      ctx.fillStyle=sun; ctx.fillRect(0,0,W,H);
+      ctx.beginPath(); ctx.arc(W*0.78, H*0.16, Math.max(14, W*0.035), 0, Math.PI*2); ctx.fillStyle = '#fef08a'; ctx.fill();
+      // nuvens em blocos (voxel) / suaves (realista fica no Three)
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      for (let i=0;i<5;i++){ const cx=((i*263+lifeTick*0.6)%(W+220))-110, cy=H*(0.08+(i%3)*0.07), s=Math.max(18,W*0.045);
+        ctx.fillRect(cx, cy, s*2.6, s*0.55); ctx.fillRect(cx+s*0.5, cy-s*0.4, s*1.5, s*0.45); }
+    } else {
+      ctx.beginPath(); ctx.arc(W*0.8, H*0.14, Math.max(12, W*0.03), 0, Math.PI*2); ctx.fillStyle = '#e2e8f0'; ctx.fill();
+      if (ambient) for (let i=0;i<42;i++){ const x=(i*97+lifeTick*(0.35+(i%5)*0.12))%W; const y=(i*61+Math.sin((lifeTick+i*9)/12)*14)%(H*0.6); ctx.beginPath(); ctx.arc(x,y,1+(i%3),0,Math.PI*2); ctx.fillStyle=i%4?'rgba(226,232,240,.8)':'rgba(251,191,36,.8)'; ctx.fill(); }
+    }
     // graficos-3d-limpos-fullscreen-bola-v196: sem grelha por cima do terreno
     if (!normalizeWorld3D(project.world).enabled) {
     ctx.strokeStyle = 'rgba(255,255,255,.10)'; ctx.lineWidth = 1;
@@ -613,7 +628,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
             <div className="flex flex-wrap items-center gap-1.5 mb-1.5" aria-label="Motor gráfico">
               <button type="button" aria-pressed={renderMode==='realistic'} onClick={() => { setRenderMode('realistic'); saveRenderMode('realistic'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='realistic' ? 'bg-emerald-400 text-emerald-950' : 'bg-white/7'}`}>🌄 Realista HD</button>
-              <button type="button" aria-pressed={renderMode==='voxel'} onClick={() => { setRenderMode('voxel'); saveRenderMode('voxel'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='voxel' ? 'bg-orange-400 text-orange-950' : 'bg-white/7'}`}>🧊 Voxel/blocos</button>
+              <button type="button" aria-pressed={renderMode==='voxel'} onClick={() => { setRenderMode('voxel'); saveRenderMode('voxel'); setLifeMode('still'); setCamera({ yaw: -24, pitch: 34, zoom: 1.02 }); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='voxel' ? 'bg-orange-400 text-orange-950' : 'bg-white/7'}`}>🧊 Voxel/blocos</button>
               {renderMode==='realistic' && QUALITY_PROFILES.map((q) => (
                 <button key={q.id} type="button" aria-pressed={quality===q.id} title={q.hint} onClick={() => { setQuality(q.id); saveQuality(q.id); }} className={`min-h-[40px] px-2.5 rounded-lg text-[11px] font-bold ${quality===q.id ? 'bg-cyan-300 text-cyan-950' : 'bg-white/7'}`}>{q.label}</button>
               ))}

@@ -320,7 +320,7 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       const cellEnv = biomeAt(w, cx, cz); // v221 cor/decoração da zona
       const palette = PALETTES[cellEnv];
       const raw = terrainHeightAt(w, cx, cz);
-      const y = Math.round(raw / 0.42) * 0.42;
+      const y = Math.round(raw / 0.5) * 0.5; // v333 degrau de bloco
       const hNorm = clamp((y + 1.6) / 3.4, 0, 1);
       let fill = hNorm < 0.38 ? palette.low : hNorm < 0.72 ? palette.mid : palette.high;
       if (cellEnv === 'city' && (ix % 6 === 0 || iz % 6 === 0)) fill = '#1f2937'; // ruas
@@ -331,13 +331,13 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
       const ov = step * 0.035, cellSeed = w.seed + ix * 131 + iz * 197;
       push([[x0 - ov, y, z0 - ov], [x1 + ov, y, z0 - ov], [x1 + ov, y, z1 + ov], [x0 - ov, y, z1 + ov]], fill, 1,
         cellEnv === 'desert' || cellEnv === 'island' || cellEnv === 'snow' || cellEnv === 'arena' ? 'smooth' : 'grass', 0, cellSeed); // v293 arena betão
-      const qy = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.42) * 0.42;
+      const qy = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.5) * 0.5; // v333
       const yFront = qy(cx, z1 + step / 2), yBack = qy(cx, z0 - step / 2);
       const yRight = qy(x1 + step / 2, cz), yLeft = qy(x0 - step / 2, cz);
-      if (y - yFront > 0.2) push([[x0, y, z1], [x1, y, z1], [x1, yFront, z1], [x0, yFront, z1]], palette.side, 1, 'stone', -0.02, cellSeed + 1);
-      if (y - yBack > 0.2) push([[x1, y, z0], [x0, y, z0], [x0, yBack, z0], [x1, yBack, z0]], palette.side, 1, 'stone', 0.02, cellSeed + 2);
-      if (y - yRight > 0.2) push([[x1, y, z0], [x1, y, z1], [x1, yRight, z1], [x1, yRight, z0]], palette.side, 1, 'stone', -0.01, cellSeed + 3);
-      if (y - yLeft > 0.2) push([[x0, y, z1], [x0, y, z0], [x0, yLeft, z0], [x0, yLeft, z1]], palette.side, 1, 'stone', 0.01, cellSeed + 4);
+      if (y - yFront > 0.2) push([[x0, y, z1], [x1, y, z1], [x1, yFront, z1], [x0, yFront, z1]], palette.side, 1, cellEnv === 'arena' || cellEnv === 'city' ? 'stone' : 'dirt', -0.02, cellSeed + 1);
+      if (y - yBack > 0.2) push([[x1, y, z0], [x0, y, z0], [x0, yBack, z0], [x1, yBack, z0]], palette.side, 1, cellEnv === 'arena' || cellEnv === 'city' ? 'stone' : 'dirt', 0.02, cellSeed + 2);
+      if (y - yRight > 0.2) push([[x1, y, z0], [x1, y, z1], [x1, yRight, z1], [x1, yRight, z0]], palette.side, 1, cellEnv === 'arena' || cellEnv === 'city' ? 'stone' : 'dirt', -0.01, cellSeed + 3);
+      if (y - yLeft > 0.2) push([[x0, y, z1], [x0, y, z0], [x0, yLeft, z0], [x0, yLeft, z1]], palette.side, 1, cellEnv === 'arena' || cellEnv === 'city' ? 'stone' : 'dirt', 0.01, cellSeed + 4);
 
       // Água onde o terreno desce abaixo do nível (nunca na arena FPS).
       if (cellEnv !== 'arena' && y < waterY(w) - 0.05) { // v293
@@ -371,14 +371,23 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
           push([[cx - bw / 2, y + bh, cz - bw / 2], [cx + bw / 2, y + bh, cz - bw / 2], [cx + bw / 2, y + bh, cz + bw / 2], [cx - bw / 2, y + bh, cz + bw / 2]], '#e2e8f0', 1, 'smooth');
         }
       } else if (roll < w.treeDensity * 0.34) {
-        const th = (cellEnv === 'desert' ? 0.9 : 1.35) + hash2(w.seed + 31, ix, iz) * 0.9;
-        const tw = step * 0.34;
-        push([[cx - 0.09, y, cz], [cx + 0.09, y, cz], [cx + 0.09, y + th * 0.55, cz], [cx - 0.09, y + th * 0.55, cz]], palette.trunk, 1, 'wood');
+        // v333 arvore voxel: tronco cubico + copa em blocos empilhados.
+        const th = (cellEnv === 'desert' ? 0.9 : 1.5) + hash2(w.seed + 31, ix, iz) * 0.7;
+        const box = (bx: number, by: number, bz: number, s: number, fill: string, mat: Polygon3D['material']) => {
+          const h2 = s / 2;
+          push([[bx - h2, by + s, bz - h2], [bx + h2, by + s, bz - h2], [bx + h2, by + s, bz + h2], [bx - h2, by + s, bz + h2]], fill, 1, mat, 0, cellSeed + 11);
+          push([[bx - h2, by + s, bz + h2], [bx + h2, by + s, bz + h2], [bx + h2, by, bz + h2], [bx - h2, by, bz + h2]], fill, 1, mat, -0.03, cellSeed + 12);
+          push([[bx + h2, by + s, bz - h2], [bx + h2, by + s, bz + h2], [bx + h2, by, bz + h2], [bx + h2, by, bz - h2]], fill, 1, mat, -0.02, cellSeed + 13);
+        };
+        box(cx, y, cz, 0.42, palette.trunk, 'log');
+        box(cx, y + 0.42, cz, 0.42, palette.trunk, 'log');
         if (cellEnv === 'desert') {
-          push([[cx - tw / 2, y + th * 0.35, cz], [cx + tw / 2, y + th * 0.35, cz], [cx + tw / 2, y + th, cz], [cx - tw / 2, y + th, cz]], palette.tree, 1, 'fabric');
+          box(cx, y + th * 0.45, cz, 0.5, palette.tree, 'leaves');
+          box(cx, y + th * 0.45 + 0.5, cz, 0.5, palette.tree, 'leaves');
         } else {
-          push([[cx - tw, y + th * 0.42, cz], [cx + tw, y + th * 0.42, cz], [cx, y + th, cz]], palette.tree, 1, 'grass');
-          push([[cx - tw * 0.72, y + th * 0.62, cz], [cx + tw * 0.72, y + th * 0.62, cz], [cx, y + th * 1.12, cz]], palette.tree, 1, 'grass');
+          box(cx, y + 0.84, cz, 1.5, palette.tree, 'leaves');
+          box(cx, y + 1.59, cz, 1.1, palette.tree, 'leaves');
+          box(cx, y + 2.19, cz, 0.7, palette.tree, 'leaves');
         }
       } else if (roll > 0.965) {
         const rw = step * 0.42, rh = 0.35 + hash2(w.seed + 55, ix, iz) * 0.5;
@@ -388,11 +397,11 @@ export function terrainPolygons(worldInput: Partial<World3DConfig> | null | unde
   }
   // Saia de terra nas bordas da janela: nunca um corte flutuante no ar.
   const skirtY = -3.4, xA = originX, xB = originX + step * cells, zA = originZ, zB = originZ + step * cells;
-  const edgeY = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.42) * 0.42;
-  push([[xA, edgeY(xA, zB), zB], [xB, edgeY(xB, zB), zB], [xB, skirtY, zB], [xA, skirtY, zB]], palette.side, 1, 'stone', -0.05, w.seed + 9001);
-  push([[xB, edgeY(xB, zA), zA], [xA, edgeY(xA, zA), zA], [xA, skirtY, zA], [xB, skirtY, zA]], palette.side, 1, 'stone', 0.05, w.seed + 9002);
-  push([[xB, edgeY(xB, zB), zB], [xB, edgeY(xB, zA), zA], [xB, skirtY, zA], [xB, skirtY, zB]], palette.side, 1, 'stone', -0.04, w.seed + 9003);
-  push([[xA, edgeY(xA, zA), zA], [xA, edgeY(xA, zB), zB], [xA, skirtY, zB], [xA, skirtY, zA]], palette.side, 1, 'stone', 0.04, w.seed + 9004);
+  const edgeY = (x: number, z: number) => Math.round(terrainHeightAt(w, x, z) / 0.5) * 0.5; // v333
+  push([[xA, edgeY(xA, zB), zB], [xB, edgeY(xB, zB), zB], [xB, skirtY, zB], [xA, skirtY, zB]], palette.side, 1, 'dirt', -0.05, w.seed + 9001);
+  push([[xB, edgeY(xB, zA), zA], [xA, edgeY(xA, zA), zA], [xA, skirtY, zA], [xB, skirtY, zA]], palette.side, 1, 'dirt', 0.05, w.seed + 9002);
+  push([[xB, edgeY(xB, zB), zB], [xB, edgeY(xB, zA), zA], [xB, skirtY, zA], [xB, skirtY, zB]], palette.side, 1, 'dirt', -0.04, w.seed + 9003);
+  push([[xA, edgeY(xA, zA), zA], [xA, edgeY(xA, zB), zB], [xA, skirtY, zB], [xA, skirtY, zA]], palette.side, 1, 'dirt', 0.04, w.seed + 9004);
   return polys;
 }
 
@@ -534,4 +543,13 @@ export function randomNewMap(current?: Partial<World3DConfig> | null, rand: () =
     environment: envs[Math.floor(rand() * envs.length)] || 'plains',
     height: 1.6 + rand() * 2.2, treeDensity: 0.35 + rand() * 0.5,
     waterLevel: -0.75 + rand() * 0.45, mapName: '', mapDescription: '', biomes: [], volcano: rand() > 0.55, ambientFx: 'off', weather: rand() > 0.62 ? 'rain' : 'auto' });
+}
+
+/** v333 assercoes voxel: terreno em blocos relva/terra, arvores cubicas. */
+export function validateVoxelTerrain(): boolean {
+  const proj = (v: [number, number, number]): [number, number, number] => [v[0] * 10 + 400, 300 - v[1] * 10 + v[2] * 4, v[2] + 20];
+  const polys = terrainPolygons({ enabled: true, environment: 'plains', size: 48, height: 2.2, treeDensity: 0.6, seed: 19415, timeOfDay: 'day' }, proj, { x: 0, z: 0 });
+  const mats = new Set(polys.map((q) => q.material));
+  return polys.length > 200 && mats.has('grass') && mats.has('dirt') && mats.has('leaves') && mats.has('log')
+    && normalizeWorld3D({ timeOfDay: undefined }).timeOfDay === 'day';
 }

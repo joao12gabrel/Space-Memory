@@ -458,6 +458,27 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
     });
   }
 
+  // v333 VOXEL/MINECRAFT: cena sandbox sem blocos/arvores ou mundo a
+  // noite sem pedido (capturas v329: planos cortados, ceu noturno com
+  // sol, estrutura solta) — hibrido deteta e corrige num clique.
+  if (genre === 'sandbox' || sceneKind === 'sandbox-voxel') {
+    const blocks = p.objects.filter((o) => o.visible && /bloco de (relva|terra|pedra|madeira)/.test(norm(o.name))).length;
+    const trees = p.objects.filter((o) => o.visible && /tronco voxel|copa voxel/.test(norm(o.name))).length;
+    const w = normalizeWorld3D(p.world);
+    const issues: string[] = [];
+    if (blocks < 8) issues.push(`so ${blocks} blocos voxel na cena (relva/terra/pedra/madeira)`);
+    if (trees < 2) issues.push('sem arvores voxel (tronco + copa em blocos)');
+    if (w.timeOfDay === 'night') issues.push('mundo voxel a noite sem pedido explicito (ceu escuro com sol)');
+    if (issues.length) push({
+      id: 'voxel-sem-blocos', severity: 'erro',
+      title: 'Voxel sem blocos / cenario nao e Minecraft',
+      visual: issues.join('; ') + '.',
+      problem: 'Sandbox voxel tem de nascer reconhecivel: blocos cubicos relva/terra/pedra/madeira, arvores voxel, dia por defeito e camara acima do terreno.',
+      code: 'blocos relva/terra/pedra/madeira + arvores tronco/copa\nmundo.timeOfDay=day // dia por defeito voxel',
+      actionLabel: 'Pôr blocos e árvores voxel',
+    });
+  }
+
   // 10) Keyframes/animação com valores extremos (movimento partido).
   const crazy = p.objects.filter((o) => o.animSpeed > 2.5 || o.animAmp > 2.2);
   if (crazy.length) push({
@@ -628,6 +649,17 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
       return { ...cleanPlaceholders(p).project, updatedAt: Date.now() }; // v301
     case 'materiais-genero':
       return { ...applyGenreMaterials(p).project, updatedAt: Date.now() }; // v301
+    case 'voxel-sem-blocos': {
+      const bp = buildGameBlueprint('cria Minecraft voxel blocos crafting sem futebol', 'adventure', 'plains', []);
+      const fresh = applyBlueprintToProject(p, bp);
+      const keep = p.objects.filter((o) => o.role === 'player');
+      const add = fresh.objects.filter((o) => /bloco de|tronco voxel|copa voxel|mesa de crafting|bau de blocos/i.test(norm(o.name))
+        && !p.objects.some((x) => norm(x.name) === norm(o.name)));
+      const w = normalizeWorld3D(p.world);
+      return sanitizeStudio3DProject({ ...p, objects: [...p.objects, ...add].slice(0, 140),
+        world: normalizeWorld3D({ ...w, enabled: true, environment: 'plains', timeOfDay: 'day', weather: 'clear' }),
+        updatedAt: Date.now() });
+    }
     case 'animacao-extrema': {
       const objects = p.objects.map((o) => ({ ...o, animSpeed: Math.min(o.animSpeed, 1.6), animAmp: Math.min(o.animAmp, 1.4) }));
       return { ...p, objects, updatedAt: Date.now() };

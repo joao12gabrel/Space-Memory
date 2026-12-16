@@ -218,6 +218,7 @@ c('Regras categoria aprendizagem permanente v319',has('regras-categoria-aprendiz
 c('Painel Studio essencial sem duplicados v307',has('painel-studio-essencial-v307','order-3 grid','order-4 rounded-2xl','order-20 rounded-2xl','🎲 Gerar mapa','Jogo jogável')&&!src.includes('Abrir menu do Estúdio 3D')&&!src.includes('Ajuda no chat'));
 c('Desenho app inteira v330',has('desenho-app-inteira-v330','validateDesignSystem','continueItems','GALLERY_ALBUMS','GAME_FLOW_STEPS','Abrir no editor','Continuar'));
 c('Terror/esconde visual v332',has('terror-esconde-visual-v332','Etiqueta CAM','Placa SAÍDA iluminada','Estado:','Bateria'));
+c('Voxel/Minecraft câmara+cenário v333',has('voxel-minecraft-camara-cenario-v333','validateVoxelTerrain','voxel-sem-blocos','dirt','leaves'));
 c('Desenho manual casa v331',has('desenho-manual-casa-v331','validateDrawingHome','wantsManualDrawing','openDrawingSignal','Desenhar por cima'));
 c('Contrato genero autoridade local hash cascata v329',has('contrato-genero-autoridade-local-v329','runGenreContract','cascadeDecision','syntheticInputSmoke','APP_BUILD_HASH','hasUpdate','recordQuotaEvent','quotaLedgerNote','não verificado'));
 c('Completar contorno fundo v328',has('completar-contorno-v328','completeContour','separableExtreme','closedPixels','decontaminatedPixels','seed_daily_2026_12_16_fecho_morfologico_contorno'));

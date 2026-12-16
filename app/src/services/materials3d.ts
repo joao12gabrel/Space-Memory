@@ -2,7 +2,7 @@
 // (sem downloads nem assets copiados). Desenhados em canvas dentro de cada
 // polígono projetado: madeira, pedra, relva, metal, tecido, armadura, lava,
 // gelo, tijolo, camuflado e xadrez — com luz/relevo simples para dar vida.
-export type Material3DKind = 'smooth' | 'wood' | 'stone' | 'grass' | 'metal' | 'fabric' | 'armor' | 'lava' | 'ice' | 'brick' | 'camo' | 'checker' | 'concrete' | 'asphalt' | 'canvas' | 'sand' | 'train' | 'hazard' | 'crate' | 'roof' | 'rail' | 'glass' | 'rubber'; // v320 textura desenhada por código para cada coisa: comboio, barreira listrada, caixa, telhado, carris, vidro, borracha
+export type Material3DKind = 'smooth' | 'wood' | 'stone' | 'grass' | 'metal' | 'fabric' | 'armor' | 'lava' | 'ice' | 'brick' | 'camo' | 'checker' | 'concrete' | 'asphalt' | 'canvas' | 'sand' | 'train' | 'hazard' | 'crate' | 'roof' | 'rail' | 'glass' | 'rubber' | 'dirt' | 'leaves' | 'log'; // v333 bloco voxel terra/folhas/tronco; v320 textura desenhada por código para cada coisa: comboio, barreira listrada, caixa, telhado, carris, vidro, borracha
 export interface MaterialPreset { id: Material3DKind; label: string; icon: string; swatch: string; roughness: number; metallic: number; emissive: number }
 export const MATERIAL_PRESETS: MaterialPreset[] = [
   { id: 'smooth', label: 'Liso HD', icon: '✨', swatch: 'linear-gradient(135deg,#a7f3d0,#059669)', roughness: 0.32, metallic: 0.05, emissive: 0 },
@@ -27,6 +27,9 @@ export const MATERIAL_PRESETS: MaterialPreset[] = [
   { id: 'roof', label: 'Telhado', icon: '🏠', swatch: 'repeating-linear-gradient(0deg,#991b1b 0 7px,#7f1d1d 7px 10px)', roughness: 0.9, metallic: 0, emissive: 0 },
   { id: 'rail', label: 'Carril e travessas', icon: '🛤️', swatch: 'repeating-linear-gradient(90deg,#44403c 0 8px,#a8a29e 8px 11px)', roughness: 0.7, metallic: 0.4, emissive: 0 },
   { id: 'glass', label: 'Vidro', icon: '🪟', swatch: 'linear-gradient(135deg,#e0f2fe,#38bdf8 55%,#0369a1)', roughness: 0.15, metallic: 0.3, emissive: 0.05 },
+  { id: 'dirt', label: 'Terra (bloco)', icon: '🟫', swatch: 'repeating-conic-gradient(#8b5a2b 0 25%,#6f451f 0 50%) 0 0/14px 14px', roughness: 0.98, metallic: 0, emissive: 0 },
+  { id: 'leaves', label: 'Folhas (bloco)', icon: '🍃', swatch: 'repeating-conic-gradient(#15803d 0 25%,#166534 0 50%) 0 0/14px 14px', roughness: 0.95, metallic: 0, emissive: 0 },
+  { id: 'log', label: 'Tronco (bloco)', icon: '🪵', swatch: 'repeating-linear-gradient(90deg,#5b3a1e 0 7px,#7c4a21 7px 12px)', roughness: 0.9, metallic: 0, emissive: 0 },
   { id: 'rubber', label: 'Borracha', icon: '🛞', swatch: 'radial-gradient(circle,#3f3f46,#09090b 75%)', roughness: 0.95, metallic: 0, emissive: 0 },
 ];
 export const materialPreset = (id?: string) => MATERIAL_PRESETS.find((m) => m.id === id) || MATERIAL_PRESETS[0];
@@ -39,7 +42,7 @@ const WORDS: Array<[RegExp, Material3DKind]> = [
   [/\b(lona|canvas|ringue)\b/, 'canvas'], [/\b(areia|sand)\b/, 'sand'],
   [/comboio|trem|metro|locomotiva/, 'train'], [/barreira|cone|obstaculo listrado/, 'hazard'],
   [/caixa de madeira|caixote|crate/, 'crate'], [/telhado|telha|roof/, 'roof'],
-  [/carril|travessa|linha ferrea/, 'rail'], [/janela|vidro|glass|para-brisas/, 'glass'], [/pneu|borracha|rubber/, 'rubber'],
+  [/carril|travessa|linha ferrea/, 'rail'], [/janela|vidro|glass|para-brisas/, 'glass'], [/pneu|borracha|rubber/, 'rubber'], [/\b(terra|dirt)\b/, 'dirt'], [/\b(folhas|copa|leaves)\b/, 'leaves'], [/\b(tronco|log)\b/, 'log'],
 ];
 export function materialFromText(t: string): Material3DKind | null {
   return WORDS.find(([re]) => re.test(t))?.[1] || null;
@@ -108,7 +111,21 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
         for (let x = minX + seam; x < maxX; x += seam) { ctx.beginPath(); ctx.moveTo(x, minY); ctx.lineTo(x, maxY); ctx.stroke(); }
         for (let y = minY + seam; y < maxY; y += seam) { ctx.beginPath(); ctx.moveTo(minX, y); ctx.lineTo(maxX, y); ctx.stroke(); }
       }
-    } else if (mat === 'grass' || mat === 'fabric' || mat === 'canvas') {
+    } else if (mat === 'dirt' || mat === 'leaves' || mat === 'log' || mat === 'grass') {
+      // v333 textura de bloco estilo Minecraft: grelha de pixeis desenhada
+      // por codigo (relva cima, terra lado, folhas, tronco).
+      const px = Math.max(4, Math.min(w, h) / 8);
+      const tones = mat === 'grass' ? ['rgba(34,197,94,.85)','rgba(22,163,74,.85)','rgba(74,222,128,.7)','rgba(21,128,61,.85)']
+        : mat === 'dirt' ? ['rgba(139,90,43,.9)','rgba(111,69,31,.9)','rgba(160,106,53,.85)','rgba(87,53,24,.9)']
+        : mat === 'leaves' ? ['rgba(21,128,61,.92)','rgba(22,101,52,.92)','rgba(34,197,94,.75)','rgba(20,83,45,.95)']
+        : ['rgba(91,58,30,.92)','rgba(124,74,33,.9)','rgba(69,42,20,.92)','rgba(107,68,35,.9)'];
+      for (let y = minY, r = 0; y < maxY; y += px, r++)
+        for (let x = minX, c = 0; x < maxX; x += px, c++) {
+          ctx.fillStyle = tones[Math.floor(hash(seed + r * 31 + c * 17) * tones.length) % tones.length];
+          ctx.fillRect(x, y, px + 0.5, px + 0.5);
+        }
+      if (mat === 'log') { ctx.fillStyle = 'rgba(43,26,12,.65)'; for (let x = minX + px * 2; x < maxX; x += px * 4) ctx.fillRect(x, minY, Math.max(2, px * 0.35), h); }
+    } else if (mat === 'fabric' || mat === 'canvas') {
       // graficos-3d-limpos-fullscreen-bola-v196: pontinhos/cerdas curtas,
       // nunca linhas longas atravessando a face (os "risquinhos" do terreno).
       const count = Math.max(8, Math.min(90, Math.round(w * h / (step * step * 2.4))));
@@ -116,9 +133,7 @@ export function drawTexturedPolygon(ctx: CanvasRenderingContext2D, poly: Texture
       for (let i = 0; i < count; i++) {
         const cx = minX + hash(seed + i * 3.7) * w, cy = minY + hash(seed + i * 6.1) * h;
         const len = Math.min(step * 0.42, 3 + hash(seed + i) * 5);
-        ctx.strokeStyle = mat === 'grass'
-          ? (hash(seed + i * 9) > 0.45 ? 'rgba(134,239,172,.42)' : 'rgba(20,83,45,.45)')
-          : (i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.16)');
+        ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.16)';
         ctx.beginPath(); ctx.moveTo(cx, cy);
         ctx.lineTo(cx + (hash(seed + i * 4) - 0.5) * len, cy - len); ctx.stroke();
       }
