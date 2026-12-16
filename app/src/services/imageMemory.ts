@@ -11,9 +11,10 @@ export interface ImageMemoryRecord {
   prompt: string;
   tags: string[];
   provider: string;
-  origin: 'generated' | 'licensed';
+  origin: 'generated' | 'licensed' | 'reference'; // v341 referência SerpApi: nunca treino
   license?: string;
   attribution?: string;
+  sourceUrl?: string; // v341 página de origem da referência
   validation: { status: ImageValidationStatus; score?: number; missing: string[]; note: string; at: number };
   feedback?: 'up' | 'down';
   feedbackNote?: string;
@@ -46,7 +47,7 @@ export function recordChatImage(input: Omit<ImageMemoryRecord, 'tags' | 'trainin
     ...input,
     tags: tagsFromPrompt(input.prompt),
     // licenciada/stock: referência visual sim, treino nunca
-    trainingExcluded: input.origin === 'licensed',
+    trainingExcluded: input.origin !== 'generated',
     validation: input.validation || { status: 'unverified', missing: [], note: 'Sem modelo de visão a validar — não afirmo que condiz.', at: Date.now() },
     createdAt: Date.now(),
   };

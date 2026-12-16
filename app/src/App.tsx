@@ -127,6 +127,7 @@ import {
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
 import { markBestCandidate, bestCandidate, MAX_CHAT_IMAGE_CANDIDATES, type ChatImageCandidate } from './services/chatImageCandidates'; // v339 imagem no chat
 import { recordChatImage, updateImageMemory, applyImageFeedback, referenceHintForPrompt, similarValidatedReferences, tagsFromPrompt, validationLabel } from './services/imageMemory'; // v340 memória de imagens
+import { searchSerpApiImageReferences, imageReferencesNote } from './services/serpApiImageReferences'; // v341 referências SerpApi
 import { parseImageQa, imageQaPrompt } from './services/imageAssist'; // v326/v340 validação visão
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
@@ -2677,12 +2678,22 @@ export default function App() {
             } catch { /* sem visão: fica por validar, nunca inventado */ }
           }
           const refsUsed = similarValidatedReferences(imgPrompt).length;
+          // v341: SerpApi Google Imagens como referência p/ validar (chave dele,
+          // orçamento existente); registada na memória, nunca candidata/guardável.
+          let serpRefsNote = '';
+          if (settings.serpApiKey?.trim() && settings.webSearchEnabled) {
+            try {
+              const serpRefs = await searchSerpApiImageReferences(imgPrompt, settings.serpApiKey, { signal: abortCtrl.signal, limit: 3 });
+              serpRefs.forEach((r) => recordChatImage({ id: r.id, prompt: imgPrompt, provider: r.origin, origin: 'reference', license: 'referência de terceiros (sem licença de reutilização)', attribution: r.sourceName, sourceUrl: r.sourceUrl }));
+              serpRefsNote = imageReferencesNote(serpRefs);
+            } catch { /* referência é bónus: sem ela, geração continua */ }
+          }
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
             content: candidates.length > 1
-              ? `Gerei **${candidates.length} candidatas** aqui no chat. A melhor que encontrei foi a destacada ⭐ — ${best.reason || best.provider}. Gostaste? Escolhe uma e toca **Guardar na Galeria**, abre no editor ou gera outra.${failures.length ? `\n\n⚠️ ${failures.length} candidata(s) falharam nos motores reais.` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}`
-              : `${best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Gostaste? Toca **Guardar na Galeria** para a passar para a pasta **${destName}**, abre no editor ou gera outra.\n\n${validationNote}${refsUsed ? ` Usei ${refsUsed} referência(s) validada(s) parecida(s) da memória de imagens (só lógica, sem copiar).` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}`,
+              ? `Gerei **${candidates.length} candidatas** aqui no chat. A melhor que encontrei foi a destacada ⭐ — ${best.reason || best.provider}. Gostaste? Escolhe uma e toca **Guardar na Galeria**, abre no editor ou gera outra.${failures.length ? `\n\n⚠️ ${failures.length} candidata(s) falharam nos motores reais.` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}${serpRefsNote}`
+              : `${best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Gostaste? Toca **Guardar na Galeria** para a passar para a pasta **${destName}**, abre no editor ou gera outra.\n\n${validationNote}${refsUsed ? ` Usei ${refsUsed} referência(s) validada(s) parecida(s) da memória de imagens (só lógica, sem copiar).` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}${serpRefsNote}`,
             createdAt: Date.now(),
             providerLabel: best.provider,
             generatedImage: {

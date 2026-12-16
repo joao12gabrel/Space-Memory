@@ -2045,7 +2045,12 @@ async function generateRealImageFreeOnly(
   if (!signal?.aborted) {
     try {
       onProgress?.('Motores grátis ocupados — a procurar imagem licenciada CC (Openverse/Wikimedia) como alternativa etiquetada…');
-      const found = await searchLicensedImages(prompt, { sources: ['Openverse', 'Wikimedia Commons'], limit: 8 });
+      // v341: mais fontes licenciadas no fallback — stock só com chaves dele
+      const fbSources: Array<'Openverse'|'Wikimedia Commons'|'Pexels'|'Pixabay'|'Unsplash'> = ['Openverse', 'Wikimedia Commons'];
+      if (settings.pexelsKey?.trim()) fbSources.push('Pexels');
+      if (settings.pixabayKey?.trim()) fbSources.push('Pixabay');
+      if (settings.unsplashKey?.trim()) fbSources.push('Unsplash');
+      const found = await searchLicensedImages(prompt, { sources: fbSources, limit: 8, keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey } });
       const hit = found.results.find((r) => /^https:\/\//.test(r.imageUrl));
       if (hit) {
         return imageDone({ imageUrl: hit.imageUrl, width: hit.width || 768, height: hit.height || 768,
