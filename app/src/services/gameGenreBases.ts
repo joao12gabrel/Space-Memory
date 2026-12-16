@@ -2,7 +2,7 @@
 // reutilizáveis: cada modo tem mapa/câmara/controlos/sistemas próprios;
 // só o necessário liga. Confirmação da pessoa vira base aprendida.
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273 negações em todo o matching
-export const gameGenreBasesVersion = 'arena-fps-mapa-genero-hibrido-v293'; // v293 texto só promete o que a cena cria e o híbrido verifica
+export const gameGenreBasesVersion = 'rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v293 texto só promete o que a cena cria e o híbrido verifica
 export interface GenreBase { id: string; label: string; match: RegExp; map: string; camera: string; controls: string; systemsOn: string[]; systemsOff: string[]; rules: string[]; questions: string[] }
 export const GENRE_BASES: GenreBase[] = [
   { id:'endless-metro', label:'Endless Runner fechado (metro)', match:/subway|endless|metro|comboio/i, map:'Corredor fechado: 3 faixas (esquerda/meio/direita), paredes laterais, arcos/teto de túnel, carris, comboios e barreiras no caminho', camera:'Atrás do jogador, horizonte direito', controls:'◀ ▶ mudar de faixa · saltar · agachar · deslizar câmara', systemsOn:['moedas','vida','pontos/distância','menu'], systemsOff:['armas/tiros/mira','inventário','GPS','espectador','kill feed','equipas'], rules:['Corre sozinho e acelera','Subway puro: sem disparar alvos nem armas — tiros só se a pessoa pedir explicitamente (aí vira híbrido)','Bater em comboio/barreira tira vida','Moedas em linhas nas faixas'], questions:['Túnel fechado ou estação aberta?'] },
@@ -46,6 +46,7 @@ export function presentedBaseForPrompt(prompt:string): GenreBase {
   const base=genreBaseFor(prompt); const t=norm(stripNegatedTerms(prompt));
   if(base.id==='sports'&&/penalti|livre direto|bola parada/.test(t)) return {...base,label:'Penáltis 3D',map:'Área de penálti focada: marca de penálti, meia-lua, uma baliza com postes/travessão/rede e guarda-redes',camera:'Atrás do jogador, a ver bola, marca e baliza',controls:'Apontar com deslize · rematar (X) · câmara',systemsOn:['bola com física','marca de penálti','guarda-redes','golos','tentativas'],systemsOff:['equipas completas','tempo/apito final','armas/tiros','munições','inventário','GPS','kill feed'],rules:['Rematar da marca de penálti','Guarda-redes tenta defender','Cada golo soma; tenta outra vez sem apito final'],questions:[]};
   if(base.id==='sports'&&/11 contra 11|11v11|onze contra onze|equipas completas|duas equipas de 11/.test(t)) return {...base,label:'Futebol 11 contra 11',map:'Campo completo de relva: linhas, círculo central, áreas, duas balizas e bandeiras de canto; 22 jogadores em campo',systemsOn:['22 jogadores (11 contra 11)','placar','tempo de jogo 180s','dois guarda-redes','passe e remate','contagem decrescente e público'],questions:[]};
+  if(base.id==='fps'&&/sobrevivencia|ondas|vagas|zumbis|zombies/.test(t)) return {...base,label:'Sobrevivência FPS — ondas',map:'Arena fechada de sobrevivência: chão de betão, 4 paredes, spawn marcado, coberturas, portão de entrada das ondas e reabastecimento entre ondas; sem árvores/água dentro',systemsOn:['ondas de inimigos (contador de onda no HUD)','inimigos restantes no HUD','munições/recarregar','vida','reabastecimento entre ondas','minimapa'],systemsOff:['moedas de corrida','faixas endless','GPS','equipas/placar de futebol'],rules:['Derrotar todos os inimigos da onda avança a onda e repõe inimigos mais resistentes pelo portão','Entre ondas munições e vida reabastecem','Sobreviver o máximo de ondas; vida a zero termina'],questions:[]}; // v295 sobrevivência não é FPS renomeado
   if(base.id==='sandbox-voxel'){
     const castle=/castelo/.test(t), monsters=/monstro|zombie|zumbi|creeper/.test(t);
     if(castle||monsters) return {...base,label:castle?'Sandbox voxel com castelo':'Sandbox voxel com monstros',map:castle?'Planície voxel com castelo de pedra (muralhas, torres, porta e telhados), árvores e blocos recolhíveis':'Planície voxel com base completa (paredes, chão, porta e telhado), árvores, blocos recolhíveis e monstros',systemsOn:['blocos colocáveis/removíveis','inventário de blocos','vida',castle?'castelo de pedra':'base completa','crafting simples',...(monsters?['monstros']:[])],systemsOff:['futebol/equipas/placar','armas/tiros','munições','kill feed','moedas endless','GPS'],rules:['Partir, recolher e colocar blocos constrói e melhora a base',monsters?'Monstros aproximam-se do jogador; foge ou constrói proteção':'Sem monstros: pacífico/criativo','Sem futebol nem sistemas de outro jogo'],questions:castle&&monsters?[]:base.questions};
@@ -63,6 +64,7 @@ export function expectedSceneSummary(prompt:string):string{
   if(base.id==='fishing') return 'Cena prevista: cais, água, barco, peixes, cana/bóia e contador de peixes; sem inimigos.';
   if(base.id==='racing') return /kart/.test(t)?'Cena prevista: pista fechada, kart do jogador, karts rivais, checkpoints, voltas e meta.':'Cena prevista: pista fechada, veículo do jogador, rivais, checkpoints, voltas e meta.';
   if(base.id==='platform') return 'Cena prevista: plataformas com vãos, escada/rampa, itens, checkpoint e bandeira/meta; sem armas.';
+  if(base.label==='Sobrevivência FPS — ondas') return 'Cena prevista: arena fechada de sobrevivência com portão das ondas, 3 inimigos da onda 1 longe do spawn, reabastecimento entre ondas e contador de onda/inimigos restantes no HUD; sem árvores/água dentro.'; // v295
   if(base.id==='fps') return 'Cena prevista: arena fechada com chão de betão, 4 paredes, spawn marcado, coberturas, caixa de munições e inimigos longe do spawn; sem árvores/água dentro.'; // v293
   return 'Cena prevista: mapa, câmara, controlos e sistemas só deste género.';
 }
@@ -132,7 +134,22 @@ export function coreLoopFor(plan:GamePlan){
   return CORE_LOOP[plan.baseId]||CORE_LOOP.adventure;
 }
 // Perguntas so do que ainda nao foi dito (sem redundancia).
+export function directCreationDefaults(prompt:string):string{ // v295 defaults assumidos quando «cria já/sem perguntas»
+  const base=presentedBaseForPrompt(prompt);
+  if(base.id==='sports') return 'contra IA, 5 contra 5, jogo de 180s com placar (penáltis/11v11 só se pedires)';
+  if(base.label==='Sobrevivência FPS — ondas') return 'arena fechada, onda 1 com 3 inimigos, reabastecimento entre ondas';
+  if(base.id==='fps') return '1ª pessoa, arena fechada, 3 inimigos longe do spawn';
+  if(base.id==='fishing') return 'cais, cana e bóia, contador de peixes';
+  if(base.id==='racing') return 'kart, pista fechada, 3 voltas';
+  if(base.id==='platform') return 'dificuldade fácil, checkpoint a meio, bandeira no fim';
+  if(base.id==='sandbox-voxel') return 'criativo pacífico, base casa, sem monstros (só se pedires)';
+  if(base.id==='endless-metro'||base.id==='endless-metro-shooter') return 'túnel fechado, 3 faixas';
+  if(base.id==='puzzle') return 'sem pressa de tempo, chaves e saída';
+  if(base.id==='adventure') return 'aldeia com NPCs e missões';
+  return 'mapa, câmara e controlos padrão do género';
+}
 export function openQuestions(plan:GamePlan):string[]{
+  if(/sem perguntas|cria ja|faz logo|sem confirmar|cria logo/.test(norm(plan.prompt))) return []; // v295 «cria já/sem perguntas» suprime refinamento em todos os géneros
   const base=presentedBaseForPrompt(plan.prompt); const t=norm(stripNegatedTerms(plan.prompt));
   return base.questions.filter(q=>{
     const nq=norm(q);
@@ -191,7 +208,7 @@ export function gamePlanMessage(plan:GamePlan):string{
   `**Regras:** ${base.rules.join(' · ')}`,
   plan.sources.length?`🔎 **Fontes relevantes:** ${plan.sources.map(s=>`[${s.title}](${s.url}) (${s.origin})`).join(' · ')}`:'🔎 Sem fontes relevantes agora — base do género, sem inventar nem copiar assets.',
   `**Validação:**\n${plan.validation.join('\n')}`,
-  qs.length?`❓ Só falta saber: ${qs.join(' ')}`:'✓ Sem perguntas redundantes — já disseste o essencial.',
+  qs.length?`❓ Só falta saber: ${qs.join(' ')}`:/sem perguntas|cria ja|faz logo|sem confirmar|cria logo/.test(norm(plan.prompt))?`✓ Sem perguntas (pediste direto) — defaults assumidos: ${directCreationDefaults(plan.prompt)}. Diz-me depois o que queres mudar.`:'✓ Sem perguntas redundantes — já disseste o essencial.', // v295
   `🎨 **3 templates — qual é o melhor?**\n${templatesFor(plan).map(t=>`**${t.n}. ${t.name}** — ${t.desc}`).join('\n')}`,
   'Toca num template (1/2/3), **✅ Confirmo** (usa o 1) ou corrige (ex.: “corrige: sem tiros”). Depois refinamos o escolhido uma coisa de cada vez; se algo ficar mal, mostra captura do erro e eu corrijo só isso.'].join('\n');
 }
@@ -220,6 +237,8 @@ export function validateGameGenreBases():boolean{
     &&openQuestions(validateGamePlan('cria kart na cidade 3 voltas',[])).length===0
     &&openQuestions(validateGamePlan('cria shooter FPS 1ª pessoa arena fechada',[])).length===0
     &&openQuestions(validateGamePlan('cria Minecraft com monstros e castelo',[])).length===0
+    &&openQuestions(validateGamePlan('cria já, sem perguntas, um jogo de futebol',[])).length===0&&gamePlanMessage(validateGamePlan('cria já, sem perguntas, um jogo de futebol',[])).includes('defaults assumidos')&&gamePlanMessage(validateGamePlan('cria já, sem perguntas, um jogo de futebol',[])).includes('contra IA') // v295 sem perguntas futebol
+    &&openQuestions(validateGamePlan('cria já sem perguntas um shooter FPS de sobrevivência com ondas',[])).length===0&&presentedBaseForPrompt('FPS de sobrevivência com ondas').label.includes('ondas')&&gamePlanMessage(validateGamePlan('cria FPS de sobrevivência com ondas de inimigos',[])).includes('contador de onda') // v295
     &&presentedBaseForPrompt('penáltis com guarda-redes').label==='Penáltis 3D'
     &&!presentedBaseForPrompt('penáltis com guarda-redes').systemsOn.join(' ').includes('equipas')
     &&gamePlanMessage(validateGamePlan('futebol 11 contra 11 equipas completas',[])).includes('22 jogadores')

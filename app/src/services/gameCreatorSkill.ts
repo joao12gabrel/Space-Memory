@@ -8,7 +8,7 @@ import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v288 negaç
 import { applyCreatorCommand, parseCreatorCommand } from './chatCreator';
 import type { Studio3DProject } from './studio3d';
 import { applyGameChatCommand, GAME_CHAT_KNOWLEDGE } from './gameChatLogic'; // v218
-import { openQuestions, validateGamePlan } from './gameGenreBases'; // v290 perguntas só do que falta
+import { directCreationDefaults, openQuestions, validateGamePlan } from './gameGenreBases'; // v290+v295 defaults sem perguntas
 
 export const gameCreatorSkillVersion = 'etiquetas-contagens-perguntas-minecraft-futebol-v290'; // v290
 const EVO_KEY = 'sm_game_creator_evolution_v217';
@@ -58,7 +58,7 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
     : /corrida|carro|kart|racing/.test(t) ? 'corrida' : /luta|boxe/.test(t) ? 'luta' : /terror|horror|zumbi/.test(t) ? 'sobrevivencia'
     : /puzzle|labirinto/.test(t) ? 'puzzle'
     : /plataforma|platformer/.test(t) ? 'plataformas' : 'aventura';
-  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'desporto/bola' ? 'campo de relva' : genre === 'sandbox voxel' ? 'planície voxel' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v250
+  const environment = genre === 'pesca' ? 'lago/cais' : genre === 'desporto/bola' ? 'campo de relva' : genre === 'sandbox voxel' ? 'planície voxel' : genre === 'FPS/arena' ? (/sobrevivencia|ondas|vagas|zumbis|zombies/.test(t) ? 'arena fechada de sobrevivência (ondas)' : 'arena fechada') : genre === 'sobrevivencia' ? 'arena fechada de sobrevivência (ondas)' : genre === 'luta' ? 'ringue' : genre === 'puzzle' ? 'labirinto' : genre === 'plataformas' ? 'plataformas' : /subway|metro|comboio|cidade|urbano|rua/.test(t) ? 'cidade' : /praia|ilha|mar/.test(t) ? 'ilha/praia' // v295 ambiente do género real, nunca floresta herdada
     : /deserto|areia/.test(t) ? 'deserto' : /neve|gelo/.test(t) ? 'neve' : /montanha/.test(t) ? 'montanhas'
     : /canion/.test(t) ? 'canion' : 'floresta';
   const character = /robo/.test(t) ? 'robo articulado' : /ninja/.test(t) ? 'ninja articulado'
@@ -89,7 +89,7 @@ export function buildBlueprint(instruction: string, fromImage = false, imageHint
       : genre.includes('FPS') ? 'Shooter FPS: mover · deslizar para mirar · X disparar · Y recarregar/interagir · A saltar'
       : 'Analógico/botões do género no telemóvel; teclado/rato no computador',
     camera: genre.includes('FPS') ? '1ª pessoa com mira central, nunca debaixo do terreno' : 'Segue atrás do jogador (deslizar roda a câmara), nunca debaixo do terreno',
-    audio: 'Música/ambiente do tema + sons do género (Openverse CC0/CC BY ou síntese própria)',
+    audio: /\b(noite|noturno|noturna|madrugada)\b/.test(t) ? 'Música/ambiente noturno tenso e escuro + sons do género (Openverse CC0/CC BY ou síntese própria)' : genre === 'FPS/arena' || genre === 'sobrevivencia' ? 'Música/ambiente tenso de arena + sons de tiros/recarregar (Openverse CC0/CC BY ou síntese própria)' : 'Música/ambiente do tema + sons do género (Openverse CC0/CC BY ou síntese própria)', // v295 áudio segue hora do dia/género reais
     effects: 'Efeitos leves só nos eventos do género (sem rasto constante)',
     sources: ['Poly Haven CC0', 'ambientCG CC0', 'Gobkit CC0 GLB', 'Sketchfab CC', 'Openverse CC0/CC BY', 'KayKit CC0', 'Kenney CC0', 'Quaternius/OpenGameArt'],
     questions: openQuestions(validateGamePlan(instruction, [])), // v290 nunca pergunta o já dito
@@ -129,7 +129,7 @@ export function createGameFromZero(project: Studio3DProject, instruction: string
     `• Fontes/datasets que posso buscar dentro da app: ${bp.sources.join(' · ')} (licença verificada; sem copiar assets de jogos).`,
     applied.message,
     `🧬 Auto-evolução: registo ${evo.length} guardado (género/ambiente/gosto reutilizáveis; lição na memória). Feedback “boa/artificial/mais lenta/mais realista” afina a próxima versão.`,
-    bp.questions.length ? `❓ Só falta saber: ${bp.questions.join(' ')}` : '✓ Sem perguntas redundantes — já disseste o essencial deste género.',
+    bp.questions.length ? `❓ Só falta saber: ${bp.questions.join(' ')}` : /sem perguntas|cria ja|faz logo|sem confirmar|cria logo/.test(normText(instruction)) ? `✓ Sem perguntas (pediste direto) — defaults assumidos: ${directCreationDefaults(instruction)}.` : '✓ Sem perguntas redundantes — já disseste o essencial deste género.', // v295
     'Diz “pré-visualizar jogo”, “procura personagem robô animado nos assets”, “cria música de batalha” ou descreve a próxima mudança em linguagem natural.',
   ].join('\n');
   return { project: applied.project, ok: applied.ok, blueprint: bp, message };
@@ -147,7 +147,11 @@ export function validateGameCreatorSkill(): boolean {
   const mc = buildBlueprint('cria Minecraft com monstros e castelo');
   const plat = buildBlueprint('cria plataformas fácil com estrelas');
   const kart = buildBlueprint('cria kart na cidade 3 voltas');
+  const fpsNight = buildBlueprint('cria já, sem perguntas, um jogo de tiro FPS à noite');
+  const footDirect = buildBlueprint('cria já, sem perguntas, um jogo de futebol');
   return foot.title.includes('22 jogadores') && foot.questions.length === 0 && foot.controls.includes('Y passar')
+    && fpsNight.environment === 'arena fechada' && !fpsNight.title.includes('floresta') && fpsNight.audio.includes('noturno') && fpsNight.questions.length === 0 // v295 rótulos/áudio reais
+    && footDirect.environment === 'campo de relva' && footDirect.questions.length === 0 // v295 sem perguntas
     && fps.questions.length === 0 && fps.camera.includes('1ª pessoa')
     && mc.title.includes('castelo') && mc.questions.length === 0 && mc.controls.includes('A colocar bloco') && mc.controls.includes('X remover bloco')
     && plat.questions.length === 0 && kart.questions.length === 0

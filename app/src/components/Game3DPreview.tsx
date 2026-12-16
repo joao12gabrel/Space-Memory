@@ -663,7 +663,21 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             fx('sparks',blockHit.x,blockHit.y,blockHit.z,1);navigator.vibrate?.(20);fireLogic('attack',now);}
           else if(enemy&&est&&enemyDist<weapon.range){
             est.health-=weapon.damage;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
-            if(est.health<=0){est.dead=true;rt.defeated+=1;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}}else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
+            if(est.health<=0){est.dead=true;rt.defeated+=1;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}
+              // v295 SOBREVIVÊNCIA POR ONDAS: contador real no HUD; limpar a
+              // onda avança a onda, repõe inimigos mais resistentes pelo
+              // fundo da arena e reabastece munições/vida entre ondas.
+              if(logic.variables.onda!==undefined){rt.blueprintVars.inimigos_abatidos=(rt.blueprintVars.inimigos_abatidos||0)+1;
+                const alive=project.objects.filter(o=>o.role==='enemy'&&o.visible&&!rt.actors.get(o.id)?.dead);
+                rt.blueprintVars.inimigos_restantes=alive.length;
+                if(!alive.length){const wave=(rt.blueprintVars.onda||1)+1;rt.blueprintVars.onda=wave;
+                  const foes=project.objects.filter(o=>o.role==='enemy'&&o.visible);
+                  foes.forEach((o,i)=>{const st=rt.actors.get(o.id);if(st){st.dead=false;st.health=(o.actorHealth??3)+wave-1;st.x=(i-(foes.length-1)/2)*4.2;st.z=-14.5;st.vx=0;st.vz=0;}});
+                  rt.blueprintVars.inimigos_restantes=foes.length;
+                  rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+24};rt.health=Math.min(logic.hud.healthMax,rt.health+30);
+                  say(`🌊 Onda ${wave}! Inimigos mais resistentes pelo portão — munições/vida reabastecidas`,now);feed(`🌊 Onda ${wave} começou`,now);playGameAudio(audioProfileRef.current,'go');}
+                else say(`🌊 Onda ${rt.blueprintVars.onda||1} · faltam ${alive.length} inimigo(s)`,now);}
+            }else say(`⚔️ ${enemy.name} · vida ${est.health}`,now);
             navigator.vibrate?.(35);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',est.x,rt.body.y+0.5,est.z,1.25);fx('explosion',est.x,rt.body.y+0.35,est.z,0.55);
           }else{say(`${weapon.icon} ${weapon.name}`,now);playGameAudio(audioProfileRef.current,weapon.id==='punho'?'punch':weapon.id==='espada'?'sword':weapon.id==='faca'?'knife':ranged?'shot':'attack');fx('sparks',rt.body.x+Math.sin(rt.faceRy*Math.PI/180)*0.9,rt.body.y+0.45,rt.body.z+Math.cos(rt.faceRy*Math.PI/180)*0.9,0.85);}}
         }
@@ -1014,7 +1028,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {logic.hud.coinsEnabled&&logic.coinsEnabled&&<span className="font-black" aria-label="Moedas">🪙 {hud.coins}/{logic.coinTarget}</span>}
         {logic.systems.roundTimerSeconds>0&&<span className="font-black" aria-label="Tempo de ronda">⏱️ {hud.roundLeft}s</span>}
         {logic.hud.ammoEnabled&&logic.systems.ammoEnabled&&<span className="font-black" aria-label="Munições">🧨 {hud.reloading?'…':hud.ammo}/{hud.reserve}</span>}
-        {Object.entries(hud.vars||{}).filter(([k])=>['golos','peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k}>{k==='golos'?'⚽':k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':'🧩'} {k} {Math.round(Number(v)||0)}</span>)}
+        {Object.entries(hud.vars||{}).filter(([k])=>['golos','peixes','oxigenio','portais_usados','mana','combustivel','colheitas','notas_certas','onda','inimigos_restantes'].includes(k)).map(([k,v])=><span key={k} className="font-black" aria-label={k==='onda'?'Onda atual':k==='inimigos_restantes'?'Inimigos restantes da onda':k}>{k==='golos'?'⚽':k==='peixes'?'🐟':k==='oxigenio'?'🫧':k==='mana'?'🔮':k==='combustivel'?'⛽':k==='onda'?'🌊 Onda':k==='inimigos_restantes'?'👹 restam':'🧩'} {k==='onda'||k==='inimigos_restantes'?'':`${k} `}{Math.round(Number(v)||0)}</span>)} // v295 contador de onda no HUD
         <button type="button" onClick={()=>{if(logic.menuEnabled)setMenu(true);else togglePause();}} aria-label="Menu / Pausa" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center">
           {paused?<Play className="w-5 h-5"/>:<Pause className="w-5 h-5"/>}</button>
         {!menuOpen&&<button type="button" onClick={()=>setShowControls(v=>!v)} aria-label="Controlos" className="w-11 h-11 rounded-xl bg-white/14 backdrop-blur flex items-center justify-center"><Gamepad2 className="w-5 h-5"/></button>}

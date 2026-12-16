@@ -46,18 +46,21 @@ const MOOD_BY_ENV: Record<string, { mood: string; musicQuery: string; ambienceQu
   island: { mood: 'ilha tropical relaxada', musicQuery: 'tropical island loop', ambienceQuery: 'ocean waves seagulls', scale: [261.6, 329.6, 392, 493.9] },
   city: { mood: 'cidade energética', musicQuery: 'city electronic loop', ambienceQuery: 'city street traffic', scale: [220, 277.2, 329.6, 440] },
   canyon: { mood: 'cânion western espaçoso', musicQuery: 'western canyon ambient', ambienceQuery: 'canyon wind birds', scale: [196, 233.1, 293.7, 392] },
+  arena: { mood: 'arena tensa de combate', musicQuery: 'tense arena combat loop', ambienceQuery: 'arena crowd echo', scale: [196, 233.1, 293.7, 392] }, // v295 arena não é «aventura leve»
 };
-export const audioMoodFor = (environment?: string) => MOOD_BY_ENV[environment || 'plains'] || MOOD_BY_ENV.plains;
+const NIGHT_MOOD = { mood: 'noturno tenso e escuro', musicQuery: 'dark night tension ambient', ambienceQuery: 'night crickets wind', scale: [174.6, 220, 261.6, 349.2] }; // v295 noite nunca «leve e luminosa»
+export const audioMoodFor = (environment?: string, timeOfDay?: string) => timeOfDay === 'night' ? NIGHT_MOOD : MOOD_BY_ENV[environment || 'plains'] || MOOD_BY_ENV.plains; // v295
 
 export function defaultAudioProfile(project: Pick<Studio3DProject, 'name' | 'world' | 'game'>): ProjectAudioProfile {
   const environment = (project.world as { environment?: string } | undefined)?.environment || 'plains';
+  const timeOfDay = (project.world as { timeOfDay?: string } | undefined)?.timeOfDay; // v295
   return {
     projectKey: audioProjectKey(project.name), projectName: project.name || 'Jogo', enabled: true,
     volumes: { music: 0.5, ambience: 0.55, sfx: 0.9, ui: 0.7 },
     assignments: {},
     learned: {
       environment, genre: project.game?.controlProfile || 'platform',
-      mood: audioMoodFor(environment).mood, preferences: [], searches: [], uses: 0,
+      mood: audioMoodFor(environment, timeOfDay).mood, preferences: [], searches: [], uses: 0, // v295
     },
     updatedAt: Date.now(),
   };

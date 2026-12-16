@@ -13,7 +13,7 @@ import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { isExplicitNewGame } from './gameHome'; // v237 consistencia de projeto
 import { backupProjectIfUnsaved } from './savedGames'; // v237 aviso/backup antes de substituir
 
-export const chatCreatorVersion = 'hibrido-triplo-minecraft-futebol-shooter-v292'; // v292
+export const chatCreatorVersion = 'rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 hibrido-triplo-minecraft-futebol-shooter-v292'; // v295
 
 export interface CreatorCommand {
   kind: 'character' | 'game' | 'music' | 'effects' | 'help';
@@ -107,8 +107,9 @@ export function parseCreatorCommand(raw: string): CreatorCommand | null {
       : /por do sol|entardecer|sunset/.test(tPos) ? 'sunset' as const : 'day' as const; // v251+v266
     const defaultEnv: WorldEnvironment = genre === 'fps' ? 'arena' : genre === 'endless' || genre === 'racing' || genre === 'fighting' ? 'city' // v293 FPS nasce em arena fechada, não cidade/terreno genérico
       : genre === 'fishing' ? 'island' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' || genre === 'sandbox' ? 'plains' : 'forest'; // v285+v288
-    return { kind: 'game', instruction: text, genre, environment: env?.[1] || defaultEnv, color: color?.[1],
-      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 && hasPositiveShooterAsk(text) ? 'mundo voxel com campo de futebol e arena shooter' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : defaultEnv === 'arena' ? 'arena fechada FPS' : 'floresta'), timeOfDay }; // v293 // v290 tema PT, nunca plains/city crus
+    const survivalWaves = (genre === 'fps' || genre === 'survival') && /sobrevivencia|ondas|vagas|zumbis|zombies/.test(tPos); // v295
+    return { kind: 'game', instruction: text, genre, environment: genre === 'fps' || genre === 'survival' || genre === 'fighting' ? 'arena' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : env?.[1] || defaultEnv, color: color?.[1], // v295 ambiente real da cena, não herdado do prompt anterior
+      theme: genre === 'fishing' ? 'lago/cais' : genre === 'sandbox' && footAt >= 0 && hasPositiveShooterAsk(text) ? 'mundo voxel com campo de futebol e arena shooter' : genre === 'sandbox' && footAt >= 0 ? 'mundo voxel com campo de futebol' : genre === 'sandbox' ? 'planície voxel' : genre === 'sports' ? 'campo de relva' : survivalWaves ? 'arena fechada de sobrevivência (ondas)' : genre === 'fps' || genre === 'survival' ? 'arena fechada' : genre === 'fighting' ? 'ringue' : genre === 'puzzle' ? 'labirinto' : genre === 'platform' ? 'plataformas' : genre === 'racing' ? 'pista fechada' : env?.[2] || (genre === 'endless' ? 'cidade/metro' : defaultEnv === 'plains' ? 'planície' : defaultEnv === 'city' ? 'cidade' : defaultEnv === 'island' ? 'ilha/lago' : defaultEnv === 'arena' ? 'arena fechada' : 'floresta'), timeOfDay }; // v295 tema = cena real
   }
   return null;
 }
@@ -155,7 +156,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     // de verdade; criar um jogo substitui a cena anterior (backup/aviso),
     // em vez de deixar mapa/controlos de Plataformas por cima do pedido.
     const genre = cmd.genre || 'adventure';
-    const env = genre === 'fishing' ? 'island' : cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : genre === 'sandbox' || genre === 'sports' ? 'plains' : 'forest'); // v285+v288
+    const env = genre === 'fishing' ? 'island' : genre === 'fps' || genre === 'survival' || genre === 'fighting' ? 'arena' : genre === 'sports' || genre === 'platform' || genre === 'puzzle' ? 'plains' : cmd.environment || (genre === 'endless' || genre === 'racing' ? 'city' : genre === 'sandbox' ? 'plains' : 'forest'); // v295 arena/campo reais, sem floresta/ilha herdadas
     const endless = genre === 'endless';
     const racing = genre === 'racing';
     const timeOfDay = cmd.timeOfDay || 'day';
@@ -164,7 +165,7 @@ export function applyCreatorCommand(project: Studio3DProject, cmd: CreatorComman
     const objective = hybrid ? 'Corre entre comboios, apanha moedas e dispara nos inimigos das faixas' : endless ? 'Corre sem fim: muda de faixa, salta barreiras, agacha e apanha moedas entre comboios'
       : racing ? `Corrida em ${env === 'city' ? 'cidade' : env === 'plains' ? 'campo' : env === 'forest' ? 'floresta' : 'pista'}${timeOfDay === 'night' ? ' à noite' : ''}: acelera, faz as curvas e chega primeiro`
       : genre === 'fishing' ? 'Lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde' : triple ? 'Constrói com blocos, joga futebol (Y passa, X chuta) e dispara na arena (F/RT)' : mcFoot ? 'Constrói com blocos e joga futebol no campo voxel: passa (Y), chuta (X)' : genre === 'sandbox' ? 'Explora, recolhe blocos e constrói a tua base' : genre === 'sports' ? 'Passa (Y), chuta (X) e marca golos'
-      : genre === 'fps' ? 'Mira, dispara e sobrevive'
+      : (genre === 'fps' || genre === 'survival') && /sobrevivencia|ondas|vagas|zumbis|zombies/.test(stripNegatedTerms(cmd.instruction)) ? 'Sobrevive às ondas: derrota todos os inimigos da onda para avançar; reabastece entre ondas' : genre === 'fps' ? 'Mira, dispara e sobrevive na arena fechada' // v295
       : genre === 'fighting' ? 'Vence as rondas de luta'
       : genre === 'survival' ? 'Explora, recolhe e sobrevive'
       : genre === 'puzzle' ? 'Resolve o labirinto e chega à meta'
