@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
+import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
 import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggestionDismissed, parseProjectIconCommand } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
@@ -1344,6 +1345,28 @@ export default function App() {
           content: `${iconCmd} Ícone do projeto **${currentProject.name}** atualizado. Também podes tocar no ícone no menu para escolher outro.`,
         }]);
       }
+      return;
+    }
+
+    // v363: pedido de vídeo no chat principal cria rascunho na aba
+    // Vídeos (texto→vídeo ou imagem→vídeo com foto anexada), estado
+    // honesto ainda-não-gerado + próximo passo Kaggle/Colab.
+    const chatVideoDraft = localCmdsEnabled
+      ? parseChatVideoRequest(text, { hasImageAttachment: attachments.some((a) => a.kind === 'image' && a.dataUrl) })
+      : null;
+    if (chatVideoDraft) {
+      const imgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+      const thumb = chatVideoDraft.mode === 'imagem' ? await makeChatReferenceThumb(imgAtt?.dataUrl) : undefined;
+      const { request, error } = createChatVideoDraft(chatVideoDraft,
+        chatVideoDraft.mode === 'imagem' && imgAtt ? { name: imgAtt.name, thumb } : undefined);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Vídeo · rascunho no chat',
+        content: request ? chatVideoReply(request)
+          : `🎬 Não criei o rascunho ainda: ${error} Anexa a foto aqui no chat ou escolhe-a em **Vídeos → Rascunhos → Imagem → Vídeo**.`,
+        suggestions: ['faz um vídeo de um gato a dançar na rua', 'abre a aba Vídeos'],
+      }]);
+      if (request) addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Pedido de vídeo no chat: “${request.prompt.slice(0, 110)}”`, context: 'chat-video-rascunho-v363: chat cria rascunho texto/imagem→vídeo na aba Vídeos, estado ainda-não-gerado, Kaggle/Colab é o próximo passo; nunca geração instantânea fingida.' });
       return;
     }
 
