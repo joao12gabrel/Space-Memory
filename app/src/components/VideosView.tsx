@@ -251,7 +251,7 @@ export function VideosView({ gallery, onFeedback }: {
                 <span className="hidden sm:block text-[9px] leading-tight mt-0.5">{st.hint}</span>
               </li>
             ))}
-          </ol></details>
+          </ol>
         </section>
 
         {area === 'biblioteca' && <>
@@ -390,7 +390,7 @@ export function VideosView({ gallery, onFeedback }: {
                 <span className="text-[11px] text-zinc-300 leading-relaxed">{step.replace(/^\d\)\s*/, '')}</span>
               </li>
             ))}
-          </ol>
+          </ol></details>
         </section>
 
         {msg && <p role="status" className="text-xs rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2">{msg}</p>}

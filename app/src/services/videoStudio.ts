@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v366';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -385,7 +385,7 @@ export function validateVideoStudioChat(): boolean {
     && videoStudioStages([req], [])[1].done && videoStudioStages([req], [clip]).every((x) => x.done);
 }
 
-/** v366 composer tipo chat: modelo compacto + foto anexada visível. */
+/** v367 composer tipo chat: modelo compacto + foto anexada visível. */
 export const VIDEO_COMPOSER = { attachLabel: 'Anexar foto', sendLabel: 'Criar vídeo', placeholder: 'Descreve o vídeo… ou anexa uma foto e diz o movimento' };
 export function validateVideoComposerDesign(): boolean {
   return VIDEO_MODELS.length === 3 && VIDEO_COMPOSER.attachLabel.includes('foto')
