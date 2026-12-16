@@ -4,6 +4,7 @@
 // a SerpApi; a chave nunca entra em backups, prompts, fontes ou logs da app.
 // Sem chave (ou se a SerpApi falhar/CORS bloquear), as fontes atuais continuam.
 import type { WebSource } from '../types/spaceMemory';
+import { recordSerpApiSpend } from './serpApiBudget'; // v322 contador/teto: nunca estourar 250/mês
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -56,11 +57,13 @@ export async function searchSerpApiSources(
   query: string,
   apiKey: string,
   date: string,
-  opts: { signal?: AbortSignal; fetchFn?: FetchFn } = {},
+  opts: { signal?: AbortSignal; fetchFn?: FetchFn; countBudget?: boolean } = {},
 ): Promise<WebSource[]> {
   const key = apiKey.trim();
   const cleanQuery = clean(query, 160);
   if (!key || cleanQuery.length < 2) return [];
+  // v322: teto diário/mensal manda — sem orçamento, fontes grátis continuam.
+  if (opts.countBudget !== false && !recordSerpApiSpend(1).ok) return [];
   const doFetch = opts.fetchFn || fetch;
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 8000) : null;

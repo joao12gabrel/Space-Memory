@@ -50,14 +50,30 @@ const GENRE_QUERY: Record<string, string> = {
   horror: 'jogo terror regras lanterna bateria chaves monstro patrulha HUD sanidade controlos escapar', // v316
   tower: 'tower defense regras caminho torres custo moedas ondas vidas base HUD controlos colocar melhorar vender', // v316
 };
-/** Consultas objetivas: objetivo do jogo, regras, HUD essencial e exclusões. */
+/** Géneros com base de estudo (v319/v316): o estudo periódico roda por aqui. */
+export const RESEARCH_GENRES = ['fps', 'survival', 'sports', 'endless', 'fishing', 'racing', 'platform', 'sandbox', 'fighting', 'puzzle', 'city', 'adventure', 'horror', 'tower'];
+/** Consultas objetivas: regras, HUD/exclusões e referência visual/YouTube. */
 export function objectiveResearchQueries(prompt: string, genre?: string): string[] {
   const g = genre || guessResearchGenre(prompt);
   const base = GENRE_QUERY[g] || GENRE_QUERY.adventure;
   return [
     `${base} gameplay`,
     `${g} game HUD essential elements what to exclude genre rules`,
+    `${g} game gameplay reference visual layout camera HUD video`,
   ];
+}
+const DAY = 86_400_000;
+/** Precisa de estudo: sem pesquisa, falhada, por confirmar há >7d ou confirmada há >45d. */
+export function researchNeedsStudy(genre: string, now = Date.now()): boolean {
+  const r = loadLearnedResearch(genre);
+  if (!r || r.failedNote || !r.sources.length) return true;
+  return now - r.at > (r.confirmed ? 45 * DAY : 7 * DAY);
+}
+/** Próximo género a estudar (o mais antigo/sem pesquisa primeiro). */
+export function nextGenreToStudy(now = Date.now()): string | null {
+  const pending = RESEARCH_GENRES.filter((g) => researchNeedsStudy(g, now));
+  if (!pending.length) return null;
+  return pending.sort((a, b) => (loadLearnedResearch(a)?.at || 0) - (loadLearnedResearch(b)?.at || 0))[0];
 }
 
 function loadAll(): LearnedResearch[] {
@@ -98,16 +114,20 @@ export function applyFeedbackToResearch(vote: 'up' | 'down', genre: string, note
   r.confirmed = false; r.failedNote = note.trim().slice(0, 200) || 'feedback Não fixe'; saveAll(list);
   return `🔎 Pesquisa do género ${genre} marcada como falhada pelo teu «Não fixe» — na próxima criação pesquiso e valido de novo.`;
 }
-export function researchNote(input: { genre: string; reused: boolean; serpApiOn: boolean; sources: number }): string {
+export function researchNote(input: { genre: string; reused: boolean; serpApiOn: boolean; sources: number; serpApiQueries?: number; budgetNote?: string }): string {
   if (input.reused) return `🔎 Reutilizei a pesquisa aprendida de ${input.genre} (confirmada pelo teu feedback anterior) — sem gastar pesquisa nova; só pesquiso lacunas/variantes.`;
-  return `🔎 Pesquisei agora com consultas objetivas do género ${input.genre} (regras, HUD essencial, controlos, o que não pertence)${input.serpApiOn ? ' — motor de busca SerpApi ligado às IAs junto às fontes grátis' : ' — sem chave SerpApi nas Definições, só fontes grátis atuais'}; ${input.sources} fonte(s) relevantes, fracas/irrelevantes fora. Dá «Fixe» se acertou: fica aprendida para reutilizar.`;
+  const used = input.serpApiOn
+    ? ` — pesquisei agora com SerpApi (${input.serpApiQueries ?? 1} consulta(s) objetiva(s) do género) junto às fontes grátis${input.budgetNote ? `; ${input.budgetNote}` : ''}`
+    : ' — sem chave SerpApi nas Definições, só fontes grátis atuais';
+  return `🔎 Pesquisei agora com consultas objetivas do género ${input.genre} (regras, HUD essencial, controlos, referências visuais, o que não pertence)${used}; ${input.sources} fonte(s) relevantes, fracas/irrelevantes fora, validadas pelo principal/crítico Super. Dá «Fixe» se acertou: fica aprendida para reutilizar.`;
 }
 
 export function validateResearchMemory(): boolean {
   const q = objectiveResearchQueries('cria um FPS de sobrevivência por ondas');
   const q2 = objectiveResearchQueries('jogo de futebol puro', 'sports');
-  return q[0].includes('sobrevivência') && q[0].includes('HUD')
+  return q[0].includes('sobrevivência') && q[0].includes('HUD') && q.length === 3 && q[2].includes('visual')
     && q2[0].includes('futebol') && guessResearchGenre('pesca no cais') === 'fishing'
+    && RESEARCH_GENRES.length === 14 && researchNeedsStudy('__genero-sem-pesquisa__')
     && researchNote({ genre: 'fps', reused: true, serpApiOn: false, sources: 2 }).includes('Reutilizei')
-    && researchNote({ genre: 'fps', reused: false, serpApiOn: true, sources: 3 }).includes('SerpApi ligado');
+    && researchNote({ genre: 'fps', reused: false, serpApiOn: true, sources: 3, serpApiQueries: 2 }).includes('pesquisei agora com SerpApi (2 consulta');
 }

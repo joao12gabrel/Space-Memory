@@ -17,6 +17,7 @@ import { searchGameReferenceSources, gameReferenceEnglishQuery } from './gameRef
 import { searchLicensedImages, type LicensedImageSource } from './imageWebSearch';
 import { callStructuredModel } from './aiRouter';
 import { guessResearchGenre } from './researchMemory';
+import { recordSerpApiSpend } from './serpApiBudget'; // v322 YouTube via SerpApi também conta no teto
 import type { AppSettings } from '../types/spaceMemory';
 
 export const visualGameReferencesVersion = 'referencias-visuais-genero-comparacao-cena-v306';
@@ -85,9 +86,10 @@ export function parseSerpApiYoutubeResults(data: unknown, limit = 2): VisualRefe
   }
   return out;
 }
-export async function searchYoutubeReferences(query: string, apiKey: string, opts: { signal?: AbortSignal; fetchFn?: FetchFn } = {}): Promise<VisualReference[]> {
+export async function searchYoutubeReferences(query: string, apiKey: string, opts: { signal?: AbortSignal; fetchFn?: FetchFn; countBudget?: boolean } = {}): Promise<VisualReference[]> {
   const key = apiKey.trim();
   if (!key) return []; // sem chave não há pesquisa YouTube grátis honesta
+  if (opts.countBudget !== false && !recordSerpApiSpend(1).ok) return []; // v322 teto manda
   const doFetch = opts.fetchFn || fetch;
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;

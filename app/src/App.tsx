@@ -32,8 +32,10 @@ import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBl
 import { autocorrectSceneAtCreation, genreInheritanceIssues } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final; v314 herança baixa confiança
 import { applySceneRefinement, isSceneRefinement } from './services/sceneRefine'; // v314 refinamento aplica à cena ou diz que não conseguiu
 import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
-import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, objectiveResearchQueries, recordResearch, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende
+import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, nextGenreToStudy, objectiveResearchQueries, recordResearch, researchNeedsStudy, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende; v322 estudo por género
+import { canSpendSerpApi, loadSerpApiBudget, markSerpApiStudy, serpApiBudgetNote } from './services/serpApiBudget'; // v322 contador/teto SerpApi
 import { applyFeedbackToGenreRules } from './services/genreRules'; // v319 regras por categoria aprendem com feedback
+import { recordGameDatabaseExample } from './services/gameDatabase'; // v323 base de dados cresce com feedback
 import { applyFeedbackToVisualRefs, collectVisualReferences, compareSceneWithReferences, markVisualRefsReused, recordVisualRefs, reusableVisualRefs, visualRefsNote } from './services/visualGameReferences'; // referências visuais do género + comparação com a cena
 import { appliedLearningNote, recordGenreDiagnosis } from './services/fpsLife'; // v298 autoaprendizagem no ciclo
 import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
@@ -272,14 +274,49 @@ async function drawTextOverlay(dataUrl: string, text: string): Promise<string> {
 // confirmada por «Fixe» é reutilizada sem pesquisar tudo de novo.
 async function researchForGame(prompt: string, settings: AppSettings): Promise<{ sources: Array<{title:string;url:string;origin:string;snippet?:string;imageUrl?:string;license?:string;attribution?:string}>; note: string }> {
   const genre = guessResearchGenre(prompt);
+  const serpOn = !!settings.serpApiKey?.trim();
+  // v322: variante nova (penáltis/câmaras/esconde…) ou pesquisa velha/falhada
+  // força estudo fresco; confirmada e recente reutiliza sem gastar quota.
+  const variantAsk = /penalti|camaras|casa abandonada|esconde|ondas|sobreviv/i.test(prompt);
   const reused = reusableResearch(genre);
-  if (reused) { markResearchReused(genre); return { sources: reused.sources, note: researchNote({ genre, reused: true, serpApiOn: !!settings.serpApiKey?.trim(), sources: reused.sources.length }) }; }
+  if (reused && !researchNeedsStudy(genre) && !variantAsk) { markResearchReused(genre); return { sources: reused.sources, note: researchNote({ genre, reused: true, serpApiOn: serpOn, sources: reused.sources.length }) }; }
   const queries = objectiveResearchQueries(prompt, genre);
-  const found = await searchWebWithSources(queries[0], settings);
-  const sources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution }));
+  // Com chave e orçamento: 2 consultas objetivas (regras + HUD/exclusões);
+  // a 3.ª (visual/YouTube) entra nas referências visuais. Sem chave/teto: 1
+  // consulta só com fontes grátis, dito na nota.
+  const wanted = serpOn && canSpendSerpApi(2).ok ? queries.slice(0, 2) : queries.slice(0, 1);
+  const before = loadSerpApiBudget().monthCount;
+  const results = await Promise.all(wanted.map((q) => searchWebWithSources(q, settings).catch(() => ({ sources: [] as never[] }))));
+  const seen = new Set<string>();
+  const sources = results.flatMap((r) => r.sources)
+    .filter((x) => x.url && !seen.has(x.url) && seen.add(x.url))
+    .slice(0, 8)
+    .map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution }));
   const relevant = validateGamePlan(prompt, sources).sources;
   recordResearch(genre, queries, relevant.length ? relevant : sources);
-  return { sources, note: researchNote({ genre, reused: false, serpApiOn: !!settings.serpApiKey?.trim(), sources: relevant.length }) };
+  const spent = Math.max(0, loadSerpApiBudget().monthCount - before);
+  return { sources, note: researchNote({ genre, reused: false, serpApiOn: serpOn, sources: relevant.length, serpApiQueries: spent, budgetNote: serpOn ? serpApiBudgetNote() : undefined }) };
+}
+// v322 estudo periódico: 1 género/dia sem pesquisa confirmada ou com regra
+// antiga, só com chave SerpApi + orçamento + pesquisa web ligada. Guarda
+// como pesquisa aprendida (por confirmar) e nota visível nas Definições.
+async function dailySerpApiStudy(settings: AppSettings): Promise<void> {
+  if (!settings.serpApiKey?.trim() || !settings.webSearchEnabled) return;
+  if (loadSerpApiBudget().lastStudyDay === new Date().toISOString().slice(0, 10)) return;
+  const genre = nextGenreToStudy();
+  if (!genre || !canSpendSerpApi(2).ok) return;
+  const queries = objectiveResearchQueries(genre, genre).slice(0, 2);
+  const before = loadSerpApiBudget().monthCount;
+  const results = await Promise.all(queries.map((q) => searchWebWithSources(q, settings).catch(() => ({ sources: [] as never[] }))));
+  const seen = new Set<string>();
+  const sources = results.flatMap((r) => r.sources)
+    .filter((x) => x.url && !seen.has(x.url) && seen.add(x.url))
+    .slice(0, 8)
+    .map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet }));
+  if (!sources.length) return; // sem fontes reais não se marca estudo feito
+  recordResearch(genre, queries, sources);
+  const spent = Math.max(0, loadSerpApiBudget().monthCount - before);
+  markSerpApiStudy(`Estudo de hoje: pesquisei agora com SerpApi o género ${genre} (${spent} consulta(s), ${sources.length} fontes guardadas por confirmar — «Fixe» numa criação desse género confirma). ${serpApiBudgetNote()}`);
 }
 
 // v296: validação Super + confiança verificada na criação de jogo.
@@ -387,6 +424,7 @@ export default function App() {
   const [storageWarning, setStorageWarning] = useState('');
   const [updateVersion, setUpdateVersion] = useState<number | null>(null); // v263
   useEffect(() => { let alive = true; const check = () => { void fetchLatestVersion().then((v) => { if (!alive) return; if (v && v > APP_VERSION && localStorage.getItem(`sm-update-dismissed-${v}`) !== '1') setUpdateVersion(v); else setUpdateVersion(null); }); }; check(); const iv = window.setInterval(check, 60000); const vis = () => { if (!document.hidden) check(); }; document.addEventListener('visibilitychange', vis); return () => { alive = false; window.clearInterval(iv); document.removeEventListener('visibilitychange', vis); }; }, []); // v274 banner re-verifica (app aberta muito tempo / Pages atrasado)
+  useEffect(() => { const t = window.setTimeout(() => { void dailySerpApiStudy(loadSettings()).catch(() => {}); }, 5000); return () => window.clearTimeout(t); }, []); // v322 estudo SerpApi 1 género/dia, só com chave+orçamento
   useEffect(() => {
     const onWarning = (e: Event) => setStorageWarning(String((e as CustomEvent).detail || 'Armazenamento cheio.'));
     window.addEventListener(STORAGE_WARNING_EVENT, onWarning);
@@ -1243,7 +1281,7 @@ export default function App() {
       const fbProject = loadStudio3DProject();
       const fbGenre = String(fbProject.game?.controlProfile || '');
       const learnedRule = fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
-      const researchFbNote = fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToGenreRules(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
+      const researchFbNote = fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToGenreRules(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), recordGameDatabaseExample(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
       const defaultsNote = fbFirst.vote === 'up' ? learnBlueprintDefaults(fbProject) : null; // v305 Fixe guarda defaults do género
       let fbAiNote = '';
       if (fbFirst.vote === 'down') {
@@ -2724,7 +2762,7 @@ export default function App() {
     );
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
-    if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); } // v302+v319 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
+    if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); recordGameDatabaseExample(vote, g, note); } // v302+v319+v323 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
     recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,
