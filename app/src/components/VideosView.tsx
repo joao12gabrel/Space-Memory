@@ -1,15 +1,41 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { BookOpen, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, ListVideo, Plus, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, ListVideo, Plus, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { GalleryItem } from '../types/spaceMemory';
 import {
-  VIDEO_CONNECTION, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, clampSeconds, loadVideoClips, loadVideoRequests,
-  loadVideoSequence, saveVideoClips, saveVideoRequests, saveVideoSequence,
-  sequenceTotalSeconds, videoModel, videoRequestNotebook, videoRequestPackage, videoStats,
-  type VideoClip, type VideoModelId, type VideoRequest,
+  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention,
+  clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
+  loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
+  saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
+  videoRequestPackage, videoStats, videoStorageUsage,
+  type VideoClip, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
 const chip = 'min-h-[48px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5';
+
+/** v360 miniatura leve da referência (máx. 160px, JPEG) para a fila não
+ *  guardar a imagem inteira nem carregar a memória. Link http fica link. */
+function makeReferenceThumb(url?: string): Promise<string | undefined> {
+  if (!url) return Promise.resolve(undefined);
+  if (!url.startsWith('data:')) return Promise.resolve(url);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(1, 160 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+        canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const thumb = canvas.toDataURL('image/jpeg', 0.7);
+        resolve(thumb.length < 90000 ? thumb : undefined);
+      } catch { resolve(undefined); }
+    };
+    img.onerror = () => resolve(undefined);
+    img.src = url;
+  });
+}
 
 /** v357 aba Vídeos: modelos abertos fora do telemóvel (Kaggle/Colab),
  *  fila de pedidos, clipes validados Fixe/Não fixe e sequência. */
@@ -29,14 +55,43 @@ export function VideosView({ gallery, onFeedback }: {
   const [clipUrl, setClipUrl] = useState('');
   const [msg, setMsg] = useState('');
   const [playingSeq, setPlayingSeq] = useState(0);
+  const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
+  const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
+  const [pending, setPending] = useState<{ title: string; message: string; detail?: string; confirmLabel: string; onConfirm: () => void; onCancel?: () => void } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const model = videoModel(modelId);
   const reference = gallery.find((g) => g.id === referenceId);
+  useEffect(() => { let live = true; void makeReferenceThumb(reference?.imageUrl).then((t) => { if (live) setRefThumb(t); }); return () => { live = false; }; }, [reference?.imageUrl]);
+  const usage = videoStorageUsage(clips, requests);
+  const prunePlan = planRetention(clips, retention.keep);
   const seqClips = useMemo(() => sequence.map((id) => clips.find((c) => c.id === id)).filter(Boolean) as VideoClip[], [sequence, clips]);
 
   const persistReq = (next: VideoRequest[]) => { setRequests(next); saveVideoRequests(next); };
   const persistClips = (next: VideoClip[]) => { setClips(next); if (!saveVideoClips(next)) setMsg('⚠️ Sem espaço no telemóvel para guardar o clipe — usa um link ou apaga clipes antigos.'); };
   const persistSeq = (next: string[]) => { setSequence(next); saveVideoSequence(next); };
+  const pruneTo = (next: VideoClip[], keep: number) => {
+    const kept = applyRetention(next, keep);
+    const keptIds = new Set(kept.map((c) => c.id));
+    persistClips(kept);
+    persistSeq(sequence.filter((id) => keptIds.has(id)));
+    return next.length - kept.length;
+  };
+  const askPrune = (next: VideoClip[], keep: number, onCancelKeep: () => void) => {
+    const plan = planRetention(next, keep);
+    if (!plan.length) { onCancelKeep(); return; }
+    setPending({
+      title: `Apagar ${plan.length} clipe(s) antigo(s)?`,
+      message: `Para não carregar a memória, ficam os últimos ${keep} clipes não-Fixe. Os Fixe estão protegidos e nunca são apagados automaticamente.`,
+      detail: `Vai apagar: ${plan.map((c) => c.title).join(' · ')}`,
+      confirmLabel: 'Apagar antigos',
+      onConfirm: () => { const n = pruneTo(next, keep); setMsg(`🧹 ${n} clipe(s) antigo(s) apagado(s). Fixe protegidos ficaram.`); },
+      onCancel: () => { onCancelKeep(); setMsg('⚠️ Ficou acima do limite — apaga antigos quando quiseres no cartão de espaço.'); },
+    });
+  };
+  const changeRetention = (next: VideoRetention) => {
+    setRetention(next); saveVideoRetention(next);
+    if (next.auto && planRetention(clips, next.keep).length) askPrune(clips, next.keep, () => persistClips(clips));
+  };
 
   const addRequest = () => {
     if (!prompt.trim()) { setMsg('Escreve primeiro o que queres ver no vídeo.'); return; }
@@ -44,6 +99,7 @@ export function VideosView({ gallery, onFeedback }: {
       id: `vid_${Date.now()}`, modelId, prompt: prompt.trim(), negative: negative.trim() || undefined,
       seconds: clampSeconds(modelId, seconds), resolution,
       referenceName: reference?.name || reference?.visionTitle || undefined,
+      referenceId: reference?.id, referenceThumb: refThumb,
       status: 'fila', createdAt: Date.now(),
     };
     persistReq([req, ...requests]);
@@ -65,19 +121,28 @@ export function VideosView({ gallery, onFeedback }: {
     setMsg('📓 Notebook pronto: abre no Kaggle/Colab com o teu login, liga a GPU grátis, corre as células e traz o clipe.mp4 de volta.');
   };
   const stats = videoStats(requests, clips);
-  const addClip = (url: string, title: string) => {
+  const addClip = (url: string, title: string, sizeBytes = 0) => {
     const clip: VideoClip = {
       id: `clip_${Date.now()}`, title: title || prompt.trim().slice(0, 60) || 'Clipe de vídeo',
       modelId, prompt: prompt.trim(), url, seconds: clampSeconds(modelId, seconds), createdAt: Date.now(),
+      referenceId: reference?.id, referenceName: reference?.name || reference?.visionTitle || undefined,
+      referenceThumb: refThumb, sizeBytes,
     };
-    persistClips([clip, ...clips]);
-    setMsg('🎞️ Clipe guardado. Valida com Fixe/Não fixe para a app aprender.');
+    const next = [clip, ...clips];
+    if (retention.auto && planRetention(next, retention.keep).length) {
+      askPrune(next, retention.keep, () => persistClips(next));
+    } else {
+      persistClips(next);
+      setMsg(planRetention(next, retention.keep).length
+        ? `🎞️ Clipe guardado, mas já passaste o limite de ${retention.keep} — apaga antigos no cartão de espaço.`
+        : '🎞️ Clipe guardado. Valida com Fixe/Não fixe para a app aprender.');
+    }
   };
   const onFile = (file?: File) => {
     if (!file) return;
     if (file.size > 6 * 1024 * 1024) { setMsg('⚠️ Ficheiro grande demais para guardar no telemóvel (>6MB) — usa um link do clipe.'); return; }
     const reader = new FileReader();
-    reader.onload = () => addClip(String(reader.result || ''), file.name.replace(/\.[^.]+$/, ''));
+    reader.onload = () => addClip(String(reader.result || ''), file.name.replace(/\.[^.]+$/, ''), file.size);
     reader.readAsDataURL(file);
   };
   const vote = (clip: VideoClip, v: 'fixe' | 'nao-fixe') => {
@@ -114,6 +179,39 @@ export function VideosView({ gallery, onFeedback }: {
             </div>
           </div>
         </header>
+
+        <section aria-label="Espaço e retenção" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
+          <h3 className="text-sm font-black flex items-center gap-2"><HardDrive className="w-4 h-4" /> Espaço no telemóvel: {formatBytes(usage.bytes)}</h3>
+          <p className="text-[11px] text-zinc-400 leading-relaxed">
+            {usage.localClips} clipe(s) guardado(s) aqui ({formatBytes(usage.clipBytes)}), {usage.linkClips} só por link (não gastam memória),
+            miniaturas {formatBytes(usage.thumbBytes)}. Para não carregar dados/memória, a app mantém os últimos clipes e apaga os antigos —
+            os <b>👍 Fixe ({usage.fixeProtegidos}) estão protegidos</b> e só se apagam à mão, confirmando.
+          </p>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs font-bold">Manter últimos
+              <select value={retention.keep} aria-label="Manter últimos clipes"
+                onChange={(e) => changeRetention({ ...retention, keep: Number(e.target.value) })}
+                className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base">
+                {VIDEO_KEEP_OPTIONS.map((n) => <option key={n} value={n}>{n} clipes</option>)}
+              </select>
+            </label>
+            <button type="button" aria-pressed={retention.auto}
+              onClick={() => changeRetention({ ...retention, auto: !retention.auto })}
+              className={`${btn} mt-[22px] ${retention.auto ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>
+              Limpeza automática: {retention.auto ? 'ligada' : 'desligada'}
+            </button>
+          </div>
+          {prunePlan.length > 0 && (
+            <p role="status" className="text-xs rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">
+              ⚠️ {prunePlan.length} clipe(s) antigo(s) acima do limite de {retention.keep}. Nada é apagado sem o teu aviso/confirmação.
+            </p>
+          )}
+          <button type="button" disabled={!prunePlan.length}
+            onClick={() => askPrune(clips, retention.keep, () => persistClips(clips))}
+            className={`${btn} bg-red-500/15 text-red-200 disabled:opacity-40`}>
+            <Trash2 className="w-4 h-4" /> Apagar antigos agora{prunePlan.length ? ` (${prunePlan.length})` : ''}
+          </button>
+        </section>
 
         <section aria-label="Modelo" className="grid gap-2 sm:grid-cols-3">
           {VIDEO_MODELS.map((m) => (
@@ -181,10 +279,22 @@ export function VideosView({ gallery, onFeedback }: {
           {requests.length === 0 && <p className="text-xs text-zinc-500">Sem pedidos ainda. Cria o primeiro acima.</p>}
           {requests.map((r) => (
             <article key={r.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
+              <div className="flex gap-3">
+                {referenceThumbFor(r, gallery) ? (
+                  <img src={referenceThumbFor(r, gallery)} alt={`Referência: ${r.referenceName || r.prompt}`}
+                    className="shrink-0 w-[72px] h-[72px] rounded-xl object-cover bg-black" />
+                ) : (
+                  <span className="shrink-0 w-[72px] h-[72px] rounded-xl bg-black/40 border border-white/10 flex flex-col items-center justify-center gap-1 text-zinc-500">
+                    <ImageOff className="w-5 h-5" /><span className="text-[9px] font-bold text-center px-1">{r.referenceName ? 'Foto já não está na Galeria' : 'Sem foto de referência'}</span>
+                  </span>
+                )}
+                <div className="min-w-0">
               <p className="text-sm font-bold">{r.prompt}</p>
               <p className="text-[11px] text-zinc-400 mt-0.5">{videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
               <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{VIDEO_STATUS_META[r.status].label}</span>
               <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint}</span></p>
+                </div>
+              </div>
               <div className="flex flex-wrap gap-2 mt-2">
                 <button type="button" onClick={() => downloadNotebook(r)} className={`${chip} bg-violet-500 text-white`}><BookOpen className="w-4 h-4" /> Notebook pronto</button>
                 <button type="button" onClick={() => downloadPackage(r)} className={`${chip} bg-white/10`}><Download className="w-4 h-4" /> Pacote JSON</button>
@@ -219,12 +329,24 @@ export function VideosView({ gallery, onFeedback }: {
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
-                <p className="text-[11px] text-zinc-400">{videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''}</p>
+                <p className="text-[11px] text-zinc-400">{videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''} · {c.url.startsWith('data:') ? formatBytes(c.sizeBytes ?? 0) : 'link (sem memória)'}</p>
+                {(c.referenceName || referenceThumbFor(c, gallery)) && (
+                  <p className="flex items-center gap-2 mt-1.5 text-[11px] text-zinc-400">
+                    {referenceThumbFor(c, gallery)
+                      ? <img src={referenceThumbFor(c, gallery)} alt={`Referência: ${c.referenceName || c.title}`} className="w-10 h-10 rounded-lg object-cover bg-black" />
+                      : <ImageOff className="w-4 h-4 text-zinc-500" />}
+                    <span>Referência: {c.referenceName || 'sem nome'}{referenceThumbFor(c, gallery) ? '' : ' (foto já não está na Galeria)'}</span>
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2 mt-2">
                   <button type="button" onClick={() => vote(c, 'fixe')} className={`${chip} ${c.feedback === 'fixe' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}><ThumbsUp className="w-4 h-4" /> Fixe</button>
                   <button type="button" onClick={() => vote(c, 'nao-fixe')} className={`${chip} ${c.feedback === 'nao-fixe' ? 'bg-red-500 text-white' : 'bg-white/10'}`}><ThumbsDown className="w-4 h-4" /> Não fixe</button>
                   <button type="button" onClick={() => persistSeq([...sequence, c.id].slice(0, 40))} className={`${chip} bg-violet-500/20`}><ListVideo className="w-4 h-4" /> Sequência</button>
-                  <button type="button" aria-label="Apagar clipe" onClick={() => { persistClips(clips.filter((x) => x.id !== c.id)); persistSeq(sequence.filter((id) => id !== c.id)); }} className={`${chip} bg-red-500/15 text-red-200`}><Trash2 className="w-4 h-4" /></button>
+                  <button type="button" aria-label="Apagar clipe" onClick={() => {
+                    const del = () => { persistClips(clips.filter((x) => x.id !== c.id)); persistSeq(sequence.filter((id) => id !== c.id)); };
+                    if (c.feedback === 'fixe') setPending({ title: 'Apagar clipe Fixe?', message: `«${c.title}» está marcado Fixe e protegido da limpeza automática. Apagar mesmo assim?`, confirmLabel: 'Apagar Fixe', onConfirm: del });
+                    else del();
+                  }} className={`${chip} bg-red-500/15 text-red-200`}><Trash2 className="w-4 h-4" /></button>
                 </div>
               </article>
             ))}
@@ -254,6 +376,10 @@ export function VideosView({ gallery, onFeedback }: {
           ))}
         </section>
       </div>
+      <ConfirmDialog open={!!pending} title={pending?.title || ''} message={pending?.message || ''}
+        detail={pending?.detail} confirmLabel={pending?.confirmLabel}
+        onConfirm={() => { const p = pending; setPending(null); p?.onConfirm(); }}
+        onCancel={() => { const p = pending; setPending(null); p?.onCancel?.(); }} />
     </div>
   );
 }

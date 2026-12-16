@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-design-notebook-v359';
+export const videoStudioVersion = 'videos-miniatura-retencao-v360';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -43,12 +43,18 @@ export type VideoRequestStatus = 'fila' | 'enviado' | 'pronto' | 'falhou';
 export interface VideoRequest {
   id: string; modelId: VideoModelId; prompt: string; negative?: string;
   seconds: number; resolution: string; referenceName?: string;
+  // v360: foto da referência na fila — id da Galeria + miniatura leve
+  // (nunca a imagem inteira, para não carregar a memória do telemóvel).
+  referenceId?: string; referenceThumb?: string;
   status: VideoRequestStatus; createdAt: number; note?: string;
 }
 export interface VideoClip {
   id: string; title: string; modelId: VideoModelId; prompt: string;
   url: string; seconds: number; createdAt: number;
   feedback?: 'fixe' | 'nao-fixe'; feedbackNote?: string;
+  // v360: referência que gerou o clipe + tamanho local (0 = só link).
+  referenceId?: string; referenceName?: string; referenceThumb?: string;
+  sizeBytes?: number;
 }
 const REQ_KEY = 'sm_video_requests_v357';
 const CLIP_KEY = 'sm_video_clips_v357';
@@ -74,7 +80,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', versao: 359,
+    tipo: 'space-memory-pedido-video', versao: 360,
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
@@ -121,7 +127,7 @@ export function videoRequestNotebook(req:VideoRequest):string{
   const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
   const frames=Math.max(17,Math.round(secs*m.fps));
   const code=[
-    '# Space Memory — pedido de vídeo (v359)','import json, torch',
+    '# Space Memory — pedido de vídeo (v360)','import json, torch',
     `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,fps:m.fps,referencia:req.referenceName||null}))})`,
     'print(PEDIDO)','print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa GPU grátis nas definições do notebook")',
   ].join('\n');
@@ -160,6 +166,91 @@ export function validateVideoFlow():boolean{
     && VIDEO_STATUS_META.fila.label.length>2;
 }
 
+
+// ---- v360 miniatura + retenção leve (Joao: foto não aparecia na fila;
+// 20 vídeos não podem carregar a memória — apagar antigos com regra) ----
+/** Resolve a foto da referência: miniatura guardada, senão Galeria por id,
+ *  senão por nome (pedidos antigos só tinham o nome, ex. «Cão na neve»). */
+export function referenceThumbFor(
+  item: { referenceId?: string; referenceName?: string; referenceThumb?: string },
+  gallery: { id: string; name?: string; visionTitle?: string; imageUrl: string }[],
+): string | undefined {
+  if (item.referenceThumb) return item.referenceThumb;
+  const byId = item.referenceId ? gallery.find((g) => g.id === item.referenceId) : undefined;
+  if (byId?.imageUrl) return byId.imageUrl;
+  const name = (item.referenceName || '').trim().toLowerCase();
+  if (!name) return undefined;
+  return gallery.find((g) => (g.name || '').trim().toLowerCase() === name
+    || (g.visionTitle || '').trim().toLowerCase() === name)?.imageUrl;
+}
+export interface VideoRetention { keep: number; auto: boolean }
+const RET_KEY = 'sm_video_retention_v360';
+export const VIDEO_KEEP_OPTIONS = [5, 10, 15, 20] as const;
+export const clampKeep = (n: number) => Math.max(3, Math.min(30, Math.round(n) || 10));
+export function loadVideoRetention(): VideoRetention {
+  try {
+    const v = JSON.parse(localStorage.getItem(RET_KEY) || '{}');
+    return { keep: clampKeep(Number(v.keep) || 10), auto: v.auto !== false };
+  } catch { return { keep: 10, auto: true }; }
+}
+export const saveVideoRetention = (r: VideoRetention) =>
+  save(RET_KEY, { keep: clampKeep(r.keep), auto: !!r.auto });
+/** Plano de retenção: mantém os últimos `keep` clipes não-Fixe; Fixe são
+ *  protegidos e nunca entram no plano automático (só apagar à mão,
+ *  confirmando). Devolve os antigos a apagar, do mais velho para o novo. */
+export function planRetention(clips: VideoClip[], keep: number): VideoClip[] {
+  const unprotected = clips.filter((c) => c.feedback !== 'fixe')
+    .sort((a, b) => b.createdAt - a.createdAt);
+  return unprotected.slice(clampKeep(keep)).sort((a, b) => a.createdAt - b.createdAt);
+}
+export const applyRetention = (clips: VideoClip[], keep: number): VideoClip[] => {
+  const drop = new Set(planRetention(clips, keep).map((c) => c.id));
+  return clips.filter((c) => !drop.has(c.id));
+};
+/** Bytes reais guardados no telemóvel (data URL ≈ base64; link ≈ 0). */
+export function dataUrlBytes(url: string): number {
+  if (!url.startsWith('data:')) return 0;
+  const b64 = url.slice(url.indexOf(',') + 1);
+  return Math.max(0, Math.floor(b64.length * 3 / 4) - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0));
+}
+export function videoStorageUsage(clips: VideoClip[], requests: VideoRequest[]) {
+  const clipBytes = clips.reduce((sum, c) => sum + (c.sizeBytes ?? dataUrlBytes(c.url))
+    + dataUrlBytes(c.referenceThumb || ''), 0);
+  const thumbBytes = requests.reduce((sum, r) => sum + dataUrlBytes(r.referenceThumb || ''), 0);
+  return {
+    bytes: clipBytes + thumbBytes, clipBytes, thumbBytes,
+    localClips: clips.filter((c) => c.url.startsWith('data:')).length,
+    linkClips: clips.filter((c) => !c.url.startsWith('data:')).length,
+    fixeProtegidos: clips.filter((c) => c.feedback === 'fixe').length,
+  };
+}
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+/** 20 vídeos com keep=10 apaga os 10 antigos; Fixe antigo fica protegido. */
+export function validateVideoRetention(): boolean {
+  const mk = (i: number, fixe = false): VideoClip => ({
+    id: `c${i}`, title: `clipe ${i}`, modelId: 'ecto-wan', prompt: '', seconds: 5,
+    url: 'data:video/mp4;base64,AAAA', createdAt: i, feedback: fixe ? 'fixe' : undefined,
+  });
+  const twenty = Array.from({ length: 20 }, (_, i) => mk(i + 1));
+  const plan = planRetention(twenty, 10);
+  const withFixe = [mk(0, true), ...twenty];
+  const kept = applyRetention(withFixe, 10);
+  const usage = videoStorageUsage(twenty, []);
+  const thumb = referenceThumbFor({ referenceName: 'Cão na neve' },
+    [{ id: 'g1', name: 'Cão na neve', imageUrl: 'data:image/jpeg;base64,AA' }]);
+  return plan.length === 10 && plan[0].id === 'c1' && plan[9].id === 'c10'
+    && kept.some((c) => c.id === 'c0') && kept.length === 11
+    && planRetention(withFixe, 10).every((c) => c.feedback !== 'fixe')
+    && clampKeep(1) === 3 && clampKeep(99) === 30
+    && usage.localClips === 20 && usage.bytes > 0 && formatBytes(1536) === '2 KB'
+    && thumb === 'data:image/jpeg;base64,AA'
+    && referenceThumbFor({}, []) === undefined;
+}
+
 export function validateVideoStudio(): boolean {
   const req: VideoRequest = { id: 't', modelId: 'cogvideox-2b', prompt: 'gato a correr', seconds: 99, resolution: '480p', status: 'fila', createdAt: 0 };
   const pkg = videoRequestPackage(req);
@@ -168,5 +259,5 @@ export function validateVideoStudio(): boolean {
     && clampSeconds('ecto-wan', 99) === 5 && clampSeconds('cogvideox-2b', 99) === 6 && clampSeconds('ltx-video', 1) === 2
     && pkg.includes('Kaggle/Colab') && pkg.includes('Apache') && !/api[_-]?key|sk-/i.test(pkg)
     && VIDEO_QUEUE_STEPS.length === 4
-    && validateVideoFlow() && sequenceTotalSeconds([{ id: 'a', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }], ['a', 'a']) === 10;
+    && validateVideoFlow() && validateVideoRetention() && sequenceTotalSeconds([{ id: 'a', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }], ['a', 'a']) === 10;
 }
