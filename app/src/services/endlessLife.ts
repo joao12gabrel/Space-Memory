@@ -78,6 +78,11 @@ export function endlessNextMission(run: EndlessRunState, distance: number): stri
   const next = endlessMissionProgress(run, distance).find((m) => !m.done);
   return next ? `🎯 ${next.label} (${next.value}/${next.target})` : '🎯 Missões completas!';
 }
+/** v354 missão sincronizada com o HUD: moedas vêm do contador do HUD
+ * (fonte única), nunca de um contador paralelo dessincronizado. */
+export function endlessMissionForHud(run: EndlessRunState, distance: number, hudCoins: number): string {
+  return endlessNextMission({ ...run, coins: Math.max(0, Math.floor(hudCoins) || 0) }, distance);
+}
 
 // Recorde guardado no telemóvel (distância/pontos), sem contas.
 const BEST_KEY = 'sm_endless_best_v318';
@@ -105,8 +110,10 @@ export function validateEndlessLife(): boolean {
   const train = endlessHitOutcome('train', newEndlessRun(), 0);
   const chaser = endlessChaserStep({ ...newEndlessRun(), chaserGap: 1 }, 300, 1);
   const missions = endlessMissionProgress({ ...newEndlessRun(), coins: 30 }, 600);
+  const synced = endlessMissionForHud({ ...newEndlessRun(), coins: 0 }, 10, 30); // HUD manda nas moedas
   return speedRises && fair && bands && mul
     && first.outcome === 'stumble' && second.outcome === 'caught' && later.outcome === 'stumble'
     && train.outcome === 'crash' && chaser.chaserGap > 1
-    && missions[0].done && missions[1].done && !missions[2].done;
+    && missions[0].done && missions[1].done && !missions[2].done
+    && !/30 moedas \(0\/30\)/.test(synced); // v354 missão = HUD
 }

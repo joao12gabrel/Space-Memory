@@ -83,7 +83,10 @@ export function foreignSceneObjects(
       continue;
     }
     if (g === 'sandbox' || sk.startsWith('sandbox')) {
-      if (!hybridFootball && FOOTBALL.test(n)) bad('futebol num Voxel puro (só se pedido)');
+      // v354 cena pacífica: sem inimigos nem estrela/objetivo genérico
+      if (!/monsters|castelo/.test(v) && !hybridShooter && (o.role === 'enemy' || /^inimigo\b/.test(n) || /^(objetivo|estrela generica|estrela)$/.test(n)))
+        bad('inimigo/estrela genérica numa cena voxel pacífica (só se pedido)');
+      else if (!hybridFootball && FOOTBALL.test(n)) bad('futebol num Voxel puro (só se pedido)');
       else if (!hybridShooter && (WEAPONS.test(n) || /inimigo shooter|arena shooter|cobertura arena/.test(n)))
         bad('tiros num Voxel puro (só se pedido)');
       else if (!/monsters|castelo/.test(v) && MONSTER.test(n) && !hybridShooter)
@@ -96,7 +99,7 @@ export function foreignSceneObjects(
     }
     if (!combat && WEAPONS.test(n) && g !== 'adventure') { bad(`arma num jogo ${g} sem combate`); continue; }
     if (g !== 'sports' && !hybridFootball && FOOTBALL.test(n) && !/bola/.test(n)) { bad(`futebol num jogo ${g}`); continue; }
-    if (g === 'fishing' && (TRAIN.test(n) || RING.test(n) || TOWER.test(n) || COINS.test(n) || MONSTER.test(n))) { bad('objeto de outro género na pesca'); continue; }
+    if (g === 'fishing' && (o.role === 'enemy' || TRAIN.test(n) || RING.test(n) || TOWER.test(n) || COINS.test(n) || MONSTER.test(n))) { bad('inimigo/objeto de outro género na pesca pacífica'); continue; }
     if ((g === 'endless' || sk.startsWith('endless-metro')) && !hybridShooter && (WEAPONS.test(n) || MONSTER.test(n))) { bad('tiros num endless puro'); continue; }
     if (g === 'fighting' && (TRAIN.test(n) || FISHING.test(n) || TOWER.test(n) || COINS.test(n))) { bad('objeto de outro género no ringue'); continue; }
     if (['fps', 'survival'].includes(g) && (TREES.test(n) || FISHING.test(n) || TRAIN.test(n) || RING.test(n))) { bad('objeto de outro género na arena'); continue; }
@@ -139,9 +142,16 @@ export function validateCleanGenreScene(): boolean {
     { id: 'cone', name: 'Árvore cone', visible: true },
   ];
   const voxelForeign = foreignSceneObjects(voxel, 'sandbox', 'sandbox-voxel', 'sandbox-voxel').map((o) => o.id);
+  const peaceful = foreignSceneObjects([
+    { id: 'p', name: 'Jogador', role: 'player', visible: true },
+    { id: 'bl', name: 'Bloco de relva 1', visible: true },
+    { id: 'en', name: 'Inimigo', role: 'enemy', visible: true },
+    { id: 'st', name: 'Objetivo', visible: true },
+  ], 'sandbox', 'sandbox-voxel', 'sandbox-voxel').map((o) => o.id);
   const hybridForeign = foreignSceneObjects(voxel, 'sandbox', 'sandbox-voxel', 'sandbox-football').map((o) => o.id);
   const tripleForeign = foreignSceneObjects(voxel, 'sandbox', 'sandbox-voxel', 'sandbox-football-shooter').map((o) => o.id);
-  return footForeign.join() === 't,w,c,m'
+  return peaceful.join() === 'en,st' // v354 pacífica sem inimigo/estrela
+    && footForeign.join() === 't,w,c,m'
     && voxelForeign.join() === 'goal,gun,mob,cone'
     && !hybridForeign.includes('goal') && hybridForeign.includes('gun')
     && !tripleForeign.includes('goal') && !tripleForeign.includes('gun')

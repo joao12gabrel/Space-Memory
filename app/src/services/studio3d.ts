@@ -22,6 +22,7 @@ import { defaultAppearance, sanitizeAccessory, sanitizeAppearance, sanitizeSkinI
 import { animalById, sanitizeAnimalKind, type AnimalKind } from './gameLife'; // v236 animais/semaforos
 import { sanitizeMissions, type GameMission } from './gameHome'; // v237 casas/escadas/folego/missoes
 import { DEFAULT_GLB_PLAYER, glbCanBePlayer } from './glbPlayer'; // v280 jogador GLB por omissao
+import { prioritizeEssentialObjects } from './sceneBudget'; // v354 essenciais nunca cortados
 export type { GameMission, MissionKind } from './gameHome';
  export type { AnimalKind } from './gameLife'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 export type { AccessoryKind, VehicleKind } from './gameSkins';
@@ -603,7 +604,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
   const base = defaultStudio3DProject();
   if (!raw || !Array.isArray(raw.objects)) return base;
   const seen = new Set<string>();
-  const objects = raw.objects.slice(0, 120).map((o, i) => { // v218 moedas/props sem truncar a cena
+  const objects = prioritizeEssentialObjects(raw.objects as never[]).slice(0, 120).map((o, i) => { // v354 essenciais primeiro: baliza defesa/companheiros nunca cortados
     const clean = sanitizeObject3D(o, i);
     if (seen.has(clean.id)) clean.id = `${clean.id}_${i}`;
     seen.add(clean.id);

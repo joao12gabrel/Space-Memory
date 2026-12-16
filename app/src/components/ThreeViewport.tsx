@@ -16,6 +16,7 @@ import { animalById, trafficAxisForRy, trafficLightState } from '../services/gam
 import { obstacleFromObject, resolveCameraPose } from '../services/gameCamera'; // v256 camara sem tunel/inclinacao
 import { smoothVec } from '../services/optimizationFlow'; // v259 camara independente FPS
 import { drawTexturedPolygon, type Material3DKind } from '../services/materials3d'; // v301 textura procedural do material no objeto
+import { phoneScenePlan, renderObjectsFor } from '../services/sceneBudget'; // v354 orçamento telemóvel: redução automática leve
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -187,10 +188,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           });
           group.clear();
         };
+        const planFor = () => { const p = liveProject(); const bp = (p as AnyObj).game?.logic?.blueprint;
+          return phoneScenePlan(String(bp?.genre || ''), String(bp?.sceneKind || ''), p.objects, qualityProfile(propsRef.current.quality)); }; // v354
         const buildWorld = () => {
           const p = liveProject(); const { quality: q } = propsRef.current;
           const w = normalizeWorld3D(p.world);
-          const key = q + JSON.stringify(w) + String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); // v265 troca p/ mapa fechado reconstrói sem decor
+          const plan = planFor();
+          const key = q + (plan.reduced ? '-leve' : '') + JSON.stringify(w) + String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); // v265 troca p/ mapa fechado reconstrói sem decor; v354 plano muda reconstrói leve
           if (key === worldKey) return;
           worldKey = key; disposeGroup(worldGroup); water = null; volcanoFx = null; ambientFxSys = null; treeCount = 0;
           if (!w.enabled) {
@@ -200,7 +204,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             return;
           }
           const prof = qualityProfile(q);
-          const view = Math.min(w.size, 52), seg = prof.grid;
+          const view = Math.min(w.size, 52), seg = plan.grid; // v354 terreno dentro do orçamento
           const geo = new THREE.PlaneGeometry(view, view, seg, seg);
           geo.rotateX(-Math.PI / 2);
           const pos = geo.attributes.position;
@@ -240,7 +244,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           // Água animada com brilho do sol.
           const waterTex = detailTexture('#1b7fc1', '#cdefff', false); waterTex.repeat.set(9, 9);
           // v222: malha segmentada — ondas reais nos vértices, não folha lisa
-          const waterGeo = new THREE.PlaneGeometry(view, view, 72, 72); waterGeo.rotateX(-Math.PI / 2); // v227 agua horizontal (rotacao estava comentada)
+          const waterGeo = new THREE.PlaneGeometry(view, view, plan.waterSeg, plan.waterSeg); // v354 água leve acima do teto waterGeo.rotateX(-Math.PI / 2); // v227 agua horizontal (rotacao estava comentada)
           water = new THREE.Mesh(waterGeo,
             new THREE.MeshPhysicalMaterial({ color: '#0e8fd0', map: waterTex, transparent: true, opacity: 0.66, depthWrite: false, roughness: 0.03, metalness: 0.02, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5, emissive: new THREE.Color('#043d63'), emissiveIntensity: 0.42 }));
           water.visible = !(w.biomes.length < 2 && (w.environment === 'city' || w.environment === 'arena')); water.position.y = waterY(w); // v293 arena fechada sem água
@@ -249,14 +253,14 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
-          const sceneKind277 = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); const closedMetro = sceneKind277.startsWith('endless-metro'); const allSpots = closedMetro ? [] : decorSpots(w, prof.trees); const spots = sceneKind277==='sports' ? allSpots.filter((sp:any)=>!(Math.abs(sp.x)<=9.5&&sp.z>=-19.5&&sp.z<=7.5)) : allSpots; // v265 Subway fechado sem cidade; v277 campo de futebol sem arvores dentro das linhas
+          const sceneKind277 = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); const closedMetro = sceneKind277.startsWith('endless-metro'); const allSpots = closedMetro ? [] : decorSpots(w, plan.trees); const spots = sceneKind277==='sports' ? allSpots.filter((sp:any)=>!(Math.abs(sp.x)<=9.5&&sp.z>=-19.5&&sp.z<=7.5)) : allSpots; // v265 Subway fechado sem cidade; v277 campo de futebol sem arvores dentro das linhas
           treeCount = spots.length;
           const dummy = new THREE.Object3D();
           const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void, subset: typeof spots = spots) => {
             if (!subset.length) return;
             const mesh = new THREE.InstancedMesh(geometry, material, subset.length);
             subset.forEach((spot, i) => { place(spot, i); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); });
-            mesh.castShadow = true; mesh.receiveShadow = true; worldGroup.add(mesh);
+            mesh.castShadow = plan.decorCastShadow; mesh.receiveShadow = true; worldGroup.add(mesh); // v354 sombra decor só dentro do teto
           };
           // v221: cada zona com a sua decoração — prédios na cidade, cactos
           // no deserto/cânion, palmeiras na ilha, pinheiros no resto.
@@ -805,7 +809,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const syncObjects = () => {
           const p = liveProject();
           const w = normalizeWorld3D(p.world);
-          const visible = p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane'));
+          const bp354 = (p as AnyObj).game?.logic?.blueprint;
+          const visible = renderObjectsFor(p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane')), String(bp354?.genre || ''), String(bp354?.sceneKind || '')); // v354 teto de objetos, essenciais ficam
           const key = JSON.stringify(visible.map((o) => [o.id, o.kind, o.color, o.role, o.skinId, o.accessory, o.vehicleKind, o.animalKind, o.appearance, o.role === 'player' ? propsRef.current.weaponId : '', o.glb?.sourceKey, o.glb?.sourceUrl, o.glb?.fileName, o.textureImageUrl, o.galleryId, o.imageUrl, o.opacity, o.roughness, o.metallic, o.material, o.textureScale]));
           if (key === objectsKey) {
             visible.forEach((o) => { const e = entries.get(o.id); if (e) e.object = o; });
@@ -823,7 +828,9 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             group.userData.signature = signature;
             const entry: Entry = { group, object: o, pivots: group.userData.pivots };
             entries.set(o.id, entry); objectGroup.add(group);
-            if (o.kind === 'glb' && (o.glb?.sourceKey || o.glb?.sourceUrl)) {
+            const glbActors = visible.filter((x) => x.kind === 'glb' && (x.role === 'player' || x.role === 'npc' || x.role === 'enemy'));
+            const glbAllowed = new Set([...glbActors].sort((a, b) => (a.role === 'player' ? -1 : b.role === 'player' ? 1 : 0)).slice(0, planFor().maxGlbActors).map((x) => x.id)); // v354 GLB pesado só jogador+poucos
+            if (o.kind === 'glb' && (o.glb?.sourceKey || o.glb?.sourceUrl) && glbAllowed.has(o.id)) {
               loadGlb(o).then((gltf) => {
                 if (disposed || entries.get(o.id) !== entry) return;
                 const model = SkeletonUtils.clone(gltf.scene);
@@ -872,10 +879,11 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const rect = canvas.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
           const prof = qualityProfile(propsRef.current.quality);
-          const sizeKey = `${Math.round(rect.width)}x${Math.round(rect.height)}@${prof.dpr}`;
+          const dpr = Math.min(prof.dpr, planFor().dpr); // v354 DPR dentro do orçamento
+          const sizeKey = `${Math.round(rect.width)}x${Math.round(rect.height)}@${dpr}`;
           if (sizeKey === lastSize) return;
           lastSize = sizeKey;
-          renderer.setPixelRatio(Math.min(prof.dpr, window.devicePixelRatio || 1));
+          renderer.setPixelRatio(Math.min(dpr, window.devicePixelRatio || 1));
           renderer.setSize(rect.width, rect.height, false);
           cam.aspect = rect.width / rect.height; cam.updateProjectionMatrix();
         };
@@ -1103,6 +1111,8 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           renderer.toneMappingExposure = tod === 'night' ? 0.62 : tod === 'sunset' ? 0.95 : 1.08;
           sun.color.set(tod === 'night' ? '#bcd3ff' : '#fff1cf');
           sunSprite.visible = tod !== 'night';
+          const shadowSize = planFor().shadowMap; // v354 sombras dentro do orçamento
+          if (sun.shadow.mapSize.x !== shadowSize) { sun.shadow.mapSize.set(shadowSize, shadowSize); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
           renderer.render(scene, cam);
           const tris = renderer.info.render.triangles;
           const key = `${tris}-${treeCount}-${q}`;

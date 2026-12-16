@@ -57,8 +57,8 @@ export const ENDLESS_OPENING = {
  *  longe o bastante para as 3 faixas e os power-ups. */
 export function genreCameraFix(genre: string, sceneKind = ''): { mode: string; yaw: number; pitch: number; zoom: number } | null {
   if (genre === 'fighting') return { mode: 'side', yaw: 90, pitch: 18, zoom: 0.92 };
-  if (sceneKind.startsWith('endless-metro')) return { mode: 'behind', yaw: 0, pitch: 27, zoom: 1.12 };
-  if (genre === 'sandbox' || sceneKind.startsWith('sandbox')) return { mode: 'behind', yaw: 0, pitch: 18, zoom: 1.35 }; // voxel atrás
+  if (sceneKind.startsWith('endless-metro')) return { mode: 'behind', yaw: 0, pitch: 24, zoom: 0.95 }; // v354 afastada, menos de cima: 3 faixas e jogador à escala
+  if (genre === 'sandbox' || sceneKind.startsWith('sandbox')) return { mode: 'behind', yaw: 0, pitch: 16, zoom: 1.05 }; // v354 voxel atrás afastada
   if (genre === 'sports') return { mode: 'behind', yaw: 0, pitch: 32, zoom: 2.05 };
   return null;
 }
@@ -108,6 +108,6 @@ export function validateVisualFixes(): boolean {
     && ENDLESS_OPENING.magnet.z > -10 && ENDLESS_OPENING.rocket.z > -14
     && ENDLESS_OPENING.coinStartZ > -5 && ENDLESS_OPENING.chaser.z > 0
     && !!fightCam && fightCam.mode === 'side' && fightCam.zoom < 1.1
-    && !!endlessCam && endlessCam.zoom <= 1.2
+    && !!endlessCam && endlessCam.zoom <= 1.0 && endlessCam.pitch <= 24
     && !!plate && plate.leftPct > 50 && plate.topPct < 52 && behind === null;
 }

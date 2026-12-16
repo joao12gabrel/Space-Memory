@@ -87,7 +87,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { ...base.relevant, coins:true, health:true, ammo:true, weapons:true, score:true, nameplates:true, powerups:true } }; // v300 power-ups endless
   if (sceneKind === 'endless-metro') return { ...base,
     layout: 'MAPA FECHADO de metro: só 3 lugares (esquerda/meio/direita), paredes laterais junto à 1.ª e 3.ª faixa, arcos/teto de túnel, plataformas e luzes; carris/travessas, comboios compridos no meio do caminho, barreiras, barras baixas, moedas e power-ups do género (íman, foguete/jetpack, super salto, prancha, multiplicador). Nunca mapa aberto nem prédios à volta.',
-    camera: { mode:'behind', yaw:0, pitch:27, zoom:1.12 }, // v327 longe: 3 faixas+power-ups, personagem não tapa
+    camera: { mode:'behind', yaw:0, pitch:24, zoom:0.95 }, // v354 afastada/menos de cima: 3 faixas, jogador à escala
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#2563eb' },
     relevant: { ...base.relevant, coins:true, health:false, score:true, nameplates:false, powerups:true, missions:true } }; // v318 puro sem barra de vida; tropeçar/perseguidor/missões/recorde
   if (sceneKind === 'fishing') return { ...base,
@@ -109,7 +109,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     layout: variant === 'sandbox-football-shooter' ? 'HÍBRIDO TRIPLO Minecraft + futebol + shooter: mundo voxel (blocos/base/crafting), campo ao lado (linhas, duas balizas com redes, bola, equipas, placar) E arena shooter do outro lado (cobertura, inimigos longe do spawn, caixa de munições); pistola/munições/minimapa ligados, sem GPS/moedas endless.'
       : variant === 'sandbox-football' ? 'HÍBRIDO Minecraft + futebol: mundo voxel (blocos, árvores, base/crafting) com campo ao lado — linhas/círculo, duas balizas com redes, bola, equipas, guarda-redes e placar; sem armas/GPS.'
       : /castelo/.test(t) ? 'Planície voxel com castelo de pedra completo: chão, muralhas, quatro torres, porta/portão, ameias e telhados; árvores e blocos recolhíveis, sem futebol.' : 'Mundo voxel de blocos: terra/relva/pedra/madeira, árvores, base completa com chão/paredes/porta/telhado, mesa de crafting e baú; sem campo/equipas/placar de futebol.',
-    camera: { mode:'behind', yaw:0, pitch:18, zoom:1.35 }, // voxel atrás do jogador, de costas à escala
+    camera: { mode:'behind', yaw:0, pitch:16, zoom:1.05 }, // v354 voxel atrás afastada, personagem não tapa a vista
     palette: { sky:night?'#0b1026':'#79b8ec', ground:'#65a30d', accent:'#22c55e', menu:'#65a30d' },
     relevant: { ...base.relevant, health:true, inventory:true, nameplates:variant === 'sandbox-football-shooter' || variant === 'sandbox-castle-monsters', score:variant === 'sandbox-football' || variant === 'sandbox-football-shooter', coins:false, ammo:variant === 'sandbox-football-shooter', weapons:variant === 'sandbox-football-shooter', teams:variant === 'sandbox-football' || variant === 'sandbox-football-shooter', killFeed:variant === 'sandbox-football-shooter', spectator:false, gps:false, minimap:variant === 'sandbox-football-shooter', cover:variant === 'sandbox-football-shooter', stamina:variant === 'sandbox-football-shooter' } }; // v292 triplo liga shooter sem apagar futebol/blocos
   if (genre === 'sports') return { ...base,
@@ -979,7 +979,30 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
   const cleanObjects = (() => { const all = sceneObjects(bp, { ...player, role:'player',
       accessory: cleanPlayerAccessory(player.accessory, bp.genre, bp.sceneKind, bp.variant || '') as typeof player.accessory }); // v352
     const foreign = new Set(foreignSceneObjects(all, bp.genre, bp.sceneKind, bp.variant || '').map((o) => o.id));
-    return all.filter((o) => !foreign.has(o.id)); })(); // v352 autocorrige na criação: só o que pertence ao género
+    const kept = all.filter((o) => !foreign.has(o.id));
+    // v354 futebol completo garantido: 5v5 com duas balizas visíveis no
+    // outliner — se algo faltar (corte/herança), repõe sem duplicar.
+    if (bp.genre === 'sports' && bp.variant !== 'penalty') {
+      const has = (re: RegExp) => kept.some((o) => re.test(o.name));
+      const count = (re: RegExp) => kept.filter((o) => re.test(o.name)).length;
+      const goal = (z: number, label: string) => {
+        for (const px of [-2.6, 2.6]) kept.push(obj('cylinder', `Poste ${label} ${px < 0 ? 'E' : 'D'}`, '#f8fafc', { x: px, y: 0.15, z, sx: 0.16, sy: 2.3, sz: 0.16, material: 'metal', objective: 'Poste da baliza' }));
+        kept.push(obj('cylinder', `Travessão ${label}`, '#f8fafc', { x: 0, y: 1.28, z, sx: 0.16, sy: 5.4, sz: 0.16, rz: 90, material: 'metal', objective: 'Travessão da baliza' }));
+        kept.push(obj('cube', `Rede ${label}`, '#e2e8f0', { x: 0, y: 0.1, z: z + (z < 0 ? -0.7 : 0.7), sx: 5.2, sy: 2.2, sz: 0.12, opacity: 0.3, material: 'smooth', objective: 'Rede — bola aqui dentro é golo' }));
+      };
+      if (!has(/Rede ataque/)) goal(-18, 'ataque');
+      if (!has(/Rede defesa/)) goal(6, 'defesa');
+      if (!has(/Bola de futebol/)) kept.push(obj('ball', 'Bola de futebol', '#f8fafc', { role: 'item', collection: 'Blueprint · Futebol', x: 0, y: -0.62, z: -6, sx: 0.62, sy: 0.62, sz: 0.62, animation: 'none', objective: 'Bola no centro: passa (Y), remata (X), marca golo' }));
+      const mateSpots: Array<[string, number, number]> = [['Companheiro esquerdo', -3.5, -8], ['Companheiro direito', 3.5, -8], ['Companheiro avançado', 0, -12]];
+      for (const [name, x, z] of mateSpots) if (count(/Companheiro/) < 3 && !has(new RegExp(name)))
+        kept.push(obj('character', name, '#2563eb', { role: 'npc', x, y: 0, z, ry: 180, animation: 'walk', behavior: 'patrol', objective: 'Companheiro: apoia e recebe passes' }));
+      const foeSpots: Array<[string, number, number]> = [['Adversário esquerdo', -3, -11], ['Adversário direito', 3, -11], ['Adversário central', 0, -14.5], ['Adversário recuado', -1.8, -9.5]];
+      for (const [name, x, z] of foeSpots) if (count(/Adversário(?!.*Guarda)/) < 4 && !has(new RegExp(name)))
+        kept.push(obj('character', name, '#dc2626', { role: 'enemy', x, y: 0, z, ry: 0, animation: 'walk', behavior: 'chase', objective: 'Adversário: pressiona quem tem a bola' }));
+      if (!has(/Guarda-redes adversário/)) kept.push(obj('character', 'Guarda-redes adversário', '#f59e0b', { role: 'enemy', x: 0, y: 0, z: -17.2, ry: 0, animation: 'idle', behavior: 'guard', objective: 'Guarda a baliza de ataque' }));
+      if (!has(/Guarda-redes da tua equipa/)) kept.push(obj('character', 'Guarda-redes da tua equipa', '#0ea5e9', { role: 'npc', x: 0, y: 0, z: 5.2, ry: 180, animation: 'idle', behavior: 'guard', objective: 'Guarda a tua baliza' }));
+    }
+    return kept; })(); // v352 só o género; v354 futebol completo 5v5
   return sanitizeStudio3DProject({ ...project, name:bp.title, world,
     objects:cleanObjects,
     game:sanitizeGame3DConfig({ ...DEFAULT_GAME3D, gamepadLayout:project.game?.gamepadLayout, enabled:true, objective:bp.objective,

@@ -141,7 +141,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
       return normalizeCamera({ ...c, pitch, zoom }); });
     camReturnRef.current = requestAnimationFrame(step);
   };
-  const closeUpPlayer = () => { const pl = project.objects.find((o) => o.role === 'player') || selected; if (pl) setSelectedId(pl.id); setLifeMode('still'); setCamera({ yaw: 0, pitch: 18, zoom: 1.35 }); setNotice(`🎯 Câmara atrás de ${pl?.name || 'jogador'}, de costas como no Minecraft — arrasta para orbitar, pinça para afastar.`); scrollToSection('studio3d-cena'); }; // atrás, nunca close-up frontal
+  const closeUpPlayer = () => { const pl = project.objects.find((o) => o.role === 'player') || selected; if (pl) setSelectedId(pl.id); setLifeMode('still'); setCamera({ yaw: 0, pitch: 16, zoom: 1.05 }); setNotice(`🎯 Câmara atrás de ${pl?.name || 'jogador'}, de costas como no Minecraft — arrasta para orbitar, pinça para afastar.`); scrollToSection('studio3d-cena'); }; // atrás, nunca close-up frontal
   // botoes-novo-mapa-glb-visivel-v211: novo mapa visivelmente diferente,
   // jogador recolocado no spawn acima da água e câmara em close-up.
   const newMap = () => {
@@ -149,7 +149,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
     const objects = project.objects.map((o) => o.role === 'player'
       ? { ...o, x: 0, z: 0, y: terrainHeightAt(w, 0, 0) + (o.glb?.bounds?.[1] || 1.9) / 2 - 0.06, visible: true } : o);
     update({ ...project, world: w, objects }); setWorldCode(buildWorldCode(w));
-    setLifeMode('still'); setCamera({ yaw: 0, pitch: 18, zoom: 1.35 });
+    setLifeMode('still'); setCamera({ yaw: 0, pitch: 16, zoom: 1.05 });
     setNotice(`🎲 Novo mapa gerado: ${worldLabel(w)} · seed ${w.seed}. Jogador no spawn, acima da água.`);
     scrollToSection('studio3d-cena');
   };
@@ -628,7 +628,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           <section id="studio3d-cena" aria-label="Viewport 3D" className="relative rounded-2xl border border-white/10 bg-black/50 p-2 order-1 lg:order-2 shadow-[0_18px_50px_rgba(0,0,0,.35)]">
             <div className="flex flex-wrap items-center gap-1.5 mb-1.5" aria-label="Motor gráfico">
               <button type="button" aria-pressed={renderMode==='realistic'} onClick={() => { setRenderMode('realistic'); saveRenderMode('realistic'); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='realistic' ? 'bg-emerald-400 text-emerald-950' : 'bg-white/7'}`}>🌄 Realista HD</button>
-              <button type="button" aria-pressed={renderMode==='voxel'} onClick={() => { setRenderMode('voxel'); saveRenderMode('voxel'); setLifeMode('still'); setCamera({ yaw: 0, pitch: 18, zoom: 1.35 }); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='voxel' ? 'bg-orange-400 text-orange-950' : 'bg-white/7'}`}>🧊 Voxel/blocos</button>
+              <button type="button" aria-pressed={renderMode==='voxel'} onClick={() => { setRenderMode('voxel'); saveRenderMode('voxel'); setLifeMode('still'); setCamera({ yaw: 0, pitch: 16, zoom: 1.05 }); }} className={`min-h-[40px] px-3 rounded-lg text-xs font-black ${renderMode==='voxel' ? 'bg-orange-400 text-orange-950' : 'bg-white/7'}`}>🧊 Voxel/blocos</button>
               {renderMode==='realistic' && QUALITY_PROFILES.map((q) => (
                 <button key={q.id} type="button" aria-pressed={quality===q.id} title={q.hint} onClick={() => { setQuality(q.id); saveQuality(q.id); }} className={`min-h-[40px] px-2.5 rounded-lg text-[11px] font-bold ${quality===q.id ? 'bg-cyan-300 text-cyan-950' : 'bg-white/7'}`}>{q.label}</button>
               ))}
