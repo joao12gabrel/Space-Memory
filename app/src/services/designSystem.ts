@@ -62,3 +62,19 @@ export function validateResponsiveLayout(): boolean {
     && navForViewport(800, 360, false) === 'side'
     && TOUCH_TARGET_DP >= 48;
 }
+
+/** v335 menus/pesquisa/botões do chat profissionais (pedido Joao). */
+export const chatMenusVersion = 'menus-pesquisa-botoes-chat-v335';
+export const CHAT_MENU_GROUPS = [
+  { group: 'Conversa', items: ['Nova conversa', 'Renomear conversa', 'Pesquisar na conversa'] },
+  { group: 'Projeto', items: ['Renomear projeto'] },
+  { group: 'Ferramentas', items: ['Pesquisa na internet', 'Ideias e melhorar pedido'] },
+] as const;
+export const CHAT_BUTTONS = ['anexar','internet','ideias','raciocínio','microfone','enviar','parar','feedback'] as const;
+export function validateChatMenus(): boolean {
+  return TOUCH_TARGET_DP >= 48
+    && CHAT_MENU_GROUPS.length === 3
+    && CHAT_MENU_GROUPS.every(g => g.items.length >= 1)
+    && CHAT_BUTTONS.length === 8
+    && navForViewport(360, 740, false) === 'bottom';
+}

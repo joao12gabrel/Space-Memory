@@ -156,7 +156,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar menu"
-            className="min-h-[44px] min-w-[44px] rounded-xl bg-white/6 hover:bg-white/10 text-zinc-200 flex items-center justify-center"
+            className="min-h-[48px] min-w-[48px] rounded-xl bg-white/6 hover:bg-white/10 text-zinc-200 flex items-center justify-center"
           >
             <X className="w-5 h-5" />
           </button>
@@ -164,12 +164,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
 
         <nav aria-label="Menu principal" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 space-y-6 pr-0.5">
           <div className="space-y-2">
-            <label className="flex items-center gap-2 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 focus-within:border-emerald-400/60">
+            <label className="flex items-center gap-2 min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 focus-within:border-emerald-400/60">
               <Search className="w-4 h-4 text-zinc-500 shrink-0" />
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Pesquisar conversas e projetos…" aria-label="Pesquisar conversas e projetos" className="flex-1 min-w-0 bg-transparent text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none" />
-              {query && <button type="button" onClick={() => setQuery('')} aria-label="Limpar pesquisa" className="min-h-[36px] min-w-[36px] text-zinc-400 flex items-center justify-center"><X className="w-4 h-4" /></button>}
+              {query && <button type="button" onClick={() => setQuery('')} aria-label="Limpar pesquisa" className="min-h-[48px] min-w-[48px] text-zinc-400 flex items-center justify-center"><X className="w-4 h-4" /></button>}
             </label>
-            <button type="button" onClick={() => { onOpenSettingsSection('memory'); onClose(); }} className="w-full min-h-[44px] px-3 rounded-xl bg-emerald-500/8 border border-emerald-500/20 text-left flex items-center gap-2.5">
+            <button type="button" onClick={() => { onOpenSettingsSection('memory'); onClose(); }} className="w-full min-h-[48px] px-3 rounded-xl bg-emerald-500/8 border border-emerald-500/20 text-left flex items-center gap-2.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" aria-hidden="true" />
               <span className="text-xs text-zinc-300 truncate">Memória {memoryFactsCount} factos · {lessonsCount} lições · treino automático ativo</span>
             </button>
@@ -199,7 +199,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 onOpenSettingsSection('rules');
                 onClose();
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
             >
               <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />
               Instruções e regras
@@ -212,7 +212,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 onOpenSettingsSection('memory');
                 onClose();
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center justify-between gap-2"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center justify-between gap-2"
             >
               <span className="flex items-center gap-3">
                 <Brain className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -230,15 +230,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
             {savedGames.length === 0 && <p className="px-1 text-xs text-zinc-500">Ainda sem jogos guardados. No chat: “guarda o jogo chamado Aventura”.</p>}
             {savedGames.filter(g=>!q||g.name.toLowerCase().includes(q)).map(g=>(
               <div key={g.id} className="flex items-center gap-1.5 rounded-xl bg-[#0e1512] border border-white/8 px-2 py-1.5">
-                <button type="button" className="flex-1 min-w-0 min-h-[44px] text-left" onClick={()=>{onOpenSavedGame?.(g);onClose();}}>
+                <button type="button" className="flex-1 min-w-0 min-h-[48px] text-left" onClick={()=>{onOpenSavedGame?.(g);onClose();}}>
                   <span className="block text-xs font-bold text-zinc-100 truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</span>
                   <span className="block text-[11px] text-zinc-500 truncate">📁 {g.folder}{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}</span>
                 </button>
                 <button type="button" aria-label={`Remix do jogo ${g.name}`} title="Remix: nova versão reutilizando tudo"
-                  className="min-h-[44px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
+                  className="min-h-[48px] px-2 rounded-lg bg-violet-400/20 text-violet-200 text-xs font-black"
                   onClick={()=>{const r=remixSavedGame(savedGames,g.id);if(r){setSavedGames(r.list);onOpenSavedGame?.(r.game);onClose();}}}>🔁</button>
                 <button type="button" aria-label={`Apagar jogo ${g.name}`} title="Apagar jogo (Estúdio + menu + chat)"
-                  onPointerDown={(e)=>e.stopPropagation()} className="relative z-20 pointer-events-auto min-h-[44px] min-w-[44px] px-2 rounded-lg font-black bg-red-400/12 text-red-200"
+                  onPointerDown={(e)=>e.stopPropagation()} className="relative z-20 pointer-events-auto min-h-[48px] min-w-[48px] px-2 rounded-lg font-black bg-red-400/12 text-red-200"
                   onClick={()=>setConfirmDelete({kind:'game',id:g.id,label:`o jogo “${g.name}” dos Projetos de jogos, do Estúdio, do menu e do chat`})}>✕</button> {/* v270 X abre confirmacao visivel */}
               </div>))}
           </section>
@@ -252,7 +252,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => setCreatingConv((v) => !v)}
-                className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-sky-300 hover:bg-sky-500/10 flex items-center gap-1 shrink-0"
+                className="min-h-[48px] px-2.5 rounded-lg text-xs font-medium text-sky-300 hover:bg-sky-500/10 flex items-center gap-1 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Nova conversa
@@ -267,11 +267,11 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                   onChange={(e) => setConvName(e.target.value)}
                   placeholder="Nome da conversa…"
                   autoFocus
-                  className="flex-1 min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-sky-400"
+                  className="flex-1 min-h-[48px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-sky-400"
                 />
                 <button
                   type="submit"
-                  className="min-h-[40px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-semibold"
+                  className="min-h-[48px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-semibold"
                 >
                   Criar
                 </button>
@@ -303,12 +303,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           value={renameConvValue}
                           onChange={(e) => setRenameConvValue(e.target.value)}
                           autoFocus
-                          className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-black/60 border border-white/15 text-base text-zinc-100 focus:outline-none focus:border-sky-400"
+                          className="flex-1 min-h-[48px] px-2.5 rounded-lg bg-black/60 border border-white/15 text-base text-zinc-100 focus:outline-none focus:border-sky-400"
                         />
                         <button
                           type="submit"
                           aria-label="Guardar nome da conversa"
-                          className="min-h-[36px] min-w-[36px] rounded-lg bg-sky-400 text-zinc-950 flex items-center justify-center"
+                          className="min-h-[48px] min-w-[48px] rounded-lg bg-sky-400 text-zinc-950 flex items-center justify-center"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -321,7 +321,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                             onSelectConversation(conv.id);
                             onClose();
                           }}
-                          className="flex-1 min-h-[44px] py-1.5 px-3 text-left text-xs font-medium text-zinc-100 flex items-center justify-between min-w-0"
+                          className="flex-1 min-h-[48px] py-1.5 px-3 text-left text-xs font-medium text-zinc-100 flex items-center justify-between min-w-0"
                         >
                           <span className="truncate">{conv.title}</span>
                           <span className="min-w-6 px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400 ml-2 shrink-0 text-center">
@@ -333,7 +333,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           onClick={() => togglePin(conv.id)}
                           aria-label={validPinnedIds.includes(conv.id) ? `Desafixar conversa ${conv.title}` : `Fixar conversa ${conv.title}`}
                           aria-pressed={validPinnedIds.includes(conv.id)}
-                          className={`min-h-[44px] min-w-[40px] flex items-center justify-center ${validPinnedIds.includes(conv.id) ? 'text-emerald-400' : 'text-zinc-600 hover:text-emerald-300'}`}
+                          className={`min-h-[48px] min-w-[48px] flex items-center justify-center ${validPinnedIds.includes(conv.id) ? 'text-emerald-400' : 'text-zinc-600 hover:text-emerald-300'}`}
                         >
                           <Pin className="w-3.5 h-3.5" fill={validPinnedIds.includes(conv.id) ? 'currentColor' : 'none'} />
                         </button>
@@ -344,7 +344,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                             setRenameConvValue(conv.title);
                           }}
                           aria-label={`Renomear conversa ${conv.title}`}
-                          className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-sky-300 flex items-center justify-center"
+                          className="min-h-[48px] min-w-[48px] text-zinc-500 hover:text-sky-300 flex items-center justify-center"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -353,7 +353,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           onClick={() => setConfirmDelete({ kind: 'conversation', id: conv.id, label: `a conversa “${conv.title}”` })}
                           aria-label={`Eliminar conversa ${conv.title}`}
                           title="Eliminar conversa"
-                          className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
+                          className="min-h-[48px] min-w-[48px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -373,12 +373,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 Projetos
                 <span className="px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400">{visibleProjects.length}</span>
               </span>
-              <button type="button" onClick={()=>setCreatingProj(v=>!v)} className="min-h-[44px] px-2.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Novo projeto</button>
+              <button type="button" onClick={()=>setCreatingProj(v=>!v)} className="min-h-[48px] px-2.5 rounded-lg text-xs font-medium text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-1"><Plus className="w-3.5 h-3.5" /> Novo projeto</button>
             </div>
             {creatingProj && (
               <form className="flex items-center gap-1.5" onSubmit={(e)=>{e.preventDefault();const n=projName.trim();if(!n)return;onCreateProject(n);setProjName('');setCreatingProj(false);onClose();}}>
-                <input value={projName} onChange={(e)=>setProjName(e.target.value)} placeholder="Nome do projeto…" aria-label="Nome do novo projeto" autoFocus className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-emerald-400" />
-                <button type="submit" className="min-h-[44px] px-3 rounded-xl bg-emerald-400 text-zinc-950 text-xs font-black">Criar</button>
+                <input value={projName} onChange={(e)=>setProjName(e.target.value)} placeholder="Nome do projeto…" aria-label="Nome do novo projeto" autoFocus className="flex-1 min-w-0 min-h-[48px] px-3 rounded-xl bg-black/60 border border-white/10 text-base text-zinc-100 focus:outline-none focus:border-emerald-400" />
+                <button type="submit" className="min-h-[48px] px-3 rounded-xl bg-emerald-400 text-zinc-950 text-xs font-black">Criar</button>
               </form>
             )}
             {visibleProjects.length===0 && <p className="px-1 text-xs text-zinc-500">{q?'Sem projetos para a pesquisa.':'Ainda sem projetos — toca Novo projeto.'}</p>}
@@ -412,12 +412,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           value={renameProjValue}
                           onChange={(e) => setRenameProjValue(e.target.value)}
                           autoFocus
-                          className="flex-1 min-h-[36px] px-2.5 rounded-lg bg-black/60 border border-white/15 text-base text-zinc-100 focus:outline-none focus:border-emerald-500"
+                          className="flex-1 min-h-[48px] px-2.5 rounded-lg bg-black/60 border border-white/15 text-base text-zinc-100 focus:outline-none focus:border-emerald-500"
                         />
                         <button
                           type="submit"
                           aria-label="Guardar nome"
-                          className="min-h-[36px] min-w-[36px] rounded-lg bg-emerald-500 text-zinc-950 flex items-center justify-center"
+                          className="min-h-[48px] min-w-[48px] rounded-lg bg-emerald-500 text-zinc-950 flex items-center justify-center"
                         >
                           <Check className="w-3.5 h-3.5" />
                         </button>
@@ -430,7 +430,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                             onSelectProject(proj.id);
                             onClose();
                           }}
-                          className="flex-1 min-h-[44px] py-1.5 px-3 text-left text-sm font-medium text-zinc-100 flex items-center justify-between min-w-0"
+                          className="flex-1 min-h-[48px] py-1.5 px-3 text-left text-sm font-medium text-zinc-100 flex items-center justify-between min-w-0"
                         >
                           <span className="shrink-0 w-8 h-8 mr-2.5 rounded-lg grid place-items-center" style={{ background: `${proj.color || '#10b981'}26`, border: `1px solid ${proj.color || '#10b981'}55` }}>{proj.icon || '📁'}</span>
                           <div className="min-w-0 flex-1">
@@ -445,7 +445,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                             {totalMsgs}
                           </span>
                         </button>
-                        <button type="button" onClick={() => { setIconProjId(iconProjId === proj.id ? null : proj.id); setCustomIcon(''); }} aria-label={`Mudar ícone do projeto ${proj.name}`} title="Mudar ícone" className="min-h-[44px] min-w-[40px] text-base flex items-center justify-center">{proj.icon || '📁'}</button>
+                        <button type="button" onClick={() => { setIconProjId(iconProjId === proj.id ? null : proj.id); setCustomIcon(''); }} aria-label={`Mudar ícone do projeto ${proj.name}`} title="Mudar ícone" className="min-h-[48px] min-w-[48px] text-base flex items-center justify-center">{proj.icon || '📁'}</button>
                         <button
                           type="button"
                           onClick={() => {
@@ -453,7 +453,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                             setRenameProjValue(proj.name);
                           }}
                           aria-label={`Renomear projeto ${proj.name}`}
-                          className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-sky-300 flex items-center justify-center"
+                          className="min-h-[48px] min-w-[48px] text-zinc-500 hover:text-sky-300 flex items-center justify-center"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -462,7 +462,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           onClick={() => setConfirmDelete({ kind: 'project', id: proj.id, label: `o projeto “${proj.name}”, as suas conversas e as imagens desse projeto` })}
                           aria-label={`Eliminar projeto ${proj.name}`}
                           title="Eliminar projeto"
-                          className="min-h-[44px] min-w-[40px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
+                          className="min-h-[48px] min-w-[48px] text-zinc-500 hover:text-red-400 flex items-center justify-center"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -473,12 +473,12 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                     <div className="rounded-xl border border-white/10 bg-black/40 p-2 space-y-2" aria-label={`Ícone do projeto ${proj.name}`}>
                       <div className="flex flex-wrap gap-1.5">
                         {PROJECT_ICON_CHOICES.map((ic) => (
-                          <button key={ic} type="button" aria-label={`Usar ícone ${ic}`} onClick={() => { onUpdateProjectIcon?.(proj.id, ic); setIconProjId(null); }} className="min-h-[44px] min-w-[44px] rounded-lg bg-white/6 text-lg">{ic}</button>
+                          <button key={ic} type="button" aria-label={`Usar ícone ${ic}`} onClick={() => { onUpdateProjectIcon?.(proj.id, ic); setIconProjId(null); }} className="min-h-[48px] min-w-[48px] rounded-lg bg-white/6 text-lg">{ic}</button>
                         ))}
                       </div>
                       <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); const v = customIcon.trim().slice(0, 8); if (v) { onUpdateProjectIcon?.(proj.id, v); setIconProjId(null); } }}>
-                        <input value={customIcon} onChange={(e) => setCustomIcon(e.target.value)} placeholder="O teu ícone… ex.: 🚀" aria-label="Ícone personalizado" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-lg bg-black/60 border border-white/10 text-base text-zinc-100" />
-                        <button type="submit" className="min-h-[44px] px-3 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold">Usar</button>
+                        <input value={customIcon} onChange={(e) => setCustomIcon(e.target.value)} placeholder="O teu ícone… ex.: 🚀" aria-label="Ícone personalizado" className="flex-1 min-w-0 min-h-[48px] px-3 rounded-lg bg-black/60 border border-white/10 text-base text-zinc-100" />
+                        <button type="submit" className="min-h-[48px] px-3 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold">Usar</button>
                       </form>
                       <p className="text-[11px] text-zinc-500">Ou diz no chat: “muda o ícone do projeto para 🚀”.</p>
                     </div>
@@ -497,7 +497,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 onOpenSettingsSection('connections');
                 onClose();
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
             >
               <Plug className="w-4 h-4 text-emerald-400 shrink-0" />
               Conectores
@@ -510,7 +510,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 onOpenSettingsSection('all');
                 onClose();
               }}
-              className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
+              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
             >
               <Settings className="w-4 h-4 text-zinc-300 shrink-0" />
               Definições
@@ -524,7 +524,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
           <button
             type="button"
             onClick={() => setConfirmDelete({ kind: 'current', label: 'a conversa atual' })}
-            className="w-full min-h-[44px] px-3.5 rounded-xl bg-transparent border border-red-500/25 hover:bg-red-500/10 text-red-300 text-xs font-semibold flex items-center justify-center gap-2"
+            className="w-full min-h-[48px] px-3.5 rounded-xl bg-transparent border border-red-500/25 hover:bg-red-500/10 text-red-300 text-xs font-semibold flex items-center justify-center gap-2"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Apagar conversa atual

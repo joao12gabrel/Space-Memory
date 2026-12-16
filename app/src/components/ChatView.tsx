@@ -28,6 +28,8 @@ import {
   TriangleAlert,
   Handshake,
   ChevronDown,
+  MoreVertical,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { transcribeAudioWithGroq } from '../services/aiRouter';
 import { buildAnswerQuality } from '../services/answerQuality';
@@ -1089,6 +1091,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [chatMenuOpen, setChatMenuOpen] = useState(false); // v335 menu ⋯ profissional
   const [searchQuery, setSearchQuery] = useState('');
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameText, setRenameText] = useState('');
@@ -1598,7 +1601,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         {isDefaultProject(activeProject) ? <span className="flex-1 min-w-0" aria-hidden="true" /> : (
         <button type="button" onClick={() => { setRenameOpen((v) => !v); setRenameText(activeProject.name); }}
           aria-label="Renomear projeto atual" title="Toca para renomear o projeto"
-          className="flex-1 min-w-0 min-h-[36px] px-2 rounded-[10px] flex items-center gap-2 text-left hover:bg-white/6">
+          className="flex-1 min-w-0 min-h-[48px] px-2 rounded-xl flex items-center gap-2 text-left hover:bg-white/6">
           <span className="shrink-0 w-7 h-7 rounded-lg grid place-items-center text-sm" style={{ background: `${activeProject.color || '#10b981'}26`, border: `1px solid ${activeProject.color || '#10b981'}55` }}>{activeProject.icon || '💬'}</span>
           <span className="min-w-0">
             <span className="block truncate text-[13px] font-semibold text-zinc-100">{activeProject.name}</span>
@@ -1606,11 +1609,35 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </span>
         </button>
         )}
-        <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
-        <button type="button" onClick={() => { setSearchOpen((v) => !v); setSearchQuery(''); }} aria-label="Pesquisar na conversa"
-          className="min-h-[36px] min-w-[36px] rounded-[10px] text-zinc-300 hover:bg-white/8 hover:text-white flex items-center justify-center shrink-0">
-          {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
+        <button type="button" onClick={() => onCreateConversation()} aria-label="Nova conversa" title="Nova conversa" className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:bg-white/8 flex items-center justify-center shrink-0"><Plus className="w-5 h-5" /></button>
+        <button type="button" onClick={() => { setSearchOpen((v) => !v); setSearchQuery(''); setChatMenuOpen(false); }} aria-label="Pesquisar na conversa" aria-pressed={searchOpen}
+          className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:bg-white/8 hover:text-white flex items-center justify-center shrink-0">
+          {searchOpen ? <X className="w-5 h-5" /> : <Search className="w-5 h-5" />}
         </button>
+        <div className="relative shrink-0">
+          <button type="button" onClick={() => setChatMenuOpen((v) => !v)} aria-label="Mais opções da conversa" aria-haspopup="menu" aria-expanded={chatMenuOpen}
+            className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:bg-white/8 hover:text-white flex items-center justify-center">
+            <MoreVertical className="w-5 h-5" />
+          </button>
+          {chatMenuOpen && (
+            <>
+              <button type="button" aria-label="Fechar menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setChatMenuOpen(false)} />
+              <div role="menu" aria-label="Opções da conversa" className="absolute right-0 top-[calc(100%+6px)] z-50 w-[min(280px,calc(100vw-24px))] rounded-2xl border border-white/12 bg-[#0d1310] shadow-2xl shadow-black/70 p-2 space-y-1">
+                <p className="px-3 pt-1.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Conversa</p>
+                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); onCreateConversation(); }}><MessageSquarePlus className="w-4 h-4 text-emerald-400 shrink-0" /> Nova conversa</button>
+                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameConvText(activeConversation.title); setRenameConvOpen(true); }}><Pencil className="w-4 h-4 text-sky-400 shrink-0" /> Renomear conversa</button>
+                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setSearchOpen(true); }}><Search className="w-4 h-4 text-sky-400 shrink-0" /> Pesquisar na conversa</button>
+                {!isDefaultProject(activeProject) && (<>
+                  <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 border-t border-white/8">Projeto</p>
+                  <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameText(activeProject.name); setRenameOpen(true); }}><FolderKanban className="w-4 h-4 text-amber-400 shrink-0" /> Renomear projeto</button>
+                </>)}
+                <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 border-t border-white/8">Ferramentas</p>
+                <button type="button" role="menuitem" aria-pressed={webSearchEnabled} className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { onToggleWebSearch(); setChatMenuOpen(false); }}><Globe className="w-4 h-4 text-sky-400 shrink-0" /> Pesquisa na internet <span className="ml-auto text-xs font-bold text-zinc-400">{webSearchEnabled ? 'Ligada' : 'Desligada'}</span></button>
+                <button type="button" role="menuitem" aria-pressed={ideaOpen} className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setIdeaOpen((v) => !v); setChatMenuOpen(false); }}><Lightbulb className="w-4 h-4 text-amber-400 shrink-0" /> Ideias e melhorar pedido</button>
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       {renameConvOpen && (
@@ -1653,7 +1680,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         <div className="flex flex-wrap items-center gap-1.5" aria-label="Ícone do projeto">
           <span className="text-[11px] text-zinc-500 mr-1">Ícone:</span>
           {PROJECT_ICON_CHOICES.map((ic) => (
-            <button key={ic} type="button" aria-label={`Usar ícone ${ic}`} onClick={() => onUpdateProjectIcon?.(activeProject.id, ic)} className={`min-h-[40px] min-w-[40px] rounded-lg text-base ${activeProject.icon === ic ? 'bg-emerald-500/25 border border-emerald-400/50' : 'bg-white/6'}`}>{ic}</button>
+            <button key={ic} type="button" aria-label={`Usar ícone ${ic}`} onClick={() => onUpdateProjectIcon?.(activeProject.id, ic)} className={`min-h-[48px] min-w-[48px] rounded-lg text-base ${activeProject.icon === ic ? 'bg-emerald-500/25 border border-emerald-400/50' : 'bg-white/6'}`}>{ic}</button>
           ))}
           <span className="text-[11px] text-zinc-500">ou diz “muda o ícone do projeto para 🚀”</span>
         </div>
@@ -1662,15 +1689,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
 
       {searchOpen && (
-        <div className="w-full max-w-[768px] mx-auto px-3 py-2">
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Procurar mensagens nesta conversa…"
-            autoFocus
-            className="w-full min-h-[40px] px-3 rounded-xl bg-black/60 border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400"
-          />
+        <div className="w-full max-w-[768px] mx-auto px-3 py-2" role="search" aria-label="Pesquisar na conversa">
+          <label className="flex items-center gap-2 min-h-[48px] px-3 rounded-2xl bg-black/60 border border-sky-400/40 focus-within:border-sky-400">
+            <Search className="w-5 h-5 text-sky-400 shrink-0" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Procurar mensagens nesta conversa…"
+              aria-label="Procurar mensagens nesta conversa"
+              autoFocus
+              className="flex-1 min-w-0 bg-transparent text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+            />
+            {searchQuery && <span className="shrink-0 text-xs font-semibold text-zinc-400" aria-live="polite">{filteredMessages.length} {filteredMessages.length === 1 ? 'resultado' : 'resultados'}</span>}
+            {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Limpar pesquisa" className="min-h-[48px] min-w-[48px] -mr-2 rounded-xl text-zinc-400 hover:text-white flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>}
+          </label>
+          {searchQuery && filteredMessages.length === 0 && <p className="px-2 pt-2 text-xs text-zinc-500">Sem mensagens com “{searchQuery}” nesta conversa. Limpa a pesquisa para veres tudo outra vez.</p>}
         </div>
       )}
 
@@ -2036,14 +2070,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoCapitalize="sentences"
               spellCheck={false}
               placeholder="Escreve, cola um link/YouTube ou dita… (@foto, /myphotos, -fundo noite)"
-              className="sm-composer-input w-full max-h-36 min-h-[40px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
+              className="sm-composer-input w-full max-h-36 min-h-[48px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
               aria-label="Anexar imagem, vídeo ou ficheiro"
-              className="min-h-[40px] min-w-[40px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-[48px] min-w-[48px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
             >
               <Plus className="w-5 h-5" />
             </button>
@@ -2053,7 +2087,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onClick={onToggleWebSearch}
               aria-label={webSearchEnabled ? 'Pesquisa web automática ativa' : 'Pesquisa web desligada'}
               title={webSearchEnabled ? 'Pesquisa na internet ativa' : 'Pesquisa na internet desligada'}
-              className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 webSearchEnabled
                   ? 'bg-sky-500/18 text-sky-300 border border-sky-400/30'
                   : 'bg-white/4 text-zinc-500'
@@ -2068,20 +2102,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
               aria-label="Ideias e melhorar o meu pedido"
               aria-pressed={ideaOpen}
               title="💡 Sugestões conforme o tema"
-              className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${ideaOpen ? 'bg-amber-400 text-zinc-950' : 'bg-amber-400/12 text-amber-300 border border-amber-400/30'}`}
+              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${ideaOpen ? 'bg-amber-400 text-zinc-950' : 'bg-amber-400/12 text-amber-300 border border-amber-400/30'}`}
             >
               <Lightbulb className="w-4 h-4" />
             </button>
 
 
-              <button type="button" onClick={() => onReasoningModeChange(reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic')} aria-label="Modo de raciocínio" title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className="min-h-[40px] px-2.5 rounded-full hover:bg-white/8 text-zinc-400 hover:text-zinc-100 text-[11px] font-semibold shrink-0">{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
+              <button type="button" onClick={() => onReasoningModeChange(reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic')} aria-label="Modo de raciocínio" title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className="min-h-[48px] px-2.5 rounded-full hover:bg-white/8 text-zinc-400 hover:text-zinc-100 text-[11px] font-semibold shrink-0">{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
               <div className="flex-1" />
             <button
               type="button"
               onClick={() => void handleVoiceToggle()}
               disabled={transcribing}
               aria-label={listening ? 'Parar ditado' : 'Ditar por voz'}
-              className={`min-h-[40px] min-w-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 listening
                   ? 'bg-red-500 text-white'
                   : transcribing
@@ -2105,7 +2139,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onClick={handleSend}
               disabled={(!input.trim() && attachments.length === 0) || isThinking}
               aria-label="Enviar mensagem"
-              className="min-h-[40px] min-w-[40px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
+              className="min-h-[48px] min-w-[48px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
             >
               <ArrowUp className="w-5 h-5 stroke-[2.5]" />
             </button>
