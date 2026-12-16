@@ -12,6 +12,7 @@ import { callStructuredModel } from './aiRouter';
 import type { AppSettings } from '../types/spaceMemory';
 import type { Studio3DProject } from './studio3d';
 import { diagnoseHybridFixes, type HybridFixSuggestion } from './hybridFix';
+import { aiRolesNote } from './fpsLife'; // v298 papéis especializados
 
 export const aiGameValidationVersion = 'ia-pontos-certos-criacao-jogo-v296';
 
@@ -182,7 +183,7 @@ export async function validateGameWithAi(settings: AppSettings, input: {
   const primary = await callStructuredModel(settings, { system, user, imageDataUrl: input.imageDataUrl, timeoutMs: 20000, prefer: 'gemini' });
   if (!primary) {
     return { ran: false, model: '', ms: Date.now() - started, verdict: null,
-      note: 'Validação IA: não — sem modelo/chave disponível agora; ficou a validação local (dados × plano), sem fingir visão nem modelo.' };
+      note: `Validação IA: não — sem modelo/chave disponível agora; ficou a validação local (dados × plano), sem fingir visão nem modelo. ${aiRolesNote({})}` };
   }
   let verdict = parseAiValidationJson(primary.text);
   let criticModel = ''; let judgeModel = '';
@@ -213,7 +214,7 @@ export async function validateGameWithAi(settings: AppSettings, input: {
       note: `Validação IA: sim (${primary.label}, ${(ms / 1000).toFixed(1)}s) mas a resposta não veio em JSON válido — não apliquei nada dela; ficou a validação local.` };
   }
   return { ran: true, model: primary.label, ms, verdict, criticModel, judgeModel,
-    note: `Validação IA: sim, perfil Super na criação de jogo (o seletor do chat fica como está) — ${primary.label}${criticModel ? ` + crítico ${criticModel}` : ' (crítico sem rota disponível)'}${judgeModel ? ` + juiz ${judgeModel}` : ''} (${(ms / 1000).toFixed(1)}s). ${verdict.agrees ? 'Concorda com a classificação local' : `Diverge: género certo seria ${verdict.genre}`} (confiança do modelo ${verdict.confidence}%).${verdict.missing.length ? ` Falta: ${verdict.missing.join(', ')}.` : ''}${verdict.divergent.length ? ` Divergente: ${verdict.divergent.join(', ')}.` : ''}` };
+    note: `Validação IA: sim, perfil Super na criação de jogo (o seletor do chat fica como está) — ${primary.label}${criticModel ? ` + crítico ${criticModel}` : ' (crítico sem rota disponível)'}${judgeModel ? ` + juiz ${judgeModel}` : ''} (${(ms / 1000).toFixed(1)}s). ${aiRolesNote({ primary: primary.label, critic: criticModel || undefined, vision: !!input.imageDataUrl, judge: judgeModel || undefined })} ${verdict.agrees ? 'Concorda com a classificação local' : `Diverge: género certo seria ${verdict.genre}`} (confiança do modelo ${verdict.confidence}%).${verdict.missing.length ? ` Falta: ${verdict.missing.join(', ')}.` : ''}${verdict.divergent.length ? ` Divergente: ${verdict.divergent.join(', ')}.` : ''}` };
 }
 
 // ---------- visão da cena aplicada ----------

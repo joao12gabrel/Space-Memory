@@ -108,7 +108,7 @@ export const controlsSummary=(id?:string)=>{const p=controlProfile(id);const par
  if(p.touch[1].hint)parts.push(`X/J ${p.touch[1].hint}`); if(p.touch[2].hint)parts.push(`Y/E ${p.touch[2].hint}`);
  if(p.runHint!=='—')parts.push(`Shift/LT ${p.runHint.toLowerCase()}`); if(p.crouchHint!=='—')parts.push(`C/B ${p.crouchHint.toLowerCase()}`);
  parts.push('Q câmara','P pausa','R reiniciar');
- if(p.id==='fps')parts.push('Tab/V trocar arma','L recarregar','O espectador','B placar');
+ if(p.id==='fps')parts.push('Tab/V trocar arma','L recarregar','segurar Q/RB mirar','C/B agachar','encostar à parede/cobertura no botão do preview','O espectador','B placar'); // v298 FPS com vida
  if(p.id==='sandbox-sports-shooter')parts.push('F/RT disparar','L recarregar','Tab/V trocar arma'); // v292
  return parts.join(' · ')+ ' · gamepad standard';}; // v273 só controlos deste género
 export function validateGameControls():boolean{
@@ -128,5 +128,5 @@ export function validateGameControls():boolean{
   &&controlProfileFromText('Minecraft + futebol sem tiros')==='sandbox-sports'
   &&actionForKey(controlProfile('sandbox-sports-shooter'),'f')==='shoot'&&actionForKey(controlProfile('sandbox-sports-shooter'),'j')==='attack'
   &&controlsSummary('sandbox-sports-shooter').includes('F/RT disparar')
-  &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar');
+  &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar')&&controlsSummary('fps').includes('mirar')&&controlsSummary('fps').includes('agachar');
 }

@@ -27,7 +27,8 @@ import { CREATOR_HELP, applyCreatorCommand, isGameCreationPrompt, parseCreatorCo
 import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './services/gameCreatorSkill'; // skill-criador-jogos-zero-fontes-datasets-imagem-v217
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
-import { captureSceneImage, confidenceLine, currentHybridProblems, feedbackRulesNote, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
+import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
+import { appliedLearningNote, recordGenreDiagnosis } from './services/fpsLife'; // v298 autoaprendizagem no ciclo
 import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
@@ -268,7 +269,7 @@ async function aiGameCheckNote(settings: AppSettings, input: {
   const genreKnown = !!input.genre && !/adventure|generic/i.test(input.genre);
   const local = verifiedConfidence({ prompt: input.prompt, genreKnown, relevantSources: input.relevantSources, diagnosisClean: problems.length === 0 });
   const need = needsAiValidation({ prompt: input.prompt, confidence: local.score, hybridProblems: problems.length });
-  const learned = feedbackRulesNote(input.prompt);
+  const learned = [appliedLearningNote(input.prompt), recordGenreDiagnosis(input.genre, problems.length)].filter(Boolean).join('\n'); // v298 aplica aprendido + mede diagnóstico (feedbackRulesNote continua no validador)
   if (!need.needed) {
     return `\n${confidenceLine(local, 'Validação IA: não foi preciso chamar modelo — confiança já verificada alta por provas locais.')}${learned ? `\n${learned}` : ''}`;
   }

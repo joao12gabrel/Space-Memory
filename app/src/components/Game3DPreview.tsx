@@ -32,6 +32,7 @@ import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, sto
 import { recordTestFeedback } from '../services/gameCamera';
 import { carRoutePoints, pedestrianRoutePoints, stepPedestrian, stepTrafficCar } from '../services/cityLife'; // v297 cidade viva
 import { loadYuka, yukaSteeringVelocity } from '../services/auxEngine'; // v297 Yuka preguiçoso // v256 feedback de cada teste
+import { viewmodelPose, viewmodelState } from '../services/fpsLife'; // v298 braço+arma 1ª pessoa
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
@@ -81,7 +82,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const [showControls,setShowControls]=useState(false); const [showMore,setShowMore]=useState(false); // v273 HUD limpo: secundários atrás de ⋯
   const [padName,setPadName]=useState('');
   const [isFullscreen,setIsFullscreen]=useState(false);
-  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables} as Record<string,number>});
+  const [hud,setHud]=useState({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing' as Runtime['state'],message:'',distance:0,coins:0,px:0,pz:0,collected:[] as string[],actors:{} as Record<string,{x:number;z:number;dead:boolean;health:number}>,spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[] as KillFeedEntry[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables} as Record<string,number>,vm:'idle'});
   const [menuOpen,setMenuOpen]=useState(logic.menuEnabled); const menuOpenRef=useRef(logic.menuEnabled); // v218 menu inicial
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
@@ -152,7 +153,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const startAudio=useCallback(()=>{ if(audioStartedRef.current||!audioProfileRef.current.enabled)return; audioStartedRef.current=true; startSceneAudio(audioProfileRef.current); },[]);
   const sfx=useCallback((event:AudioEvent)=>{ startAudio(); playGameAudio(audioProfileRef.current,event); },[startAudio]);
 
-  const restart=useCallback(()=>{feedbackPausedRef.current=false;setFeedbackOpen(false);setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables}});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
+  const restart=useCallback(()=>{feedbackPausedRef.current=false;setFeedbackOpen(false);setPaused(false);pausedRef.current=false;menuOpenRef.current=false;setMenuOpen(false);setHud({score:0,lives:game.lives,health:logic.hud.healthMax,state:'playing',message:'',distance:0,coins:0,px:0,pz:0,collected:[],actors:{},spectator:false,spectatorId:'',spectatorName:'',freeCam:false,dead:false,respawnLeft:0,ammo:logic.systems.magazineSize,reserve:logic.systems.reserveAmmo,reloading:false,feed:[],deathReason:'',roundLeft:logic.systems.roundTimerSeconds,checkpoint:'',camYaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,camPitch:logic.blueprint?.camera?.pitch??game.cameraPitch??24,camZoom:logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,camX:0,camY:0,camZ:0,stamina:100,missionLabel:'',vars:{...logic.variables},vm:'idle'});setRunId(v=>v+1);beginCountdown();},[game.lives,beginCountdown]);
   const togglePause=useCallback(()=>{setPaused(p=>{pausedRef.current=!p;return !p;});},[]);
   const feedbackPausedRef=useRef(false); // v261 feedback pausa o jogo
   const toggleFeedback=useCallback((open?:boolean)=>{setFeedbackOpen(prev=>{const next=open??!prev;
@@ -630,7 +631,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         if(pressed.has('jump')&&phys.body.vy>2){playGameAudio(audioProfileRef.current,'jump');fireLogic('jump',now);}
         if(phys.landed&&phys.impact>4.5){navigator.vibrate?.(18);if(phys.impact>8)say('🦶 Aterragem forte',now);}
         // v231 sem mensagem de obstaculo: para/sobe rampa em silencio
-        if(pressed.has('camera')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB alterna atrás/frente/lado/topo
+        if(pressed.has('camera')&&!(profileId==='fps'&&perspectiveRef.current==='first')){rt.cameraMode=nextCameraFollowMode(rt.cameraMode);say(`📷 ${CAMERA_FOLLOW_LABEL[rt.cameraMode]} do jogador`,now);} // v215 📷/Q/RB · v298 no FPS 1ª pessoa segurar câmara = mirar
         // v283 acoes do genero primeiro: pesca lancar/recolher e futebol
         // chutar/passar nunca caem no ataque generico (arma/inimigo/pontos).
         if(profileId==='fishing'&&!rt.spectator&&(pressed.has('attack')||pressed.has('interact'))){
@@ -782,7 +783,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const dist=Math.floor(rt.distance);if(frame%8===0||rt.state!=='playing')setHud(prev=>({score:rt.score,lives:rt.lives,health:rt.health,state:rt.state,message,distance:dist,coins:rt.coins,px:rt.body.x,pz:rt.body.z,collected:[...rt.collected],actors:Object.fromEntries([...rt.actors.entries()].map(([id,a])=>[id,{x:a.x,z:a.z,dead:a.dead,health:a.health}])),
             spectator:rt.spectator,spectatorId:rt.spectatorId,spectatorName:project.objects.find(o=>o.id===rt.spectatorId)?.name||'',freeCam:rt.freeCam,dead:rt.dead,
             respawnLeft:rt.dead?respawnSecondsLeft(now,rt.respawnAt):0,ammo:rt.ammo.magazine,reserve:rt.ammo.reserve,reloading:now<rt.ammo.reloadingUntil,
-            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),camX:rt.camX,camY:rt.camY,camZ:rt.camZ})); // v218 minimapa/GPS/moedas
+            feed:[...rt.feed],stamina:Math.round(rt.stamina),missionLabel:rt.missionLabel,vars:{...rt.blueprintVars},deathReason:rt.deathReason,roundLeft:roundSecondsLeft(rt.elapsed,logic.systems),checkpoint:rt.checkpoint?.label||'',camYaw:rt.cameraYaw,camPitch:perspectiveRef.current==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),camZoom:perspectiveRef.current==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),camX:rt.camX,camY:rt.camY,camZ:rt.camZ,vm:viewmodelState({firing:now<rt.attackUntil,reloading:now<rt.ammo.reloadingUntil,aiming:profileId==='fps'&&perspectiveRef.current==='first'&&active.has('camera'),crouching:active.has('crouch'),inCover:inCoverRef.current,sprinting:active.has('run'),moving:Math.hypot(rt.body.vx,rt.body.vz)>0.45})})); // v218 · v298 viewmodel
       }
 
       const endlessWorld=world.mode==='endless';
@@ -1287,8 +1288,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {weaponsOn&&!menuOpen&&<div className="absolute inset-0 z-[16] pointer-events-none" aria-label={perspective==='first'?'Mira e arma em primeira pessoa':'Mira central e arma'} data-crosshair="mira-hibrido-v262">
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-white text-3xl font-black drop-shadow-[0_1px_5px_rgba(0,0,0,.95)]" aria-hidden>+</div>
         {perspective!=='first'&&<p className="absolute right-[8%] bottom-[18%] text-[11px] font-black text-white bg-black/60 rounded-full px-2.5 py-1">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>}
-        {perspective==='first'&&<div className="absolute right-[8%] bottom-[16%] rotate-[-8deg] text-right drop-shadow-[0_6px_10px_rgba(0,0,0,.8)]">
-          <svg viewBox="0 0 220 150" className="w-[min(42vw,210px)] h-auto" role="img" aria-label={`Arma 3D ${weaponAt(weaponIndex).name}`} data-weapon-viewmodel="arma-3d-sem-emoji-v257">
+        {perspective==='first'&&(()=>{const pose=viewmodelPose((hud.vm||'idle') as any);return <div className="absolute right-[8%] bottom-[16%] text-right drop-shadow-[0_6px_10px_rgba(0,0,0,.8)] transition-transform duration-150" style={{transform:`translate(${pose.x}px,${pose.y}px) rotate(${pose.rotate}deg) scale(${pose.scale})`}} data-viewmodel-state={hud.vm||'idle'} aria-label={`Braço e arma: ${pose.label}`}>
+          <svg viewBox="0 0 220 150" className="w-[min(42vw,210px)] h-auto" role="img" aria-label={`Braço do jogador com ${weaponAt(weaponIndex).name}`} data-weapon-viewmodel="braco-arma-fps-vida-v298">
+            <path d="M220 150 L150 150 L96 104 L118 82 L168 116 L220 118 Z" fill="#14532d" stroke="#052e16" strokeWidth="4" strokeLinejoin="round"/><path d="M150 150 L96 104 L118 82 L142 100 L176 150 Z" fill="#f0c297" stroke="#92400e" strokeWidth="3" strokeLinejoin="round"/><ellipse cx="104" cy="96" rx="17" ry="13" transform="rotate(-32 104 96)" fill="#f0c297" stroke="#92400e" strokeWidth="3"/>
             <defs><linearGradient id="sm-gun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e2e8f0"/><stop offset=".45" stopColor="#475569"/><stop offset="1" stopColor="#111827"/></linearGradient></defs>
             {weaponAt(weaponIndex).id==='faca'||weaponAt(weaponIndex).id==='espada' ? <><path d="M55 118 L178 28 L196 18 L188 42 L82 132 Z" fill="url(#sm-gun)" stroke="#0f172a" strokeWidth="4"/><rect x="28" y="112" width="58" height="18" rx="8" transform="rotate(-38 57 121)" fill="#3f2a18"/></>
             : weaponAt(weaponIndex).id==='arco' ? <><path d="M150 8 Q205 75 150 142" fill="none" stroke="#7c4a21" strokeWidth="10" strokeLinecap="round"/><path d="M150 8 L92 75 L150 142" fill="none" stroke="#e2e8f0" strokeWidth="3"/><path d="M70 75 H188" stroke="#cbd5e1" strokeWidth="5"/><path d="M188 75 l-18-8 v16 Z" fill="#e2e8f0"/></>
@@ -1297,7 +1299,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             : <><path d="M38 92 L150 58 L206 48 L210 66 L158 82 L142 128 L104 138 L92 96 L48 112 Z" fill="url(#sm-gun)" stroke="#020617" strokeWidth="4" strokeLinejoin="round"/><rect x="150" y="38" width="34" height="12" rx="4" transform="rotate(-8 167 44)" fill="#111827"/><circle cx="202" cy="57" r="6" fill="#020617"/><path d="M104 96 L142 86 L132 132 L104 138 Z" fill="#1f2937"/></>}
           </svg>
           <p className="text-[11px] font-black text-white bg-black/55 rounded-full px-2 py-0.5 inline-block">{weaponAt(weaponIndex).name} · {hud.ammo}/{hud.reserve}</p>
-        </div>}
+        </div>;})()}
       </div>}
       {!menuOpen&&<button type="button" onClick={()=>toggleFeedback()} aria-expanded={feedbackOpen} aria-label="Feedback deste teste (pausa o jogo)"
         className="absolute z-20 left-3 bottom-[min(52vw,196px)] min-h-[44px] min-w-[44px] px-2 rounded-full bg-black/60 backdrop-blur border border-white/25 text-sm font-black">⭐{feedbackOpen?' ⏸':''}</button>}
