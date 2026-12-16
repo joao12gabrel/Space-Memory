@@ -19,7 +19,7 @@ import { callStructuredModel } from './aiRouter';
 import { guessResearchGenre } from './researchMemory';
 import type { AppSettings } from '../types/spaceMemory';
 
-export const visualGameReferencesVersion = 'referencias-visuais-genero-comparacao-cena-v302';
+export const visualGameReferencesVersion = 'referencias-visuais-genero-comparacao-cena-v306';
 
 export interface VisualReference {
   kind: 'imagem' | 'youtube';
@@ -143,7 +143,7 @@ export async function collectVisualReferences(settings: AppSettings, prompt: str
 }
 
 // ---------- aprendizagem por género (como a pesquisa de texto) ----------
-const KEY = 'space-memory-visual-refs-v302';
+const KEY = 'space-memory-visual-refs-v306';
 function loadAll(): LearnedVisualRefs[] {
   try { const raw = localStorage.getItem(KEY); const list = raw ? JSON.parse(raw) : []; return Array.isArray(list) ? list.filter((r) => r && r.genre) : []; }
   catch { return []; }
