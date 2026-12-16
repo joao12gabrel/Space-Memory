@@ -4004,7 +4004,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       </div>
 
       {/* Barra de ferramentas inferior do Editor com scroll horizontal suave */}
-      <nav aria-label="Ferramentas do editor" className="editor-nav border-t border-white/10 bg-[#070a09] px-2 py-1.5 flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0 min-w-0 md:justify-center">
+      <nav aria-label="Ferramentas do editor" className="editor-nav border-t border-white/10 bg-[#070a09] px-1 py-1.5 flex items-stretch gap-0.5 shrink-0 min-w-0 max-w-full">
         {(
           [
             { id: 'objects', label: 'Objetos', icon: Shapes },
@@ -4037,12 +4037,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
                 dragModeRef.current = 'none';
                 isDrawingRef.current = false;
               }}
-              className={`min-h-[46px] min-w-[56px] sm:min-w-[62px] px-1.5 sm:px-2 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium shrink-0 transition-colors ${
+              className={`min-h-[48px] flex-1 min-w-0 px-0.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[10px] sm:text-[11px] font-medium transition-colors ${
                 active ? 'bg-emerald-500/18 text-emerald-300' : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span className="whitespace-nowrap">{tab.label}</span>
+              <span className="max-w-full truncate">{tab.label}</span>
             </button>
           );
         })}

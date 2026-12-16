@@ -1012,7 +1012,7 @@ export const DrawingStudio: React.FC<{
     if (scroll) scrollToCanvas();
   };
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
-    <button type="button" onClick={() => activateTool(t, t === 'paint' || t === 'clone' || t === 'fill')} aria-pressed={tool === t} className={`min-h-[48px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
+    <button type="button" onClick={() => activateTool(t, t === 'paint' || t === 'clone' || t === 'fill')} aria-pressed={tool === t} className={`min-h-[48px] min-w-0 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4 shrink-0" /><span className="truncate">{label}</span></button>
   );
 
   const requestClose = () => {
@@ -1060,8 +1060,14 @@ export const DrawingStudio: React.FC<{
           </div>
         </div>
 
+        {/* v343 ferramentas rápidas sempre visíveis: lápis no primeiro ecrã, sem corte à direita (scroll contido) */}
+        {!wide && (
+          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-2 max-w-full" aria-label="Ferramentas rápidas de desenho">
+            {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('hand', 'Mover', Hand)}
+          </div>
+        )}
         {wide && (
-          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border border-white/10 bg-white/[0.04] p-2">
+          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-2 max-w-full">
             {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('paint', 'Pintura', Paintbrush)}{toolBtn('clone', 'Clone', Copy)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('hand', 'Mover', Hand)}
             <button type="button" onClick={autoCorrectLast} className="min-h-[48px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">✨ Auto-corrigir</button>
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
@@ -1158,7 +1164,7 @@ export const DrawingStudio: React.FC<{
           )}
         </section>
 
-        <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-3 gap-1.5">
+        <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-2 min-[420px]:grid-cols-3 gap-1.5">
           {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde de tinta', PaintBucket)}{toolBtn('paint', '🎨 Pintura realista', Paintbrush)}{toolBtn('clone', '🧬 Clone stamp', Copy)}{toolBtn('recolor', 'Recolorir traço', Palette)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
           <button type="button" onClick={undo} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
           <button type="button" onClick={redo} disabled={!future.length} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>

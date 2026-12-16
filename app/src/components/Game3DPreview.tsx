@@ -22,6 +22,7 @@ import { cameraRelativeVelocity, screenInputVelocity, charSwapPhase, nextWeaponI
 import { finishReload, fireAmmo, makeAmmo, nextSpectatorId, powerupActive, powerupAt, pushKillFeed, respawnReadyAt, respawnSecondsLeft, roundExpired, roundSecondsLeft, shouldEnterSpectator, startReload, teamForRole, type AmmoState, type KillFeedEntry } from '../services/gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua-controlos-v225
 import { gameControlsVisible, previewTimeOfDay } from '../services/phoneTestFixes'; // v338
+import { previewCameraZoom } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe';
 import { ambientLifeFor, animSpeedForVelocity } from '../services/movementLife'; // v303 velocidade/vida // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
@@ -954,7 +955,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         let yawDiff=((targetYaw-rt.cameraYaw+540)%360)-180;
         if(Math.abs(yawDiff)>2)rt.cameraYaw+=yawDiff*Math.min(1,dt*1.6);}
       const swapPh=rt.pendingSwapId?charSwapPhase(now-rt.swapStart):null;
-      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(0,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:(logic.blueprint?.camera?.pitch??game.cameraPitch??24))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:(firstPerson?0.22:(endlessWorld?1.62:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35)))*(swapPh?.zoomMul||1),firstPerson}; // v235 1a pessoa nos olhos, sem corpo a tapar
+      const firstPerson=perspectiveRef.current==='first'&&!rt.spectator; const cam={yaw:rt.cameraYaw,pitch:firstPerson?swipePitch(0,swipeRef.current.pitchOffset):swipePitch(followCameraPitch(rt.cameraMode,endlessWorld?24:(logic.blueprint?.camera?.pitch??game.cameraPitch??24))+(swapPh?.pitchAdd||0),swipeRef.current.pitchOffset),zoom:previewCameraZoom(endlessWorld?1.12:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),firstPerson)*(swapPh?.zoomMul||1),firstPerson}; // v235 1a pessoa nos olhos, sem corpo a tapar
       runtimeProjectRef.current=runtimeProject; runtimeCameraRef.current=cam; runtimeFrameRef.current=frame; // v212 Three.js lê o estado físico
       // v204 céu a sério: azul, horizonte claro, sol e nuvens (nunca preto)
       if(threeActiveRef.current){ctx.clearRect(0,0,W,H);} // v212 cena é Three.js; canvas só partículas/pausa
@@ -1095,9 +1096,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
   return (
     <div ref={rootRef} data-game-preview="memoria-semantica-recast-mapa-projeto-partilha-v238 casas-portas-escadas-subterraneo-folego-missoes-projeto-v237 imagem-personagem-nome-vida-primeira-terceira-cover-preview-feedback-v235 pes-chao-personagens-variados-export-pwa-apk-v234 rapier-kaykit-kenney-v233 morte-mensagens-ambiente-contagem-publico-v232 sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 swipe-opcional-lava-mortal-agua-aviso-v230 skins-acessorios-armas-veiculos-fontes-glb-v229 glb-npc-inimigo-heroi-bracos-swipe-camara-v228 soco-fisica-sem-atravessar-vida-hud-opcional-v227 agua-real-todos-glb-cara-heroi-chat-opcional-v226 modo-espectador-sistemas-tradicionais-v224 comandos-ecra-troca-arma-personagem-chuva-v223 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218 camara-segue-frente-tras-toast-v215 preview-threejs-personagem-mapa-realista-v212 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 fisicas-terreno-camara-sprites-3ias-v200 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195"
-      className="fixed inset-0 z-50 text-zinc-100 overflow-hidden" style={{background:'linear-gradient(180deg,#1d6fd1 0%,#9fd3f2 55%,#cfe8d8 100%)'}} role="dialog" aria-label="Jogo em tela cheia">
+      className="fixed inset-0 z-[80] text-zinc-100 overflow-hidden" data-preview="lista-ux-teste-passo-v343" style={{background:'linear-gradient(180deg,#1d6fd1 0%,#9fd3f2 55%,#cfe8d8 100%)'}} role="dialog" aria-label="Jogo em tela cheia">
       <style>{`[role=dialog] button{min-height:44px;min-width:44px}`}</style>
-      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear',timeOfDay:previewTimeOfDay(profileId,normalizeWorld3D(project.world).timeOfDay) as any}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:logic.perspective==='first'?0.22:(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35),firstPerson:logic.perspective==='first'} as any}
+      {player&&threeActive&&<ThreeViewport project={{...project,world:{...normalizeWorld3D(project.world),weather:rainOn?'rain':'clear',timeOfDay:previewTimeOfDay(profileId,normalizeWorld3D(project.world).timeOfDay) as any}}} frame={0} camera={{yaw:logic.blueprint?.camera?.yaw??game.cameraYaw??0,pitch:logic.perspective==='first'?0:(logic.blueprint?.camera?.pitch??game.cameraPitch??24),zoom:previewCameraZoom(logic.blueprint?.camera?.zoom??game.cameraZoom??1.35,logic.perspective==='first'),firstPerson:logic.perspective==='first'} as any}
         quality={loadQuality()} imageById={imageById} focusId={hud.spectator?(hud.freeCam?'__spectator_cam__':hud.spectatorId||activeId||player.id):activeId||player.id} onError={()=>setThreeFailed(true)}
         projectRef={runtimeProjectRef} cameraRef={runtimeCameraRef} frameRef={runtimeFrameRef} weaponId={weaponsOn?weaponAt(weaponIndex).id:'punho'}
         className="absolute inset-0 block w-full h-full touch-none" />}
@@ -1135,7 +1136,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         else if(logic.hud.scoreEnabled&&(profileId==='platform'||profileId==='puzzle'))parts.push(`🏆 ${hud.score}`);
         if(logic.hud.coinsEnabled&&logic.coinsEnabled&&hudGenre==='adventure')parts.push(`🪙 ${hud.coins}`);
         if(hud.power)parts.push(hud.power);
-        return parts.length?<div className="absolute z-20 top-[64px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 max-w-[92vw]"><p className="truncate px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur border border-white/20 text-sm font-black" aria-label="Estado do jogo">{parts.join('  ·  ')}</p>{hud.endlessMission&&<p className="truncate px-3 py-0.5 rounded-full bg-black/45 backdrop-blur text-[11px] font-bold text-emerald-200">{hud.endlessMission}</p>}</div>:null;})()}
+        return parts.length?<div className="absolute z-20 top-[64px] left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 w-[min(92vw,560px)] pointer-events-none"><p className="truncate px-3.5 py-1.5 rounded-full bg-black/60 backdrop-blur border border-white/20 text-sm font-black" aria-label="Estado do jogo">{parts.join('  ·  ')}</p>{hud.endlessMission&&<p className="truncate px-3 py-0.5 rounded-full bg-black/45 backdrop-blur text-[11px] font-bold text-emerald-200">{hud.endlessMission}</p>}</div>:null;})()}
       {/* v315 zona baixo-centro: arma atual + munições grandes, toca/desliza para trocar */}
       {weaponsOn&&logic.systems.ammoEnabled&&weaponAt(weaponIndex).magazine>0&&!menuOpen&&<button type="button" aria-label={`Arma atual ${weaponAt(weaponIndex).name}, munições ${hud.ammo} de ${hud.reserve}. Tocar para trocar de arma`}
         onClick={()=>{startAudio();weaponRequestRef.current=true;}}
@@ -1146,9 +1147,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <span className={`block text-2xl leading-none font-black ${hud.ammo===0?'text-red-400':hud.ammo<=3?'text-amber-300':'text-white'}`}>{hud.reloading?'A recarregar…':<>{hud.ammo}<span className="text-base text-zinc-400"> / {hud.reserve}</span></>}</span>
       </button>}
 
-      {logic.hud.healthEnabled&&!(profileId==='endless'&&!hybridShooter)&&logic.hud.healthStyle!=='bar'&&<p className="absolute z-20 top-[64px] left-3 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur border border-white/20 font-black flex items-center gap-1" aria-label={`Vida ${Math.round(hud.health)} de ${logic.hud.healthMax}`}>
+      {logic.hud.healthEnabled&&!(profileId==='endless'&&!hybridShooter)&&logic.hud.healthStyle!=='bar'&&<p className="absolute z-20 top-[118px] left-3 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur border border-white/20 font-black flex items-center gap-1" aria-label={`Vida ${Math.round(hud.health)} de ${logic.hud.healthMax}`}>
         {logic.hud.healthStyle==='hearts'?Array.from({length:5},(_,i)=><Heart key={i} className="w-4 h-4" style={{color:i<heartsFilled(hud.health,logic.hud.healthMax)?logic.hud.healthColor:'rgba(255,255,255,.25)'}} fill={i<heartsFilled(hud.health,logic.hud.healthMax)?logic.hud.healthColor:'transparent'}/>):<>{logic.hud.healthIcon} {Math.round(hud.health)}/{logic.hud.healthMax}</>}</p>}
-      {logic.hud.healthEnabled&&!(profileId==='endless'&&!hybridShooter)&&logic.hud.healthStyle==='bar'&&<div className="absolute z-20 top-[64px] left-3 w-[min(38vw,200px)]" role="meter" aria-label="Barra de vida" aria-valuemin={0} aria-valuemax={logic.hud.healthMax} aria-valuenow={Math.round(hud.health)}>
+      {logic.hud.healthEnabled&&!(profileId==='endless'&&!hybridShooter)&&logic.hud.healthStyle==='bar'&&<div className="absolute z-20 top-[118px] left-3 w-[min(38vw,200px)]" role="meter" aria-label="Barra de vida" aria-valuemin={0} aria-valuemax={logic.hud.healthMax} aria-valuenow={Math.round(hud.health)}>
         <div className="flex items-center gap-1.5 text-[11px] font-black drop-shadow">
           {logic.hud.healthIconUrl?<img src={logic.hud.healthIconUrl} alt="" className="w-5 h-5 rounded object-cover"/>:<span aria-hidden>{logic.hud.healthIcon}</span>}
           <span>{Math.round(hud.health)}/{logic.hud.healthMax} · {Math.round(healthPercent(hud.health,logic.hud.healthMax))}%</span></div>
@@ -1159,13 +1160,13 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
           <div className="absolute inset-0" style={{background:'repeating-linear-gradient(90deg,transparent 0 18px,rgba(0,0,0,.55) 18px 20px)'}}/>
         </div>
       </div>}
-      {profileId==='fighting'&&(()=>{const rival=project.objects.find(o=>o.role==='enemy'&&o.visible);const rivalMax=rival?.actorHealth??10;const rivalHp=rival?Math.max(0,hud.actors[rival.id]?.health??rivalMax):rivalMax;const rivalPct=Math.round(rivalHp/rivalMax*100);return <div className="absolute z-20 top-[64px] right-3 w-[min(38vw,200px)]" role="meter" aria-label={`Vida do rival ${rivalPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rivalPct}>
+      {profileId==='fighting'&&(()=>{const rival=project.objects.find(o=>o.role==='enemy'&&o.visible);const rivalMax=rival?.actorHealth??10;const rivalHp=rival?Math.max(0,hud.actors[rival.id]?.health??rivalMax):rivalMax;const rivalPct=Math.round(rivalHp/rivalMax*100);return <div className="absolute z-20 top-[118px] right-3 w-[min(38vw,200px)]" role="meter" aria-label={`Vida do rival ${rivalPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={rivalPct}>
         <div className="flex items-center justify-end gap-1.5 text-[11px] font-black drop-shadow"><span>🥊 Ronda {hud.vars.ronda||1}/3 · Vitórias {hud.vars.vitorias_jogador||0}–{hud.vars.vitorias_rival||0} · Rival {rivalPct}%</span></div>
         <div className="relative h-3.5 rounded-[4px] bg-black/70 border border-white/40 overflow-hidden shadow-lg"><div className="absolute inset-y-0 right-0 bg-violet-400 transition-[width] duration-200" style={{width:`${rivalPct}%`}}/></div>
       </div>;})()}
-      {!!hud.message&&<div className="absolute z-20 top-[152px] left-1/2 max-w-[92vw] text-center -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
-      {!!hud.missionLabel&&<div className="absolute z-20 top-[198px] left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-amber-400/90 text-amber-950 font-black text-xs max-w-[92vw] truncate" aria-label="Missão atual">{hud.missionLabel}</div>}
-      {logic.staminaEnabled!==false&&hud.stamina<99&&<div className="absolute z-20 left-3 top-[112px] w-[min(34vw,170px)]" role="meter" aria-label="Fôlego" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.stamina}>
+      {!!hud.message&&<div className="absolute z-20 top-[168px] left-1/2 max-w-[92vw] text-center -translate-x-1/2 px-4 py-2 rounded-full bg-black/65 backdrop-blur font-bold text-sm">{hud.message}</div>}
+      {!!hud.missionLabel&&<div className="absolute z-20 top-[214px] left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-amber-400/90 text-amber-950 font-black text-xs max-w-[92vw] truncate" aria-label="Missão atual">{hud.missionLabel}</div>}
+      {logic.staminaEnabled!==false&&hud.stamina<99&&<div className="absolute z-20 left-3 top-[166px] w-[min(34vw,170px)]" role="meter" aria-label="Fôlego" aria-valuemin={0} aria-valuemax={100} aria-valuenow={hud.stamina}>
         <p className="text-[11px] font-black drop-shadow">😮‍💨 Fôlego {hud.stamina}%{hud.stamina<=1?' · cansado':''}</p>
         <div className="h-2.5 rounded-full bg-black/70 border border-white/40 overflow-hidden"><div className="h-full transition-[width] duration-150" style={{width:`${hud.stamina}%`,background:hud.stamina<25?'#f97316':'#38bdf8'}}/></div>
       </div>}
@@ -1239,7 +1240,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {/* v218 minimapa + GPS: jogador, moedas/itens, inimigos, NPC e alvo */}
       {minimapOn&&player&&(()=>{const halfM=Math.max(6,normalizeWorld3D(project.world).size/2);const mx=(x:number)=>50+(x/halfM)*46;const mz=(z:number)=>50+(z/halfM)*46;
         const gpsDist=Math.hypot(logic.gpsX-hud.px,logic.gpsZ-hud.pz);const bearing=Math.atan2(logic.gpsX-hud.px,-(logic.gpsZ-hud.pz))*180/Math.PI;
-        return <div className="absolute z-20 right-3 top-[64px] w-[84px] rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Minimapa e GPS">
+        return <div className="absolute z-20 right-3 top-[118px] w-[84px] rounded-2xl bg-black/55 backdrop-blur border border-white/20 p-1.5" aria-label="Minimapa e GPS">
           <svg viewBox="0 0 100 100" className="w-full aspect-square rounded-xl bg-emerald-950/70">
             <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(255,255,255,.25)" strokeWidth="1"/>
             {project.objects.filter(o=>o.visible&&o.role!=='background'&&o.kind!=='plane'&&!hud.collected.includes(o.id)&&!hud.actors[o.id]?.dead).map(o=>(
@@ -1254,7 +1255,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
 
 
       {/* v224 kill feed + espectador + inventario/hotbar + placar/equipas */}
-      {logic.systems.killFeedEnabled&&hud.feed.length>0&&<div className={`absolute z-20 right-2 ${minimapOn?'top-[160px]':'top-[64px]'} w-[190px] space-y-1 pointer-events-none`} aria-label="Kill feed">
+      {logic.systems.killFeedEnabled&&hud.feed.length>0&&<div className={`absolute z-20 right-2 ${minimapOn?'top-[214px]':'top-[118px]'} w-[190px] space-y-1 pointer-events-none`} aria-label="Kill feed">
         {hud.feed.slice(-2).map(f=><p key={f.id} className="text-[11px] font-bold bg-black/55 backdrop-blur rounded-lg px-2 py-1 text-right">{f.text}</p>)}
       </div>}
       {hud.spectator&&<div className="absolute z-30 left-1/2 -translate-x-1/2 bottom-[min(58vw,224px)] w-[min(94vw,520px)] rounded-2xl bg-zinc-950/88 backdrop-blur border border-cyan-300/40 p-2 flex items-center gap-1.5" aria-label="Modo espectador">
@@ -1292,7 +1293,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             <p className="text-4xl" aria-hidden>{logic.menuStyle==='fantasy'?'🏰':logic.menuStyle==='racing'?'🏁':logic.menuStyle==='neon'?'🕹️':'🎮'}</p>
             <h3 className="text-2xl font-black" style={{color:logic.menuColor}}>{logic.menuTitle||project.name}</h3>
             <p className="text-sm text-zinc-300">{logic.menuSubtitle}</p>
-            <p className="text-xs text-zinc-400">{game.objective}{logic.coinsEnabled?` · 🪙 ${hud.coins}/${logic.coinTarget}`:''} · ❤️ {Math.max(0,hud.lives)} · 🏆 {hud.score}</p>
+            <p className="text-xs text-zinc-400">{logic.coinsEnabled?`🪙 ${hud.coins}/${logic.coinTarget} · `:''}❤️ {Math.max(0,hud.lives)} · 🏆 {hud.score}</p>
             <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Secções do menu">
               <button type="button" role="tab" aria-selected={menuTab==='main'} onClick={()=>setMenuTab('main')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='main'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='main'?{background:logic.menuColor}:{}}>▶ Start</button>
               {logic.shopEnabled&&<button type="button" role="tab" aria-selected={menuTab==='shop'} onClick={()=>setMenuTab('shop')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='shop'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='shop'?{background:logic.menuColor}:{}}>🛒 Loja</button>}

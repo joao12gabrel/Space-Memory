@@ -3405,7 +3405,7 @@ export default function App() {
         </div>
       )}
       {/* v330 Continuar: último de cada área, uma fonte de verdade por resultado */}
-      <div className="sm-continue shrink-0 px-3 pt-2 pb-2 gap-1.5" aria-label="Continuar">
+      <div className="sm-continue shrink-0 w-full max-w-[880px] mx-auto px-3 pt-2 pb-2 gap-1.5" aria-label="Continuar">
         <span className="sm-continue-label min-h-[48px] items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
         {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name }).map((it) => (
           <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
@@ -3423,7 +3423,7 @@ export default function App() {
             onOpenGallery={() => setActiveTab('images')}
             slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
             onOpenSettings={() => { setSettingsSection('slm'); setSettingsOpen(true); }} // slm-api-v189: abre direto na secção SLM
-            onPreviewGame={() => setGamePreviewOpen(true)} />
+            onPreviewGame={() => { setActiveTab('studio3d'); setGamePreviewOpen(true); }} />
         ) : activeTab === 'chat' ? (
           <ChatView
             userName={settings.userName || 'amigo'}
@@ -3606,7 +3606,7 @@ export default function App() {
       </nav>
 
       {gamePreviewOpen && (
-        <Game3DPreview project={loadStudio3DProject()} gallery={gallery} onClose={() => setGamePreviewOpen(false)} />
+        <Game3DPreview project={loadStudio3DProject()} gallery={gallery} onClose={() => { setGamePreviewOpen(false); setActiveTab('studio3d'); }} />
       )}
 
       <MenuDrawer

@@ -28,6 +28,7 @@ import {
   TriangleAlert,
   Handshake,
   ChevronDown,
+  ChevronUp,
   MoreVertical,
   MessageSquarePlus,
   Trash2,
@@ -48,7 +49,8 @@ import { appendTimedStep, formatTaskSeconds, recordTaskEfficiency, stepSeconds, 
 import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMessageText, trimUrlPunctuation } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
 import { inspectUpload } from '../services/uploadGuard';
-import { chatHeaderLabels } from '../services/designSystem'; // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { chatHeaderLabels } from '../services/designSystem';
+import { conversationSearchHits, stepSearchHit, highlightSegments, sendButtonState, internetButtonLabel } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343 // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ChatViewProps {
   userName: string;
@@ -504,6 +506,9 @@ interface MemoMessageBubbleProps {
   onQuoteMessage: (msg: ChatMessage) => void;
   onFollowUp: (text: string, msg: ChatMessage) => void;
   followUpDisabled: boolean;
+  searchQuery?: string; // v343 destaque ocorrências
+  searchActiveOccurrence?: number; // -1 nenhuma ativa nesta mensagem
+  searchActive?: boolean;
 }
 
 const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
@@ -525,6 +530,9 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   onQuoteMessage,
   onFollowUp,
   followUpDisabled,
+  searchQuery = '',
+  searchActiveOccurrence = -1,
+  searchActive = false,
 }) => {
   const isUser = msg.role === 'user';
   const meta = useMemo(() => (isUser ? { clean: msg.content, notes: [] as AnswerMetaNote[] } : extractAnswerMeta(stripToolCallLeaks(msg.content))), [isUser, msg.content]);
@@ -545,9 +553,14 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
     return bogusClarification ? { ...stored, needsClarification: false, clarificationQuestion: undefined, confidence: Math.max(stored.confidence, 58), level: stored.confidence >= 78 ? stored.level : 'média' as const } : stored;
   }, [showTools, msg, hasCode]);
   const extrasRelevant = !hasCode && !!quality && (!!quality.tasks?.length || !!quality.chart?.points?.length);
+  // v343: durante a pesquisa, texto com ocorrências destacadas (ativa forte)
+  const highlighted = (text: string) => highlightSegments(text, searchQuery, searchActiveOccurrence).map((seg, i) =>
+    seg.hit
+      ? <mark key={i} className={seg.active ? 'bg-amber-300 text-zinc-950 rounded px-0.5 font-bold' : 'bg-amber-300/30 text-amber-100 rounded px-0.5'}>{seg.text}</mark>
+      : <React.Fragment key={i}>{seg.text}</React.Fragment>);
 
   return (
-    <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
+    <div data-message-id={msg.id} data-search-hit={searchActive ? 'active' : undefined} className={`flex ${isUser ? 'justify-end' : 'justify-start'} ${searchActive ? 'rounded-2xl ring-2 ring-amber-300/70 bg-amber-300/5 px-2 py-1 -mx-2' : ''}`}>
       <div
         className={isUser
           ? 'max-w-[88%] sm:max-w-[75%] rounded-[22px] px-4 py-2.5 bg-white/10 text-zinc-50'
@@ -629,7 +642,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
 
         {isUser ? (
           <p className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">
-            {safeMessageText(msg.content)}
+            {searchQuery ? highlighted(safeMessageText(msg.content)) : safeMessageText(msg.content)}
           </p>
         ) : (
           <div className="space-y-2.5">
@@ -641,7 +654,9 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   initialCode={seg.content}
                 />
               ) : (
-                <RichMarkdownBlock key={`${msg.id}_txt_${idx}`} text={seg.content} />
+                searchQuery
+                  ? <p key={`${msg.id}_txt_${idx}`} className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">{highlighted(seg.content)}</p>
+                  : <RichMarkdownBlock key={`${msg.id}_txt_${idx}`} text={seg.content} />
               )
             )}
           </div>
@@ -652,14 +667,14 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           const cands = gi.candidates && gi.candidates.length ? gi.candidates : [{ id: gi.id, url: gi.url, prompt: gi.prompt, provider: gi.provider || msg.providerLabel || 'Motor real', width: gi.width || 768, height: gi.height || 768, licensedFallback: gi.licensedFallback, saved: gi.saved, best: true }];
           const save = (id: string, open: 'none' | 'gallery' | 'editor') => onSaveChatImage ? onSaveChatImage(msg, id, open) : (open === 'editor' ? onEditGalleryImage(id) : onOpenGalleryImage(id, gi.projectId));
           return (
-          <div className="mt-3 rounded-2xl overflow-hidden bg-black/50 border border-white/10" aria-label="Imagem gerada no chat">
+          <div className="mt-3 max-w-[560px] rounded-2xl overflow-hidden bg-black/50 border border-white/10" aria-label="Imagem gerada no chat">
             {gi.originalUrl ? (
               <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={gi.originalUrl} afterUrl={gi.url} name={gi.prompt} download /></div>
             ) : cands.length > 1 ? (
               <div className="grid grid-cols-2 gap-1.5 p-1.5">
                 {cands.map((c) => (
                   <figure key={c.id} className={`min-w-0 rounded-xl overflow-hidden border ${c.best ? 'border-amber-300 ring-2 ring-amber-300/50' : 'border-white/10'}`}>
-                    <img src={c.url} alt={c.prompt} referrerPolicy="no-referrer" className="w-full aspect-square object-cover bg-black/60" />
+                    <img src={c.url} alt={c.prompt} referrerPolicy="no-referrer" className="w-full aspect-[4/3] max-h-[26dvh] object-cover bg-zinc-800" />
                     <figcaption className="p-1.5 space-y-1 bg-[#0a0f0d]">
                       <span className="block text-[10px] leading-tight text-zinc-300">{c.best ? '⭐ Melhor candidata · ' : ''}{c.width}×{c.height} · {c.provider}{c.licensedFallback ? ' · licenciada, não gerada' : ''}{c.tags?.length ? ` · 🏷️ ${c.tags.join(', ')}` : ''}{c.validation ? ` · ${c.validation.status === 'matches' ? '✅ condiz' : c.validation.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}</span>
                       <span className="flex flex-wrap gap-1">
@@ -671,7 +686,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                 ))}
               </div>
             ) : (
-              <img src={gi.url} alt={gi.prompt} referrerPolicy="no-referrer" className="w-full max-h-[52dvh] object-contain bg-black/60" />
+              <img src={gi.url} alt={gi.prompt} referrerPolicy="no-referrer" className="w-full max-h-[34dvh] object-contain bg-zinc-800" />
             )}
             <div className="p-2.5 flex flex-wrap items-center gap-1.5 bg-[#0a0f0d]">
               <span className="text-[11px] text-emerald-300 font-medium mr-auto">
@@ -1108,6 +1123,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [confirmDeleteConv, setConfirmDeleteConv] = useState(false); // v337 apagar conversa atual facil de encontrar
   const [chatMenuOpen, setChatMenuOpen] = useState(false); // v335 menu ⋯ profissional
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchHitIndex, setSearchHitIndex] = useState(-1); // v343 anterior/seguinte
+  const [composerNotice, setComposerNotice] = useState(''); // v343 feedback visível Anexos/Raciocínio/Internet
   const [renameOpen, setRenameOpen] = useState(false);
   const [renameText, setRenameText] = useState('');
   const [renameConvOpen, setRenameConvOpen] = useState(false);
@@ -1266,11 +1283,22 @@ export const ChatView: React.FC<ChatViewProps> = ({
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
 
-  const filteredMessages = searchQuery.trim()
-    ? activeConversation.messages.filter((m) =>
-        m.content.toLowerCase().includes(searchQuery.trim().toLowerCase())
-      )
-    : activeConversation.messages;
+  // v343: pesquisa não esconde a conversa; navega ocorrências com destaque
+  const filteredMessages = activeConversation.messages;
+  const searchHits = useMemo(
+    () => (searchOpen ? conversationSearchHits(activeConversation.messages, searchQuery) : []),
+    [searchOpen, activeConversation.messages, searchQuery],
+  );
+  const activeHit = searchHitIndex >= 0 ? searchHits[searchHitIndex] : undefined;
+  const goSearchHit = (dir: 1 | -1) => {
+    const next = stepSearchHit(searchHitIndex, searchHits.length, dir);
+    setSearchHitIndex(next);
+    const hit = next >= 0 ? searchHits[next] : undefined;
+    if (hit) requestAnimationFrame(() => {
+      document.querySelector(`[data-message-id="${CSS.escape(hit.messageId)}"]`)
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -1612,7 +1640,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     <div className="flex flex-col h-full min-h-0 w-full">
       {/* chat-limpo-projeto-automatico-v208: cabeçalho profissional sem
           chips/duplicados — projeto ativo, nova conversa, pesquisa. */}
-      <div className="w-full max-w-[768px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
+      <div className="w-full max-w-[880px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
         {/* v337: conversa primeiro, projeto identificado — nunca «Jogo 3D» solto no topo */}
         <button type="button" onClick={() => { if (!isDefaultProject(activeProject)) { setRenameOpen((v) => !v); setRenameText(activeProject.name); } }}
           aria-label={isDefaultProject(activeProject) ? 'Conversa atual' : 'Renomear projeto atual'} title={isDefaultProject(activeProject) ? undefined : 'Toca para renomear o projeto'}
@@ -1669,7 +1697,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       )}
 
       {renameConvOpen && (
-        <form onSubmit={handleRenameConversationSubmit} className="w-full max-w-[768px] mx-auto px-3 py-2 flex items-center gap-2">
+        <form onSubmit={handleRenameConversationSubmit} className="w-full max-w-[880px] mx-auto px-3 py-2 flex items-center gap-2">
           <input
             type="text"
             value={renameConvText}
@@ -1688,7 +1716,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
       )}
 
       {renameOpen && !isDefaultProject(activeProject) && (
-        <div className="w-full max-w-[768px] mx-auto px-3 py-2 space-y-2">
+        <div className="w-full max-w-[880px] mx-auto px-3 py-2 space-y-2">
         <form onSubmit={handleRenameProjectSubmit} className="flex items-center gap-2">
           <input
             type="text"
@@ -1717,26 +1745,28 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
 
       {searchOpen && (
-        <div className="w-full max-w-[768px] mx-auto px-3 py-2" role="search" aria-label="Pesquisar na conversa">
+        <div className="w-full max-w-[880px] mx-auto px-3 py-2" role="search" aria-label="Pesquisar na conversa">
           <label className="flex items-center gap-2 min-h-[48px] px-3 rounded-2xl bg-black/60 border border-sky-400/40 focus-within:border-sky-400">
             <Search className="w-5 h-5 text-sky-400 shrink-0" />
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setSearchHitIndex(-1); }}
               placeholder="Procurar mensagens nesta conversa…"
               aria-label="Procurar mensagens nesta conversa"
               autoFocus
               className="flex-1 min-w-0 bg-transparent text-base text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
             />
-            {searchQuery && <span className="shrink-0 text-xs font-semibold text-zinc-400" aria-live="polite">{filteredMessages.length} {filteredMessages.length === 1 ? 'resultado' : 'resultados'}</span>}
-            {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Limpar pesquisa" className="min-h-[48px] min-w-[48px] -mr-2 rounded-xl text-zinc-400 hover:text-white flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>}
+            {searchQuery && <span className="shrink-0 text-xs font-semibold text-zinc-400" aria-live="polite">{searchHits.length ? `${searchHitIndex + 1}/${searchHits.length}` : '0'} {searchHits.length === 1 ? 'resultado' : 'resultados'}</span>}
+            {searchQuery && <button type="button" disabled={!searchHits.length} onClick={() => goSearchHit(-1)} aria-label="Ocorrência anterior" className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:text-white disabled:opacity-40 flex items-center justify-center shrink-0"><ChevronUp className="w-5 h-5" /></button>}
+            {searchQuery && <button type="button" disabled={!searchHits.length} onClick={() => goSearchHit(1)} aria-label="Ocorrência seguinte" className="min-h-[48px] min-w-[48px] rounded-xl text-zinc-300 hover:text-white disabled:opacity-40 flex items-center justify-center shrink-0"><ChevronDown className="w-5 h-5" /></button>}
+            {searchQuery && <button type="button" onClick={() => { setSearchQuery(''); setSearchHitIndex(-1); }} aria-label="Limpar pesquisa" className="min-h-[48px] min-w-[48px] -mr-2 rounded-xl text-zinc-400 hover:text-white flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>}
           </label>
-          {searchQuery && filteredMessages.length === 0 && <p className="px-2 pt-2 text-xs text-zinc-500">Sem mensagens com “{searchQuery}” nesta conversa. Limpa a pesquisa para veres tudo outra vez.</p>}
+          {searchQuery && searchHits.length === 0 && <p className="px-2 pt-2 text-xs text-zinc-500">Sem mensagens com “{searchQuery}” nesta conversa. Limpa a pesquisa para veres tudo outra vez.</p>}
         </div>
       )}
 
-      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto" style={{scrollPaddingBottom:'180px'}}><div className="sm-chat-scroll w-full max-w-[768px] mx-auto px-4 sm:px-5 pt-4 pb-24 space-y-6">
+      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto" style={{scrollPaddingBottom:'220px'}}><div className="sm-chat-scroll w-full max-w-[880px] mx-auto px-4 sm:px-5 pt-4 pb-32 space-y-6">
         {filteredMessages.length === 0 ? (
           <div className="sm-chat-home w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
             <div className="flex flex-col items-center gap-2.5">
@@ -1845,6 +1875,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onSaveChatImage={onSaveChatImage}
                 onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); textareaRef.current?.focus(); }}
                 followUpDisabled={isThinking}
+                searchQuery={searchOpen ? searchQuery.trim() : ''}
+                searchActiveOccurrence={activeHit && activeHit.messageId === msg.id ? activeHit.occurrence : -1}
+                searchActive={!!activeHit && activeHit.messageId === msg.id}
                 onFollowUp={(text, m) => { if (!isThinking) onSendMessage(text, [], { id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); }}
                 onStartFeedback={handleStartFeedback}
                 onChangeFeedbackNote={setFeedbackNote}
@@ -1925,7 +1958,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
       {/* Compositor flutuante: escondido quando renomear/pesquisar está aberto (sem sobrepor com teclado) */}
       <div className="shrink-0 px-3 pt-1 pb-2 bg-[#050706]">
-        <div className="w-full max-w-[768px] mx-auto space-y-1.5">
+        <div className="w-full max-w-[880px] mx-auto space-y-1.5">
           {(listening || transcribing || voiceInterim || voiceError) && (
             <div className="px-3.5 py-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/35 text-xs flex items-center justify-between gap-2">
               {voiceError ? (
@@ -1975,6 +2008,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
           )}
 
           {attachError && <p role="alert" className="text-xs text-amber-300 px-1">{attachError}</p>}
+          {composerNotice && <p role="status" aria-live="polite" className="text-xs font-semibold text-sky-200 px-1">{composerNotice}</p>}
           {attachments.length > 0 && (
             <div className="flex items-center gap-2 overflow-x-auto no-scrollbar px-1">
               {attachments.map((att) => (
@@ -2104,7 +2138,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => { setComposerNotice('📎 Anexos: escolhe imagem, vídeo ou ficheiro (máx. 4).'); fileInputRef.current?.click(); }}
               aria-label="Anexar imagem, vídeo ou ficheiro"
               className="min-h-[48px] min-w-[48px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
             >
@@ -2113,16 +2147,17 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
             <button
               type="button"
-              onClick={onToggleWebSearch}
-              aria-label={webSearchEnabled ? 'Pesquisa web automática ativa' : 'Pesquisa web desligada'}
-              title={webSearchEnabled ? 'Pesquisa na internet ativa' : 'Pesquisa na internet desligada'}
-              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              onClick={() => { onToggleWebSearch(); setComposerNotice(webSearchEnabled ? '🌐 Internet desligada: respostas sem pesquisa web.' : '🌐 Internet ligada: pesquisa web automática com fontes.'); }}
+              aria-label={internetButtonLabel(webSearchEnabled)}
+              aria-pressed={webSearchEnabled}
+              title={internetButtonLabel(webSearchEnabled)}
+              className={`min-h-[48px] px-2.5 rounded-full flex items-center justify-center gap-1 shrink-0 transition-colors text-[11px] font-bold ${
                 webSearchEnabled
-                  ? 'bg-sky-500/18 text-sky-300 border border-sky-400/30'
-                  : 'bg-white/4 text-zinc-500'
+                  ? 'bg-sky-500 text-zinc-950 border border-sky-300'
+                  : 'bg-white/4 text-zinc-500 border border-white/10 line-through decoration-zinc-500/70'
               }`}
             >
-              <Globe className="w-4 h-4" />
+              <Globe className="w-4 h-4" /><span className="hidden min-[430px]:inline">{webSearchEnabled ? 'Internet' : 'Sem internet'}</span>
             </button>
 
             <button
@@ -2137,7 +2172,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
 
 
-              <button type="button" onClick={() => onReasoningModeChange(reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic')} aria-label="Modo de raciocínio" title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className="min-h-[48px] px-2.5 rounded-full hover:bg-white/8 text-zinc-400 hover:text-zinc-100 text-[11px] font-semibold shrink-0">{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
+              <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
               <div className="flex-1" />
             <button
               type="button"
@@ -2166,9 +2201,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <button
               type="button"
               onClick={handleSend}
-              disabled={(!input.trim() && attachments.length === 0) || isThinking}
-              aria-label="Enviar mensagem"
-              className="min-h-[48px] min-w-[48px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
+              disabled={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) !== 'ready'}
+              aria-label={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'busy' ? 'A responder…' : 'Enviar mensagem'}
+              title={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'disabled' ? 'Escreve ou anexa algo para enviar' : 'Enviar mensagem'}
+              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'ready' ? 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950' : 'bg-white/8 text-zinc-600 cursor-not-allowed'}`}
             >
               <ArrowUp className="w-5 h-5 stroke-[2.5]" />
             </button>

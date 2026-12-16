@@ -173,7 +173,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   const renderGame = (g: SavedGame) => (
     <div key={g.id} className="flex items-center gap-1.5 rounded-xl bg-[#0e1512] border border-white/8 px-2 py-1.5">
       <button type="button" className="flex-1 min-w-0 min-h-[48px] text-left" onClick={()=>{onOpenSavedGame?.(g);onClose();}}>
-        <span className="block text-xs font-bold text-zinc-100 truncate">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</span>
+        <span title={g.name} className="block text-xs font-bold text-zinc-100 line-clamp-2 break-words leading-snug">🎮 {g.name}{(g.version||1)>1?` · v${g.version}`:''}</span>
         <span className="block text-[11px] text-zinc-500 truncate">📁 {g.folder}{g.remixOf?` · 🔁 remix de ${g.remixOf}`:''}</span>
       </button>
       <button type="button" aria-label={`Remix do jogo ${g.name}`} title="Remix: nova versão reutilizando tudo"
@@ -368,7 +368,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                           }}
                           className="flex-1 min-h-[48px] py-1.5 px-3 text-left text-xs font-medium text-zinc-100 flex items-center justify-between min-w-0"
                         >
-                          <span className="truncate">{conversationDisplayTitle(conv)}</span>
+                          <span title={conversationDisplayTitle(conv)} className="min-w-0 flex-1 line-clamp-2 break-words leading-snug">{conversationDisplayTitle(conv)}</span>
                           <span className="min-w-6 px-1.5 py-0.5 rounded-full bg-white/6 text-[10px] font-mono text-zinc-400 ml-2 shrink-0 text-center">
                             {conv.messages.length}
                           </span>

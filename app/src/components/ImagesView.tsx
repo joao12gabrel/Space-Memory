@@ -345,7 +345,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       {/* v330 álbuns automáticos: favoritos/recentes/editadas, alvos 48dp */}
       <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Álbuns automáticos">
         {GALLERY_ALBUMS.map((a) => (
-          <button key={a.id} type="button" aria-pressed={album === a.id} onClick={() => setAlbum(a.id)}
+          <button key={a.id} type="button" aria-pressed={album === a.id} onClick={() => { setAlbum(a.id); setBrokenIds({}); }}
             className={`min-h-[48px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 ${album === a.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/5 border border-white/10 text-zinc-200'}`}>{a.label}</button>
         ))}
         <span className="min-h-[48px] flex items-center text-[11px] text-zinc-500 shrink-0">{ordered.length} imagem(ns) · original guardado, voltar à original no antes/depois</span>
@@ -655,7 +655,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       : 'border-white/10'
                   }`}
                 >
-                  <div className="relative aspect-square bg-black/50 overflow-hidden">
+                  <div className="relative aspect-square bg-gradient-to-br from-zinc-800 to-zinc-900 overflow-hidden">
                     <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const btn=e.currentTarget as HTMLButtonElement;const r=btn.getBoundingClientRect();const img=btn.querySelector('img');const ratio=img&&img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:(imgRatios[item.id]||1);const cw=ratio>=1?r.width:r.height*ratio;const ch=ratio>=1?r.width/ratio:r.height;const ox=r.left+(r.width-cw)/2;const oy=r.top+(r.height-ch)/2;if(e.clientX<ox||e.clientX>ox+cw||e.clientY<oy||e.clientY>oy+ch)return;const x=Math.round(((e.clientX-ox)/cw)*100);const y=Math.round(((e.clientY-oy)/ch)*100);const box=(item.objectBoxes||[]).find(b=>x/100>=b.box.x&&x/100<=b.box.x+b.box.w&&y/100>=b.box.y&&y/100<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
                       {brokenIds[item.id] || !item.imageUrl ? (
                         <span className="flex w-full h-full flex-col items-center justify-center gap-1 px-3 text-center">
@@ -664,7 +664,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           <span className="text-[10px] leading-snug text-zinc-400">Link expirado ou ficheiro em falta. O registo fica; exporta um backup ou apaga este cartão.</span>
                         </span>
                       ) : (
-                      <img src={item.imageUrl} alt={item.prompt} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setBrokenIds(prev=>prev[item.id]?prev:{...prev,[item.id]:true})} onLoad={(e)=>{const i=e.currentTarget;if(i.naturalWidth&&i.naturalHeight){const ratio=i.naturalWidth/i.naturalHeight;setImgRatios(prev=>Math.abs((prev[item.id]||0)-ratio)>0.001?{...prev,[item.id]:ratio}:prev);}}} className="w-full h-full object-contain" />
+                      <img src={item.imageUrl} alt={item.prompt} loading="eager" decoding="async" referrerPolicy="no-referrer" onError={()=>setBrokenIds(prev=>prev[item.id]?prev:{...prev,[item.id]:true})} onLoad={(e)=>{const i=e.currentTarget;i.style.opacity='1';const ratio=i.naturalWidth&&i.naturalHeight?i.naturalWidth/i.naturalHeight:0;if(ratio)setImgRatios(prev=>Math.abs((prev[item.id]||0)-ratio)>0.001?{...prev,[item.id]:ratio}:prev);}} style={{opacity:0,transition:'opacity .25s'}} className="w-full h-full object-contain" />
                       )}
                       {(()=>{const ratio=imgRatios[item.id]||(item.width&&item.height?item.width/item.height:1);const cw=ratio>=1?100:100*ratio;const ch=ratio>=1?100/ratio:100;const ox=(100-cw)/2;const oy=(100-ch)/2;const pos=(ax:number,ay:number)=>({left:`${ox+(ax/100)*cw}%`,top:`${oy+(ay/100)*ch}%`});return <>{(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={pos(a.x,a.y)}>✓</span>)}{captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={pos(captcha[item.id].x,captcha[item.id].y)} />}</>;})()}
                       <span className="absolute bottom-1.5 left-1.5 flex gap-1 pointer-events-none">
