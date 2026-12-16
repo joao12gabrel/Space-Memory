@@ -310,8 +310,14 @@ export function isOpenGameCorrection(raw: string): boolean {
   if (!t || /^\/?feedback\b/.test(t)) return false;
   if (/\b(novo jogo|jogo novo|outro jogo|do zero|substitui o jogo|troca de jogo|apaga este jogo e cria)\b/.test(t)) return false;
   if (/\b(e|mais|tambem)\s+(um\s+|o\s+|outro\s+)?jogo\s+de\b/.test(t)) return false;
+  if (/^(cria|faz|gera|quero um jogo|novo)\b/.test(t) && !/\b(corrige|ajusta|neste jogo|aqui)\b/.test(t)) return false;
   return /^(corrige|corrigir|ajusta|ajustar|conserta|arranja|melhora|refaz)\b/.test(t)
-    || /\b(neste jogo|no jogo aberto|nesta cena|aqui no jogo|o jogo atual)\b/.test(t);
+    || /\b(neste jogo|no jogo aberto|nesta cena|aqui no jogo|o jogo atual|nesse jogo)\b/.test(t)
+    // v351 queixa sobre o jogo aberto também é correção — nunca criação
+    // de outro projeto («o menu está mal», «não gostei da bola a flutuar»)
+    || /\b(esta mal|esta errado|esta feio|nao gostei|nao esta bem|nao funciona|nao se ve|esta a flutuar|flutuante|partid[ao]s?|duplicad[ao]s?|vazad[ao]s?)\b/.test(t)
+    || /\b(menu|hud|bola|linhas do campo|ringue|moedas?|comboios?|barreiras?|camara|personagem|botoes?)\b[^.]{0,40}\b(tira|remove|muda|troca|poe|mete|corrige|ajusta|sem|nao)\b/.test(t)
+    || /\b(tira|remove|muda|troca|poe|mete|desliga|liga)\b[^.]{0,40}\b(menu|hud|coracoes|taca|bola|linhas|ringue|moedas?|comboios?|barreiras?)\b/.test(t);
 }
 export function validateMultiPartRouting(): boolean {
   const m = parseMultiPartGameRequest('Cria um jogo Subway no túnel fechado e um jogo de pesca e gera uma imagem de capa');
@@ -321,6 +327,9 @@ export function validateMultiPartRouting(): boolean {
   if (!isOpenGameCorrection('corrige: quero futebol com balizas neste jogo')) return false;
   if (isOpenGameCorrection('cria outro jogo de futebol')) return false;
   if (isOpenGameCorrection('cria um FPS e um jogo de pesca')) return false;
+  if (!isOpenGameCorrection('o menu está mal, tira os corações e a taça')) return false; // v351
+  if (!isOpenGameCorrection('não gostei, a bola está a flutuar')) return false;
+  if (isOpenGameCorrection('cria um jogo de futebol')) return false;
   const hybrid = parseMultiPartGameRequest('cria um jogo Subway com tiros e uma imagem');
   const single = parseMultiPartGameRequest('cria um jogo de pesca e uma imagem');
   return !!m && m.parts.length === 2 && m.parts[0].sceneKind === 'endless-metro'

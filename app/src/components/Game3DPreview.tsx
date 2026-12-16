@@ -43,6 +43,7 @@ import { advanceFightRound, fightRoundLabel, fightRoundWinner, newFightRoundStat
 import { enemyPlatesFor } from '../services/enemyPlates'; // v312 placas nome+vida inimigos
 import { plateScreenPos } from '../services/visualFixes'; // v327 placas visíveis ao abrir
 import { celebrateHop, endLifeFor, fallPose } from '../services/deathWinLife'; // v313 morte/queda/vitoria por genero
+import { cleanMenuSubtitle, menuStatsFor } from '../services/flowFixes'; // v351 menu sem vazamentos
 import { endlessChaserStep, endlessHitOutcome, endlessMultiplier, endlessNextMission, endlessSpeedAt, loadEndlessBest, newEndlessRun, saveEndlessBest, type EndlessRunState } from '../services/endlessLife'; // v318 endless runner logicas do genero
 
 interface Runtime {
@@ -1298,13 +1299,15 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
             style={{borderColor:logic.menuColor,boxShadow:`0 0 34px ${logic.menuColor}55`}}>
             <p className="text-4xl" aria-hidden>{logic.menuStyle==='fantasy'?'🏰':logic.menuStyle==='racing'?'🏁':logic.menuStyle==='neon'?'🕹️':'🎮'}</p>
             <h3 className="text-2xl font-black" style={{color:logic.menuColor}}>{logic.menuTitle||project.name}</h3>
-            <p className="text-sm text-zinc-300">{logic.menuSubtitle}</p>
-            <p className="text-xs text-zinc-400">{logic.coinsEnabled?`🪙 ${hud.coins}/${logic.coinTarget} · `:''}❤️ {Math.max(0,hud.lives)} · 🏆 {hud.score}</p>
-            <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Secções do menu">
+            <p className="text-sm text-zinc-300">{cleanMenuSubtitle(logic.menuSubtitle, profileId)}</p>
+            {profileId==='fighting'&&<div aria-label="Ringue de luta" className="mx-auto w-[min(78vw,300px)] rounded-xl border-4 border-red-500/80 bg-blue-700/70 px-3 py-4 text-sm font-black text-white shadow-inner">🥊 RINGUE · Ronda {hud.vars.ronda||1}/3 · Vitórias {hud.vars.vitorias_jogador||0}–{hud.vars.vitorias_rival||0}</div>}
+            {(profileId==='sports'||profileId==='sandbox-sports')&&<div aria-label="Campo de futebol" className="mx-auto w-[min(78vw,300px)] rounded-xl border-2 border-white/70 bg-emerald-700/70 px-3 py-3 text-sm font-black text-white shadow-inner">⚽ CAMPO · {Math.round(hud.vars?.golos||0)} golos · ⏱️ {hud.roundLeft}s</div>}
+            {(()=>{const stats=menuStatsFor({profileId,lives:hud.lives,score:hud.score,coins:hud.coins,coinTarget:logic.coinTarget,coinsEnabled:logic.coinsEnabled,healthEnabled:logic.hud.healthEnabled,scoreEnabled:logic.hud.scoreEnabled,goals:hud.vars?.golos,roundLeft:hud.roundLeft,ronda:hud.vars.ronda,vitoriasJogador:hud.vars.vitorias_jogador,vitoriasRival:hud.vars.vitorias_rival,peixes:hud.vars?.peixes});return stats.length?<p className="text-xs text-zinc-300 font-bold">{stats.join(' · ')}</p>:null;})()}
+            {(logic.shopEnabled||logic.settingsEnabled)&&<div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Secções do menu">
               <button type="button" role="tab" aria-selected={menuTab==='main'} onClick={()=>setMenuTab('main')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='main'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='main'?{background:logic.menuColor}:{}}>▶ Start</button>
               {logic.shopEnabled&&<button type="button" role="tab" aria-selected={menuTab==='shop'} onClick={()=>setMenuTab('shop')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='shop'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='shop'?{background:logic.menuColor}:{}}>🛒 Loja</button>}
               {logic.settingsEnabled&&<button type="button" role="tab" aria-selected={menuTab==='settings'} onClick={()=>setMenuTab('settings')} className={`min-h-[46px] rounded-2xl font-black ${menuTab==='settings'?'text-zinc-950':'bg-white/10'}`} style={menuTab==='settings'?{background:logic.menuColor}:{}}>⚙️ Config.</button>}
-            </div>
+            </div>}
             {menuTab==='main'&&<>
               <button type="button" onClick={()=>{setMenu(false);if(paused)togglePause();startAudio();sfx('ui');if(!(hud.score||hud.coins))beginCountdown();}}
                 className="w-full min-h-[56px] rounded-2xl text-zinc-950 text-lg font-black" style={{background:logic.menuColor}}>▶ {hud.score||hud.coins?'Continuar':logic.startLabel||'Jogar'}</button>

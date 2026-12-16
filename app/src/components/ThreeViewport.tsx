@@ -715,6 +715,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               if (def.id === 'police') { add(new THREE.BoxGeometry(0.72, 0.16, 0.34), 0, 0.62, -0.12, new THREE.MeshStandardMaterial({ color: '#2563eb', emissive: new THREE.Color('#2563eb'), emissiveIntensity: 1.2 })); add(new THREE.BoxGeometry(0.36, 0.17, 0.35), 0.19, 0.62, -0.12, new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: new THREE.Color('#ef4444'), emissiveIntensity: 1.2 })); }
             }
             group.userData.spin = spin; group.userData.vehicleKind = def.id;
+          } else if (/^moeda\b/i.test(o.name)) { // v351 moeda em forma de moeda: disco dourado com aro, nunca esfera
+            const gold = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.25, metalness: 0.85, emissive: new THREE.Color('#a16207'), emissiveIntensity: 0.45 });
+            const disc = add(new THREE.CylinderGeometry(0.42, 0.42, 0.09, 32), 0, 0, 0, gold); disc.rotation.x = Math.PI / 2;
+            add(new THREE.TorusGeometry(0.42, 0.045, 10, 36), 0, 0, 0, gold);
+            const face = add(new THREE.CylinderGeometry(0.3, 0.3, 0.11, 28), 0, 0, 0,
+              new THREE.MeshStandardMaterial({ color: '#fde68a', roughness: 0.2, metalness: 0.9, emissive: new THREE.Color('#b45309'), emissiveIntensity: 0.35 }));
+            face.rotation.x = Math.PI / 2;
           } else if (/estrela/i.test(o.name)) { // v347 estrela em forma de estrela, nunca esfera
             const shape = new THREE.Shape();
             for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, r = i % 2 ? 0.26 : 0.58;

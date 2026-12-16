@@ -675,11 +675,15 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('sphere', `${name} · farol esquerdo`, '#fef9c3', { x:lane * 1.7 - 0.42, y:-0.42, z:z + 3.88, sx:0.2, sy:0.2, sz:0.1, emissive:1.2 }));
       out.push(obj('sphere', `${name} · farol direito`, '#fef9c3', { x:lane * 1.7 + 0.42, y:-0.42, z:z + 3.88, sx:0.2, sy:0.2, sz:0.1, emissive:1.2 }));
       out.push(obj('cube', `${name} · janelas`, '#bae6fd', { x:lane * 1.7, y:0.42, z:z + 1.2, sx:1.5, sy:0.42, sz:4.6, material:'glass', emissive:0.25 }));
+      out.push(obj('cube', `${name} · teto`, '#334155', { x:lane * 1.7, y:0.98, z, sx:1.3, sy:0.16, sz:7.4, material:'metal', objective:'Teto do comboio' })); // v351 comboio reconhecível
+      out.push(obj('cube', `${name} · faixa lateral`, '#facc15', { x:lane * 1.7, y:-0.28, z:z + 1.2, sx:1.5, sy:0.2, sz:5.2, emissive:0.35, objective:'Faixa lateral do comboio' }));
     };
     train(-1, -17, '#2563eb', 'Comboio azul');
     train(1, -31, '#dc2626', 'Comboio vermelho');
     out.push(obj('cube', 'Barreira para saltar', '#f8fafc', { x:0, y:-0.62, z:-9, sx:1.3, sy:0.85, sz:0.42, material:'hazard', textureStrength:0.95, objective:'Salta (A/Espaço)' }));
     out.push(obj('cube', 'Barreira alta para agachar', '#f8fafc', { x:1.7, y:0.55, z:-13, sx:1.35, sy:0.42, sz:0.42, material:'hazard', textureStrength:0.95, objective:'Agacha/desliza (C/▼)' }));
+    out.push(obj('cube', 'Barreira para saltar · pés', '#1f2937', { x:0, y:-0.98, z:-9, sx:1.45, sy:0.12, sz:0.7, material:'metal', objective:'Pés da barreira listrada' })); // v351 barreira reconhecível
+    out.push(obj('cube', 'Barreira alta · postes', '#1f2937', { x:1.7, y:-0.35, z:-13, sx:1.45, sy:1.3, sz:0.14, material:'metal', objective:'Postes da barra alta para agachar' }));
     if (bp.sceneKind === 'endless-metro-shooter') {
       // Inimigos visíveis nas faixas, longe da linha de moedas central inicial.
       out.push(obj('character', 'Inimigo da faixa', '#ef4444', { role:'enemy', x:1.7, y:0, z:-15, ry:-6, animation:'walk', behavior:'patrol', objective:'Dispara com X/J enquanto corres' }));
@@ -690,7 +694,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(obj('sphere', 'Power-up íman de moedas', '#ef4444', { role:'item', collection:'Blueprint · Power-ups', x:ENDLESS_OPENING.magnet.x, y:ENDLESS_OPENING.magnet.y, z:ENDLESS_OPENING.magnet.z, sx:ENDLESS_OPENING.magnet.size, sy:ENDLESS_OPENING.magnet.size, sz:ENDLESS_OPENING.magnet.size, emissive:0.9, animation:'spin', objective:'Íman: atrai moedas das faixas vizinhas' }));
     out.push(obj('cone', 'Power-up foguete jetpack', '#f97316', { role:'item', collection:'Blueprint · Power-ups', x:ENDLESS_OPENING.rocket.x, y:ENDLESS_OPENING.rocket.y, z:ENDLESS_OPENING.rocket.z, sx:ENDLESS_OPENING.rocket.size, sy:1.05, sz:ENDLESS_OPENING.rocket.size, emissive:0.7, animation:'bounce', objective:'Foguete: voa por cima dos obstáculos' }));
     out.push(obj('cube', 'Power-up prancha hoverboard', '#38bdf8', { role:'item', collection:'Blueprint · Power-ups', x:0, y:-0.55, z:-18.5, sx:0.55, sy:0.12, sz:1.1, emissive:0.6, animation:'bounce', objective:'Prancha: protege de uma batida' }));
-    for (let i = 0; i < 6; i++) out.push(obj('sphere', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:0.05, z:ENDLESS_OPENING.coinStartZ - i * ENDLESS_OPENING.coinStep, sx:ENDLESS_OPENING.coinSize, sy:ENDLESS_OPENING.coinSize, sz:0.12, emissive:0.95, animation:'spin', objective:'Moeda visível da linha central nos primeiros metros' }));
+    for (let i = 0; i < 6; i++) out.push(obj('cylinder', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:0.05, z:ENDLESS_OPENING.coinStartZ - i * ENDLESS_OPENING.coinStep, sx:ENDLESS_OPENING.coinSize, sy:ENDLESS_OPENING.coinSize, sz:0.12, emissive:0.95, animation:'spin', objective:'Moeda visível da linha central nos primeiros metros' }));
     out.push(obj('character', 'Perseguidor do metro', '#1d4ed8', { role:'npc', x:ENDLESS_OPENING.chaser.x, y:0, z:ENDLESS_OPENING.chaser.z, ry:180, animation:'run', behavior:'chase', objective:'Perseguidor: tropeçar aproxima-o, segundo tropeço seguido apanha-te' })); // v327 visível no arranque, ao lado sem tapar
     return uniqueObjectNames(out);
   }
@@ -776,12 +780,12 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube','Relva do campo voxel','#16a34a',{x:cx,y:-1.0,z:-6,sx:13,sy:0.08,sz:22,objective:'Campo de futebol dentro do mundo voxel'}));
       line('Linha de meio-campo voxel',cx,-6,12,0.18); line('Lateral esquerda do campo voxel',cx-6,-6,0.18,20); line('Lateral direita do campo voxel',cx+6,-6,0.18,20);
       line('Linha de fundo ataque voxel',cx,-16,12,0.18); line('Linha de fundo defesa voxel',cx,4,12,0.18);
-      for(let i=0;i<10;i++){const a=i/10*Math.PI*2;out.push(obj('cube',`Círculo central voxel ${i+1}`,'#f8fafc',{x:cx+Math.cos(a)*2.2,y:-0.97,z:-6+Math.sin(a)*2.2,sx:0.65,sy:0.05,sz:0.16,ry:-a*57.3,emissive:0.25}));}
+      for(let i=0;i<16;i++){const a=i/16*Math.PI*2;out.push(obj('cube',`Círculo central voxel ${i+1}`,'#f8fafc',{x:cx+Math.cos(a)*2.2,y:-0.97,z:-6+Math.sin(a)*2.2,sx:0.95,sy:0.05,sz:0.2,ry:-a*57.3,emissive:0.3}));} // v351 círculo fechado
       const goal=(z:number,label:string)=>{for(const px of[-2.4,2.4])out.push(obj('cube',`Poste voxel ${label} ${px<0?'E':'D'}`,'#f8fafc',{x:cx+px,y:0.1,z,sx:0.35,sy:2.2,sz:0.35,material:'stone',objective:'Poste em blocos da baliza'}));
         out.push(obj('cube',`Travessão voxel ${label}`,'#f8fafc',{x:cx,y:1.25,z,sx:5.2,sy:0.35,sz:0.35,material:'stone',objective:'Travessão em blocos'}));
         out.push(obj('cube',`Rede ${label} voxel`,'#e2e8f0',{x:cx,y:0.05,z:z+(z<-6?-0.7:0.7),sx:4.8,sy:2.1,sz:0.12,opacity:0.3,material:'smooth',objective:'Rede — bola aqui dentro é golo'}));};
       goal(-16,'ataque'); goal(4,'defesa');
-      out.push(obj('ball','Bola de futebol','#f8fafc',{role:'item',collection:'Blueprint · Futebol',x:cx,y:-0.62,z:-6,sx:0.62,sy:0.62,sz:0.62,animation:'bounce',objective:'Bola no centro do campo voxel: passa (Y), chuta (X), marca golo'}));
+      out.push(obj('ball','Bola de futebol','#f8fafc',{role:'item',collection:'Blueprint · Futebol',x:cx,y:-0.62,z:-6,sx:0.62,sy:0.62,sz:0.62,animation:'none',objective:'Bola no centro do campo voxel: passa (Y), chuta (X), marca golo'}));
       out.push(obj('cube','Placar do campo voxel','#0f172a',{x:cx,y:1.6,z:5.2,sx:3.4,sy:1.1,sz:0.25,emissive:0.5,objective:'Placar: golos e tempo do híbrido'}));
       const mate=(name:string,x:number,z:number)=>out.push(obj('character',name,'#2563eb',{role:'npc',x,y:0,z,ry:180,animation:'walk',behavior:'patrol',objective:'Companheiro voxel: apoia e recebe passes'}));
       const foe=(name:string,x:number,z:number)=>out.push(obj('character',name,'#dc2626',{role:'enemy',x,y:0,z,ry:0,animation:'walk',behavior:'chase',objective:'Adversário voxel: pressiona quem tem a bola (sem matar)'}));
@@ -850,7 +854,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       line('Linha de meio-campo',0,-6,16,0.18); line('Linha lateral esquerda',-8,-6,0.18,24); line('Linha lateral direita',8,-6,0.18,24);
       line('Linha de fundo ataque',0,-18,16,0.18); line('Linha de fundo defesa',0,6,16,0.18);
       line('Área de ataque',0,-15.5,9,0.16); line('Área de defesa',0,3.5,9,0.16);
-      for (let i=0;i<12;i++){const a=i/12*Math.PI*2;out.push(obj('cube',`Círculo central ${i+1}`,'#f8fafc',{x:Math.cos(a)*2.4,y:-0.97,z:-6+Math.sin(a)*2.4,sx:0.7,sy:0.05,sz:0.16,ry:-a*57.3,emissive:0.25}));}
+      for (let i=0;i<16;i++){const a=i/16*Math.PI*2;out.push(obj('cube',`Círculo central ${i+1}`,'#f8fafc',{x:Math.cos(a)*2.4,y:-0.97,z:-6+Math.sin(a)*2.4,sx:1.05,sy:0.05,sz:0.2,ry:-a*57.3,emissive:0.3}));} // v351 linhas inteiras
       out.push(obj('sphere','Marca central','#f8fafc',{x:0,y:-0.95,z:-6,sx:0.35,sy:0.08,sz:0.35,emissive:0.4}));
     }
     const goal=(z:number,label:string)=>{
@@ -861,7 +865,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     goal(-18,'ataque'); if (!penaltyScene) goal(6,'defesa');
     for(const [x,z] of (penaltyScene ? [[-8,-18],[8,-18]] : [[-8,-18],[8,-18],[-8,6],[8,6]]) as Array<[number,number]>) out.push(obj('cone','Bandeira de canto','#facc15',{x,y:-0.55,z,sx:0.35,sy:0.9,sz:0.35,emissive:0.3}));
     const penalty = bp.variant === 'penalty';
-    out.push(obj('ball', 'Bola de futebol', '#f8fafc', { role:'item', collection:'Blueprint · Futebol', x:0, y:-0.62, z:penalty?-14.5:-6, sx:0.62, sy:0.62, sz:0.62, animation:'bounce', objective:penalty?'Bola na marca de penálti: remata (X) para a baliza':'Bola no centro: passa (Y), remata (X), marca golo' }));
+    out.push(obj('ball', 'Bola de futebol', '#f8fafc', { role:'item', collection:'Blueprint · Futebol', x:0, y:-0.62, z:penalty?-14.5:-6, sx:0.62, sy:0.62, sz:0.62, animation:'none', objective:penalty?'Bola na marca de penálti: remata (X) para a baliza':'Bola no centro: passa (Y), remata (X), marca golo' }));
     if (penalty) out.push(obj('sphere','Marca de penálti','#f8fafc',{x:0,y:-0.95,z:-14.5,sx:0.4,sy:0.08,sz:0.4,emissive:0.4,objective:'Marca de penálti'}));
     const mate=(name:string,x:number,z:number)=>out.push(obj('character',name,'#2563eb',{role:'npc',x,y:0,z,ry:180,animation:'walk',behavior:'patrol',objective:'Companheiro: apoia e recebe passes'}));
     const foe=(name:string,x:number,z:number)=>out.push(obj('character',name,'#dc2626',{role:'enemy',x,y:0,z,ry:0,animation:'walk',behavior:'chase',objective:'Adversário: pressiona quem tem a bola'}));
