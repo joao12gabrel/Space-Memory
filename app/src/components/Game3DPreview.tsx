@@ -1123,8 +1123,13 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {(()=>{const parts:string[]=[];
         if(hud.vars?.onda!=null)parts.push(`🌊 Onda ${Math.round(hud.vars.onda)} · restam ${Math.round(hud.vars.inimigos_restantes||0)}`);
         if(profileId==='sports'||profileId==='sandbox-sports'||profileId==='sandbox-sports-shooter')parts.push(`⚽ ${Math.round(hud.vars?.golos||0)} golos`);
-        if(logic.systems.roundTimerSeconds>0)parts.push(`⏱️ ${hud.roundLeft}s`);
+        if(logic.systems.roundTimerSeconds>0&&profileId!=='hide')parts.push(`⏱️ ${hud.roundLeft}s`); // v332 esconde mostra Tempo+Estado próprio
         if(profileId==='fishing')parts.push(`🐟 ${Math.round(hud.vars?.peixes||0)} peixes`);
+        // v332 HUD nomeado terror/esconde: Flash/Bateria, Lanterna, Tempo+Estado
+        if(profileId==='horror'&&logic.blueprint?.variant==='horror-cameras')parts.push(`📹 CAM ${Math.round(hud.vars?.camara_atual||1)} · ${['Cozinha','Corredor','Biblioteca','Quarto','Entrada'][Math.max(0,Math.min(4,Math.round(hud.vars?.camara_atual||1)-1))]} · ⚡ Flash ${Math.round(hud.vars?.flashes_certos||0)}/3 · 🔋 Bateria ${Math.round(hud.vars?.bateria??100)}%`);
+        else if(profileId==='horror'&&logic.blueprint?.variant==='horror-house')parts.push(`🔦 Lanterna · 🔋 Bateria ${Math.round(hud.vars?.bateria??100)}% · 😱 Sustos ${Math.round(hud.vars?.sustos||0)} · 🚪 SAÍDA`);
+        else if(profileId==='horror')parts.push(`🔦 Lanterna · 🔋 Bateria ${Math.round(hud.vars?.bateria??100)}% · 🔑 Chaves ${Math.round(hud.vars?.chaves||0)}/${Math.round(hud.vars?.chaves_total||3)}`);
+        if(profileId==='hide')parts.push(`⏱️ Tempo ${Math.max(0,Math.round(hud.vars?.tempo_restante??90))}s · Estado: ${(hud.vars?.detetado||0)>0?'👀 À vista':'🫥 Escondido'}`);
         if(profileId==='endless'&&hud.endlessChip)parts.push(hud.endlessChip); // v318 chip único: distância·pontos·moedas·×
         else if(logic.hud.scoreEnabled&&(profileId==='platform'||profileId==='puzzle'))parts.push(`🏆 ${hud.score}`);
         if(logic.hud.coinsEnabled&&logic.coinsEnabled&&hudGenre==='adventure')parts.push(`🪙 ${hud.coins}`);

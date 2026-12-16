@@ -134,7 +134,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     camera: { mode:'side', yaw:90, pitch:18, zoom:0.92 }, // v327 lateral afastada: dois lutadores+ringue inteiro
     palette: { sky:'#312e81', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' },
     relevant: { ...base.relevant, health:true, score:true, weapons:false, ammo:false, spectator:false, stamina:true, teams:false, killFeed:false, coins:false, inventory:false, gps:false, minimap:false } };
-  if (genre === 'horror') return { ...base, // v316 terror escuro com lanterna
+  if (genre === 'horror' && !variant) return { ...base, // v332 variante manda; generico nao tapa cameras/casa
     layout: 'Casa/corredor escuro fechado: paredes e portas, 3 chaves escondidas, saída trancada, pilhas para a lanterna e monstro a patrulhar longe do spawn; sem gore nem armas por defeito.',
     camera: { mode:'behind', yaw:0, pitch:20, zoom:1.25 },
     palette: { sky:'#05070f', ground:'#1f2937', accent:'#facc15', menu:'#111827' },
@@ -152,7 +152,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
   if (genre === 'hide') return { ...base, // v317 esconde-esconde prop
     layout: 'Quarto/casa com objetos para te transformares (cadeira, vaso, caixa, candeeiro, planta, barril) e caçador NPC a procurar com visão limitada; HUD tempo e estado escondido/detetado, sem armas.',
     camera: { mode:'behind', yaw:0, pitch:24, zoom:1.45 },
-    palette: { sky:'#312e81', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' },
+    palette: { sky:'#17122e', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' }, // v332 interior, nunca ceu azul diurno
     relevant: { ...base.relevant, health:false, score:true, stamina:true, nameplates:false, weapons:false, ammo:false, coins:false, teams:false, killFeed:false, minimap:false, gps:false, inventory:false } };
   if (genre === 'tower') return { ...base, // v316 tower defense
     layout: 'Mapa tower defense: caminho em S dos monstros até à base, portão de entrada, base com vidas e torres rápida/forte/gelo colocadas; HUD moedas/vidas/onda.',
@@ -566,8 +566,9 @@ export function horrorCamerasObjects(): Object3D[] {
   const rooms = ['Cozinha', 'Corredor', 'Biblioteca', 'Quarto', 'Entrada'];
   rooms.forEach((room, i) => {
     const x = -6.4 + i * 3.2;
-    out.push(obj('cube', `Monitor da câmara ${room}`, '#0ea5e9', { x, y:1.15, z:-18.55, sx:2.6, sy:1.7, sz:0.16, material:'smooth', emissive:0.75, objective:`Câmara da ${room}: alterna câmaras e vigia o monstro` }));
-    out.push(obj('sphere', `Câmara ${room}`, '#facc15', { x, y:2.25, z:-18.4, sx:0.3, sy:0.3, sz:0.3, emissive:0.9, animation:'bounce', objective:`Câmara de vigilância da ${room}` }));
+    out.push(obj('cube', `Monitor da câmara CAM ${i + 1} · ${room}`, '#164e63', { x, y:1.15, z:-18.55, sx:2.6, sy:1.7, sz:0.16, material:'glass', emissive:0.55, objective:`CAM ${i + 1} · ${room}: alterna câmaras e vigia o monstro nesta sala` })); // v332 monitor etiquetado, nunca vazio
+    out.push(obj('cube', `Etiqueta CAM ${i + 1} · ${room}`, '#facc15', { x, y:2.18, z:-18.5, sx:1.7, sy:0.34, sz:0.1, emissive:1, objective:`Etiqueta visível: CAM ${i + 1} — ${room}` }));
+    out.push(obj('sphere', `Câmara ${room}`, '#facc15', { x, y:2.55, z:-18.4, sx:0.3, sy:0.3, sz:0.3, emissive:0.9, animation:'bounce', objective:`Câmara de vigilância da ${room}` }));
   });
   out.push(obj('cube', 'Mesa do posto de vigilância', '#374151', { x:0, y:-0.55, z:-15.5, sx:7, sy:0.9, sz:1.4, material:'wood', objective:'Mesa do posto: daqui alternas câmaras e disparas o flash' }));
   out.push(obj('cylinder', 'Flash de luz do posto', '#fef9c3', { role:'item', collection:'Blueprint · Terror', x:2.2, y:-0.05, z:-15.5, sx:0.3, sy:0.55, sz:0.3, emissive:1, objective:'Flash de luz (Y): apontado à sala certa faz o monstro recuar' }));
@@ -581,9 +582,9 @@ export function horrorHouseObjects(): Object3D[] {
   const out = horrorObjects().filter((o) => !/^Chave |^Saída trancada$|^Monstro da casa$/.test(o.name))
     .map((o) => o.name === 'Chão da casa escura' ? { ...o, name:'Chão da casa abandonada', objective:'Chão da casa abandonada — foge para a saída' } : o);
   out.push(obj('cube', 'Monstro escondido na parede', '#1c1917', { role:'enemy', x:-8.55, y:0.45, z:-9, sx:0.55, sy:2.6, sz:1.7, material:'stone', objective:'Monstro disfarçado na parede: salta se passares perto sem luz apontada' }));
-  out.push(obj('sphere', 'Olhos do monstro na parede', '#ef4444', { x:-8.2, y:1.25, z:-9, sx:0.22, sy:0.22, sz:0.5, emissive:1, animation:'bounce', objective:'Olhos na parede — aponta a luz para atordoar' }));
-  out.push(obj('cube', 'Porta de saída da casa abandonada', '#7c2d12', { x:0, y:0.1, z:-18.6, sx:2.2, sy:2.6, sz:0.35, material:'metal', metallic:0.4, emissive:0.25, objective:'Saída: foge por aqui e vences' }));
-  out.push(obj('character', 'Monstro da casa abandonada', '#111827', { role:'enemy', x:0, y:0, z:-14.5, ry:0, animation:'walk', behavior:'patrol', actorHealth:30, objective:'Monstro: patrulha a casa abandonada e persegue — luz atordoa, foge para a saída' }));
+  out.push(obj('sphere', 'Olhos do monstro na parede', '#ef4444', { x:-8.15, y:1.35, z:-9, sx:0.34, sy:0.3, sz:0.85, emissive:1.4, animation:'bounce', objective:'Olhos brilhantes na parede — monstro escondido; aponta a luz para atordoar, salta só se passares perto sem luz' })); // v332 escondido, nunca no meio
+  out.push(obj('cube', 'Porta de saída da casa abandonada', '#7c2d12', { x:0, y:0.1, z:-18.6, sx:2.2, sy:2.6, sz:0.35, material:'metal', metallic:0.4, emissive:0.45, objective:'SAÍDA: foge por aqui e vences' }));
+  out.push(obj('cube', 'Placa SAÍDA iluminada', '#22c55e', { x:0, y:1.85, z:-18.35, sx:1.9, sy:0.42, sz:0.12, emissive:1.3, objective:'Placa SAÍDA iluminada sobre a porta — foge por aqui' }));
   return out;
 }
 /** v317 esconde-esconde: objetos para te transformares + caçador. */
@@ -599,8 +600,16 @@ export function hideObjects(): Object3D[] {
     ['Caixa para transformar', '#a16207', -5, -11, 1.2, 1.2], ['Candeeiro para transformar', '#f59e0b', 5.5, -12, 0.7, 1.7],
     ['Planta para transformar', '#16a34a', -6.5, -16, 0.9, 1.4], ['Barril para transformar', '#475569', 6.5, -16.5, 1.0, 1.3],
   ];
-  for (const [name, color, x, z, sx, sy] of props)
+  for (const [name, color, x, z, sx, sy] of props) {
     out.push(obj(name.startsWith('Vaso') || name.startsWith('Barril') ? 'cylinder' : 'cube', name, color, { x, y:-1 + sy / 2, z, sx, sy, sz:sx, material:'wood', objective:'Toca (Y) para te transformares neste objeto — forma e cor iguais' }));
+    // v332 parte reconhecível + etiqueta: nunca bloco abstrato sem nome
+    const part = name.startsWith('Cadeira') ? ['Encosto da cadeira', 'cube', y0(sy) + 0.55] : name.startsWith('Vaso') ? ['Gargalo do vaso', 'cylinder', y0(sy) + 0.25]
+      : name.startsWith('Caixa') ? ['Tampa da caixa', 'cube', y0(sy) + 0.12] : name.startsWith('Candeeiro') ? ['Abajur do candeeiro', 'cone', y0(sy) + 0.35]
+      : name.startsWith('Planta') ? ['Folhas da planta', 'sphere', y0(sy) + 0.4] : ['Aro do barril', 'cylinder', y0(sy) - 0.1];
+    function y0(h: number) { return -1 + h; }
+    out.push(obj(part[1] as never, part[0] as string, color, { x, y:part[2] as number, z, sx:sx * 0.92, sy:0.55, sz:sx * 0.92, material:'wood', emissive:name.startsWith('Candeeiro') ? 0.8 : 0.12, objective:`Parte reconhecível: ${name.replace(' para transformar', '')}` }));
+    out.push(obj('cube', `Etiqueta ${name.replace(' para transformar', '')}`, '#facc15', { x, y:-1 + sy + 0.85, z, sx:1.15, sy:0.3, sz:0.1, emissive:0.9, objective:`Etiqueta visível do objeto para transformar: ${name.replace(' para transformar', '')}` }));
+  }
   out.push(obj('cube', 'Mesa do quarto', '#5b3a1e', { x:0, y:-0.55, z:-9, sx:3.4, sy:0.9, sz:1.6, material:'wood', objective:'Mesa do quarto — esconde-te atrás ou transforma-te' }));
   out.push(obj('character', 'Caçador do esconde-esconde', '#7c3aed', { role:'enemy', x:0, y:0, z:-17, ry:0, animation:'walk', behavior:'patrol', actorHealth:100, objective:'Caçador: procura com visão limitada — quieto e disfarçado passas despercebido' }));
   return out;
@@ -918,7 +927,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     size:bp.sceneKind.startsWith('endless-metro') ? 64 : 48, loopLength:48, lanes:3,
     autoRunSpeed:bp.sceneKind.startsWith('endless-metro') ? 6.5 : undefined,
     obstacleDensity:bp.sceneKind.startsWith('endless-metro') ? 0.62 : undefined,
-    volcano:false, weather:'clear', timeOfDay: bp.palette?.sky === '#0b1026' ? 'night' : 'day', // v274 futebol/pesca nao herdam noite do jogo anterior (ecra preto)
+    volcano:false, weather:'clear', timeOfDay: bp.genre === 'horror' || bp.genre === 'hide' || ['#0b1026','#05070f','#17122e'].includes(bp.palette?.sky || '') ? 'night' : 'day', // v332 terror/esconde sempre interior escuro/noite; v274 futebol/pesca nao herdam noite do jogo anterior (ecra preto)
     mapName:bp.title, mapDescription:bp.layout,
     seed:19415 + (bp.title.length * 131 + bp.genre.length * 17) }); // v284 seed do genero, nao do jogo anterior
   const nextLogic = sanitizeGameLogic({ ...DEFAULT_GAME_LOGIC, feedbackLog:[],
@@ -1074,5 +1083,6 @@ export function validateBlueprintEcs(): boolean {
     && (()=>{const cBp=buildGameBlueprint('cria já, sem perguntas, um jogo de terror a vigiar as camaras da casa e apontar a luz ao monstro','adventure','forest',[]);const c=applyBlueprintToProject(base,cBp);const cn=c.objects.map(o=>o.name);const msg=blueprintMessage(cBp,c);return cBp.genre==='horror'&&cBp.variant==='horror-cameras'&&cn.filter(n=>/^Monitor da câmara/.test(n)).length===5&&cn.filter(n=>/^Câmara /.test(n)).length===5&&cn.includes('Monstro entre salas')&&cn.includes('Flash de luz do posto')&&c.game?.logic?.variables.flashes_certos===0&&c.game?.logic?.systems.ammoEnabled===false&&msg.includes('Câmaras verificadas')&&msg.includes('posto de câmaras')&&new Set(cn).size===cn.length;})() // v317 terror câmaras
     && (()=>{const hBp=buildGameBlueprint('cria já, sem perguntas, um jogo de terror na casa abandonada com monstro escondido na parede para fugir','adventure','forest',[]);const h=applyBlueprintToProject(base,hBp);const hn=h.objects.map(o=>o.name);const msg=blueprintMessage(hBp,h);return hBp.genre==='horror'&&hBp.variant==='horror-house'&&hn.includes('Chão da casa abandonada')&&hn.includes('Monstro escondido na parede')&&hn.some(n=>/Porta de saída/.test(n))&&!hn.some(n=>/^Chave /.test(n))&&h.game?.logic?.variables.sustos===0&&msg.includes('Casa abandonada verificada')&&new Set(hn).size===hn.length;})() // v317 casa abandonada
     && (()=>{const pBp=buildGameBlueprint('cria já, sem perguntas, um jogo de esconde-esconde puro a transformar-me num objeto da cena','adventure','forest',[]);const p=applyBlueprintToProject(base,pBp);const pn=p.objects.map(o=>o.name);const msg=blueprintMessage(pBp,p);return pBp.genre==='hide'&&p.game?.controlProfile==='hide'&&pn.filter(n=>/para transformar$/.test(n)).length===6&&pn.includes('Caçador do esconde-esconde')&&p.game?.logic?.variables.tempo_restante===90&&p.game?.logic?.systems.roundTimerSeconds===90&&p.game?.logic?.systems.ammoEnabled===false&&p.game?.logic?.hud.healthEnabled===false&&msg.includes('Esconde-esconde verificado')&&new Set(pn).size===pn.length;})() // v317 esconde-esconde prop
+    && (()=>{const cBp=buildGameBlueprint('cria já, sem perguntas, um jogo de terror a vigiar as camaras da casa','adventure','forest',[]);const c=applyBlueprintToProject(base,cBp);const cn=c.objects.map(o=>o.name);const hBp=buildGameBlueprint('cria já, sem perguntas, um jogo de terror na casa abandonada com monstro escondido na parede','adventure','forest',[]);const h=applyBlueprintToProject(base,hBp);const hn=h.objects.map(o=>o.name);const pBp=buildGameBlueprint('cria já, sem perguntas, um jogo de esconde-esconde a transformar-me num objeto','adventure','forest',[]);const p=applyBlueprintToProject(base,pBp);const pn=p.objects.map(o=>o.name);return cBp.palette.sky==='#05070f'&&normalizeWorld3D(c.world).timeOfDay==='night'&&cn.filter(n=>/^Etiqueta CAM [1-5] ·/.test(n)).length===5&&cBp.title==='Terror — Posto de Câmaras'&&normalizeWorld3D(h.world).timeOfDay==='night'&&hn.includes('Placa SAÍDA iluminada')&&hn.includes('Olhos do monstro na parede')&&!hn.includes('Monstro da casa abandonada')&&hBp.title==='Terror — Casa Abandonada'&&normalizeWorld3D(p.world).timeOfDay==='night'&&pn.filter(n=>/^Etiqueta (Cadeira|Vaso|Caixa|Candeeiro|Planta|Barril)$/.test(n)).length===6&&pBp.title==='Esconde-Esconde — Virar Objeto';})() // v332 noite/etiquetas/titulos
     && (()=>{const eBp=buildGameBlueprint('cria já, sem perguntas, um jogo estilo Subway Surfers puro com moedas e foguete','adventure','forest',[]);const e=applyBlueprintToProject(base,eBp);return eBp.genre==='endless'&&eBp.sceneKind==='endless-metro'&&e.game?.logic?.hud.healthEnabled===false&&e.game?.logic?.hud.coinsEnabled===true&&e.game?.logic?.systems.ammoEnabled===false;})(); // v318 endless puro sem vida/tiros
 }

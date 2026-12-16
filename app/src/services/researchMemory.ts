@@ -26,11 +26,18 @@ const GENRE_HINTS: Array<[RegExp, string]> = [
   [/pesca|peixe|cais/, 'fishing'], [/kart|corrida|pista/, 'racing'],
   [/plataforma|saltar/, 'platform'], [/minecraft|voxel|blocos/, 'sandbox'],
   [/luta|ringue|boxe/, 'fighting'], [/puzzle|labirinto/, 'puzzle'],
-  [/tower defense|defesa da torre|defender a base/, 'tower'], [/terror|horror|lanterna|assombrad/, 'horror'], // v316 antes de ondas
+  [/tower defense|defesa da torre|defender a base/, 'tower'], [/esconde[- ]?esconde|prop hunt|transformar.*objeto/, 'hide'], [/terror|horror|lanterna|assombrad|camaras da casa|casa abandonada/, 'horror'], // v332 hide/terror antes de fps generico
   [/cidade|transito|carros|mundo aberto/, 'city'], [/aventura|rpg/, 'adventure'],
 ];
 export function guessResearchGenre(text: string): string {
   const t = norm(text);
+  // v332 contexto manda: género do projeto aberto (1.ª palavra) ganha
+  // ao título herdado — feedback da loja/skins nunca vira fps por
+  // «Arena FPS» no nome; loja sem género cai em adventure, não fps.
+  const first = t.trim().split(/\s+/)[0];
+  const known = ['fps','survival','sports','endless','fishing','racing','platform','sandbox','fighting','puzzle','tower','horror','hide','city','adventure'];
+  if (known.includes(first)) return first;
+  if (/\b(loja|skins?|skate|hoverboard)\b/.test(t) && !/\b(fps|shooter|tiro)\b/.test(t.split(/\b(loja|skins?|skate)\b/)[0])) return 'adventure';
   return GENRE_HINTS.find(([re]) => re.test(t))?.[1] || 'adventure';
 }
 
@@ -126,7 +133,7 @@ export function validateResearchMemory(): boolean {
   const q = objectiveResearchQueries('cria um FPS de sobrevivência por ondas');
   const q2 = objectiveResearchQueries('jogo de futebol puro', 'sports');
   return q[0].includes('sobrevivência') && q[0].includes('HUD') && q.length === 3 && q[2].includes('visual')
-    && q2[0].includes('futebol') && guessResearchGenre('pesca no cais') === 'fishing'
+    && q2[0].includes('futebol') && guessResearchGenre('pesca no cais') === 'fishing' && guessResearchGenre('hide Esconde-Esconde') === 'hide' && guessResearchGenre('horror Terror — Posto de Câmaras') === 'horror' && guessResearchGenre('loja de skins e skate') !== 'fps' // v332 feedback pelo contexto certo
     && RESEARCH_GENRES.length === 14 && researchNeedsStudy('__genero-sem-pesquisa__')
     && researchNote({ genre: 'fps', reused: true, serpApiOn: false, sources: 2 }).includes('Reutilizei')
     && researchNote({ genre: 'fps', reused: false, serpApiOn: true, sources: 3, serpApiQueries: 2 }).includes('pesquisei agora com SerpApi (2 consulta');
