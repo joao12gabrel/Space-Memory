@@ -1,4 +1,4 @@
-export type AppTab = 'chat' | 'images' | 'studio3d'; // jogo-3d-chat-preview-v187: sem aba Jogo 2D
+export type AppTab = 'chat' | 'images' | 'videos' | 'studio3d'; // v357 aba Vídeos (jogos mantidos)
 
 export type RuleScope = 'general' | 'project' | 'chat';
 

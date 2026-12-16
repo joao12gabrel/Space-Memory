@@ -2,7 +2,7 @@
 // verdade por resultado, hierarquia clara, alvos de toque ≥48dp.
 export const designSystemVersion = 'desenho-app-inteira-v330';
 export const TOUCH_TARGET_DP = 48;
-export type AppArea = 'chat' | 'images' | 'studio3d';
+export type AppArea = 'chat' | 'images' | 'videos' | 'studio3d';
 /** Onde vive cada resultado: imagem na Galeria, jogo no Estúdio. */
 export function resultHome(kind: 'image' | 'game' | 'text'): AppArea {
   return kind === 'image' ? 'images' : kind === 'game' ? 'studio3d' : 'chat';
@@ -30,10 +30,11 @@ export function inAlbum(item: { pinned?: boolean; feedback?: string; createdAt: 
   return true;
 }
 /** Itens «Continuar» da página inicial: último de cada área. */
-export function continueItems(input: { conversationTitle?: string; imageName?: string; gameName?: string }) {
+export function continueItems(input: { conversationTitle?: string; imageName?: string; gameName?: string; videoName?: string }) {
   return [
     { area: 'chat' as AppArea, label: '💬 Conversa', title: input.conversationTitle || 'Nova conversa' },
     { area: 'images' as AppArea, label: '🖼️ Imagem', title: input.imageName || 'Nova imagem' },
+    { area: 'videos' as AppArea, label: '🎬 Vídeo', title: input.videoName || 'Novo vídeo' },
     { area: 'studio3d' as AppArea, label: '🎮 Jogo', title: input.gameName || 'Novo jogo' },
   ];
 }
@@ -46,7 +47,7 @@ export function validateDesignSystem(): boolean {
     && inAlbum({ pinned: true, createdAt: now, imageUrl: 'a' }, 'favoritos', now)
     && inAlbum({ createdAt: now, imageUrl: 'b', originalUrl: 'a' }, 'editadas', now)
     && !inAlbum({ createdAt: now - 30 * 24 * 3600 * 1000, imageUrl: 'a' }, 'recentes', now)
-    && continueItems({}).length === 3;
+    && continueItems({}).length === 4;
 }
 
 /** v334 responsivo Android: uma navegação por orientação; teclado não vira paisagem. */

@@ -4,10 +4,10 @@
 // fez, para entender cada detalhe ao longo da conversa.
 import { semanticContainsSecret } from './semanticMemory';
 export const tabMemoryVersion = 'cheats-sequencia-memoria-aba-tempo-v246';
-export type AppTabId = 'chat' | 'images' | 'studio3d';
+export type AppTabId = 'chat' | 'images' | 'videos' | 'studio3d';
 export interface TabMemoryEntry { at: number; tab: AppTabId; projectId: string; text: string }
 const KEY = 'sm_tab_memory_v246';
-const LABEL: Record<AppTabId, string> = { chat: 'Conversa', images: 'Imagens', studio3d: 'Jogo 3D' };
+const LABEL: Record<AppTabId, string> = { chat: 'Conversa', images: 'Imagens', videos: 'Vídeos', studio3d: 'Jogo 3D' };
 export function loadTabMemory(): TabMemoryEntry[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || '[]');

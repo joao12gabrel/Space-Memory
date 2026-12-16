@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
+import { Box, Clapperboard, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
+import { VideosView } from './components/VideosView'; // v357 aba Vídeos
+import { loadVideoClips } from './services/videoStudio';
 import { Game3DPreview } from './components/Game3DPreview'; // jogo-3d-chat-preview-v188
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
@@ -3373,6 +3375,7 @@ export default function App() {
         <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/8" role="tablist" aria-label="Navegação principal">
           <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
           <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'videos'} onClick={() => setActiveTab('videos')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'videos' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Clapperboard className="w-4 h-4" /> Vídeos</button>
           <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> Jogo 3D</button>
         </div>
         <button
@@ -3407,7 +3410,7 @@ export default function App() {
       {/* v330 Continuar: último de cada área, uma fonte de verdade por resultado */}
       <div className="sm-continue shrink-0 w-full max-w-[880px] mx-auto px-3 pt-2 pb-2 gap-1.5" aria-label="Continuar">
         <span className="sm-continue-label min-h-[48px] items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
-        {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name }).map((it) => (
+        {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name, videoName: loadVideoClips()[0]?.title }).map((it) => (
           <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
             className={`min-h-[48px] px-2.5 rounded-xl text-left min-w-0 ${activeTab === it.area ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-white/5 border border-white/10'}`}>
             <span className="block text-[10px] font-black text-zinc-400">{it.label}</span>
@@ -3424,6 +3427,8 @@ export default function App() {
             slmConfigured={!!(settings.slmEnabled && settings.slmEndpointUrl?.trim())}
             onOpenSettings={() => { setSettingsSection('slm'); setSettingsOpen(true); }} // slm-api-v189: abre direto na secção SLM
             onPreviewGame={() => { setActiveTab('studio3d'); setGamePreviewOpen(true); }} />
+        ) : activeTab === 'videos' ? (
+          <VideosView gallery={gallery} onFeedback={(clip, vote) => addLessonSilently({ category: 'feedback', sentiment: vote === 'fixe' ? 'positive' : 'negative', summary: `Clipe de vídeo ${vote === 'fixe' ? 'APROVADO (Fixe)' : 'REJEITADO (Não fixe)'}: ${clip.title}`, context: `Modelo: ${clip.modelId} | Prompt: ${clip.prompt.slice(0, 320)} | ${clip.seconds}s. Feedback v357 aba Vídeos para destilação/aprendizagem.` })} />
         ) : activeTab === 'chat' ? (
           <ChatView
             userName={settings.userName || 'amigo'}
@@ -3569,7 +3574,7 @@ export default function App() {
 
       <nav
         aria-label="Navegação principal"
-        className="sm-app-nav kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-3 shrink-0 pb-safe z-30"
+        className="sm-app-nav kb-nav h-[52px] md:hidden border-t border-white/10 bg-[#070b09]/95 backdrop-blur-md grid grid-cols-4 shrink-0 pb-safe z-30"
       >
         <button
           type="button"
@@ -3595,8 +3600,19 @@ export default function App() {
 
         <button
           type="button"
+          onClick={() => setActiveTab('videos')}
+          className={`min-h-[48px] flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
+            activeTab === 'videos' ? 'text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+          }`}
+        >
+          <Clapperboard className="w-4 h-4" />
+          <span>Vídeos</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('studio3d')}
-          className={`flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
+          className={`min-h-[48px] flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
             activeTab === 'studio3d' ? 'text-orange-300' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
