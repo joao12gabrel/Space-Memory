@@ -17,6 +17,7 @@ import { obstacleFromObject, resolveCameraPose } from '../services/gameCamera'; 
 import { smoothVec } from '../services/optimizationFlow'; // v259 camara independente FPS
 import { drawTexturedPolygon, type Material3DKind } from '../services/materials3d'; // v301 textura procedural do material no objeto
 import { phoneScenePlan, renderObjectsFor } from '../services/sceneBudget'; // v354 orçamento telemóvel: redução automática leve
+import { cappedRenderScale, decorAllowedForGenre, fishRenderRz } from '../services/framingFixes'; // v355 enquadramento/HUD/placas
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -253,7 +254,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const foam=new THREE.Mesh(new THREE.PlaneGeometry(view,view,1,1),new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.34,depthWrite:false}));
           foam.rotation.x=-Math.PI/2; foam.position.y=waterY(w)+0.025; foam.visible=water.visible; foam.name='water-foam-v219'; worldGroup.add(foam); water.userData.foam=foam;
           // Árvores/cactos/prédios/rochas instanciados (draw calls baixos).
-          const sceneKind277 = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); const closedMetro = sceneKind277.startsWith('endless-metro'); const allSpots = closedMetro ? [] : decorSpots(w, plan.trees); const spots = sceneKind277==='sports' ? allSpots.filter((sp:any)=>!(Math.abs(sp.x)<=9.5&&sp.z>=-19.5&&sp.z<=7.5)) : allSpots; // v265 Subway fechado sem cidade; v277 campo de futebol sem arvores dentro das linhas
+          const sceneKind277 = String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); const genre277 = String((p as AnyObj).game?.logic?.blueprint?.genre || ''); const spots = decorAllowedForGenre(genre277, sceneKind277) ? decorSpots(w, plan.trees) : []; // v355 futebol sem árvores nem nas bordas; Subway fechado; voxel sem decor procedural
           treeCount = spots.length;
           const dummy = new THREE.Object3D();
           const addInstanced = (geometry: AnyObj, material: AnyObj, place: (spot: typeof spots[number], index: number) => void, subset: typeof spots = spots) => {
@@ -990,9 +991,9 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             const nominalY = o.kind === 'character' || o.role === 'player' || o.kind === 'glb' ? Math.max(tr.y, groundY + halfH) : tr.y; // v234 pes nunca abaixo do terreno
             const safeY = app ? nominalY - halfH * (1 - app.heightScale) : nominalY;
             entry.group.position.set(tr.x, safeY, tr.z);
-            entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, tr.rz * Math.PI / 180);
+            entry.group.rotation.set(tr.rx * Math.PI / 180, tr.ry * Math.PI / 180, fishRenderRz(o, tr.rz) * Math.PI / 180); // v355 peixe horizontal mesmo em projeto antigo
             const structKind = o.kind === 'house' || o.kind === 'stairs' || o.kind === 'hole'; // v237 tamanho ja na geometria
-            entry.group.scale.set(structKind ? 1 : tr.sx * (app?.bodyScale || 1), structKind ? 1 : tr.sy * (app?.heightScale || 1), structKind ? 1 : tr.sz * (app?.bodyScale || 1));
+            const cap355 = cappedRenderScale(o, tr.sx * (app?.bodyScale || 1), tr.sy * (app?.heightScale || 1), tr.sz * (app?.bodyScale || 1)); entry.group.scale.set(structKind ? 1 : cap355.sx, structKind ? 1 : cap355.sy, structKind ? 1 : cap355.sz); // v355 nada gigante a tapar a vista
             if (entry.mixer && entry.group.userData.clips?.length) {
               const want = clipFor(entry.group.userData.clips, o.animation);
               if (want && want.name !== entry.clipName) { const next = entry.mixer.clipAction(want); next.reset().fadeIn(0.18).play(); entry.action?.fadeOut(0.18); entry.action = next; entry.clipName = want.name; }

@@ -60,6 +60,7 @@ export function genreCameraFix(genre: string, sceneKind = ''): { mode: string; y
   if (sceneKind.startsWith('endless-metro')) return { mode: 'behind', yaw: 0, pitch: 24, zoom: 0.95 }; // v354 afastada, menos de cima: 3 faixas e jogador à escala
   if (genre === 'sandbox' || sceneKind.startsWith('sandbox')) return { mode: 'behind', yaw: 0, pitch: 16, zoom: 1.05 }; // v354 voxel atrás afastada
   if (genre === 'sports') return { mode: 'behind', yaw: 0, pitch: 32, zoom: 2.05 };
+  if (genre === 'fishing' || sceneKind === 'fishing') return { mode: 'behind', yaw: 0, pitch: 22, zoom: 1.05 }; // v355 pescador visível no cais, lago à frente
   return null;
 }
 
@@ -109,5 +110,6 @@ export function validateVisualFixes(): boolean {
     && ENDLESS_OPENING.coinStartZ > -5 && ENDLESS_OPENING.chaser.z > 0
     && !!fightCam && fightCam.mode === 'side' && fightCam.zoom < 1.1
     && !!endlessCam && endlessCam.zoom <= 1.0 && endlessCam.pitch <= 24
+    && genreCameraFix('fishing', 'fishing')?.zoom === 1.05 && genreCameraFix('fishing', 'fishing')?.yaw === 0
     && !!plate && plate.leftPct > 50 && plate.topPct < 52 && behind === null;
 }

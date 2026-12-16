@@ -92,7 +92,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { ...base.relevant, coins:true, health:false, score:true, nameplates:false, powerups:true, missions:true } }; // v318 puro sem barra de vida; tropeçar/perseguidor/missões/recorde
   if (sceneKind === 'fishing') return { ...base,
     layout: 'Margem/cais sobre água: cana e bóia, barco, peixes visíveis a saltar, balde de captura; sem comboios, sem armas, sem floresta do jogo anterior.',
-    camera: { mode:'behind', yaw:-14, pitch:20, zoom:1.45 },
+    camera: { mode:'behind', yaw:0, pitch:22, zoom:1.05 }, // v355 pescador visível, sem diagonal a tapar
     palette: { sky:'#8fd3f4', ground:'#ecd28a', accent:'#0ea5e9', menu:'#0284c7' },
     relevant: { ...base.relevant, health:false, score:true, nameplates:false } };
   if (genre === 'city') return { ...base, // v297 cidade viva
@@ -708,7 +708,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     for (const [x, z] of [[-1.4,-1.2],[1.4,-1.2],[-1.4,-7],[1.4,-7]] as const)
       out.push(obj('cylinder', 'Estaca do cais', '#6b4423', { x, y:-1.05, z, sx:0.22, sy:1.1, sz:0.22, material:'wood' }));
     out.push(obj('vehicle', 'Barco de pesca', '#f59e0b', { x:4.2, y:-0.72, z:-7.5, ry:-24, vehicleKind:'boat', objective:'Barco ancorado junto ao cais' }));
-    out.push(obj('cylinder', 'Cana de pesca', '#334155', { x:0.55, y:0.55, z:-1.15, sx:0.05, sy:2.4, sz:0.05, rx:52, rz:-18, material:'wood', objective:'Interage (Y) para pescar' }));
+    out.push(obj('cylinder', 'Cana de pesca', '#334155', { x:0.85, y:0.35, z:-1.3, sx:0.05, sy:1.7, sz:0.05, rx:38, rz:-12, material:'wood', objective:'Interage (Y) para pescar' }));
     out.push(obj('sphere', 'Bóia', '#ef4444', { x:0.9, y:-0.7, z:-3.4, sx:0.22, sy:0.22, sz:0.22, emissive:0.35, animation:'bounce', objective:'Bóia na água: recolhe (Y) quando mexer' }));
     out.push(obj('cylinder', 'Linha da cana', '#e2e8f0', { x:0.72, y:0.15, z:-2.3, sx:0.02, sy:1.9, sz:0.02, rx:38, objective:'Linha da cana até à bóia' }));
     out.push(obj('cylinder', 'Carreto da cana', '#f59e0b', { x:0.42, y:0.28, z:-0.95, sx:0.16, sy:0.1, sz:0.16, rz:90, material:'metal', objective:'Carreto: recolher (Y) na mordida' }));
@@ -721,7 +721,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     for(const x of [-1.45,1.45]){out.push(obj('cylinder','Poste lanterna','#5b3a1e',{x,y:0.1,z:-6.8,sx:0.12,sy:1.7,sz:0.12,material:'wood'}));out.push(obj('sphere','Lanterna do cais','#fde68a',{x,y:1.05,z:-6.8,sx:0.3,sy:0.3,sz:0.3,emissive:0.9,animation:'bounce'}));}
     const fishAt: Array<[number, number, string]> = [[-2.6,-5.5,'#38bdf8'],[2.4,-4.6,'#fb923c'],[-1.8,-9,'#a78bfa'],[3.2,-10.5,'#34d399'],[0.6,-12,'#f472b6']];
     fishAt.forEach(([x, z, color], i) => {
-      out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.68, z, sx:0.75, sy:0.34, sz:0.34, rz:90, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe na água do lago — lança a cana (X) e recolhe (Y) na mordida' }));
+      out.push(obj('capsule', `Peixe ${i + 1}`, color, { role:'item', collection:'Blueprint · Peixes', x, y:-0.68, z, sx:0.75, sy:0.34, sz:0.34, rz:0, ry:i * 37, emissive:0.3, animation:'bounce', objective:'Peixe na água do lago — lança a cana (X) e recolhe (Y) na mordida' }));
       out.push(obj('cone', `Cauda do peixe ${i + 1}`, color, { x:x - 0.48, y:-0.68, z, sx:0.34, sy:0.5, sz:0.1, rz:90, ry:i * 37, emissive:0.25, animation:'bounce', objective:'Cauda do peixe a saltar na água' })); // v347 peixe reconhecível, na água
     });
     return uniqueObjectNames(out);
@@ -1093,7 +1093,7 @@ export function validateGenreSceneFixes(): boolean {
   const voxelWorld = normalizeWorld3D(voxel.world);
   return !!lake && !!dock && !!player
     && Math.abs(dock.x) < lake.sx / 2 && (dock.z || 0) > (lake.z || 0) - lake.sz / 2 && (dock.z || 0) < (lake.z || 0) + lake.sz / 2 // cais sobre o lago
-    && fishes.length === 5 && fishes.every((f) => Math.abs(f.x) < lake.sx / 2 && (f.z || 0) > (lake.z || 0) - lake.sz / 2 && f.y > lake.y) // peixes na água
+    && fishes.length === 5 && fishes.every((f) => (f.rz || 0) === 0) && fishes.every((f) => Math.abs(f.x) < lake.sx / 2 && (f.z || 0) > (lake.z || 0) - lake.sz / 2 && f.y > lake.y) // peixes na água
     && fish.objects.some((o) => o.name === 'Linha da cana') && fish.objects.some((o) => o.name === 'Bóia')
     && normalizeWorld3D(fish.world).waterLevel >= 0.25 && normalizeWorld3D(fish.world).volcano === false
     && fish.game?.logic?.hud.healthEnabled === false && fish.game?.logic?.hud.ammoEnabled === false && fish.game?.logic?.systems.ammoEnabled === false

@@ -42,6 +42,7 @@ import { ENDLESS_POWERUPS, endlessPowerupForRow } from '../services/genreAccesso
 import { advanceFightRound, fightRoundLabel, fightRoundWinner, newFightRoundState, type FightRoundState } from '../services/fightingRounds'; // v311 rondas luta // v300 power-ups endless + HUD arma
 import { enemyPlatesFor } from '../services/enemyPlates'; // v312 placas nome+vida inimigos
 import { plateScreenPos } from '../services/visualFixes'; // v327 placas visíveis ao abrir
+import { crouchButtonBottomPx, layoutPlates } from '../services/framingFixes'; // v355 placas sem sobreposição, AGACHAR fora das munições
 import { celebrateHop, endLifeFor, fallPose } from '../services/deathWinLife'; // v313 morte/queda/vitoria por genero
 import { cleanMenuSubtitle, menuStatsFor } from '../services/flowFixes'; // v351 menu sem vazamentos
 import { endlessChaserStep, endlessHitOutcome, endlessMultiplier, endlessMissionForHud, endlessSpeedAt, loadEndlessBest, newEndlessRun, saveEndlessBest, type EndlessRunState } from '../services/endlessLife'; // v318 endless runner logicas do genero
@@ -1149,7 +1150,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         onClick={()=>{startAudio();weaponRequestRef.current=true;}}
         onTouchStart={(e)=>{(e.currentTarget as any)._sx=e.touches[0].clientX;}}
         onTouchEnd={(e)=>{const dx=e.changedTouches[0].clientX-((e.currentTarget as any)._sx||0);if(Math.abs(dx)>36){startAudio();weaponRequestRef.current=true;}}}
-        className="absolute z-20 left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] min-h-[56px] px-4 rounded-2xl bg-black/65 backdrop-blur border border-white/25 text-left shadow-xl">
+        className="absolute z-30 left-1/2 -translate-x-1/2 bottom-[max(14px,env(safe-area-inset-bottom))] min-h-[56px] px-4 rounded-2xl bg-black/65 backdrop-blur border border-white/25 text-left shadow-xl">
         <span className="block text-[11px] font-black uppercase tracking-wide text-zinc-300">{weaponAt(weaponIndex).icon} {weaponAt(weaponIndex).name}{logic.weaponEffect&&logic.weaponEffect!=='nenhum'?` · ${logic.weaponEffect}`:''} <span className="text-zinc-400 normal-case">⇄ {weaponAt(nextLoadoutIndex(weaponIndex,loadout)).name}</span></span>
         <span className={`block text-2xl leading-none font-black ${hud.ammo===0?'text-red-400':hud.ammo<=3?'text-amber-300':'text-white'}`}>{hud.reloading?'A recarregar…':<>{hud.ammo}<span className="text-base text-zinc-400"> / {hud.reserve}</span></>}</span>
       </button>}
@@ -1234,15 +1235,15 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       </section>}
       {/* placas nome+vida só inimigos/combate, género certo, máx. 12 perto */}
       {player&&<div className="absolute inset-0 z-[15] pointer-events-none" aria-label="Nome e vida dos inimigos">
-        {enemyPlatesFor(project.objects.filter(o=>o.visible).map(o=>({id:o.id,name:o.name,role:o.role,behavior:o.behavior,x:hud.actors[o.id]?.x??o.x,z:hud.actors[o.id]?.z??(o.z||0),health:hud.actors[o.id]?.health??o.actorHealth??3,maxHealth:Math.max(o.actorHealth??3,hud.actors[o.id]?.health??0),dead:!!hud.actors[o.id]?.dead})),
-          {genre:logic.blueprint?.genre||profileId,sceneKind:logic.blueprint?.sceneKind||'',variant:logic.blueprint?.variant||'',enabled:logic.nameplates!==false,playerX:hud.px,playerZ:hud.pz})
-          .map(plate=>{
-            const pos=plateScreenPos(plate,{x:hud.px||player.x,z:hud.pz||player.z||0},{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom,firstPerson:logic.perspective==='first'}); // v327 projeção do jogador+câmara real, não HUD a zeros
-            if(!pos)return null;
-            return <div key={plate.id} className="absolute -translate-x-1/2 -translate-y-full text-center" style={{left:`${pos.leftPct}%`,top:`${pos.topPct}%`}} role="meter" aria-label={`${plate.name} vida ${plate.healthPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={plate.healthPct}>
+        {(()=>{const plates=enemyPlatesFor(project.objects.filter(o=>o.visible).map(o=>({id:o.id,name:o.name,role:o.role,behavior:o.behavior,x:hud.actors[o.id]?.x??o.x,z:hud.actors[o.id]?.z??(o.z||0),health:hud.actors[o.id]?.health??o.actorHealth??3,maxHealth:Math.max(o.actorHealth??3,hud.actors[o.id]?.health??0),dead:!!hud.actors[o.id]?.dead})),
+          {genre:logic.blueprint?.genre||profileId,sceneKind:logic.blueprint?.sceneKind||'',variant:logic.blueprint?.variant||'',enabled:logic.nameplates!==false,playerX:hud.px,playerZ:hud.pz});
+          const raw=plates.map(plate=>({plate,pos:plateScreenPos(plate,{x:hud.px||player.x,z:hud.pz||player.z||0},{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom,firstPerson:logic.perspective==='first'})})).filter((r):r is {plate:typeof plates[number];pos:{leftPct:number;topPct:number}}=>!!r.pos);
+          const laid=new Map(layoutPlates(raw.map(r=>({id:r.plate.id,leftPct:r.pos.leftPct,topPct:r.pos.topPct}))).map(p=>[p.id,p])); // v355 desencontradas, legíveis
+          return raw.map(({plate})=>{const pos=laid.get(plate.id)!;
+            return <div key={plate.id} className="absolute -translate-x-1/2 -translate-y-full text-center rounded-lg bg-black/45 px-1.5 py-0.5" style={{left:`${pos.leftPct}%`,top:`${pos.topPct}%`}} role="meter" aria-label={`${plate.name} vida ${plate.healthPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={plate.healthPct}>
               <p className="text-[11px] leading-tight font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.95)] whitespace-nowrap">{plate.name}</p>
               <div className="w-16 h-[7px] mx-auto rounded-full bg-black/75 border border-white/50 overflow-hidden"><div className="h-full rounded-full transition-[width] duration-150" style={{width:`${plate.healthPct}%`,background:plate.color}}/></div>
-            </div>;})}
+            </div>;});})()}
       </div>}
       {/* v218 minimapa + GPS: jogador, moedas/itens, inimigos, NPC e alvo */}
       {minimapOn&&player&&(()=>{const halfM=Math.max(6,normalizeWorld3D(project.world).size/2);const mx=(x:number)=>50+(x/halfM)*46;const mz=(z:number)=>50+(z/halfM)*46;
@@ -1374,7 +1375,7 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         <span className="absolute left-1.5 top-1/2 text-white/60 text-xs">◀</span><span className="absolute right-1.5 top-1/2 text-white/60 text-xs">▶</span>
         <span className="absolute left-1/2 top-1/2 w-[44%] aspect-square rounded-full bg-white/25 border border-white/40 shadow-xl" style={{transform:`translate(calc(-50% + ${stick.x*34}px),calc(-50% + ${stick.y*34}px))`}} />
       </div>}
-      {profile.crouchHint!=='—'&&touchUI&&gameControlsVisible(menuOpen)&&<button type="button" {...hold('crouch')} className={`${btn} absolute z-20 left-[min(42vw,170px)] bottom-[max(16px,env(safe-area-inset-bottom))] min-w-[56px] min-h-[44px] px-2 text-[10px]`}>{profile.crouchHint.toUpperCase()}</button>}
+      {profile.crouchHint!=='—'&&touchUI&&gameControlsVisible(menuOpen)&&<button type="button" {...hold('crouch')} style={{bottom:`max(${crouchButtonBottomPx(weaponsOn&&logic.systems.ammoEnabled&&weaponAt(weaponIndex).magazine>0)}px,env(safe-area-inset-bottom))`}} className={`${btn} absolute z-20 left-[min(42vw,170px)] min-w-[56px] min-h-[44px] px-2 text-[10px]`}>{profile.crouchHint.toUpperCase()}</button>}
       {!touchUI&&<p className="absolute z-20 bottom-2 left-1/2 -translate-x-1/2 text-[11px] font-bold text-white/85 bg-black/55 rounded-full px-3 py-1.5 whitespace-nowrap">⌨️ WASD/setas mover · Espaço {profile.touch[0].hint} · J {profile.touch[1].hint||'ação'} · K {profile.touch[2].hint||'interagir'}{profileId==='sandbox-sports-shooter'?' · F disparar · L recarregar':''} · arrasta o rato: câmara</p>}
       {touchUI&&gameControlsVisible(menuOpen)&&profileId==='sandbox-sports-shooter'&&<button type="button" {...hold('shoot')} className={`${btn} absolute z-20 right-[76px] bottom-[min(52vw,196px)] min-w-[64px] min-h-[52px] px-1 flex-col !bg-red-500/85`} aria-label="Disparar"><span className="text-lg leading-none">🎯</span><span className="text-[9px] font-black leading-none">Disparar</span></button>}
 
