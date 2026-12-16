@@ -18,6 +18,7 @@ import { smoothVec } from '../services/optimizationFlow'; // v259 camara indepen
 import { drawTexturedPolygon, type Material3DKind } from '../services/materials3d'; // v301 textura procedural do material no objeto
 import { phoneScenePlan, renderObjectsFor } from '../services/sceneBudget'; // v354 orçamento telemóvel: redução automática leve
 import { cappedRenderScale, decorAllowedForGenre, fishRenderRz } from '../services/framingFixes'; // v355 enquadramento/HUD/placas
+import { frameDelta, fxDue, initialFluidity, stepFluidity, tierPlan } from '../services/frameFluidity'; // v356 fluidez adaptativa
 
 type AnyObj = any;
 const hash = (s: number, x: number, z: number) => { let h = s ^ Math.imul(x | 0, 374761393) ^ Math.imul(z | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
@@ -189,13 +190,21 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           });
           group.clear();
         };
+        // v356: plano em cache 500ms — estimar triângulos a cada frame
+        // (resize/buildWorld/sombras chamavam planFor 3×/frame) era lixo.
+        let planCache: AnyObj = null; let planCacheAt = 0; let planCacheKey = '';
         const planFor = () => { const p = liveProject(); const bp = (p as AnyObj).game?.logic?.blueprint;
-          return phoneScenePlan(String(bp?.genre || ''), String(bp?.sceneKind || ''), p.objects, qualityProfile(propsRef.current.quality)); }; // v354
+          const key = `${bp?.genre || ''}|${bp?.sceneKind || ''}|${p.objects.length}|${propsRef.current.quality}`;
+          const now = performance.now();
+          if (planCache && key === planCacheKey && now - planCacheAt < 500) return planCache;
+          planCacheKey = key; planCacheAt = now;
+          planCache = phoneScenePlan(String(bp?.genre || ''), String(bp?.sceneKind || ''), p.objects, qualityProfile(propsRef.current.quality));
+          return planCache; }; // v354+v356
         const buildWorld = () => {
           const p = liveProject(); const { quality: q } = propsRef.current;
           const w = normalizeWorld3D(p.world);
           const plan = planFor();
-          const key = q + (plan.reduced ? '-leve' : '') + JSON.stringify(w) + String((p as AnyObj).game?.logic?.blueprint?.sceneKind || ''); // v265 troca p/ mapa fechado reconstrói sem decor; v354 plano muda reconstrói leve
+          const key = [q, plan.reduced ? 'leve' : '', plan.grid, plan.waterSeg, plan.trees, w.enabled, w.environment, w.mode, w.seed, w.size, w.waterLevel, w.volcano, w.ambientFx, w.biomes.join(','), w.loopLength, String((p as AnyObj).game?.logic?.blueprint?.sceneKind || '')].join('|'); // v356 chave barata sem JSON por frame
           if (key === worldKey) return;
           worldKey = key; disposeGroup(worldGroup); water = null; volcanoFx = null; ambientFxSys = null; treeCount = 0;
           if (!w.enabled) {
@@ -807,8 +816,19 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           }
           return group;
         };
+        let syncCacheSig = '';
         const syncObjects = () => {
           const p = liveProject();
+          // v356: assinatura estrutural barata (ids/tipo/cor/skin/arma);
+          // igual = só posições mudaram, lidas no tick. Sem JSON de
+          // 140 objetos com appearance aninhado a cada frame.
+          let sig = propsRef.current.weaponId || '';
+          for (const o of p.objects) sig += `|${o.id}:${o.kind}:${o.color || ''}:${o.skinId || ''}:${o.accessory || ''}:${o.visible ? 1 : 0}:${o.glb?.sourceKey || o.glb?.sourceUrl || ''}:${o.textureImageUrl || ''}:${o.material || ''}`;
+          if (sig === syncCacheSig && entries.size) {
+            for (const o of p.objects) { const e = entries.get(o.id); if (e) e.object = o; }
+            return;
+          }
+          syncCacheSig = sig;
           const w = normalizeWorld3D(p.world);
           const bp354 = (p as AnyObj).game?.logic?.blueprint;
           const visible = renderObjectsFor(p.objects.filter((o) => o.visible && !(w.enabled && o.kind === 'plane')), String(bp354?.genre || ''), String(bp354?.sceneKind || '')); // v354 teto de objetos, essenciais ficam
@@ -880,7 +900,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           const rect = canvas.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
           const prof = qualityProfile(propsRef.current.quality);
-          const dpr = Math.min(prof.dpr, planFor().dpr); // v354 DPR dentro do orçamento
+          const dpr = Math.min(prof.dpr, planFor().dpr) * tierPlan(fluidity.tier).dprScale; // v354 orçamento + v356 nível adaptativo
           const sizeKey = `${Math.round(rect.width)}x${Math.round(rect.height)}@${dpr}`;
           if (sizeKey === lastSize) return;
           lastSize = sizeKey;
@@ -892,14 +912,24 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         ro?.observe(canvas); resize();
         const clock = new THREE.Clock();
         let lastStats = '';
+        // v356 fluidez: nível adaptativo + temporários reutilizados
+        // (sem alocar Quaternion/Euler/Vector3/obstáculos por frame).
+        let fluidity = initialFluidity(); let frameNo = 0; let lastTier = 0;
+        const tmpQuat = new THREE.Quaternion(); const tmpEuler = new THREE.Euler();
+        let obstaclesCache: AnyObj[] = []; let obstaclesAt = 0; let obstaclesKey = '';
         const tick = () => {
           if (disposed) return;
           raf = requestAnimationFrame(tick);
           const p = liveProject(); const fr = propsRef.current.frameRef?.current ?? propsRef.current.frame; const c = propsRef.current.cameraRef?.current || propsRef.current.camera; const { quality: q, focusId: fid } = propsRef.current; const w = normalizeWorld3D(p.world);
-          buildWorld(); syncObjects(); resize();
-          const dt = Math.min(0.05, clock.getDelta());
+          buildWorld(); syncObjects(); // v356 resize só por ResizeObserver/nível, sem layout por frame
+          const rawDt = clock.getDelta();
+          const dt = frameDelta(rawDt); // v356 delta real, sem câmara lenta
+          frameNo += 1;
+          fluidity = stepFluidity(fluidity, rawDt * 1000);
+          if (fluidity.tier !== lastTier) { lastTier = fluidity.tier; lastSize = ''; resize(); }
+          const tier = tierPlan(fluidity.tier);
           const t = clock.elapsedTime;
-          if (water) { // v222 ondas + ripples do jogador nos vértices
+          if (water && fxDue(frameNo, tier.waterStride)) { // v222 ondas; v356 stride adaptativo
             water.material.map.offset.set(t * 0.012, t * 0.007);
             water.position.y = waterY(w);
             const wp = water.geometry.attributes.position;
@@ -909,12 +939,13 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
               for (const r of ripples) y += rippleHeightAt(r, vx, vz - worldGroup.position.z, t);
               wp.setY(i, y);
             }
-            wp.needsUpdate = true; water.geometry.computeVertexNormals();
+            wp.needsUpdate = true;
+            if (fxDue(frameNo, tier.waterNormalsStride)) water.geometry.computeVertexNormals(); // v356 normais não são por frame
             const foam = water.userData.foam; if (foam) { foam.material.map.offset.set(-t * 0.02, t * 0.011); foam.position.y = water.position.y + 0.06; }
             for (let i = ripples.length - 1; i >= 0; i--) if (t - ripples[i].born > 1.7) ripples.splice(i, 1);
           }
-          // v222 salpicos (partículas com gravidade)
-          for (let i = 0; i < splashN; i++) {
+          // v222 salpicos (partículas com gravidade); v356 stride adaptativo
+          if (fxDue(frameNo, tier.fxStride)) for (let i = 0; i < splashN; i++) {
             if (splashLife[i] <= 0) { splashPos[i * 3 + 1] = -50; continue; }
             splashLife[i] -= dt; splashVel[i * 3 + 1] -= 9.8 * dt;
             splashPos[i * 3] += splashVel[i * 3] * dt; splashPos[i * 3 + 1] += splashVel[i * 3 + 1] * dt; splashPos[i * 3 + 2] += splashVel[i * 3 + 2] * dt;
@@ -934,7 +965,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             volcanoFx.fire.geometry.attributes.position.needsUpdate = true;
           }
           // v222 poeiras: calor sobe/deriva, neve cai, brasas sobem, pólen flutua
-          if (ambientFxSys) {
+          if (ambientFxSys && fxDue(frameNo, tier.fxStride)) {
             const { kind, pos, seedArr, n, view } = ambientFxSys;
             for (let i = 0; i < n; i++) {
               const sd = seedArr[i * 3];
@@ -946,7 +977,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             ambientFxSys.points.geometry.attributes.position.needsUpdate = true;
           }
           { // v223 chuva a cair, impactos e ripples na água
-            const raining = w.enabled && rainEnabledFor(w.weather, w.environment);
+            const raining = w.enabled && rainEnabledFor(w.weather, w.environment) && fxDue(frameNo, tier.fxStride); // v356
             rainLines.visible = raining;
             if (raining) {
               const cx = cam.position.x, cz = cam.position.z;
@@ -1013,7 +1044,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
                 for (const [role, bone] of Object.entries(entry.bones)) {
                   const rest = entry.rest?.get(bone); if (!rest) continue;
                   const a = pose[role as BoneRole];
-                  if (a) { const [x, y, z] = poseRad(a); bone.quaternion.copy(rest).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z))); }
+                  if (a) { const [x, y, z] = poseRad(a); tmpEuler.set(x, y, z); bone.quaternion.copy(rest).multiply(tmpQuat.setFromEuler(tmpEuler)); } // v356 sem alocar por osso/frame
                   else bone.quaternion.copy(rest);
                 }
               } else if (entry.pivots) {
@@ -1057,7 +1088,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
             }
           }
           const player = p.objects.find((o) => o.id === fid) || p.objects.find((o) => o.role === 'player');
-          const target = new THREE.Vector3(player?.x || 0, (player?.y || 0) + 0.25, player?.z || 0);
+          const target = { x: player?.x || 0, y: (player?.y || 0) + 0.25, z: player?.z || 0 }; // v356 sem Vector3 por frame
           // v222 jogador na água: ripple + salpico ao mexer/entrar
           if (player && w.enabled && water?.visible) {
             const gy = terrainHeightAt(w, player.x, player.z || 0); const wy = waterY(w);
@@ -1074,9 +1105,16 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           cam.fov = vfov * 180 / Math.PI; cam.updateProjectionMatrix();
           // v256: colisão da câmara — pára antes de parede/túnel/comboio/
           // cobertura (nunca dentro da geometria), roll 0, 1ª pessoa nos olhos.
-          const obstacles = p.objects.filter((o) => o.visible && o.id !== player?.id && o.role !== 'item' && o.role !== 'npc' && o.role !== 'enemy'
-            && !['plane','sphere','ball','sprite','animal'].includes(o.kind) && (o.opacity ?? 1) > 0.5)
-            .map((o) => obstacleFromObject({ ...o, y: o.kind === 'character' ? o.y : o.y }));
+          // v356 obstáculos da câmara em cache 250ms (filter+map+spread
+          // de 140 objetos por frame era lixo); estruturas não fogem.
+          const obKey = `${p.objects.length}|${player?.id || ''}`;
+          if (obKey !== obstaclesKey || t * 1000 - obstaclesAt > 250) {
+            obstaclesKey = obKey; obstaclesAt = t * 1000;
+            obstaclesCache = p.objects.filter((o) => o.visible && o.id !== player?.id && o.role !== 'item' && o.role !== 'npc' && o.role !== 'enemy'
+              && !['plane','sphere','ball','sprite','animal'].includes(o.kind) && (o.opacity ?? 1) > 0.5)
+              .map((o) => obstacleFromObject(o));
+          }
+          const obstacles = obstaclesCache;
           const pose = resolveCameraPose({ target: { x: target.x, y: target.y, z: target.z }, yawDeg: c.yaw, pitchDeg: c.pitch,
             distance: dist, obstacles, firstPerson: !!(c as AnyObj).firstPerson,
             groundYAt: w.enabled ? (x, z) => terrainHeightAt(w, x, z) : undefined });
@@ -1089,7 +1127,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           // v212: mundo acompanha o jogador no endless (por múltiplos do
           // loop, altura idêntica) e anel luminoso marca o personagem.
           worldGroup.position.z = w.mode === 'endless' ? Math.round(target.z / Math.max(1, w.loopLength)) * w.loopLength : 0;
-          sun.position.set(target.x - 14, 22, target.z + 9); sun.target.position.copy(target); sun.target.updateMatrixWorld();
+          sun.position.set(target.x - 14, 22, target.z + 9); sun.target.position.set(target.x, target.y, target.z); sun.target.updateMatrixWorld();
           if (!playerRing.parent) scene.add(playerRing);
           playerRing.position.set(target.x, (w.enabled ? terrainHeightAt(w, target.x, target.z) : -1.05) + 0.07, target.z);
           const pulse = 1 + Math.sin(t * 4) * 0.08; playerRing.scale.set(pulse, pulse, 1);
@@ -1112,7 +1150,7 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
           renderer.toneMappingExposure = tod === 'night' ? 0.62 : tod === 'sunset' ? 0.95 : 1.08;
           sun.color.set(tod === 'night' ? '#bcd3ff' : '#fff1cf');
           sunSprite.visible = tod !== 'night';
-          const shadowSize = planFor().shadowMap; // v354 sombras dentro do orçamento
+          const shadowSize = Math.min(planFor().shadowMap, tier.shadowMapCap); // v354 orçamento + v356 nível adaptativo
           if (sun.shadow.mapSize.x !== shadowSize) { sun.shadow.mapSize.set(shadowSize, shadowSize); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
           renderer.render(scene, cam);
           const tris = renderer.info.render.triangles;

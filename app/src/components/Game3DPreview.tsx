@@ -24,6 +24,7 @@ import { decideBrain } from '../services/gameBrains'; // npc-ia-local-menus-agua
 import { gameControlsVisible, previewTimeOfDay } from '../services/phoneTestFixes'; // v338
 import { previewCameraZoom } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343
 import { initialPreviewZoom, PREVIEW_SKY_BACKGROUND } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
+import { frameDelta, physicsSubsteps } from '../services/frameFluidity'; // v356 fluidez: dt real sem câmara lenta
 import { chatAlert, cleanChatText, npcChatReply, pushChatMessage, type InGameChatMessage } from '../services/gameChat'; // agua-real-todos-glb-cara-heroi-chat-opcional-v226
 import { clampSwipePitchOffset, resolveSwipeCamera, swipeCameraDelta, swipeInertiaStep, swipePitch } from '../services/gameCameraSwipe';
 import { ambientLifeFor, animSpeedForVelocity } from '../services/movementLife'; // v303 velocidade/vida // swipe-animais-semaforos-som-espacial-v236 ligado em todos os jogos
@@ -346,7 +347,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     let logicStarted=false;
 
     const loop=(now:number)=>{
-      const dt=Math.min(0.05,(now-last)/1000);last=now;frame+=1;
+      const dt=frameDelta((now-last)/1000);last=now;frame+=1; // v356 delta real (teto anti-espiral 0,1s), nunca câmara lenta a FPS baixo
       const W=canvas.width,H=canvas.height;
       // Gamepad standard: analógico/D-pad + A/B/X/Y/LT/RT/RB/Start/Back.
       const pads=navigator.getGamepads?.()||[];const pad=[...pads].find(Boolean)||null;
@@ -645,7 +646,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           {gravity:game.gravity,jumpPower:game.jumpPower*rt.jumpMul*(powerupActive(rt.jumpUntil,now)?1.35:1),bounds:endless?Math.max(half,Math.abs(rt.body.z)+half):half,groundAt,colliders});
         rt.body=phys.body;
         {const floorY=groundAt(rt.body.x,rt.body.z); if(rt.body.y-rt.body.halfHeight<floorY){rt.body.y=floorY+rt.body.halfHeight;rt.body.vy=Math.max(0,rt.body.vy);rt.body.grounded=true;}} // v257 shooter/jogador nunca debaixo do chao
-        if(rapier){rapier.step(dt); // v233 corpos reais: cair/tombar/rolar/empurrar
+        if(rapier){const sub=physicsSubsteps(dt);for(let i=0;i<sub.steps;i++)rapier.step(sub.stepDt); // v233 corpos reais; v356 subpassos <=1/45s sem saltos
           if(Math.hypot(rt.body.vx,rt.body.vz)>1.1)rapier.impulseAt(rt.body.x,rt.body.y,rt.body.z,1.25,dt*3.2,rt.body.vx,rt.body.vz);
           rapierPoses=rapier.poses();}
         // v283 pesca: boia morde com janela de reacao; contador so no recolher.
