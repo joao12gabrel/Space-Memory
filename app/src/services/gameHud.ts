@@ -5,7 +5,7 @@
 // Vida estilo GTA: pontos 0..max (100 por omissao), barra/coracoes/numero,
 // cor e icone personalizaveis (chat, painel ou asset/galeria como icone).
 import { stripNegatedTerms } from './chatGalleryTasks'; // v273
-export const gameHudVersion = 'hud-limpo-default-so-personagem-mapa-v273 sistemas-genero-painel-sincronizado-v267';
+export const gameHudVersion = 'hud-limpo-default-so-personagem-mapa-v273 sistemas-genero-painel-sincronizado-v267 hud-essencial-genero-v302';
 
 export type HealthStyle = 'bar' | 'hearts' | 'number';
 export interface HudConfig {
@@ -76,3 +76,66 @@ export const HUD_KNOWLEDGE = [
   'Chat: "tira a taca e as moedas do HUD" · "mete barra de vida vermelha de 100" · "vida em coracoes" · "mostra so a vida" · "sem HUD" · "liga as moedas no HUD".',
   'FISICA SEM ATRAVESSAR: jogador, NPC/inimigos, balas, espada e objetos nao atravessam chao, paredes, arvores, predios, rochas nem outros personagens — colisao AABB + raycast de segmento (a bala/espada para na primeira parede/arvore). Soco: mao vai a frente e volta (animacao punch, braco/cotovelo/tronco), com guarda.',
 ].join('\n');
+
+// v302 HUD ESSENCIAL POR GÉNERO (pedido do Joao): o HUD não pode ter tudo
+// ativado — só o importante daquele jogo. FPS sem taça/troféu/bomba
+// genérica; ondas só em sobrevivência; troféu/pontos só onde há pontos.
+// A inteligência (híbrido/validação) deteta elemento fora do género e
+// remove num clique/chat. O resto continua desligado por defeito.
+export type HudElement = 'score'|'coins'|'health'|'ammo'|'waves'|'scoreboard'|'clock'|'inventory'|'minimap';
+const ESSENTIAL: Record<string, HudElement[]> = {
+  fps: ['health','ammo'],
+  survival: ['health','ammo','waves'],
+  sports: ['scoreboard','clock'],
+  endless: ['score','coins'],
+  fishing: ['score'],
+  racing: ['score','clock','minimap'],
+  platform: ['score','health'],
+  sandbox: ['inventory','health'],
+  fighting: ['health','score'],
+  puzzle: ['score'],
+  city: ['minimap','health'],
+  adventure: ['health','coins','inventory'],
+};
+export function essentialHudElements(genre: string, variant = '', sceneKind = ''): HudElement[] {
+  if (variant === 'survival-waves' || genre === 'survival') return ESSENTIAL.survival;
+  if (variant === 'sandbox-football-shooter') return ['health','ammo','scoreboard','clock','inventory'];
+  if (variant === 'sandbox-football') return ['scoreboard','clock','inventory'];
+  if (sceneKind === 'endless-metro-shooter') return ['health','ammo','score','coins'];
+  if (sceneKind.startsWith('endless-metro')) return ESSENTIAL.endless;
+  return ESSENTIAL[genre] || ['health'];
+}
+export interface ForeignHud { labels: string[] }
+/** Elementos de HUD ligados que NÃO pertencem a este género. */
+export function foreignHudElements(genre: string, variant: string, sceneKind: string,
+  hud: HudConfig, variables: Record<string, unknown> = {}): string[] {
+  if (!genre) return [];
+  const ok = new Set(essentialHudElements(genre, variant, sceneKind));
+  const bad: string[] = [];
+  if (hud.scoreEnabled && !ok.has('score') && !ok.has('scoreboard')) bad.push('taça/pontos');
+  if (hud.coinsEnabled && !ok.has('coins')) bad.push('moedas/dinheiro');
+  if (hud.ammoEnabled && !ok.has('ammo')) bad.push('munições');
+  if (hud.healthEnabled && !ok.has('health')) bad.push('barra de vida');
+  if (!ok.has('waves') && ('onda' in variables || 'inimigos_restantes' in variables)) bad.push('contador de ondas');
+  if ('bomba' in variables || 'bombas' in variables) bad.push('contador de bombas genérico');
+  return bad;
+}
+/** HUD limpo: só o essencial do género fica ligado. */
+export function cleanHudForGenre(genre: string, variant: string, sceneKind: string, hud: HudConfig): HudConfig {
+  const ok = new Set(essentialHudElements(genre, variant, sceneKind));
+  return sanitizeHud({ ...hud,
+    scoreEnabled: hud.scoreEnabled && (ok.has('score') || ok.has('scoreboard')),
+    coinsEnabled: hud.coinsEnabled && ok.has('coins'),
+    healthEnabled: hud.healthEnabled && ok.has('health'),
+    ammoEnabled: hud.ammoEnabled && ok.has('ammo') });
+}
+export function validateEssentialHud(): boolean {
+  const fpsHud = sanitizeHud({ scoreEnabled: true, coinsEnabled: true, healthEnabled: true, ammoEnabled: true });
+  const bad = foreignHudElements('fps', '', '', fpsHud, { onda: 1, bomba: 2 });
+  const clean = cleanHudForGenre('fps', '', '', fpsHud);
+  const surv = foreignHudElements('survival', 'survival-waves', '', sanitizeHud({ healthEnabled: true, ammoEnabled: true }), { onda: 1 });
+  const foot = foreignHudElements('sports', '', '', sanitizeHud({ ammoEnabled: true, healthEnabled: true }));
+  return bad.includes('taça/pontos') && bad.includes('contador de ondas') && bad.includes('contador de bombas genérico')
+    && !clean.scoreEnabled && !clean.coinsEnabled && clean.healthEnabled && clean.ammoEnabled
+    && surv.length === 0 && foot.includes('munições');
+}

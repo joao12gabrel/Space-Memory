@@ -9,6 +9,7 @@ import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D,
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
 import { validateGamePlan } from './gameGenreBases';
 import { CITY_ROADS, CITY_SHOPS, carRoutePoints } from './cityLife'; // v297 cidade viva // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
+import { cleanHudForGenre } from './gameHud'; // v302 HUD só essencial do género
 
 export const gameBlueprintEcsVersion = 'cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
@@ -74,12 +75,12 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     layout: 'MAPA FECHADO híbrido Subway + tiros: só 3 lugares (esquerda/meio/direita), paredes laterais e arcos de túnel dos dois lados, carris/comboios/moedas E inimigos nas faixas; sem mapa aberto/cidade à volta, sem inventário/GPS/espectador.',
     camera: { mode:'behind', yaw:0, pitch:25, zoom:1.08 },
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#dc2626' },
-    relevant: { ...base.relevant, coins:true, health:true, ammo:true, weapons:true, score:true, nameplates:true } };
+    relevant: { ...base.relevant, coins:true, health:true, ammo:true, weapons:true, score:true, nameplates:true, powerups:true } }; // v300 power-ups endless
   if (sceneKind === 'endless-metro') return { ...base,
-    layout: 'MAPA FECHADO de metro: só 3 lugares (esquerda/meio/direita), paredes laterais junto à 1.ª e 3.ª faixa, arcos/teto de túnel, plataformas e luzes; carris/travessas, comboios compridos no meio do caminho, barreiras, barras baixas e moedas. Nunca mapa aberto nem prédios à volta.',
+    layout: 'MAPA FECHADO de metro: só 3 lugares (esquerda/meio/direita), paredes laterais junto à 1.ª e 3.ª faixa, arcos/teto de túnel, plataformas e luzes; carris/travessas, comboios compridos no meio do caminho, barreiras, barras baixas, moedas e power-ups do género (íman, foguete/jetpack, super salto, prancha, multiplicador). Nunca mapa aberto nem prédios à volta.',
     camera: { mode:'behind', yaw:0, pitch:26, zoom:1.04 },
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#2563eb' },
-    relevant: { ...base.relevant, coins:true, health:true, score:true, nameplates:false } };
+    relevant: { ...base.relevant, coins:true, health:true, score:true, nameplates:false, powerups:true } }; // v300 iman/jetpack/super salto/prancha/multiplicador
   if (sceneKind === 'fishing') return { ...base,
     layout: 'Margem/cais sobre água: cana e bóia, barco, peixes visíveis a saltar, balde de captura; sem comboios, sem armas, sem floresta do jogo anterior.',
     camera: { mode:'behind', yaw:-14, pitch:20, zoom:1.45 },
@@ -336,9 +337,9 @@ export function fpsArenaObjects(seed = 0, survival = false): Object3D[] { // v29
   out.push(obj('cube', 'Alvo da arena FPS', '#dc2626', { x:0, y:0.35, z:-18.2, sx:1.2, sy:1.7, sz:0.25, emissive:0.3, objective:'Alvo de treino no fundo da arena' }));
   // v283 spawn shooter: inimigos visíveis à frente mas FORA do alcance de
   // tiro inicial — antes disparavam no spawn e matavam sem jogar.
-  out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-11.5, ry:180, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
-  out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-4.2 + foeShift, y:0, z:-14.5, ry:160, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo da arena' }));
-  out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:4.2 - foeShift, y:0, z:-14.5, ry:200, animation:'walk', behavior:'patrol', objective:'Flanco direito da arena' }));
+  out.push(obj('character', 'Guarda inimigo', '#ef4444', { role:'enemy', x:0, y:0, z:-11.5, ry:0, animation:'walk', behavior:'patrol', objective:'À frente: patrulha e persegue' }));
+  out.push(obj('character', 'Inimigo esquerda', '#f97316', { role:'enemy', x:-4.2 + foeShift, y:0, z:-14.5, ry:-16, animation:'walk', behavior:'patrol', objective:'Flanco esquerdo da arena' }));
+  out.push(obj('character', 'Inimigo direita', '#a855f7', { role:'enemy', x:4.2 - foeShift, y:0, z:-14.5, ry:16, animation:'walk', behavior:'patrol', objective:'Flanco direito da arena' }));
   if (survival) { // v295 objetos próprios das ondas (visíveis no painel)
     out.push(obj('cube', 'Portão de entrada das ondas', '#7c2d12', { x:0, y:0.9, z:-18.6, sx:3.4, sy:3.6, sz:0.35, material:'metal', metallic:0.5, emissive:0.25, objective:'As ondas seguintes entram por aqui, longe do spawn' }));
     out.push(obj('cube', 'Reabastecimento entre ondas (munições)', '#166534', { role:'item', collection:'Blueprint · Ondas', x:3.6, y:-0.55, z:-1.6, sx:0.65, sy:0.55, sz:0.65, material:'metal', emissive:0.4, objective:'Entre ondas: munições reabastecem' }));
@@ -401,7 +402,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
   // penáltis mesmo atrás da bola na marca (antes nascia longe).
   const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
-  const out: Object3D[] = [{ ...player, x:spawn.x, z:spawn.z, y:0, rx:0, rz:0, sx:1, sy:1, sz:1, visible:true,
+  const out: Object3D[] = [{ ...player, x:spawn.x, z:spawn.z, y:0, rx:0, ry:180, rz:0, sx:1, sy:1, sz:1, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
     objective: bp.objective }];
@@ -445,10 +446,14 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     out.push(obj('cube', 'Barra baixa para agachar', '#f97316', { x:1.7, y:0.55, z:-13, sx:1.35, sy:0.42, sz:0.42, material:'metal', objective:'Agacha/desliza (C/▼)' }));
     if (bp.sceneKind === 'endless-metro-shooter') {
       // Inimigos visíveis nas faixas, longe da linha de moedas central inicial.
-      out.push(obj('character', 'Inimigo da faixa', '#ef4444', { role:'enemy', x:1.7, y:0, z:-15, ry:180, animation:'walk', behavior:'patrol', objective:'Dispara com X/J enquanto corres' }));
-      out.push(obj('character', 'Inimigo do túnel', '#a855f7', { role:'enemy', x:-1.7, y:0, z:-24, ry:180, animation:'walk', behavior:'patrol', objective:'Segundo alvo nas faixas' }));
+      out.push(obj('character', 'Inimigo da faixa', '#ef4444', { role:'enemy', x:1.7, y:0, z:-15, ry:-6, animation:'walk', behavior:'patrol', objective:'Dispara com X/J enquanto corres' }));
+      out.push(obj('character', 'Inimigo do túnel', '#a855f7', { role:'enemy', x:-1.7, y:0, z:-24, ry:4, animation:'walk', behavior:'patrol', objective:'Segundo alvo nas faixas' }));
       out.push(obj('cube', 'Caixa de munições', '#166534', { role:'item', collection:'Blueprint · Munições', x:0, y:-0.55, z:-19, sx:0.55, sy:0.45, sz:0.55, material:'metal', emissive:0.35, objective:'Munições para continuar a disparar' }));
     }
+    // v300 acessórios do género visíveis na cena: power-ups nas faixas
+    out.push(obj('sphere', 'Power-up íman de moedas', '#ef4444', { role:'item', collection:'Blueprint · Power-ups', x:-1.7, y:0.15, z:-16.5, sx:0.55, sy:0.55, sz:0.55, emissive:0.9, animation:'spin', objective:'Íman: atrai moedas das faixas vizinhas' }));
+    out.push(obj('cone', 'Power-up foguete jetpack', '#f97316', { role:'item', collection:'Blueprint · Power-ups', x:1.7, y:0.35, z:-23, sx:0.5, sy:0.9, sz:0.5, emissive:0.7, animation:'bounce', objective:'Foguete: voa por cima dos obstáculos' }));
+    out.push(obj('cube', 'Power-up prancha hoverboard', '#38bdf8', { role:'item', collection:'Blueprint · Power-ups', x:0, y:-0.55, z:-29.5, sx:0.55, sy:0.12, sz:1.1, emissive:0.6, animation:'bounce', objective:'Prancha: protege de uma batida' }));
     for (let i = 0; i < 6; i++) out.push(obj('sphere', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:-0.05, z:-4.5 - i * 1.25, sx:0.34, sy:0.34, sz:0.1, emissive:0.8, animation:'spin', objective:'Moeda pequena da linha central' }));
     return uniqueObjectNames(out);
   }
@@ -549,14 +554,14 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube','Cobertura arena esquerda','#64748b',{x:ax-2.5,y:-0.35,z:-4,sx:2.6,sy:1.4,sz:0.7,material:'stone',objective:'Cobertura: bloqueia tiros'}));
       out.push(obj('cube','Cobertura arena direita','#64748b',{x:ax+2.5,y:-0.35,z:-8,sx:2.6,sy:1.4,sz:0.7,material:'stone',objective:'Cobertura: bloqueia tiros'}));
       out.push(obj('cube','Cobertura arena fundo','#64748b',{x:ax,y:-0.35,z:-13,sx:3.4,sy:1.4,sz:0.7,material:'stone',objective:'Cobertura do fundo da arena'}));
-      out.push(obj('character','Inimigo shooter da arena','#ef4444',{role:'enemy',x:ax,y:0,z:-11.5,ry:180,animation:'walk',behavior:'patrol',objective:'Inimigo shooter: dispara com F/RT, usa cobertura'}));
-      out.push(obj('character','Inimigo shooter esquerda','#f97316',{role:'enemy',x:ax-3.4,y:0,z:-14.5,ry:160,animation:'walk',behavior:'patrol',objective:'Flanco esquerdo da arena'}));
-      out.push(obj('character','Inimigo shooter direita','#a855f7',{role:'enemy',x:ax+3.4,y:0,z:-14.5,ry:200,animation:'walk',behavior:'patrol',objective:'Flanco direito da arena'}));
+      out.push(obj('character','Inimigo shooter da arena','#ef4444',{role:'enemy',x:ax,y:0,z:-11.5,ry:0,animation:'walk',behavior:'patrol',objective:'Inimigo shooter: dispara com F/RT, usa cobertura'}));
+      out.push(obj('character','Inimigo shooter esquerda','#f97316',{role:'enemy',x:ax-3.4,y:0,z:-14.5,ry:-13,animation:'walk',behavior:'patrol',objective:'Flanco esquerdo da arena'}));
+      out.push(obj('character','Inimigo shooter direita','#a855f7',{role:'enemy',x:ax+3.4,y:0,z:-14.5,ry:13,animation:'walk',behavior:'patrol',objective:'Flanco direito da arena'}));
       out.push(obj('cube','Caixa de munições da arena','#166534',{role:'item',collection:'Blueprint · Munições',x:ax,y:-0.55,z:-2,sx:0.6,sy:0.5,sz:0.6,material:'metal',emissive:0.35,objective:'Munições para a pistola (L recarrega)'}));
       out.push(obj('cube','Alvo da arena shooter','#dc2626',{x:ax,y:0.4,z:-16,sx:1.1,sy:1.6,sz:0.25,emissive:0.3,objective:'Alvo de treino da arena'}));
     }
     if ((bp.variant || '').includes('monsters'))
-      out.push(obj('character','Monstro voxel','#16a34a',{role:'enemy',x:4.6,y:0,z:-10.5,ry:180,animation:'walk',behavior:'patrol',objective:'Monstro pedido: patrulha fora da construção'}));
+      out.push(obj('character','Monstro voxel','#16a34a',{role:'enemy',x:4.6,y:0,z:-10.5,ry:-24,animation:'walk',behavior:'patrol',objective:'Monstro pedido: patrulha fora da construção'}));
     return uniqueObjectNames(out);
   }
   if (bp.genre === 'racing') {
@@ -698,9 +703,9 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       roundTimerSeconds:(bp.genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? 180 : bp.genre === 'racing' ? 120 : 0, // v292 triplo apito do futebol
       powerupsEnabled:!!rel.powerups,
       magazineSize:rel.ammo?12:0, reserveAmmo:rel.ammo?48:0 }, // v275 municoes nao herdam
-    hud:{ ...DEFAULT_GAME_LOGIC.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
+    hud:cleanHudForGenre(bp.genre, bp.variant || '', bp.sceneKind, { ...DEFAULT_GAME_LOGIC.hud, scoreEnabled:rel.score !== false, coinsEnabled:!!rel.coins,
       healthEnabled:!!rel.health, ammoEnabled:!!rel.ammo,
-      healthMax:100, healthIcon:'❤️', healthIconUrl:'' }, // v275 HUD nasce do genero, sem herdar vida/icone
+      healthMax:100, healthIcon:'❤️', healthIconUrl:'' }), // v302 HUD só o essencial do género (FPS sem taça/moedas; ondas só sobrevivência)
     presentation:{ ...DEFAULT_GAME_LOGIC.presentation,
       deathStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' || bp.sceneKind === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
       countdown:bp.genre === 'racing' || bp.genre === 'fighting' || bp.genre === 'sports' || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter',

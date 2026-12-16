@@ -12,7 +12,7 @@ export type { World3DConfig, WorldEnvironment } from './terrain3d';
 export type { Material3DKind } from './materials3d';
 import { DEFAULT_TRADITIONAL_SYSTEMS, sanitizeTraditionalSystems, type TraditionalSystemsConfig } from './gameSystems'; // modo-espectador-sistemas-tradicionais-v224
 export type { TraditionalSystemsConfig } from './gameSystems';
-import { DEFAULT_HUD, sanitizeHud, type HudConfig } from './gameHud'; // soco-fisica-sem-atravessar-vida-hud-opcional-v227
+import { DEFAULT_HUD, cleanHudForGenre, sanitizeHud, type HudConfig } from './gameHud'; // v302 HUD essencial // soco-fisica-sem-atravessar-vida-hud-opcional-v227
 import { DEFAULT_CHEATS, sanitizeCheats, type CheatConfig } from './gameCheats'; // v245 cheats opcionais
 import { DEFAULT_PRESENTATION, sanitizePresentation, type PresentationConfig } from './gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { sanitizePerspective, type Perspective } from './gameView'; // v235 vista/cover/nome-vida
@@ -188,6 +188,7 @@ export interface GameLogicConfig {
   swipeCamera?: boolean; // v230 deslize camara opcional por jogo (undefined = IA decide pelo genero)
   perspective?: Perspective; nameplates?: boolean; coverEnabled?: boolean; feedbackLog?: string[]; // v235 por jogo
   staminaEnabled?: boolean; enemyAlertEnabled?: boolean; missions?: GameMission[]; // v237 folego/alerta/missoes
+  weaponIndex?: number; weaponEffect?: string; weaponHudStyle?: string; grenadesEnabled?: boolean; // v302 arma/efeito/HUD editaveis pelo chat
   cheats?: CheatConfig; // v245 opcional, desligado por omissao
   blueprint?: StoredGameBlueprint; // v252 Miniplex ECS + fontes + sistemas criados
   blueprintSyncedFor?: string; // v267 género/blueprint já sincronizado com painel/controlos/skill
@@ -247,6 +248,10 @@ export function sanitizeGameLogic(raw: Partial<GameLogicConfig> | null | undefin
     coverEnabled: g.coverEnabled === true, // v284 (antes engolido por comentario) cobertura só FPS/pedido
     feedbackLog: Array.isArray(g.feedbackLog) ? g.feedbackLog.map(String).slice(-24) : [],
     staminaEnabled: g.staminaEnabled === true, enemyAlertEnabled: g.enemyAlertEnabled === true, // v267 só género/pedido
+    weaponIndex: Number.isFinite(g.weaponIndex) ? Math.max(0, Math.min(24, Math.round(Number(g.weaponIndex)))) : undefined, // v300
+    weaponEffect: typeof g.weaponEffect === 'string' && g.weaponEffect ? g.weaponEffect.slice(0, 24) : undefined,
+    weaponHudStyle: ['visível','grande','discreto'].includes(String(g.weaponHudStyle)) ? String(g.weaponHudStyle) : undefined,
+    grenadesEnabled: g.grenadesEnabled === true,
     missions: sanitizeMissions(g.missions), cheats: sanitizeCheats(g.cheats), // v284 idem v237+v245
     chatTitle: String(g.chatTitle || 'Chat do jogo').slice(0, 40),
     rules: Array.isArray(g.rules) ? g.rules.slice(0, 96).map((r, i) => ({
@@ -678,8 +683,8 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
         magazineSize: rel.ammo ? (game0.logic!.systems.magazineSize || 12) : 0,
         reserveAmmo: rel.ammo ? (game0.logic!.systems.reserveAmmo || 48) : 0,
         powerupsEnabled: !!rel.powerups },
-      hud: { ...game0.logic!.hud, scoreEnabled: rel.score !== false, coinsEnabled: !!rel.coins,
-        healthEnabled: !!rel.health, ammoEnabled: !!rel.ammo } });
+      hud: cleanHudForGenre(genre, bp.variant || '', scene, { ...game0.logic!.hud, scoreEnabled: rel.score !== false, coinsEnabled: !!rel.coins,
+        healthEnabled: !!rel.health, ammoEnabled: !!rel.ammo }) }); // v302 ressync também só HUD essencial
     game = { ...game0, controlProfile, cameraYaw: bp.camera?.yaw ?? game0.cameraYaw, cameraPitch: bp.camera?.pitch ?? game0.cameraPitch, cameraZoom: bp.camera?.zoom ?? game0.cameraZoom, referenceId: ref?.[0], referenceName: ref?.[1],
       objective: bp.objective || game0.objective, logic };
     // v270: painel Mundo nao fica dessincronizado (pesca com Cidade voxel/

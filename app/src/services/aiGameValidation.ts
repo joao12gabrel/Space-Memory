@@ -13,6 +13,7 @@ import type { AppSettings } from '../types/spaceMemory';
 import type { Studio3DProject } from './studio3d';
 import { diagnoseHybridFixes, type HybridFixSuggestion } from './hybridFix';
 import { aiRolesNote } from './fpsLife'; // v298 papéis especializados
+import { loadLearnedResearch } from './researchMemory'; // v302 pesquisa aprendida valida o plano
 
 export const aiGameValidationVersion = 'ia-pontos-certos-criacao-jogo-v296';
 
@@ -175,7 +176,8 @@ export async function validateGameWithAi(settings: AppSettings, input: {
     input.project ? sceneSummary(input.project) : 'Sem cena aplicada ainda (validação do plano).',
     input.problems?.length ? `Problemas do diagnóstico híbrido local: ${input.problems.map((p) => p.title).join(' · ')}` : 'Diagnóstico híbrido local: sem problemas.',
     rules.length ? `Regras aprendidas do feedback da pessoa: ${rules.map((r) => `${r.vote === 'down' ? 'evitar' : 'manter'}: ${r.note}`).join(' | ')}` : '',
-    input.imageDataUrl ? 'A imagem é uma fotografia da cena aplicada: confirma se o que se vê bate com o género pedido e lista divergências visíveis.' : '',
+    (() => { const r = loadLearnedResearch(input.localGenre); return r?.sources.length ? `Pesquisa ${r.confirmed ? 'confirmada pelo feedback' : 'recente'} do género (fontes reais, resumir e descartar fracas): ${r.sources.slice(0, 4).map((x) => `${x.title} (${x.origin})`).join(' · ')}. HUD só o essencial do género — elemento fora do género é divergência.` : ''; })(), // v302
+    input.imageDataUrl ? 'A imagem é uma fotografia da cena aplicada: confirma se o que se vê bate com o género pedido e lista divergências visíveis — incluindo formas placeholder sem função/textura (círculos/bolas/quadrados genéricos no meio da cena), parede/chão sem a textura do género (betão na arena, relva no campo, asfalto na cidade, lona no ringue) e personagem virado de lado/ao contrário.' : '', // v301 formas/texturas na visão
   ].filter(Boolean).join('\n');
 
   // Perfil Super na criação de jogo (pedido do Joao): principal + crítico

@@ -14,7 +14,9 @@ import { gameIdeaChips, gameIdeasMessage, parseGameIdeasCommand } from './servic
 import { addGameReference, deleteSavedGame, findSavedGame, gameTaskSteps, loadSavedGames, persistSavedGames, remixSavedGame, reuseFromGame, saveGameToLibrary, savedGamesSummary, stepsChecklist, backupProjectIfUnsaved } from './services/savedGames'; // v245 projetos/remix
 import { Studio3DView } from './components/Studio3DView'; // studio-3d-blender-v184
 import { sanitizeStudio3DProject, defaultStudio3DProject, type Studio3DProject } from './services/studio3d'; // v275 repor limpo // v239 validar jogo partilhado
-import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
+import { applyStudio3DChatCommand, addGalleryCharacter3D, loadStudio3DProject, parseStudio3DChatCommand, sanitizeGameLogic, saveStudio3DProject, STUDIO3D_HELP } from './services/studio3d'; // studio-3d-blender-v184
+import { parseWeaponChatEdit } from './services/genreAccessories'; // v302 editar arma/efeito/HUD pelo chat via hibrido
+import { WEAPONS } from './services/gameSwap'; // v300 nomes das armas
 import { applyRealisticCommand, parseRealisticCommand } from './services/realistic3d'; // motor-realista-webgl-godot-v202
 import {
   SCENE_DOCUMENT_HELP, commandReceiptsSummary, executeSceneCommand, loadSceneSnapshots,
@@ -28,8 +30,10 @@ import { GAME_CREATOR_HELP, createGameFromZero, parseGameFromZero } from './serv
 import { applyBlueprintToProject, blueprintMessage, buildGameBlueprint, recordBlueprintAttempt, simulateBlueprintEcs } from './services/gameBlueprintEcs'; // v252 Miniplex ECS/fontes/sistemas em falta
 import { autocorrectSceneAtCreation } from './services/hybridFix'; // v293 híbrido confere cena×plano antes da mensagem final
 import { captureSceneImage, confidenceLine, currentHybridProblems, learnFeedbackRule, needsAiValidation, validateGameWithAi, verifiedConfidence } from './services/aiGameValidation'; // v296 IA Super nos pontos certos + confiança verificada
+import { applyFeedbackToResearch, guessResearchGenre, markResearchReused, objectiveResearchQueries, recordResearch, researchNote, reusableResearch } from './services/researchMemory'; // v302 SerpApi ligado às IAs + pesquisa que aprende
 import { appliedLearningNote, recordGenreDiagnosis } from './services/fpsLife'; // v298 autoaprendizagem no ciclo
 import { ROLLBACK_CHAT_NOTE, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from './services/sceneSnapshots'; // v294 snapshot/rollback por edição
+import { generateClosedMap } from './services/mapLife'; // v301 gerar mapa à vontade
 import { GAME_CHAT_HELP, applyGameChatCommand, parseGameChatCommand } from './services/gameChatLogic'; // game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218
 import { parseFeedbackCommand } from './services/feedbackRouting'; // v284 feedback antes de sandbox/gamechat
 import { gamePlanMessage, isGamePlanCommand, openQuestions, isPlanConfirmation, learnConfirmedBase, loadPendingGamePlan, looksLikeGameUpdate, parseTemplateChoice, savePendingGamePlan, templatesFor, validateGamePlan, wantsDirectCreation } from './services/gameGenreBases'; // v268 pesquisa-valida-confirma
@@ -256,6 +260,22 @@ async function drawTextOverlay(dataUrl: string, text: string): Promise<string> {
   ctx.strokeText(text, w / 2, y, w * 0.92);
   ctx.fillText(text, w / 2, y, w * 0.92);
   return canvas.toDataURL('image/png');
+}
+
+
+// v302: estudo/análise do jogo com o motor de busca do Joao (SerpApi nas
+// Definições) ligado às IAs: consultas objetivas do género; pesquisa
+// confirmada por «Fixe» é reutilizada sem pesquisar tudo de novo.
+async function researchForGame(prompt: string, settings: AppSettings): Promise<{ sources: Array<{title:string;url:string;origin:string;snippet?:string;imageUrl?:string;license?:string;attribution?:string}>; note: string }> {
+  const genre = guessResearchGenre(prompt);
+  const reused = reusableResearch(genre);
+  if (reused) { markResearchReused(genre); return { sources: reused.sources, note: researchNote({ genre, reused: true, serpApiOn: !!settings.serpApiKey?.trim(), sources: reused.sources.length }) }; }
+  const queries = objectiveResearchQueries(prompt, genre);
+  const found = await searchWebWithSources(queries[0], settings);
+  const sources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution }));
+  const relevant = validateGamePlan(prompt, sources).sources;
+  recordResearch(genre, queries, relevant.length ? relevant : sources);
+  return { sources, note: researchNote({ genre, reused: false, serpApiOn: !!settings.serpApiKey?.trim(), sources: relevant.length }) };
 }
 
 // v296: validação Super + confiança verificada na criação de jogo.
@@ -1205,6 +1225,7 @@ export default function App() {
       const fbProject = loadStudio3DProject();
       const fbGenre = String(fbProject.game?.controlProfile || '');
       const learnedRule = fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
+      const researchFbNote = fbFirst.vote !== 'mid' ? applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note) : ''; // v302
       let fbAiNote = '';
       if (fbFirst.vote === 'down') {
         setIsThinking(true); setThinkingStatus('🧠 A validar o «Não fixe» com IA Super + visão da cena…');
@@ -1217,7 +1238,7 @@ export default function App() {
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${fbAiNote} Não alterei o jogo nem tratei isto como código.`,
+        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${researchFbNote ? `\n${researchFbNote}` : ''}${fbAiNote} Não alterei o jogo nem tratei isto como código.`,
         createdAt: Date.now(), providerLabel: 'Feedback · local',
         suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
       }]);
@@ -1530,6 +1551,39 @@ export default function App() {
       rememberSemanticNow(text, { projectId, scope: 'project', kind: /jogo|mapa|missao/i.test(text) ? 'game' : 'decision' });
     }
 
+    // v302 edição de arma/efeito/HUD pelo chat via híbrido: aplica direto
+    // no jogo aberto (snapshot antes, «voltar atrás» desfaz), sem código
+    // para copiar. Criação de jogo novo continua a vencer (v251).
+    const weaponEdit = localCmdsEnabled && !isGameCreationPrompt(text) ? parseWeaponChatEdit(text) : null;
+    if (weaponEdit) {
+      const sceneNow = loadStudio3DProject();
+      const logicNow = sanitizeGameLogic(sceneNow.game?.logic);
+      const genreNow = String(logicNow.blueprint?.genre || '');
+      const shooterNow = ['fps','survival'].includes(genreNow) || logicNow.systems.ammoEnabled || logicNow.blueprint?.sceneKind === 'endless-metro-shooter' || logicNow.blueprint?.variant === 'sandbox-football-shooter';
+      let content: string;
+      if (!shooterNow) {
+        content = `🎮 O jogo aberto (${sceneNow.name}) não tem armas — é do género ${genreNow || 'atual'} e fica puro, sem sistemas de outro jogo. Se queres mesmo armas nele, pede um híbrido (ex.: «cria Subway com tiros») e eu crio essa versão.`;
+      } else {
+        snapshotBeforeEdit(sceneNow, 'Antes de editar a arma pelo chat');
+        const nextLogic = { ...logicNow };
+        const changes: string[] = [];
+        if (weaponEdit.weaponIndex != null && weaponEdit.weaponIndex >= 0) { nextLogic.weaponIndex = weaponEdit.weaponIndex; changes.push(`arma equipada: ${WEAPONS[weaponEdit.weaponIndex].icon} ${WEAPONS[weaponEdit.weaponIndex].name}`); }
+        else if (weaponEdit.hudNote === 'próxima arma') { nextLogic.weaponIndex = ((logicNow.weaponIndex ?? 3) + 1) % WEAPONS.length; changes.push(`arma trocada para ${WEAPONS[nextLogic.weaponIndex].icon} ${WEAPONS[nextLogic.weaponIndex].name}`); }
+        if (weaponEdit.effect) { nextLogic.weaponEffect = weaponEdit.effect === 'nenhum' ? undefined : weaponEdit.effect; changes.push(weaponEdit.effect === 'nenhum' ? 'efeito da arma removido' : `efeito ${weaponEdit.effect} na arma (HUD + troca)`); }
+        if (weaponEdit.hudNote && weaponEdit.hudNote !== 'próxima arma') { nextLogic.weaponHudStyle = weaponEdit.hudNote; changes.push(`HUD da arma ${weaponEdit.hudNote} (arma atual + munições + próxima, toca para trocar)`); }
+        if (weaponEdit.grenade) { nextLogic.grenadesEnabled = true; changes.push('granadas ligadas (só porque pediste)'); }
+        saveStudio3DProject({ ...sceneNow, game: { ...(sceneNow.game || {}), logic: sanitizeGameLogic(nextLogic) } as typeof sceneNow.game, updatedAt: Date.now() });
+        setActiveTab('studio3d');
+        content = `🔫 **Arma editada no jogo aberto** — ${changes.join(' · ')}. ${ROLLBACK_CHAT_NOTE}`;
+      }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
+        createdAt: Date.now(), providerLabel: 'Híbrido · arma/HUD v302',
+        suggestions: ['pré-visualizar jogo', 'voltar atrás', 'troca a arma para pistola'],
+      }]);
+      return;
+    }
+
     const gameChatCmd = parseGameChatCommand(text);
     if (localCmdsEnabled && gameChatCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
@@ -1551,6 +1605,22 @@ export default function App() {
         }]);
         recordTabMemory('studio3d', projectId, text.slice(0, 240)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Build Game Chat: “${text.slice(0, 120)}”`, context: 'modo-espectador-sistemas-tradicionais-v224 jogador-animado-npc-inimigos-spawn-v220 game-chat-logica-ilimitada-moedas-menus-gps-minimapa-v218: espectador/respawn/municoes/inventario/killfeed/placar/ronda/powerups, logica gatilho->acao composta, moedas/menu/GPS/minimapa, posicoes falando ou na aba, sandbox.' });
       } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+
+    // v301 gerar mapa à vontade: layout novo dentro do género atual
+    // (snapshot antes; «voltar atrás» desfaz). Criação de jogo novo vence.
+    if (localCmdsEnabled && !isGameCreationPrompt(text) && /\b(gera|gerar|cria|criar|faz|fazer|quero|outro|novo|muda|mudar|troca|trocar)\b[^.]{0,24}\bmapa\b/i.test(text) && /outro|novo|diferente|gera|gerar|muda|troca|à vontade|a vontade/i.test(text)) {
+      const sceneNow = loadStudio3DProject();
+      snapshotBeforeEdit(sceneNow, 'Antes de gerar outro mapa'); // v301
+      const gen = generateClosedMap(sceneNow);
+      saveStudio3DProject(gen.project); setActiveTab('studio3d');
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: `🎲 **${gen.summary}**\n${ROLLBACK_CHAT_NOTE}`,
+        createdAt: Date.now(), providerLabel: 'Gerar mapa · vida/texturas v301',
+        suggestions: ['gera outro mapa', 'pré-visualizar jogo', 'voltar atrás'],
+      }]);
       return;
     }
 
@@ -1613,11 +1683,12 @@ export default function App() {
         try {
           setThinkingStatus('🔎 Passo 1/3 · A pesquisar o género e referências…');
           let planSources: Array<{title:string;url:string;origin:string;snippet?:string}> = [];
-          try { planSources = (await searchWebWithSources(`${planPrompt} jogo regras género gameplay referências`, settings)).sources.slice(0,5).map((x)=>({title:x.title,url:x.url,origin:x.origin||'Web',snippet:x.snippet})); } catch { planSources = []; }
+          let planResearchNote = '';
+          try { const r = await researchForGame(planPrompt, settings); planSources = r.sources.slice(0,5); planResearchNote = r.note; } catch { planSources = []; } // v302
           setThinkingStatus('🧪 Passo 2/3 · A validar fontes contra a base do género…');
           const plan = validateGamePlan(planPrompt, planSources); savePendingGamePlan(plan);
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
-            id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: gamePlanMessage(plan),
+            id: `msg_${Date.now()}_a`, role: 'assistant' as const, content: gamePlanMessage(plan) + (planResearchNote ? `\n${planResearchNote}` : ''), // v302
             createdAt: Date.now(), providerLabel: 'Plano do jogo · pesquisa + validação',
             suggestions: ['1️⃣ Template 1 fiel', '2️⃣ Template 2 neon', '3️⃣ Template 3 leve', '✅ Confirmo, cria o jogo', 'corrige: sem tiros', 'cria já sem perguntas'],
           }]);
@@ -1685,10 +1756,10 @@ export default function App() {
         if (true) {
           setThinkingStatus(`🔎 Passo 1/5 · A pesquisar referências/fontes do jogo (FreeToGame/Openverse/RAWG/GitHub/Wikipedia, sem copiar assets)…`); // v252
           try {
-            const found = await searchWebWithSources(`${refGame || text} jogo regras género gameplay referências`, settings); blueprintSources = found.sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); // v252
+            const found = await researchForGame(refGame || text, settings); blueprintSources = found.sources; // v302 SerpApi+fontes, consultas objetivas, reutiliza aprendida
             const src = validateGamePlan(text, blueprintSources).sources.slice(0, 3).map((x) => `${x.title} (${x.origin})`).join(' · '); // v285 so fontes do genero no cabecalho
             const openQs = openQuestions(validateGamePlan(text, blueprintSources)); // v290 só perguntas do que falta
-            refNote = `\n🔎 Referência pesquisada: ${src || 'sem fontes relevantes deste género — uso a base do género e assinalo a incerteza (irrelevantes fora).'}${openQs.length ? `\n❓ Só falta saber: ${openQs.join(' ')} Podes responder agora ou ajustar depois.` : '\n✓ Sem perguntas redundantes — já disseste o essencial.'}`;
+            refNote = `\n${found.note}\n🔎 Referência pesquisada: ${src || 'sem fontes relevantes deste género — uso a base do género e assinalo a incerteza (irrelevantes fora).'}${openQs.length ? `\n❓ Só falta saber: ${openQs.join(' ')} Podes responder agora ou ajustar depois.` : '\n✓ Sem perguntas redundantes — já disseste o essencial.'}`;
           } catch { const openQs = openQuestions(validateGamePlan(text, [])); refNote = `\n🔎 Não consegui pesquisar fontes agora; construí pela base do género sem copiar assets.${openQs.length ? ` ❓ Só falta saber: ${openQs.join(' ')}` : ' ✓ Sem perguntas redundantes.'}`; }
           recordTabMemory('studio3d', projectId, `Blueprint/fontes pesquisados: ${refGame || text.slice(0, 120)}`); // v252
         }
@@ -1743,16 +1814,16 @@ export default function App() {
           startSceneAudio(profile); setActiveTab('studio3d');
           content = `🎵 **Música ligada ao jogo pelo chat** — ${best.title} (${best.source} · ${best.license}). Atribuição: ${best.attribution}\n✓ Sandbox: licença CC0/CC BY verificada, ligada ao bus música deste projeto. Diz “volume da música 40” ou “cria música de batalha”.`;
         } else if (creatorCmd.kind !== 'help') {
-          let sources: Array<{title:string;url:string;origin:string;snippet?:string}> = [];
+          let sources: Array<{title:string;url:string;origin:string;snippet?:string}> = []; let creatorResearchNote = ''; // v302
           if (creatorCmd.kind === 'game') { // v252 pesquisar antes de construir
             setThinkingStatus('🔎 Passo 1/4 · A pesquisar referências/fontes do jogo…');
-            try { sources = (await searchWebWithSources(`${text} jogo regras género gameplay referências`, settings)).sources.slice(0, 6).map((x) => ({ title: x.title, url: x.url, origin: x.origin || 'Web', snippet: x.snippet, imageUrl: x.imageUrl, license: x.license, attribution: x.attribution })); } catch { sources = []; }
+            try { const r = await researchForGame(text, settings); sources = r.sources; creatorResearchNote = r.note; } catch { sources = []; } // v302
           }
           setThinkingStatus('🧪 Passo 2/4 · Sandbox a compilar/validar (em pé, limites, física)…');
           const sceneBeforeCreator = loadStudio3DProject(); // v294
           const applied = applyCreatorCommand(sceneBeforeCreator, creatorCmd);
           if (applied.ok) snapshotBeforeEdit(sceneBeforeCreator, creatorCmd.kind === 'game' ? 'Antes de criar/substituir este jogo' : 'Antes da edição pelo chat');
-          content = applied.message;
+          content = applied.message + (creatorResearchNote ? `\n${creatorResearchNote}` : ''); // v302
           if (applied.ok && creatorCmd.kind === 'game') {
             const bp = buildGameBlueprint(text, creatorCmd.genre || String(applied.project.game?.controlProfile || 'adventure'), String(creatorCmd.environment || normalizeWorld3D(applied.project.world).environment), sources);
             const sim = simulateBlueprintEcs(bp);
@@ -2566,6 +2637,7 @@ export default function App() {
     );
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
+    if (vote !== 'mid') applyFeedbackToResearch(vote, guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`), note); // v302 Fixe confirma pesquisa, Não fixe força nova
     recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,

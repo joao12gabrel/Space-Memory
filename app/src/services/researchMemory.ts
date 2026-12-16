@@ -1,0 +1,110 @@
+// v302 pesquisa ligada à IA + pesquisa que aprende (pedido do Joao
+// 2026-12-16): o motor de busca dele (SerpApi, chave só nas Definições do
+// telemóvel) entra no estudo/análise de cada jogo com consultas objetivas
+// ligadas ao objetivo — género, regras, HUD essencial, controlos e o que
+// NÃO pertence. O que a pesquisa acertou fica guardado por género; feedback
+// «Fixe» confirma e reutiliza sem pesquisar tudo de novo, «Não fixe»
+// invalida e força pesquisa/validação nova. Sem chave: fontes grátis
+// atuais, dito honestamente. Nunca se inventa fonte nem se mostra a chave.
+export const researchMemoryVersion = 'pesquisa-serpapi-ia-hud-essencial-aprende-v302';
+
+export interface LearnedResearch {
+  genre: string;
+  at: number;
+  queries: string[];
+  sources: Array<{ title: string; url: string; origin: string; snippet?: string }>;
+  confirmed: boolean; // feedback «Fixe» confirmou esta pesquisa
+  failedNote?: string; // «Não fixe»: o que falhou, força pesquisa nova
+  uses: number;
+}
+const KEY = 'space-memory-learned-research-v302';
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+const GENRE_HINTS: Array<[RegExp, string]> = [
+  [/sobreviv|ondas|zumbi/, 'survival'], [/fps|shooter|tiro|arena/, 'fps'],
+  [/futebol|penalti|golo/, 'sports'], [/subway|endless|metro|comboio/, 'endless'],
+  [/pesca|peixe|cais/, 'fishing'], [/kart|corrida|pista/, 'racing'],
+  [/plataforma|saltar/, 'platform'], [/minecraft|voxel|blocos/, 'sandbox'],
+  [/luta|ringue|boxe/, 'fighting'], [/puzzle|labirinto/, 'puzzle'],
+  [/cidade|transito|carros|mundo aberto/, 'city'], [/aventura|rpg/, 'adventure'],
+];
+export function guessResearchGenre(text: string): string {
+  const t = norm(text);
+  return GENRE_HINTS.find(([re]) => re.test(t))?.[1] || 'adventure';
+}
+
+const GENRE_QUERY: Record<string, string> = {
+  fps: 'FPS arena shooter regras HUD essencial vida munições mira controlos',
+  survival: 'FPS sobrevivência ondas regras HUD onda inimigos restantes munições',
+  sports: 'futebol jogo regras equipas golos HUD placar relógio controlos chutar passar',
+  endless: 'endless runner metro regras 3 faixas moedas HUD pontos controlos deslizar',
+  fishing: 'jogo pesca regras lançar recolher HUD peixes apanhados controlos',
+  racing: 'kart corrida regras voltas checkpoints HUD posição volta tempo controlos',
+  platform: 'plataformas 3D regras saltar checkpoint HUD estrelas controlos',
+  sandbox: 'sandbox voxel blocos construir regras inventário HUD hotbar controlos',
+  fighting: 'jogo luta 1 contra 1 regras rondas HUD barras de vida controlos soco',
+  puzzle: 'puzzle labirinto regras meta HUD movimentos controlos',
+  city: 'cidade mundo aberto trânsito semáforos peões carros NPC regras HUD minimapa',
+  adventure: 'aventura 3D regras missões HUD vida inventário controlos',
+};
+/** Consultas objetivas: objetivo do jogo, regras, HUD essencial e exclusões. */
+export function objectiveResearchQueries(prompt: string, genre?: string): string[] {
+  const g = genre || guessResearchGenre(prompt);
+  const base = GENRE_QUERY[g] || GENRE_QUERY.adventure;
+  return [
+    `${base} gameplay`,
+    `${g} game HUD essential elements what to exclude genre rules`,
+  ];
+}
+
+function loadAll(): LearnedResearch[] {
+  try { const raw = localStorage.getItem(KEY); const list = raw ? JSON.parse(raw) : []; return Array.isArray(list) ? list.filter((r) => r && r.genre) : []; }
+  catch { return []; }
+}
+function saveAll(list: LearnedResearch[]) {
+  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 24))); } catch { /* quota: sem fingir que guardou */ }
+}
+export function loadLearnedResearch(genre: string): LearnedResearch | null {
+  return loadAll().find((r) => r.genre === genre) || null;
+}
+/** Reutilizar só pesquisa confirmada por «Fixe» e com fontes reais. */
+export function reusableResearch(genre: string): LearnedResearch | null {
+  const r = loadLearnedResearch(genre);
+  return r && r.confirmed && !r.failedNote && r.sources.length >= 1 ? r : null;
+}
+export function recordResearch(genre: string, queries: string[], sources: LearnedResearch['sources']): LearnedResearch {
+  const prev = loadLearnedResearch(genre);
+  const entry: LearnedResearch = {
+    genre, at: Date.now(), queries: queries.slice(0, 3),
+    sources: sources.filter((s) => /^https:\/\//.test(s.url)).slice(0, 6),
+    confirmed: !!(prev?.confirmed && !prev.failedNote && sources.length),
+    uses: prev?.uses || 0,
+  };
+  saveAll([entry, ...loadAll().filter((r) => r.genre !== genre)]);
+  return entry;
+}
+export function markResearchReused(genre: string): void {
+  const list = loadAll(); const r = list.find((x) => x.genre === genre);
+  if (r) { r.uses += 1; saveAll(list); }
+}
+/** «Fixe» confirma a pesquisa do género; «Não fixe» invalida e força nova. */
+export function applyFeedbackToResearch(vote: 'up' | 'down', genre: string, note = ''): string {
+  const list = loadAll(); const r = list.find((x) => x.genre === genre);
+  if (!r) return '';
+  if (vote === 'up') { r.confirmed = true; r.failedNote = undefined; saveAll(list); return `🔎 Pesquisa do género ${genre} confirmada pelo teu «Fixe» — reutilizo-a nas próximas criações sem pesquisar tudo de novo.`; }
+  r.confirmed = false; r.failedNote = note.trim().slice(0, 200) || 'feedback Não fixe'; saveAll(list);
+  return `🔎 Pesquisa do género ${genre} marcada como falhada pelo teu «Não fixe» — na próxima criação pesquiso e valido de novo.`;
+}
+export function researchNote(input: { genre: string; reused: boolean; serpApiOn: boolean; sources: number }): string {
+  if (input.reused) return `🔎 Reutilizei a pesquisa aprendida de ${input.genre} (confirmada pelo teu feedback anterior) — sem gastar pesquisa nova; só pesquiso lacunas/variantes.`;
+  return `🔎 Pesquisei agora com consultas objetivas do género ${input.genre} (regras, HUD essencial, controlos, o que não pertence)${input.serpApiOn ? ' — motor de busca SerpApi ligado às IAs junto às fontes grátis' : ' — sem chave SerpApi nas Definições, só fontes grátis atuais'}; ${input.sources} fonte(s) relevantes, fracas/irrelevantes fora. Dá «Fixe» se acertou: fica aprendida para reutilizar.`;
+}
+
+export function validateResearchMemory(): boolean {
+  const q = objectiveResearchQueries('cria um FPS de sobrevivência por ondas');
+  const q2 = objectiveResearchQueries('jogo de futebol puro', 'sports');
+  return q[0].includes('sobrevivência') && q[0].includes('HUD')
+    && q2[0].includes('futebol') && guessResearchGenre('pesca no cais') === 'fishing'
+    && researchNote({ genre: 'fps', reused: true, serpApiOn: false, sources: 2 }).includes('Reutilizei')
+    && researchNote({ genre: 'fps', reused: false, serpApiOn: true, sources: 3 }).includes('SerpApi ligado');
+}

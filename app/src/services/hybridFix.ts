@@ -10,6 +10,9 @@ import {
 } from './studio3d';
 import { normalizeWorld3D } from './terrain3d';
 import { applyBlueprintToProject, buildGameBlueprint, fpsArenaObjects, type GameBlueprint } from './gameBlueprintEcs'; // v293 cena × blueprint
+import { cleanHudForGenre, foreignHudElements } from './gameHud'; // v302 HUD essencial
+import { applyGenreMaterials, cleanPlaceholders, materialForObjectName, placeholderObjects } from './mapLife'; // v301 placeholder/materiais
+import { orientationIssues } from './genreAccessories'; // v300 orientação do personagem
 
 export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
 
@@ -118,6 +121,19 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
       problem: `logic.systems/hud têm ${bad.join(', ')} ligados, herdados de outro jogo.`,
       code: `systems.ammoEnabled=false\nsystems.inventoryEnabled=false\nsystems.killFeedEnabled=false\nsystems.spectatorEnabled=false\nhud.ammoEnabled=false\ncoverEnabled=false`,
       actionLabel: 'Desligar sistemas errados',
+    });
+  }
+  // v302 HUD fora do género: taça/ondas/bomba genérica num FPS, etc.
+  // A inteligência deteta e remove num clique; só fica o essencial.
+  {
+    const foreign = foreignHudElements(genre, variant, sceneKind, logic.hud, logic.variables as Record<string, unknown>);
+    if (genre && foreign.length) push({
+      id: 'hud-fora-do-genero', severity: 'aviso',
+      title: `HUD com elementos que não são deste género (${genre})`,
+      visual: `No HUD aparecem ${foreign.join(', ')} — não fazem parte deste jogo e tapam o essencial.`,
+      problem: `hud/variáveis têm ${foreign.join(', ')} ligados fora do HUD essencial de ${genre}.`,
+      code: 'hud = só essencial do género\n// taça/moedas/munições/vida conforme o género\n// ondas só em sobrevivência; sem bomba genérica',
+      actionLabel: 'Limpar HUD (só o essencial)',
     });
   }
   if (['sports', 'fishing', 'platform', 'puzzle'].includes(genre) && (logic.gpsEnabled || logic.minimapEnabled)) push({
@@ -267,6 +283,54 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
     });
   }
 
+  // v300 ORIENTAÇÃO: personagem virado para a direção do jogo (de costas
+  // para a câmara no endless/3ª pessoa, nunca de lado/bugado) e
+  // inimigos/NPC de combate virados para o jogador. Dados de rotação;
+  // a visão da cena fotografada confirma o mesmo no feedback.
+  {
+    const issues = orientationIssues(p.objects, genre, sceneKind);
+    if (issues.length) push({
+      id: 'orientacao-personagem', severity: 'erro',
+      title: 'Personagem virado ao contrário/de lado',
+      visual: issues.map((i) => i.label).join('; ') + '.',
+      problem: `ry fora da direção do jogo/alvo em ${issues.length} personagem(ns) — visual e lógica não batem.`,
+      code: 'jogador.ry=180 // frente do jogo, costas para a câmara\ninimigo.ry=encarar o jogador',
+      actionLabel: 'Virar personagens para a frente',
+    });
+  }
+  // v300 ACESSÓRIOS DO GÉNERO: endless sem power-ups do género na cena.
+  if (isEndless(sceneKind) && logic.systems.powerupsEnabled !== true) push({
+    id: 'endless-sem-powerups', severity: 'aviso',
+    title: 'Endless sem os power-ups do género',
+    visual: 'Só há moedas/obstáculos — faltam íman, foguete/jetpack, super salto, prancha e multiplicador nas faixas.',
+    problem: 'systems.powerupsEnabled desligado num endless (acessórios autênticos do género).',
+    code: 'systems.powerupsEnabled=true // íman/jetpack/super salto/prancha/multiplicador nas faixas',
+    actionLabel: 'Ligar power-ups do endless',
+  });
+
+  // v301 PLACEHOLDER: círculos/bolas/quadrados sem nome real, função nem
+  // textura no meio da cena saem (bola/spawn/moedas têm função e ficam).
+  {
+    const bad = placeholderObjects(p);
+    if (bad.length) push({
+      id: 'formas-placeholder', severity: 'aviso',
+      title: 'Formas placeholder sem função nem textura',
+      visual: `Na cena há ${bad.length} forma(s) genérica(s) (${bad.slice(0, 3).map((o) => o.name).join(', ')}) — círculos/quadrados que não são nada do jogo.`,
+      problem: 'Primitivas com nome genérico, sem papel/objetivo/material — resto de template, não vida do mapa.',
+      code: 'remover formas placeholder\n// ficam objetos reais do género com nome/textura/função',
+      actionLabel: 'Remover formas placeholder',
+    });
+    const semMaterial = p.objects.filter((o) => o.visible && (!o.material || o.material === 'smooth') && !o.textureImageUrl && materialForObjectName(o.name));
+    if (semMaterial.length) push({
+      id: 'materiais-genero', severity: 'melhoria',
+      title: 'Parede/chão sem a textura do género',
+      visual: `${semMaterial.length} objeto(s) lisos sem textura (${semMaterial.slice(0, 3).map((o) => o.name).join(', ')}) — parede não parece parede, chão não parece chão.`,
+      problem: 'material smooth/ausente onde o nome diz o que a coisa é (betão/relva/asfalto/lona…).',
+      code: 'material pelo nome/género: parede→betão/tijolo\nchão arena→betão · campo→relva · rua→asfalto · ringue→lona',
+      actionLabel: 'Aplicar texturas do género',
+    });
+  }
+
   // 10) Keyframes/animação com valores extremos (movimento partido).
   const crazy = p.objects.filter((o) => o.animSpeed > 2.5 || o.animAmp > 2.2);
   if (crazy.length) push({
@@ -334,6 +398,14 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
     case 'sistemas-outro-genero':
       return withLogic(p, (l) => ({ ...l, coverEnabled: false, hud: { ...l.hud, ammoEnabled: false },
         systems: { ...l.systems, ammoEnabled: false, inventoryEnabled: ['sandbox','adventure','simulation','survival'].includes(genre) ? l.systems.inventoryEnabled : false, killFeedEnabled: false, spectatorEnabled: false, spectatorOnDeath: false, teamsEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' && l.blueprint?.variant !== 'sandbox-football-shooter' ? false : l.systems.teamsEnabled, scoreboardEnabled: genre === 'sandbox' && l.blueprint?.variant !== 'sandbox-football' && l.blueprint?.variant !== 'sandbox-football-shooter' ? false : l.systems.scoreboardEnabled } })); // v288
+    case 'hud-fora-do-genero':
+      return withLogic(p, (l) => {
+        const variables = { ...l.variables } as Record<string, number>;
+        const essential = foreignHudElements(genre, variant, sceneKind, l.hud, variables);
+        if (essential.includes('contador de ondas')) { delete variables.onda; delete variables.inimigos_restantes; }
+        if (essential.includes('contador de bombas genérico')) { delete variables.bomba; delete variables.bombas; }
+        return { ...l, variables, hud: cleanHudForGenre(genre, variant, sceneKind, l.hud) };
+      });
     case 'gps-minimapa-fora-genero':
       return withLogic(p, (l) => ({ ...l, gpsEnabled: false, minimapEnabled: false }));
     case 'bola-redonda': {
@@ -401,10 +473,21 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
       const objects = p.objects.filter((o) => !(o.role === 'item' && /estrela|objetivo|star/.test(norm(o.name))));
       return { ...p, objects, updatedAt: Date.now() };
     }
+    case 'formas-placeholder':
+      return { ...cleanPlaceholders(p).project, updatedAt: Date.now() }; // v301
+    case 'materiais-genero':
+      return { ...applyGenreMaterials(p).project, updatedAt: Date.now() }; // v301
     case 'animacao-extrema': {
       const objects = p.objects.map((o) => ({ ...o, animSpeed: Math.min(o.animSpeed, 1.6), animAmp: Math.min(o.animAmp, 1.4) }));
       return { ...p, objects, updatedAt: Date.now() };
     }
+    case 'orientacao-personagem': {
+      const issues = new Map(orientationIssues(p.objects, genre, sceneKind).map((i) => [i.id, i.expected]));
+      const objects = p.objects.map((o) => issues.has(o.id) ? { ...o, ry: issues.get(o.id)! } : o);
+      return { ...p, objects, updatedAt: Date.now() };
+    }
+    case 'endless-sem-powerups':
+      return withLogic(p, (l) => ({ ...l, systems: { ...l.systems, powerupsEnabled: true } }));
     default:
       return p;
   }
