@@ -32,6 +32,7 @@ import { MATERIAL_PRESETS, drawTexturedPolygon, materialPreset } from '../servic
 import { applyWorldFromText, buildWorldCode, normalizeWorld3D, randomNewMap, terrainHeightAt, WORLD_ENVIRONMENTS, worldLabel, wrapWorldCodeTest, type WorldEnvironment } from '../services/terrain3d'; // botoes-novo-mapa-glb-visivel-v211
 import { recoverPolyHavenModel } from '../services/gameSources';
 import { ACCESSORIES, CHARACTER_FORMS, defaultAppearance, sanitizeAppearance, SKINS, VEHICLES } from '../services/gameSkins';
+import { SHOP_ITEMS, loadShopWallet, saveShopWallet, shopBuy, shopEquip } from '../services/horrorTower'; // v317 loja skins/skate moedas do jogo
 import { ANIMALS } from '../services/gameLife'; // v236 animais/semaforos // pes-chao-personagens-variados-export-pwa-apk-v234
 import { buildCapacitorExportFiles, buildPlayableGameHtml, buildPwaExportFiles, buildZipBlob, downloadBlob, exportSlug } from '../services/gameExport'; // skins-acessorios-armas-veiculos-fontes-glb-v229
 import { attachGlbSource } from '../services/gameStudioAi'; // mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195
@@ -77,6 +78,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   const selectedIdRef = useRef<string | null>(null);
   const [workspace, setWorkspace] = useState('Cena');
   const [showMore, setShowMore] = useState(false); // v307 painel mínimo: resto atrás de um único Mais
+  const [shopWallet, setShopWallet] = useState(() => loadShopWallet()); // v317 carteira de moedas do jogo
   const [lifeMode, setLifeMode] = useState<'cinematic'|'orbit'|'dolly'|'still'>('cinematic');
   const [ambient, setAmbient] = useState(true);
   const [lifeTick, setLifeTick] = useState(0);
@@ -1230,6 +1232,24 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
                 </button>
               );
             })}
+          </div>
+          <div>
+            <p className="text-xs font-black mb-1.5">🛒 Loja · tens 🪙 {shopWallet.coins} moedas do jogo</p>
+            <p className="text-[11px] text-zinc-400 mb-1.5">Compra skins, skate/hoverboard e armas cosméticas com moedas ganhas a jogar — sem dinheiro real, sem contas, sem vantagem paga. A escolha fica guardada por género e aplica ao criar/jogar.</p>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" role="list" aria-label="Loja de skins e skate">
+              {SHOP_ITEMS.map((item) => { const owned = shopWallet.owned.includes(item.id); const equipped = shopWallet.equippedByGenre[item.genre] === item.id; return (
+                <button key={item.id} type="button" aria-pressed={equipped}
+                  onClick={() => { const r = owned ? { wallet: shopEquip(shopWallet, item.id), ok: true, note: `${item.icon} ${item.name} equipado.` } : shopBuy(shopWallet, item.id);
+                    saveShopWallet(r.wallet); setShopWallet(r.wallet);
+                    if (r.ok && item.skinId) update({ ...project, objects: project.objects.map((o) => o.role === 'player' && o.kind === 'character' ? applySkinToObject(o, item.skinId!) : o) });
+                    setNotice(r.note); }}
+                  className={`min-h-[64px] rounded-xl border p-2 text-left ${equipped ? 'border-amber-300 bg-amber-400/20' : 'border-white/10 bg-black/30'}`}>
+                  <span className="text-lg" aria-hidden>{item.icon}</span>
+                  <span className="block text-xs font-black">{item.name}</span>
+                  <span className="block text-[10px] text-zinc-400">{item.desc}</span>
+                  <span className="block text-[11px] font-black text-amber-300">{equipped ? 'Equipado ✓' : owned ? 'Equipar' : `🪙 ${item.price}`}</span>
+                </button> ); })}
+            </div>
           </div>
           <div>
             <p className="text-xs font-black mb-1.5">Acessório do herói</p>

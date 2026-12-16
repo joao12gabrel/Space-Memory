@@ -647,7 +647,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       : bp.variant === 'sandbox-football-shooter' ? 'sandbox-sports-shooter' // v292 triplo + disparar
       : bp.variant === 'sandbox-football' ? 'sandbox-sports' // v291 blocos + chutar/passar
       : genre === 'sandbox' || scene === 'sandbox-voxel' ? 'simulation' // v288 blocos colocar/remover
-      : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth','city'].includes(genre) ? genre : 'adventure';
+      : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth','city','horror','hide'].includes(genre) ? genre : 'adventure'; // v317 terror/esconde-esconde com controlos próprios
     const refMap: Record<string, [string, string]> = {
       fps: ['fps-arena', 'Arena FPS / tiro'], endless: ['endless-runner', 'Endless Runner'],
       racing: ['racing', 'Corrida 3D'], sports: ['sports-ball', 'Desporto / Bola'],
@@ -655,7 +655,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       survival: ['survival-horror', 'Sobrevivência / Horror'], adventure: ['rpg-adventure', 'Aventura RPG'],
       platform: ['platformer', 'Plataformas 3D'], tower: ['tower-defense', 'Tower defense'],
       strategy: ['strategy-rts', 'Estratégia / RTS'], rhythm: ['rhythm', 'Ritmo / Música'],
-      simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], 'sandbox-sports-shooter': ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'], stealth: ['stealth', 'Furtivo / Stealth'], city: ['city-open-world', 'Cidade / Mundo aberto'], // v297
+      simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], 'sandbox-sports-shooter': ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'], stealth: ['stealth', 'Furtivo / Stealth'], city: ['city-open-world', 'Cidade / Mundo aberto'], horror: ['horror-escape', 'Terror / Escapar'], hide: ['hide-and-seek', 'Esconde-Esconde'], // v297+v317
     };
     const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : bp.variant === 'sandbox-football-shooter' ? ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'] : bp.variant === 'sandbox-football' ? ['voxel-sandbox', 'Híbrido Minecraft + Futebol'] : genre === 'sandbox' || scene === 'sandbox-voxel' ? ['voxel-sandbox', 'Sandbox voxel (estilo Minecraft)'] : refMap[controlProfile]; // v292 etiqueta tripla
     syncedName = bp.title || undefined; // v314 nome do projeto = plano, nunca título do género anterior
@@ -664,7 +664,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       coinsEnabled: !!rel.coins, shopEnabled: !!rel.shop, minimapEnabled: !!rel.minimap,
       gpsEnabled: !!rel.gps, chatEnabled: !!rel.chat, coverEnabled: !!rel.cover,
       staminaEnabled: !!rel.stamina, nameplates: rel.nameplates === true, // v273
-      enemyAlertEnabled: genre === 'fps' || genre === 'survival' || scene === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter',
+      enemyAlertEnabled: genre === 'fps' || genre === 'survival' || genre === 'horror' || genre === 'hide' || scene === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter',
       perspective: genre === 'fps' ? 'first' : 'third',
       blueprintSyncedFor: bpKey,
       // v283 contadores do genero sempre presentes no HUD (projeto antigo
@@ -681,7 +681,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
         killFeedEnabled: !!rel.killFeed, scoreboardEnabled: !!rel.teams && bp.variant !== 'penalty', teamsEnabled: !!rel.teams && bp.variant !== 'penalty', // v288 penaltis sem equipas
         // v283 futebol so acaba no apito 180s; pesca sem timer herdado que
         // terminava cedo; municoes nao herdam fora do shooter.
-        roundTimerSeconds: (genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? 180 : scene === 'fishing' || bp.variant === 'penalty' ? 0 : game0.logic!.systems.roundTimerSeconds, // v292
+        roundTimerSeconds: genre === 'hide' ? 90 : (genre === 'sports' && bp.variant !== 'penalty') || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? 180 : scene === 'fishing' || bp.variant === 'penalty' ? 0 : game0.logic!.systems.roundTimerSeconds, // v292
         magazineSize: rel.ammo ? (game0.logic!.systems.magazineSize || 12) : 0,
         reserveAmmo: rel.ammo ? (game0.logic!.systems.reserveAmmo || 48) : 0,
         powerupsEnabled: !!rel.powerups },

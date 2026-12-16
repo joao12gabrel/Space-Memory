@@ -82,6 +82,7 @@ export function pureGenreAsk(raw: string): string | null {
   if (/kart|corrida|racing/.test(pos)) return 'racing';
   if (/plataforma/.test(pos)) return 'platform';
   if (/puzzle|labirinto/.test(pos)) return 'puzzle';
+  if (/esconde[- ]?esconde|prop hunt/.test(pos)) return 'hide'; // v317
   if (/terror|horror|assombrad|lanterna/.test(pos)) return 'horror'; // v316
   if (/tower defense|defesa da torre|defender a base|torres/.test(pos)) return 'tower'; // v316
   if (/cidade|mundo aberto/.test(pos)) return 'city';
@@ -109,7 +110,8 @@ export function validateNegationRouting(): boolean {
     && pureGenreAsk('cria Minecraft + futebol + shooter') === null
     && pureGenreAsk('cria um jogo de luta puro') === 'fighting'
     && pureGenreAsk('cria um jogo de terror puro') === 'horror' // v316
-    && pureGenreAsk('quero só tower defense, sem híbrido') === 'tower';
+    && pureGenreAsk('quero só tower defense, sem híbrido') === 'tower'
+    && pureGenreAsk('cria um jogo de esconde-esconde puro') === 'hide'; // v317
 }
 export function hasPositiveTerm(text: string, re: RegExp): boolean { return re.test(stripNegatedTerms(text)); }
 

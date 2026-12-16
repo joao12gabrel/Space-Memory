@@ -1,7 +1,7 @@
 // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'shoot'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v292 shoot separado de attack (chutar ≠ disparar no triplo)
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'|'city'|'horror'; // v316 // v292 perfil triplo
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'|'city'|'horror'|'hide'; // v316 // v292 perfil triplo
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
@@ -56,6 +56,8 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({jump:[' '],attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
  {id:'sandbox-sports-shooter',name:'Híbrido triplo Minecraft + Futebol + Shooter',icon:'🧱⚽🎯',description:'Blocos + futebol + shooter: colocar, chutar, passar, remover e disparar (F/RT) sem confundir ações.',
   keyboard:keys({jump:[' '],attack:['j'],shoot:['f'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
+ {id:'hide',name:'Esconde-Esconde',icon:'🪑',description:'Transformar em objeto da cena, ficar quieto e fugir do caçador.',
+  keyboard:keys({attack:['j'],interact:['e'],camera:['q'],crouch:['c','Control']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Ficar quieto','Transformar em objeto','Câmara'),runHint:'Fugir',crouchHint:'Quieto'}, // v317
  {id:'city',name:'Cidade / Mundo aberto',icon:'🏙️',description:'Andar, sprint, entrar/sair do carro, conduzir pelas ruas e câmara.',
   keyboard:keys({attack:['j'],interact:['e','Enter'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Buzinar','Entrar/Sair carro','Câmara'),runHint:'Sprint/Acelerar',crouchHint:'Travar'},
  {id:'fishing',name:'Pesca',icon:'🎣',description:'Mover no cais, lançar a cana, recolher quando o peixe morde.',
@@ -64,6 +66,7 @@ export const CONTROL_PROFILES: ControlProfile[]=[
 export const controlProfile=(id?:string)=>CONTROL_PROFILES.find(p=>p.id===id)||CONTROL_PROFILES[0];
 export function controlProfileFromText(text:string):ControlProfileId|null{
  const t=stripNegatedTerms(text); // v273 termos negados fora
+ if(/\b(esconde[- ]?esconde|prop hunt)\b/.test(t))return'hide'; // v317 antes de furtivo
  if(/\b(tower defense|defesa da torre|defender a base)\b/.test(t))return'tower'; // v316 antes de ondas
  if(/\b(terror|horror|assombrad\w*|lanterna)\b/.test(t))return'horror'; // v316
  if(/\b(cidade|mundo aberto|transito|peoes|semaforos?)\b/.test(t)&&!/\b(kart|corrida|racing|pista)\b/.test(t))return'city'; // v297 cidade antes de corrida/carro
@@ -116,6 +119,7 @@ export const controlsSummary=(id?:string)=>{const p=controlProfile(id);const par
  if(p.id==='sandbox-sports-shooter')parts.push('F/RT disparar','L recarregar','Tab/V trocar arma'); // v292
  if(p.id==='horror')parts.push('Y/E lanterna','X/J recolher/abrir','C/B furtivo'); // v316
  if(p.id==='tower')parts.push('A colocar torre','X melhorar','Y vender/iniciar onda'); // v316
+ if(p.id==='hide')parts.push('Y/E transformar em objeto','X/J ficar quieto','C/B quieto'); // v317
  return parts.join(' · ')+ ' · gamepad standard';}; // v273 só controlos deste género
 export function validateGameControls():boolean{
  const sports=controlProfile('sports'),fish=controlProfile('fishing'),endless=controlProfile('endless');
@@ -135,5 +139,6 @@ export function validateGameControls():boolean{
   &&actionForKey(controlProfile('sandbox-sports-shooter'),'f')==='shoot'&&actionForKey(controlProfile('sandbox-sports-shooter'),'j')==='attack'
   &&controlsSummary('sandbox-sports-shooter').includes('F/RT disparar')
   &&controlProfileFromText('jogo de terror com lanterna')==='horror'&&controlProfileFromText('tower defense com ondas')==='tower'&&controlProfile('tower').touch[0].hint==='Colocar torre'&&controlProfile('horror').touch[2].hint==='Lanterna' // v316
+  &&controlProfileFromText('jogo de esconde-esconde prop')==='hide'&&controlProfile('hide').touch[2].hint==='Transformar em objeto' // v317
   &&!controlsSummary('sports').includes('recarregar')&&controlsSummary('fps').includes('recarregar')&&controlsSummary('fps').includes('mirar')&&controlsSummary('fps').includes('agachar');
 }

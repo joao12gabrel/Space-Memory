@@ -98,6 +98,7 @@ const ESSENTIAL: Record<string, HudElement[]> = {
   adventure: ['health','coins','inventory'],
   horror: ['health','score'], // v316 vida/sanidade + chaves/bateria nas variáveis
   tower: ['coins','score','waves'], // v316 moedas/vidas da base/onda
+  hide: ['clock','score'], // v317 tempo para sobreviver + estado escondido/detetado
 };
 export function essentialHudElements(genre: string, variant = '', sceneKind = ''): HudElement[] {
   if (genre === 'tower') return ESSENTIAL.tower; // v316 onda aqui é do tower, não contaminação
