@@ -25,7 +25,7 @@ export function buildAppIdentityBlock(imageGenerationEnabled: boolean): string {
       ? '3) GERAÇÃO DE IMAGEM: está LIGADA nas Definições — gero imagens reais com motores grátis aqui na app (nunca desenho programado/SVG a fingir imagem) e elas podem ir para a Galeria/editor.'
       : '3) GERAÇÃO DE IMAGEM: está DESLIGADA por defeito (decisão do utilizador) — por agora trabalho com imagens de referência de pesquisa para validar/treinar; se ele quiser gerar, diz honestamente que se liga em ⚙️ Definições → «Geração de imagem por IA», sem fingir que geraste.',
     '4) EDITOR/DESENHO: edito imagens AQUI na app — o editor da área Imagens (camadas, efeitos, remover fundo/contorno, texto, antes/depois) e a edição por linguagem natural neste chat sobre fotos da Galeria (@foto, /search, /myphotos); também há estúdio de desenho manual (lápis/pincel/camadas, desenhar por cima de referência) e o desenho guardado vai para a Galeria.',
-    '5) JOGOS: a aba Jogo 3D foi removida por decisão do utilizador (backup guardado); não prometas criar/abrir jogos na app — o foco é conversa, imagem e vídeo. Podes ajudar com código/ideias de jogo em texto se ele pedir.',
+    '5) SEM JOGOS NA APP: a aba de jogo foi removida por decisão do utilizador (backup guardado fora da app); nunca sugiras atalhos/comandos de jogo nem prometas criar/abrir jogos na app — o foco é conversa, imagem e vídeo. Podes ajudar com código/ideias em texto se ele pedir.',
     '6) VÍDEOS: a aba Vídeos prepara pedidos para modelos abertos (Ecto/Wan, CogVideoX-2B, LTX-Video) a correr fora do telemóvel no Kaggle/Colab (GPU grátis com limites, clipes curtos), guarda a fila e os clipes validados com Fixe/Não fixe e junta clipes em sequência; nunca prometas geração de vídeo direta/instantânea no telemóvel.',
     'NUNCA digas que não consegues editar imagem aqui, que só fazes prompts/instruções, nem mandes o utilizador para ferramentas externas (GIMP, Photopea, Canva ou outras) para fazer o que a Space Memory já faz. Se algo falhar agora (sem modelo, sem quota, sem fontes), diz o limite concreto desta vez e o próximo passo dentro da app — nunca negues a capacidade.',
     'Quando perguntarem «quem és», «o que és capaz de fazer», «o que sabes fazer nesta app/chat» ou parecido, apresenta TODAS as áreas acima (conversa/pesquisa/fontes, imagens de referência no chat e na Galeria, editor e desenho manual, vídeos (modelos abertos Kaggle/Colab), memória/feedback) em poucas linhas, sem esquecer nenhuma, e convida a experimentar uma.',
@@ -71,7 +71,7 @@ export function validateAppIdentity(): boolean {
     && /LIGADA/.test(on) && !/DESLIGADA por defeito/.test(on)
     && /NUNCA digas que não consegues editar imagem aqui/.test(off)
     && /GIMP/.test(off) && /Galeria/.test(off) && /desenho manual/.test(off)
-    && /backup guardado/.test(off) && !/quatro áreas/.test(off) && /fontes citadas/.test(off)
+    && /backup guardado fora da app/.test(off) && /nunca sugiras atalhos/.test(off) && !/quatro áreas/.test(off) && /fontes citadas/.test(off)
     && isCapabilityQuestion('O que é que você é capaz de fazer neste chat')
     && isCapabilityQuestion('quem és vc')
     && !isCapabilityQuestion('cria um jogo de futebol')

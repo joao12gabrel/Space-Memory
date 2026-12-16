@@ -7,6 +7,7 @@ import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
+import { isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v364 sem resíduos de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
 import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggestionDismissed, parseProjectIconCommand } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
@@ -1310,9 +1311,9 @@ export default function App() {
       }
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
-        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${researchFbNote ? `\n${researchFbNote}` : ''}${defaultsNote ? `\n${defaultsNote}` : ''}${fbAiNote} Não alterei o jogo nem tratei isto como código.`,
+        content: `⭐ Feedback **${fbFirst.label}** guardado já no telemóvel${fbFirst.note ? ` — “${fbFirst.note.slice(0, 240)}”` : ''}. ${fbFirst.vote === 'up' ? 'Vira preferência.' : fbFirst.vote === 'mid' ? 'Parte certa, parte a melhorar (nunca exemplo positivo).' : 'Vira correção a evitar.'}${learnedRule ? `\n🧠 Aprendi: ${learnedRule.vote === 'down' ? 'evitar' : 'manter'} — “${learnedRule.note}” (aplico nas próximas criações semelhantes).` : ''}${researchFbNote ? `\n${researchFbNote}` : ''}${defaultsNote ? `\n${defaultsNote}` : ''}${fbAiNote} Não tratei isto como código.`,
         createdAt: Date.now(), providerLabel: 'Feedback · local',
-        suggestions: ['/feedback mais ou menos a câmara mexe sozinha', 'repor mapa limpo', 'faz um Subway no túnel fechado'],
+        suggestions: NO_GAME_RESIDUE_SUGGESTIONS,
       }]);
       return;
     }
@@ -1367,6 +1368,18 @@ export default function App() {
         suggestions: ['faz um vídeo de um gato a dançar na rua', 'abre a aba Vídeos'],
       }]);
       if (request) addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Pedido de vídeo no chat: “${request.prompt.slice(0, 110)}”`, context: 'chat-video-rascunho-v363: chat cria rascunho texto/imagem→vídeo na aba Vídeos, estado ainda-não-gerado, Kaggle/Colab é o próximo passo; nunca geração instantânea fingida.' });
+      return;
+    }
+
+    // v364: comandos/atalhos antigos de jogo não executam nem são
+    // sugeridos — backup fora da app, foco Conversa·Imagens·Vídeos.
+    if (localCmdsEnabled && isGameResidueRequest(text)) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Space Memory · Conversa · Imagens · Vídeos',
+        content: noGameResidueReply(),
+        suggestions: NO_GAME_RESIDUE_SUGGESTIONS,
+      }]);
       return;
     }
 

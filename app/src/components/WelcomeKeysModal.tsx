@@ -32,7 +32,7 @@ export const WelcomeKeysModal: React.FC<WelcomeKeysModalProps> = ({ open, onConf
 
         <ul className="space-y-2 text-sm leading-relaxed text-zinc-300">
           <li className="rounded-2xl bg-black/35 border border-white/8 p-3"><b className="text-zinc-50">🔑 Chaves só aqui:</b> ficam guardadas neste telemóvel/browser. Não vão para o GitHub, não entram nos backups e nunca as mandes no chat.</li>
-          <li className="rounded-2xl bg-black/35 border border-white/8 p-3"><b className="text-zinc-50">🗂️ Dados locais:</b> conversas, memória, imagens e jogos vivem neste aparelho. Exporta backup quando quiseres levar para outro.</li>
+          <li className="rounded-2xl bg-black/35 border border-white/8 p-3"><b className="text-zinc-50">🗂️ Dados locais:</b> conversas, memória, imagens e vídeos vivem neste aparelho. Exporta backup quando quiseres levar para outro.</li>
           <li className="rounded-2xl bg-black/35 border border-white/8 p-3"><b className="text-zinc-50">🌐 Servidor opcional:</b> nenhum servidor de outra pessoa vem ligado. Se um dia usares Render/Cloudflare, usa o teu.</li>
         </ul>
 
