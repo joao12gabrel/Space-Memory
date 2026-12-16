@@ -15,6 +15,7 @@ import { applyGenreMaterials, cleanPlaceholders, materialForObjectName, placehol
 import { orientationIssues } from './genreAccessories'; // v300 orientação do personagem
 import { genreWantsEnemyPlates, isCombatActor } from './enemyPlates'; // v312 placas inimigos
 import { endLifeFor } from './deathWinLife'; // v313 morte/queda por genero
+import { VOXEL_CAMERA, VOXEL_PLAYER_RY, voxelCameraBehind } from './voxelLife';
 import { ENDLESS_OPENING, KAYKIT_GLB_BASE, genreCameraFix, genreGlbFile, humanActorScale, signBlocksView, signSideSpot } from './visualFixes'; // v327 vista/escala/placas/câmara
 
 export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
@@ -469,13 +470,15 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
     if (blocks < 8) issues.push(`so ${blocks} blocos voxel na cena (relva/terra/pedra/madeira)`);
     if (trees < 2) issues.push('sem arvores voxel (tronco + copa em blocos)');
     if (w.timeOfDay === 'night') issues.push('mundo voxel a noite sem pedido explicito (ceu escuro com sol)');
+    const pl = p.objects.find((o) => o.role === 'player');
+    if (!voxelCameraBehind(cam, pl?.ry ?? VOXEL_PLAYER_RY)) issues.push('camara voxel nao esta atras do jogador (frente/diagonal/longinqua ou dentro do terreno)');
     if (issues.length) push({
       id: 'voxel-sem-blocos', severity: 'erro',
       title: 'Voxel sem blocos / cenario nao e Minecraft',
       visual: issues.join('; ') + '.',
       problem: 'Sandbox voxel tem de nascer reconhecivel: blocos cubicos relva/terra/pedra/madeira, arvores voxel, dia por defeito e camara acima do terreno.',
       code: 'blocos relva/terra/pedra/madeira + arvores tronco/copa\nmundo.timeOfDay=day // dia por defeito voxel',
-      actionLabel: 'Pôr blocos e árvores voxel',
+      actionLabel: 'Pôr blocos, árvores e câmara atrás',
     });
   }
 
@@ -656,8 +659,11 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
       const add = fresh.objects.filter((o) => /bloco de|tronco voxel|copa voxel|mesa de crafting|bau de blocos/i.test(norm(o.name))
         && !p.objects.some((x) => norm(x.name) === norm(o.name)));
       const w = normalizeWorld3D(p.world);
-      return sanitizeStudio3DProject({ ...p, objects: [...p.objects, ...add].slice(0, 140),
-        world: normalizeWorld3D({ ...w, enabled: true, environment: 'plains', timeOfDay: 'day', weather: 'clear' }),
+      const objs = [...p.objects, ...add].slice(0, 140).map((o) => o.role === 'player' ? { ...o, ry: VOXEL_PLAYER_RY } : o);
+      const fixed = withLogic({ ...p, objects: objs }, (l) => l.blueprint ? { ...l, blueprint: { ...l.blueprint, camera: { ...VOXEL_CAMERA } } } : l);
+      return sanitizeStudio3DProject({ ...fixed,
+        world: normalizeWorld3D({ ...w, enabled: true, environment: 'plains', timeOfDay: 'day', weather: 'clear', treeDensity: Math.max(w.treeDensity || 0, 0.5) }),
+        game: { ...DEFAULT_GAME3D, ...fixed.game, cameraYaw: VOXEL_CAMERA.yaw, cameraPitch: VOXEL_CAMERA.pitch, cameraZoom: VOXEL_CAMERA.zoom, cameraFollow: true },
         updatedAt: Date.now() });
     }
     case 'animacao-extrema': {

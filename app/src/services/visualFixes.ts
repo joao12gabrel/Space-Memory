@@ -48,6 +48,7 @@ export const ENDLESS_OPENING = {
 export function genreCameraFix(genre: string, sceneKind = ''): { mode: string; yaw: number; pitch: number; zoom: number } | null {
   if (genre === 'fighting') return { mode: 'side', yaw: 90, pitch: 18, zoom: 0.92 };
   if (sceneKind.startsWith('endless-metro')) return { mode: 'behind', yaw: 0, pitch: 27, zoom: 1.12 };
+  if (genre === 'sandbox' || sceneKind.startsWith('sandbox')) return { mode: 'behind', yaw: 0, pitch: 18, zoom: 1.35 }; // voxel atrás
   if (genre === 'sports') return { mode: 'behind', yaw: 0, pitch: 32, zoom: 2.05 };
   return null;
 }
