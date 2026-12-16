@@ -1012,7 +1012,7 @@ export const DrawingStudio: React.FC<{
     if (scroll) scrollToCanvas();
   };
   const toolBtn = (t: Tool, label: string, Icon: React.ElementType) => (
-    <button type="button" onClick={() => activateTool(t, t === 'paint' || t === 'clone' || t === 'fill')} aria-pressed={tool === t} className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
+    <button type="button" onClick={() => activateTool(t, t === 'paint' || t === 'clone' || t === 'fill')} aria-pressed={tool === t} className={`min-h-[48px] px-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${tool === t ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}><Icon className="w-4 h-4" />{label}</button>
   );
 
   const requestClose = () => {
@@ -1026,26 +1026,26 @@ export const DrawingStudio: React.FC<{
     <div ref={rootRef} role="dialog" aria-label="Estúdio de desenho" className="fixed inset-0 z-[70] h-[100dvh] max-h-[100dvh] bg-[#050706] flex flex-col min-h-0 overflow-hidden">
       <div className="relative z-30 shrink-0 px-2 py-2 flex items-center gap-1.5 border-b border-white/10 bg-[#050706] pt-[max(0.5rem,env(safe-area-inset-top))]">
         <p className="flex-1 min-w-0 text-sm font-bold text-zinc-100 truncate">Desenho{initialPrompt ? ` · ${initialPrompt}` : ''}</p>
-        <button type="button" onClick={undo} disabled={!past.length} aria-label="Desfazer último traço" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Undo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Desfazer</span></button>
-        <button type="button" onClick={redo} disabled={!future.length} aria-label="Refazer traço desfeito" className="min-h-[44px] min-w-[44px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Refazer</span></button>
-        <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[44px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
-        <button type="button" onClick={downloadLocalSvg} aria-label="Descarregar SVG local vetorizado e suavizado" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
-        <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
-        <button type="button" onClick={() => void exportImage(false, 'jpg')} disabled={!!exporting} aria-busy={exporting === 'jpg'} aria-label="Descarregar imagem final JPG" className="min-h-[44px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'jpg' ? '⏳' : 'JPG'}</button>
-        <button type="button" onClick={() => void exportImage(true, 'png')} disabled={!!exporting} aria-busy={exporting === 'guardar'} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Save className="w-4 h-4" />{exporting === 'guardar' ? 'A guardar…' : 'Guardar'}</button>
-        <button type="button" onClick={requestClose} aria-label="Fechar estúdio de desenho" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
+        <button type="button" onClick={undo} disabled={!past.length} aria-label="Desfazer último traço" className="min-h-[48px] min-w-[48px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Undo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Desfazer</span></button>
+        <button type="button" onClick={redo} disabled={!future.length} aria-label="Refazer traço desfeito" className="min-h-[48px] min-w-[48px] px-2 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold flex items-center justify-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" /><span className="hidden min-[520px]:inline">Refazer</span></button>
+        <button type="button" onClick={() => void toggleWide()} aria-pressed={wide} className={`min-h-[48px] px-2 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${wide ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>{wide ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}<span className="hidden min-[430px]:inline">{wide ? 'Sair' : 'Tela cheia'}</span></button>
+        <button type="button" onClick={downloadLocalSvg} aria-label="Descarregar SVG local vetorizado e suavizado" className="min-h-[48px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold shrink-0">SVG</button>
+        <button type="button" onClick={() => void exportImage(false, 'png')} disabled={!!exporting} aria-busy={exporting === 'png'} className="min-h-[48px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'png' ? '⏳' : 'PNG'}</button>
+        <button type="button" onClick={() => void exportImage(false, 'jpg')} disabled={!!exporting} aria-busy={exporting === 'jpg'} aria-label="Descarregar imagem final JPG" className="min-h-[48px] px-2 rounded-xl bg-white/8 text-zinc-100 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Download className="w-4 h-4" />{exporting === 'jpg' ? '⏳' : 'JPG'}</button>
+        <button type="button" onClick={() => void exportImage(true, 'png')} disabled={!!exporting} aria-busy={exporting === 'guardar'} className="min-h-[48px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold flex items-center gap-1 shrink-0 disabled:opacity-60"><Save className="w-4 h-4" />{exporting === 'guardar' ? 'A guardar…' : 'Guardar'}</button>
+        <button type="button" onClick={requestClose} aria-label="Fechar estúdio de desenho" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
       </div>
 
       {notice && <p role="status" aria-live="polite" className="relative z-30 shrink-0 mx-2 mt-2 rounded-xl border border-sky-300/30 bg-sky-400/10 px-3 py-2 text-[11px] font-semibold text-sky-50">{notice}</p>}
       <div className={`relative z-0 flex-1 min-h-0 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto w-full flex flex-col gap-2.5 [&>*]:shrink-0 ${wide ? 'overflow-hidden max-w-none [&>section]:hidden [&>.assist]:hidden' : 'overflow-y-auto overscroll-contain scroll-pt-3 max-w-7xl landscape:grid landscape:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_330px] landscape:items-start'}`}>
         <div className={`relative mx-auto w-full ${wide ? 'flex-1 min-h-0 flex flex-col' : 'max-w-[560px] landscape:max-w-[min(100%,calc(100dvh-110px))] lg:max-w-[min(74dvh,760px)] landscape:col-start-1 landscape:row-start-1 landscape:row-span-8 landscape:sticky landscape:top-0'}`}>
           <div className="sticky top-0 z-20 mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl bg-[#050706]/95 backdrop-blur px-1 py-1" aria-label="Zoom do trace e auto-correção do desenho">
-            <button type="button" onClick={() => zoomBy(0.8)} aria-label="Afastar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomOut className="w-5 h-5" /></button>
+            <button type="button" onClick={() => zoomBy(0.8)} aria-label="Afastar zoom" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomOut className="w-5 h-5" /></button>
             <span className="text-xs font-bold text-zinc-200 min-w-[74px] text-center shrink-0">Zoom {Math.round(view.scale * 100)}%</span>
-            <button type="button" onClick={() => zoomBy(1.25)} aria-label="Aproximar zoom" className="min-h-[44px] min-w-[44px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomIn className="w-5 h-5" /></button>
-            <button type="button" onClick={() => setView({ scale: 1, x: 0, y: 0 })} className="min-h-[44px] px-2.5 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold shrink-0">Repor</button>
-            <button type="button" onClick={() => (tool === 'hand' ? deactivateTool() : activateTool('hand', false))} aria-pressed={tool === 'hand'} className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${tool === 'hand' ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 border border-white/10 text-zinc-100'}`}><Hand className="w-4 h-4" />Mover</button>
-            <button type="button" onClick={autoCorrectLast} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold shrink-0">✨ Auto-corrigir forma</button>
+            <button type="button" onClick={() => zoomBy(1.25)} aria-label="Aproximar zoom" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomIn className="w-5 h-5" /></button>
+            <button type="button" onClick={() => setView({ scale: 1, x: 0, y: 0 })} className="min-h-[48px] px-2.5 rounded-xl bg-white/8 border border-white/10 text-zinc-100 text-[11px] font-bold shrink-0">Repor</button>
+            <button type="button" onClick={() => (tool === 'hand' ? deactivateTool() : activateTool('hand', false))} aria-pressed={tool === 'hand'} className={`min-h-[48px] px-2.5 rounded-xl text-[11px] font-bold flex items-center gap-1 shrink-0 ${tool === 'hand' ? 'bg-sky-400 text-zinc-950' : 'bg-white/8 border border-white/10 text-zinc-100'}`}><Hand className="w-4 h-4" />Mover</button>
+            <button type="button" onClick={autoCorrectLast} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-bold shrink-0">✨ Auto-corrigir forma</button>
             <span className={`text-[11px] font-bold shrink-0 rounded-full px-2 py-1 ${tool === 'none' ? 'bg-white/8 text-zinc-300' : 'bg-emerald-500/20 text-emerald-100'}`}>{tool === 'none' ? '○ Nenhuma ferramenta ativa — toca numa para pintar/desenhar' : `● ${toolLabel} ativa — toca no botão outra vez para desativar`}</span>
             <span className="text-[11px] text-zinc-400 shrink-0">2 dedos: zoom/mover</span>
           </div>
@@ -1063,35 +1063,35 @@ export const DrawingStudio: React.FC<{
         {wide && (
           <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-2xl border border-white/10 bg-white/[0.04] p-2">
             {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('paint', 'Pintura', Paintbrush)}{toolBtn('clone', 'Clone', Copy)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('hand', 'Mover', Hand)}
-            <button type="button" onClick={autoCorrectLast} className="min-h-[44px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">✨ Auto-corrigir</button>
+            <button type="button" onClick={autoCorrectLast} className="min-h-[48px] px-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">✨ Auto-corrigir</button>
             <label className="flex items-center gap-1.5 text-[11px] text-zinc-200 shrink-0">{toolLabel} {size}<input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-28 accent-emerald-400" /></label>
             {traceUrl && <label className="flex items-center gap-1.5 text-[11px] text-sky-100 shrink-0">Foto {Math.round(traceOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da foto de referência" className="w-24 accent-sky-400" /></label>}
-            <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0"><Undo2 className="w-4 h-4" />Desfazer</button>
-            <button type="button" onClick={redo} disabled={!future.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
+            <button type="button" onClick={undo} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0"><Undo2 className="w-4 h-4" />Desfazer</button>
+            <button type="button" onClick={redo} disabled={!future.length} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
           </div>
         )}
         <div className="assist rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 landscape:col-start-2">
           <div className="flex items-center gap-2">
             <p className="flex-1 min-w-0">🤖 <b>Assistente suave (opcional)</b> — sugere, tu decides; só sugere depois de parares de desenhar. Nada é desenhado sem tocares. <span className="text-zinc-500">Princípios open-source, código próprio, sem copiar.</span>{(() => { const sk = loadSkills().find((x) => x.id === DRAWING_SKILL_ID); return sk && sk.evidence > 0 ? <span className="block mt-1 text-emerald-200/90">🎨 Skill de desenho ({sk.confidence}% · {sk.evidence} sinais): {sk.instructions.split('Lógica do artista aprendida:')[1] || 'a aprender a tua lógica e os teus projetos para sugerir melhor.'}</span> : <span className="block mt-1 text-zinc-400">🎨 Skill de desenho a aprender: guarda desenhos e ela aprende a tua lógica/projetos para assistir, sem fazer tudo.</span>; })()}</p>
-            <button type="button" aria-pressed={gentle} onClick={() => { const next = !gentle; setGentle(next); try { localStorage.setItem('sm_sketch_suggestions_v121', next ? 'on' : 'off'); } catch { /* */ } }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold shrink-0 ${gentle ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{gentle ? 'Sugestões ON' : 'Sugestões OFF'}</button>
+            <button type="button" aria-pressed={gentle} onClick={() => { const next = !gentle; setGentle(next); try { localStorage.setItem('sm_sketch_suggestions_v121', next ? 'on' : 'off'); } catch { /* */ } }} className={`min-h-[48px] px-3 rounded-full text-[11px] font-bold shrink-0 ${gentle ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{gentle ? 'Sugestões ON' : 'Sugestões OFF'}</button>
           </div>
           {gentle && idle && !drawingNow && Date.now() > snoozeUntil && allStrokes.length > 0 ? (
             <>
               <p className="mt-1.5">Parece <b>{guess.guess}</b>{guess.confidence ? ` · ${guess.confidence}%` : ''}. <span className="text-violet-200/80">{guess.detail}</span></p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {perfectKind && <button type="button" onClick={perfectify} className="min-h-[40px] px-2.5 rounded-full bg-emerald-400/25 border border-emerald-300/40 text-emerald-50 text-[11px] font-bold">✨ Aperfeiçoar forma</button>}
-                {guess.suggestions.slice(0, 3).map((sg) => <span key={sg.id + sg.label} className="inline-flex gap-1"><button type="button" onClick={() => addShape(sg.id)} className="min-h-[40px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{sg.label}</button><button type="button" aria-label={`Ver linha-guia fantasma: ${sg.label}`} onClick={() => previewGhost(sg.id, sg.label)} className="min-h-[40px] px-2.5 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-50 text-[11px] font-bold">👻 Guia</button></span>)}
-                <button type="button" onClick={() => setSnoozeUntil(Date.now() + 60000)} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-300 text-[11px] font-semibold">Agora não (1 min)</button>
+                {perfectKind && <button type="button" onClick={perfectify} className="min-h-[48px] px-2.5 rounded-full bg-emerald-400/25 border border-emerald-300/40 text-emerald-50 text-[11px] font-bold">✨ Aperfeiçoar forma</button>}
+                {guess.suggestions.slice(0, 3).map((sg) => <span key={sg.id + sg.label} className="inline-flex gap-1"><button type="button" onClick={() => addShape(sg.id)} className="min-h-[48px] px-2.5 rounded-full bg-violet-400/20 border border-violet-300/30 text-violet-50 text-[11px] font-semibold">{sg.label}</button><button type="button" aria-label={`Ver linha-guia fantasma: ${sg.label}`} onClick={() => previewGhost(sg.id, sg.label)} className="min-h-[48px] px-2.5 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-50 text-[11px] font-bold">👻 Guia</button></span>)}
+                <button type="button" onClick={() => setSnoozeUntil(Date.now() + 60000)} className="min-h-[48px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-300 text-[11px] font-semibold">Agora não (1 min)</button>
               </div>
             </>
           ) : <p className="mt-1.5 text-zinc-400">{gentle ? 'Desenha à vontade: as ideias aparecem só numa pausa, sem chatear.' : 'Sugestões desligadas. As formas perfeitas continuam em baixo.'}</p>}
           {allStrokes.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1.5">
-              <button type="button" onClick={autoCorrectLast} className="min-h-[40px] px-2.5 rounded-full bg-emerald-400/25 border border-emerald-300/40 text-emerald-50 text-[11px] font-bold">✨ Auto-corrigir último traço</button>
-              <button type="button" onClick={fillLast} className="min-h-[40px] px-2.5 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">🎨 Pintar forma</button>
-              <button type="button" onClick={centerFit} className="min-h-[40px] px-2.5 rounded-full bg-sky-400/20 border border-sky-300/30 text-sky-50 text-[11px] font-bold">⊙ Centrar e ajustar</button>
-              <button type="button" onClick={cleanDots} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-200 text-[11px] font-bold">🧹 Limpar pontinhos</button>
-              <button type="button" onClick={completeScene} className="min-h-[40px] px-2.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-50 text-[11px] font-bold">🌅 Completar cena</button>
+              <button type="button" onClick={autoCorrectLast} className="min-h-[48px] px-2.5 rounded-full bg-emerald-400/25 border border-emerald-300/40 text-emerald-50 text-[11px] font-bold">✨ Auto-corrigir último traço</button>
+              <button type="button" onClick={fillLast} className="min-h-[48px] px-2.5 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">🎨 Pintar forma</button>
+              <button type="button" onClick={centerFit} className="min-h-[48px] px-2.5 rounded-full bg-sky-400/20 border border-sky-300/30 text-sky-50 text-[11px] font-bold">⊙ Centrar e ajustar</button>
+              <button type="button" onClick={cleanDots} className="min-h-[48px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-200 text-[11px] font-bold">🧹 Limpar pontinhos</button>
+              <button type="button" onClick={completeScene} className="min-h-[48px] px-2.5 rounded-full bg-amber-400/20 border border-amber-300/30 text-amber-50 text-[11px] font-bold">🌅 Completar cena</button>
             </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -1112,9 +1112,9 @@ export const DrawingStudio: React.FC<{
             <p className="mt-1 text-xs text-zinc-100"><b>{activeGuide.title}:</b> {activeGuide.instruction}</p>
             <p className="mt-0.5 text-[11px] text-zinc-400">Porquê: {activeGuide.why} · Ferramenta: {activeGuide.toolTip}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {activeGuide.ghostId && <button type="button" onClick={() => previewGhost(activeGuide.ghostId as string, activeGuide.ghostLabel || activeGuide.title)} className="min-h-[40px] px-2.5 rounded-full bg-cyan-400/25 border border-cyan-300/40 text-cyan-50 text-[11px] font-bold">👻 Ver linha-guia</button>}
-              <button type="button" disabled={guideStep === 0} onClick={() => setGuideStep((v) => Math.max(0, v - 1))} className="min-h-[40px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-200 text-[11px] font-bold disabled:opacity-40">← Anterior</button>
-              <button type="button" onClick={() => setGuideStep((v) => Math.min(guide.length - 1, v + 1))} className="min-h-[40px] px-2.5 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-bold">{guideStep >= guide.length - 1 ? '✓ Último passo' : 'Feito · seguinte →'}</button>
+              {activeGuide.ghostId && <button type="button" onClick={() => previewGhost(activeGuide.ghostId as string, activeGuide.ghostLabel || activeGuide.title)} className="min-h-[48px] px-2.5 rounded-full bg-cyan-400/25 border border-cyan-300/40 text-cyan-50 text-[11px] font-bold">👻 Ver linha-guia</button>}
+              <button type="button" disabled={guideStep === 0} onClick={() => setGuideStep((v) => Math.max(0, v - 1))} className="min-h-[48px] px-2.5 rounded-full bg-white/6 border border-white/10 text-zinc-200 text-[11px] font-bold disabled:opacity-40">← Anterior</button>
+              <button type="button" onClick={() => setGuideStep((v) => Math.min(guide.length - 1, v + 1))} className="min-h-[48px] px-2.5 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-bold">{guideStep >= guide.length - 1 ? '✓ Último passo' : 'Feito · seguinte →'}</button>
             </div>
             <ol className="mt-2 space-y-0.5 text-[11px] text-zinc-400">
               {guide.map((g, i) => <li key={g.id}><button type="button" onClick={() => setGuideStep(i)} className={`text-left ${i === guideStep ? 'text-cyan-100 font-bold' : ''}`}>{g.done ? '✅' : i === guideStep ? '▶️' : '○'} {g.title}</button></li>)}
@@ -1123,8 +1123,8 @@ export const DrawingStudio: React.FC<{
           {ghost && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-cyan-300/40 bg-cyan-400/10 p-2" role="status">
               <p className="flex-1 min-w-[140px] text-[11px] text-cyan-50">👻 <b>Linha-guia fantasma:</b> {ghost.label} — tracejado na folha, não exporta nem guarda.</p>
-              <button type="button" onClick={acceptGhost} className="min-h-[40px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-bold">✓ Aceitar guia</button>
-              <button type="button" onClick={() => { setGhost(null); setNotice('Linha-guia dispensada. Nada foi desenhado.'); }} className="min-h-[40px] px-3 rounded-full bg-white/8 border border-white/15 text-zinc-100 text-[11px] font-bold">✕ Dispensar</button>
+              <button type="button" onClick={acceptGhost} className="min-h-[48px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-[11px] font-bold">✓ Aceitar guia</button>
+              <button type="button" onClick={() => { setGhost(null); setNotice('Linha-guia dispensada. Nada foi desenhado.'); }} className="min-h-[48px] px-3 rounded-full bg-white/8 border border-white/15 text-zinc-100 text-[11px] font-bold">✕ Dispensar</button>
             </div>
           )}
         </div>
@@ -1133,9 +1133,9 @@ export const DrawingStudio: React.FC<{
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formato da folha · tela maior</p>
           <div className="flex flex-wrap gap-1.5">
             {(Object.keys(FORMATS) as FormatKey[]).map((f) => (
-              <button key={f} type="button" aria-pressed={format === f} onClick={() => void changeFormat(f)} className={`min-h-[44px] px-3 rounded-xl text-[11px] font-bold ${format === f ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{FORMATS[f].label}</button>
+              <button key={f} type="button" aria-pressed={format === f} onClick={() => void changeFormat(f)} className={`min-h-[48px] px-3 rounded-xl text-[11px] font-bold ${format === f ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{FORMATS[f].label}</button>
             ))}
-            <button type="button" onClick={() => void toggleWide()} className="min-h-[44px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-50 text-[11px] font-bold">⛶ Tela cheia / vertical</button>
+            <button type="button" onClick={() => void toggleWide()} className="min-h-[48px] px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/30 text-emerald-50 text-[11px] font-bold">⛶ Tela cheia / vertical</button>
           </div>
           <p className="mt-1.5 text-[11px] text-zinc-400">Tela cheia fica em vertical/retrato (se o navegador deixar bloquear a orientação) e esconde os painéis: só folha e ferramentas essenciais. Mudar de formato adapta o desenho, não apaga.</p>
         </section>
@@ -1144,15 +1144,15 @@ export const DrawingStudio: React.FC<{
           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Templates de canvas (guia, não exporta)</p>
           <div className="flex flex-wrap gap-1.5">
             {CANVAS_TEMPLATES.map((t) => (
-              <button key={t.id} type="button" aria-pressed={template?.id === t.id} title={`${t.use} · ${t.ratio}`} onClick={() => { setTemplate(template?.id === t.id ? null : t); setShowGuide(true); setNotice(template?.id === t.id ? 'Template removido.' : `Template ${t.name}: ${t.use}. As linhas azuis são só guia.`); }} className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold ${template?.id === t.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{t.emoji} {t.name}</button>
+              <button key={t.id} type="button" aria-pressed={template?.id === t.id} title={`${t.use} · ${t.ratio}`} onClick={() => { setTemplate(template?.id === t.id ? null : t); setShowGuide(true); setNotice(template?.id === t.id ? 'Template removido.' : `Template ${t.name}: ${t.use}. As linhas azuis são só guia.`); }} className={`min-h-[48px] px-2.5 rounded-xl text-[11px] font-bold ${template?.id === t.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{t.emoji} {t.name}</button>
             ))}
           </div>
           {template && (
             <div className="mt-2 space-y-1.5">
               <p className="text-[11px] text-sky-100">{template.use} · {template.ratio}. Prompt sugerido: <i>{template.promptHint}</i></p>
               <div className="flex flex-wrap gap-1.5">
-                <button type="button" onClick={() => setShowGuide((v) => !v)} className="min-h-[40px] px-3 rounded-full bg-white/8 text-zinc-100 text-[11px] font-bold">{showGuide ? 'Esconder guia' : 'Mostrar guia'}</button>
-                <button type="button" onClick={() => { void navigator.clipboard?.writeText(template.promptHint); setNotice('Prompt do template copiado: cola no compositor de imagem.'); }} className="min-h-[40px] px-3 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">Copiar prompt do template</button>
+                <button type="button" onClick={() => setShowGuide((v) => !v)} className="min-h-[48px] px-3 rounded-full bg-white/8 text-zinc-100 text-[11px] font-bold">{showGuide ? 'Esconder guia' : 'Mostrar guia'}</button>
+                <button type="button" onClick={() => { void navigator.clipboard?.writeText(template.promptHint); setNotice('Prompt do template copiado: cola no compositor de imagem.'); }} className="min-h-[48px] px-3 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">Copiar prompt do template</button>
               </div>
             </div>
           )}
@@ -1160,19 +1160,19 @@ export const DrawingStudio: React.FC<{
 
         <section aria-label="Ferramentas de desenho" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Ferramentas</p><div className="grid grid-cols-3 gap-1.5">
           {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('marker', 'Marcador', Highlighter)}{toolBtn('spray', 'Spray', SprayCan)}{toolBtn('fill', 'Balde de tinta', PaintBucket)}{toolBtn('paint', '🎨 Pintura realista', Paintbrush)}{toolBtn('clone', '🧬 Clone stamp', Copy)}{toolBtn('recolor', 'Recolorir traço', Palette)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('picker', 'Conta-gotas', Eye)}{toolBtn('hand', 'Mover/zoom', Hand)}
-          <button type="button" onClick={undo} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
-          <button type="button" onClick={redo} disabled={!future.length} className="min-h-[44px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
+          <button type="button" onClick={undo} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1"><Undo2 className="w-4 h-4" />Desfazer</button>
+          <button type="button" onClick={redo} disabled={!future.length} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
         </div>
           {tool === 'shape' && (
             <div className="mt-2 flex flex-wrap gap-1.5" aria-label="Tipo de forma por arrastar">
-              {SHAPE_KINDS.map((k) => <button key={k.id} type="button" aria-pressed={shapeKind === k.id} onClick={() => setShapeKind(k.id)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${shapeKind === k.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{k.label}</button>)}
-              <button type="button" aria-pressed={shapeFilled} onClick={() => setShapeFilled((v) => !v)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${shapeFilled ? 'bg-pink-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>Preenchida</button>
+              {SHAPE_KINDS.map((k) => <button key={k.id} type="button" aria-pressed={shapeKind === k.id} onClick={() => setShapeKind(k.id)} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold ${shapeKind === k.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{k.label}</button>)}
+              <button type="button" aria-pressed={shapeFilled} onClick={() => setShapeFilled((v) => !v)} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold ${shapeFilled ? 'bg-pink-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>Preenchida</button>
               <p className="w-full text-[11px] text-zinc-400">Arrasta na folha do início ao fim da forma; solta para fixar.</p>
             </div>
           )}
           {tool === 'text' && (
             <label className="mt-2 block text-[11px] text-zinc-300">Texto a colocar (depois toca na folha)
-              <input value={textValue} onChange={(e) => setTextValue(e.target.value)} placeholder="Ex.: o meu gato" aria-label="Texto a colocar no desenho" className="mt-1 w-full min-h-[44px] rounded-xl bg-black/40 border border-white/15 px-3 text-sm text-zinc-50" />
+              <input value={textValue} onChange={(e) => setTextValue(e.target.value)} placeholder="Ex.: o meu gato" aria-label="Texto a colocar no desenho" className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/15 px-3 text-sm text-zinc-50" />
             </label>
           )}
           {tool === 'fill' && <p className="mt-2 text-[11px] text-zinc-400">🪣 Toca dentro de uma forma com contorno fechado para encher com a cor atual. Sem contorno, enche quase a folha toda.</p>}
@@ -1185,14 +1185,14 @@ export const DrawingStudio: React.FC<{
           {tool === 'clone' && (
             <div className="mt-2 space-y-1.5">
               <p className="text-[11px] text-zinc-400">🧬 <b>Clone stamp:</b> {cloneSource && !cloneArming ? 'origem definida — arrasta noutra zona para copiar os píxeis/textura reais da foto (tamanho = pincel do clone).' : 'toca primeiro na zona da foto que queres copiar (origem), depois arrasta onde queres colar.'}</p>
-              <button type="button" onClick={() => { setCloneArming(true); setNotice('🧬 Toca na folha onde fica a nova origem do clone.'); }} className="min-h-[40px] px-3 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">◎ Definir origem do clone</button>
+              <button type="button" onClick={() => { setCloneArming(true); setNotice('🧬 Toca na folha onde fica a nova origem do clone.'); }} className="min-h-[48px] px-3 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">◎ Definir origem do clone</button>
             </div>
           )}
           {tool === 'recolor' && <p className="mt-2 text-[11px] text-zinc-400">🎨 Toca em cima de um traço para mudar a cor dele para a cor atual. Em baixo, em Cor e espessura, também podes recolorir o último traço, a camada ativa ou todos.</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
-            <button type="button" aria-pressed={autoSnap} onClick={() => { setAutoSnap((v) => !v); setNotice(autoSnap ? '🧲 Autocorreção desligada: as linhas ficam exatamente como desenhas.' : '🧲 Autocorreção ligada: ao soltar, a linha agarra-se ao contorno da foto (carro, gato, objeto).'); }} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${autoSnap ? 'bg-violet-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>🧲 Agarrar às linhas da foto</button>
+            <button type="button" aria-pressed={autoSnap} onClick={() => { setAutoSnap((v) => !v); setNotice(autoSnap ? '🧲 Autocorreção desligada: as linhas ficam exatamente como desenhas.' : '🧲 Autocorreção ligada: ao soltar, a linha agarra-se ao contorno da foto (carro, gato, objeto).'); }} className={`min-h-[48px] px-3 rounded-full text-[11px] font-bold ${autoSnap ? 'bg-violet-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>🧲 Agarrar às linhas da foto</button>
             {([['Suavizar traço', smooth, setSmooth], ['Simetria ↔', symmetry, setSymmetry], ['Grelha guia', grid, setGrid]] as const).map(([label, val, set]) => (
-              <button key={label} type="button" aria-pressed={val} onClick={() => set(!val)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${val ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>
+              <button key={label} type="button" aria-pressed={val} onClick={() => set(!val)} className={`min-h-[48px] px-3 rounded-full text-[11px] font-bold ${val ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>
             ))}
           </div>
         </section>
@@ -1201,42 +1201,42 @@ export const DrawingStudio: React.FC<{
           {COLORS.map((c) => <button key={c} type="button" aria-label={`Cor ${c}`} onClick={() => setColor(c)} className={`w-9 h-9 rounded-full border-2 ${color === c ? 'border-emerald-400 scale-110' : 'border-white/25'}`} style={{ background: c }} />)}
           <input type="color" value={color} onChange={(e) => setColor(e.target.value)} aria-label="Cor personalizada" className="w-10 h-10 rounded-lg bg-transparent" />
           <label className="flex-1 min-w-[150px] text-[11px] text-zinc-300">Tamanho {toolLabel}: {size}px <span aria-hidden className="inline-block rounded-full align-middle ml-1" style={{ width: Math.min(36, Math.max(3, size)), height: Math.min(36, Math.max(3, size)), background: color }} /><input type="range" min={1} max={60} value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Tamanho ${toolLabel}`} className="w-full accent-emerald-400" /></label>
-          <div className="flex gap-1.5">{[['Fino', 3], ['Médio', 8], ['Grosso', 18], ['Muito grosso', 36]].map(([label, v]) => <button key={label} type="button" onClick={() => setSize(Number(v))} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${size === v ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>)}</div>
+          <div className="flex gap-1.5">{[['Fino', 3], ['Médio', 8], ['Grosso', 18], ['Muito grosso', 36]].map(([label, v]) => <button key={label} type="button" onClick={() => setSize(Number(v))} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold ${size === v ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{label}</button>)}</div>
           <p className="w-full text-[11px] text-zinc-500">Cada ferramenta guarda o seu tamanho: lápis {sizes.pencil} · caneta {sizes.pen} · pincel {sizes.brush} · marcador {sizes.marker} · spray {sizes.spray} · clone {sizes.clone} · borracha {sizes.eraser}.</p>
           <div className="flex flex-wrap gap-1.5" aria-label="Mudar cor dos traços já desenhados">
             <span className="w-full text-[11px] font-bold text-zinc-300">Mudar cor dos traços para a cor atual:</span>
-            <button type="button" onClick={() => recolorByMode('last')} className="min-h-[40px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Último traço</button>
-            <button type="button" onClick={() => recolorByMode('layer')} className="min-h-[40px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Camada ativa</button>
-            <button type="button" onClick={() => recolorByMode('all')} className="min-h-[40px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Todos os traços</button>
+            <button type="button" onClick={() => recolorByMode('last')} className="min-h-[48px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Último traço</button>
+            <button type="button" onClick={() => recolorByMode('layer')} className="min-h-[48px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Camada ativa</button>
+            <button type="button" onClick={() => recolorByMode('all')} className="min-h-[48px] px-3 rounded-full bg-pink-400/20 border border-pink-300/30 text-pink-50 text-[11px] font-bold">Todos os traços</button>
           </div>
         </div></section>
 
         <section aria-label="Formas e fundo" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2"><p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">Formas · Fundo</p>
           <p className="text-[11px] text-zinc-400 mb-1.5">Formas por arrastar (toca e arrasta na folha):</p>
           <div className="flex flex-wrap gap-1.5">
-          {SHAPE_KINDS.map((k) => <button key={k.id} type="button" aria-pressed={tool === 'shape' && shapeKind === k.id} onClick={() => { setShapeKind(k.id); setTool('shape'); setNotice(`Forma ${k.label} ativa — arrasta na folha do início ao fim e solta para fixar.`); scrollToCanvas(); }} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${tool === 'shape' && shapeKind === k.id ? 'bg-sky-400 text-zinc-950' : 'bg-sky-500/15 border border-sky-400/25 text-sky-100'}`}>{k.label}</button>)}
+          {SHAPE_KINDS.map((k) => <button key={k.id} type="button" aria-pressed={tool === 'shape' && shapeKind === k.id} onClick={() => { setShapeKind(k.id); setTool('shape'); setNotice(`Forma ${k.label} ativa — arrasta na folha do início ao fim e solta para fixar.`); scrollToCanvas(); }} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold ${tool === 'shape' && shapeKind === k.id ? 'bg-sky-400 text-zinc-950' : 'bg-sky-500/15 border border-sky-400/25 text-sky-100'}`}>{k.label}</button>)}
           </div>
           <p className="text-[11px] text-zinc-400 mt-2.5 mb-1.5">Fundo da folha (entra no Guardar/PNG/JPG):</p>
           <div className="flex flex-wrap gap-1.5">
-          {TRACE_BACKGROUNDS.map((b) => <button key={b.id} type="button" aria-pressed={bg === b.id} onClick={() => { setBg(b.id); setNotice(`Fundo ${b.label} aplicado à folha — sai no Guardar/PNG/JPG.`); }} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold border ${bg === b.id ? 'border-emerald-300 ring-2 ring-emerald-400/60 text-zinc-950' : 'border-white/20 text-zinc-100'}`} style={{ background: `linear-gradient(135deg, ${b.from}, ${b.to})` }}><span className="bg-black/45 text-white rounded-full px-1.5 py-0.5">{b.label}</span></button>)}
+          {TRACE_BACKGROUNDS.map((b) => <button key={b.id} type="button" aria-pressed={bg === b.id} onClick={() => { setBg(b.id); setNotice(`Fundo ${b.label} aplicado à folha — sai no Guardar/PNG/JPG.`); }} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold border ${bg === b.id ? 'border-emerald-300 ring-2 ring-emerald-400/60 text-zinc-950' : 'border-white/20 text-zinc-100'}`} style={{ background: `linear-gradient(135deg, ${b.from}, ${b.to})` }}><span className="bg-black/45 text-white rounded-full px-1.5 py-0.5">{b.label}</span></button>)}
           </div></section>
 
         <section aria-label="Camadas" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 landscape:col-start-2">
           <div className="flex items-center gap-2"><Layers className="w-4 h-4 text-emerald-300" /><p className="flex-1 text-xs font-bold text-zinc-100">Camadas</p>
-            <button type="button" onClick={() => commit([...layers, { id: uid(), name: `Camada ${layers.length + 1}`, visible: true, opacity: 1, strokes: [] }], layers.length)} className="min-h-[40px] px-2.5 rounded-lg bg-emerald-500/15 text-emerald-200 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova</button></div>
+            <button type="button" onClick={() => commit([...layers, { id: uid(), name: `Camada ${layers.length + 1}`, visible: true, opacity: 1, strokes: [] }], layers.length)} className="min-h-[48px] px-2.5 rounded-lg bg-emerald-500/15 text-emerald-200 text-[11px] font-bold flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Nova</button></div>
           <div className="mt-2 space-y-1.5">
             {layers.map((l, i) => (
               <div key={l.id} className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 ${i === activeLayer ? 'bg-emerald-500/15 border border-emerald-400/30' : 'bg-black/30 border border-white/8'}`}>
                 <button type="button" onClick={() => setActiveLayer(i)} className="flex-1 min-w-0 text-left text-xs text-zinc-100 truncate">{l.name} · {(l.strokes || []).filter(validStroke).length} traço(s)</button>
                 <input type="range" min={10} max={100} value={Math.round(l.opacity * 100)} aria-label={`Opacidade ${l.name}`} onChange={(e) => setLayers((p) => p.map((x, j) => (j === i ? { ...x, opacity: Number(e.target.value) / 100 } : x)))} className="w-16 accent-emerald-400" />
-                <select value={l.blend || 'source-over'} aria-label={`Mistura ${l.name}`} onChange={(e) => commit(layers.map((x, j) => (j === i ? { ...x, blend: e.target.value as TraceBlend } : x)))} className="min-h-[40px] max-w-[104px] px-1.5 rounded-lg bg-black/60 border border-white/10 text-[11px] text-zinc-100">
+                <select value={l.blend || 'source-over'} aria-label={`Mistura ${l.name}`} onChange={(e) => commit(layers.map((x, j) => (j === i ? { ...x, blend: e.target.value as TraceBlend } : x)))} className="min-h-[48px] max-w-[104px] px-1.5 rounded-lg bg-black/60 border border-white/10 text-[11px] text-zinc-100">
                   {TRACE_BLENDS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
                 </select>
-                <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => commit(layers.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
-                <button type="button" aria-label={`Duplicar ${l.name}`} onClick={() => { const copy = { ...l, id: uid(), name: `${l.name} cópia`, strokes: cloneLayers([l])[0].strokes }; commit([...layers.slice(0, i + 1), copy, ...layers.slice(i + 1)], i + 1); }} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black">⧉</button>
-                <button type="button" aria-label={`Mover ${l.name} para a frente`} disabled={i === layers.length - 1} onClick={() => { const n = [...layers]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; commit(n, i + 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↑</button>
-                <button type="button" aria-label={`Mover ${l.name} para trás`} disabled={i === 0} onClick={() => { const n = [...layers]; [n[i], n[i - 1]] = [n[i - 1], n[i]]; commit(n, i - 1); }} className="min-h-[40px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↓</button>
-                <button type="button" aria-label={`Apagar ${l.name}`} disabled={layers.length === 1} onClick={() => commit(layers.filter((_, j) => j !== i), 0)} className="min-h-[40px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center disabled:opacity-30"><Trash2 className="w-4 h-4" /></button>
+                <button type="button" aria-label={l.visible ? `Esconder ${l.name}` : `Mostrar ${l.name}`} onClick={() => commit(layers.map((x, j) => (j === i ? { ...x, visible: !x.visible } : x)))} className="min-h-[48px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center">{l.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}</button>
+                <button type="button" aria-label={`Duplicar ${l.name}`} onClick={() => { const copy = { ...l, id: uid(), name: `${l.name} cópia`, strokes: cloneLayers([l])[0].strokes }; commit([...layers.slice(0, i + 1), copy, ...layers.slice(i + 1)], i + 1); }} className="min-h-[48px] min-w-[40px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black">⧉</button>
+                <button type="button" aria-label={`Mover ${l.name} para a frente`} disabled={i === layers.length - 1} onClick={() => { const n = [...layers]; [n[i], n[i + 1]] = [n[i + 1], n[i]]; commit(n, i + 1); }} className="min-h-[48px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↑</button>
+                <button type="button" aria-label={`Mover ${l.name} para trás`} disabled={i === 0} onClick={() => { const n = [...layers]; [n[i], n[i - 1]] = [n[i - 1], n[i]]; commit(n, i - 1); }} className="min-h-[48px] min-w-[36px] rounded-lg bg-white/6 text-zinc-200 flex items-center justify-center text-xs font-black disabled:opacity-30">↓</button>
+                <button type="button" aria-label={`Apagar ${l.name}`} disabled={layers.length === 1} onClick={() => commit(layers.filter((_, j) => j !== i), 0)} className="min-h-[48px] min-w-[40px] rounded-lg bg-white/6 text-zinc-300 flex items-center justify-center disabled:opacity-30"><Trash2 className="w-4 h-4" /></button>
               </div>
             ))}
           </div>
@@ -1249,7 +1249,7 @@ export const DrawingStudio: React.FC<{
           <p className="text-[11px] leading-relaxed text-zinc-300">Como na Meta: <b>Para ti · Spotlight · Film Effects · Ilustração</b>. <b>Código</b> aplica na foto real, sem quota (Super HD, Flash, Esboço, Animé…). <b>IA</b> usa a visão que já tens (OpenRouter/NVIDIA/Gemini) e recria em SVG ilustrado.</p>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar" role="tablist" aria-label="Categorias de efeitos do trace">
             {EFFECT_CATEGORIES.map((cat) => (
-              <button key={cat.id} type="button" role="tab" aria-selected={effectCategory === cat.id} onClick={() => setEffectCategory(cat.id)} className={`min-h-[40px] px-3.5 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${effectCategory === cat.id ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>{cat.label}</button>
+              <button key={cat.id} type="button" role="tab" aria-selected={effectCategory === cat.id} onClick={() => setEffectCategory(cat.id)} className={`min-h-[48px] px-3.5 rounded-full text-xs font-black whitespace-nowrap shrink-0 ${effectCategory === cat.id ? 'bg-zinc-100 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-200'}`}>{cat.label}</button>
             ))}
           </div>
           {/* estilos-favoritos-v181: favoritos partilhados editor/chat/trace */}
@@ -1260,12 +1260,12 @@ export const DrawingStudio: React.FC<{
                 {favoriteStyles.map((fav) => (
                   <button key={fav.id} type="button" disabled={!!effectBusy} aria-label={`Aplicar favorito ${fav.name} no trace`}
                     onClick={() => { const ef = GALLERY_EFFECTS.find((e) => e.id === fav.effectId); if (!ef) { setNotice(`Favorito “${fav.name}” usa um efeito que já não existe.`); return; } setEffectIntensity(fav.intensity); setEffectOpts({ ...fav.opts }); const next = recordFavoriteUse(favoriteStyles, fav.id); setFavoriteStyles(next); saveFavoriteStyles(next); void applyGalleryEffect(ef, { intensity: fav.intensity, opts: { ...fav.opts } }); }}
-                    className="min-h-[40px] px-3 rounded-full border border-amber-300/40 bg-black/30 text-[11px] font-black text-amber-100 disabled:opacity-60">⭐ {fav.name}{fav.uses ? ` · ${fav.uses}×` : ''}</button>
+                    className="min-h-[48px] px-3 rounded-full border border-amber-300/40 bg-black/30 text-[11px] font-black text-amber-100 disabled:opacity-60">⭐ {fav.name}{fav.uses ? ` · ${fav.uses}×` : ''}</button>
                 ))}
               </div>
             ) : <p className="text-[10px] text-zinc-500">Sem favoritos ainda — aplica um efeito e guarda-o aqui.</p>}
             {lastEffect && (
-              <button type="button" className="min-h-[40px] px-3 rounded-xl bg-amber-400 text-zinc-950 text-[11px] font-black"
+              <button type="button" className="min-h-[48px] px-3 rounded-xl bg-amber-400 text-zinc-950 text-[11px] font-black"
                 onClick={() => { const { list, saved } = upsertFavoriteStyle(favoriteStyles, { effectId: lastEffect.id, effectLabel: lastEffect.label, kind: lastEffect.kind, intensity: effectIntensity, opts: effectOpts, source: 'trace', rating: 'ok' }); if (saved) { setFavoriteStyles(list); saveFavoriteStyles(list); setNotice(`⭐ Guardado nos favoritos: “${saved.name}” — reutiliza aqui, no editor ou pelo chat.`); } }}>
                 👍 Ficou bom · ⭐ guardar “{lastEffect.label}” como favorito
               </button>
@@ -1275,7 +1275,7 @@ export const DrawingStudio: React.FC<{
             <input type="range" min={20} max={100} value={effectIntensity} onChange={(e) => setEffectIntensity(Number(e.target.value))} aria-label="Intensidade do efeito no trace" className="flex-1 accent-emerald-500" />{effectIntensity}%
           </label>
           <details className="rounded-2xl border border-white/12 bg-black/25 p-2.5" aria-label="Configurações avançadas do efeito">
-            <summary className="min-h-[40px] flex items-center text-[11px] font-black text-zinc-100 cursor-pointer">⚙️ Configurações avançadas do efeito</summary>
+            <summary className="min-h-[48px] flex items-center text-[11px] font-black text-zinc-100 cursor-pointer">⚙️ Configurações avançadas do efeito</summary>
             <p className="text-[10px] text-zinc-400 mb-1.5">Ajusta antes de tocar no cartão: se a luz ficar exagerada, baixa aqui. Vale para os efeitos Código (editor e trace).</p>
             {([['light', 'Luz', -60, 60], ['contrast', 'Contraste', -60, 80], ['saturation', 'Cor', -80, 100], ['warmth', 'Calor', -60, 60]] as const).map(([key, label, mn, mx]) => (
               <label key={key} className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">{label}
@@ -1285,7 +1285,7 @@ export const DrawingStudio: React.FC<{
             <label className="flex items-center gap-2 text-[11px] font-bold text-zinc-300">Divisão metade P&B
               <input type="range" min={10} max={90} value={Math.round(effectOpts.split * 100)} onChange={(e) => setEffectOpts((o) => ({ ...o, split: Number(e.target.value) / 100 }))} aria-label="Divisão do efeito metade preto e branco" className="flex-1 accent-zinc-200" />{Math.round(effectOpts.split * 100)}%
             </label>
-            <button type="button" onClick={() => setEffectOpts({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 })} className="mt-1 min-h-[40px] px-3 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-[11px] font-bold">↺ Repor avançadas</button>
+            <button type="button" onClick={() => setEffectOpts({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 })} className="mt-1 min-h-[48px] px-3 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-[11px] font-bold">↺ Repor avançadas</button>
           </details>
 
           <div className="grid grid-cols-3 gap-2">
@@ -1304,7 +1304,7 @@ export const DrawingStudio: React.FC<{
           {aiEffect && (
             <div className="space-y-1.5">
               <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(aiEffect)}`} alt="Prévia do efeito IA no trace" className="w-full rounded-xl border border-emerald-300/30 bg-white" />
-              <button type="button" onClick={() => downloadSvgText(aiEffect, 'space-memory-efeito-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Efeito IA outra vez</button>
+              <button type="button" onClick={() => downloadSvgText(aiEffect, 'space-memory-efeito-ia.svg')} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Efeito IA outra vez</button>
             </div>
           )}
         </section>
@@ -1313,12 +1313,12 @@ export const DrawingStudio: React.FC<{
           <p className="text-xs font-bold text-pink-50">🎨 Pintura IA realista sobre o trace</p>
           <p className="text-[11px] leading-relaxed text-zinc-300">A visão (OpenRouter → NVIDIA → Gemini/Gemma) pinta por cima do teu trace/foto com cor, gradientes, luz, sombra e textura — como uma pintura acabada, mantendo sujeito e composição. Local e sem quota: 🎨 Pintura realista (toca na região) e 🧬 Clone stamp (copia textura real da foto). Depois vota 👍/👎: se ficar irrealista, o motivo vira lição.</p>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => void paintWithAi()} disabled={aiPaintBusy} aria-busy={aiPaintBusy} className="min-h-[44px] px-3 rounded-xl bg-pink-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiPaintBusy ? '⏳ A pintar com IA…' : '🎨 Pintar com IA (realista)'}</button>
-            <button type="button" onClick={() => activateTool('paint')} aria-pressed={tool === 'paint'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'paint' ? 'bg-pink-400 text-zinc-950 ring-2 ring-pink-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'paint' ? '✓ Pintura local ativa — toca na folha (toca aqui para desativar)' : '🎨 Pintura local (desativada)'}</button>
-            <button type="button" onClick={() => activateTool('clone')} aria-pressed={tool === 'clone'} className={`min-h-[44px] px-3 rounded-xl text-xs font-black ${tool === 'clone' ? 'bg-sky-400 text-zinc-950 ring-2 ring-sky-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'clone' ? '✓ Clone ativo — toca/arrasta na folha (toca aqui para desativar)' : '🧬 Clone stamp (desativado)'}</button>
-            <button type="button" onClick={() => activateTool('fill')} aria-pressed={tool === 'fill'} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${tool === 'fill' ? 'bg-emerald-400 text-zinc-950' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>🪣 Balde</button>
-            <button type="button" onClick={undo} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">↩ Desfazer</button>
-            {aiPaint && <button type="button" onClick={() => downloadSvgText(aiPaint, 'space-memory-pintura-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Pintura IA outra vez</button>}
+            <button type="button" onClick={() => void paintWithAi()} disabled={aiPaintBusy} aria-busy={aiPaintBusy} className="min-h-[48px] px-3 rounded-xl bg-pink-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiPaintBusy ? '⏳ A pintar com IA…' : '🎨 Pintar com IA (realista)'}</button>
+            <button type="button" onClick={() => activateTool('paint')} aria-pressed={tool === 'paint'} className={`min-h-[48px] px-3 rounded-xl text-xs font-black ${tool === 'paint' ? 'bg-pink-400 text-zinc-950 ring-2 ring-pink-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'paint' ? '✓ Pintura local ativa — toca na folha (toca aqui para desativar)' : '🎨 Pintura local (desativada)'}</button>
+            <button type="button" onClick={() => activateTool('clone')} aria-pressed={tool === 'clone'} className={`min-h-[48px] px-3 rounded-xl text-xs font-black ${tool === 'clone' ? 'bg-sky-400 text-zinc-950 ring-2 ring-sky-200' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>{tool === 'clone' ? '✓ Clone ativo — toca/arrasta na folha (toca aqui para desativar)' : '🧬 Clone stamp (desativado)'}</button>
+            <button type="button" onClick={() => activateTool('fill')} aria-pressed={tool === 'fill'} className={`min-h-[48px] px-3 rounded-xl text-xs font-bold ${tool === 'fill' ? 'bg-emerald-400 text-zinc-950' : 'bg-white/8 border border-white/15 text-zinc-100'}`}>🪣 Balde</button>
+            <button type="button" onClick={undo} className="min-h-[48px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">↩ Desfazer</button>
+            {aiPaint && <button type="button" onClick={() => downloadSvgText(aiPaint, 'space-memory-pintura-ia.svg')} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ Pintura IA outra vez</button>}
           </div>
           <div className="rounded-xl bg-black/30 border border-white/10 p-2.5 space-y-2" aria-label="Como usar pintura local e clone">
             <p role="status" aria-live="polite" className="text-[11px] font-bold text-pink-50">{tool === 'paint' ? '🎨 Pintura local ativa: toca dentro do contorno fechado na folha.' : tool === 'clone' ? (cloneSource && !cloneArming ? '🧬 Clone ativo: origem definida (mira azul) — arrasta onde queres colar a textura.' : '🧬 Clone ativo: toca primeiro na origem a copiar, depois arrasta onde colar.') : 'Toca em Pintura local ou Clone stamp — a folha sobe para ti e a ferramenta fica ativa.'}</p>
@@ -1329,7 +1329,7 @@ export const DrawingStudio: React.FC<{
             </div>
             <label className="block text-[11px] text-zinc-300">Intensidade da pintura: {Math.round(paintStrength * 100)}%<input type="range" min={15} max={100} value={Math.round(paintStrength * 100)} onChange={(e) => setPaintStrength(Number(e.target.value) / 100)} aria-label="Intensidade da pintura local" className="w-full accent-pink-400" /></label>
             <label className="block text-[11px] text-zinc-300">Tamanho do clone: {sizes.clone}px<input type="range" min={8} max={90} value={sizes.clone} onChange={(e) => setSizes((p) => ({ ...p, clone: Number(e.target.value) }))} aria-label="Tamanho do clone stamp" className="w-full accent-sky-400" /></label>
-            {tool === 'clone' && <button type="button" onClick={() => { setCloneArming(true); setNotice('🧬 Toca na folha onde fica a nova origem do clone.'); scrollToCanvas(); }} className="min-h-[44px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">◎ Definir nova origem do clone</button>}
+            {tool === 'clone' && <button type="button" onClick={() => { setCloneArming(true); setNotice('🧬 Toca na folha onde fica a nova origem do clone.'); scrollToCanvas(); }} className="min-h-[48px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-[11px] font-bold">◎ Definir nova origem do clone</button>}
           </div>
           {aiPaint && (
             <div className="space-y-1.5">
@@ -1343,9 +1343,9 @@ export const DrawingStudio: React.FC<{
           <p className="text-xs font-bold text-violet-50">✨ SVG IA — vetorizar e melhorar</p>
           <p className="text-[11px] leading-relaxed text-zinc-300">A visão recria a folha como vetor limpo (curvas, formas e gradientes, <b>sem foto raster embutida</b>). Rotas: <b>OpenRouter → NVIDIA → Gemini/Gemma</b>, com as tuas chaves só neste telemóvel. Não é fotografia: é ilustração vetorial detalhada. O botão <b>SVG</b> no topo é o local instantâneo, com os teus traços suavizados.</p>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" onClick={() => void improveSvgAi()} disabled={aiSvgBusy} aria-busy={aiSvgBusy} className="min-h-[44px] px-3 rounded-xl bg-violet-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiSvgBusy ? '⏳ A vetorizar com IA…' : '✨ Melhorar SVG com IA'}</button>
-            <button type="button" onClick={downloadLocalSvg} className="min-h-[44px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">SVG local suavizado</button>
-            {aiSvg && <button type="button" onClick={() => downloadSvgText(aiSvg, 'space-memory-desenho-ia.svg')} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ SVG IA outra vez</button>}
+            <button type="button" onClick={() => void improveSvgAi()} disabled={aiSvgBusy} aria-busy={aiSvgBusy} className="min-h-[48px] px-3 rounded-xl bg-violet-400 text-zinc-950 text-xs font-black disabled:opacity-60">{aiSvgBusy ? '⏳ A vetorizar com IA…' : '✨ Melhorar SVG com IA'}</button>
+            <button type="button" onClick={downloadLocalSvg} className="min-h-[48px] px-3 rounded-xl bg-white/8 border border-white/15 text-zinc-100 text-xs font-bold">SVG local suavizado</button>
+            {aiSvg && <button type="button" onClick={() => downloadSvgText(aiSvg, 'space-memory-desenho-ia.svg')} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-black">⬇ SVG IA outra vez</button>}
           </div>
           {aiSvg && (
             <div className="space-y-1.5">
@@ -1359,13 +1359,13 @@ export const DrawingStudio: React.FC<{
           <p className="text-xs font-bold text-amber-50">⭐ O {traceUrl ? 'trace' : 'desenho'} ficou bom?</p>
           <p className="text-[11px] text-zinc-400">O teu voto vira lição para a nossa IA: bom repete o fluxo, mau corrige os ajustes da próxima vez.</p>
           <div className="grid grid-cols-2 gap-1.5">
-            <button type="button" aria-pressed={traceFeedback?.vote === 'ok'} onClick={() => sendTraceFeedback('ok')} className={`min-h-[44px] rounded-xl text-xs font-black ${traceFeedback?.vote === 'ok' ? 'bg-emerald-400 text-zinc-950' : 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-50'}`}>👍 Ficou bom</button>
-            <button type="button" aria-pressed={traceFeedback?.vote === 'nok'} onClick={() => sendTraceFeedback('nok')} className={`min-h-[44px] rounded-xl text-xs font-black ${traceFeedback?.vote === 'nok' ? 'bg-rose-400 text-zinc-950' : 'bg-rose-500/20 border border-rose-400/40 text-rose-50'}`}>👎 Ficou mau</button>
+            <button type="button" aria-pressed={traceFeedback?.vote === 'ok'} onClick={() => sendTraceFeedback('ok')} className={`min-h-[48px] rounded-xl text-xs font-black ${traceFeedback?.vote === 'ok' ? 'bg-emerald-400 text-zinc-950' : 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-50'}`}>👍 Ficou bom</button>
+            <button type="button" aria-pressed={traceFeedback?.vote === 'nok'} onClick={() => sendTraceFeedback('nok')} className={`min-h-[48px] rounded-xl text-xs font-black ${traceFeedback?.vote === 'nok' ? 'bg-rose-400 text-zinc-950' : 'bg-rose-500/20 border border-rose-400/40 text-rose-50'}`}>👎 Ficou mau</button>
           </div>
           {traceFeedback?.vote === 'nok' && (
             <div className="flex flex-wrap gap-1.5" aria-label="Motivo do trace mau">
               {['linhas fracas', 'desalinhado', 'foto fraca', 'cores más', 'formas tortas', 'pintura irrealista'].map((reason) => (
-                <button key={reason} type="button" aria-pressed={traceFeedback.reason === reason} onClick={() => sendTraceFeedback('nok', reason)} className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${traceFeedback.reason === reason ? 'bg-rose-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{reason}</button>
+                <button key={reason} type="button" aria-pressed={traceFeedback.reason === reason} onClick={() => sendTraceFeedback('nok', reason)} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold ${traceFeedback.reason === reason ? 'bg-rose-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{reason}</button>
               ))}
             </div>
           )}
@@ -1375,29 +1375,29 @@ export const DrawingStudio: React.FC<{
         <section aria-label="Trace de foto e antes depois" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-2 landscape:col-start-2">
           <p className="text-xs font-bold text-sky-100">🖼️ Trace: copiar uma foto linha a linha</p>
           <div className="flex flex-wrap gap-1.5">
-            <label className="min-h-[44px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
+            <label className="min-h-[48px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
               <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value=''; if (!f || !(await inspectUpload(f, 'image')).ok) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
-            <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[44px] px-3 rounded-xl bg-violet-500/25 border border-violet-400/30 text-violet-50 text-xs font-bold disabled:opacity-40">✒️ Extrair linhas da foto</button>
-            {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
-            {traceUrl && <button type="button" onClick={() => setShowCompare((v) => !v)} className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${showCompare ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>◐ Antes / Depois</button>}
+            <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[48px] px-3 rounded-xl bg-violet-500/25 border border-violet-400/30 text-violet-50 text-xs font-bold disabled:opacity-40">✒️ Extrair linhas da foto</button>
+            {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[48px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
+            {traceUrl && <button type="button" onClick={() => setShowCompare((v) => !v)} className={`min-h-[48px] px-3 rounded-xl text-xs font-bold ${showCompare ? 'bg-emerald-500 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>◐ Antes / Depois</button>}
           </div>
           {traceUrl && !showCompare && (
             <div className="space-y-1.5">
               <label className="block text-[11px] text-sky-100">Imagem de referência por baixo: {Math.round(traceOpacity * 100)}%{traceOpacity === 0 ? ' (invisível: desenha de memória)' : ''}<input type="range" min={0} max={100} value={Math.round(traceOpacity * 100)} onChange={(e) => setTraceOpacity(Number(e.target.value) / 100)} aria-label="Opacidade da imagem de referência" className="w-full accent-sky-400" /></label>
-              <div className="flex flex-wrap gap-1.5">{[0, 25, 50, 75, 100].map((v) => <button key={v} type="button" onClick={() => setTraceOpacity(v / 100)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${Math.round(traceOpacity * 100) === v ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{v}%</button>)}
-                <button type="button" onClick={() => { setTraceUrl(''); setTraceLinesUrl(''); setShowTraceLines(false); setShowCompare(false); }} className="min-h-[40px] px-3 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-100 text-[11px] font-bold">Remover referência</button>
-                <button type="button" aria-pressed={includeTrace} onClick={() => setIncludeTrace((v) => !v)} className={`min-h-[40px] px-3 rounded-full text-[11px] font-bold ${includeTrace ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{includeTrace ? '✓ Guardar com foto (como vês)' : 'Guardar só o desenho (sem foto)'}</button>
+              <div className="flex flex-wrap gap-1.5">{[0, 25, 50, 75, 100].map((v) => <button key={v} type="button" onClick={() => setTraceOpacity(v / 100)} className={`min-h-[48px] px-3 rounded-full text-[11px] font-bold ${Math.round(traceOpacity * 100) === v ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{v}%</button>)}
+                <button type="button" onClick={() => { setTraceUrl(''); setTraceLinesUrl(''); setShowTraceLines(false); setShowCompare(false); }} className="min-h-[48px] px-3 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-100 text-[11px] font-bold">Remover referência</button>
+                <button type="button" aria-pressed={includeTrace} onClick={() => setIncludeTrace((v) => !v)} className={`min-h-[48px] px-3 rounded-full text-[11px] font-bold ${includeTrace ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 text-zinc-300 border border-white/10'}`}>{includeTrace ? '✓ Guardar com foto (como vês)' : 'Guardar só o desenho (sem foto)'}</button>
               </div>
               {showTraceLines && <label className="block text-[11px] text-violet-100">Linhas extraídas: {Math.round(linesOpacity * 100)}%<input type="range" min={0} max={100} value={Math.round(linesOpacity * 100)} onChange={(e) => setLinesOpacity(Number(e.target.value) / 100)} aria-label="Opacidade das linhas extraídas" className="w-full accent-violet-400" /></label>}
               <div className="flex flex-wrap items-center gap-1.5" aria-label="Modo de mistura do trace">
                 <span className="text-[11px] font-bold text-sky-100">Mistura da foto:</span>
                 {TRACE_BLENDS.map((b) => (
                   <button key={b.value} type="button" aria-pressed={traceBlend === b.value} onClick={() => setTraceBlend(b.value)}
-                    className={`min-h-[40px] px-2.5 rounded-full text-[11px] font-bold ${traceBlend === b.value ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{b.label}</button>
+                    className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold ${traceBlend === b.value ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{b.label}</button>
                 ))}
               </div>
               <button type="button" aria-pressed={linesFollowTool} onClick={() => setLinesFollowTool((v) => !v)}
-                className={`min-h-[44px] px-3 rounded-xl text-xs font-bold ${linesFollowTool ? 'bg-violet-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>
+                className={`min-h-[48px] px-3 rounded-xl text-xs font-bold ${linesFollowTool ? 'bg-violet-400 text-zinc-950' : 'bg-white/8 text-zinc-100'}`}>
                 {linesFollowTool ? `✓ Linhas no estilo: ${toolLabel}` : 'Linhas no estilo da ferramenta'}
               </button>
               <p className="text-[11px] text-zinc-400">Com isto ligado, as linhas extraídas mudam com a ferramenta ativa: lápis fino, pincel grosso e suave, marcador translúcido, spray pontilhado. A mistura (multiplicar, clarear…) aplica-se à foto e a cada camada de desenho.</p>

@@ -96,6 +96,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onSwipeFeedback,
   onDeleteProject,
   onOpenGameStudio,
+  openDrawingSignal,
   onMoveItemToProject,
   onNaturalEdit,
   onEditFeedback,
@@ -135,6 +136,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const visibleIdeas = PROMPT_IDEAS.filter((idea) => ideaCategory === 'Todas' || idea.category === ideaCategory).slice(0, 30);
   const [moreOpen, setMoreOpen] = useState(false);
   const [studio, setStudio] = useState<{ traceUrl?: string; prompt?: string } | null>(null);
+  useEffect(() => { if (openDrawingSignal) setStudio({}); }, [openDrawingSignal]); // v331 chat abre desenho
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewedIds, setReviewedIds] = useState<string[]>([]);
   const [dragX, setDragX] = useState(0);
@@ -300,7 +302,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     <div className="sm-gallery flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
       <div className="sm-gallery-toolbar px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
-        <button type="button" onClick={() => setStudio({})} className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
+        <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         <label className="min-h-[44px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
           🧍 GLB → Jogo
           <input type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar GLB das imagens para o jogo" onChange={async (e) => {
@@ -565,7 +567,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         <div className="mt-auto grid grid-cols-3 gap-1 pt-1">
                           <button type="button" disabled={already} onClick={() => importWebResults([r])} className="min-h-[40px] rounded-lg bg-emerald-500 text-zinc-950 text-[10px] font-black disabled:opacity-40">Importar</button>
                           <button type="button" onClick={() => { const existing = gallery.find((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl); if (existing) { onEditItem(existing); return; } const items = importWebResults([r]); if (items[0]) onEditItem(items[0]); else setWebNotice('Não consegui importar para editar — toca Importar primeiro.'); }} className="min-h-[40px] rounded-lg bg-white/10 text-zinc-100 text-[10px] font-black">Editar</button>
-                          <button type="button" onClick={() => { importWebResults([r]); setWebOpen(false); setStudio({ traceUrl: r.imageUrl, prompt: r.title }); }} className="min-h-[40px] rounded-lg bg-violet-500/80 text-white text-[10px] font-black">Desenhar</button>
+                          <button type="button" onClick={() => { importWebResults([r]); setWebOpen(false); setStudio({ traceUrl: r.imageUrl, prompt: r.title }); }} className="min-h-[48px] rounded-lg bg-violet-500/80 text-white text-[10px] font-black">Desenhar</button>
                         </div>
                       </div>
                     </article>
@@ -815,7 +817,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           Editar
                         </button>
 
-                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[44px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Trace</button>
+                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[48px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Desenhar por cima</button>
                         {!item.svgCode && onLearnItem && (
                           <button
                             type="button"
