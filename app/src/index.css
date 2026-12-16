@@ -158,7 +158,7 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
 
 /* horizontal-cheats-projetos-remix-v245: telemovel deitado (paisagem baixa)
    compacto e util — sem metade do ecra vazio nem viewport fora do ecra. */
-@media (orientation: landscape) and (max-height: 560px) {
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
   .sm-app-header { height: 40px !important; }
   .sm-app-header button { min-height: 36px !important; min-width: 36px !important; }
   .sm-app-nav { height: 44px !important; }
@@ -181,7 +181,7 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
 /* horizontal-todas-paginas-fluxo-cobra-v249: telemovel deitado.
    Navegacao passa para a esquerda e deixa de roubar altura; cabecalho fino;
    galeria/chat/estudio/editores compactos com conteudo logo visivel. */
-@media (orientation: landscape) and (max-height: 560px) {
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
   .sm-app-root { display: grid !important; grid-template-columns: 76px minmax(0,1fr); grid-template-rows: 38px minmax(0,1fr); }
   .sm-app-header { grid-column: 2; grid-row: 1; height: 38px !important; padding-left: .5rem; padding-right: .5rem; }
   .sm-app-main { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; }
@@ -204,4 +204,67 @@ body.kb-open .sm-composer-input { max-height: 96px !important; }
   .sm-studio-wrap { padding-bottom: .6rem !important; }
   #studio3d-cena canvas { height: min(62dvh, 420px) !important; }
   .editor-shell { padding-left: max(.25rem, env(safe-area-inset-left,0px)); padding-right: max(.25rem, env(safe-area-inset-right,0px)); }
+}
+
+
+/* responsivo-android-v334: capturas v332 do Joao.
+   Causa raiz: teclado aberto encolhe a altura (visualViewport) e o
+   telemovel em vertical passava a orientation:landscape — navegacao
+   lateral duplicada, faixa Continuar auto-colocada na coluna da nav
+   (cortada a esquerda), chips/botoes cortados, galeria sobreposta.
+   Regras: uma so navegacao por orientacao; paisagem so >=600px de
+   largura; teclado nunca vira paisagem; nada cortado a 360px. */
+*, *::before, *::after { box-sizing: border-box; }
+.sm-app-root { width: 100%; max-width: 100dvw; }
+.sm-app-root :where(main, header, nav, section, div, form) { min-width: 0; }
+.sm-app-root :where(button, label, input, textarea, select) { max-width: 100%; }
+/* Continuar: grelha de 3 dentro do ecra, sem scroll escondido nem corte */
+.sm-continue { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sm-continue-label { display: none; }
+.sm-continue button { min-width: 0; overflow: hidden; }
+@media (min-width: 640px) {
+  .sm-continue { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
+  .sm-continue-label { display: flex; }
+}
+/* Teclado aberto: sem faixa/banner a roubar altura, sem layout paisagem */
+body.kb-open .sm-continue, body.kb-open .sm-update { display: none !important; }
+body.kb-open .sm-app-root { display: flex !important; flex-direction: column; }
+body.kb-open .sm-app-main { flex: 1 1 auto; min-height: 0; }
+/* Linhas de chips: scroll horizontal visivel e contido, nunca cortado */
+.sm-app-root .overflow-x-auto { max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.sm-app-root .overflow-x-auto.no-scrollbar { scrollbar-width: none; }
+@media (max-width: 767px) {
+  .sm-app-header { padding-left: .35rem; padding-right: .35rem; }
+  /* galeria: acoes dobram, pesquisa 2 colunas legiveis, pastas em scroll */
+  .sm-gallery-toolbar { flex-wrap: wrap !important; overflow-x: visible !important; }
+  .sm-gallery-toolbar > button, .sm-gallery-toolbar > label { flex: 1 1 30%; justify-content: center; min-height: 48px !important; }
+  .sm-gallery-search { grid-template-columns: minmax(0,1fr) minmax(0,1fr) !important; }
+  .sm-gallery-search button { min-width: 0; min-height: 52px !important; }
+  .sm-gallery-search span { overflow-wrap: anywhere; }
+  /* estudio: titulo na sua linha, acoes iguais sem corte a direita */
+  .sm-studio-header > div:first-child { flex-wrap: wrap; }
+  .sm-studio-header > div:first-child > div:first-child { flex: 1 1 100%; }
+  .sm-studio-header > div:first-child > button { flex: 1 1 0; min-height: 48px !important; justify-content: center; }
+  .sm-studio-wrap { padding-left: .6rem; padding-right: .6rem; }
+  /* compositor: botoes nao esmagam a caixa nem saem do ecra */
+  .sm-composer { max-width: 100%; }
+  .sm-composer > div:last-child { flex-wrap: nowrap; min-width: 0; }
+  .sm-composer button { min-height: 48px; min-width: 44px; }
+  .sm-app-nav button { min-height: 48px; min-width: 0; }
+}
+/* Paisagem real (telemovel deitado): grelha com TODOS os filhos na
+   coluna do conteudo — Continuar/banner nunca caem na coluna da nav */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-app-root { grid-template-rows: 48px auto auto minmax(0, 1fr); }
+  .sm-app-nav { grid-row: 1 / span 4; }
+  .sm-app-header { grid-column: 2; grid-row: 1; height: 48px !important; }
+  .sm-app-header button { min-height: 48px !important; min-width: 48px !important; }
+  .sm-update, .sm-alert { grid-column: 2; grid-row: 2; min-width: 0; }
+  .sm-continue { grid-column: 2; grid-row: 3; }
+  .sm-app-main { grid-column: 2; grid-row: 4; }
+  .sm-gallery-toolbar { flex-wrap: wrap !important; overflow-x: visible !important; }
+  .sm-gallery-toolbar button, .sm-gallery-toolbar label { min-height: 48px !important; }
+  .sm-gallery-search button { min-height: 48px !important; }
+  .sm-gallery-folders button { min-height: 48px !important; }
+  .sm-studio-header button { min-height: 48px !important; }
 }

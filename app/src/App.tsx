@@ -3304,7 +3304,7 @@ export default function App() {
       </header>
 
       {updateVersion && (
-        <div className="shrink-0 mx-3 mt-2 flex items-stretch gap-1.5">
+        <div className="sm-update shrink-0 mx-3 mt-2 flex items-stretch gap-1.5">
           <button type="button" onClick={() => { const u = new URL(window.location.href); u.searchParams.set('v', String(updateVersion)); u.searchParams.set('r', String(Date.now())); void (async () => { try { const regs = await navigator.serviceWorker?.getRegistrations?.() || []; await Promise.all(regs.map((r) => r.unregister())); const ks = await caches?.keys?.() || []; await Promise.all(ks.map((k) => caches.delete(k))); } catch { /* sem SW */ } window.location.replace(u.toString()); })(); }}
             className="flex-1 min-h-[44px] rounded-xl bg-emerald-500 text-zinc-950 px-3 py-2 text-xs font-black text-left">
             🔄 Nova versão v{updateVersion} pronta — toca para atualizar (estás na {APP_VERSION_LABEL}; dados/chaves ficam)
@@ -3314,17 +3314,17 @@ export default function App() {
         </div>
       )}
       {storageWarning && (
-        <div role="alert" className="shrink-0 mx-3 mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-start gap-2">
+        <div role="alert" className="sm-alert shrink-0 mx-3 mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-start gap-2">
           <p className="flex-1 text-xs text-amber-100">{storageWarning}</p>
           <button type="button" aria-label="Fechar aviso" className="min-h-[32px] min-w-[32px] text-amber-200" onClick={() => setStorageWarning('')}>✕</button>
         </div>
       )}
       {/* v330 Continuar: último de cada área, uma fonte de verdade por resultado */}
-      <div className="shrink-0 px-3 pt-2 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Continuar">
-        <span className="min-h-[48px] flex items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
+      <div className="sm-continue shrink-0 px-3 pt-2 gap-1.5" aria-label="Continuar">
+        <span className="sm-continue-label min-h-[48px] items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
         {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name }).map((it) => (
           <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
-            className={`min-h-[48px] px-3 rounded-xl text-left shrink-0 max-w-[180px] ${activeTab === it.area ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-white/5 border border-white/10'}`}>
+            className={`min-h-[48px] px-2.5 rounded-xl text-left min-w-0 ${activeTab === it.area ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-white/5 border border-white/10'}`}>
             <span className="block text-[10px] font-black text-zinc-400">{it.label}</span>
             <span className="block text-xs font-bold truncate">{it.title}</span>
           </button>

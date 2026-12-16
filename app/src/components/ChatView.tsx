@@ -2009,7 +2009,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
-          <div className="flex flex-col gap-0.5 p-2 rounded-[26px] bg-[#101613]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
+          <div className="sm-composer flex flex-col gap-0.5 p-2 rounded-[26px] bg-[#101613]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
             <input
               ref={fileInputRef}
               type="file"

@@ -48,3 +48,17 @@ export function validateDesignSystem(): boolean {
     && !inAlbum({ createdAt: now - 30 * 24 * 3600 * 1000, imageUrl: 'a' }, 'recentes', now)
     && continueItems({}).length === 3;
 }
+
+/** v334 responsivo Android: uma navegação por orientação; teclado não vira paisagem. */
+export const responsiveVersion = 'responsivo-android-v334';
+export function navForViewport(width: number, height: number, keyboardOpen: boolean): 'bottom' | 'side' | 'hidden' {
+  if (keyboardOpen) return 'hidden';
+  return width >= 600 && width > height && height <= 560 ? 'side' : 'bottom';
+}
+export function validateResponsiveLayout(): boolean {
+  return navForViewport(360, 740, false) === 'bottom'
+    && navForViewport(412, 400, true) === 'hidden' // teclado aberto em vertical nunca é paisagem
+    && navForViewport(412, 400, false) === 'bottom' // largura de telemóvel vertical
+    && navForViewport(800, 360, false) === 'side'
+    && TOUCH_TARGET_DP >= 48;
+}
