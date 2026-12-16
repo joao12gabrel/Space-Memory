@@ -733,6 +733,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
     presentation:{ ...DEFAULT_GAME_LOGIC.presentation,
       deathStyle:bp.genre === 'racing' ? 'racing' : bp.genre === 'fps' || bp.sceneKind === 'endless-metro-shooter' || bp.variant === 'sandbox-football-shooter' ? 'neon' : bp.sceneKind === 'fishing' ? 'minimal' : 'classic',
       countdown:bp.genre === 'racing' || bp.genre === 'fighting' || bp.genre === 'sports' || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter',
+      deathAnim:true, deathDrama:1, // v313 queda ao morrer ligada de nascença
       crowdSounds:bp.genre === 'sports' || bp.genre === 'fighting' || bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' },
   });
   return sanitizeStudio3DProject({ ...project, name:bp.title, world,

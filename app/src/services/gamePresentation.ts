@@ -16,11 +16,12 @@ export interface PresentationConfig {
   customMessages: Partial<Record<EnvTrigger, string>>;
   countdown?: boolean; // undefined = IA decide pelo genero (luta/corrida/desporto/ritmo)
   countdownWord: string; crowdSounds: boolean;
+  deathAnim: boolean; deathDrama: number; // v313 queda ao morrer + drama (chat)
 }
 export const DEFAULT_PRESENTATION: PresentationConfig = {
   deathStyle: 'wasted', deathText: '', deathSub: '',
   envMessages: true, envCooldownSec: 45, customMessages: {},
-  countdownWord: '', crowdSounds: true,
+  countdownWord: '', crowdSounds: true, deathAnim: true, deathDrama: 1,
 };
 export const DEATH_STYLES: Record<DeathStyle, { label: string; text: string; sub: string; color: string; bg: string }> = {
   wasted: { label: 'WASTED (estilo GTA)', text: 'WASTED', sub: 'Morreste', color: '#e11d48', bg: 'rgba(0,0,0,.72)' },
@@ -60,6 +61,8 @@ export function sanitizePresentation(raw: Partial<PresentationConfig> | null | u
     countdown: typeof g.countdown === 'boolean' ? g.countdown : undefined,
     countdownWord: String(g.countdownWord || '').slice(0, 16),
     crowdSounds: g.crowdSounds !== false,
+    deathAnim: g.deathAnim !== false,
+    deathDrama: Math.max(0.5, Math.min(2, Number(g.deathDrama) || 1)),
   };
 }
 /** Contagem 3-2-1: automatica so onde faz sentido (luta/corrida/desporto/ritmo). */
@@ -110,6 +113,15 @@ export function parsePresentationChat(raw: string): PresentationCommand | null {
     return { patch: { envMessages: false }, note: 'mensagens do ambiente desligadas neste jogo' };
   if (/liga(r)? (as )?mensagens( do ambiente)?|mensagens do ambiente/.test(t) && /liga|mete|poe|quero|ativa/.test(t))
     return { patch: { envMessages: true }, note: 'mensagens raras do ambiente ligadas (frio/calor/escuro/afogar…)' };
+  // v313 animação de queda ao morrer + drama
+  if (/(morte|morrer|cair|queda|ko)/.test(t) && /(dramatic|cinemat|exagerad|teatral)/.test(t))
+    return { patch: { deathAnim: true, deathDrama: 1.6 }, note: 'morte mais dramática: queda lenta e teatral ao morrer (inimigos e jogador)' };
+  if (/(morte|morrer|cair|queda)/.test(t) && /(suave|discret|simples|leve)/.test(t))
+    return { patch: { deathAnim: true, deathDrama: 0.7 }, note: 'queda ao morrer suave e discreta' };
+  if (/sem animacao de morte|desliga(r)? (a )?animacao de morte|nao caiam ao morrer/.test(t))
+    return { patch: { deathAnim: false }, note: 'animação de queda ao morrer desligada neste jogo' };
+  if (/animacao de morte|cair ao morrer|caem ao morrer/.test(t))
+    return { patch: { deathAnim: true }, note: 'animação de queda ao morrer ligada: inimigos tombam para o chão' };
   // morte
   if (/wasted/.test(t)) return { patch: { deathStyle: 'wasted' }, note: 'morte estilo WASTED (GTA)' };
   if (/(morte|morrer|game over|ecra de morte)/.test(t) && /(neon|fantasia|fantasy|corrida|racing|minimal|classico|estilo|texto)/.test(t)) {

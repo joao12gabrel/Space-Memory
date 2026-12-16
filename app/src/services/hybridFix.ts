@@ -14,6 +14,7 @@ import { cleanHudForGenre, foreignHudElements } from './gameHud'; // v302 HUD es
 import { applyGenreMaterials, cleanPlaceholders, materialForObjectName, placeholderObjects } from './mapLife'; // v301 placeholder/materiais
 import { orientationIssues } from './genreAccessories'; // v300 orientação do personagem
 import { genreWantsEnemyPlates, isCombatActor } from './enemyPlates'; // v312 placas inimigos
+import { endLifeFor } from './deathWinLife'; // v313 morte/queda por genero
 
 export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
 
@@ -38,6 +39,41 @@ const genreOf = (p: Studio3DProject) => {
 };
 const isShooter = (g: string, sk: string, variant = '') => g === 'fps' || g === 'survival' || sk === 'endless-metro-shooter' || variant === 'sandbox-football-shooter'; // v292
 const isEndless = (sk: string) => sk.startsWith('endless-metro');
+
+/**
+ * v314 heranças entre géneros (teste browser 2026-12-16): título/menu do
+ * jogo anterior sobre o novo (Shooter FPS sobre pesca, Arena FPS na
+ * luta), vida/corações a regressar no futebol, árvores visíveis com o
+ * painel a dizer árvores 0. Devolve divergências nomeadas — alimentam o
+ * diagnóstico e baixam a confiança verificada.
+ */
+export function genreInheritanceIssues(projectIn: Studio3DProject): string[] {
+  const p = sanitizeStudio3DProject(projectIn);
+  const logic = sanitizeGameLogic(p.game?.logic);
+  const { genre, sceneKind, variant } = genreOf(p);
+  if (!genre) return [];
+  const issues: string[] = [];
+  const bpTitle = logic.blueprint?.title || '';
+  const shooterTitle = /shooter|arena fps|fps|sobrevivencia.*ondas/i;
+  const notShooter = !isShooter(genre, sceneKind, variant);
+  if (notShooter && shooterTitle.test(p.name) && !shooterTitle.test(bpTitle))
+    issues.push(`título «${p.name}» de shooter herdado num jogo ${genre}`);
+  if (notShooter && logic.menuTitle && shooterTitle.test(logic.menuTitle) && !shooterTitle.test(bpTitle))
+    issues.push(`menu «${logic.menuTitle}» de shooter herdado num jogo ${genre}`);
+  if (bpTitle && p.name && norm(p.name) !== norm(bpTitle) && shooterTitle.test(p.name))
+    issues.push(`nome do projeto «${p.name}» não bate com o plano «${bpTitle}»`);
+  if (['sports', 'fishing', 'puzzle', 'racing'].includes(genre) && logic.hud.healthEnabled)
+    issues.push(`vida/corações no HUD de ${genre} (não pertence; pedido explícito manda)`);
+  const world = normalizeWorld3D(p.world);
+  const treeObjs = p.objects.filter((o) => o.visible && /arvore|pinheiro|palmeira/.test(norm(o.name))).length;
+  if (treeObjs > 0 && world.treeDensity === 0)
+    issues.push(`${treeObjs} árvore(s) visível(is) com densidade de árvores a 0 no painel`);
+  if ((genre === 'fps' || genre === 'survival') && treeObjs > 0)
+    issues.push(`árvores dentro da arena fechada (${treeObjs})`);
+  if (genre === 'sports' && treeObjs > 0 && variant !== 'sandbox-football')
+    issues.push(`árvores dentro do campo de futebol (${treeObjs})`);
+  return issues;
+}
 
 /** Diagnóstico híbrido: visual (cena) × código (config/lógica do género). */
 export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSuggestion[] {
@@ -137,6 +173,18 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
       actionLabel: 'Limpar HUD (só o essencial)',
     });
   }
+  // v314 herança entre géneros: título/menu/HUD/árvores do jogo anterior.
+  {
+    const inherited = genreInheritanceIssues(p);
+    if (inherited.length) push({
+      id: 'heranca-genero', severity: 'erro',
+      title: `Herança do jogo anterior (${genre})`,
+      visual: `Vê-se ${inherited.join('; ')} — restos do género anterior sobre este jogo.`,
+      problem: `Título/menu/HUD/objetos não batem com o blueprint ${genre}: ${inherited.join('; ')}.`,
+      code: 'nome/menu = título do plano\nHUD = só essencial do género (sem vida/corações fora dele)\nárvores: painel e cena concordam (0 = nenhuma visível)',
+      actionLabel: 'Limpar herança do género anterior',
+    });
+  }
   // v312 placas nome+vida: inimigo de combate sem placa num género que
   // a pede (FPS/ondas/luta/monstro), ou placas ligadas onde não pertencem.
   {
@@ -157,6 +205,20 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
       problem: `logic.nameplates=true em ${genre}, género sem placas de inimigo.`,
       code: 'nameplates=false',
       actionLabel: 'Desligar placas neste género',
+    });
+  }
+  // v313 morte/queda: género de combate sem animação de morte — o
+  // inimigo desaparece em vez de tombar para o chão (pedido do Joao).
+  {
+    const life = endLifeFor(genre || sceneKind, genre);
+    const foes = p.objects.filter((o) => o.visible && o.role === 'enemy');
+    if (life.enemyFall !== 'nenhuma' && foes.length && logic.presentation.deathAnim === false) push({
+      id: 'sem-animacao-morte', severity: 'aviso',
+      title: 'Inimigos desaparecem ao morrer (sem queda)',
+      visual: 'Ao derrotar um inimigo ele some de repente, em vez de tombar para o chão.',
+      problem: `presentation.deathAnim=false em ${genre || sceneKind}, género de combate com queda ${life.enemyFall}.`,
+      code: 'presentation.deathAnim=true\n// tombar → ficar no chão breve → desaparecer',
+      actionLabel: 'Ligar queda ao morrer',
     });
   }
   if (['sports', 'fishing', 'platform', 'puzzle'].includes(genre) && (logic.gpsEnabled || logic.minimapEnabled)) push({
@@ -429,10 +491,30 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
         if (essential.includes('contador de bombas genérico')) { delete variables.bomba; delete variables.bombas; }
         return { ...l, variables, hud: cleanHudForGenre(genre, variant, sceneKind, l.hud) };
       });
+    case 'heranca-genero': {
+      // v314 limpa título/menu/HUD/árvores herdados sem reconstruir o jogo.
+      const bpTitle = sanitizeGameLogic(p.game?.logic).blueprint?.title || p.name;
+      const w = normalizeWorld3D(p.world);
+      const dropTrees = w.treeDensity === 0 || genre === 'fps' || genre === 'survival'
+        || (genre === 'sports' && variant !== 'sandbox-football');
+      const objects = dropTrees
+        ? p.objects.filter((o) => !/arvore|pinheiro|palmeira/.test(norm(o.name))) : p.objects;
+      const next = withLogic({ ...p, name: bpTitle, objects }, (l) => ({
+        ...l, menuTitle: bpTitle,
+        hud: cleanHudForGenre(genre, variant, sceneKind,
+          ['sports', 'fishing', 'puzzle', 'racing'].includes(genre)
+            ? { ...l.hud, healthEnabled: false } : l.hud),
+      }));
+      return sanitizeStudio3DProject({ ...next,
+        world: normalizeWorld3D({ ...w, mapName: bpTitle,
+          ...(dropTrees ? { treeDensity: 0 } : {}) }), updatedAt: Date.now() });
+    }
     case 'inimigos-sem-placa-vida':
       return withLogic(p, (l) => ({ ...l, nameplates: true }));
     case 'placas-fora-do-genero':
       return withLogic(p, (l) => ({ ...l, nameplates: false }));
+    case 'sem-animacao-morte':
+      return withLogic(p, (l) => ({ ...l, presentation: { ...l.presentation, deathAnim: true } }));
     case 'gps-minimapa-fora-genero':
       return withLogic(p, (l) => ({ ...l, gpsEnabled: false, minimapEnabled: false }));
     case 'bola-redonda': {

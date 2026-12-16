@@ -37,6 +37,7 @@ import { viewmodelPose, viewmodelState } from '../services/fpsLife'; // v298 bra
 import { ENDLESS_POWERUPS, endlessPowerupForRow } from '../services/genreAccessories';
 import { advanceFightRound, fightRoundLabel, fightRoundWinner, newFightRoundState, type FightRoundState } from '../services/fightingRounds'; // v311 rondas luta // v300 power-ups endless + HUD arma
 import { enemyPlatesFor } from '../services/enemyPlates'; // v312 placas nome+vida inimigos
+import { celebrateHop, endLifeFor, fallPose } from '../services/deathWinLife'; // v313 morte/queda/vitoria por genero
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
@@ -46,7 +47,7 @@ interface Runtime {
   particles:Particle[];shakeAt:number;shakePower:number;wasAirborne:boolean;fallSpeed:number;trailAt:number; // v209 efeitos
   coins:number;elapsed:number;firedRules:Set<string>;timerLast:Map<string,number>;blueprintVars:Record<string,number>;blueprintLast:number;speedMul:number;jumpMul:number;gpsReached:boolean; // v218 logica
   gaitPhase:number;footSide:number; // v219 passada ligada à distância
-  actors:Map<string,{x:number;z:number;vx:number;vz:number;phase:number;health:number;seed:number;dead:boolean}>; // v220 NPC/inimigos
+  actors:Map<string,{x:number;z:number;vx:number;vz:number;phase:number;health:number;seed:number;dead:boolean;deadAt:number}>; // v220 NPC/inimigos
   inWater:boolean;deepWater:boolean;deepSeconds:number;lavaWarnAt:number;waterWarnAt:number; // v230 agua funda/lava
   activeId:string;weaponIndex:number;weaponSwapUntil:number;swapStart:number;pendingSwapId:string;swapApplied:boolean;faceRy:number; // v223
   spectator:boolean;spectatorId:string;freeCam:boolean;freeX:number;freeZ:number;diedAt:number;respawnAt:number;dead:boolean; // v224 espectador/respawn
@@ -91,7 +92,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
   const setMenu=(v:boolean)=>{menuOpenRef.current=v;setMenuOpen(v);};
   const [runId,setRunId]=useState(0);
   // v232 contagem 3-2-1 (luta/corrida/desporto ou pedido) + banner de morte
-  const pres=logic.presentation; const countdownOn=countdownEnabledFor(pres,profileId);
+  const pres=logic.presentation; const endLife={...endLifeFor(profileId,logic.blueprint?.genre||''),drama:pres.deathDrama||1}; // v313 const countdownOn=countdownEnabledFor(pres,profileId);
   const [countLabel,setCountLabel]=useState(''); const countingRef=useRef(false);
   const beginCountdown=useCallback(()=>{ if(!countdownEnabledFor(logic.presentation,profileId)){countingRef.current=false;setCountLabel('');return;}
     countingRef.current=true; const word=countdownWordFor(logic.presentation,profileId); const t0=performance.now(); let last='';
@@ -236,7 +237,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         if(d<8){const ux=d>0.01?dx/d:0,uz=d>0.01?dz/d:-1;ax=player.x+ux*8.5;az=(player.z||0)+uz*8.5;}
         rt.brainAttackAt.set(o.id,performance.now()+2500); // primeiro tiro com tempo de reacao
       }
-      rt.actors.set(o.id,{x:ax,z:az,vx:0,vz:0,phase:Math.random()*6,health:o.actorHealth??3,seed:Math.random()*100,dead:false});
+      rt.actors.set(o.id,{x:ax,z:az,vx:0,vz:0,phase:Math.random()*6,health:o.actorHealth??3,seed:Math.random()*100,dead:false,deadAt:0});
     }
     // rapier-kaykit-kenney-v233: props dinamicos Rapier (lazy WASM); se
     // falhar, jogo continua com controlador proprio sem props dinamicos.
@@ -379,13 +380,13 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           const rivalPct=rivalSt?Math.max(0,rivalSt.health)/rivalMax*100:100;
           const timeUp=rt.elapsed-rt.fightRoundStart>=rt.fight.roundSeconds;
           const end=fightRoundWinner(rt.health,rivalPct,timeUp);
-          if(end){const prev=rt.fight;rt.fight=advanceFightRound(prev,end);
+          if(end){if(end==='ko-player'&&rivalSt){rivalSt.dead=true;rivalSt.deadAt=now;}if(end==='ko-rival'&&!rt.dead){rt.dead=true;rt.diedAt=now;}const prev=rt.fight;rt.fight=advanceFightRound(prev,end);
             rt.blueprintVars.ronda=rt.fight.round;rt.blueprintVars.vitorias_jogador=rt.fight.winsPlayer;rt.blueprintVars.vitorias_rival=rt.fight.winsRival;rt.blueprintVars.tempo_ronda=rt.fight.roundSeconds;
             const label=end==='draw'?'Empate na ronda':end.endsWith('player')?'Ganhaste a ronda!':'Rival ganhou a ronda';
             if(rt.fight.finished){rt.state=rt.fight.winner==='player'?'won':'lost';say(`🥊 ${label} — combate ${rt.fight.winsPlayer}–${rt.fight.winsRival}. ${rt.fight.winner==='player'?'Vitória!':'Derrota.'}`,now);feed(`🥊 Fim do combate ${rt.fight.winsPlayer}–${rt.fight.winsRival}`,now);}
             else{say(`🥊 ${label} · ${fightRoundLabel(rt.fight)}`,now);feed(`🥊 ${fightRoundLabel(rt.fight)}`,now);
               rt.health=logic.hud.healthMax;rt.dead=false;rt.body.x=player.x;rt.body.z=player.z||0;rt.body.vx=0;rt.body.vz=0;
-              if(rivalSt&&rivalObj){rivalSt.dead=false;rivalSt.health=rivalMax;rivalSt.x=rivalObj.x;rivalSt.z=rivalObj.z||0;rivalSt.vx=0;rivalSt.vz=0;}
+              if(rivalSt&&rivalObj){rivalSt.dead=false;rivalSt.deadAt=0;rivalSt.health=rivalMax;rivalSt.x=rivalObj.x;rivalSt.z=rivalObj.z||0;rivalSt.vx=0;rivalSt.vz=0;}
               rt.fightRoundStart=rt.elapsed;}
             if(logic.presentation.crowdSounds)playGameAudio(audioProfileRef.current,'cheer');}
         }
@@ -438,7 +439,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
         const swapping=!!rt.pendingSwapId;
         if(swapping){const ph=charSwapPhase(now-rt.swapStart);
           if(ph.switched&&!rt.swapApplied){rt.swapApplied=true;
-            const old=rt.actors.get(rt.activeId)||{x:rt.body.x,z:rt.body.z,vx:0,vz:0,phase:rt.gaitPhase,health:3,seed:1,dead:false};
+            const old=rt.actors.get(rt.activeId)||{x:rt.body.x,z:rt.body.z,vx:0,vz:0,phase:rt.gaitPhase,health:3,seed:1,dead:false,deadAt:0};
             old.x=rt.body.x;old.z=rt.body.z;old.vx=0;old.vz=0;rt.actors.set(rt.activeId,old);
             const target=candidates.find(c=>c.id===rt.pendingSwapId);const st=rt.actors.get(rt.pendingSwapId);
             rt.activeId=rt.pendingSwapId;activeIdRef.current=rt.activeId;setActiveId(rt.activeId);
@@ -712,7 +713,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             fx('sparks',blockHit.x,blockHit.y,blockHit.z,1);navigator.vibrate?.(20);fireLogic('attack',now);}
           else if(enemy&&est&&enemyDist<weapon.range){
             est.health-=weapon.damage;est.vx+=rt.dir*2.6;est.vz+=(est.z>=rt.body.z?1:-1)*1.1;rt.score+=5;fireLogic('attack',now);
-            if(est.health<=0){est.dead=true;rt.defeated+=1;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}
+            if(est.health<=0){est.dead=true;est.deadAt=now;rt.defeated+=1;rt.score+=15;feed(`⚔️ Jogador derrotou ${enemy.name}`,now);say(`🏆 ${enemy.name} derrotado! +20`,now);if(logic.presentation.crowdSounds){playGameAudio(audioProfileRef.current,'cheer');playGameAudio(audioProfileRef.current,'clap');}
               // v295 SOBREVIVÊNCIA POR ONDAS: contador real no HUD; limpar a
               // onda avança a onda, repõe inimigos mais resistentes pelo
               // fundo da arena e reabastece munições/vida entre ondas.
@@ -721,7 +722,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
                 rt.blueprintVars.inimigos_restantes=alive.length;
                 if(!alive.length){const wave=(rt.blueprintVars.onda||1)+1;rt.blueprintVars.onda=wave;
                   const foes=project.objects.filter(o=>o.role==='enemy'&&o.visible);
-                  foes.forEach((o,i)=>{const st=rt.actors.get(o.id);if(st){st.dead=false;st.health=(o.actorHealth??3)+wave-1;st.x=(i-(foes.length-1)/2)*4.2;st.z=-14.5;st.vx=0;st.vz=0;}});
+                  foes.forEach((o,i)=>{const st=rt.actors.get(o.id);if(st){st.dead=false;st.deadAt=0;st.health=(o.actorHealth??3)+wave-1;st.x=(i-(foes.length-1)/2)*4.2;st.z=-14.5;st.vx=0;st.vz=0;}});
                   rt.blueprintVars.inimigos_restantes=foes.length;
                   rt.ammo={...rt.ammo,reserve:rt.ammo.reserve+24};rt.health=Math.min(logic.hud.healthMax,rt.health+30);
                   say(`🌊 Onda ${wave}! Inimigos mais resistentes pelo portão — munições/vida reabastecidas`,now);feed(`🌊 Onda ${wave} começou`,now);playGameAudio(audioProfileRef.current,'go');}
@@ -816,8 +817,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
       const airborne=!rt.body.grounded;
       if(Math.hypot(rt.body.vx,rt.body.vz)>0.35)rt.faceRy=Math.atan2(rt.body.vx,rt.body.vz)*180/Math.PI;
       const runtimeProject:Studio3DProject={...project,world:{...normalizeWorld3D(project.world),weather:rainOnRef.current?'rain':'clear'},objects:project.objects.map(o=>{
-        if(o.id===rt.activeId)return{...o,visible:o.visible&&!rt.dead&&perspectiveRef.current!=='first',x:rt.body.x,y:rt.body.y+(rt.vehicleId?0.55:0) /* v234 sem desvio: sola no chao */,z:rt.body.z,rx:0,rz:0,ry:rt.faceRy, // personagem-em-pe-v216
-          sy:o.sy*(crouch?0.62:squash),animSpeed:animSpeedForVelocity(Math.hypot(rt.body.vx,rt.body.vz),active.has('run')),animPhase:now<rt.attackUntil?Math.max(0,(now-rt.attackStartedAt)/1000)+rt.attackSide*10:rt.gaitPhase,animation: /* v236 pose desde o ataque */rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'drown' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const}; // andar-realista-bracos-pes-poeira-sons-v219
+        if(o.id===rt.activeId){const fall=rt.dead&&pres.deathAnim?fallPose(now-rt.diedAt,endLife.playerFall,endLife.drama):null;const hop=rt.state==='won'&&endLife.celebrate?celebrateHop(now,0):null;return{...o,visible:o.visible&&(!rt.dead||!!fall?.visible)&&perspectiveRef.current!=='first',x:rt.body.x,y:rt.body.y+(rt.vehicleId?0.55:0)-(fall?.yDrop||0)+(hop?.yHop||0) /* v234 sem desvio: sola no chao */,z:rt.body.z,rx:fall?.rx||hop?.rx||0,rz:0,ry:rt.faceRy, // personagem-em-pe-v216
+          sy:o.sy*(crouch?0.62:squash),animSpeed:animSpeedForVelocity(Math.hypot(rt.body.vx,rt.body.vz),active.has('run')),animPhase:now<rt.attackUntil?Math.max(0,(now-rt.attackStartedAt)/1000)+rt.attackSide*10:rt.gaitPhase,animation: /* v236 pose desde o ataque */rt.spectator?'idle' as const:now<rt.weaponSwapUntil?'wave' as const:now<rt.attackUntil?weaponAt(rt.weaponIndex).animation:rt.deepWater?'drown' as const:crouch?'crouch' as const:airborne?'jump' as const:(active.has('down')&&!active.has('up')&&!active.has('left')&&!active.has('right'))?'walkback' as const:active.has('run')&&(active.has('left')||active.has('right')||active.has('up')||active.has('down')||endlessWorld)?'run' as const:(active.has('left')||active.has('right')||active.has('up')||endlessWorld)?'walk' as const:'idle' as const};} // andar-realista-bracos-pes-poeira-sons-v219
         if(o.kind==='vehicle'){const vs=rt.vehicles.get(o.id);const driving=rt.vehicleId===o.id;
           if(driving&&vs){vs.x=rt.body.x;vs.z=rt.body.z;vs.ry=rt.faceRy;}
           const vx=vs?.x??o.x,vz=vs?.z??(o.z||0);const def=vehicleById(o.vehicleKind);
@@ -825,8 +826,8 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             y:groundAt(vx,vz)+(def.flies?1.15:def.floats?Math.max(0.35,waterY(world)-groundAt(vx,vz)+0.55):0.95)};} // v229
         if(endlessWorld)return{...o,visible:false};
         {const pose=rapierPoses.get(o.id);if(pose)return{...o,x:pose.x,y:pose.y,z:pose.z,rx:pose.rx,ry:pose.ry,rz:pose.rz,animation:'none' as const};} // v233 pose Rapier
-        {const st=rt.actors.get(o.id);if(st){const moving=Math.hypot(st.vx,st.vz)>0.18;return{...o,visible:o.visible&&!st.dead,x:st.x,z:st.z,
-          y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:o.kind==='animal'?0.62*(o.sy||1):0.92),rx:0,rz:0,
+        {const st=rt.actors.get(o.id);if(st){if(st.dead&&!st.deadAt)st.deadAt=now;if(!st.dead)st.deadAt=0;const fall=st.dead&&pres.deathAnim&&o.role==='enemy'?fallPose(now-st.deadAt,endLife.enemyFall,endLife.drama):null;const hop=rt.state==='won'&&endLife.celebrate&&!st.dead&&(o.role==='npc'||profileId==='sports')?celebrateHop(now,st.seed):null;const moving=Math.hypot(st.vx,st.vz)>0.18;return{...o,visible:o.visible&&(!st.dead||!!fall?.visible),x:st.x,z:st.z,
+          y:groundAt(st.x,st.z)+(o.behavior==='fly'?1.65+Math.sin(now/280+st.seed)*0.22:o.kind==='animal'?0.62*(o.sy||1):0.92)-(fall?.yDrop||0)+(hop?.yHop||0),rx:fall?.rx||hop?.rx||0,rz:0,
           ry:moving?Math.atan2(st.vx,st.vz)*180/Math.PI:o.ry,animSpeed:animSpeedForVelocity(Math.hypot(st.vx,st.vz),false),animPhase:st.phase,
           animation:o.behavior==='fly'?'bounce' as const:moving?'walk' as const:o.kind==='animal'?'idle' as const:o.role==='npc'?'wave' as const:'idle' as const};}}
         if(o.role==='item'&&rt.collected.has(o.id))return{...o,visible:false};
@@ -1286,6 +1287,10 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
       {(hud.dead||hud.state==='lost')&&deathShown&&(()=>{const b=deathBanner(pres,hud.deathReason);return <div className="absolute z-40 inset-0 grid place-items-center pointer-events-none" style={{background:b.bg}} aria-live="assertive" data-death-style={pres.deathStyle}>
         <div className="text-center px-6"><p className="font-black tracking-[.18em] drop-shadow-[0_6px_24px_rgba(0,0,0,.95)]" style={{fontSize:'13vmin',color:b.color}}>{b.text}</p>
         {!!b.sub&&<p className="mt-2 text-base font-bold text-zinc-100 drop-shadow">{b.sub}</p>}</div></div>;})()}
+      {(hud.state==='won'||hud.state==='lost')&&!deathShown&&(()=>{const won=hud.state==='won';const title=won?endLife.victoryTitle:(endLife.defeatTitle||'🎣 Fim da pescaria');const sub=won?endLife.victorySub:(endLife.defeatSub||'Da próxima vez os peixes são teus.');return <div className="absolute z-40 inset-0 grid place-items-center bg-black/45" aria-live="assertive" data-end-screen={won?'vitoria':'derrota'}>
+        <div className="text-center px-6 space-y-3"><p className="font-black drop-shadow-[0_6px_24px_rgba(0,0,0,.95)]" style={{fontSize:'9vmin',color:won?'#34d399':'#f8fafc'}}>{title}</p>
+        <p className="text-base font-bold text-zinc-100 drop-shadow">{sub}</p>
+        <button type="button" onClick={restart} className="min-h-[48px] px-5 rounded-xl bg-emerald-400 text-emerald-950 font-black">↻ {won?'Jogar outra vez':'Tentar outra vez'}</button></div></div>;})()}
       {showControls&&(
         <section className="absolute z-30 inset-x-3 top-[70px] max-w-2xl mx-auto rounded-2xl bg-zinc-950/92 backdrop-blur border border-white/15 p-3 space-y-2 max-h-[72dvh] overflow-y-auto">
           <h3 className="font-black">🎮 Controlos pré-definidos</h3>
