@@ -83,7 +83,7 @@ export function orientationIssues(
 export interface WeaponChatEdit { weaponId?: string; weaponIndex?: number; effect?: string; hudNote?: string; grenade?: boolean }
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const WEAPON_WORDS: Array<[RegExp, string]> = [
-  [/espingarda|shotgun/, 'espingarda'], [/pistola/, 'pistola'], [/arco/, 'arco'],
+  [/shotgun|caçadeira/, 'shotgun'], [/rifle|metralhadora/, 'rifle'], [/espingarda/, 'espingarda'], [/pistola/, 'pistola'], [/arco/, 'arco'],
   [/faca/, 'faca'], [/espada/, 'espada'], [/varinha|magia/, 'magia'], [/punho|murro/, 'punho'],
 ];
 const EFFECT_WORDS: Array<[RegExp, string]> = [
@@ -96,7 +96,7 @@ const EFFECT_WORDS: Array<[RegExp, string]> = [
 export function parseWeaponChatEdit(raw: string): WeaponChatEdit | null {
   const t = norm(raw);
   if (/\?\s*$/.test(raw.trim()) && !/^(troca|muda|poe|coloca|quero|nao gostei)/.test(t)) return null;
-  const aboutWeapon = /\barma\b|pistola|espingarda|granada/.test(t);
+  const aboutWeapon = /\barma\b|pistola|espingarda|rifle|shotgun|granada/.test(t);
   const editVerb = /troca|muda|poe|coloca|quero|nao gostei|prefiro|usa|equipa/.test(t);
   if (!aboutWeapon || !editVerb) return null;
   const out: WeaponChatEdit = {};
