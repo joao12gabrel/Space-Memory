@@ -1,0 +1,50 @@
+// v330 desenho app inteira (segunda opinião Claude): uma fonte de
+// verdade por resultado, hierarquia clara, alvos de toque ≥48dp.
+export const designSystemVersion = 'desenho-app-inteira-v330';
+export const TOUCH_TARGET_DP = 48;
+export type AppArea = 'chat' | 'images' | 'studio3d';
+/** Onde vive cada resultado: imagem na Galeria, jogo no Estúdio. */
+export function resultHome(kind: 'image' | 'game' | 'text'): AppArea {
+  return kind === 'image' ? 'images' : kind === 'game' ? 'studio3d' : 'chat';
+}
+export function resultCardAction(kind: 'image' | 'game'): string {
+  return kind === 'image' ? 'Abrir no editor' : 'Abrir no estúdio';
+}
+/** Fluxo visível do Jogo 3D. */
+export const GAME_FLOW_STEPS = ['Ideia', 'Plano', 'Gerar', 'Ajustar'] as const;
+export function gameFlowStep(hasGame: boolean, hasPlan: boolean): number {
+  return hasGame ? 3 : hasPlan ? 2 : 0;
+}
+/** Álbuns automáticos da galeria (sem pastas manuais novas). */
+export type GalleryAlbum = 'todas' | 'favoritos' | 'recentes' | 'editadas';
+export const GALLERY_ALBUMS: { id: GalleryAlbum; label: string }[] = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'favoritos', label: '⭐ Favoritos' },
+  { id: 'recentes', label: '🕐 Recentes' },
+  { id: 'editadas', label: '✏️ Editadas' },
+];
+export function inAlbum(item: { pinned?: boolean; feedback?: string; createdAt: number; originalUrl?: string; imageUrl: string }, album: GalleryAlbum, now = Date.now()): boolean {
+  if (album === 'favoritos') return !!item.pinned || item.feedback === 'ok';
+  if (album === 'recentes') return now - item.createdAt < 7 * 24 * 3600 * 1000;
+  if (album === 'editadas') return !!item.originalUrl && item.originalUrl !== item.imageUrl;
+  return true;
+}
+/** Itens «Continuar» da página inicial: último de cada área. */
+export function continueItems(input: { conversationTitle?: string; imageName?: string; gameName?: string }) {
+  return [
+    { area: 'chat' as AppArea, label: '💬 Conversa', title: input.conversationTitle || 'Nova conversa' },
+    { area: 'images' as AppArea, label: '🖼️ Imagem', title: input.imageName || 'Nova imagem' },
+    { area: 'studio3d' as AppArea, label: '🎮 Jogo', title: input.gameName || 'Novo jogo' },
+  ];
+}
+export function validateDesignSystem(): boolean {
+  const now = 1_000_000_000_000;
+  return TOUCH_TARGET_DP >= 48
+    && resultHome('image') === 'images' && resultHome('game') === 'studio3d'
+    && resultCardAction('image').includes('editor') && resultCardAction('game').includes('estúdio')
+    && GAME_FLOW_STEPS.length === 4 && gameFlowStep(true, true) === 3
+    && inAlbum({ pinned: true, createdAt: now, imageUrl: 'a' }, 'favoritos', now)
+    && inAlbum({ createdAt: now, imageUrl: 'b', originalUrl: 'a' }, 'editadas', now)
+    && !inAlbum({ createdAt: now - 30 * 24 * 3600 * 1000, imageUrl: 'a' }, 'recentes', now)
+    && continueItems({}).length === 3;
+}

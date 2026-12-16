@@ -56,6 +56,8 @@ import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteA
 import { Mascot } from './components/Mascot';
 import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion, hasUpdate } from './services/appVersion'; // v263 versao central; v329 hash de build
 import { cascadeDecision, contractReportLine, runGenreContract } from './services/genreContract'; // v329 contrato local autoridade + cascata quota
+import { continueItems } from './services/designSystem';
+import { wantsManualDrawing } from './services/drawingHome'; // v331 desenho manual // v330 desenho app inteira: Continuar + fonte de verdade
 import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
@@ -382,6 +384,7 @@ export default function App() {
   const [skills, setSkills] = useState<SpaceSkill[]>(() => loadSkills());
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
+  const [openDrawingSignal, setOpenDrawingSignal] = useState(0); // v331 chat -> desenho manual
   useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
   const [gamePreviewOpen, setGamePreviewOpen] = useState(false); // jogo-3d-chat-preview-v188: página à parte
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1742,6 +1745,17 @@ export default function App() {
           : (wantsRedo ? 'Não há edição desfeita para refazer.' : 'Não há snapshot anterior guardado para voltar atrás — o snapshot nasce antes de cada edição do híbrido/chat e de cada criação de jogo.'),
         createdAt: Date.now(), providerLabel: 'Snapshot · rollback v294',
         suggestions: wantsRedo ? ['voltar atrás', 'pré-visualizar jogo'] : ['refazer', 'pré-visualizar jogo'],
+      }]);
+      return;
+    }
+    // v331 desenho manual: «quero desenhar» abre Imagens + estúdio de desenho.
+    if (localCmdsEnabled && wantsManualDrawing(text)) {
+      setActiveTab('images'); setOpenDrawingSignal((n) => n + 1);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const,
+        content: '🎨 **Estúdio de desenho aberto** em Imagens — desenha à mão, por cima de uma referência se quiseres, com camadas de traço e desfazer/refazer no topo. O desenho guardado fica na Galeria.',
+        createdAt: Date.now(), providerLabel: 'Desenho manual · local',
+        suggestions: ['gera uma imagem de um pôr do sol', 'faz um jogo de futebol'],
       }]);
       return;
     }
@@ -3258,7 +3272,7 @@ export default function App() {
           type="button"
           onClick={() => setMenuOpen(true)}
           aria-label="Abrir menu"
-          className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
+          className="min-h-[48px] min-w-[48px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
         >
           <Menu className="w-5 h-5" />
         </button>
@@ -3272,9 +3286,9 @@ export default function App() {
         </div>
 
         <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/8" role="tablist" aria-label="Navegação principal">
-          <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
-          <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
-          <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[36px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> Jogo 3D</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'chat'} onClick={() => setActiveTab('chat')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'chat' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><MessageSquare className="w-4 h-4" /> Conversa</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
+          <button type="button" role="tab" aria-selected={activeTab === 'studio3d'} onClick={() => setActiveTab('studio3d')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'studio3d' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Box className="w-4 h-4" /> Jogo 3D</button>
         </div>
         <button
           type="button"
@@ -3283,7 +3297,7 @@ export default function App() {
             setSettingsOpen(true);
           }}
           aria-label="Abrir definições"
-          className="min-h-[44px] min-w-[44px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
+          className="min-h-[48px] min-w-[48px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
         >
           <Settings className="w-5 h-5" />
         </button>
@@ -3305,6 +3319,17 @@ export default function App() {
           <button type="button" aria-label="Fechar aviso" className="min-h-[32px] min-w-[32px] text-amber-200" onClick={() => setStorageWarning('')}>✕</button>
         </div>
       )}
+      {/* v330 Continuar: último de cada área, uma fonte de verdade por resultado */}
+      <div className="shrink-0 px-3 pt-2 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Continuar">
+        <span className="min-h-[48px] flex items-center text-[11px] font-black text-zinc-400 shrink-0">Continuar</span>
+        {continueItems({ conversationTitle: activeConversation.title, imageName: gallery[0]?.name || gallery[0]?.visionTitle, gameName: loadStudio3DProject().name }).map((it) => (
+          <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
+            className={`min-h-[48px] px-3 rounded-xl text-left shrink-0 max-w-[180px] ${activeTab === it.area ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-white/5 border border-white/10'}`}>
+            <span className="block text-[10px] font-black text-zinc-400">{it.label}</span>
+            <span className="block text-xs font-bold truncate">{it.title}</span>
+          </button>
+        ))}
+      </div>
       <main className="sm-app-main flex-1 min-h-0 overflow-hidden">
         {activeTab === 'studio3d' ? (
           <Studio3DView gallery={gallery} activeProjectId={activeProject.id}
@@ -3364,7 +3389,7 @@ export default function App() {
             onDismissProjectSuggestion={handleDismissProjectSuggestion}
           />
         ) : (
-          <ImagesView
+          <ImagesView openDrawingSignal={openDrawingSignal}
             projects={projects}
             activeProject={activeProject}
             gallery={gallery}

@@ -27,7 +27,8 @@ import { downloadExactImage, downloadSvgExact } from '../services/exactImage'; /
 import { displayGalleryTitle } from '../services/galleryTitle'; // v253 titulo PT
 import { attachGlbSource, glbPreflightSummary, parseGlb, preflightGlb } from '../services/gameStudioAi'; // ai-sandbox-compilar-testar-v198 threejs-glb-texturas-skinning-v208
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
-import { inspectUpload } from '../services/uploadGuard'; // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { inspectUpload } from '../services/uploadGuard';
+import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSystem'; // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
   projects: Project[];
@@ -61,7 +62,8 @@ interface ImagesViewProps {
   onMoveItemToProject?: (itemId: string, projectId: string) => void;
   onNaturalEdit?: (item: GalleryItem, editedUrl: string, prompt: string, actions: string[]) => void;
   onEditFeedback?: (item: GalleryItem, ok: boolean, note: string) => void;
-  onOpenGameStudio?: () => void; // ai-sandbox-compilar-testar-v198
+  onOpenGameStudio?: () => void;
+  openDrawingSignal?: number; // v331 // ai-sandbox-compilar-testar-v198
 }
 
 export const ImagesView: React.FC<ImagesViewProps> = ({
@@ -158,6 +160,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     | null
   >(null);
   const [editPrompt, setEditPrompt] = useState<Record<string, string>>({});
+  const [album, setAlbum] = useState<GalleryAlbum>('todas'); // v330
   const [editBusy, setEditBusy] = useState<string | null>(null);
   const [editNotice, setEditNotice] = useState<Record<string, string>>({});
   const [editWhy, setEditWhy] = useState<Record<string, string>>({});
@@ -186,12 +189,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       ].filter(Boolean).join(' ')).includes(normSearch(searchQuery.trim())))
     : projectFiltered;
 
+  const albumFiltered = filtered.filter((i) => inAlbum(i, album)); // v330
   const ordered = highlightedId
     ? [
-        ...filtered.filter((i) => i.id === highlightedId),
-        ...filtered.filter((i) => i.id !== highlightedId),
+        ...albumFiltered.filter((i) => i.id === highlightedId),
+        ...albumFiltered.filter((i) => i.id !== highlightedId),
       ]
-    : filtered;
+    : albumFiltered;
 
   const handleAttachRef = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -336,6 +340,14 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <button type="button" onClick={() => { const n=!datasetOpen; setDatasetOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
         </div>
       )}
+      {/* v330 álbuns automáticos: favoritos/recentes/editadas, alvos 48dp */}
+      <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Álbuns automáticos">
+        {GALLERY_ALBUMS.map((a) => (
+          <button key={a.id} type="button" aria-pressed={album === a.id} onClick={() => setAlbum(a.id)}
+            className={`min-h-[48px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 ${album === a.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/5 border border-white/10 text-zinc-200'}`}>{a.label}</button>
+        ))}
+        <span className="min-h-[48px] flex items-center text-[11px] text-zinc-500 shrink-0">{ordered.length} imagem(ns) · original guardado, voltar à original no antes/depois</span>
+      </div>
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
       <div className={`sm-gallery-folders px-3 pt-1.5 pb-1.5 border-b border-white/6 ${webOpen ? 'hidden' : ''}`}>
         <div className="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar" aria-label="Pastas de projeto: arrasta uma imagem para uma pasta">

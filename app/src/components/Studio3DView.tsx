@@ -18,6 +18,7 @@ import { buildGodotExport, loadQuality, loadRenderMode, QUALITY_PROFILES, saveQu
 import { applyTextureToObject, type TextureSource } from '../services/assets3d'; // assets-texturas-licenciados-v192
 import { GAME3D_ROLE_LABEL, game3dChecklist, repairGame3D } from '../services/game3d';
 import { applyAllHybridFixes, applyHybridFix, autocorrectSceneAtCreation, diagnoseHybridFixes } from '../services/hybridFix'; // v287 hibrido um clique; v293 autocorreção cena×plano
+import { GAME_FLOW_STEPS, gameFlowStep } from '../services/designSystem'; // v330 fluxo visível
 import { canRedoSceneEdit, latestSceneSnapshot, redoSceneEdit, rollbackSceneEdit, snapshotBeforeEdit } from '../services/sceneSnapshots'; // v294 snapshot/rollback por edição
 import { generateClosedMap } from '../services/mapLife'; // v301 gerar mapa à vontade
 import { EDITABLE_SYSTEMS, blueprintHistoryState, editBlueprintCamera, editBlueprintSystem, redoBlueprint, undoBlueprint } from '../services/blueprintEditor'; // v305 blueprint editável/versões
@@ -365,15 +366,22 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             </div>
             <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
               className="hidden md:block min-h-[42px] w-44 rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
-            <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[46px] px-3 rounded-xl bg-orange-400 text-orange-950 font-black text-xs flex items-center gap-1.5">
+            <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[48px] px-3 rounded-xl bg-orange-400 text-orange-950 font-black text-xs flex items-center gap-1.5">
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}<span className="hidden sm:inline">{playing ? 'Pausar' : 'Reproduzir'}</span>
             </button>
             <button type="button" onClick={() => { snapshotBeforeEdit(project, 'Antes de gerar outro mapa'); const gen = generateClosedMap(project); update(gen.project); setSnapshotTick((t) => t + 1); setNotice(`🎲 ${gen.summary}`); }}
-              className="min-h-[42px] px-3 rounded-lg bg-amber-400 text-amber-950 text-xs font-black">🎲 Gerar mapa</button>
-            <button type="button" onClick={onPreviewGame} className="min-h-[46px] px-3 rounded-xl bg-emerald-400 text-emerald-950 font-black text-xs flex items-center gap-1.5">
+              className="min-h-[48px] px-3 rounded-lg bg-amber-400 text-amber-950 text-xs font-black">🎲 Gerar mapa</button>
+            <button type="button" onClick={onPreviewGame} className="min-h-[48px] px-3 rounded-xl bg-emerald-400 text-emerald-950 font-black text-xs flex items-center gap-1.5">
               <Gamepad2 className="w-4 h-4" /><span className="hidden sm:inline">Pré-visualizar</span><span className="sm:hidden">Jogar</span>
             </button>
           </div>
+          {/* v330 fluxo Ideia→Plano→Gerar→Ajustar visível, sem tapar o canvas */}
+          <ol className="mt-1.5 flex items-center gap-1" aria-label="Fluxo do jogo: Ideia, Plano, Gerar, Ajustar">
+            {GAME_FLOW_STEPS.map((step, i) => (
+              <li key={step} aria-current={i === gameFlowStep(project.objects.length > 1, !!project.game) ? 'step' : undefined}
+                className={`flex-1 min-h-[32px] rounded-lg flex items-center justify-center text-[10px] font-black ${i <= gameFlowStep(project.objects.length > 1, !!project.game) ? 'bg-emerald-400/20 text-emerald-200' : 'bg-white/5 text-zinc-500'}`}>{i + 1}. {step}</li>
+            ))}
+          </ol>
           <nav aria-label="Menu agrupado do Estúdio 3D · Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
             {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['👕 Skins','studio3d-skins'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['🎮 Projetos de jogos','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
               <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
@@ -1423,7 +1431,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               <button type="button" onClick={() => { downloadBlob(`${exportSlug(project.name)}-pwa.zip`, buildZipBlob(buildPwaExportFiles(project, imageById))); setNotice('📱 ZIP PWA descarregado — publica a pasta em HTTPS e instala no Android; depois funciona offline.'); }}
                 className="min-h-[42px] px-3 rounded-lg bg-sky-400/25 text-sky-100 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 📱 ZIP PWA offline</button>
               <button type="button" onClick={() => { downloadBlob(`${exportSlug(project.name)}-capacitor-apk.zip`, buildZipBlob(buildCapacitorExportFiles(project, imageById))); setNotice('🤖 ZIP Capacitor descarregado — npm install, npx cap add android, sync e compilar APK no Android Studio/CI (README dentro).'); }}
-                className="min-h-[42px] px-3 rounded-lg bg-amber-400/25 text-amber-100 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 🤖 ZIP Capacitor p/ APK</button>
+                className="min-h-[48px] px-3 rounded-lg bg-amber-400/25 text-amber-100 text-xs font-black flex items-center gap-1"><Download className="w-4 h-4" /> 🤖 ZIP Capacitor p/ APK</button>
             </div>
             <details className="rounded-lg bg-black/25 border border-white/8 p-2"><summary className="text-[11px] font-bold cursor-pointer">Ajuda e comandos do chat</summary><pre className="mt-2 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">{STUDIO3D_HELP}</pre></details>
           </section>

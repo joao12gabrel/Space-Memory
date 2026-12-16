@@ -661,16 +661,16 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                       msg.generatedImage!.projectId
                     )
                   }
-                  className="min-h-[36px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1"
+                  className="min-h-[48px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1"
                 >
                   <ImageIcon className="w-3.5 h-3.5" /> Abrir na Galeria
                 </button>
                 <button
                   type="button"
                   onClick={() => onEditGalleryImage(msg.generatedImage!.id)}
-                  className="min-h-[36px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1"
+                  className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1"
                 >
-                  <Pencil className="w-3.5 h-3.5" /> Editar
+                  <Pencil className="w-3.5 h-3.5" /> Abrir no editor
                 </button>
               </div>
             </div>
@@ -833,7 +833,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => onOpenViewer(prev, 'visual')}
-                        className="min-h-[36px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"
+                        className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"
                       >
                         {isYt ? (
                           <Play className="w-3.5 h-3.5" />
@@ -845,7 +845,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                       <button
                         type="button"
                         onClick={() => onOpenViewer(prev, 'text')}
-                        className="min-h-[36px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1.5"
+                        className="min-h-[48px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1.5"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         Texto lido
@@ -968,16 +968,16 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   type="button"
                   aria-label="Fixe"
                   onClick={() => onStartFeedback(msg.id, 'up')}
-                  title="Fixe" className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-white/8 text-zinc-500 hover:text-emerald-300 flex items-center justify-center transition-colors"
+                  title="Fixe" className="min-h-[48px] min-w-[48px] rounded-lg hover:bg-white/8 text-zinc-500 hover:text-emerald-300 flex items-center justify-center transition-colors"
                 >
 <ThumbsUp className="w-4 h-4" />
                 </button>
-                <button type="button" aria-label="Mais ou menos" onClick={() => onStartFeedback(msg.id, 'mid')} title="Mais ou menos" className="min-h-[44px] px-2 rounded-lg hover:bg-white/8 text-zinc-500 hover:text-amber-200 flex items-center justify-center gap-1 text-[11px] font-bold"><Minus className="w-4 h-4" /> Mais ou menos</button>
+                <button type="button" aria-label="Mais ou menos" onClick={() => onStartFeedback(msg.id, 'mid')} title="Mais ou menos" className="min-h-[48px] px-2 rounded-lg hover:bg-white/8 text-zinc-500 hover:text-amber-200 flex items-center justify-center gap-1 text-[11px] font-bold"><Minus className="w-4 h-4" /> Mais ou menos</button>
                 <button
                   type="button"
                   aria-label="Não fixe"
                   onClick={() => onStartFeedback(msg.id, 'down')}
-                  title="Não fixe" className="min-h-[36px] min-w-[36px] rounded-lg hover:bg-white/8 text-zinc-500 hover:text-amber-300 flex items-center justify-center transition-colors"
+                  title="Não fixe" className="min-h-[48px] min-w-[48px] rounded-lg hover:bg-white/8 text-zinc-500 hover:text-amber-300 flex items-center justify-center transition-colors"
                 >
 <ThumbsDown className="w-4 h-4" />
                 </button>
