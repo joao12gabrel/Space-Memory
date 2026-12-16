@@ -3,6 +3,7 @@
 // blueprint MANDA na cena: reconstrói objetos/mapa/câmara/paleta e liga só
 // os sistemas daquele jogo (Subway sem armas/inventário; pesca sem comboios
 // nem floresta antiga). Mecânica em falta vira variável/sistema seguro.
+import { speedProfileFor } from './movementLife'; // v303
 import { World } from 'miniplex';
 import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
 import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D, makeTrafficCrossing, makeVehicleObject, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
@@ -718,7 +719,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       controlProfile:bp.genre==='sandbox'?'simulation':bp.genre, // v288 blocos colocar/remover cameraFollow:true, cameraFollowMode:(bp.camera.mode==='first'?'behind':bp.camera.mode) as 'behind'|'front'|'side'|'top', // v264 first=perspetiva, follow continua behind
       cameraYaw:bp.camera.yaw, cameraPitch:bp.camera.pitch, cameraZoom:bp.camera.zoom,
       cameraMode:bp.camera.mode === 'first' ? '1ª pessoa' : bp.camera.mode === 'side' ? 'lateral' : bp.camera.mode === 'top' ? 'de topo' : 'atrás do jogador', // v290 etiqueta PT
-      moveSpeed:bp.sceneKind.startsWith('endless-metro') ? 4.2 : bp.genre === 'racing' ? 5.2 : 3.2,
+      moveSpeed:speedProfileFor(bp.sceneKind.startsWith('endless-metro') ? 'endless' : bp.genre).walk, // v303 velocidade viva por genero
       customRules:[`Plano do jogo manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }

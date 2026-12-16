@@ -3,7 +3,7 @@
 // vista para a direita, para a esquerda roda para a esquerda; arrastar
 // para cima/baixo inclina a câmara dentro de limites seguros (nunca
 // debaixo do terreno). Puro/testável, sem API nem tokens.
-export const cameraSwipeVersion = 'swipe-animais-semaforos-som-espacial-v236 swipe-opcional-lava-mortal-agua-aviso-v230 glb-npc-inimigo-heroi-bracos-swipe-camara-v228';
+export const cameraSwipeVersion = 'velocidade-viva-deslizar-natural-vida-aberta-voxel-chunks-v303 swipe-animais-semaforos-som-espacial-v236 swipe-opcional-lava-mortal-agua-aviso-v230 glb-npc-inimigo-heroi-bracos-swipe-camara-v228';
 
 /** v230: deslizar NAO e para todos os jogos. A IA liga so nos generos em
  * que rodar a vista com o dedo ajuda (tiro/aventura/corrida/desporto/
@@ -27,7 +27,7 @@ export interface SwipeDelta { yawDelta: number; pitchDelta: number }
 export function swipeCameraDelta(dx: number, dy: number): SwipeDelta {
   const clampPx = (v: number) => Math.max(-90, Math.min(90, Number.isFinite(v) ? v : 0));
   return {
-    yawDelta: Math.abs(dx)<0.6?0:clampPx(dx) * 0.26, // v275 zona morta anti-tremor // v236 mais sensivel no telemovel   // deslizar direita -> vista roda direita
+    yawDelta: Math.abs(dx)<0.6?0:clampPx(dx) * -0.26, // v303 sinal corrigido: camara atras do alvo, yaw+ rodava a vista p/ esquerda; deslizar direita -> vista roda direita, como o dedo pede
     pitchDelta: clampPx(dy) * -0.14, // deslizar cima (dy<0) -> câmara sobe
   };
 }

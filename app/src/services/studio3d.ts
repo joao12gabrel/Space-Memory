@@ -319,7 +319,7 @@ export interface Game3DConfig {
 }
 
 export const DEFAULT_GAME3D: Game3DConfig = {
-  enabled: true, gravity: 14, moveSpeed: 3.2, jumpPower: 6.2, enemySpeed: 1.1,
+  enabled: true, gravity: 14, moveSpeed: 4.8, jumpPower: 6.2, enemySpeed: 1.1,
   lives: 3, scoreTarget: 30, cameraFollow: true, cameraYaw: -18, cameraPitch: 27, cameraZoom: 1.38, cameraMode: 'segue atrás do jogador', cameraFollowMode: 'behind', controlProfile: 'adventure', customRules: [], logic: { ...DEFAULT_GAME_LOGIC }, objective: 'Mapa genérico — pede um jogo no chat ou troca o mapa', // v273
 };
 

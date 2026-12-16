@@ -238,8 +238,8 @@ export function applyGame3DChatCommand(
   const game = { ...DEFAULT_GAME3D, ...(project.game || {}), enabled: true };
   if (/\b(sem gravidade|gravidade baixa|flutuar)\b/.test(t)) { game.gravity = 7; steps.push('gravidade baixa'); }
   else if (/\b(gravidade alta|mais gravidade|pesado)\b/.test(t)) { game.gravity = 22; steps.push('gravidade alta'); }
-  if (/\b(mais rapido|correr|velocidade alta)\b/.test(t)) { game.moveSpeed = 4.6; steps.push('jogador mais rápido'); }
-  else if (/\b(mais lento|devagar)\b/.test(t)) { game.moveSpeed = 2.1; steps.push('jogador mais lento'); }
+  if (/\b(mais rapido|correr|velocidade alta)\b/.test(t)) { game.moveSpeed = 6.4; steps.push('jogador mais rápido'); }
+  else if (/\b(mais lento|devagar)\b/.test(t)) { game.moveSpeed = 2.6; steps.push('jogador mais lento'); }
   if (/\b(salto alto|saltar alto|pular alto)\b/.test(t)) { game.jumpPower = 8.2; steps.push('salto alto'); }
   if (/\b(inimigo rapido|inimigos rapidos)\b/.test(t)) { game.enemySpeed = 1.9; steps.push('inimigo mais rápido'); }
   if (/\b(camera segue|camara segue|seguir o jogador)\b/.test(t)) { game.cameraFollow = true; steps.push('câmara a seguir o jogador'); }
