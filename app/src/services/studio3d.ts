@@ -642,7 +642,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       : bp.variant === 'sandbox-football-shooter' ? 'sandbox-sports-shooter' // v292 triplo + disparar
       : bp.variant === 'sandbox-football' ? 'sandbox-sports' // v291 blocos + chutar/passar
       : genre === 'sandbox' || scene === 'sandbox-voxel' ? 'simulation' // v288 blocos colocar/remover
-      : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth'].includes(genre) ? genre : 'adventure';
+      : ['fps','racing','sports','fighting','puzzle','survival','adventure','platform','tower','strategy','rhythm','simulation','stealth','city'].includes(genre) ? genre : 'adventure';
     const refMap: Record<string, [string, string]> = {
       fps: ['fps-arena', 'Arena FPS / tiro'], endless: ['endless-runner', 'Endless Runner'],
       racing: ['racing', 'Corrida 3D'], sports: ['sports-ball', 'Desporto / Bola'],
@@ -650,7 +650,7 @@ export function sanitizeStudio3DProject(raw: Partial<Studio3DProject> | null | u
       survival: ['survival-horror', 'Sobrevivência / Horror'], adventure: ['rpg-adventure', 'Aventura RPG'],
       platform: ['platformer', 'Plataformas 3D'], tower: ['tower-defense', 'Tower defense'],
       strategy: ['strategy-rts', 'Estratégia / RTS'], rhythm: ['rhythm', 'Ritmo / Música'],
-      simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], 'sandbox-sports-shooter': ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'], stealth: ['stealth', 'Furtivo / Stealth'],
+      simulation: ['simulation-build', 'Simulação / Construção'], 'sandbox-sports': ['voxel-sandbox', 'Híbrido Minecraft + Futebol'], 'sandbox-sports-shooter': ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'], stealth: ['stealth', 'Furtivo / Stealth'], city: ['city-open-world', 'Cidade / Mundo aberto'], // v297
     };
     const ref: [string,string] | undefined = scene === 'fishing' ? ['fishing-lake', 'Pesca no lago/cais'] : bp.variant === 'sandbox-football-shooter' ? ['voxel-sandbox', 'Híbrido triplo Minecraft + Futebol + Shooter'] : bp.variant === 'sandbox-football' ? ['voxel-sandbox', 'Híbrido Minecraft + Futebol'] : genre === 'sandbox' || scene === 'sandbox-voxel' ? ['voxel-sandbox', 'Sandbox voxel (estilo Minecraft)'] : refMap[controlProfile]; // v292 etiqueta tripla
     const logic = sanitizeGameLogic({ ...game0.logic,

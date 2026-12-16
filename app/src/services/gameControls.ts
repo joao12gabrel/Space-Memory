@@ -1,7 +1,7 @@
 // sem-mensagem-obstaculo-afogar-peito-teclado-heroi-rampas-v231 preview-fullscreen-controlos-v190 + controles-generos-fontes-jogo-animacao-ia-v201: perfis por género.
 // Teclado + toque + gamepad standard; o género/referência escolhe o perfil.
 export type GameAction = 'left'|'right'|'up'|'down'|'jump'|'crouch'|'run'|'attack'|'shoot'|'interact'|'camera'|'pause'|'restart'|'weapon'|'switch'|'spectator'|'reload'|'scoreboard'; // v292 shoot separado de attack (chutar ≠ disparar no triplo)
-export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'; // v292 perfil triplo
+export type ControlProfileId = 'platform'|'adventure'|'fps'|'racing'|'puzzle'|'endless'|'fighting'|'sports'|'survival'|'stealth'|'tower'|'strategy'|'rhythm'|'simulation'|'fishing'|'sandbox-sports'|'sandbox-sports-shooter'|'city'; // v292 perfil triplo
 export interface ControlProfile {
   id: ControlProfileId; name: string; icon: string; description: string;
   keyboard: Record<GameAction, string[]>; gamepad: Record<GameAction, string>;
@@ -54,12 +54,15 @@ export const CONTROL_PROFILES: ControlProfile[]=[
   keyboard:keys({jump:[' '],attack:['j'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
  {id:'sandbox-sports-shooter',name:'Híbrido triplo Minecraft + Futebol + Shooter',icon:'🧱⚽🎯',description:'Blocos + futebol + shooter: colocar, chutar, passar, remover e disparar (F/RT) sem confundir ações.',
   keyboard:keys({jump:[' '],attack:['j'],shoot:['f'],interact:['e'],crouch:['c','Control'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Colocar bloco','Chutar','Passar/Usar','Câmara'),runHint:'Sprint',crouchHint:'Remover bloco'},
+ {id:'city',name:'Cidade / Mundo aberto',icon:'🏙️',description:'Andar, sprint, entrar/sair do carro, conduzir pelas ruas e câmara.',
+  keyboard:keys({attack:['j'],interact:['e','Enter'],run:['Shift']}),gamepad:pad('A / ✕','X / □','Y / △'),touch:touch('Saltar','Buzinar','Entrar/Sair carro','Câmara'),runHint:'Sprint/Acelerar',crouchHint:'Travar'},
  {id:'fishing',name:'Pesca',icon:'🎣',description:'Mover no cais, lançar a cana, recolher quando o peixe morde.',
   keyboard:keys({attack:['j'],interact:['e']}),gamepad:pad(),touch:touch('Saltar','Lançar cana','Recolher','Câmara'),runHint:'Correr',crouchHint:'Agachar'},
 ];
 export const controlProfile=(id?:string)=>CONTROL_PROFILES.find(p=>p.id===id)||CONTROL_PROFILES[0];
 export function controlProfileFromText(text:string):ControlProfileId|null{
  const t=stripNegatedTerms(text); // v273 termos negados fora
+ if(/\b(cidade|mundo aberto|transito|peoes|semaforos?)\b/.test(t)&&!/\b(kart|corrida|racing|pista)\b/.test(t))return'city'; // v297 cidade antes de corrida/carro
  if(/\b(pesca|peixe|fishing|cana de pesca)\b/.test(t))return'fishing';
  if(/\b(endless|runner|subway|sem fim|corre sozinho)\b/.test(t))return'endless';
  if(/\b(luta|fighting|combate|murro|versus|1v1)\b/.test(t))return'fighting';

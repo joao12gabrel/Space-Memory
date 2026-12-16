@@ -5,11 +5,12 @@
 // nem floresta antiga). Mecânica em falta vira variável/sistema seguro.
 import { World } from 'miniplex';
 import { normText, stripNegatedTerms } from './chatGalleryTasks'; // v266 negacoes
-import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
+import { DEFAULT_GAME3D, DEFAULT_GAME_LOGIC, makeDefaultGlbPlayer, makeObject3D, makeTrafficCrossing, makeVehicleObject, sanitizeGame3DConfig, sanitizeGameLogic, sanitizeStudio3DProject, type Object3D, type Studio3DProject } from './studio3d';
 import { normalizeWorld3D, type WorldEnvironment } from './terrain3d';
-import { validateGamePlan } from './gameGenreBases'; // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
+import { validateGamePlan } from './gameGenreBases';
+import { CITY_ROADS, CITY_SHOPS, carRoutePoints } from './cityLife'; // v297 cidade viva // v285 fontes filtradas pelo genero (PSO2/Battlefield fora da pesca)
 
-export const gameBlueprintEcsVersion = 'rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
+export const gameBlueprintEcsVersion = 'cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
 export interface BlueprintEntity { id: string; name: string; components: string[] }
 export interface BlueprintSystem { id: string; name: string; trigger: string; variable: string; delta: number; created: boolean; description: string }
@@ -84,6 +85,11 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     camera: { mode:'behind', yaw:-14, pitch:20, zoom:1.45 },
     palette: { sky:'#8fd3f4', ground:'#ecd28a', accent:'#0ea5e9', menu:'#0284c7' },
     relevant: { ...base.relevant, health:false, score:true, nameplates:false } };
+  if (genre === 'city') return { ...base, // v297 cidade viva
+    layout: 'Cidade em grelha: ruas com faixas e passadeiras, passeios, prédios e lojas nomeadas, semáforos funcionais por eixo, carros NPC em rotas que param no vermelho e travam por peões, peões nos passeios, comboio elevado decorativo e o teu carro para entrar (Y) e conduzir; sem armas/equipas.',
+    camera: { mode:'behind', yaw:0, pitch:24, zoom:1.6 },
+    palette: { sky:night?'#0b1026':'#79b8ec', ground:'#475569', accent:'#f59e0b', menu:'#f59e0b' },
+    relevant: { ...base.relevant, health:true, minimap:true, gps:true, nameplates:true, score:false, coins:false, ammo:false, weapons:false, teams:false, killFeed:false } };
   if (genre === 'racing') return { ...base,
     layout: /kart/.test(t) ? 'Pista de kart fechada com zebras, grelha, karts rivais, checkpoints, voltas e meta; sem armas/inventário.' : 'Pista fechada com cones, checkpoints, voltas e meta; sem armas/inventário.',
     camera: { mode:'behind', yaw:0, pitch:20, zoom:1.5 },
@@ -137,6 +143,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   // porque a rota passou adventure (ex.: «cria shooter FPS…»).
   if (!genre || genre === 'adventure') {
     if (/shooter|\bfps\b|primeira pessoa|1a pessoa/.test(promptT)) genre = 'fps';
+    else if (/cidade|mundo aberto|transito|peoes|semaforos?/.test(promptT) && !/kart|corrida|racing|pista/.test(promptT)) genre = 'city'; // v297 cidade viva
     else if (/kart|corrida|racing/.test(promptT)) genre = 'racing';
     else if (/plataforma|platformer/.test(promptT)) genre = 'platform';
     else if (/puzzle|labirinto/.test(promptT)) genre = 'puzzle';
@@ -171,7 +178,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const sceneKind = hybrid ? 'endless-metro-shooter' : endless ? 'endless-metro' : fishing && !sandbox ? 'fishing' : sandbox ? 'sandbox-voxel' : genre || 'adventure';
   // v293: FPS/sobrevivência NUNCA herda o ambiente do projeto anterior
   // (planície/floresta/ilha/cidade) — o mapa do género é a arena fechada.
-  const env: WorldEnvironment = endless ? 'city' : fishing && !sandbox ? 'island'
+  const env: WorldEnvironment = endless || genre === 'city' ? 'city' : fishing && !sandbox ? 'island' // v297
     : (genre === 'fps' || genre === 'survival' || genre === 'fighting') && !sandbox ? 'arena' // v295 ringue/arena planos, sem ambiente herdado
     : (genre === 'sports' || genre === 'platform' || genre === 'puzzle') && !sandbox ? 'plains' // v295 campo/plataformas/labirinto nunca «ilha/lago» herdado
     : sandbox && !ENVS.includes(environment as WorldEnvironment) ? 'plains'
@@ -232,6 +239,8 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
         ? [{id:'jogador',name:'Tu (equipa azul)',components:['position','velocity','input']},{id:'equipa-azul',name:'Tua equipa: 9 companheiros + guarda-redes',components:['position','velocity']},{id:'equipa-vermelha',name:'Equipa adversária: 10 jogadores + guarda-redes',components:['position','velocity']},{id:'bola',name:'Bola no centro',components:['position','velocity']},{id:'balizas',name:'Duas balizas com redes',components:['position','obstacle']},{id:'campo',name:'Campo completo com linhas e bandeiras',components:['position']}] // v290 22 jogadores nas entidades
       : genre === 'sports'
         ? [{id:'jogador',name:'Tu (equipa azul)',components:['position','velocity','input']},{id:'equipa-azul',name:'Tua equipa: 3 companheiros + guarda-redes',components:['position','velocity']},{id:'equipa-vermelha',name:'Equipa adversária: 4 jogadores + guarda-redes',components:['position','velocity']},{id:'bola',name:'Bola junto ao centro',components:['position','velocity']},{id:'balizas',name:'Duas balizas com redes',components:['position','obstacle']},{id:'campo',name:'Campo com linhas e bandeiras',components:['position']}] // v290 5 contra 5 equilibrado
+      : genre === 'city' // v297 entidades = objetos reais da cena
+        ? [{id:'jogador',name:'Morador da cidade',components:['position','velocity','health','input']},{id:'ruas',name:'Ruas em grelha com passadeiras e passeios',components:['position']},{id:'lojas',name:'Prédios e lojas nomeadas',components:['position','obstacle']},{id:'semaforos',name:'Semáforos funcionais por eixo',components:['position','custom']},{id:'carros-npc',name:'Carros NPC em rotas (param no vermelho)',components:['position','velocity']},{id:'peoes',name:'Peões nos passeios',components:['position','velocity']},{id:'carro-jogador',name:'O teu carro (entrar/sair e conduzir)',components:['position','velocity']},{id:'comboio',name:'Comboio elevado decorativo',components:['position']}]
       : genre === 'racing'
         ? [{id:'jogador',name:'Piloto kart',components:['position','velocity','input']},{id:'pista',name:'Pista fechada',components:['position','obstacle']},{id:'karts',name:'Karts rivais',components:['position','velocity']},{id:'checkpoints',name:'Checkpoints e voltas',components:['position','custom']},{id:'meta',name:'Meta',components:['position','collectible']}]
       : genre === 'fps' || genre === 'survival'
@@ -245,7 +254,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
   const pres = presentationFor(sceneKind, genre, env, promptT, variant);
   return {
     version: gameBlueprintEcsVersion,
-    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (variant === 'sandbox-football-shooter' ? 'Minecraft + Futebol + Shooter (híbrido triplo)' : variant === 'sandbox-football' ? 'Minecraft + Futebol (híbrido)' : /castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'platform' ? 'Plataformas 3D' : variant === 'survival-waves' ? 'Sobrevivência FPS — ondas' : genre === 'fps' ? 'Shooter FPS' : genre === 'survival' ? 'Sobrevivência' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : 'Aventura 3D', // v290 título PT, sem género interno
+    title: hybrid ? 'Metro Infinito: Tiros' : endless ? 'Metro Infinito' : fishing && !sandbox ? 'Pesca na margem' : sandbox ? (variant === 'sandbox-football-shooter' ? 'Minecraft + Futebol + Shooter (híbrido triplo)' : variant === 'sandbox-football' ? 'Minecraft + Futebol (híbrido)' : /castelo/.test(promptT) ? 'Sandbox voxel com castelo' : /monstro|zombie|zumbi|creeper/.test(promptT) ? 'Sandbox voxel com monstros' : 'Sandbox voxel (estilo Minecraft)') : variant === 'penalty' ? 'Penáltis 3D' : variant === 'full11' ? 'Futebol 11 contra 11' : genre === 'sports' ? 'Futebol 3D' : genre === 'racing' ? (/kart/.test(promptT)?'Kart 3D':'Corrida 3D') : genre === 'city' ? 'Cidade Viva 3D' : genre === 'platform' ? 'Plataformas 3D' : variant === 'survival-waves' ? 'Sobrevivência FPS — ondas' : genre === 'fps' ? 'Shooter FPS' : genre === 'survival' ? 'Sobrevivência' : genre === 'puzzle' ? 'Puzzle / labirinto' : genre === 'fighting' ? 'Luta 3D' : 'Aventura 3D', // v290 título PT, sem género interno
     genre: endless ? 'endless' : fishing && !sandbox ? 'fishing' : genre || 'adventure', environment: env, variant, // v274 pesca nao herda adventure; v288 variant
     objective: hybrid ? 'Corre nas 3 vias entre comboios, apanha moedas e dispara (X/J) nos inimigos das faixas; recarrega quando precisares.' : endless ? 'Corre nas 3 vias: muda de faixa, salta barreiras, agacha nas barras e apanha moedas entre comboios.'
       : fishing ? 'Pesca no cais: lança a cana (X), espera a bóia mexer e recolhe (Y) quando o peixe morde; contador de peixes no HUD.'
@@ -253,6 +262,7 @@ export function buildGameBlueprint(prompt: string, genre: string, environment: s
       : variant === 'penalty' ? 'Penáltis: aponta e remata (X) da marca de penálti; o guarda-redes tenta defender e cada golo conta.'
       : variant === 'full11' ? 'Futebol 11 contra 11: duas equipas completas jogam entre si; passa (Y), remata (X) e marca golos antes do apito final.'
       : genre === 'sports' ? 'Futebol: corre com a bola, passa aos companheiros (Y), remata à baliza (X) e marca golos antes do fim do tempo; guarda-redes e adversários defendem.'
+      : genre === 'city' ? 'Cidade viva: anda pelos passeios, entra no teu carro (Y) e conduz pelas ruas; os carros NPC param nos semáforos vermelhos e travam por peões, e os peões andam nos passeios. Explora as lojas nomeadas.' // v297
       : genre === 'racing' ? 'Kart/corrida: acelera, curva sem sair da pista, passa checkpoints e completa as voltas no melhor tempo.'
       : genre === 'platform' ? 'Plataformas: corre, salta os vãos, apanha moedas/estrelas, ativa o checkpoint e chega à bandeira.'
       : variant === 'survival-waves' ? 'Sobrevivência por ondas: derrota os 3 inimigos da onda 1; a onda seguinte entra pelo portão mais resistente, o contador de onda sobe no HUD e munições/vida reabastecem entre ondas. Sobrevive o máximo de ondas.'
@@ -336,14 +346,66 @@ export function fpsArenaObjects(seed = 0, survival = false): Object3D[] { // v29
   }
   return out;
 }
+/** v297 cidade viva: grelha de ruas/passeios, lojas nomeadas, semáforos,
+ * carros NPC em rotas, peões, comboio elevado e carro do jogador.
+ * Exportado para o híbrido reconstruir num clique. */
+export function cityObjects(): Object3D[] {
+  const out: Object3D[] = [];
+  const { nsX, ewZ } = CITY_ROADS;
+  for (const x of nsX) out.push(obj('cube', `Rua vertical ${x < 0 ? 'oeste' : 'este'}`, '#1f2937', { x, y:-1.0, z:1, sx:6.4, sy:0.1, sz:36, material:'stone', objective:'Rua da cidade com faixas — carros NPC circulam aqui' }));
+  for (const z of ewZ) out.push(obj('cube', `Rua horizontal ${z < 0 ? 'sul' : 'norte'}`, '#1f2937', { x:0, y:-0.99, z, sx:36, sy:0.1, sz:6.4, material:'stone', objective:'Rua da cidade com faixas — carros NPC circulam aqui' }));
+  for (const x of nsX) for (let i = 0; i < 9; i++) out.push(obj('cube', `Linha da rua V${x < 0 ? 'O' : 'E'}${i + 1}`, '#f8fafc', { x, y:-0.93, z:-15 + i * 4, sx:0.16, sy:0.04, sz:1.8, emissive:0.25 }));
+  for (const z of ewZ) for (let i = 0; i < 9; i++) out.push(obj('cube', `Linha da rua H${z < 0 ? 'S' : 'N'}${i + 1}`, '#f8fafc', { x:-16 + i * 4, y:-0.92, z, sx:1.8, sy:0.04, sz:0.16, emissive:0.25 }));
+  // Passadeiras nos 4 cruzamentos + passeios do quarteirão central
+  for (const x of nsX) for (const z of ewZ) for (let i = 0; i < 4; i++)
+    out.push(obj('cube', `Passadeira ${x < 0 ? 'O' : 'E'}${z < 0 ? 'S' : 'N'}${i + 1}`, '#f8fafc', { x:x - 2.1 + i * 1.4, y:-0.91, z:z + (z < 0 ? -3.9 : 3.9), sx:0.8, sy:0.04, sz:1.1, emissive:0.2, objective:'Passadeira: peões atravessam aqui' }));
+  out.push(obj('cube', 'Passeio do quarteirão central', '#94a3b8', { x:0, y:-0.96, z:1, sx:13.6, sy:0.14, sz:7.6, material:'stone', objective:'Passeio: peões andam aqui, fora das ruas' }));
+  out.push(obj('cube', 'Praça central da cidade', '#a8a29e', { x:0, y:-0.9, z:1, sx:6, sy:0.08, sz:4, material:'stone', objective:'Praça central entre as lojas' }));
+  const shopPos: Array<[number, number, number, string]> = [
+    [-4.6, -1.2, 0, '#f59e0b'], [0, -1.4, 0, '#0ea5e9'], [4.6, -1.2, 0, '#8b5cf6'],
+    [-4.6, 3.4, 180, '#22c55e'], [0, 3.6, 180, '#ef4444'], [4.6, 3.4, 180, '#ec4899'],
+  ];
+  CITY_SHOPS.forEach((name, i) => {
+    const [x, z, ry, color] = shopPos[i];
+    out.push(obj('cube', `Loja ${name}`, color, { x, y:0.9, z, ry, sx:3.6, sy:3.8, sz:2.2, material:'stone', objective:`Loja nomeada da cidade: ${name}` }));
+    out.push(obj('cube', `Letreiro ${name}`, '#fef3c7', { x, y:2.2, z:z + (ry ? -1.16 : 1.16), ry, sx:3.2, sy:0.6, sz:0.12, emissive:0.8, objective:`Letreiro da loja ${name}` }));
+  });
+  const towers: Array<[number, number, number, string]> = [[-15, -13, 9, '#64748b'], [15, -13, 12, '#475569'], [-15, 15, 11, '#78716c'], [15, 15, 8, '#5b7a99'], [0, -14.5, 14, '#6d7f95'], [0, 16.5, 10, '#7c6a58']];
+  towers.forEach(([x, z, h, color], i) => out.push(obj('cube', `Prédio da cidade ${i + 1}`, color, { x, y:h / 2 - 1, z, sx:4.4, sy:h, sz:4.4, material:'stone', objective:'Prédio da cidade — colisão sólida, não atravessas' })));
+  for (const x of nsX) for (const z of ewZ)
+    out.push(...makeTrafficCrossing(x, z).map((o, i) => ({ ...o, name: `Semáforo ${x < 0 ? 'O' : 'E'}${z < 0 ? 'S' : 'N'}${i + 1}`, collection: 'Blueprint · Cidade' })));
+  const route = carRoutePoints(true);
+  const carColors = ['#dc2626', '#2563eb', '#f59e0b', '#10b981'];
+  route.forEach((pt, i) => {
+    const car = makeVehicleObject('car', pt.x, pt.z);
+    out.push({ ...car, name: `Carro NPC ${i + 1}`, color: carColors[i], role: 'npc', collection: 'Blueprint · Trânsito', behavior: 'patrol', animation: 'none', objective: 'Trânsito NPC: segue a rota, pára no vermelho e trava por peões/jogador' });
+  });
+  const mine = makeVehicleObject('car', 3.2, -4.4);
+  out.push({ ...mine, name: 'O teu carro', color: '#facc15', role: 'prop', collection: 'Blueprint · Cidade', ry: 90, objective: 'O teu carro: Y entra/sai, depois conduz pelas ruas' });
+  const pedNames = ['Peão Ana', 'Peão Bruno', 'Peão Carla', 'Peão Diogo', 'Peão Eva', 'Peão Filipe'];
+  const pedColors = ['#f472b6', '#38bdf8', '#a3e635', '#fb923c', '#c084fc', '#facc15'];
+  pedNames.forEach((name, i) => {
+    const x = -12 + i * 4.8, z = i % 2 ? 11.4 : -2.6;
+    out.push(obj('character', name, pedColors[i], { role: 'npc', x, y:0, z, ry: i % 2 ? 270 : 90, animation: 'walk', behavior: 'wander', objective: 'Peão da cidade: anda nos passeios e atravessa nas passadeiras' }));
+  });
+  // Comboio elevado decorativo (norte, por cima da rua)
+  out.push(obj('cube', 'Via do comboio elevado', '#334155', { x:0, y:4.6, z:14.5, sx:34, sy:0.35, sz:1.8, material:'metal', metallic:0.5, objective:'Via elevada do comboio da cidade' }));
+  for (let i = 0; i < 6; i++) out.push(obj('cylinder', `Pilar do comboio elevado ${i + 1}`, '#64748b', { x:-15 + i * 6, y:1.7, z:14.5, sx:0.5, sy:5.4, sz:0.5, material:'stone' }));
+  out.push(obj('cube', 'Comboio elevado da cidade', '#0ea5e9', { x:-6, y:5.5, z:14.5, sx:9, sy:1.5, sz:1.6, material:'metal', metallic:0.4, emissive:0.25, objective:'Comboio elevado decorativo a passar por cima da cidade' }));
+  for (const [x, z] of [[-6.8, -2.6], [6.8, -2.6], [-6.8, 4.6], [6.8, 4.6]] as const)
+    out.push(obj('cylinder', `Candeeiro da cidade ${x < 0 ? 'O' : 'E'}${z < 0 ? 'S' : 'N'}`, '#fde68a', { x, y:1.2, z, sx:0.18, sy:4.4, sz:0.18, emissive:0.7, material:'metal' }));
+  return out;
+}
+
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
   // penáltis mesmo atrás da bola na marca (antes nascia longe).
-  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : { x:0, z:0 }; // v291 nasce junto à bola do campo voxel
+  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
   const out: Object3D[] = [{ ...player, x:spawn.x, z:spawn.z, y:0, rx:0, rz:0, sx:1, sy:1, sz:1, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
     objective: bp.objective }];
+  if (bp.genre === 'city') { out.push(...cityObjects()); return out; } // v297 cidade viva
   if (bp.sceneKind.startsWith('endless-metro')) {
     for (const lane of [-1, 0, 1]) {
       const x = lane * 1.7;
@@ -655,7 +717,7 @@ export function applyBlueprintToProject(project: Studio3DProject, bp: GameBluepr
       customRules:[`Plano do jogo manda: ${bp.layout}`], logic:nextLogic }),
     updatedAt:Date.now() });
 }
-const GENRE_LABEL_PT: Record<string,string> = { endless:'Corrida infinita no metro', fishing:'Pesca', sandbox:'Sandbox voxel', sports:'Futebol', racing:'Corrida/kart', platform:'Plataformas 3D', fps:'Shooter FPS', survival:'Sobrevivência', fighting:'Luta', puzzle:'Puzzle/labirinto', adventure:'Aventura' };
+const GENRE_LABEL_PT: Record<string,string> = { endless:'Corrida infinita no metro', fishing:'Pesca', sandbox:'Sandbox voxel', sports:'Futebol', racing:'Corrida/kart', platform:'Plataformas 3D', fps:'Shooter FPS', survival:'Sobrevivência', fighting:'Luta', puzzle:'Puzzle/labirinto', adventure:'Aventura', city:'Cidade / mundo aberto' }; // v297
 const ENV_LABEL_PT: Record<string,string> = { plains:'planície/campo de relva', forest:'floresta', mountains:'montanhas', desert:'deserto', snow:'neve', island:'ilha/lago', city:'cidade', canyon:'cânion', arena:'arena fechada' }; // v293
 const SYSTEM_LABEL_PT: Record<string,string> = { coins:'moedas', health:'vida', ammo:'munições', weapons:'armas', inventory:'inventário', shop:'loja', settings:'definições', minimap:'minimapa', gps:'GPS', chat:'chat do jogo', spectator:'espectador', teams:'equipas', killFeed:'feed de abates', powerups:'power-ups', missions:'missões', stamina:'fôlego', cover:'cobertura', nameplates:'nomes sobre personagens', score:'pontos/contador', checkpoint:'checkpoint' };
 export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): string {
@@ -691,12 +753,13 @@ export function blueprintMessage(bp: GameBlueprint, project?: Studio3DProject): 
     verified = `• Verificado na cena aplicada: chão da arena ${mark(names.includes('Chão da arena FPS'))} · ${walls}/4 paredes · spawn ${mark(names.includes('Spawn do jogador'))} · ${covers} coberturas · munições ${mark(names.some((n) => /munições da arena/.test(n)))} · ${foes.length} inimigos (mais perto a ${minFoe.toFixed(0)} m do spawn) · ambiente ${normalizeWorld3D(project.world).environment === 'arena' ? 'arena fechada, sem árvores/água ✓' : 'NÃO é arena ✗'}.`;
   }
   // v295: rótulo nasce da cena/género reais, nunca do ambiente herdado
-  const sceneEnvLabel = bp.variant === 'survival-waves' ? 'arena fechada de sobrevivência (ondas)' : bp.genre === 'fps' || bp.genre === 'survival' ? 'arena fechada' : bp.genre === 'sports' ? 'campo de relva' : bp.sceneKind === 'fishing' ? 'lago/cais' : bp.sceneKind.startsWith('endless-metro') ? 'túnel de metro fechado' : bp.genre === 'sandbox' ? 'mundo voxel' : bp.genre === 'racing' ? 'pista fechada' : bp.genre === 'platform' ? 'plataformas' : bp.genre === 'fighting' ? 'ringue' : bp.genre === 'puzzle' ? 'labirinto' : ENV_LABEL_PT[bp.environment] || 'cenário do género';
+  const sceneEnvLabel = bp.variant === 'survival-waves' ? 'arena fechada de sobrevivência (ondas)' : bp.genre === 'fps' || bp.genre === 'survival' ? 'arena fechada' : bp.genre === 'sports' ? 'campo de relva' : bp.sceneKind === 'fishing' ? 'lago/cais' : bp.sceneKind.startsWith('endless-metro') ? 'túnel de metro fechado' : bp.genre === 'sandbox' ? 'mundo voxel' : bp.genre === 'racing' ? 'pista fechada' : bp.genre === 'platform' ? 'plataformas' : bp.genre === 'fighting' ? 'ringue' : bp.genre === 'puzzle' ? 'labirinto' : bp.genre === 'city' ? 'cidade viva com trânsito' : ENV_LABEL_PT[bp.environment] || 'cenário do género';
+  const cityVerified = bp.genre === 'city' && project?.objects?.length ? (()=>{const names=project.objects.map((o)=>o.name);const cars=project.objects.filter((o)=>/Carro NPC/.test(o.name)).length;const peds=project.objects.filter((o)=>/^Peão/.test(o.name)).length;const lights=project.objects.filter((o)=>o.kind==='traffic-light').length;const shops=CITY_SHOPS.filter((n)=>names.some((x)=>x.includes(n))).length;return `• Cidade verificada na cena: ruas em grelha ${names.some((n)=>/Rua /.test(n))?'✓':'✗ falta'} · ${shops} lojas nomeadas · ${lights} semáforos · ${cars} carros NPC em rotas (param no vermelho, travam por peões) · ${peds} peões nos passeios · comboio elevado ${names.some((n)=>/Comboio elevado/.test(n))?'✓':'✗ falta'} · o teu carro ${names.some((n)=>/O teu carro/.test(n))?'✓ (Y entra/sai)':'✗ falta'}.`;})() : ''; // v297 só o verificado
   const wavesVerified = bp.variant === 'survival-waves' && project?.objects?.length ? `• Ondas verificadas na cena: sistema de ondas ligado · onda ${bp.variables.onda ?? 1} · ${project.objects.filter((o) => o.role === 'enemy' && o.visible).length} inimigos da onda · portão das ondas ${project.objects.some((o) => o.name === 'Portão de entrada das ondas') ? '✓' : '✗ falta'} · reabastecimento entre ondas ${project.objects.some((o) => /entre ondas/.test(o.name)) ? '✓' : '✗ falta'} · contador de onda/inimigos restantes no HUD.` : '';
   return [
     `🧩 **${bp.title} · ${GENRE_LABEL_PT[bp.genre] || 'Jogo'} em ${sceneEnvLabel}** — plano aplicado à cena · tentativa ${bp.attempt}: ${sim.detail}`,
     `• Mapa do plano: ${bp.layout}`,
-    verified, wavesVerified,
+    verified, wavesVerified, cityVerified,
     `• Câmara ${cameraLabel} · objetivo: ${bp.objective}`,
     `• ${counts}`,
     `• Só sistemas deste jogo ligados: ${on || 'nenhum extra'}. Desligados: ${off}.`,
@@ -750,6 +813,7 @@ export function validateBlueprintEcs(): boolean {
     && (()=>{const footBp=buildGameBlueprint('cria futebol completo','adventure','plains',[]);const foot=applyBlueprintToProject(base,footBp);const player=foot.objects.find(o=>o.role==='player')!;const ball=foot.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(footBp,foot);return foot.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===10&&Math.hypot(player.x-ball.x,player.z-ball.z)<2&&footBp.entities.some(e=>/5|Tua equipa/.test(e.name))&&msg.includes('10 jogadores (5 contra 5)')&&!/sports em plains|killFeed|nameplates/.test(msg)&&new Set(foot.objects.map(o=>o.name)).size===foot.objects.length;})() // v290 futebol 5v5 spawn junto à bola
     && (()=>{const triBp=buildGameBlueprint('cria Minecraft + futebol + shooter com blocos campo bola balizas arena pistola inimigos','adventure','plains',[{title:'Voxel sandbox building',url:'https://example.com/a',origin:'FreeToGame',snippet:'minecraft voxel block crafting'},{title:'Soccer stadium',url:'https://example.com/b',origin:'FreeToGame',snippet:'soccer football ball stadium'},{title:'Arena shooter FPS',url:'https://example.com/c',origin:'FreeToGame',snippet:'shooter fps arena gun pistola'}]);const tri=applyBlueprintToProject(base,triBp);const tn=tri.objects.map(o=>o.name);const pl=tri.objects.find(o=>o.role==='player')!;const foes=tri.objects.filter(o=>/Inimigo shooter/.test(o.name));return triBp.variant==='sandbox-football-shooter'&&triBp.sources.length===3&&tn.includes('Bola de futebol')&&tn.some(n=>/Bloco de relva/.test(n))&&tn.some(n=>/Arena shooter|arena shooter/.test(n))&&foes.length===3&&foes.every(o=>Math.hypot(o.x-pl.x,(o.z||0)-(pl.z||0))>10)&&triBp.relevant.ammo&&triBp.relevant.weapons&&triBp.relevant.teams&&triBp.relevant.inventory&&tri.game?.controlProfile==='sandbox-sports-shooter'&&tri.game?.logic?.systems.ammoEnabled===true&&tri.game?.logic?.systems.teamsEnabled===true&&tri.game?.logic?.systems.roundTimerSeconds===180&&tri.game?.logic?.variables.golos===0&&tri.game?.logic?.variables.inimigos_abatidos===0&&new Set(tn).size===tn.length;})() // v292 triplo cena/sistemas/controlos
     && (()=>{const fpsBp=buildGameBlueprint('cria um jogo de tiro FPS arena fechada','adventure','forest',[]);const fps=applyBlueprintToProject(applyBlueprintToProject(base,buildGameBlueprint('jogo de pesca no lago','fishing','island',[])),fpsBp);const fn=fps.objects.map(o=>o.name);const msg=blueprintMessage(fpsBp,fps);const w=normalizeWorld3D(fps.world);return fpsBp.genre==='fps'&&fpsBp.environment==='arena'&&fn.includes('Chão da arena FPS')&&fn.filter(n=>/^Parede .* da arena$/.test(n)).length===4&&fn.includes('Spawn do jogador')&&fn.filter(n=>/^Cobertura .* da arena$/.test(n)).length>=4&&fn.some(n=>/Caixa de munições da arena/.test(n))&&fps.objects.filter(o=>o.role==='enemy').every(o=>Math.hypot(o.x,o.z||0)>10)&&w.environment==='arena'&&w.height===0&&w.treeDensity===0&&w.waterLevel===-1&&msg.includes('Verificado na cena aplicada')&&msg.includes('4/4 paredes')&&msg.includes('arena fechada')&&new Set(fn).size===fn.length;})() // v293 arena FPS real, sem herdar floresta/ilha
+    && (()=>{const cityBp=buildGameBlueprint('cria já, sem perguntas, uma cidade viva com carros, trânsito, semáforos e peões','adventure','forest',[]);const city=applyBlueprintToProject(base,cityBp);const cn=city.objects.map(o=>o.name);const msg=blueprintMessage(cityBp,city);return cityBp.genre==='city'&&cityBp.environment==='city'&&city.game?.controlProfile==='city'&&cn.filter(n=>/^Carro NPC/.test(n)).length===4&&cn.filter(n=>/^Peão/.test(n)).length===6&&city.objects.filter(o=>o.kind==='traffic-light').length===16&&cn.some(n=>n==='O teu carro')&&cn.some(n=>/Comboio elevado/.test(n))&&cn.some(n=>/Loja Padaria Sol/.test(n))&&city.game?.logic?.systems.ammoEnabled===false&&city.game?.logic?.systems.teamsEnabled===false&&msg.includes('Cidade verificada na cena')&&msg.includes('cidade viva com trânsito')&&!msg.includes('floresta')&&new Set(cn).size===cn.length;})() // v297 cidade viva
     && buildGameBlueprint('cria Minecraft + futebol sem tiros','adventure','plains',[]).variant==='sandbox-football'
     && (()=>{const penBp=buildGameBlueprint('cria penáltis com guarda-redes','adventure','plains',[]);const pen=applyBlueprintToProject(base,penBp);const player=pen.objects.find(o=>o.role==='player')!;const ball=pen.objects.find(o=>o.name==='Bola de futebol')!;const msg=blueprintMessage(penBp,pen);return penBp.relevant.teams===false&&pen.objects.filter(o=>/Rede /.test(o.name)).length===1&&pen.objects.filter(o=>['player','npc','enemy'].includes(o.role||'')).length===2&&Math.abs(player.z-(ball.z+1.4))<0.01&&msg.includes('tu + guarda-redes')&&!/equipas completas.*ligados|killFeed/.test(msg);})() // v290 penáltis focados
     && (()=>{const fpsBp=buildGameBlueprint('cria já, sem perguntas, um jogo de tiro FPS à noite','adventure','forest',[]);const fps=applyBlueprintToProject(base,fpsBp);const msg=blueprintMessage(fpsBp,fps);const footBp=buildGameBlueprint('cria já, sem perguntas, um jogo de futebol','adventure','island',[]);const foot=applyBlueprintToProject(base,footBp);const fmsg=blueprintMessage(footBp,foot);return msg.includes('em arena fechada')&&!msg.includes('floresta')&&footBp.environment==='plains'&&fmsg.includes('em campo de relva')&&!fmsg.includes('ilha/lago');})() // v295 rótulos do ambiente real

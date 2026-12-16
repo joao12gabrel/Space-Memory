@@ -55,6 +55,9 @@ export function ThreeViewport({ project, frame, camera, quality, imageById, onSt
         const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
         const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
         const SkeletonUtils: AnyObj = await import('three/addons/utils/SkeletonUtils.js');
+        // v297 three-mesh-bvh (MIT) preguiçoso: raycast/colisão precisa em
+        // malhas grandes sem pesar no arranque; falha = raycast normal.
+        try { const aux = await import('../services/auxEngine'); aux.enableBvhRaycast(THREE, await aux.loadMeshBvh()); } catch { /* fallback */ }
         if (disposed) return;
 
         const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true }) // v296 permite fotografar a cena p/ visão IA;

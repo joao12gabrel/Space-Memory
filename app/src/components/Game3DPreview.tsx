@@ -29,7 +29,9 @@ import { vehicleById } from '../services/gameSkins'; // skins-acessorios-armas-v
 import { countdownAt, countdownEnabledFor, countdownWordFor, deathBanner, envMessageDue, type EnvTrigger } from '../services/gamePresentation'; // morte-mensagens-ambiente-contagem-publico-v232
 import { defaultPerspectiveFor, findCoverSpot, nameplate, perspectiveLabel, type Perspective } from '../services/gameView'; // v235
 import { loadAudioProfile, playGameAudio, saveAudioProfile, startSceneAudio, stopSceneAudio, type AudioEvent } from '../services/gameAudio'; // audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204
-import { recordTestFeedback } from '../services/gameCamera'; // v256 feedback de cada teste
+import { recordTestFeedback } from '../services/gameCamera';
+import { carRoutePoints, pedestrianRoutePoints, stepPedestrian, stepTrafficCar } from '../services/cityLife'; // v297 cidade viva
+import { loadYuka, yukaSteeringVelocity } from '../services/auxEngine'; // v297 Yuka preguiçoso // v256 feedback de cada teste
 
 interface Runtime {
   body:PhysicsBody;dir:number;score:number;lives:number;health:number;camX:number;camY:number;camZ:number;
@@ -44,7 +46,7 @@ interface Runtime {
   activeId:string;weaponIndex:number;weaponSwapUntil:number;swapStart:number;pendingSwapId:string;swapApplied:boolean;faceRy:number; // v223
   spectator:boolean;spectatorId:string;freeCam:boolean;freeX:number;freeZ:number;diedAt:number;respawnAt:number;dead:boolean; // v224 espectador/respawn
   ammo:AmmoState;ammoByWeapon:Map<number,AmmoState>;feed:KillFeedEntry[];checkpoint:{x:number;z:number;label:string}|null;
-  powerCollected:Map<string,number>;brainAttackAt:Map<string,number>;speedUntil:number;jumpUntil:number;roundEnded:boolean;
+  powerCollected:Map<string,number>;brainAttackAt:Map<string,number>;cityWp:Map<string,number>;yuka:unknown;speedUntil:number;jumpUntil:number;roundEnded:boolean;
   vehicleId:string;vehicles:Map<string,{x:number;z:number;ry:number}>; // v229 conduzir
   envLast:Map<string,number>;envLastAny:number;envCheckAt:number;deathReason:string; // v232
   fishState:'idle'|'cast'|'bite';fishBiteAt:number;fishEscapeAt:number;goalAt:number; // v283 pesca/golo
@@ -214,7 +216,7 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
     const rt:Runtime={body:makePhysicsBody(player.x,groundY,player.z||0,0.34,halfHeight),dir:1,score:0,lives:game.lives,health:logic.hud.healthMax,
       camX:player.x,camY:groundY+0.8,camZ:player.z||0,
       collected:new Set(),enemyDir:1,enemyOffset:0,enemyKnock:0,actors:new Map(),invincibleUntil:(profileId==='fps'||profileId==='survival'||hybridShooter)?performance.now()+3500:0,attackUntil:0,attackStartedAt:0,attackSide:0,animalSoundAt:0,trafficWarnAt:0,
-      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...((profileId==='sports'||profileId==='sandbox-sports'||profileId==='sandbox-sports-shooter')?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
+      attackReadyAt:0,message:'',messageUntil:0,cameraYaw:game.cameraYaw??0,cameraMode:sanitizeCameraFollowMode(game.cameraFollowMode),faceVx:0,faceVz:-1,state:'playing',distance:0,lane:0,hitIds:new Set(),particles:[],shakeAt:-9999,shakePower:0,wasAirborne:false,fallSpeed:0,trailAt:0,coins:0,elapsed:0,firedRules:new Set(),timerLast:new Map(),blueprintVars:{...((profileId==='sports'||profileId==='sandbox-sports'||profileId==='sandbox-sports-shooter')?{golos:0}:{}),...(profileId==='fishing'?{peixes:0}:{}),...logic.variables},blueprintLast:0,speedMul:1,jumpMul:1,gpsReached:false,gaitPhase:0,footSide:0,inWater:false,deepWater:false,deepSeconds:0,lavaWarnAt:0,waterWarnAt:0,activeId:player.id,weaponIndex:profileId==='fps'||logic.systems.ammoEnabled?3:0,weaponSwapUntil:0,swapStart:0,pendingSwapId:'',swapApplied:false,faceRy:180,spectator:false,spectatorId:'',freeCam:false,freeX:player.x,freeZ:player.z||0,diedAt:0,respawnAt:0,dead:false,ammo:makeAmmo(logic.systems),ammoByWeapon:new Map(),feed:[],checkpoint:null,powerCollected:new Map(),brainAttackAt:new Map(),cityWp:new Map(),yuka:null,speedUntil:0,jumpUntil:0,roundEnded:false,vehicleId:'',vehicles:new Map(project.objects.filter(o=>o.kind==='vehicle').map(o=>[o.id,{x:o.x,z:o.z||0,ry:o.ry||0}])),envLast:new Map(),envLastAny:-99999,envCheckAt:0,deathReason:'',doors:new Map(project.objects.filter(o=>o.kind==='house').map(o=>[o.id,o.doorOpen===true])),stamina:100,staminaMul:1,breathAt:0,enemyAlertAt:-99999,talked:new Set(),defeated:0,missionDone:new Set(),missionLabel:'',inHouse:false,underground:false,cheatsOn:new Set(sanitizeCheats(logic.cheats).active||[]),cheatCar:false,fishState:'idle',fishBiteAt:0,fishEscapeAt:0,goalAt:0}; // v237+v245
 
     // v220 spawn NPC/inimigos: fixo no ponto marcado ou aleatório no raio,
     // nunca em cima do jogador; cada um com posição/comportamento próprios.
@@ -451,6 +453,18 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
           desiredVx=rel.vx;desiredVz=rel.vz;
           if(desiredVx<-0.1)rt.dir=-1;else if(desiredVx>0.1)rt.dir=1;
         }
+        if(!rt.yuka){rt.yuka='loading';loadYuka().then(y=>{rt.yuka=y||'off';}).catch(()=>{rt.yuka='off';});} // v297 Yuka só quando o jogo corre
+        // v297 trânsito NPC: carros em rotas param no vermelho e travam por peões/jogador
+        if(profileId==='city'){
+          const route=carRoutePoints(true);
+          const obstacles=[{x:rt.body.x,z:rt.body.z},...[...rt.actors.values()].filter(a=>!a.dead).map(a=>({x:a.x,z:a.z}))];
+          for(const o of project.objects.filter(x=>x.kind==='vehicle'&&x.role==='npc'&&x.visible&&rt.vehicleId!==x.id)){
+            const vs=rt.vehicles.get(o.id)||{x:o.x,z:o.z||0,ry:o.ry||0};
+            const step=stepTrafficCar({x:vs.x,z:vs.z,wp:rt.cityWp.get(o.id)??1},route,dt,now/1000,obstacles);
+            rt.cityWp.set(o.id,step.wp);
+            rt.vehicles.set(o.id,{x:step.x,z:step.z,ry:step.ry});
+          }
+        }
         // npc-ia-local-menus-agua-controlos-v225: cérebros locais por género (sem API)
         for(const o of project.objects.filter(a=>isActorCharacter(a)&&a.id!==rt.activeId)){ // v236 animais/GLB NPC tambem com cerebro
           const st=rt.actors.get(o.id); if(!st||st.dead)continue;
@@ -460,6 +474,16 @@ export function Game3DPreview({ project: projectIn, gallery, onClose }: {
             health:st.health,seed:st.seed,nowMs:now,speed:(o.kind==='animal'?animalById(o.animalKind).speed:o.role==='enemy'?game.enemySpeed:0.85)*(o.actorSpeed??1),
             goalX:logic.gpsX,goalZ:logic.gpsZ,itemX:item?.x,itemZ:item?.z});
           st.vx=brain.vx+st.vx*0.35;st.vz=brain.vz+st.vz*0.35;
+          if(profileId==='city'&&/peão|peao/i.test(`${o.name} ${o.objective||''}`)){ // v297 peões nos passeios
+            const others=[...rt.actors.entries()].filter(([id,a])=>id!==o.id&&!a.dead).map(([,a])=>({x:a.x,z:a.z}));
+            const ped=stepPedestrian({x:st.x,z:st.z,wp:rt.cityWp.get(o.id)??1},pedestrianRoutePoints(st.seed),dt,others);
+            rt.cityWp.set(o.id,ped.wp);st.vx=ped.vx;st.vz=ped.vz;
+          }else if(rt.yuka&&typeof rt.yuka==='object'){ // v297 steering Yuka: chegada suave + separação
+            const neighbors=[...rt.actors.entries()].filter(([id,a])=>id!==o.id&&!a.dead).map(([,a])=>({x:a.x,z:a.z}));
+            const speedNow=Math.max(0.6,Math.hypot(brain.vx,brain.vz));
+            const yv=yukaSteeringVelocity(rt.yuka as never,{x:st.x,z:st.z,vx:st.vx,vz:st.vz},{x:brain.targetX,z:brain.targetZ},neighbors,speedNow);
+            if(yv&&(Math.abs(brain.vx)>0.05||Math.abs(brain.vz)>0.05)){st.vx=yv.vx;st.vz=yv.vz;}
+          }
           { // v238 Recast: se o caminho direto cruza solido, segue waypoints
             const speedNow=Math.hypot(brain.vx,brain.vz);
             if(nav&&speedNow>0.05&&segmentCrossesObstacle({x:st.x,z:st.z},{x:brain.targetX,z:brain.targetZ},navObstacles)){
