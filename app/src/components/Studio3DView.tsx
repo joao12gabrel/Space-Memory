@@ -1,8 +1,9 @@
+// painel-studio-essencial-v307: só o essencial, profissional e funcional — cena primeiro, sem duplicados.
 // studio-3d-blender-v184: viewport/outliner/propriedades/timeline estilo
 // Blender, leve para o telemóvel. Arrastar orbita; timeline reproduz
 // animações e keyframes; personagens vêm da galeria ou do chat.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Menu, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Unlock, Video, Wrench, X } from 'lucide-react'; // vida-camara-reorganizado-v193
+import { Box, Copy, Download, Eye, EyeOff, Gamepad2, KeyRound, Lock, Pause, Play, Plus, RotateCcw, Sparkles, Trash2, Unlock, Video, Wrench } from 'lucide-react'; // vida-camara-reorganizado-v193
 import type { GalleryItem } from '../types/spaceMemory';
 import { galleryItemLabel } from '../services/chatGalleryTasks';
 import { SpriteStudioPanel } from './SpriteStudioPanel'; // sprites-licenciados-pintar-js3d-v185
@@ -74,8 +75,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   }, [notice]);
   // v221 biomas-zonas-sem-chip: mensagem do personagem no topo REMOVIDA (ecrã limpo)
   const selectedIdRef = useRef<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false); // vida-camara-reorganizado-v193
   const [workspace, setWorkspace] = useState('Cena');
+  const [showMore, setShowMore] = useState(false); // v307 painel mínimo: resto atrás de um único Mais
   const [lifeMode, setLifeMode] = useState<'cinematic'|'orbit'|'dolly'|'still'>('cinematic');
   const [ambient, setAmbient] = useState(true);
   const [lifeTick, setLifeTick] = useState(0);
@@ -111,7 +112,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
       root.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }));
   };
-  const goWorkspace = (label: string, id: string) => { setWorkspace(label); setMenuOpen(false); scrollToSection(id); }; // vida-camara-reorganizado-v193
+  const goWorkspace = (label: string, id: string) => { setWorkspace(label); if (!['studio3d-cena','studio3d-jogo','studio3d-biblioteca','studio3d-outliner','studio3d-propriedades'].includes(id)) setShowMore(true); scrollToSection(id); }; // v307 separador abre o Mais // vida-camara-reorganizado-v193
   // v200: vida sem mexer o mundo de um lado para o outro — respiração mínima.
   const displayCamera = normalizeCamera(lifeMode === 'still' ? camera : {
     yaw: camera.yaw + Math.sin(lifeTick / 42) * (lifeMode === 'orbit' ? 3.5 : 1.1),
@@ -352,12 +353,10 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
   return (
     <div id="studio3d-root" className="h-full overflow-y-auto overscroll-contain scroll-pt-[118px] [scrollbar-gutter:stable]" data-scroll="auditoria-total-v207 scroll-fim-viewport-proporcao-auditoria-v206 bg-[#1b1b1b] text-zinc-100" ref={rootRef} data-studio3d="scroll-fim-viewport-proporcao-auditoria-v206 glb-endireitar-camara-closeup-audio-v205 audio-skill-adaptativa-fontes-unificadas-ceu-sol-v204 scene-document-commandbus-glb-preflight-credits-v203 motor-realista-webgl-godot-v202 controles-generos-fontes-jogo-animacao-ia-v201 fisicas-terreno-camara-sprites-3ias-v200 ai-sandbox-compilar-testar-v198 glb-datasets-gamestudio-ai-v197 graficos-3d-limpos-fullscreen-bola-v196 studio-3d-blender-v184 sprites-licenciados-pintar-js3d-v185 yaw-null-personagem-real-menus-v186 jogo-3d-chat-preview-v187 skill-3d-inteligente-v188 biblioteca-jogos-guardados-v189 preview-fullscreen-controlos-v190 texturas-materiais-animacao-realista-v191 assets-texturas-licenciados-v192 vida-camara-reorganizado-v193 mundo-grande-terreno-ambientes-v194 mundo-infinito-loop-mapa-ia-viewport-v195">
       <style>{`#studio3d-root button{min-height:44px}#studio3d-root input:not([type=range]):not([type=color]):not([type=checkbox]),#studio3d-root select,#studio3d-root summary{min-height:44px}#studio3d-root input[type=range]{min-height:36px}#studio3d-root section[id],#studio3d-root div[id^=studio3d-]{scroll-margin-top:118px}#studio3d-root:fullscreen{background:#111;overflow-y:auto}#studio3d-cena:fullscreen{background:#050807;display:flex;flex-direction:column;padding:0;border:0;border-radius:0}#studio3d-cena:fullscreen canvas{flex:1;height:auto!important;min-height:0;border-radius:0}`}</style>
-      <div className="sm-studio-wrap max-w-7xl mx-auto p-3 space-y-3 pb-28"> {/* v206 folga p/ fim alcançável acima da nav */}
+      <div className="sm-studio-wrap max-w-7xl mx-auto p-3 pb-28 flex flex-col gap-3"> {/* v206 folga p/ fim alcançável acima da nav */}
         {/* vida-camara-reorganizado-v193: topbar única + hambúrguer agrupado */}
-        <header className="sm-studio-header sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
+        <header className="sm-studio-header order-1 sticky top-0 z-30 -mx-1 px-1 py-1.5 bg-[#151515]/95 backdrop-blur rounded-2xl border border-white/10">
           <div className="flex items-center gap-2">
-            <button type="button" aria-label="Abrir menu do Estúdio 3D" aria-expanded={menuOpen} onClick={() => setMenuOpen((v)=>!v)}
-              className="min-h-[46px] min-w-[46px] rounded-xl bg-white/8 grid place-items-center">{menuOpen ? <X className="w-5 h-5"/> : <Menu className="w-5 h-5"/>}</button>
             <div className="min-w-0 flex-1">
               <h2 className="text-sm sm:text-base font-black flex items-center gap-1.5 truncate"><Box className="w-5 h-5 text-orange-400 shrink-0" /> Estúdio Jogo 3D <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-full bg-orange-400/15 text-orange-200">vivo · chat programa</span></h2>
               <p className="text-[10px] text-zinc-400 truncate">{workspace} · {project.objects.length} objetos · {selected ? `selecionado: ${selected.name}` : 'sem seleção'} · frame {frame+1}/{project.durationFrames}</p>
@@ -367,57 +366,35 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[46px] px-3 rounded-xl bg-orange-400 text-orange-950 font-black text-xs flex items-center gap-1.5">
               {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}<span className="hidden sm:inline">{playing ? 'Pausar' : 'Reproduzir'}</span>
             </button>
-            <button type="button" onClick={() => openFullscreen()} aria-label="Estúdio em tela cheia" className="min-h-[46px] px-3 rounded-xl bg-cyan-300 text-cyan-950 font-black text-xs">⛶<span className="hidden sm:inline"> Estúdio</span></button>
             <button type="button" onClick={() => { snapshotBeforeEdit(project, 'Antes de gerar outro mapa'); const gen = generateClosedMap(project); update(gen.project); setSnapshotTick((t) => t + 1); setNotice(`🎲 ${gen.summary}`); }}
               className="min-h-[42px] px-3 rounded-lg bg-amber-400 text-amber-950 text-xs font-black">🎲 Gerar mapa</button>
             <button type="button" onClick={onPreviewGame} className="min-h-[46px] px-3 rounded-xl bg-emerald-400 text-emerald-950 font-black text-xs flex items-center gap-1.5">
               <Gamepad2 className="w-4 h-4" /><span className="hidden sm:inline">Pré-visualizar</span><span className="sm:hidden">Jogar</span>
             </button>
           </div>
-          <nav aria-label="Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
+          <nav aria-label="Menu agrupado do Estúdio 3D · Workspaces do Estúdio 3D" className="mt-1.5 flex gap-1 overflow-x-auto pb-0.5">
             {([['Cena','studio3d-cena'],['🌍 Mundo','studio3d-mundo'],['Modelação','studio3d-outliner'],['Animação','studio3d-animacao'],['Jogo','studio3d-jogo'],['👕 Skins','studio3d-skins'],['Assets','studio3d-assets'],['🎮 Game Studio AI','studio3d-gamestudio'],['Sprites','studio3d-sprites'],['🎮 Projetos de jogos','studio3d-biblioteca'],['Exportar','studio3d-exportar']] as const).map(([label,id])=>(
               <button key={label} type="button" aria-pressed={workspace===label} onClick={()=>goWorkspace(label,id)}
                 className={`shrink-0 min-h-[38px] px-3 rounded-lg text-xs font-black ${workspace===label?'bg-orange-400 text-orange-950':'bg-white/6 text-zinc-200'}`}>{label}</button>
             ))}
           </nav>
-          {menuOpen && (
-            <div className="mt-2 max-h-[calc(100dvh-196px)] overflow-y-auto overscroll-contain pr-0.5 pb-2 [scrollbar-gutter:stable]" aria-label="Menu agrupado do Estúdio 3D"> {/* v206 menu sticky maior que ecrã: scroll próprio até ao fim */}<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {([
-                ['✨ Criar',[['🌍 Mundo/terreno','studio3d-mundo'],['Personagem real','studio3d-personagem'],['Sprites','studio3d-sprites'],['Assets/Texturas','studio3d-assets'],['🎮 Game Studio AI / GLB','studio3d-gamestudio']]],
-                ['🎬 Cena',[['Viewport','studio3d-cena'],['Outliner/camadas','studio3d-outliner'],['Propriedades','studio3d-propriedades'],['Timeline','studio3d-animacao']]],
-                ['🎮 Jogo',[['Regras/controlos','studio3d-jogo'],['🎮 Projetos de jogos','studio3d-biblioteca']]],
-                ['⚙️ Sistema',[['SLM/exportar','studio3d-exportar'],['Ajuda no chat','studio3d-exportar']]],
-              ] as const).map(([title,items])=>(
-                <div key={title} className="rounded-xl bg-black/35 border border-white/10 p-2">
-                  <p className="text-[11px] font-black text-orange-200 mb-1">{title}</p>
-                  {items.map(([label,id])=><button key={label} type="button" onClick={()=>goWorkspace(label,id)} className="block w-full min-h-[40px] text-left px-2 rounded-lg hover:bg-white/8 text-xs font-semibold">{label}</button>)}
-                </div>
-              ))}
-              </div>
-              <button type="button" onClick={() => setMenuOpen(false)} className="mt-2 w-full min-h-[44px] rounded-xl bg-white/8 text-xs font-black">✕ Fechar menu (fim do menu)</button>
-            </div>
-          )}
         </header>
         <input aria-label="Nome da cena 3D" value={project.name} onChange={(e) => update({ ...project, name: e.target.value.slice(0, 44) })}
-          className="sm-studio-name md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
+          className="sm-studio-name order-2 md:hidden w-full min-h-[42px] rounded-xl bg-white/5 border border-white/10 px-3 text-sm" />
         {/* npc-ia-local-menus-agua-controlos-v225: sem mensagem/aviso no topo do estúdio */}
-        <details className="rounded-2xl border border-white/10 bg-black/30 p-3">
+        <div className="order-9"><button type="button" aria-expanded={showMore} onClick={() => setShowMore((v) => !v)} className="w-full min-h-[44px] rounded-2xl border border-white/10 bg-black/30 text-xs font-black text-zinc-300">{showMore ? '▴ Menos ferramentas' : '▾ Mais ferramentas (mundo, skins, assets, animação, exportar…)'}</button></div>
+        <details className="order-20 rounded-2xl border border-white/10 bg-black/30 p-3">
           <summary className="cursor-pointer text-xs font-black min-h-[36px] flex items-center">🧭 Como funciona cada parte (e o chat faz tudo)</summary>
           <div className="mt-2 grid gap-1.5 text-[11px] leading-relaxed text-zinc-300 sm:grid-cols-2">
-            <p><b>🎬 Cena/viewport</b> — imagem grande do jogo; arrasta orbita, pinça zoom, ⛶ tela cheia.</p>
-            <p><b>🌍 Mundo</b> — terreno, ambientes, infinito em loop e mapa por descrição.</p>
-            <p><b>🧍 Personagens</b> — quadrada, ⚽ bola, ou personalizada da galeria/importada/licenciada.</p>
-            <p><b>📁 Outliner</b> — camadas/objetos: mostrar, ocultar, bloquear, selecionar.</p>
-            <p><b>🎛️ Propriedades</b> — posição, rotação, escala, cor, textura/material e papel no jogo.</p>
-            <p><b>🎬 Timeline</b> — play/pausa, frames, FPS e keyframes ◆ de animação.</p>
-            <p><b>🎮 Jogo</b> — regras, vidas, pontos, câmara, controlos/gamepad e pré-visualizar.</p>
-            <p><b>🧱 Assets/Sprites</b> — pesquisa licenciada de texturas, objetos e personagens; importar/galeria.</p>
-            <p><b>📚 Biblioteca</b> — guardar/abrir jogos em pastas com referências.</p>
-            <p><b>🧭 SceneDocument/CommandBus</b> — snapshot/restore/undo seguro, export/import validado e recibos auditáveis; GLB passa preflight e a guarda de créditos evita loops.</p><p><b>⬇ Exportar</b> — HTML jogável offline, ZIP PWA instalável, ZIP Capacitor para compilar APK, SceneDocument JSON, OBJ, HTML animado, Godot (project.godot + cena + GDScript) e código JS do mundo em sandbox.</p><p><b>🌄 Realista HD (Three.js)</b> — GLB original com texturas PBR, skinning e clips de animação, terreno detalhado com água/pássaros/nuvens/sol e sombras (threejs-glb-texturas-skinning-v208); 🧊 Voxel mantém os blocos. Qualidade Leve/Realista/Ultra telemóvel. Pelo chat: “modo realista”, “modo voxel”, “exporta para Godot”.</p>
+            <p><b>🎬 Cena</b> — o jogo; arrasta orbita, pinça zoom, ⛶ tela cheia. <b>🎲 Gerar mapa</b> faz mapa novo do género.</p>
+            <p><b>🎮 Jogo</b> — híbrido/sugestões, blueprint, voltar atrás/refazer, feedback, regras e controlos.</p>
+            <p><b>📚 Projetos</b> — guardar, abrir, remix e fechar. <b>🌍 Mundo</b> — terreno e ambientes.</p>
+            <p><b>🧱 Modelação/Assets/Skins</b> — objetos, texturas licenciadas, personagens e acessórios.</p>
+            <p><b>⬇ Exportar</b> — HTML jogável, PWA, Capacitor, Godot e código do mundo em sandbox.</p>
+            <p>Pelo chat fazes tudo: “cria um FPS”, “muda a arma”, “pré-visualizar jogo”.</p>
           </div>
-          <p className="mt-2 text-[11px] text-zinc-400">Pelo chat: “cria uma personagem bola”, “/assets personagem gato”, “mundo infinito”, “câmara 45 graus”, “programa o jogo…”, “pré-visualizar jogo”.</p>
         </details>
-        <section aria-label="Câmara viva e ambiente" className="rounded-2xl border border-cyan-300/20 bg-gradient-to-r from-cyan-400/10 via-emerald-400/5 to-orange-400/10 p-2.5">
+        <section aria-label="Câmara viva e ambiente" className={`${showMore ? '' : 'hidden '}order-7 rounded-2xl border border-cyan-300/20 bg-gradient-to-r from-cyan-400/10 via-emerald-400/5 to-orange-400/10 p-2.5`}>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-xs font-black flex items-center gap-1.5 mr-1"><Video className="w-4 h-4 text-cyan-300"/> Câmara viva</span>
             {([['cinematic','🎬 Cinematográfica'],['orbit','🌀 Órbita'],['dolly','🔭 Dolly'],['still','⏸ Fixa']] as const).map(([id,label])=>(
@@ -436,7 +413,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
 
         {/* mundo-grande-terreno-ambientes-v194 */}
-        <section id="studio3d-mundo" aria-label="Mundo grande e terreno" className="rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/[.09] via-cyan-400/[.05] to-amber-400/[.07] p-3 space-y-2.5">
+        <section id="studio3d-mundo" aria-label="Mundo grande e terreno" className={`${showMore ? '' : 'hidden '}order-6 rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/[.09] via-cyan-400/[.05] to-amber-400/[.07] p-3 space-y-2.5`}>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-black flex-1">🌍 Mundo grande · terreno & ambientes</h3>
             <span className="text-[11px] font-black px-2.5 py-1 rounded-full bg-emerald-400 text-emerald-950">{worldLabel(project.world)}</span>
@@ -576,7 +553,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </details>
         </section>
 
-        <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Adicionar objeto 3D">
+        <div className={`${showMore ? '' : 'hidden '}order-8 flex gap-1.5 overflow-x-auto pb-1`} aria-label="Adicionar objeto 3D">
           {KINDS.map((kind) => (
             <button key={kind} type="button" onClick={() => addKind(kind)}
               className="shrink-0 min-h-[44px] px-3 rounded-xl bg-white/6 border border-white/10 text-xs font-semibold hover:border-orange-300/50">
@@ -585,7 +562,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           ))}
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
+        <div className="order-3 grid gap-3 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
           {/* Outliner estilo Blender */}
           <section id="studio3d-outliner" aria-label="Outliner 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-2.5 order-2 lg:order-1">
             <h3 className="text-xs font-bold uppercase tracking-wide text-zinc-400">Outliner · camadas</h3>
@@ -611,12 +588,8 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               </div>
             ))}
             <div className="mt-3 space-y-1.5">
-              <p className="text-[11px] text-zinc-400">Câmara / vista</p>
+              <p className="text-[11px] text-zinc-400">Vista</p>
               <div className="flex flex-wrap gap-1.5">
-                {([['Perspetiva', -24, 18], ['Frente', 0, 0], ['Lado', -90, 0], ['Topo', 0, 72]] as const).map(([label, yaw, pitch]) => (
-                  <button key={label} type="button" onClick={() => setCamera((c) => ({ ...c, yaw, pitch }))}
-                    className="min-h-[38px] px-2.5 rounded-lg bg-white/7 text-[11px] font-semibold">{label}</button>
-                ))}
                 <button type="button" onClick={() => update({ ...project, shading: project.shading === 'solid' ? 'wireframe' : 'solid' })}
                   className="min-h-[38px] px-2.5 rounded-lg bg-white/7 text-[11px] font-semibold">
                   {project.shading === 'solid' ? 'Wireframe' : 'Sólido'}
@@ -842,7 +815,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
 
 
         {/* jogo-3d-chat-preview-v187: regras jogáveis sem aba 2D */}
-        <section id="studio3d-jogo" aria-label="Regras do jogo 3D" className="rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/[.08] to-orange-400/[.06] p-3 space-y-3">
+        <section id="studio3d-jogo" aria-label="Regras do jogo 3D" className="order-4 rounded-2xl border border-emerald-300/25 bg-gradient-to-br from-emerald-400/[.08] to-orange-400/[.06] p-3 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-black flex-1 flex items-center gap-2"><Gamepad2 className="w-4 h-4 text-emerald-300" /> Jogo jogável</h3>
             <button type="button" onClick={() => { snapshotBeforeEdit(project, 'Antes de Corrigir jogo'); const repaired = repairGame3D(project); update(repaired.project); setNotice(`🔧 Auto-correção: ${repaired.steps.join('; ')}.`); }}
@@ -1190,7 +1163,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         </section>
 
         {/* Timeline estilo Blender */}
-        <section id="studio3d-animacao" aria-label="Timeline 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3 space-y-2">
+        <section id="studio3d-animacao" aria-label="Timeline 3D" className={`${showMore ? '' : 'hidden '}order-10 rounded-2xl border border-white/10 bg-[#242424] p-3 space-y-2`}>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-bold flex-1">🎬 Timeline</h3>
             <button type="button" onClick={() => setPlaying((p) => !p)} className="min-h-[42px] px-3 rounded-lg bg-orange-400 text-orange-950 text-xs font-bold flex items-center gap-1">
@@ -1221,7 +1194,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         </section>
 
         {/* skins-acessorios-armas-veiculos-fontes-glb-v229 */}
-        <section id="studio3d-skins" aria-label="Skins acessórios e veículos" className="rounded-2xl border border-fuchsia-300/25 bg-gradient-to-br from-fuchsia-400/[.08] via-cyan-400/[.05] to-amber-400/[.07] p-3 space-y-3">
+        <section id="studio3d-skins" aria-label="Skins acessórios e veículos" className={`${showMore ? '' : 'hidden '}order-10 rounded-2xl border border-fuchsia-300/25 bg-gradient-to-br from-fuchsia-400/[.08] via-cyan-400/[.05] to-amber-400/[.07] p-3 space-y-3`}>
           <div>
             <h3 className="text-sm font-black">👕 Menu de skins · acessórios · veículos</h3>
             <p className="text-[11px] text-zinc-400">As skins vestem o herói articulado que anda (braços/pernas/pés). GLB fica só NPC/inimigo. Armas têm pega real na mão. Veículos conduzem-se no jogo com Y. Também pelo chat: “veste o herói de ninja”, “mete um helicóptero”.</p>
@@ -1305,22 +1278,22 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
           </div>
         </section>
 
-        <Assets3DPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} selected={selected} project={project} onUpdateProject={update}
+        <div className={`${showMore ? '' : 'hidden '}order-10`}><Assets3DPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} selected={selected} project={project} onUpdateProject={update}
           onSaveGalleryItem={onSaveGalleryItem} onApplyTexture={applyTexture}
           onAddToScene={(item, asPlayer) => { const added = addGalleryCharacter3D(project, item, asPlayer ? 'bounce' : 'idle', asPlayer ? 'player' : 'prop'); update(added.project); setSelectedId(added.object.id); setNotice(asPlayer ? `🧍 Personagem personalizada “${added.object.name}” é agora o jogador.` : `📦 Asset “${added.object.name}” entrou na cena.`); scrollToSection('studio3d-cena'); }}
-          onNotice={setNotice} />
+          onNotice={setNotice} /></div>
 
-        <GameAudioPanel project={project} onNotice={setNotice} />
-        <GameStudioAiPanel project={project} onUpdate={update} onPreview={onPreviewGame} onNotice={setNotice} onFocusPlayer={closeUpPlayer} />
-        <SceneDocumentPanel project={project} onUpdate={update} onNotice={setNotice} />
-        <div id="studio3d-sprites"><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
+        <div className={`${showMore ? '' : 'hidden '}order-10`}><GameAudioPanel project={project} onNotice={setNotice} /></div>
+        <div className={`${showMore ? '' : 'hidden '}order-10`}><GameStudioAiPanel project={project} onUpdate={update} onPreview={onPreviewGame} onNotice={setNotice} onFocusPlayer={closeUpPlayer} /></div>
+        <div className={`${showMore ? '' : 'hidden '}order-10`}><SceneDocumentPanel project={project} onUpdate={update} onNotice={setNotice} /></div>
+        <div id="studio3d-sprites" className={`${showMore ? '' : 'hidden '}order-10`}><SpriteStudioPanel gallery={gallery} activeProjectId={activeProjectId} stockKeys={stockKeys} scene={project}
           onSaveGalleryItem={onSaveGalleryItem}
           onAddToScene={(item) => { const added = addGalleryCharacter3D(project, item); update(added.project); setSelectedId(added.object.id); }}
           onNotice={setNotice} /></div>
 
 
         {/* v245 cheats OPCIONAIS por jogo */}
-        <section aria-label="Cheats opcionais deste jogo" className="rounded-2xl border border-amber-300/25 bg-amber-400/[.06] p-3 space-y-2">
+        <section aria-label="Cheats opcionais deste jogo" className={`${showMore ? '' : 'hidden '}order-10 rounded-2xl border border-amber-300/25 bg-amber-400/[.06] p-3 space-y-2`}>
           <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-black flex-1">🎮 Cheats deste jogo</h3>
             <button type="button" aria-pressed={sanitizeCheats(project.game?.logic?.cheats).enabled}
               onClick={() => { const cur=sanitizeCheats(project.game?.logic?.cheats); update({ ...project, game:{ ...project.game!, logic:sanitizeGameLogic({ ...project.game?.logic, cheats:{ ...cur, enabled:!cur.enabled, active:cur.enabled?[]:cur.active } }) } }); setNotice(cur.enabled?'🎮 Cheats desligados neste jogo.':'🎮 Cheats ligados só neste jogo — no preview toca 🎮 Cheats ou escreve o código.'); }}
@@ -1333,7 +1306,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
               className="min-h-[40px] w-32 rounded-lg bg-black/40 border border-white/12 px-2 text-sm disabled:opacity-40" /></label>;})}</div>
         </section>
         {/* biblioteca-jogos-guardados-v189 */}
-        <section id="studio3d-biblioteca" aria-label="Projetos de jogos" className="rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
+        <section id="studio3d-biblioteca" aria-label="Projetos de jogos" className="order-5 rounded-2xl border border-amber-300/25 bg-gradient-to-br from-amber-400/[.07] to-transparent p-3 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2"><h3 className="text-sm font-black flex-1">🎮 Projetos de jogos</h3>
             <button type="button" onClick={()=>setConfirmCloseCurrent(v=>!v)} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-black">✕ Fechar jogo atual</button></div>
           {confirmCloseCurrent && <div role="alertdialog" aria-label="Fechar jogo atual" className="rounded-xl border border-red-400/40 bg-red-400/10 p-3 flex flex-wrap items-center gap-2">
@@ -1383,7 +1356,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
         </section>
 
         {/* Galeria + SLM + export */}
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className={`${showMore ? '' : 'hidden '}order-10 grid gap-3 md:grid-cols-2`}>
           <section id="studio3d-personagem" aria-label="Personagens da galeria 3D" className="rounded-2xl border border-white/10 bg-[#242424] p-3">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold flex-1">🧍 Personagem real da galeria</h3>
@@ -1435,7 +1408,7 @@ export function Studio3DView({ gallery, activeProjectId, stockKeys, onSaveGaller
             <details className="rounded-lg bg-black/25 border border-white/8 p-2"><summary className="text-[11px] font-bold cursor-pointer">Ajuda e comandos do chat</summary><pre className="mt-2 text-[10px] leading-relaxed text-zinc-400 whitespace-pre-wrap max-h-36 overflow-y-auto">{STUDIO3D_HELP}</pre></details>
           </section>
         </div>
-        <div className="rounded-2xl border border-white/10 bg-black/30 p-3 text-center space-y-2"> {/* v206 fim alcançável */}
+        <div className="order-30 rounded-2xl border border-white/10 bg-black/30 p-3 text-center space-y-2"> {/* v206 fim alcançável */}
           <p className="text-xs font-black">🏁 Fim do Estúdio 3D</p>
           <p className="text-[11px] text-zinc-400">Chegaste ao fim — scroll completo até cá abaixo. Pelo chat fazes tudo sem descer: “/ideias”, “pré-visualizar jogo”, “valida o jogo com as 3 IAs”.</p>
           <button type="button" onClick={() => rootRef.current?.scrollTo({ top: 0, behavior: 'smooth' })} className="min-h-[44px] px-4 rounded-xl bg-orange-400 text-orange-950 text-xs font-black">⬆ Voltar ao topo / viewport</button>
