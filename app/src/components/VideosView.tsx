@@ -1,14 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, ListVideo, Plus, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, Library, ListVideo, PenLine, Plus, Sparkles, Square, CheckSquare, ThumbsDown, ThumbsUp, Trash2, Upload } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
 import type { GalleryItem } from '../types/spaceMemory';
 import {
-  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention,
+  VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_LIBRARY_FILTERS, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, videoTrainingSummary,
   clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage,
-  type VideoClip, type VideoModelId, type VideoRequest, type VideoRetention,
+  type VideoClip, type VideoLibraryFilter, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
@@ -57,6 +57,9 @@ export function VideosView({ gallery, onFeedback }: {
   const [playingSeq, setPlayingSeq] = useState(0);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
+  const [area, setArea] = useState<'rascunhos' | 'biblioteca'>('rascunhos');
+  const [libFilter, setLibFilter] = useState<VideoLibraryFilter>('todos');
+  const [selected, setSelected] = useState<string[]>([]);
   const [pending, setPending] = useState<{ title: string; message: string; detail?: string; confirmLabel: string; onConfirm: () => void; onCancel?: () => void } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const model = videoModel(modelId);
@@ -128,7 +131,7 @@ export function VideosView({ gallery, onFeedback }: {
       referenceId: reference?.id, referenceName: reference?.name || reference?.visionTitle || undefined,
       referenceThumb: refThumb, sizeBytes,
     };
-    const next = [clip, ...clips];
+    const next = [clip, ...clips]; setArea('biblioteca');
     if (retention.auto && planRetention(next, retention.keep).length) {
       askPrune(next, retention.keep, () => persistClips(next));
     } else {
@@ -149,6 +152,22 @@ export function VideosView({ gallery, onFeedback }: {
     persistClips(clips.map((c) => c.id === clip.id ? { ...c, feedback: v } : c));
     onFeedback?.(clip, v);
     setMsg(v === 'fixe' ? '👍 Fixe guardado — este estilo/prompt fica como exemplo bom.' : '👎 Não fixe guardado — a app aprende a evitar isto.');
+  };
+  const shownClips = filterVideoClips(clips, libFilter);
+  const training = videoTrainingSummary(clips);
+  const toggleSel = (id: string) => setSelected((cur) => cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]);
+  const bulkVote = (v: 'fixe' | 'nao-fixe') => {
+    const sel = clips.filter((c) => selected.includes(c.id));
+    persistClips(clips.map((c) => selected.includes(c.id) ? { ...c, feedback: v } : c));
+    sel.forEach((c) => onFeedback?.(c, v));
+    setMsg(v === 'fixe' ? `👍 ${sel.length} clipe(s) Fixe na biblioteca — exemplos bons para treinar.` : `👎 ${sel.length} clipe(s) Não fixe — a app aprende a evitar.`);
+    setSelected([]);
+  };
+  const bulkDelete = () => {
+    const sel = clips.filter((c) => selected.includes(c.id));
+    const del = () => { persistClips(clips.filter((c) => !selected.includes(c.id))); persistSeq(sequence.filter((id) => !selected.includes(id))); setSelected([]); setMsg(`🧹 ${sel.length} clipe(s) apagado(s) da biblioteca.`); };
+    if (sel.some((c) => c.feedback === 'fixe')) setPending({ title: 'Apagar selecionados?', message: `Inclui clipe(s) Fixe protegidos. Apagar ${sel.length} clipe(s) mesmo assim?`, confirmLabel: 'Apagar selecionados', onConfirm: del });
+    else del();
   };
   const moveSeq = (i: number, dir: -1 | 1) => {
     const next = [...sequence]; const j = i + dir;
@@ -180,6 +199,21 @@ export function VideosView({ gallery, onFeedback }: {
           </div>
         </header>
 
+        <nav aria-label="Áreas de vídeo" className="grid grid-cols-2 gap-2">
+          <button type="button" aria-pressed={area === 'rascunhos'} onClick={() => setArea('rascunhos')}
+            className={`${btn} ${area === 'rascunhos' ? 'bg-violet-500 text-white' : 'bg-white/10'}`}>
+            <PenLine className="w-4 h-4" /> Rascunhos ({requests.length})
+          </button>
+          <button type="button" aria-pressed={area === 'biblioteca'} onClick={() => setArea('biblioteca')}
+            className={`${btn} ${area === 'biblioteca' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>
+            <Library className="w-4 h-4" /> Biblioteca ({clips.length})
+          </button>
+        </nav>
+        <p className="text-[11px] text-zinc-400 -mt-2">{area === 'rascunhos'
+          ? 'Rascunhos: pedidos e fila à espera de gerar no Kaggle/Colab.'
+          : 'Biblioteca: vídeos gerados guardados dentro da app — seleciona, valida Fixe/Não fixe e treina sem gastar Google nem sistema externo.'}</p>
+
+        {area === 'biblioteca' && <>
         <section aria-label="Espaço e retenção" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
           <h3 className="text-sm font-black flex items-center gap-2"><HardDrive className="w-4 h-4" /> Espaço no telemóvel: {formatBytes(usage.bytes)}</h3>
           <p className="text-[11px] text-zinc-400 leading-relaxed">
@@ -213,6 +247,8 @@ export function VideosView({ gallery, onFeedback }: {
           </button>
         </section>
 
+        </>}
+        {area === 'rascunhos' && <>
         <section aria-label="Modelo" className="grid gap-2 sm:grid-cols-3">
           {VIDEO_MODELS.map((m) => (
             <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((s) => clampSeconds(m.id, s)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
@@ -274,8 +310,8 @@ export function VideosView({ gallery, onFeedback }: {
 
         {msg && <p role="status" className="text-xs rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2">{msg}</p>}
 
-        <section aria-label="Fila de pedidos" className="flex flex-col gap-2">
-          <h3 className="text-sm font-black">Fila ({requests.length})</h3>
+        <section aria-label="Rascunhos e fila de pedidos" className="flex flex-col gap-2">
+          <h3 className="text-sm font-black">Rascunhos / fila ({requests.length})</h3>
           {requests.length === 0 && <p className="text-xs text-zinc-500">Sem pedidos ainda. Cria o primeiro acima.</p>}
           {requests.map((r) => (
             <article key={r.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
@@ -305,6 +341,8 @@ export function VideosView({ gallery, onFeedback }: {
           ))}
         </section>
 
+        </>}
+        {area === 'biblioteca' && <>
         <section aria-label="Trazer clipe" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
           <h3 className="text-sm font-black flex items-center gap-2"><Film className="w-4 h-4" /> Trazer o clipe gerado</h3>
           <div className="flex flex-col sm:flex-row gap-2">
@@ -321,11 +359,29 @@ export function VideosView({ gallery, onFeedback }: {
           </div>
         </section>
 
-        <section aria-label="Clipes validados" className="flex flex-col gap-2">
-          <h3 className="text-sm font-black">Clipes ({clips.length})</h3>
-          {clips.length === 0 && <p className="text-xs text-zinc-500">Ainda sem clipes. Gera no Kaggle/Colab e traz o resultado para validar.</p>}
+        <section aria-label="Biblioteca de vídeos gerados" className="flex flex-col gap-2">
+          <h3 className="text-sm font-black">Biblioteca de vídeos ({clips.length})</h3>
+          <p className="text-[11px] text-zinc-400">Treino local: 👍 {training.bons} bons · 👎 {training.maus} a evitar · {training.porValidar} por validar. Tudo dentro da app, sem gastar Google.</p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar biblioteca">
+            {VIDEO_LIBRARY_FILTERS.map((f) => (
+              <button key={f.id} type="button" aria-pressed={libFilter === f.id} onClick={() => setLibFilter(f.id)}
+                className={`${chip} ${libFilter === f.id ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>{f.label} ({filterVideoClips(clips, f.id).length})</button>
+            ))}
+          </div>
+          {selected.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-2" role="status">
+              <span className="text-xs font-black px-1">{selected.length} selecionado(s)</span>
+              <button type="button" onClick={() => bulkVote('fixe')} className={`${chip} bg-emerald-500 text-zinc-950`}><ThumbsUp className="w-4 h-4" /> Fixe</button>
+              <button type="button" onClick={() => bulkVote('nao-fixe')} className={`${chip} bg-red-500 text-white`}><ThumbsDown className="w-4 h-4" /> Não fixe</button>
+              <button type="button" onClick={() => { persistSeq([...sequence, ...selected].slice(0, 40)); setMsg('🎞️ Selecionados juntos na sequência.'); setSelected([]); }} className={`${chip} bg-violet-500/25`}><ListVideo className="w-4 h-4" /> Sequência</button>
+              <button type="button" onClick={bulkDelete} className={`${chip} bg-red-500/15 text-red-200`}><Trash2 className="w-4 h-4" /> Apagar</button>
+              <button type="button" onClick={() => setSelected([])} className={`${chip} bg-white/10`}>Limpar</button>
+            </div>
+          )}
+          {clips.length === 0 && <p className="text-xs text-zinc-500">Biblioteca vazia. Gera no Kaggle/Colab e traz o resultado para validar.</p>}
+          {clips.length > 0 && shownClips.length === 0 && <p className="text-xs text-zinc-500">Nenhum clipe neste filtro.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
-            {clips.map((c) => (
+            {shownClips.map((c) => (
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
@@ -339,6 +395,7 @@ export function VideosView({ gallery, onFeedback }: {
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2 mt-2">
+                  <button type="button" aria-pressed={selected.includes(c.id)} onClick={() => toggleSel(c.id)} className={`${chip} ${selected.includes(c.id) ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>{selected.includes(c.id) ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />} Selecionar</button>
                   <button type="button" onClick={() => vote(c, 'fixe')} className={`${chip} ${c.feedback === 'fixe' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}><ThumbsUp className="w-4 h-4" /> Fixe</button>
                   <button type="button" onClick={() => vote(c, 'nao-fixe')} className={`${chip} ${c.feedback === 'nao-fixe' ? 'bg-red-500 text-white' : 'bg-white/10'}`}><ThumbsDown className="w-4 h-4" /> Não fixe</button>
                   <button type="button" onClick={() => persistSeq([...sequence, c.id].slice(0, 40))} className={`${chip} bg-violet-500/20`}><ListVideo className="w-4 h-4" /> Sequência</button>
@@ -375,6 +432,7 @@ export function VideosView({ gallery, onFeedback }: {
             </div>
           ))}
         </section>
+        </>}
       </div>
       <ConfirmDialog open={!!pending} title={pending?.title || ''} message={pending?.message || ''}
         detail={pending?.detail} confirmLabel={pending?.confirmLabel}

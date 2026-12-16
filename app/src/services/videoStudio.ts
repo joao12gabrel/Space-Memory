@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-miniatura-retencao-v360';
+export const videoStudioVersion = 'videos-rascunhos-biblioteca-v361';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -80,7 +80,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', versao: 360,
+    tipo: 'space-memory-pedido-video', versao: 361,
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
@@ -127,7 +127,7 @@ export function videoRequestNotebook(req:VideoRequest):string{
   const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
   const frames=Math.max(17,Math.round(secs*m.fps));
   const code=[
-    '# Space Memory — pedido de vídeo (v360)','import json, torch',
+    '# Space Memory — pedido de vídeo (v361)','import json, torch',
     `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,fps:m.fps,referencia:req.referenceName||null}))})`,
     'print(PEDIDO)','print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa GPU grátis nas definições do notebook")',
   ].join('\n');
@@ -259,5 +259,46 @@ export function validateVideoStudio(): boolean {
     && clampSeconds('ecto-wan', 99) === 5 && clampSeconds('cogvideox-2b', 99) === 6 && clampSeconds('ltx-video', 1) === 2
     && pkg.includes('Kaggle/Colab') && pkg.includes('Apache') && !/api[_-]?key|sk-/i.test(pkg)
     && VIDEO_QUEUE_STEPS.length === 4
-    && validateVideoFlow() && validateVideoRetention() && sequenceTotalSeconds([{ id: 'a', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }], ['a', 'a']) === 10;
+    && validateVideoFlow() && validateVideoRetention() && validateVideoLibrary() && sequenceTotalSeconds([{ id: 'a', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }], ['a', 'a']) === 10;
+}
+
+
+// ---- v361 Rascunhos vs Biblioteca (Joao: organização tipo Galeria;
+// rascunhos = pedidos/fila, biblioteca = vídeos gerados dentro da app
+// para selecionar e treinar/validar, sem gastar Google/sistema externo) ----
+export type VideoLibraryFilter = 'todos' | 'fixe' | 'nao-fixe' | 'por-validar';
+export const VIDEO_LIBRARY_FILTERS: { id: VideoLibraryFilter; label: string }[] = [
+  { id: 'todos', label: 'Todos' },
+  { id: 'fixe', label: '👍 Fixe' },
+  { id: 'nao-fixe', label: '👎 Não fixe' },
+  { id: 'por-validar', label: 'Por validar' },
+];
+export function filterVideoClips(clips: VideoClip[], filter: VideoLibraryFilter): VideoClip[] {
+  if (filter === 'fixe') return clips.filter((c) => c.feedback === 'fixe');
+  if (filter === 'nao-fixe') return clips.filter((c) => c.feedback === 'nao-fixe');
+  if (filter === 'por-validar') return clips.filter((c) => !c.feedback);
+  return clips;
+}
+/** Resumo de treino da biblioteca: o que já ensina a app, tudo local. */
+export function videoTrainingSummary(clips: VideoClip[]) {
+  return {
+    total: clips.length,
+    bons: clips.filter((c) => c.feedback === 'fixe').length,
+    maus: clips.filter((c) => c.feedback === 'nao-fixe').length,
+    porValidar: clips.filter((c) => !c.feedback).length,
+  };
+}
+export function validateVideoLibrary(): boolean {
+  const mk = (id: string, feedback?: VideoClip['feedback']): VideoClip => ({
+    id, title: id, modelId: 'ecto-wan', prompt: '', url: 'https://exemplo/x.mp4',
+    seconds: 5, createdAt: 0, feedback,
+  });
+  const clips = [mk('a', 'fixe'), mk('b', 'nao-fixe'), mk('c')];
+  const sum = videoTrainingSummary(clips);
+  return VIDEO_LIBRARY_FILTERS.length === 4
+    && filterVideoClips(clips, 'todos').length === 3
+    && filterVideoClips(clips, 'fixe')[0].id === 'a'
+    && filterVideoClips(clips, 'nao-fixe')[0].id === 'b'
+    && filterVideoClips(clips, 'por-validar')[0].id === 'c'
+    && sum.total === 3 && sum.bons === 1 && sum.maus === 1 && sum.porValidar === 1;
 }
