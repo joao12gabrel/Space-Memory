@@ -80,6 +80,7 @@ interface ChatViewProps {
   onOpenGalleryImage: (imageId: string, projectId: string) => void;
   onOpenProjectImages: (projectId: string) => void;
   onEditGalleryImage: (imageId: string) => void;
+  onSaveChatImage?: (msg: ChatMessage, candidateId: string, open: 'none' | 'gallery' | 'editor') => void; // v339
   onSendMessage: (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void;
   onSubmitFeedback: (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
   projectSuggestion?: ProjectSuggestion | null; // v208
@@ -495,6 +496,7 @@ interface MemoMessageBubbleProps {
   onOpenGalleryImage: (imageId: string, projectId: string) => void;
   onOpenProjectImages: (projectId: string) => void;
   onEditGalleryImage: (imageId: string) => void;
+  onSaveChatImage?: (msg: ChatMessage, candidateId: string, open: 'none' | 'gallery' | 'editor') => void; // v339
   onStartFeedback: (msgId: string, vote: 'up' | 'mid' | 'down') => void;
   onChangeFeedbackNote: (note: string) => void;
   onCancelFeedback: () => void;
@@ -515,6 +517,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   onOpenGalleryImage,
   onOpenProjectImages,
   onEditGalleryImage,
+  onSaveChatImage,
   onStartFeedback,
   onChangeFeedbackNote,
   onCancelFeedback,
@@ -644,42 +647,50 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
-        {!isUser && msg.generatedImage && (
-          <div className="mt-3 rounded-2xl overflow-hidden bg-black/50 border border-white/10">
-            {msg.generatedImage.originalUrl ? (
-              <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={msg.generatedImage.originalUrl} afterUrl={msg.generatedImage.url} name={msg.generatedImage.prompt} download /></div>
-            ) : (
-              <button type="button" onClick={() => onOpenGalleryImage(msg.generatedImage!.id,msg.generatedImage!.projectId)} className="block w-full" aria-label="Abrir imagem na galeria"><img src={msg.generatedImage.url} alt={msg.generatedImage.prompt} referrerPolicy="no-referrer" className="w-full max-h-[52dvh] object-contain bg-black/60" /></button>
-            )}
-            <div className="p-2.5 flex flex-wrap items-center justify-between gap-2 bg-[#0a0f0d]">
-              <span className="text-[11px] text-emerald-300 font-medium">
-                📁 {msg.generatedImage.folderName || 'Galeria'} · guardada sem esticar, como guardada
-              </span>
-              {!msg.generatedImage.originalUrl && <ExactDownloadButtons url={msg.generatedImage.url} name={msg.generatedImage.prompt} compact />}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onOpenGalleryImage(
-                      msg.generatedImage!.id,
-                      msg.generatedImage!.projectId
-                    )
-                  }
-                  className="min-h-[48px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1"
-                >
-                  <ImageIcon className="w-3.5 h-3.5" /> Abrir na Galeria
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onEditGalleryImage(msg.generatedImage!.id)}
-                  className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1"
-                >
-                  <Pencil className="w-3.5 h-3.5" /> Abrir no editor
-                </button>
+        {!isUser && msg.generatedImage && (() => {
+          const gi = msg.generatedImage;
+          const cands = gi.candidates && gi.candidates.length ? gi.candidates : [{ id: gi.id, url: gi.url, prompt: gi.prompt, provider: gi.provider || msg.providerLabel || 'Motor real', width: gi.width || 768, height: gi.height || 768, licensedFallback: gi.licensedFallback, saved: gi.saved, best: true }];
+          const save = (id: string, open: 'none' | 'gallery' | 'editor') => onSaveChatImage ? onSaveChatImage(msg, id, open) : (open === 'editor' ? onEditGalleryImage(id) : onOpenGalleryImage(id, gi.projectId));
+          return (
+          <div className="mt-3 rounded-2xl overflow-hidden bg-black/50 border border-white/10" aria-label="Imagem gerada no chat">
+            {gi.originalUrl ? (
+              <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={gi.originalUrl} afterUrl={gi.url} name={gi.prompt} download /></div>
+            ) : cands.length > 1 ? (
+              <div className="grid grid-cols-2 gap-1.5 p-1.5">
+                {cands.map((c) => (
+                  <figure key={c.id} className={`min-w-0 rounded-xl overflow-hidden border ${c.best ? 'border-amber-300 ring-2 ring-amber-300/50' : 'border-white/10'}`}>
+                    <img src={c.url} alt={c.prompt} referrerPolicy="no-referrer" className="w-full aspect-square object-cover bg-black/60" />
+                    <figcaption className="p-1.5 space-y-1 bg-[#0a0f0d]">
+                      <span className="block text-[10px] leading-tight text-zinc-300">{c.best ? '⭐ Melhor candidata · ' : ''}{c.width}×{c.height} · {c.provider}{c.licensedFallback ? ' · licenciada, não gerada' : ''}</span>
+                      <span className="flex flex-wrap gap-1">
+                        <button type="button" onClick={() => save(c.id, 'none')} className="min-h-[48px] px-2 rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">{c.saved ? '✓ Na Galeria' : 'Guardar na Galeria'}</button>
+                        <button type="button" onClick={() => save(c.id, 'editor')} className="min-h-[48px] px-2 rounded-lg bg-white/10 text-zinc-100 text-[11px] font-semibold">Abrir no editor</button>
+                      </span>
+                    </figcaption>
+                  </figure>
+                ))}
               </div>
+            ) : (
+              <img src={gi.url} alt={gi.prompt} referrerPolicy="no-referrer" className="w-full max-h-[52dvh] object-contain bg-black/60" />
+            )}
+            <div className="p-2.5 flex flex-wrap items-center gap-1.5 bg-[#0a0f0d]">
+              <span className="text-[11px] text-emerald-300 font-medium mr-auto">
+                {cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}
+              </span>
+              {!gi.originalUrl && <ExactDownloadButtons url={gi.url} name={gi.prompt} compact />}
+              {cands.length === 1 && !gi.originalUrl && (
+                <>
+                  <button type="button" onClick={() => save(gi.id, 'none')} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> {gi.saved ? '✓ Na Galeria' : 'Guardar na Galeria'}</button>
+                  <button type="button" onClick={() => save(gi.id, 'editor')} className="min-h-[48px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1"><Pencil className="w-3.5 h-3.5" /> Abrir no editor</button>
+                </>
+              )}
+              {!gi.originalUrl && (
+                <button type="button" disabled={followUpDisabled} onClick={() => onFollowUp(`Gera outra imagem de ${gi.prompt}`, msg)} className="min-h-[48px] px-3 rounded-xl bg-white/10 text-zinc-100 text-xs font-semibold disabled:opacity-40">↻ Gerar outra</button>
+              )}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {!isUser && msg.projectAction && (
           <div className="mt-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
@@ -1058,6 +1069,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onOpenGalleryImage,
   onOpenProjectImages,
   onEditGalleryImage,
+  onSaveChatImage,
   onSendMessage,
   onSubmitFeedback,
   projectSuggestion,
@@ -1830,6 +1842,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onOpenGalleryImage={onOpenGalleryImage}
                 onOpenProjectImages={onOpenProjectImages}
                 onEditGalleryImage={onEditGalleryImage}
+                onSaveChatImage={onSaveChatImage}
                 onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); textareaRef.current?.focus(); }}
                 followUpDisabled={isThinking}
                 onFollowUp={(text, m) => { if (!isThinking) onSendMessage(text, [], { id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); }}

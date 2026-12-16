@@ -125,6 +125,7 @@ import {
   type ChatGalleryTask, type ImageGenerationIntent,
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
+import { markBestCandidate, bestCandidate, MAX_CHAT_IMAGE_CANDIDATES, type ChatImageCandidate } from './services/chatImageCandidates'; // v339 imagem no chat
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
 import { applyCustomEffectRecipe, buildCustomEffectRecipe } from './services/customEffects'; // v254
@@ -2625,13 +2626,27 @@ export default function App() {
         const genFolder = genFolderName ? findProjectByName(projects, genFolderName) : undefined;
         const imgPrompt = imageIntent.prompt;
         try {
-          const realResult = await generateRealImageFree(
-            imgPrompt,
-            settings,
-            (status) => setThinkingStatus(status),
-            abortCtrl.signal,
-            confirmPaidMetaImage
-          );
+          // v339: imagem dentro do chat normal. Gera candidata(s) reais,
+          // mostra na conversa e a pessoa escolhe guardar na Galeria.
+          const want = Math.min(MAX_CHAT_IMAGE_CANDIDATES, Math.max(1, imageIntent.count || 1));
+          const rawCandidates: ChatImageCandidate[] = [];
+          const failures: string[] = [];
+          let lastWarning = '';
+          for (let i = 0; i < want; i++) {
+            try {
+              const realResult = await generateRealImageFree(
+                imgPrompt, settings,
+                (status) => setThinkingStatus(want > 1 ? `Candidata ${i + 1}/${want} · ${status}` : status),
+                abortCtrl.signal, confirmPaidMetaImage
+              );
+              if (realResult.warning) lastWarning = realResult.warning;
+              rawCandidates.push({ id: `img_${Date.now()}_${i}`, url: realResult.imageUrl, prompt: imgPrompt, provider: realResult.provider, width: realResult.width, height: realResult.height, licensedFallback: !!realResult.licensedFallback, saved: false });
+            } catch (e) {
+              if (e instanceof DOMException && e.name === 'AbortError') throw e;
+              failures.push(e instanceof RealImageError ? e.details.join(' · ') : (e instanceof Error ? e.message : 'erro'));
+            }
+          }
+          if (!rawCandidates.length) throw new RealImageError('sem candidatas', failures.length ? failures : ['nenhum motor real respondeu']);
           let destProjectId = genFolder?.id || projectId;
           let destName = genFolder?.name || currentProject.name;
           if (genFolderName && !genFolder) {
@@ -2640,32 +2655,21 @@ export default function App() {
             setProjects((prev) => [...prev, folder]);
             destProjectId = folder.id; destName = folder.name;
           }
-          const newItem: GalleryItem = {
-            id: `img_${Date.now()}`,
-            projectId: destProjectId,
-            prompt: imgPrompt,
-            mode: 'real',
-            provider: realResult.provider,
-            imageUrl: realResult.imageUrl,
-            createdAt: Date.now(),
-            width: realResult.width,
-            height: realResult.height,
-          };
-          setGallery((prev) => capGalleryItems([newItem, ...prev]));
-          setHighlightedImageId(newItem.id);
-
+          const candidates = markBestCandidate(rawCandidates);
+          const best = bestCandidate(candidates)!;
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
-            content: `${realResult.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${realResult.provider}** e guardei-a na galeria da pasta **${destName}**.${realResult.warning ? `\n\n${realResult.warning}` : ''}`, // v274 rotulo honesto no chat
+            content: candidates.length > 1
+              ? `Gerei **${candidates.length} candidatas** aqui no chat. A melhor que encontrei foi a destacada ⭐ — ${best.reason || best.provider}. Gostaste? Escolhe uma e toca **Guardar na Galeria**, abre no editor ou gera outra.${failures.length ? `\n\n⚠️ ${failures.length} candidata(s) falharam nos motores reais.` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}`
+              : `${best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Gostaste? Toca **Guardar na Galeria** para a passar para a pasta **${destName}**, abre no editor ou gera outra.${lastWarning ? `\n\n${lastWarning}` : ''}`,
             createdAt: Date.now(),
-            providerLabel: realResult.provider,
+            providerLabel: best.provider,
             generatedImage: {
-              id: newItem.id,
-              url: newItem.imageUrl,
-              prompt: newItem.prompt,
-              mode: 'real',
+              id: best.id, url: best.url, prompt: best.prompt, mode: 'real',
               projectId: destProjectId, folderName: destName,
+              provider: best.provider, width: best.width, height: best.height,
+              licensedFallback: best.licensedFallback, saved: false, candidates,
             },
           };
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, assistantMsg]);
@@ -2769,6 +2773,27 @@ export default function App() {
         setThinkingStatus('');
       }
     }
+  };
+
+  // v339: guardar candidata do chat na Galeria (fonte de verdade), uma vez.
+  const handleSaveChatImage = (msg: ChatMessage, candidateId: string, open: 'none' | 'gallery' | 'editor') => {
+    const gi = msg.generatedImage; if (!gi) return;
+    const cand = (gi.candidates || []).find((c) => c.id === candidateId)
+      || (gi.id === candidateId ? { id: gi.id, url: gi.url, prompt: gi.prompt, provider: gi.provider || msg.providerLabel || 'Motor real', width: gi.width || 768, height: gi.height || 768, licensedFallback: gi.licensedFallback, saved: gi.saved } : undefined);
+    if (!cand) return;
+    const existing = gallery.find((g) => g.id === cand.id);
+    const item: GalleryItem = existing || { id: cand.id, projectId: gi.projectId, prompt: cand.prompt, mode: 'real', provider: cand.provider, imageUrl: cand.url, createdAt: Date.now(), width: cand.width, height: cand.height };
+    if (!existing) setGallery((prev) => prev.some((g) => g.id === item.id) ? prev : capGalleryItems([item, ...prev]));
+    setHighlightedImageId(item.id);
+    setProjects((prev) => prev.map((raw) => {
+      const p = normalizeProject(raw);
+      const patch = (msgs: ChatMessage[]) => msgs.map((m) => m.id !== msg.id || !m.generatedImage ? m : { ...m, generatedImage: { ...m.generatedImage, saved: m.generatedImage.id === cand.id ? true : m.generatedImage.saved, candidates: (m.generatedImage.candidates || []).map((c) => c.id === cand.id ? { ...c, saved: true } : c) } });
+      const convs = (p.conversations || []).map((c) => ({ ...c, messages: patch(c.messages) }));
+      const activeC = convs.find((c) => c.id === p.activeConversationId) ?? convs[0];
+      return { ...p, conversations: convs, messages: activeC ? activeC.messages : patch(p.messages) };
+    }));
+    if (open === 'gallery') { setActiveProjectId(gi.projectId); setActiveTab('images'); }
+    if (open === 'editor') setEditingImage(item);
   };
 
   const handleSubmitFeedback = (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => {
@@ -3389,6 +3414,7 @@ export default function App() {
               const found = gallery.find((g) => g.id === imageId);
               if (found) setEditingImage(found);
             }}
+            onSaveChatImage={handleSaveChatImage}
             onSendMessage={handleSendMessage}
             onSubmitFeedback={handleSubmitFeedback}
             projectSuggestion={projectSuggestion}

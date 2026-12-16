@@ -493,7 +493,7 @@ export function findProjectByName(projects: Project[], name: string): Project | 
   return fuzzy.length === 1 ? fuzzy[0] : undefined;
 }
 
-export interface ImageGenerationIntent { prompt: string; folderName?: string }
+export interface ImageGenerationIntent { prompt: string; folderName?: string; count?: number } // v339 count: candidatas pedidas (2-4)
 /** v260: intenção de gerar imagem em linguagem natural, sem roubar jogo,
  * edição de foto existente, pesquisa ou pergunta informativa. */
 export function parseImageGenerationIntent(text: string): ImageGenerationIntent | null {
@@ -504,8 +504,10 @@ export function parseImageGenerationIntent(text: string): ImageGenerationIntent 
   if (/\b(jogo|game|estudio 3d|jogo 3d|cena 3d|personagem 3d|mapa do jogo)\b/.test(t)) return null;
   if (/^[-*/](search|buscar|myphotos|fotos|galeria|help|ajuda)\b/.test(t)) return null;
   if (/\b(nesta|esta|essa|ultima)\s+(foto|imagem)\b/.test(t) && /\b(edita|melhora|aplica|remove|tira|troca|escreve|mete texto|coloca texto)\b/.test(t)) return null;
-  const m = raw.match(/^(?:por favor[, ]*)?(?:podes\s+|consegues\s+|quero que\s+|queria que\s+)?(?:gera|gerar|cria|criar|faz|fazer|desenha|desenhar|produz|produzir|mostra-me|mostra|quero|queria)\s*(?:-me\s+)?(?:uma|um|a|o)?\s*(imagem|foto|ilustra[çc][ãa]o|desenho|avatar|log[óo]tipo|poster|cartaz|wallpaper)\b[\s:,]*(?:de\s+|com\s+|sobre\s+)?(.*)$/i)
-    || raw.match(/^(imagem|foto|ilustra[çc][ãa]o|desenho|avatar|log[óo]tipo|poster|cartaz|wallpaper)\s+(?:de|com|sobre)\s+(.+)$/i);
+  const countWord = t.match(/\b(2|3|4|duas|dois|tres|quatro|varias|varios|opcoes|opções)\b/);
+  const count = countWord ? ({'2':2,'duas':2,'dois':2,'3':3,'tres':3,'4':4,'quatro':4,'varias':3,'varios':3,'opcoes':3,'opções':3} as Record<string,number>)[countWord[1]] : undefined;
+  const m = raw.match(/^(?:por favor[, ]*)?(?:podes\s+|consegues\s+|quero que\s+|queria que\s+)?(?:gera|gerar|cria|criar|faz|fazer|desenha|desenhar|produz|produzir|mostra-me|mostra|quero|queria)\s*(?:-me\s+)?(?:uma|um|a|o|2|3|4|duas|dois|tr[êe]s|quatro|v[áa]rias|v[áa]rios)?\s*(imagens|fotos|ilustra[çc][õo]es|desenhos|op[çc][õo]es|imagem|foto|ilustra[çc][ãa]o|desenho|avatar|log[óo]tipo|poster|cartaz|wallpaper)\b[\s:,]*(?:de\s+|com\s+|sobre\s+)?(.*)$/i)
+    || raw.match(/^(imagens|fotos|imagem|foto|ilustra[çc][ãa]o|desenho|avatar|log[óo]tipo|poster|cartaz|wallpaper)\s+(?:de|com|sobre)\s+(.+)$/i);
   if (!m) return null;
   const folderName = folderNameFrom(raw);
   let prompt = (m[2] || '').trim();
@@ -514,7 +516,7 @@ export function parseImageGenerationIntent(text: string): ImageGenerationIntent 
     .replace(/\s+na pasta\b[^.?!]*[.!?]?$/i, '')
     .replace(/[.!?]+$/, '').trim();
   if (!prompt || /^(nova|novo|bonita|bonito|fixe)$/i.test(prompt)) prompt = raw;
-  return { prompt, folderName };
+  return { prompt, folderName, count }; // v339
 }
 
 /** Sugestões seguintes clicáveis depois de uma tarefa (gestão de ideias). */

@@ -132,6 +132,10 @@ export interface ChatMessage {
     folderName?: string; // v262 etiqueta da pasta no preview do chat
     // antes-depois-download-exato-v182: antes p/ comparar no chat.
     originalUrl?: string;
+    // v339 imagem no chat: candidatas reais e escolha da pessoa.
+    provider?: string; width?: number; height?: number;
+    licensedFallback?: boolean; saved?: boolean;
+    candidates?: Array<{ id: string; url: string; prompt: string; provider: string; width: number; height: number; licensedFallback?: boolean; saved?: boolean; best?: boolean; reason?: string }>;
   };
   projectAction?: {
     projectId: string;
