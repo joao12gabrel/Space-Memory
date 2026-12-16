@@ -38,6 +38,7 @@ import { viewmodelPose, viewmodelState } from '../services/fpsLife'; // v298 bra
 import { ENDLESS_POWERUPS, endlessPowerupForRow } from '../services/genreAccessories';
 import { advanceFightRound, fightRoundLabel, fightRoundWinner, newFightRoundState, type FightRoundState } from '../services/fightingRounds'; // v311 rondas luta // v300 power-ups endless + HUD arma
 import { enemyPlatesFor } from '../services/enemyPlates'; // v312 placas nome+vida inimigos
+import { plateScreenPos } from '../services/visualFixes'; // v327 placas visíveis ao abrir
 import { celebrateHop, endLifeFor, fallPose } from '../services/deathWinLife'; // v313 morte/queda/vitoria por genero
 import { endlessChaserStep, endlessHitOutcome, endlessMultiplier, endlessNextMission, endlessSpeedAt, loadEndlessBest, newEndlessRun, saveEndlessBest, type EndlessRunState } from '../services/endlessLife'; // v318 endless runner logicas do genero
 
@@ -1222,9 +1223,9 @@ requestAnimationFrame(loop)}requestAnimationFrame(loop)</`+`script></html>`;
         {enemyPlatesFor(project.objects.filter(o=>o.visible).map(o=>({id:o.id,name:o.name,role:o.role,behavior:o.behavior,x:hud.actors[o.id]?.x??o.x,z:hud.actors[o.id]?.z??(o.z||0),health:hud.actors[o.id]?.health??o.actorHealth??3,maxHealth:Math.max(o.actorHealth??3,hud.actors[o.id]?.health??0),dead:!!hud.actors[o.id]?.dead})),
           {genre:logic.blueprint?.genre||profileId,sceneKind:logic.blueprint?.sceneKind||'',variant:logic.blueprint?.variant||'',enabled:logic.nameplates!==false,playerX:hud.px,playerZ:hud.pz})
           .map(plate=>{
-            const [sx,sy]=projectPoint3D([plate.x,2.05,plate.z],{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom},1000,600,[hud.camX,hud.camY,hud.camZ]);
-            if(sx<30||sx>970||sy<36||sy>540)return null;
-            return <div key={plate.id} className="absolute -translate-x-1/2 -translate-y-full text-center" style={{left:`${sx/10}%`,top:`${sy/6}%`}} role="meter" aria-label={`${plate.name} vida ${plate.healthPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={plate.healthPct}>
+            const pos=plateScreenPos(plate,{x:hud.px||player.x,z:hud.pz||player.z||0},{yaw:hud.camYaw,pitch:hud.camPitch,zoom:hud.camZoom,firstPerson:logic.perspective==='first'}); // v327 projeção do jogador+câmara real, não HUD a zeros
+            if(!pos)return null;
+            return <div key={plate.id} className="absolute -translate-x-1/2 -translate-y-full text-center" style={{left:`${pos.leftPct}%`,top:`${pos.topPct}%`}} role="meter" aria-label={`${plate.name} vida ${plate.healthPct}%`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={plate.healthPct}>
               <p className="text-[11px] leading-tight font-black text-white drop-shadow-[0_1px_3px_rgba(0,0,0,.95)] whitespace-nowrap">{plate.name}</p>
               <div className="w-16 h-[7px] mx-auto rounded-full bg-black/75 border border-white/50 overflow-hidden"><div className="h-full rounded-full transition-[width] duration-150" style={{width:`${plate.healthPct}%`,background:plate.color}}/></div>
             </div>;})}

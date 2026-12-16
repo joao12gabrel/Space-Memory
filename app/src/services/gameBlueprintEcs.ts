@@ -15,6 +15,7 @@ import { applyLearnedDefaults, validateBlueprintSchema } from './blueprintEditor
 import { SHOP_ITEMS, loadShopWallet } from './horrorTower'; // v317 skin equipada na loja aplica ao criar
 import { applySkinToObject } from './studio3d';
 import { defaultSkinForGenre } from './gameSkins'; // v320 personagem do género
+import { ENDLESS_OPENING, KAYKIT_GLB_BASE, genreCameraFix, genreGlbFile, humanActorScale, signSideSpot } from './visualFixes'; // v327 falhas visuais
 
 export const gameBlueprintEcsVersion = 'endless-runner-logicas-genero-v318 terror-camaras-casa-esconde-esconde-loja-skins-v317 terror-tower-defense-v316 luta-rondas-genero-puro-hud-limpo-noite-v311 cidade-viva-transito-npc-v297 rotulos-ambiente-real-sobrevivencia-ondas-sem-perguntas-v295 arena-fps-mapa-genero-hibrido-v293'; // v295 rótulos do ambiente real + ondas
 export interface BlueprintSource { title: string; url: string; origin: string; snippet?: string; imageUrl?: string; license?: string; attribution?: string } // v257
@@ -85,7 +86,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { ...base.relevant, coins:true, health:true, ammo:true, weapons:true, score:true, nameplates:true, powerups:true } }; // v300 power-ups endless
   if (sceneKind === 'endless-metro') return { ...base,
     layout: 'MAPA FECHADO de metro: só 3 lugares (esquerda/meio/direita), paredes laterais junto à 1.ª e 3.ª faixa, arcos/teto de túnel, plataformas e luzes; carris/travessas, comboios compridos no meio do caminho, barreiras, barras baixas, moedas e power-ups do género (íman, foguete/jetpack, super salto, prancha, multiplicador). Nunca mapa aberto nem prédios à volta.',
-    camera: { mode:'behind', yaw:0, pitch:26, zoom:1.62 },
+    camera: { mode:'behind', yaw:0, pitch:27, zoom:1.12 }, // v327 longe: 3 faixas+power-ups, personagem não tapa
     palette: { sky:'#79b8ec', ground:'#3f4756', accent:'#facc15', menu:'#2563eb' },
     relevant: { ...base.relevant, coins:true, health:false, score:true, nameplates:false, powerups:true, missions:true } }; // v318 puro sem barra de vida; tropeçar/perseguidor/missões/recorde
   if (sceneKind === 'fishing') return { ...base,
@@ -130,7 +131,7 @@ function presentationFor(sceneKind: string, genre: string, env: string, t: strin
     relevant: { ...base.relevant, ammo:true, weapons:true, inventory:true, spectator:true, teams:genre==='fps', killFeed:true, powerups:true, cover:true, stamina:true, minimap:true } };
   if (genre === 'fighting') return { ...base, // v311 rondas melhor de 3
     layout: 'Ringue fechado frente a frente: lona, cordas e dois lutadores; melhor de 3 rondas de 60s, vitórias dos dois e duas barras de vida no HUD; sem armas de fogo, espectador nem GPS.',
-    camera: { mode:'side', yaw:90, pitch:16, zoom:1.5 },
+    camera: { mode:'side', yaw:90, pitch:18, zoom:0.92 }, // v327 lateral afastada: dois lutadores+ringue inteiro
     palette: { sky:'#312e81', ground:'#44403c', accent:'#facc15', menu:'#7c3aed' },
     relevant: { ...base.relevant, health:true, score:true, weapons:false, ammo:false, spectator:false, stamina:true, teams:false, killFeed:false, coins:false, inventory:false, gps:false, minimap:false } };
   if (genre === 'horror') return { ...base, // v316 terror escuro com lanterna
@@ -608,9 +609,19 @@ export function hideObjects(): Object3D[] {
 function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
   // v290 spawn junto da ação: futebol perto da bola no centro,
   // penáltis mesmo atrás da bola na marca (antes nascia longe).
-  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : bp.genre === 'tower' ? { x:0, z:1.5 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
-  const equippedSkin = (() => { try { const w = loadShopWallet(); const item = SHOP_ITEMS.find((i) => i.id === (w.equippedByGenre[bp.genre] || w.equippedByGenre.todos) && i.skinId); return item?.skinId; } catch { return undefined; } })() || defaultSkinForGenre(bp.genre); // v317 loja manda; v320 sem escolha, personagem do género
-  const out: Object3D[] = [{ ...(equippedSkin ? applySkinToObject(player, equippedSkin) : player), x:spawn.x, z:spawn.z, y:0, rx:0, ry:180, rz:0, sx:1, sy:1, sz:1, visible:true,
+  const spawn = bp.variant === 'penalty' ? { x:0, z:-13.1 } : bp.variant === 'sandbox-football' || bp.variant === 'sandbox-football-shooter' ? { x:9.6, z:-3.4 } : bp.genre === 'sports' ? { x:-0.9, z:-4.7 } : bp.genre === 'city' ? { x:0, z:1 } : bp.genre === 'tower' ? { x:0, z:1.5 } : bp.genre === 'fighting' ? { x:0, z:-0.6 } : { x:0, z:0 } // v297 nasce na praça; // v291 nasce junto à bola do campo voxel
+  const shopSkin = (() => { try { const w = loadShopWallet(); const item = SHOP_ITEMS.find((i) => i.id === (w.equippedByGenre[bp.genre] || w.equippedByGenre.todos) && i.skinId); return item?.skinId; } catch { return undefined; } })();
+  const equippedSkin = shopSkin || defaultSkinForGenre(bp.genre); // v317 loja manda; v320 sem escolha, personagem do género
+  const genrePlayer = (() => { const base = equippedSkin ? applySkinToObject(player, equippedSkin) : player;
+    // v327 sem cavaleiro gigante fora do género: GLB animado do género
+    // (corredor/lutador/soldado) à escala humana; loja equipada manda.
+    if (!shopSkin && base.kind === 'glb' && base.glb && /Knight\.glb/.test(base.glb.fileName || '')) {
+      const file = genreGlbFile(bp.genre);
+      if (file !== 'Knight.glb') return { ...base, glb: { ...base.glb, fileName: file, sourceUrl: `${KAYKIT_GLB_BASE}/${file}`, bounds: [0.85, 1.82, 0.85] as [number, number, number] } };
+    }
+    return base; })();
+  const pScale = humanActorScale(genrePlayer.sx, genrePlayer.sy, genrePlayer.sz);
+  const out: Object3D[] = [{ ...genrePlayer, x:spawn.x, z:spawn.z, y:0, rx:0, ry:180, rz:0, sx:pScale.sx, sy:pScale.sy, sz:pScale.sz, visible:true,
     animation: bp.sceneKind.startsWith('endless-metro') ? 'run' : 'idle',
     accessory: bp.sceneKind === 'fishing' ? 'hat' : bp.sceneKind === 'endless-metro-shooter' ? 'cap' : player.accessory,
     objective: bp.objective }];
@@ -623,7 +634,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       const x = lane * 1.7;
       out.push(obj('cube', `Via ${lane + 2} · balastro`, '#2f3742', { x, y:-1.0, z:-20, sx:1.5, sy:0.1, sz:52, material:'stone' }));
       for (const side of [-0.45, 0.45]) out.push(obj('cube', `Carril ${lane + 2}${side < 0 ? 'E' : 'D'}`, '#cbd5e1', { x:x + side, y:-0.9, z:-20, sx:0.09, sy:0.09, sz:52, material:'metal', metallic:0.85 }));
-      for (let i = 0; i < 7; i++) out.push(obj('cube', `Travessa ${lane + 2}.${i + 1}`, '#6b4423', { x, y:-0.95, z:3 - i * 7.2, sx:1.35, sy:0.07, sz:0.3, material:'wood' }));
+      for (let i = 0; i < 4; i++) out.push(obj('cube', `Travessa ${lane + 2}.${i + 1}`, '#6b4423', { x, y:-0.95, z:3 - i * 12, sx:1.35, sy:0.07, sz:0.3, material:'wood' })); // v327 menos duplicados: moedas/power-ups/perseguidor não são cortados pelo limite de objetos
     }
     // v265 MAPA FECHADO: paredes junto à 1.ª/3.ª faixa + arcos de túnel,
     // plataformas e luzes. Não é cidade aberta: o corredor é o mapa.
@@ -644,7 +655,8 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       // v276 arco segmentado (nao viga retangular): ombros inclinados + topo
       for (const [ax, ay, rz, sx] of [[-2.45,2.18,-24,2.6],[0,2.66,0,2.6],[2.45,2.18,24,2.6]] as const)
         out.push(obj('cube', `Arco do túnel ${i + 1}`, '#334155', { x:ax, y:ay, z, rz, sx, sy:0.34, sz:0.42, material:'metal', metallic:0.45, objective:'Arco segmentado do túnel — mapa fechado' }));
-      out.push(obj('cube', `Sinal do metro ${i + 1}`, '#16a34a', { x:0, y:1.92, z:z - 0.28, sx:1.7, sy:0.42, sz:0.1, emissive:0.55, objective:'Sinal da estação' }));
+      const signSpot = signSideSpot(i); // v327 sinal na parede lateral, nunca sobre as vias/à frente da câmara
+      out.push(obj('cube', `Sinal do metro ${i + 1}`, '#16a34a', { x:signSpot.x, y:signSpot.y, z:z - 0.28, ry:signSpot.ry, sx:signSpot.sx, sy:signSpot.sy, sz:1.5, emissive:0.55, objective:'Sinal da estação na parede lateral' }));
     }
     const train = (lane: number, z: number, color: string, name: string) => {
       // v320 comboio reconhecível: textura desenhada (janelas/faixa/portas),
@@ -666,10 +678,11 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
       out.push(obj('cube', 'Caixa de munições', '#166534', { role:'item', collection:'Blueprint · Munições', x:0, y:-0.55, z:-19, sx:0.55, sy:0.45, sz:0.55, material:'metal', emissive:0.35, objective:'Munições para continuar a disparar' }));
     }
     // v300 acessórios do género visíveis na cena: power-ups nas faixas
-    out.push(obj('sphere', 'Power-up íman de moedas', '#ef4444', { role:'item', collection:'Blueprint · Power-ups', x:-1.7, y:0.15, z:-16.5, sx:0.55, sy:0.55, sz:0.55, emissive:0.9, animation:'spin', objective:'Íman: atrai moedas das faixas vizinhas' }));
-    out.push(obj('cone', 'Power-up foguete jetpack', '#f97316', { role:'item', collection:'Blueprint · Power-ups', x:1.7, y:0.35, z:-23, sx:0.5, sy:0.9, sz:0.5, emissive:0.7, animation:'bounce', objective:'Foguete: voa por cima dos obstáculos' }));
-    out.push(obj('cube', 'Power-up prancha hoverboard', '#38bdf8', { role:'item', collection:'Blueprint · Power-ups', x:0, y:-0.55, z:-29.5, sx:0.55, sy:0.12, sz:1.1, emissive:0.6, animation:'bounce', objective:'Prancha: protege de uma batida' }));
-    for (let i = 0; i < 6; i++) out.push(obj('sphere', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:-0.05, z:-4.5 - i * 1.25, sx:0.34, sy:0.34, sz:0.1, emissive:0.8, animation:'spin', objective:'Moeda pequena da linha central' }));
+    out.push(obj('sphere', 'Power-up íman de moedas', '#ef4444', { role:'item', collection:'Blueprint · Power-ups', x:ENDLESS_OPENING.magnet.x, y:ENDLESS_OPENING.magnet.y, z:ENDLESS_OPENING.magnet.z, sx:ENDLESS_OPENING.magnet.size, sy:ENDLESS_OPENING.magnet.size, sz:ENDLESS_OPENING.magnet.size, emissive:0.9, animation:'spin', objective:'Íman: atrai moedas das faixas vizinhas' }));
+    out.push(obj('cone', 'Power-up foguete jetpack', '#f97316', { role:'item', collection:'Blueprint · Power-ups', x:ENDLESS_OPENING.rocket.x, y:ENDLESS_OPENING.rocket.y, z:ENDLESS_OPENING.rocket.z, sx:ENDLESS_OPENING.rocket.size, sy:1.05, sz:ENDLESS_OPENING.rocket.size, emissive:0.7, animation:'bounce', objective:'Foguete: voa por cima dos obstáculos' }));
+    out.push(obj('cube', 'Power-up prancha hoverboard', '#38bdf8', { role:'item', collection:'Blueprint · Power-ups', x:0, y:-0.55, z:-18.5, sx:0.55, sy:0.12, sz:1.1, emissive:0.6, animation:'bounce', objective:'Prancha: protege de uma batida' }));
+    for (let i = 0; i < 6; i++) out.push(obj('sphere', `Moeda ${i + 1}`, '#facc15', { role:'item', collection:'Blueprint · Moedas', x:0, y:0.05, z:ENDLESS_OPENING.coinStartZ - i * ENDLESS_OPENING.coinStep, sx:ENDLESS_OPENING.coinSize, sy:ENDLESS_OPENING.coinSize, sz:0.12, emissive:0.95, animation:'spin', objective:'Moeda visível da linha central nos primeiros metros' }));
+    out.push(obj('character', 'Perseguidor do metro', '#1d4ed8', { role:'npc', x:ENDLESS_OPENING.chaser.x, y:0, z:ENDLESS_OPENING.chaser.z, ry:180, animation:'run', behavior:'chase', objective:'Perseguidor: tropeçar aproxima-o, segundo tropeço seguido apanha-te' })); // v327 visível no arranque, ao lado sem tapar
     return uniqueObjectNames(out);
   }
   if (bp.sceneKind === 'fishing') {
@@ -858,7 +871,7 @@ function sceneObjects(bp: GameBlueprint, player: Object3D): Object3D[] {
     return uniqueObjectNames(out);
   }
   if (bp.genre === 'fighting') { // v311 ringue a sério + rival com vida de ronda
-    out.push(obj('character', 'Rival', '#7c3aed', { role:'enemy', x:0, y:0, z:-4.5, ry:0, animation:'idle', behavior:'chase', actorHealth:10, objective:'Rival: ganha rondas por KO ou por mais vida aos 60s' }));
+    out.push(obj('character', 'Rival', '#7c3aed', { role:'enemy', x:0, y:0, z:-3.8, ry:0, animation:'idle', behavior:'chase', actorHealth:10, sx:1, sy:1, sz:1, objective:'Rival: ganha rondas por KO ou por mais vida aos 60s' }));
     out.push(obj('cube', 'Lona do ringue', '#334155', { x:0, y:-0.98, z:-2.2, sx:7, sy:0.14, sz:7, material:'canvas', objective:'Lona do ringue: luta frente a frente' }));
     for (const [px,pz] of [[-3.4,1.2],[3.4,1.2],[-3.4,-5.6],[3.4,-5.6]] as Array<[number,number]>)
       out.push(obj('cylinder', `Poste do ringue ${px<0?'E':'D'} ${pz>0?'frente':'fundo'}`, '#dc2626', { x:px, y:0.1, z:pz, sx:0.16, sy:2.2, sz:0.16, material:'metal', objective:'Poste do ringue' }));
@@ -1019,7 +1032,7 @@ export function validateBlueprintEcs(): boolean {
   const fishNames = fish.objects.map((o) => o.name).join(' ');
   return sim.ok && bp.systems.some((s) => s.id === 'comboios-faixas')
     && bp.missingSystems.some((x) => /porta(l|is)/i.test(x)) && bp.variables.portais_usados === 0
-    && /Comboio/.test(names) && /Carril/.test(names) && /Parede esquerda do túnel/.test(names) && /Parede direita do túnel/.test(names) && /Arco do túnel/.test(names) && subway.objects.filter((o) => /Parede .* do túnel/.test(o.name)).length >= 6 && subway.objects.filter((o) => /Parede .* do túnel/.test(o.name)).every((o) => Math.abs(o.x) >= 3.1 && o.sz >= 18) && subway.objects.filter((o) => /^Moeda/.test(o.name)).every((o) => o.sx <= 0.4)
+    && /Comboio/.test(names) && /Carril/.test(names) && /Parede esquerda do túnel/.test(names) && /Parede direita do túnel/.test(names) && /Arco do túnel/.test(names) && subway.objects.filter((o) => /Parede .* do túnel/.test(o.name)).length >= 6 && subway.objects.filter((o) => /Parede .* do túnel/.test(o.name)).every((o) => Math.abs(o.x) >= 3.1 && o.sz >= 18) && subway.objects.filter((o) => /^Moeda/.test(o.name)).length===6 && subway.objects.filter((o) => /^Moeda/.test(o.name)).every((o) => o.sx <= 0.5 && (o.z||0)>-11) && subway.objects.some((o)=>/Perseguidor/.test(o.name))
     && subway.game?.logic?.systems.ammoEnabled === false && subway.game?.logic?.systems.inventoryEnabled === false
     && normalizeWorld3D(fish.world).environment === 'island' && normalizeWorld3D(fish.world).mode === 'finite'
     && /Peixe/.test(fishNames) && /Cais/.test(fishNames) && !/Comboio|Carril/.test(fishNames)

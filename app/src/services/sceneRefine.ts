@@ -10,6 +10,7 @@ import {
   type Object3D, type Studio3DProject,
 } from './studio3d';
 import { normalizeWorld3D } from './terrain3d';
+import { applyHybridFix, diagnoseHybridFixes } from './hybridFix'; // v327 correção visual aplica à cena
 
 export interface RefineResult {
   ok: boolean;
@@ -21,7 +22,7 @@ export interface RefineResult {
 
 const EDIT_VERB = /\b(poe|mete|coloca|adiciona|acrescenta|cria|faz|liga|desliga|tira|remove|apaga|muda|troca|quero|preciso|corrige|ajusta|aumenta|diminui|mais|outra|outro|segunda|segundo)\b/;
 // Coisas concretas que um refinamento pode pedir à cena aberta.
-const REFINE_TOPIC = /\b(por do sol|entardecer|sunset|noite|amanhecer|dia claro|caixa de municoes|municoes|bancadas?|arquibancadas?|peixe dourado|peixes|hud|arvores?|coracoes|vida no hud|kit de vida|caixa de vida|cobertura|barril|caixa|cone|bandeira|banco|tocha|cartaz|placar|baliza|rede|comboio|carro|loja|semaforo|peao|peoes|inimigos?|moedas?|estrelas?|checkpoint|meta)\b/;
+const REFINE_TOPIC = /\b(placa verde|sinal verde|vista tapada|tapa a vista|personagem grande|personagem gigante|cavaleiro|capacete|moedas invisiveis|iman|foguete|perseguidor|placas de vida|nome e vida|rival fora|camara|enquadramento|por do sol|entardecer|sunset|noite|amanhecer|dia claro|caixa de municoes|municoes|bancadas?|arquibancadas?|peixe dourado|peixes|hud|arvores?|coracoes|vida no hud|kit de vida|caixa de vida|cobertura|barril|caixa|cone|bandeira|banco|tocha|cartaz|placar|baliza|rede|comboio|carro|loja|semaforo|peao|peoes|inimigos?|moedas?|estrelas?|checkpoint|meta)\b/;
 
 /** É um refinamento do jogo aberto (não criação de jogo novo)? */
 export function isSceneRefinement(raw: string): boolean {
@@ -63,6 +64,24 @@ export function applySceneRefinement(projectIn: Studio3DProject, raw: string): R
     if (objects.length >= 160) return false;
     objects = [...objects, o]; changes.push(note); return true;
   };
+
+  // v327 correção visual (placa verde/personagem grande/moedas/placas/
+  // rival/câmara): aplica o fix híbrido à cena e diz o que mudou —
+  // nunca «feito» com a cena igual.
+  if (/placa verde|sinal verde|vista tapada|tapa a vista|personagem (grande|gigante)|cavaleiro|capacete|moedas invisiveis|iman|foguete|perseguidor|placas de vida|nome e vida|rival fora|camara|enquadramento/.test(t)) {
+    const beforeIds = diagnoseHybridFixes(project).map((f) => f.id);
+    const fixed = applyHybridFix(project, 'vista-tapada-escala-placas');
+    const changed = JSON.stringify(fixed.objects) !== JSON.stringify(project.objects)
+      || JSON.stringify(fixed.game?.logic) !== JSON.stringify(project.game?.logic);
+    if (changed) {
+      objects = fixed.objects; nextLogic = sanitizeGameLogic(fixed.game?.logic);
+      changes.push('👁️ vista destapada: sinais nas paredes laterais, personagem do género à escala humana, moedas/íman/foguete nos primeiros metros, perseguidor visível e câmara do género (luta lateral com os dois lutadores)');
+      if (/placas de vida|nome e vida/.test(t)) { nextLogic = { ...nextLogic, nameplates: true }; changes.push('🏷️ placas de nome+vida dos inimigos ligadas e projetadas da câmara real'); }
+    } else if (!beforeIds.includes('vista-tapada-escala-placas')) {
+      changes.push('👁️ já estava enquadrado: sem sinal sobre as vias, personagem à escala humana e câmara do género — nada para mudar na cena');
+      if (/placas de vida|nome e vida/.test(t)) { nextLogic = { ...nextLogic, nameplates: true }; changes.push('🏷️ placas de nome+vida ligadas'); }
+    }
+  }
 
   // --- hora do dia: pôr do sol / noite / dia entram no mundo -----------
   if (/por do sol|entardecer|sunset/.test(t) && !/sem por do sol|tira o por do sol/.test(t)) {
@@ -188,6 +207,7 @@ export function validateSceneRefine(): boolean {
   const noTrees = applySceneRefinement(base, 'tira as árvores');
   const noHealth = applySceneRefinement(base, 'sem vida nem corações no HUD');
   const honest = applySceneRefinement(base, 'faz uma coisa qualquer gira');
+  const visual = applySceneRefinement(base, 'corrige a placa verde que tapa a vista e o personagem gigante');
   return isSceneRefinement('põe pôr do sol') && !isSceneRefinement('cria um jogo de futebol')
     && sunset.ok && sunset.project.world?.timeOfDay === 'sunset'
     && stands.ok && stands.project.objects.filter((o) => /bancada/i.test(o.name)).length >= 6
@@ -199,5 +219,5 @@ export function validateSceneRefine(): boolean {
     && noTrees.ok && !noTrees.project.objects.some((o) => /arvore/i.test(normText(o.name)))
     && (noTrees.project.world?.treeDensity ?? 1) === 0
     && noHealth.ok && sanitizeGameLogic(noHealth.project.game?.logic).hud.healthEnabled === false
-    && !honest.ok && !!honest.reason;
+    && !honest.ok && !!honest.reason && visual.ok && visual.changes.length >= 1; // v327 correção visual muda/diz
 }

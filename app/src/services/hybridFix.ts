@@ -15,6 +15,7 @@ import { applyGenreMaterials, cleanPlaceholders, materialForObjectName, placehol
 import { orientationIssues } from './genreAccessories'; // v300 orientação do personagem
 import { genreWantsEnemyPlates, isCombatActor } from './enemyPlates'; // v312 placas inimigos
 import { endLifeFor } from './deathWinLife'; // v313 morte/queda por genero
+import { ENDLESS_OPENING, KAYKIT_GLB_BASE, genreCameraFix, genreGlbFile, humanActorScale, signBlocksView, signSideSpot } from './visualFixes'; // v327 vista/escala/placas/câmara
 
 export const hybridFixVersion = 'arena-fps-mapa-genero-hibrido-v293 snapshot-rollback-hibrido-v294'; // v293 cena×blueprint; v294 snapshot antes de cada edição
 
@@ -425,6 +426,38 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
     });
   }
 
+  // v327 VISTA TAPADA/ESCALA/PLACAS/CÂMARA (teste browser v320): sinal
+  // verde sobre as vias, cavaleiro gigante fora do género, power-ups/
+  // perseguidor longe demais para se verem, câmara de luta/endless perto
+  // demais (capacete em primeiro plano, rival fora de vista).
+  {
+    const blocking = p.objects.filter((o) => o.visible && signBlocksView(o));
+    const knightOut = player && player.kind === 'glb' && /Knight\.glb/.test(player.glb?.fileName || '')
+      && genreGlbFile(genre) !== 'Knight.glb' && genre;
+    const giant = player && (player.sy > 1.05 || player.sx > 1.1 || player.sz > 1.1);
+    const farOpening = isEndless(sceneKind) ? p.objects.filter((o) => o.visible
+      && (/power-up iman|power-up foguete/.test(norm(o.name)) && (o.z || 0) < -14)
+      || (/^moeda/.test(norm(o.name)) && (o.z || 0) < -12)).length : 0;
+    const noChaser = isEndless(sceneKind) && !p.objects.some((o) => /perseguidor/.test(norm(o.name)));
+    const camFix = genreCameraFix(genre, sceneKind);
+    const camBad = camFix && cam && (Math.abs((cam.zoom || 0) - camFix.zoom) > 0.25 || cam.mode !== camFix.mode);
+    const issues: string[] = [];
+    if (blocking.length) issues.push(`${blocking.length} sinal(is) sobre as vias a tapar a vista`);
+    if (knightOut) issues.push(`cavaleiro (Knight) num jogo ${genre} — personagem do género é outro`);
+    if (giant) issues.push(`personagem fora da escala humana (${player!.sx}×${player!.sy}×${player!.sz})`);
+    if (farOpening) issues.push('moedas/íman/foguete longe demais para se verem ao abrir');
+    if (noChaser) issues.push('sem perseguidor visível no arranque do endless');
+    if (camBad) issues.push(`câmara ${cam!.mode}/zoom ${cam!.zoom} não enquadra o género (pede ${camFix!.mode}/zoom ${camFix!.zoom})`);
+    if (issues.length) push({
+      id: 'vista-tapada-escala-placas', severity: 'erro',
+      title: 'Vista tapada / escala / câmara do género',
+      visual: issues.join('; ') + '.',
+      problem: `Cena × género (${genre || sceneKind}): ${issues.join('; ')}.`,
+      code: 'sinais → paredes laterais pequenas\npersonagem → GLB do género, escala humana\nmoedas/íman/foguete → primeiros metros + perseguidor visível\ncâmara → enquadramento do género (luta lateral afastada)',
+      actionLabel: 'Destapar a vista e enquadrar',
+    });
+  }
+
   // 10) Keyframes/animação com valores extremos (movimento partido).
   const crazy = p.objects.filter((o) => o.animSpeed > 2.5 || o.animAmp > 2.2);
   if (crazy.length) push({
@@ -437,7 +470,7 @@ export function diagnoseHybridFixes(projectIn: Studio3DProject): HybridFixSugges
   });
 
   const order: Record<HybridFixSeverity, number> = { erro: 0, aviso: 1, melhoria: 2 };
-  return out.sort((a, b) => order[a.severity] - order[b.severity]).slice(0, 8);
+  return out.sort((a, b) => order[a.severity] - order[b.severity]).slice(0, 12); // v327 vista/escala não empurra os outros diagnósticos
 }
 
 function withLogic(p: Studio3DProject, patch: (logic: ReturnType<typeof sanitizeGameLogic>) => ReturnType<typeof sanitizeGameLogic>): Studio3DProject {
@@ -606,6 +639,38 @@ export function applyHybridFix(projectIn: Studio3DProject, id: string): Studio3D
     }
     case 'endless-sem-powerups':
       return withLogic(p, (l) => ({ ...l, systems: { ...l.systems, powerupsEnabled: true } }));
+    case 'vista-tapada-escala-placas': {
+      let signIndex = 0;
+      let objects = p.objects.map((o) => {
+        if (signBlocksView(o)) { const spot = signSideSpot(signIndex++); return { ...o, x: spot.x, y: spot.y, ry: spot.ry, sx: spot.sx, sy: spot.sy, sz: 1.5 }; }
+        if (o.role === 'player') {
+          const scale = humanActorScale(o.sx, o.sy, o.sz);
+          const file = genreGlbFile(genre);
+          const glb = o.kind === 'glb' && o.glb && /Knight\.glb/.test(o.glb.fileName || '') && file !== 'Knight.glb'
+            ? { ...o.glb, fileName: file, sourceUrl: `${KAYKIT_GLB_BASE}/${file}`, bounds: [0.85, 1.82, 0.85] as [number, number, number] } : o.glb;
+          return { ...o, ...scale, glb };
+        }
+        if (/power-up iman/.test(norm(o.name))) return { ...o, x: ENDLESS_OPENING.magnet.x, y: ENDLESS_OPENING.magnet.y, z: ENDLESS_OPENING.magnet.z, sx: ENDLESS_OPENING.magnet.size, sy: ENDLESS_OPENING.magnet.size, sz: ENDLESS_OPENING.magnet.size, visible: true };
+        if (/power-up foguete/.test(norm(o.name))) return { ...o, x: ENDLESS_OPENING.rocket.x, y: ENDLESS_OPENING.rocket.y, z: ENDLESS_OPENING.rocket.z, visible: true };
+        if (/^moeda/.test(norm(o.name))) { const n = Number((o.name.match(/\d+/) || ['1'])[0]) || 1; return { ...o, x: 0, y: 0.05, z: ENDLESS_OPENING.coinStartZ - (n - 1) * ENDLESS_OPENING.coinStep, sx: ENDLESS_OPENING.coinSize, sy: ENDLESS_OPENING.coinSize, visible: true }; }
+        if (genre === 'fighting' && /rival/.test(norm(o.name))) return { ...o, x: 0, z: -3.8, visible: true, ...humanActorScale(o.sx, o.sy, o.sz) };
+        return o;
+      });
+      if (isEndless(sceneKind) && !objects.some((o) => /perseguidor/.test(norm(o.name)))) {
+        const chaser: Object3D = { id: `perseguidor_hibrido_${Date.now()}`, name: 'Perseguidor do metro', kind: 'character', collection: 'Jogo · Endless', role: 'npc',
+          color: '#1d4ed8', roughness: 0.6, metallic: 0, material: 'smooth', textureScale: 1, textureStrength: 0.5, emissive: 0, opacity: 1,
+          x: ENDLESS_OPENING.chaser.x, y: 0, z: ENDLESS_OPENING.chaser.z, rx: 0, ry: 180, rz: 0, sx: 1, sy: 1, sz: 1, visible: true, locked: false,
+          behavior: 'chase', objective: 'Perseguidor: tropeçar aproxima-o', spawnMode: 'fixed', spawnRadius: 1, actorSpeed: 1, actorHealth: 99,
+          animation: 'run', animSpeed: 1, animAmp: 1, keyframes: [] };
+        objects = [...objects, chaser].slice(0, 140);
+      }
+      const camFix = genreCameraFix(genre, sceneKind);
+      const next = camFix ? withLogic({ ...p, objects }, (l) => l.blueprint?.camera
+        ? { ...l, nameplates: genreWantsEnemyPlates(genre, sceneKind, variant) ? true : l.nameplates,
+            blueprint: { ...l.blueprint, camera: { ...l.blueprint.camera, ...camFix } } } : l)
+        : { ...p, objects };
+      return sanitizeStudio3DProject({ ...next, updatedAt: Date.now() });
+    }
     default:
       return p;
   }
@@ -642,7 +707,7 @@ export function validateHybridFix(): boolean {
       { id: 'b', name: 'Bola', kind: 'cube', role: 'prop', x: 1, y: 0.3, z: -4, sx: 1, sy: 0.5, sz: 1 },
       { id: 's', name: 'Estrela', kind: 'sphere', role: 'item', x: 2, y: 1, z: -2 },
     ] as never,
-    game: { ...DEFAULT_GAME3D, logic: { ...sanitizeGameLogic(undefined), blueprintSyncedFor: 'sports:sports::v314', coinsEnabled: true, gpsEnabled: true, // v294 stamp: contaminação manual pós-sync é o que o híbrido tem de apanhar (sem stamp, a ressincronização v293 limpa antes)
+    game: { ...DEFAULT_GAME3D, logic: { ...sanitizeGameLogic(undefined), blueprintSyncedFor: 'sports:sports::v321', coinsEnabled: true, gpsEnabled: true, // v294 stamp: contaminação manual pós-sync é o que o híbrido tem de apanhar (sem stamp, a ressincronização v293 limpa antes)
       systems: { ...sanitizeGameLogic(undefined).systems, ammoEnabled: true, killFeedEnabled: true, roundTimerSeconds: 60 },
       hud: { ...sanitizeGameLogic(undefined).hud, ammoEnabled: true },
       blueprint: { version: 'v286', title: 'Futebol 3D', genre: 'sports', environment: 'plains', objective: 'Golos', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'sports', layout: 'Campo', camera: { mode: 'behind', yaw: 0, pitch: 20, zoom: 0.5 } } } },
@@ -689,7 +754,7 @@ export function validateHybridFix(): boolean {
       { id: 't', name: 'Árvore herdada', kind: 'cone', role: 'prop', x: 8, y: 0, z: -8 },
     ] as never,
     game: { ...DEFAULT_GAME3D, controlProfile: 'fishing', logic: { ...sanitizeGameLogic(undefined),
-      blueprintSyncedFor: 'fishing:fishing::v314', menuTitle: 'Shooter FPS',
+      blueprintSyncedFor: 'fishing:fishing::v321', menuTitle: 'Shooter FPS',
       hud: { ...sanitizeGameLogic(undefined).hud, healthEnabled: true },
       blueprint: { version: 'v314', title: 'Pesca na margem', genre: 'fishing', environment: 'island', objective: 'Pescar', entities: [], systems: [], variables: {}, missingSystems: [], sources: [], attempt: 1, learnedFromPrevious: [], sceneKind: 'fishing', layout: 'Cais', relevant: { health: false } } } },
   } as Studio3DProject);
