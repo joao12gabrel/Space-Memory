@@ -39,11 +39,11 @@
     />
   <script>
       // v133: nunca ficar preso numa versão antiga em cache (ex.: v79).
-      (function(){var CURRENT=339;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
+      (function(){var CURRENT=340;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
       if(q&&q<CURRENT){u.searchParams.set('v',String(CURRENT));location.replace(u.toString());return;}
       fetch('./version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
-        if(d&&(d.version>CURRENT||(d.version===CURRENT&&d.hash&&d.hash!=='c339f00e0001'))&&sessionStorage.getItem('sm-update-'+d.version+'-'+(d.hash||''))!=='1'){
-          sessionStorage.setItem('sm-update-'+d.version+'-'+(d.hash||''),'1');
+        if(d&&d.version>CURRENT&&sessionStorage.getItem('sm-update-'+d.version)!=='1'){
+          sessionStorage.setItem('sm-update-'+d.version,'1');
           var done=function(){var n=new URL(location.href);n.searchParams.set('v',String(d.version));location.replace(n.toString());};
           var jobs=[];if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));
           if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.update()}))}));
@@ -52,8 +52,8 @@
       // v153: separador aberto ha muito tempo nao fica preso na versao antiga:
       // avisa com botao (nunca recarrega sozinho a meio de um desenho).
       setInterval(function(){fetch('./version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
-        var old=document.getElementById('sm-update-banner');if(old&&(!d||(d.version<CURRENT)||(d.version===CURRENT&&(!d.hash||d.hash==='c339f00e0001'))))old.remove();
-        if(d&&(d.version>CURRENT||(d.version===CURRENT&&d.hash&&d.hash!=='c339f00e0001'))&&localStorage.getItem('sm-update-dismissed-'+d.version+'-'+(d.hash||''))!=='1'&&!document.getElementById('sm-update-banner')){
+        var old=document.getElementById('sm-update-banner');if(old&&(!d||d.version<=CURRENT))old.remove();
+        if(d&&d.version>CURRENT&&localStorage.getItem('sm-update-dismissed-'+d.version)!=='1'&&!document.getElementById('sm-update-banner')){
           var b=document.createElement('button');b.id='sm-update-banner';b.type='button';
           b.textContent='Nova versao v'+d.version+' pronta — toca para atualizar';
           b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:9999;min-height:52px;border-radius:16px;border:0;background:#10b981;color:#052e22;font-weight:800;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.5)';
@@ -62,8 +62,8 @@
         }}).catch(function(){});},60000);
       }catch(e){}})();
     </script>
-    <script type="module" crossorigin src="./assets/index-B9VpJdz2.js?v=339"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CpnxBFhe.css?v=339">
+    <script type="module" crossorigin src="./assets/index-DJvsSpRD.js?v=340"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CpnxBFhe.css?v=340">
   </head>
   <body class="bg-[#050706] text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
     <div id="root"></div>

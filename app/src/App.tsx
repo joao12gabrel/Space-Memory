@@ -126,6 +126,8 @@ import {
 } from './services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './services/effectsGallery';
 import { markBestCandidate, bestCandidate, MAX_CHAT_IMAGE_CANDIDATES, type ChatImageCandidate } from './services/chatImageCandidates'; // v339 imagem no chat
+import { recordChatImage, updateImageMemory, applyImageFeedback, referenceHintForPrompt, similarValidatedReferences, tagsFromPrompt, validationLabel } from './services/imageMemory'; // v340 memória de imagens
+import { parseImageQa, imageQaPrompt } from './services/imageAssist'; // v326/v340 validação visão
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
 import { applyCustomEffectRecipe, buildCustomEffectRecipe } from './services/customEffects'; // v254
@@ -2635,7 +2637,7 @@ export default function App() {
           for (let i = 0; i < want; i++) {
             try {
               const realResult = await generateRealImageFree(
-                imgPrompt, settings,
+                imgPrompt + referenceHintForPrompt(imgPrompt), settings, // v340 referência validada parecida (só lógica)
                 (status) => setThinkingStatus(want > 1 ? `Candidata ${i + 1}/${want} · ${status}` : status),
                 abortCtrl.signal, confirmPaidMetaImage
               );
@@ -2657,12 +2659,30 @@ export default function App() {
           }
           const candidates = markBestCandidate(rawCandidates);
           const best = bestCandidate(candidates)!;
+          // v340: cada imagem mostrada fica registada (pedido/etiquetas/origem);
+          // a melhor é validada por visão quando houver modelo, senão honesto.
+          candidates.forEach((c) => recordChatImage({ id: c.id, prompt: imgPrompt, provider: c.provider, origin: c.licensedFallback ? 'licensed' : 'generated', license: c.licensedFallback ? 'imagem licenciada (ver Galeria)' : undefined }));
+          let validationNote = '◐ Por validar: sem modelo de visão a confirmar se condiz com o pedido.';
+          if (best.url.startsWith('data:image/')) {
+            try {
+              setThinkingStatus('A validar se a imagem condiz com o pedido…');
+              const qa = await sendChatMessage({ prompt: imageQaPrompt(imgPrompt), history: [], attachments: [{ id: `qa_${Date.now()}`, name: 'imagem-chat.jpg', kind: 'image', mimeType: 'image/jpeg', size: Math.round(best.url.length * 0.75), dataUrl: best.url }], rules: [], lessons: [], settings: { ...settings, providerPreference: 'auto', reasoningMode: 'medium', webSearchEnabled: false }, signal: abortCtrl.signal, visionJsonOnly: true });
+              const verdict = parseImageQa(qa.content);
+              if (verdict) {
+                const v = { status: verdict.matches ? 'matches' as const : 'mismatch' as const, score: verdict.score, missing: verdict.missing, note: verdict.note, at: Date.now() };
+                updateImageMemory(best.id, { validation: v });
+                best.validation = v; best.tags = tagsFromPrompt(imgPrompt);
+                validationNote = `${validationLabel(v)}${verdict.note ? ` — ${verdict.note}` : ''}`;
+              }
+            } catch { /* sem visão: fica por validar, nunca inventado */ }
+          }
+          const refsUsed = similarValidatedReferences(imgPrompt).length;
           const assistantMsg: ChatMessage = {
             id: `msg_${Date.now()}_a`,
             role: 'assistant',
             content: candidates.length > 1
               ? `Gerei **${candidates.length} candidatas** aqui no chat. A melhor que encontrei foi a destacada ⭐ — ${best.reason || best.provider}. Gostaste? Escolhe uma e toca **Guardar na Galeria**, abre no editor ou gera outra.${failures.length ? `\n\n⚠️ ${failures.length} candidata(s) falharam nos motores reais.` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}`
-              : `${best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Gostaste? Toca **Guardar na Galeria** para a passar para a pasta **${destName}**, abre no editor ou gera outra.${lastWarning ? `\n\n${lastWarning}` : ''}`,
+              : `${best.licensedFallback ? '⚠️ Não consegui gerar agora; trouxe uma imagem **licenciada** (não gerada)' : 'Gerei a imagem'} via **${best.provider}** e mostrei-a aqui no chat. Gostaste? Toca **Guardar na Galeria** para a passar para a pasta **${destName}**, abre no editor ou gera outra.\n\n${validationNote}${refsUsed ? ` Usei ${refsUsed} referência(s) validada(s) parecida(s) da memória de imagens (só lógica, sem copiar).` : ''}${lastWarning ? `\n\n${lastWarning}` : ''}`,
             createdAt: Date.now(),
             providerLabel: best.provider,
             generatedImage: {
@@ -2782,7 +2802,8 @@ export default function App() {
       || (gi.id === candidateId ? { id: gi.id, url: gi.url, prompt: gi.prompt, provider: gi.provider || msg.providerLabel || 'Motor real', width: gi.width || 768, height: gi.height || 768, licensedFallback: gi.licensedFallback, saved: gi.saved } : undefined);
     if (!cand) return;
     const existing = gallery.find((g) => g.id === cand.id);
-    const item: GalleryItem = existing || { id: cand.id, projectId: gi.projectId, prompt: cand.prompt, mode: 'real', provider: cand.provider, imageUrl: cand.url, createdAt: Date.now(), width: cand.width, height: cand.height };
+    const item: GalleryItem = existing || { id: cand.id, projectId: gi.projectId, prompt: cand.prompt, mode: 'real', provider: cand.provider, imageUrl: cand.url, createdAt: Date.now(), width: cand.width, height: cand.height, tags: tagsFromPrompt(cand.prompt), sourceKind: cand.licensedFallback ? 'external' : 'generated', trainingExcluded: !!cand.licensedFallback }; // v340 etiquetas/origem na Galeria
+    updateImageMemory(cand.id, { galleryId: cand.id });
     if (!existing) setGallery((prev) => prev.some((g) => g.id === item.id) ? prev : capGalleryItems([item, ...prev]));
     setHighlightedImageId(item.id);
     setProjects((prev) => prev.map((raw) => {
@@ -2811,6 +2832,7 @@ export default function App() {
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
     if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); recordGameDatabaseExample(vote, g, note); } // v302+v319+v323 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
+    if (targetMsg?.generatedImage && vote !== 'mid') { applyImageFeedback(targetMsg.generatedImage.id, vote, note); addLessonSilently({ category: 'feedback', sentiment: vote === 'up' ? 'positive' : 'negative', summary: `${vote === 'up' ? 'Fixe' : 'Não fixe'} em imagem do chat: «${targetMsg.generatedImage.prompt.slice(0, 120)}»${note ? ` — ${note}` : ''}`, context: `Memória de imagens v340: ${vote === 'up' ? 'referência validada reutilizável (só lógica)' : 'não reutilizar como referência'}.` }); } // v340
     recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,

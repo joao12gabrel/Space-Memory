@@ -661,7 +661,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   <figure key={c.id} className={`min-w-0 rounded-xl overflow-hidden border ${c.best ? 'border-amber-300 ring-2 ring-amber-300/50' : 'border-white/10'}`}>
                     <img src={c.url} alt={c.prompt} referrerPolicy="no-referrer" className="w-full aspect-square object-cover bg-black/60" />
                     <figcaption className="p-1.5 space-y-1 bg-[#0a0f0d]">
-                      <span className="block text-[10px] leading-tight text-zinc-300">{c.best ? '⭐ Melhor candidata · ' : ''}{c.width}×{c.height} · {c.provider}{c.licensedFallback ? ' · licenciada, não gerada' : ''}</span>
+                      <span className="block text-[10px] leading-tight text-zinc-300">{c.best ? '⭐ Melhor candidata · ' : ''}{c.width}×{c.height} · {c.provider}{c.licensedFallback ? ' · licenciada, não gerada' : ''}{c.tags?.length ? ` · 🏷️ ${c.tags.join(', ')}` : ''}{c.validation ? ` · ${c.validation.status === 'matches' ? '✅ condiz' : c.validation.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}</span>
                       <span className="flex flex-wrap gap-1">
                         <button type="button" onClick={() => save(c.id, 'none')} className="min-h-[48px] px-2 rounded-lg bg-emerald-500 text-zinc-950 text-[11px] font-bold">{c.saved ? '✓ Na Galeria' : 'Guardar na Galeria'}</button>
                         <button type="button" onClick={() => save(c.id, 'editor')} className="min-h-[48px] px-2 rounded-lg bg-white/10 text-zinc-100 text-[11px] font-semibold">Abrir no editor</button>
@@ -675,7 +675,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             )}
             <div className="p-2.5 flex flex-wrap items-center gap-1.5 bg-[#0a0f0d]">
               <span className="text-[11px] text-emerald-300 font-medium mr-auto">
-                {cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}
+                {cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}{cands.find((c) => c.best)?.tags?.length ? ` · 🏷️ ${cands.find((c) => c.best)!.tags!.join(', ')}` : ''}{cands.find((c) => c.best)?.validation ? ` · ${cands.find((c) => c.best)!.validation!.status === 'matches' ? '✅ condiz com o pedido' : cands.find((c) => c.best)!.validation!.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}
               </span>
               {!gi.originalUrl && <ExactDownloadButtons url={gi.url} name={gi.prompt} compact />}
               {cands.length === 1 && !gi.originalUrl && (

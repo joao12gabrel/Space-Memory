@@ -13,6 +13,8 @@ export interface ChatImageCandidate {
   saved?: boolean;
   best?: boolean;
   reason?: string;
+  tags?: string[]; // v340 etiquetas do pedido
+  validation?: { status: 'matches' | 'mismatch' | 'unverified'; score?: number; missing: string[]; note: string; at: number };
 }
 
 /** Critério honesto e verificável: gerada > licenciada, depois maior
