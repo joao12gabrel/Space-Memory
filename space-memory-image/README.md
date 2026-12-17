@@ -1,0 +1,2 @@
+# Space Memory Image — sistema próprio open source
+Base baixa p/ subir: NanoDiffuser ~382MiB 1 passo WebGPU (OpenRAIL++) no telemóvel, sem Kaggle/API limite. Camada nossa: prompt PT→EN validado, negativo automático, referências licenciadas validadas, certo/errado (Fixe/Não fixe) → regras + dataset JSONL reutilizável p/ destilação. Qualidade modesta assumida; aprendizagem registada, treino ainda não feito.
