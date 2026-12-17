@@ -1,7 +1,7 @@
 // Space Memory service worker: só assets estáticos versionados same-origin.
 // HTML/version.json e tudo o resto (cross-origin, APIs, imagens remotas)
 // nunca entram em cache — sem servir app antiga nem guardar respostas.
-const C = 'sm-static-v418';
+const C = 'sm-static-v419';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys()

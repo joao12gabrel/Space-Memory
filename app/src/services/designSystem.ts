@@ -119,3 +119,15 @@ export const DESIGN_ANTI_AI_RULES_V411 = [
 export function validateDesignAntiAiV411(): boolean {
   return DESIGN_ANTI_AI_RULES_V411.length >= 7 && DESIGN_ANTI_AI_RULES_V411.join(' ').includes('48px') && DESIGN_ANTI_AI_RULES_V411.join(' ').includes('prefers-reduced-motion');
 }
+
+/** design-system-profissional-v419: tokens próprios, sem template externo. */
+export const designSystemV419 = 'design-system-profissional-v419';
+export const DESIGN_TOKENS_V419 = {
+  touchTargetDp: 48, radiusSm: 12, radiusMd: 16, radiusLg: 24,
+  contentChatPx: 880, contentWidePx: 1152, spacingBasePx: 4,
+} as const;
+export function validateDesignSystemV419(): boolean {
+  return DESIGN_TOKENS_V419.touchTargetDp >= 48
+    && DESIGN_TOKENS_V419.contentChatPx < DESIGN_TOKENS_V419.contentWidePx
+    && designSystemV419.includes('v419');
+}

@@ -307,7 +307,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   };
 
   return (
-    <div className="h-full overflow-y-auto px-3 py-3 pb-24">
+    <div className="sm-videos h-full overflow-y-auto px-3 py-3 pb-24">
       <div className="max-w-[880px] mx-auto flex flex-col gap-4">
         <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
           <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo}</h2>

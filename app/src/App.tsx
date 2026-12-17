@@ -3540,7 +3540,7 @@ export default function App() {
       : 'Pronto';
 
   return (
-    <div className="sm-app-root no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
+    <div data-design="design-system-profissional-v419" className="sm-app-root no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
       <header className="sm-app-header h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
         <button
           type="button"
