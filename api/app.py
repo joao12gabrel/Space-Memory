@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path(os.environ.get("API_STORE", ROOT / "data" / "api_store.json"))
-TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
+TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "").strip()
 ADMIN_TOKEN = os.environ.get("SPACE_MEMORY_ADMIN_TOKEN", "") or TOKEN
 # v242 tokens por pessoa: servidor guarda so SHA-256, nunca o token cru.
 # SPACE_MEMORY_PERSON_TOKEN_HASHES='[{"id":"joao","label":"Joao","sha256":"...","scopes":["chat"]}]'
@@ -597,7 +597,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         return self.send_json(200, {"ok": True})
     def principal(self):
-        raw=self.headers.get("X-Space-Token") or ""
+        raw=(self.headers.get("X-Space-Token") or "").strip()
         if TOKEN and hmac.compare_digest(raw,TOKEN): return {"id":"owner","label":"Dono","scopes":["*"]}
         rec=_find_person_token(raw)
         if rec: return rec

@@ -762,7 +762,7 @@ export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = ''): st
     'elif not SERVIDOR:',
     '    print("Recetor não configurado: na app, Definições → Recetor de Vídeo / Render (URL + token); depois descarrega um notebook novo. Por agora descarrega clipe.mp4 e importa à mão na Biblioteca.")',
     'else:',
-    '    token = getpass.getpass("Token do recetor (o mesmo das Definições da app; fica escondido): ")',
+    '    token = getpass.getpass("Token do recetor (o mesmo das Definições da app; fica escondido): ").strip()  # v383 tira espaços/quebras da colagem',
     '    dados = open("clipe.mp4","rb").read()',
     '    pedido = urllib.request.Request(SERVIDOR + "/video/inbox?" + PEDIDO_QS, data=dados, method="POST",',
     '        headers={"X-Space-Token": token, "Content-Type": "video/mp4"})',
@@ -770,7 +770,8 @@ export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = ''): st
     '        with urllib.request.urlopen(pedido, timeout=120) as r:',
     '            print("ENVIADO para a caixa do servidor:", r.status, "— abre a app (Vídeos) e o clipe entra na Biblioteca.")',
     '    except urllib.error.HTTPError as e:',
-    '        print("Servidor recusou:", e.code, e.read().decode()[:300], "— descarrega clipe.mp4 e importa à mão.")',
+    '        detalhe = e.read().decode()[:300]',
+    '        print("TOKEN RECUSADO (401): token colado não é igual ao SPACE_MEMORY_TOKEN do Render — copia outra vez, sem espaços, e corre só esta célula." if e.code == 401 else f"Servidor recusou: {e.code} {detalhe} — descarrega clipe.mp4 e importa à mão.")',
     '    except Exception as e:',
     '        print("Não consegui enviar (servidor a dormir?):", e, "— espera 1 min e corre só esta célula outra vez, ou importa à mão.")',
   ].join('\n');
@@ -779,7 +780,7 @@ export function validateVideoInboxNotebook(): boolean {
   const req: VideoRequest = { id: 'vid_9', modelId: 'cogvideox-2b', mode: 'texto', prompt: 'gato a dançar', seconds: 6, resolution: '480p', status: 'enviado', createdAt: 0 };
   const nb = videoRequestNotebook(req, 'https://space-memory-api.onrender.com');
   const semServidor = videoRequestNotebook(req);
-  return nb.includes('/video/inbox?') && nb.includes('getpass') && nb.includes('ENVIADO')
+  return nb.includes('/video/inbox?') && nb.includes('getpass') && nb.includes('.strip()') && nb.includes('TOKEN RECUSADO (401)') && nb.includes('ENVIADO')
     && nb.includes('requestId=vid_9') && !/smp_[a-z0-9]/i.test(nb)
     && semServidor.includes('Recetor não configurado')
     && JSON.parse(nb).cells.length === 6;

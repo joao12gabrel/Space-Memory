@@ -2336,12 +2336,18 @@ export async function testConnection(
     }
 
     if (kind === 'render') {
+      // v383: /health ativo NÃO prova o token — testar também endpoint autenticado
       if (!settings.renderApiUrl.trim()) return { ok: false, message: 'Sem URL Render definido.' };
       const base = settings.renderApiUrl.trim().replace(/\/$/, '');
-      const res = await fetchWithTimeout(`${base}/health`, {}, 8000);
-      return res.ok
-        ? { ok: true, message: 'Servidor Render ativo.' }
-        : { ok: false, message: `Render respondeu HTTP ${res.status} (pode estar a acordar).` };
+      const health = await fetchWithTimeout(`${base}/health`, {}, 8000);
+      if (!health.ok) return { ok: false, message: `Render respondeu HTTP ${health.status} (pode estar a acordar).` };
+      const token = (settings.renderToken || '').trim();
+      if (!token) return { ok: false, message: 'Servidor Render ativo, mas token ainda não testado — cola o token do recetor acima.' };
+      const auth = await fetchWithTimeout(`${base}/video/inbox`, { headers: { 'X-Space-Token': token } }, 8000);
+      if (auth.ok) return { ok: true, message: '✅ Servidor ativo e token aceite pelo recetor.' };
+      if (auth.status === 401) return { ok: false, message: '❌ Servidor ativo, mas token recusado (401): o token aqui não é igual ao SPACE_MEMORY_TOKEN do Render. Copia outra vez do Render, sem espaços.' };
+      if (auth.status === 503) return { ok: false, message: 'Servidor ativo, mas ainda sem SPACE_MEMORY_TOKEN definido no Render (503).' };
+      return { ok: false, message: `Servidor ativo, mas teste do token respondeu HTTP ${auth.status}.` };
     }
 
     if (kind === 'ollama') {
