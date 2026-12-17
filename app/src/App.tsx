@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
+import { createSdRequest, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v364 sem resíduos de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
@@ -1369,6 +1370,19 @@ export default function App() {
         suggestions: ['faz um vídeo de um gato a dançar na rua', 'abre a aba Vídeos'],
       }]);
       if (request) addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Pedido de vídeo no chat: “${request.prompt.slice(0, 110)}”`, context: 'chat-video-rascunho-v363: chat cria rascunho texto/imagem→vídeo na aba Vídeos, estado ainda-não-gerado, Kaggle/Colab é o próximo passo; nunca geração instantânea fingida.' });
+      return;
+    }
+
+    // v385: pedido SD explícito no chat cria pedido no Estúdio SD
+    const chatSd = localCmdsEnabled ? parseChatSdRequest(text) : null;
+    if (chatSd) {
+      const req = createSdRequest(chatSd);
+      saveSdRequests([req, ...loadSdRequests()]);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Imagem SD · pedido no chat', content: sdChatReply(req),
+        suggestions: ['abre a aba Imagens', 'gera uma imagem no SD de um elétrico em Lisboa, paisagem'],
+      }]);
       return;
     }
 

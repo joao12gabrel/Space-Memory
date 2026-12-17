@@ -15,6 +15,8 @@ Endpoints:
   POST /video/inbox recebe clipe mp4/webm do notebook (token, scope video)
   GET  /video/inbox lista clipes à espera; GET /video/inbox/<id> descarrega
   POST /video/inbox/delete apaga após a app importar (retenção: 10 / 7 dias)
+  POST /image/inbox recebe PNG/JPEG do notebook SD (token, scope image) v385
+  GET  /image/inbox lista; GET /image/inbox/<id>; POST /image/inbox/delete
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
   GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
@@ -550,6 +552,30 @@ def _video_cleanup(store):
     return kept
 def _video_public(it):
     return {k: it.get(k) for k in ("id","request_id","title","prompt","model","seconds","size","content_type","created_at")}
+# v385 recetor de imagem SD: mesma caixa/token, PNG/JPEG verdadeiro.
+IMAGE_DIR = STORE.parent / "image_inbox"
+IMAGE_MAX_BYTES = 10_000_000
+IMAGE_KEEP = 20
+def _image_items(store):
+    items = store.get("image_inbox")
+    return items if isinstance(items, list) else []
+def _image_cleanup(store):
+    now_s = time.time(); kept = []
+    for it in sorted(_image_items(store), key=lambda x: float(x.get("created_at") or 0), reverse=True):
+        fresh = now_s - float(it.get("created_at") or 0) <= VIDEO_TTL
+        if fresh and len(kept) < IMAGE_KEEP and (IMAGE_DIR / str(it.get("file") or "")).exists():
+            kept.append(it)
+        else:
+            try: (IMAGE_DIR / str(it.get("file") or "")).unlink(missing_ok=True)
+            except Exception: pass
+    store["image_inbox"] = kept
+    return kept
+def _image_public(it):
+    return {k: it.get(k) for k in ("id","request_id","title","prompt","model","format","cfg","seed","size","content_type","created_at")}
+def _image_kind(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n": return "png", "image/png"
+    if data[:3] == b"\xff\xd8\xff": return "jpg", "image/jpeg"
+    return None
 def _video_kind(data):
     if len(data) > 12 and data[4:8] == b"ftyp": return "mp4", "video/mp4"
     if data[:4] == b"\x1a\x45\xdf\xa3": return "webm", "video/webm"
@@ -627,9 +653,9 @@ class Handler(BaseHTTPRequestHandler):
         if p not in ("/", "/health") and not _rate_ok(self.client_address[0], p, 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 372, "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 385, "imageInbox": _auth_configured(), "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete"]})
+                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete", "/image/inbox", "/image/inbox/delete"]})
         if p == "/tokens":
             if not self.admin_authorized(): return self.send_json(401, {"error": "token admin invalido"})
             return self.send_json(200, {"tokens": [_public_token(x) for x in _all_person_tokens()]})
@@ -652,6 +678,21 @@ class Handler(BaseHTTPRequestHandler):
                 if not it: return self.send_json(404, {"error": "clipe não está na caixa (já importado, expirado ou de outra pessoa)"})
                 data = (VIDEO_DIR / str(it["file"])).read_bytes()
                 return self.send_bytes(200, data, str(it.get("content_type") or "video/mp4"))
+        if p == "/image/inbox" or p.startswith("/image/inbox/"):
+            if not _auth_configured(): return self.send_json(503, {"error": "recetor de imagem sem token no servidor: define SPACE_MEMORY_TOKEN no Render"})
+            if not self.authorized("image"): return self.send_json(401, {"error": "token invalido ou sem permissao image"})
+            person = self.principal() or {}
+            with LOCK:
+                store = load_store(); items = _image_cleanup(store); save_store(store)
+                mine = [x for x in items if str(x.get("owner")) == str(person.get("id"))]
+                if p == "/image/inbox":
+                    return self.send_json(200, {"images": [_image_public(x) for x in mine],
+                        "retention": {"keep": IMAGE_KEEP, "days": 7, "note": "caixa temporaria: a app importa e apaga daqui"}})
+                iid = p.rsplit("/", 1)[-1]
+                it = next((x for x in mine if str(x.get("id")) == iid), None)
+                if not it: return self.send_json(404, {"error": "imagem não está na caixa (já importada, expirada ou de outra pessoa)"})
+                data = (IMAGE_DIR / str(it["file"])).read_bytes()
+                return self.send_bytes(200, data, str(it.get("content_type") or "image/png"))
         if not self.authorized("learn"): return self.send_json(401, {"error": "token inválido"})
         if p == "/references":
             with LOCK: return self.send_json(200, {"references": load_store()["references"]})
@@ -664,9 +705,9 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         if not _rate_ok(self.client_address[0], p, 30 if p in ("/chat","/image","/nvidia/chat","/meta-image") else 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
-        scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video"}.get(p,"chat")
-        if p in ("/video/inbox","/video/inbox/delete") and not _auth_configured():
-            return self.send_json(503, {"error": "recetor de vídeo sem token no servidor: define SPACE_MEMORY_TOKEN (ou token por pessoa) no Render"})
+        scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video","/image/inbox":"image","/image/inbox/delete":"image"}.get(p,"chat")
+        if p in ("/video/inbox","/video/inbox/delete","/image/inbox","/image/inbox/delete") and not _auth_configured():
+            return self.send_json(503, {"error": "recetor sem token no servidor: define SPACE_MEMORY_TOKEN (ou token por pessoa) no Render"})
         if p not in ("/tokens","/tokens/revoke") and not self.authorized(scope): return self.send_json(401, {"error": "token invalido ou sem permissao"})
         if p == "/video/inbox":
             try: n = int(self.headers.get("Content-Length") or 0)
@@ -694,6 +735,32 @@ class Handler(BaseHTTPRequestHandler):
                 _video_cleanup(store); save_store(store)
             return self.send_json(201, {"ok": True, "clip": _video_public(item),
                 "note": "na caixa do servidor; abre a app (Vídeos) e ela importa para a Biblioteca"})
+        if p == "/image/inbox":
+            try: n = int(self.headers.get("Content-Length") or 0)
+            except Exception: n = 0
+            if n < 1024: return self.send_json(400, {"error": "imagem vazia ou pequena demais"})
+            if n > IMAGE_MAX_BYTES: return self.send_json(413, {"error": "imagem grande demais para a caixa (máx 10MB)"})
+            raw = self.rfile.read(n)
+            kind = _image_kind(raw)
+            if not kind: return self.send_json(415, {"error": "só aceito imagem png ou jpeg verdadeira"})
+            ext, ctype = kind
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            q = lambda k, lim: str((qs.get(k) or [""])[0])[:lim]
+            iid = secrets.token_hex(8); fname = f"{iid}.{ext}"
+            person = self.principal() or {}
+            with LOCK:
+                IMAGE_DIR.mkdir(parents=True, exist_ok=True)
+                (IMAGE_DIR / fname).write_bytes(raw)
+                store = load_store()
+                item = {"id": iid, "file": fname, "owner": str(person.get("id")),
+                        "request_id": q("requestId", 80), "title": q("title", 120),
+                        "prompt": q("prompt", 500), "model": q("model", 60),
+                        "format": q("format", 20), "cfg": q("cfg", 10), "seed": q("seed", 20),
+                        "size": len(raw), "content_type": ctype, "created_at": time.time()}
+                store["image_inbox"] = [item] + _image_items(store)
+                _image_cleanup(store); save_store(store)
+            return self.send_json(201, {"ok": True, "image": _image_public(item),
+                "note": "na caixa do servidor; abre a app (Imagens) e ela importa para a Galeria"})
         try: data = self.body_json(5_000_000 if p in ("/kaggle/sync", "/nvidia/chat") else 200_000)
         except Exception: return self.send_json(400, {"error": "JSON inválido ou demasiado grande"})
         try:
@@ -724,6 +791,19 @@ class Handler(BaseHTTPRequestHandler):
                     records.append(rec); store["person_tokens"]=records[-200:]; save_store(store)
                     # token cru so nesta resposta, uma vez; servidor fica com hash
                     return self.send_json(201, {"ok":True,"id":token_id,"token":raw,"masked":rec["masked"],"expiresAt":rec["expires_at"]})
+            if p == "/image/inbox/delete":
+                person = self.principal() or {}
+                with LOCK:
+                    store = load_store(); items = _image_items(store)
+                    target = str(data.get("id") or "")
+                    mine = [x for x in items if str(x.get("id")) == target and str(x.get("owner")) == str(person.get("id"))]
+                    if not mine: return self.send_json(404, {"error": "imagem não está na caixa"})
+                    for x in mine:
+                        try: (IMAGE_DIR / str(x.get("file") or "")).unlink(missing_ok=True)
+                        except Exception: pass
+                    store["image_inbox"] = [x for x in items if x not in mine]
+                    save_store(store)
+                return self.send_json(200, {"ok": True, "deleted": target})
             if p == "/video/inbox/delete":
                 person = self.principal() or {}
                 with LOCK:

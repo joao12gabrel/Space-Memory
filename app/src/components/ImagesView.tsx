@@ -30,6 +30,7 @@ import { attachGlbSource, glbPreflightSummary, parseGlb, preflightGlb } from '..
 import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-testar-v198
 import { inspectUpload } from '../services/uploadGuard';
 import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSystem';
+import { ImageStudioSd } from './ImageStudioSd'; // estudio-imagem-sd-v385
 import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
@@ -976,6 +977,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />
               </button>
             </div>
+            <ImageStudioSd prompt={prompt} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
           </div>
         </div>
       </div>

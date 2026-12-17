@@ -164,3 +164,26 @@ class TestVideoInbox(unittest.TestCase):
             self.assertEqual(code, 404)
         finally:
             api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens = old, old_admin, old_persons
+    def test_recetor_imagem_sd_v385(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 2000
+        old, old_admin, old_persons = api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens
+        try:
+            api.TOKEN = ""; api.ADMIN_TOKEN = ""; api._all_person_tokens = lambda store=None: []
+            code, _ = self.call("/image/inbox", png, ctype="image/png")
+            self.assertEqual(code, 503)
+            api.TOKEN = "token-teste-v385"
+            code, _ = self.call("/image/inbox", b"lixo" * 500, token="token-teste-v385", ctype="image/png")
+            self.assertEqual(code, 415)
+            code, body = self.call("/image/inbox?requestId=img_1&title=gato&format=retrato&seed=42", png,
+                token="token-teste-v385", ctype="image/png")
+            self.assertEqual(code, 201)
+            iid = json.loads(body)["image"]["id"]
+            code, body = self.call("/image/inbox", token="token-teste-v385")
+            self.assertEqual(code, 200)
+            self.assertTrue(any(c["id"] == iid and c["seed"] == "42" for c in json.loads(body)["images"]))
+            code, body = self.call(f"/image/inbox/{iid}", token="token-teste-v385")
+            self.assertEqual(code, 200); self.assertEqual(body, png)
+            code, _ = self.call("/image/inbox/delete", json.dumps({"id": iid}).encode(), token="token-teste-v385")
+            self.assertEqual(code, 200)
+        finally:
+            api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens = old, old_admin, old_persons

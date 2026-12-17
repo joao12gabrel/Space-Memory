@@ -1,0 +1,108 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { GalleryItem } from '../types/spaceMemory';
+import { SD_FORMATS, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
+import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
+
+interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
+
+/** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
+ *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
+ *  Gera no Kaggle/Colab do Joao e volta pelo recetor para a Galeria. */
+export function ImageStudioSd({ inbox, projectId, onImport, prompt }: {
+  inbox?: VideoInboxConfig; projectId: string; prompt: string;
+  onImport?: (items: GalleryItem[]) => void;
+}) {
+  const [negative, setNegative] = useState(SD_NEGATIVE_DEFAULT);
+  const [format, setFormat] = useState<SdFormatId>('quadrado');
+  const [cfg, setCfg] = useState(5);
+  const [seed, setSeed] = useState(-1);
+  const [requests, setRequests] = useState<SdImageRequest[]>(() => loadSdRequests());
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  const ready = !!inbox && videoInboxConfigured(inbox);
+  const persist = (r: SdImageRequest[]) => { setRequests(r); saveSdRequests(r); };
+
+  const checkInbox = async (manual = false) => {
+    if (!inbox || !ready || busyRef.current) return;
+    busyRef.current = true; setBusy(true);
+    try {
+      const base = inbox.serverUrl.trim().replace(/\/$/, '');
+      const headers = { 'X-Space-Token': inbox.token.trim() };
+      const res = await fetch(`${base}/image/inbox`, { headers, cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status === 401 ? 'Token recusado — confirma Definições → Recetor.' : `Servidor HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({}));
+      const items: InboxImage[] = Array.isArray(data.images) ? data.images : [];
+      if (!items.length) { if (manual) setMsg('Nenhuma imagem nova na caixa. Gera no Kaggle/Colab e volta aqui.'); return; }
+      const gallery: GalleryItem[] = [];
+      for (const it of items.slice(0, 10)) {
+        const r = await fetch(`${base}/image/inbox/${encodeURIComponent(it.id)}`, { headers, cache: 'no-store' });
+        if (!r.ok) continue;
+        const url = await blobToDataUrl(await r.blob());
+        const f = sdFormat(it.format || 'quadrado');
+        gallery.push({ id: `img_sd_inbox_${it.id}`, projectId, prompt: it.prompt || it.title || 'Imagem SD',
+          name: (it.title || 'Imagem SD').slice(0, 60), mode: 'real', provider: 'Space Memory SD1.5 (Kaggle/Colab)',
+          imageUrl: url, createdAt: it.created_at ? Math.round(it.created_at * 1000) : Date.now(),
+          width: f.width, height: f.height, sourceKind: 'generated', tags: ['sd15', 'euler-a'],
+          description: `Gerada por nós: SD1.5 · 20 passos · Euler a · seed ${it.seed || '?'} · ${f.label}`,
+          license: SD_MODEL.licence, learningStatus: 'pending' });
+        await fetch(`${base}/image/inbox/delete`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) }).catch(() => {});
+      }
+      if (gallery.length) {
+        onImport?.(gallery);
+        persist(requests.map((q) => items.some((i) => i.request_id === q.id) ? { ...q, status: 'pronto' as const } : q));
+        setMsg(`✅ ${gallery.length} imagem(ns) SD entrou(aram) na Galeria/Biblioteca. Valida Fixe/Não fixe.`);
+      }
+    } catch (e) { if (manual) setMsg(e instanceof Error ? e.message : 'Falha ao procurar imagens.'); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+  useEffect(() => { if (ready) void checkInbox(); /* ao abrir */ }, [ready]); // eslint-disable-line
+
+  const create = () => {
+    if (!prompt.trim()) return;
+    const req = createSdRequest({ prompt, negative, format, cfg, seed });
+    persist([req, ...requests]);
+    const blob = new Blob([sdImageNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `imagem-sd-${req.id}.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    persist([{ ...req, status: 'enviado' }, ...requests]);
+    setMsg('⏳ Pedido guardado e notebook descarregado. Importa no Kaggle/Colab (GPU + Internet on), Run All, cola o token no fim — a imagem volta sozinha para a Galeria.');
+  };
+
+  return (
+    <details aria-label="SD open source nas Imagens" className="rounded-2xl border border-fuchsia-400/25 bg-fuchsia-500/8 px-3 py-2">
+      <summary className="min-h-[48px] flex items-center justify-between gap-2 cursor-pointer list-none">
+        <span className="text-xs font-black text-fuchsia-100">🎨 SD open source — gerar aqui nas Imagens</span>
+        <span className="text-[11px] font-bold text-fuchsia-200">{SD_MODEL.name} · 20 passos · Euler a</span>
+      </summary>
+        <div className="mt-2 space-y-2">
+          <p className="text-[11px] leading-relaxed text-zinc-400">Prompt em <b className="text-zinc-200">inglês</b> (sujeito, estilo, luz). Gera na tua GPU aberta Kaggle/Colab e volta pelo recetor — não é instantâneo no telemóvel. Licença {SD_MODEL.licence}; {SD_MODEL.library}.</p>
+          <p className="text-[11px] text-zinc-400">Usa o prompt do compositor acima (inglês funciona melhor): <b className="text-zinc-200">{prompt.trim() || "escreve primeiro no compositor"}</b></p>
+          <label className="block text-[11px] font-bold text-zinc-300">Negativo (evitar)
+            <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
+          <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Formato">
+            {SD_FORMATS.map((f) => (
+              <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setFormat(f.id)}
+                className={`min-h-[48px] rounded-xl text-[11px] font-black px-1 ${format === f.id ? 'bg-fuchsia-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{f.label}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-[11px] font-bold text-zinc-300">CFG {clampCfg(cfg)} (fidelidade ao prompt)
+              <input type="range" min={1} max={15} step={0.5} value={cfg} onChange={(e) => setCfg(Number(e.target.value))} className="w-full min-h-[48px]" /></label>
+            <label className="text-[11px] font-bold text-zinc-300">Seed (-1 = aleatória)
+              <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button type="button" disabled={!prompt.trim()} onClick={create} className="min-h-[52px] rounded-xl bg-fuchsia-400 text-zinc-950 text-sm font-black disabled:opacity-40">▶ Gerar no Kaggle/Colab</button>
+            <button type="button" disabled={!ready || busy} onClick={() => void checkInbox(true)} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-40">{busy ? 'A procurar…' : 'Procurar imagens novas'}</button>
+          </div>
+          {!ready && <p className="text-[11px] text-amber-200">Recetor por configurar (Definições → Recetor): sem ele, importa imagem.png à mão na Galeria.</p>}
+          {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}
+          {!!requests.length && <ul className="space-y-1">{requests.slice(0, 5).map((r) => (
+            <li key={r.id} className="rounded-lg bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300">
+              {r.status === 'pronto' ? '✅ Na Galeria' : r.status === 'enviado' ? '🎬 Notebook descarregado — gera no Kaggle/Colab' : '⏳ Na fila'} · {sdFormat(r.format).label} · CFG {r.cfg} · seed {r.seed}<br /><span className="text-zinc-100">{r.prompt}</span>
+            </li>))}</ul>}
+        </div>
+    </details>
+  );
+}
