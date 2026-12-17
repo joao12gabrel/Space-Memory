@@ -26,3 +26,18 @@ GPU forte, muita memória e minutos por clipe.
 2. **Cena nova de texto:** GPU grátis Kaggle/Colab + recetor (v372+).
 3. **Vigiar:** pesos leves abertos (≤1B, quantizados) para WebGPU/WASM;
    quando existirem com licença clara, ligar como motor on-device real.
+
+## Fontes/repos 2026-12-17 (v379)
+
+| Fonte | Licença | Tamanho/alvo | Uso nosso |
+|---|---|---|---|
+| huggingface/diffusers.js | Apache-2.0 | Wan 2.1 1.3B, 6,7GB, WebGPU browser | Protótipo GGUF baixa res/frames |
+| Qualcomm-AI-research/MobileWan + HF checkpoint | BSD-3-Clause-Clear (código) | Wan2.2-5B destilado, 480x832/81f/3 passos, NPU Snapdragon | Caminho Android NPU |
+| Neodragon (Qualcomm) | investigação, código a confirmar | 640x1024/49f ~6,7s Hexagon NPU, ~3,5GB RAM | Referência destilação |
+| SnapGen-V | investigação | 0,6B/4 passos, 5s iPhone 16 Pro Max | Referência tiny |
+| ExecuTorch / LiteRT | BSD/Apache-2.0 (confirmar) | Android CPU/GPU/NPU quantizado INT8/W8A16 | Runtime nativo futuro |
+
+Escolha executável: 1) protótipo WebGPU Diffusers.js Wan GGUF
+17–33 frames 256–480p poucos passos com gate WebGPU/memória;
+2) medir Android real; 3) Android NPU MobileWan/ExecuTorch;
+4) híbrido GPU continua ponte. Sem zoom fingido.

@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378 video-on-device-roadmap-v379';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -124,7 +124,35 @@ export function validateVideoRealGeneration(): boolean {
   return VIDEO_REAL_GENERATION.exemplo.includes('gato a andar na rua')
     && VIDEO_REAL_GENERATION.honesto.includes('não é zoom')
     && VIDEO_REAL_GENERATION.estados.length === 5
-    && pkg.prompt === VIDEO_REAL_GENERATION.exemplo && pkg.versao === 378;
+    && pkg.prompt === VIDEO_REAL_GENERATION.exemplo && pkg.versao === 379;
+}
+
+/** v379 direcção Joao 02:01: quebrar o impossível — texto/imagem->vídeo
+ *  gerados pelo processador do telemóvel. Pesquisa 2026-12-17 (fontes em
+ *  space-memory-video/ON-DEVICE.md): Diffusers.js (Apache-2.0) corre
+ *  Wan 2.1 1.3B no browser via WebGPU (6,7GB — grande demais p/ telemóvel
+ *  comum hoje); MobileWan (BSD-3-Clause-Clear, checkpoint HF) destila
+ *  Wan2.2-5B p/ NPU Snapdragon (480x832, 81 frames, 3 passos DMD);
+ *  Neodragon/SnapGen-V provam NPU mas sem pesos web abertos. Caminho:
+ *  protótipo WebGPU baixa resolução/frames + quantização GGUF, depois
+ *  Android NPU (ExecuTorch/LiteRT). Até lá, híbrido GPU é a ponte.
+ *  Zoom continua rejeitado e fora da UI. */
+export const VIDEO_ON_DEVICE_ROADMAP = {
+  objetivo: '🎯 Objetivo: gerar no processador do telemóvel (texto e imagem → vídeo)',
+  hoje: 'Hoje: híbrido GPU Kaggle/Colab gera a cena real; telemóvel comanda e valida. On-device real ainda exige modelo minúsculo destilado/quantizado — não fingimos com zoom.',
+  passos: [
+    '1 Protótipo WebGPU: Diffusers.js + Wan 2.1 1.3B GGUF, 17–33 frames, 256–480p, poucos passos (CausVid), só com WebGPU e aviso de download/memória',
+    '2 Medir no Android real: RAM, tempo/frame, calor; se OOM, baixar resolução/frames ou parar honestamente',
+    '3 Android NPU: MobileWan/ExecuTorch/LiteRT quantizado (W8A16/INT8), imagem→vídeo com foto de partida',
+    '4 Nossa camada: prompt/variantes/Fixe ensinam; modelo aberto faz a cena; Biblioteca guarda',
+  ],
+  fontes: ['huggingface/diffusers.js (Apache-2.0)', 'Qualcomm-AI-research/MobileWan (BSD-3-Clause-Clear)', 'Neodragon/SnapGen-V (investigação NPU)'],
+} as const;
+export function validateVideoOnDeviceRoadmap(): boolean {
+  return VIDEO_ON_DEVICE_ROADMAP.passos.length === 4
+    && VIDEO_ON_DEVICE_ROADMAP.hoje.includes('não fingimos com zoom')
+    && VIDEO_ON_DEVICE_ROADMAP.fontes.some((f) => f.includes('Diffusers.js') || f.includes('diffusers.js'))
+    && VIDEO_ON_DEVICE_ROADMAP.passos[0].includes('WebGPU');
 }
 
 export type VideoRequestStatus = 'fila' | 'enviado' | 'pronto' | 'falhou';
@@ -185,7 +213,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 378, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 379, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,

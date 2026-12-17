@@ -10,7 +10,7 @@ import {
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
-  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, type VideoPresetId,
+  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
@@ -414,6 +414,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           <h3 className="text-sm font-black">{VIDEO_REAL_GENERATION.titulo}</h3>
           <p className="text-[11px] text-zinc-300 leading-relaxed">{VIDEO_REAL_GENERATION.honesto}</p>
           <ol className="flex flex-wrap gap-1.5" aria-label="Estados da geração real">{VIDEO_REAL_GENERATION.estados.map((e)=><li key={e} className="min-h-[32px] px-2.5 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{e}</li>)}</ol>
+          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">{VIDEO_ON_DEVICE_ROADMAP.objetivo}</summary>
+            <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_ON_DEVICE_ROADMAP.hoje}</p>
+            <ol className="grid gap-1 mt-1">{VIDEO_ON_DEVICE_ROADMAP.passos.map((x)=><li key={x} className="text-[11px] text-zinc-400 leading-relaxed">{x}</li>)}</ol>
+            <p className="text-[11px] text-zinc-500 mt-1">Fontes: {VIDEO_ON_DEVICE_ROADMAP.fontes.join(' · ')}</p></details>
           <button type="button" onClick={()=>{setPrompt(VIDEO_REAL_GENERATION.exemplo);setMode('texto');setPreset('equilibrado');setModelId('ecto-wan');setSeconds(5);setResolution('480p');}} className={`${btn} bg-white/10`}>🐱 Exemplo: gato a andar na rua</button>
         </section>
         <section aria-label="Preset rápido mobile" className="flex flex-col gap-2">
