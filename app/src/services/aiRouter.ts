@@ -2093,8 +2093,8 @@ export async function testConnection(
       if (!token) return { ok: false, message: 'Servidor Render ativo, mas token ainda não testado — cola o token do recetor acima.' };
       const auth = await fetchWithTimeout(`${base}/video/inbox`, { headers: { 'X-Space-Token': token } }, 8000);
       if (auth.ok) return { ok: true, message: '✅ Servidor ativo e token aceite pelo recetor.' };
-      if (auth.status === 401) return { ok: false, message: '❌ Servidor ativo, mas token recusado (401): o token aqui não é igual ao SPACE_MEMORY_TOKEN do Render. Copia outra vez do Render, sem espaços.' };
-      if (auth.status === 503) return { ok: false, message: 'Servidor ativo, mas ainda sem SPACE_MEMORY_TOKEN definido no Render (503).' };
+      if (auth.status === 401) return { ok: false, message: '❌ Servidor ativo, mas token recusado (401): o token aqui não é igual ao RENDER_TOKEN do Render. Copia outra vez do Render, sem espaços.' };
+      if (auth.status === 503) return { ok: false, message: 'Servidor ativo, mas ainda sem RENDER_TOKEN definido no Render (503).' };
       return { ok: false, message: `Servidor ativo, mas teste do token respondeu HTTP ${auth.status}.` };
     }
 

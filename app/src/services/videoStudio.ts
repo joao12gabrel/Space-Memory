@@ -804,7 +804,7 @@ export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = '', out
     '            print("ENVIADO para a caixa do servidor:", r.status, "— abre a app (Vídeos) e o clipe entra na Biblioteca.")',
     '    except urllib.error.HTTPError as e:',
     '        detalhe = e.read().decode()[:300]',
-    '        print("TOKEN RECUSADO (401): token colado não é igual ao SPACE_MEMORY_TOKEN do Render — copia outra vez, sem espaços, e corre só esta célula (apaga _SM_TOKEN se colaste errado)." if e.code == 401 else f"Servidor recusou: {e.code} {detalhe} — descarrega clipe.mp4 e importa à mão.")',
+    '        print("TOKEN RECUSADO (401): token colado não é igual ao RENDER_TOKEN do Render — copia outra vez, sem espaços, e corre só esta célula (apaga _SM_TOKEN se colaste errado)." if e.code == 401 else f"Servidor recusou: {e.code} {detalhe} — descarrega clipe.mp4 e importa à mão.")',
     '    except Exception as e:',
     '        print("Não consegui enviar (servidor a dormir?):", e, "— espera 1 min e corre só esta célula outra vez, ou importa à mão.")',
   ].join('\n');
@@ -826,7 +826,7 @@ export function validateVideoInboxNotebook(): boolean {
 export function videoBatchNotebook(reqs: VideoRequest[], inboxServerUrl = ''): string {
   const cell = (type: string, src: string) => ({ cell_type: type, metadata: {}, source: src.split('\n').map((l) => l + '\n'), ...(type === 'code' ? { execution_count: null, outputs: [] } : {}) });
   const cells: ReturnType<typeof cell>[] = [
-    cell('markdown', `# 🎬 Space Memory Video — lote de ${reqs.length} pedido(s), token uma vez\nCorre **Run All** com GPU grátis + Internet on. O token é **um só para todos**: cola uma vez no início (ou guarda-o nos Kaggle Secrets como **SPACE_MEMORY_TOKEN** e nunca mais colas). Gera um vídeo de cada vez; cada clipe volta sozinho à Biblioteca da app.`),
+    cell('markdown', `# 🎬 Space Memory Video — lote de ${reqs.length} pedido(s), token uma vez\nCorre **Run All** com GPU grátis + Internet on. O token é **um só para todos**: cola uma vez no início (ou guarda-o nos Kaggle Secrets como **RENDER_TOKEN** e nunca mais colas). Gera um vídeo de cada vez; cada clipe volta sozinho à Biblioteca da app.`),
     cell('code', '!pip -q install -U diffusers transformers accelerate imageio imageio-ffmpeg'),
     cell('code', receiverTokenCell()),
   ];
@@ -849,6 +849,6 @@ export function validateVideoBatchNotebook(): boolean {
     && nb.includes('requestId=vid_a') && nb.includes('requestId=vid_b')
     && nb.includes('clipe_vid_a.mp4') && nb.includes('clipe_vid_b.mp4')
     && (nb.match(/getpass\.getpass/g) || []).length === 1  // só na célula inicial do token; cache _SM_TOKEN serve todos
-    && nb.includes('_SM_TOKEN') && nb.includes('SPACE_MEMORY_TOKEN')
+    && nb.includes('_SM_TOKEN') && nb.includes('RENDER_TOKEN')
     && !/smp_[a-z0-9]/i.test(nb);
 }

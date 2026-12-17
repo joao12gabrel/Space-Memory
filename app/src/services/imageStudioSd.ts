@@ -1,4 +1,4 @@
-// v385 SD integrado chat+Imagens (ideia adaptada de stablediffusion.fr/webui,
+// v385 SD integrado chat+Imagens (ideia adaptada,
 // analisado 2026-12-17 a pedido do Joao — sem copiar site nem código):
 // prompt em inglês, negativo, 3 formatos, CFG, seed, SD1.5 · 20 passos
 // · Euler a. A diferença honesta: lá a GPU é deles e volta em segundos;
@@ -126,7 +126,7 @@ export function sdImageNotebook(req: SdImageRequest, serverUrl = ''): string {
 /** v389 lote de imagens: vários pedidos numa sessão, token uma vez. */
 export function sdBatchNotebook(reqs: SdImageRequest[], serverUrl = ''): string {
   const cells = [
-    `# 🎨 Space Memory SD — lote de ${reqs.length} imagem(ns), token uma vez\n# Run All com GPU grátis + Internet on. Token UM SÓ para todos: cola uma vez no início ou guarda nos Kaggle Secrets como SPACE_MEMORY_TOKEN e nunca mais colas.`,
+    `# 🎨 Space Memory SD — lote de ${reqs.length} imagem(ns), token uma vez\n# Run All com GPU grátis + Internet on. Token UM SÓ para todos: cola uma vez no início ou guarda nos Kaggle Secrets como RENDER_TOKEN e nunca mais colas.`,
     '!pip -q install -U diffusers transformers accelerate pillow',
     receiverTokenCell(),
   ];
@@ -178,7 +178,7 @@ export function sdChatReply(req: SdImageRequest): string {
     `${sdFormat(req.format).label} · CFG ${req.cfg} · seed ${req.seed} · ${sdModel(req.model).name} · ${sdModel(req.model).steps} passos · ${sdModel(req.model).sampler}`,
     `Prompt EN: “${req.prompt}”`,
     `Negativo automático (editável nas Imagens): “${req.negative}”`,
-    `⏳ **Ainda não gerado** — o telemóvel não tem GPU para isto: em **Imagens → 🎨 Criar imagem SD** toca **▶ Gerar no Kaggle/Colab** (notebook pronto${req.reference ? ', com a tua foto lá dentro para recriar/mudar' : ''}), corre Run All — o token é um só para todos os pedidos: colas uma vez por sessão (ou guarda nos Kaggle Secrets SPACE_MEMORY_TOKEN e nunca mais colas). A imagem volta pelo recetor e aparece **direto na Galeria** para veres, sem procurares.`].join('\n');
+    `⏳ **Ainda não gerado** — o telemóvel não tem GPU para isto: em **Imagens → 🎨 Criar imagem SD** toca **▶ Gerar no Kaggle/Colab** (notebook pronto${req.reference ? ', com a tua foto lá dentro para recriar/mudar' : ''}), corre Run All — o token é um só para todos os pedidos: colas uma vez por sessão (ou guarda nos Kaggle Secrets RENDER_TOKEN e nunca mais colas). A imagem volta pelo recetor e aparece **direto na Galeria** para veres, sem procurares.`].join('\n');
 }
 export function validateImageStudioSd(): boolean {
   const req = createSdRequest({ prompt: 'a red tram in Lisbon, golden light', format: 'retrato', cfg: 5, seed: -1 });
