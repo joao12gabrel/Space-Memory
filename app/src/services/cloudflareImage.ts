@@ -1,5 +1,5 @@
-// ponte-cloudflare-v406 — única rota de geração de imagem.
-// A app manda POST {prompt} ao Worker do Joao (Workers AI FLUX.1 schnell)
+// ponte-cloudflare-sdxl-v426 — ponte Cloudflare com FLUX.1 schnell e SDXL.
+// A app manda POST {prompt, modelo} ao Worker do Joao: modelo 'flux' ou 'sdxl'.
 // e recebe JPEG. Sem URL configurado, erro honesto: nunca cai para outra ponte.
 export const CLOUDFLARE_IMAGE_V406 = {
   marker: 'ponte-cloudflare-v406',
@@ -11,7 +11,7 @@ export const CLOUDFLARE_IMAGE_V406 = {
   paidUsdPer1000Neurons: 0.011,
 } as const;
 
-export function normalizeCloudflareWorkerUrl(raw: string): string {
+export type PonteModelo = 'flux' | 'sdxl'; export const PONTE_SDXL_V426 = { marker: 'ponte-cloudflare-sdxl-v426', model: '@cf/stabilityai/stable-diffusion-xl-base-1.0', providerLabel: 'Cloudflare Workers AI · SDXL base 1.0 · ponte do Joao', quotaNote: 'SDXL na mesma quota grátis da ponte (10.000 Neurons/dia, repõe 00:00 UTC)' } as const; export function validatePonteSdxlV426(): boolean { return PONTE_SDXL_V426.model.includes('stable-diffusion-xl') && PONTE_SDXL_V426.marker.includes('sdxl'); } export function normalizeCloudflareWorkerUrl(raw: string): string {
   const value = String(raw || '').trim().replace(/\/$/, '');
   if (!value) return '';
   try {
@@ -77,8 +77,8 @@ export async function generateCloudflareImage(
   prompt: string,
   workerUrl: string,
   onProgress?: (status: string) => void,
-  signal?: AbortSignal,
-): Promise<{ imageUrl: string; width: number; height: number; provider: string; promptUsed: string; fluxQuota: FluxQuota }> {
+  signal?: AbortSignal,  modelo: PonteModelo = 'flux',
+): Promise<{ imageUrl: string; width: number; height: number; provider: string; promptUsed: string; fluxQuota: FluxQuota; modelo: PonteModelo }> {
   const url = normalizeCloudflareWorkerUrl(workerUrl);
   if (!url) throw new Error('Ponte Cloudflare ainda sem URL do Worker — cola o URL em Definições → Imagem Cloudflare e tenta outra vez.');
   onProgress?.('☁️ Cloudflare Workers AI — a enviar o prompt pela tua ponte…');
@@ -90,7 +90,7 @@ export async function generateCloudflareImage(
     const response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ prompt: prompt.slice(0, 2048) }),
+      body: JSON.stringify({ prompt: prompt.slice(0, 2048), modelo }),
       signal: timeout.signal,
     });
     if (!response.ok) {
@@ -101,14 +101,14 @@ export async function generateCloudflareImage(
     }
     const blob = await response.blob();
     if (!blob.type.startsWith('image/') || blob.size < 1024) throw new Error('Cloudflare respondeu sem imagem utilizável.');
-    const quota = recordFluxImageGenerated(); // contador-flux-restantes-v425 ponte real respondeu
+    const modeloPonte = (response.headers.get('x-space-modelo') || '').toLowerCase(); if (modelo === 'sdxl' && modeloPonte !== 'sdxl') throw new Error('A ponte Cloudflare ainda não tem SDXL (respondeu sem confirmar o modelo) — atualiza o Worker space-memory-ponte com cloudflare/ponte.js v426 e tenta outra vez.'); const quota = modelo === 'sdxl' ? getFluxQuota() : recordFluxImageGenerated();
     return {
       imageUrl: await blobToDataUrl(blob),
       width: 1024,
       height: 1024,
-      provider: CLOUDFLARE_IMAGE_V406.providerLabel,
+      provider: modelo === 'sdxl' ? PONTE_SDXL_V426.providerLabel : CLOUDFLARE_IMAGE_V406.providerLabel,
       promptUsed: prompt,
-      fluxQuota: quota,
+      fluxQuota: quota, modelo,
     };
   } catch (err) {
     if (signal?.aborted) throw new DOMException('Geração cancelada.', 'AbortError');
