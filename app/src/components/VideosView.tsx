@@ -10,7 +10,7 @@ import {
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
-  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
+  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_MOBILE_LAYOUT_V382, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { WEBGPU_PROTOTYPE, probeWebGpuCaps, runWebGpuPrototype, type WebGpuCaps } from '../services/videoWebGpuPrototype'; // video-webgpu-prototipo-v380
@@ -77,6 +77,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [gpuCaps, setGpuCaps] = useState<WebGpuCaps | null>(null); // v380
   const [gpuBusy, setGpuBusy] = useState('');
   const [promptBefore, setPromptBefore] = useState('');
+  const [ideaIdx, setIdeaIdx] = useState(0); // v382 ideias navegáveis
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(t);},[]);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
@@ -466,11 +467,16 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
               {!videoModel(modelId).imageToVideo && <p role="status" className="text-xs rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ {model.name} é só texto→vídeo. Para imagem→vídeo escolhe Ecto/Wan ou LTX-Video acima.</p>}
             </div>
           )}
-          <div className="flex gap-2 overflow-x-auto pb-1" aria-label="Ideias rápidas">
-            {VIDEO_STUDIO_IDEAS.map((idea) => (
-              <button key={idea} type="button" onClick={() => { setPrompt(idea); setMode('texto'); }}
-                className="min-h-[48px] shrink-0 max-w-[260px] rounded-full bg-white/10 px-3 text-left text-[11px] font-bold leading-tight">✨ {idea}</button>
-            ))}
+          <div aria-label="Ideias rápidas" className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="Ideia anterior" onClick={() => setIdeaIdx((i) => (i - 1 + VIDEO_STUDIO_IDEAS.length) % VIDEO_STUDIO_IDEAS.length)}
+                className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 text-base font-black shrink-0">‹</button>
+              <button type="button" onClick={() => { setPrompt(VIDEO_STUDIO_IDEAS[ideaIdx]); setMode('texto'); }}
+                className="min-h-[52px] flex-1 min-w-0 rounded-2xl bg-white/10 px-3 py-2 text-left text-[11px] font-bold leading-tight break-words">✨ {VIDEO_STUDIO_IDEAS[ideaIdx]}</button>
+              <button type="button" aria-label="Ideia seguinte" onClick={() => setIdeaIdx((i) => (i + 1) % VIDEO_STUDIO_IDEAS.length)}
+                className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 text-base font-black shrink-0">›</button>
+            </div>
+            <p className="text-[10px] text-zinc-500 text-center" aria-live="polite">Ideia {ideaIdx + 1} de {VIDEO_STUDIO_IDEAS.length} — {VIDEO_MOBILE_LAYOUT_V382.ideias}</p>
           </div>
           <div className="rounded-2xl bg-black/45 border border-white/10 p-2 flex items-center gap-2" aria-label="Composer de vídeo">
             <button type="button" onClick={() => photoRef.current?.click()} aria-label="Anexar foto"
@@ -590,15 +596,17 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           <p className="text-[11px] text-zinc-400">{videoPreset(preset).hint} · estimativa honesta: {videoPreset(preset).estimativa} (quota grátis, sem créditos/marca de água).</p>
         </section>
         <section aria-label="Modelo" className="flex flex-col gap-2">
-          <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Escolher modelo">
-          {VIDEO_MODELS.map((m) => (
+          <div className="grid grid-cols-2 min-[560px]:grid-cols-3 gap-2" role="group" aria-label="Escolher modelo">
+          {VIDEO_MODELS.map((m, mi) => (
             <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((x) => clampSeconds(m.id, x)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
               aria-pressed={modelId === m.id}
-              className={`min-h-[52px] shrink-0 rounded-full border px-4 text-sm font-black flex items-center gap-2 ${modelId === m.id ? 'border-violet-300/70 bg-violet-500 text-white' : 'border-white/10 bg-white/5'}`}>
-              {modelId === m.id && <CheckCircle2 className="w-4 h-4" />}{m.name}<span className="text-[10px] font-bold opacity-80">até {m.maxSeconds}s{m.imageToVideo ? ' · foto' : ' · só texto'}</span>
+              className={`min-h-[56px] min-w-0 rounded-2xl border px-3 py-2 text-sm font-black flex flex-col items-center justify-center gap-0.5 text-center break-words ${mi === VIDEO_MODELS.length - 1 ? 'col-span-2 min-[560px]:col-span-1' : ''} ${modelId === m.id ? 'border-violet-300/70 bg-violet-500 text-white' : 'border-white/10 bg-white/5'}`}>
+              <span className="flex items-center justify-center gap-1.5 break-words">{modelId === m.id && <CheckCircle2 className="w-4 h-4 shrink-0" />}{m.name}</span>
+              <span className="text-[10px] font-bold opacity-80">até {m.maxSeconds}s{m.imageToVideo ? ' · foto' : ' · só texto'}</span>
             </button>
           ))}
           </div>
+          <p className="text-[10px] text-zinc-500">{VIDEO_MOBILE_LAYOUT_V382.modelos}</p>
           <details className="rounded-2xl bg-white/5 border border-white/10 px-3">
             <summary className="min-h-[48px] flex items-center text-[11px] font-bold text-zinc-300 cursor-pointer">{model.name}: {model.bestFor} Detalhes e licença</summary>
             <p className="text-[11px] text-zinc-400 pb-3 leading-relaxed">{model.engine} · {model.resolutions.join('/')} · {model.fps}fps. Licença: {model.license}. Limites: {model.limits}</p>

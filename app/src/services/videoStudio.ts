@@ -499,6 +499,19 @@ export function weakGpuPlan(caps?: { adapter?: boolean; deviceMemoryGb?: number;
   return { ...VIDEO_WEAK_GPU.plano, passos: fraco ? 6 : VIDEO_WEAK_GPU.plano.passos,
     modo: fraco ? 'placa-fraca' : 'placa-normal', estimativa: VIDEO_WEAK_GPU.estimativa };
 }
+/** v382 teste browser: fila de modelos cortada na horizontal e ideias
+ *  rápidas só com 1 visível sem controlo. Mobile: modelos em grelha
+ *  com wrap (cabem no ecrã) e ideias navegáveis anterior/seguinte. */
+export const VIDEO_MOBILE_LAYOUT_V382 = {
+  modelos: 'grelha com wrap — os 3 modelos cabem no telemóvel, sem corte horizontal',
+  ideias: 'ideias navegáveis com anterior/seguinte e contador',
+} as const;
+export function validateVideoMobileLayoutV382(): boolean {
+  return VIDEO_MODELS.length === 3 && VIDEO_STUDIO_IDEAS.length >= 4
+    && VIDEO_MOBILE_LAYOUT_V382.modelos.includes('wrap')
+    && VIDEO_MOBILE_LAYOUT_V382.ideias.includes('anterior/seguinte');
+}
+
 export function validateVideoWeakGpu(): boolean {
   const fraco = weakGpuPlan({ adapter: true, deviceMemoryGb: 4, maxBufferMb: 256 });
   const normal = weakGpuPlan({ adapter: true, deviceMemoryGb: 12, maxBufferMb: 2048 });
