@@ -3665,6 +3665,7 @@ export default function App() {
             onEditItem={setEditingImage}
             onLearnItem={(item) => void handleLearnGalleryItem(item)}
             onDeleteItem={(id) => { markGalleryDeleted([id]); setGallery((prev) => prev.filter((item) => item.id !== id)); }}
+            onDeleteItems={(ids) => { markGalleryDeleted(ids); const gone = new Set(ids); setGallery((prev) => prev.filter((item) => !gone.has(item.id))); }}
             onClearError={() => setImageError(null)}
             onUpdateFeedback={(id, feedback) => {
               const target = gallery.find((item) => item.id === id);

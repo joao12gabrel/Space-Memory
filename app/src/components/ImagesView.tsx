@@ -31,6 +31,7 @@ import { PENDING_GLB_KEY } from '../services/aiSandbox'; // ai-sandbox-compilar-
 import { inspectUpload } from '../services/uploadGuard';
 import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSystem';
 import { ImageStudioSd } from './ImageStudioSd'; // estudio-imagem-sd-v385
+import { importImageInbox } from '../services/imageInbox'; // galeria-selecionar-autoimport-v415
 import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
@@ -53,6 +54,7 @@ interface ImagesViewProps {
   onEditItem: (item: GalleryItem) => void;
   onLearnItem?: (item: GalleryItem) => void | Promise<void>;
   onDeleteItem: (id: string) => void;
+  onDeleteItems?: (ids: string[]) => void; // v415 apagar selecionadas em massa
   onClearError: () => void;
   onUpdateFeedback?: (id: string, feedback: 'ok' | 'nok') => void;
   onValidateVision?: (item: GalleryItem, right: string[], wrong: string[], note: string) => void;
@@ -91,6 +93,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onEditItem,
   onLearnItem,
   onDeleteItem,
+  onDeleteItems,
   onClearError,
   onUpdateFeedback,
   onValidateVision,
@@ -163,10 +166,50 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [dropFolderId, setDropFolderId] = useState<string | null>(null);
   const [folderNotice, setFolderNotice] = useState('');
   const [learningIds, setLearningIds] = useState<string[]>([]); // aprender-v155 estado do botão
+  // galeria-selecionar-autoimport-v415: selecionar várias/todas e apagar
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [inboxNotice, setInboxNotice] = useState('');
+  const inboxBusyRef = useRef(false);
+  const galleryRef = useRef(gallery); galleryRef.current = gallery;
+  const toggleSelected = (id: string) => setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+  const exitSelect = () => { setSelectMode(false); setSelectedIds([]); };
+  // v415 auto-import: abrir a Galeria traz as imagens Kaggle da caixa Render
+  // sozinho (antes só o botão manual da comparação). Repete a cada 30s e
+  // ao voltar ao separador; sem token/URL não faz nada; erro avisa 1 vez.
+  const checkImageInbox = async (manual = false) => {
+    if (inboxBusyRef.current) return;
+    if (!settings.renderApiUrl?.trim() || !settings.renderToken?.trim()) {
+      if (manual) setInboxNotice('⚠️ Recetor sem URL/token nas Definições — cola o RENDER_TOKEN para as imagens Kaggle chegarem sozinhas.');
+      return;
+    }
+    inboxBusyRef.current = true;
+    try {
+      const items = await importImageInbox(
+        { serverUrl: settings.renderApiUrl, token: settings.renderToken },
+        activeProject.id, galleryRef.current.map((g) => g.id));
+      if (items.length) {
+        onImportGalleryItems?.(items);
+        setInboxNotice(`📥 ${items.length} imagem(ns) Kaggle chegou(aram) sozinha(s) à Galeria. Valida Fixe/Não fixe.`);
+      } else if (manual) setInboxNotice('📭 Caixa do recetor vazia — ainda nenhuma imagem Kaggle nova.');
+    } catch (e) {
+      if (manual) setInboxNotice(`⚠️ Não consegui falar com o recetor (${e instanceof Error ? e.message : 'erro'}). Servidor a acordar? Tenta outra vez daqui a 1 min.`);
+    } finally { inboxBusyRef.current = false; }
+  };
+  const checkInboxRef = useRef(checkImageInbox); checkInboxRef.current = checkImageInbox;
+  useEffect(() => {
+    void checkInboxRef.current();
+    const t = setInterval(() => { if (!document.hidden) void checkInboxRef.current(); }, 30000);
+    const onVis = () => { if (!document.hidden) void checkInboxRef.current(); };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('focus', onVis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); };
+  }, []);
   // popup-apagar-profissional-v160: nada do confirm feio do navegador.
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: 'item'; id: string; name: string }
     | { kind: 'project'; id: string; name: string; count: number }
+    | { kind: 'bulk'; ids: string[]; count: number }
     | null
   >(null);
   const [editPrompt, setEditPrompt] = useState<Record<string, string>>({});
@@ -311,6 +354,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <header className="sm-gallery-toolbar order-1 px-4 pt-4 flex flex-wrap items-center gap-2 min-w-0">
         <div className="min-w-0 flex-1 basis-40"><h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2><p className="text-xs text-zinc-400">{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p></div>
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
+        {gallery.length > 0 && <button type="button" aria-pressed={selectMode} onClick={() => selectMode ? exitSelect() : setSelectMode(true)} className={`min-h-[48px] px-3 sm:px-4 rounded-full text-xs font-bold shrink-0 border ${selectMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}>☑️ Selecionar</button>}
+        <button type="button" onClick={() => void checkImageInbox(true)} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-violet-500/15 border border-violet-400/40 text-violet-100 text-xs font-bold shrink-0">📥 Kaggle</button>
         <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         {moreOpen && <label className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
           🧍 GLB → Jogo
@@ -337,7 +382,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
         <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
-          <span className="text-[10px] font-bold opacity-80 text-center">Z-Image · ponte</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">Cloudflare · ponte</span>
         </button>
         <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>
@@ -746,6 +791,18 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </div>); })()}
 
       <section aria-label="Galeria de imagens" className={`order-5 px-4 ${webOpen ? 'hidden' : ''}`}>
+        {inboxNotice && <p role="status" className="mb-2 rounded-xl border border-violet-400/30 bg-violet-400/10 px-3 py-2 text-[12px] font-bold text-violet-100">{inboxNotice}</p>}
+        {selectMode && (
+          <div className="mb-3 rounded-2xl border border-sky-400/40 bg-sky-400/10 p-2 space-y-2" role="toolbar" aria-label="Selecionar imagens para apagar">
+            <p className="px-1 text-xs font-black text-sky-100">☑️ {selectedIds.length} selecionada(s) de {ordered.length} a mostrar · toca nas imagens para escolher</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <button type="button" onClick={() => setSelectedIds(ordered.map((i) => i.id))} className="min-h-[52px] rounded-xl bg-sky-400 text-zinc-950 text-xs font-black">Selecionar tudo ({ordered.length})</button>
+              <button type="button" onClick={() => setSelectedIds([])} disabled={!selectedIds.length} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black disabled:opacity-40">Limpar seleção</button>
+              <button type="button" disabled={!selectedIds.length} onClick={() => setPendingDelete({ kind: 'bulk', ids: [...selectedIds], count: selectedIds.length })} className="min-h-[52px] rounded-xl bg-red-500 text-white text-xs font-black disabled:opacity-40">🗑️ Apagar selecionadas ({selectedIds.length})</button>
+              <button type="button" onClick={exitSelect} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black">Cancelar</button>
+            </div>
+          </div>
+        )}
         {emptyFolderFallback && !searchQuery.trim() && (
           <p role="status" className="mb-2 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-[11px] text-sky-100">
             📁 A pasta “{activeProject.name}” está vazia — a mostrar <b>todas as {gallery.length} imagens</b> para não parecer que a galeria perdeu tudo. Toca numa pasta acima para filtrar.
@@ -773,13 +830,15 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   onDragStart={(e) => { setDragItemId(item.id); e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; }}
                   onDragEnd={() => { setDragItemId(null); setDropFolderId(null); }}
                   className={`rounded-3xl overflow-hidden bg-gradient-to-b from-[#101a15] to-[#0a0f0d] border flex flex-col shadow-lg shadow-black/40 transition-transform duration-200 hover:-translate-y-0.5 hover:border-emerald-400/40 ${
-                    isHighlighted
-                      ? 'border-emerald-400/70 ring-1 ring-emerald-400/30'
-                      : 'border-white/10'
+                    selectMode && selectedIds.includes(item.id)
+                      ? 'border-sky-400 ring-2 ring-sky-400/60'
+                      : isHighlighted
+                        ? 'border-emerald-400/70 ring-1 ring-emerald-400/30'
+                        : 'border-white/10'
                   }`}
                 >
                   <div className="relative aspect-square bg-gradient-to-br from-zinc-800 to-zinc-900 overflow-hidden animate-pulse">
-                    <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const btn=e.currentTarget as HTMLButtonElement;const r=btn.getBoundingClientRect();const img=btn.querySelector('img');const ratio=img&&img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:(imgRatios[item.id]||1);const cw=ratio>=1?r.width:r.height*ratio;const ch=ratio>=1?r.width/ratio:r.height;const ox=r.left+(r.width-cw)/2;const oy=r.top+(r.height-ch)/2;if(e.clientX<ox||e.clientX>ox+cw||e.clientY<oy||e.clientY>oy+ch)return;const x=Math.round(((e.clientX-ox)/cw)*100);const y=Math.round(((e.clientY-oy)/ch)*100);const box=(item.objectBoxes||[]).find(b=>x/100>=b.box.x&&x/100<=b.box.x+b.box.w&&y/100>=b.box.y&&y/100<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
+                    <button type="button" aria-label={selectMode ? (selectedIds.includes(item.id) ? 'Desselecionar imagem' : 'Selecionar imagem') : 'Tocar no objeto para o jogo captcha'} aria-pressed={selectMode ? selectedIds.includes(item.id) : undefined} className="relative w-full h-full block" onClick={(e)=>{if(selectMode){toggleSelected(item.id);return;}const btn=e.currentTarget as HTMLButtonElement;const r=btn.getBoundingClientRect();const img=btn.querySelector('img');const ratio=img&&img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:(imgRatios[item.id]||1);const cw=ratio>=1?r.width:r.height*ratio;const ch=ratio>=1?r.width/ratio:r.height;const ox=r.left+(r.width-cw)/2;const oy=r.top+(r.height-ch)/2;if(e.clientX<ox||e.clientX>ox+cw||e.clientY<oy||e.clientY>oy+ch)return;const x=Math.round(((e.clientX-ox)/cw)*100);const y=Math.round(((e.clientY-oy)/ch)*100);const box=(item.objectBoxes||[]).find(b=>x/100>=b.box.x&&x/100<=b.box.x+b.box.w&&y/100>=b.box.y&&y/100<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
                       {brokenIds[item.id] || !item.imageUrl ? (
                         <span className="flex w-full h-full flex-col items-center justify-center gap-1 px-3 text-center">
                           <span className="text-2xl" aria-hidden>🖼️</span>
@@ -790,6 +849,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       <img src={item.imageUrl} alt={item.prompt} loading="eager" decoding="async" referrerPolicy="no-referrer" onError={()=>setBrokenIds(prev=>prev[item.id]?prev:{...prev,[item.id]:true})} onLoad={(e)=>{const i=e.currentTarget;i.style.opacity='1';const ratio=i.naturalWidth&&i.naturalHeight?i.naturalWidth/i.naturalHeight:0;if(ratio)setImgRatios(prev=>Math.abs((prev[item.id]||0)-ratio)>0.001?{...prev,[item.id]:ratio}:prev);}} style={{opacity:0,transition:'opacity .25s'}} className="w-full h-full object-contain" />
                       )}
                       {(()=>{const ratio=imgRatios[item.id]||(item.width&&item.height?item.width/item.height:1);const cw=ratio>=1?100:100*ratio;const ch=ratio>=1?100/ratio:100;const ox=(100-cw)/2;const oy=(100-ch)/2;const pos=(ax:number,ay:number)=>({left:`${ox+(ax/100)*cw}%`,top:`${oy+(ay/100)*ch}%`});return <>{(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={pos(a.x,a.y)}>✓</span>)}{captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={pos(captcha[item.id].x,captcha[item.id].y)} />}</>;})()}
+                      {selectMode && <span aria-hidden className={`absolute top-1.5 right-1.5 w-12 h-12 rounded-full border-2 flex items-center justify-center text-xl font-black pointer-events-none ${selectedIds.includes(item.id) ? 'bg-sky-400 border-sky-200 text-zinc-950' : 'bg-black/60 border-white/70 text-white'}`}>{selectedIds.includes(item.id) ? '✓' : ''}</span>}
                       <span className="absolute bottom-1.5 left-1.5 flex gap-1 pointer-events-none">
                         {item.feedback === 'ok' && <span className="text-[10px] font-black bg-emerald-500 text-zinc-950 px-1.5 py-0.5 rounded-full">✓ BOM</span>}
                         {item.feedback === 'nok' && <span className="text-[10px] font-black bg-red-500 text-white px-1.5 py-0.5 rounded-full">✗ MAU</span>}
@@ -1034,18 +1094,25 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       })()}
       <ConfirmDialog
         open={!!pendingDelete}
-        title={pendingDelete?.kind === 'project' ? `Apagar a pasta “${pendingDelete.name}”?` : 'Apagar esta imagem?'}
+        title={pendingDelete?.kind === 'project' ? `Apagar a pasta “${pendingDelete.name}”?` : pendingDelete?.kind === 'bulk' ? `Apagar ${pendingDelete.count} imagem(ns) selecionadas?` : 'Apagar esta imagem?'}
         message={pendingDelete?.kind === 'project'
           ? `As ${pendingDelete.count} imagem(ns) passam para outra pasta — não são apagadas.`
-          : `“${pendingDelete?.kind === 'item' ? pendingDelete.name.slice(0, 80) : ''}” sai da galeria.`}
+          : pendingDelete?.kind === 'bulk'
+            ? `As ${pendingDelete.count} imagens selecionadas saem da galeria deste telemóvel.`
+            : `“${pendingDelete?.kind === 'item' ? pendingDelete.name.slice(0, 80) : ''}” sai da galeria.`}
         detail={pendingDelete?.kind === 'project' ? 'A conversa deste projeto também é apagada. Esta ação não tem desfazer.' : 'Esta ação não tem desfazer.'}
-        confirmLabel={pendingDelete?.kind === 'project' ? 'Apagar pasta' : 'Apagar imagem'}
+        confirmLabel={pendingDelete?.kind === 'project' ? 'Apagar pasta' : pendingDelete?.kind === 'bulk' ? `Apagar ${pendingDelete.count} imagens` : 'Apagar imagem'}
         onCancel={() => setPendingDelete(null)}
         onConfirm={() => {
           if (!pendingDelete) return;
           if (pendingDelete.kind === 'project') {
             onDeleteProject?.(pendingDelete.id);
             setFolderNotice(`Pasta “${pendingDelete.name}” apagada; imagens guardadas noutra pasta.`);
+          } else if (pendingDelete.kind === 'bulk') {
+            if (onDeleteItems) onDeleteItems(pendingDelete.ids);
+            else pendingDelete.ids.forEach((id) => onDeleteItem(id));
+            setInboxNotice(`🗑️ ${pendingDelete.count} imagem(ns) apagada(s). Galeria com ${Math.max(0, gallery.length - pendingDelete.count)} imagem(ns).`);
+            exitSelect();
           } else {
             onDeleteItem(pendingDelete.id);
           }
