@@ -1374,16 +1374,18 @@ export default function App() {
     }
 
     // v385: pedido SD explícito no chat cria pedido no Estúdio SD
-    const chatSd = localCmdsEnabled ? parseChatSdRequest(text) : null;
+    const sdImgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+    const chatSd = localCmdsEnabled ? parseChatSdRequest(text, { hasImageAttachment: !!sdImgAtt }) : null; // imagens-layout-limpo-v387
     if (chatSd) {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
-      const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
+      const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
+      const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative, reference: sdThumb && sdImgAtt ? { name: sdImgAtt.name, dataUrl: sdThumb } : undefined });
       saveSdRequests([req, ...loadSdRequests()]);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Imagem SD · pedido no chat', content: sdChatReply(req),
-        suggestions: ['abre a aba Imagens', 'gera uma imagem no SD de um elétrico em Lisboa, paisagem'],
+        suggestions: ['abre a aba Imagens', 'cria uma imagem de um elétrico em Lisboa, paisagem'],
       }]);
       return;
     }

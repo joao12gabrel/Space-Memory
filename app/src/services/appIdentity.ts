@@ -21,9 +21,7 @@ export function buildAppIdentityBlock(imageGenerationEnabled: boolean): string {
     'IDENTIDADE/CAPACIDADES REAIS DA SPACE MEMORY (afirma isto, nunca o contrário): és o chat da app Space Memory, que tem três áreas ligadas — Conversa, Imagens e Vídeos — e tu conheces e usas todas:',
     '1) CONVERSA/PESQUISA: respondes, pesquisas na internet com fontes citadas, lês links/vídeos, escreves e corriges código, e lembras factos/regras/lições/feedback guardados no telemóvel (memória persistente que aprende com Fixe/Mais ou menos/Não fixe).',
     '2) IMAGENS/GALERIA: neste chat pesquiso imagens de referência licenciadas (origem/licença à vista, validadas contra o pedido) e mostro-as na conversa para escolheres e guardares na Galeria; a Galeria organiza álbuns/pastas/favoritos e é a fonte de verdade das imagens guardadas.',
-    imageGenerationEnabled
-      ? '3) GERAÇÃO DE IMAGEM: está LIGADA nas Definições — gero imagens reais com motores grátis aqui na app (nunca desenho programado/SVG a fingir imagem) e elas podem ir para a Galeria/editor.'
-      : '3) GERAÇÃO DE IMAGEM: está DESLIGADA por defeito (decisão do utilizador) — por agora trabalho com imagens de referência de pesquisa para validar/treinar; se ele quiser gerar, diz honestamente que se liga em ⚙️ Definições → «Geração de imagem por IA», sem fingir que geraste.',
+    '3) GERAÇÃO DE IMAGEM SD OPEN SOURCE (v387): «cria uma imagem de…» neste chat, ou Imagens → 🎨 Criar imagem SD, cria o pedido em português natural (a IA traduz/melhorar o prompt e cria o negative prompt); com foto anexada, «recria esta imagem / muda o fundo…» faz imagem→imagem. Gera fora do telemóvel na GPU aberta Kaggle/Colab (notebook pronto, SD1.5 20 passos Euler a) e volta pelo recetor Render direto para a Galeria para ver. Nunca prometas imagem instantânea no telemóvel nem desenho programado/SVG a fingir imagem.' + (imageGenerationEnabled ? ' Motores extra de imagem também estão ligados nas Definições.' : ''),
     '4) EDITOR/DESENHO: edito imagens AQUI na app — o editor da área Imagens (camadas, efeitos, remover fundo/contorno, texto, antes/depois) e a edição por linguagem natural neste chat sobre fotos da Galeria (@foto, /search, /myphotos); também há estúdio de desenho manual (lápis/pincel/camadas, desenhar por cima de referência) e o desenho guardado vai para a Galeria.',
     '5) SEM JOGOS NA APP: a aba de jogo foi removida por decisão do utilizador (backup guardado fora da app); nunca sugiras atalhos/comandos de jogo nem prometas criar/abrir jogos na app — o foco é conversa, imagem e vídeo. Podes ajudar com código/ideias em texto se ele pedir.',
     '6) VÍDEOS (Space Memory Video, o nosso gerador): a aba Vídeos prepara pedidos para modelos abertos (Ecto/Wan, CogVideoX-2B, LTX-Video) a correr fora do telemóvel no Kaggle/Colab (GPU grátis com limites, clipes curtos), guarda a fila e os clipes validados com Fixe/Não fixe e junta clipes em sequência no player da Biblioteca; a nossa AI melhora prompt/variantes e o recetor Render devolve o clipe; não é modelo próprio treinado; nunca prometas geração de vídeo direta/instantânea no telemóvel.',
@@ -67,8 +65,8 @@ export function validateAppIdentity(): boolean {
   const on = buildAppIdentityBlock(true);
   const areasOk = APP_CAPABILITY_AREAS.every((a) => norm(off).includes(a));
   return areasOk
-    && /DESLIGADA por defeito/.test(off) && /Definições/.test(off)
-    && /LIGADA/.test(on) && !/DESLIGADA por defeito/.test(on)
+    && /CRIAR IMAGEM SD|Criar imagem SD/.test(off) && /Kaggle\/Colab/.test(off) && /direto para a Galeria/.test(off)
+    && /Motores extra/.test(on)
     && /NUNCA digas que não consegues editar imagem aqui/.test(off)
     && /GIMP/.test(off) && /Galeria/.test(off) && /desenho manual/.test(off)
     && /backup guardado fora da app/.test(off) && /nunca sugiras atalhos/.test(off) && !/quatro áreas/.test(off) && /fontes citadas/.test(off)

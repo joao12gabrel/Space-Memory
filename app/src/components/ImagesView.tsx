@@ -305,7 +305,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
   return (
     <div className="sm-gallery flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
-      <div className="sm-gallery-toolbar px-3 pt-2 pb-1 flex flex-wrap items-center gap-1.5 min-w-0 overflow-x-hidden">
+      <div className="sm-gallery-toolbar px-3 pt-2 pb-1 grid grid-cols-2 gap-1.5 min-w-0 overflow-x-hidden"> {/* imagens-layout-limpo-v387 */}
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
         <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         {moreOpen && <label className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
@@ -326,7 +326,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           }} />
         </label>}
         {moreOpen && <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>}
-        <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-base font-bold shrink-0">···</button>
+        <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[48px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">··· Mais ferramentas</button>
       </div>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
       <div className="sm-gallery-search px-3 pb-1.5 grid grid-cols-2 gap-1.5">
@@ -339,6 +339,122 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <span className="text-[10px] font-bold text-zinc-400 text-center">dentro · nome/projeto/tag</span>
         </button>
       </div>
+      <div id="criar-imagem-sd" aria-label="Criar imagem">
+      <div className={`px-3 pt-1.5 pb-2 ${webOpen ? 'hidden' : ''}`}>
+        <div className="max-w-4xl mx-auto space-y-2">
+          {isGenerating && (
+            <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
+              <span className="truncate">{progressText || (settings.imageGenerationEnabled ? 'A gerar imagem…' : 'A pesquisar referências…')}</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="h-2 w-12 rounded-full bg-white/10 overflow-hidden">
+                  <span className="block h-full w-1/2 bg-emerald-400 animate-thinking-bar" />
+                </span>
+                {onCancelGenerate && (
+                  <button
+                    type="button"
+                    onClick={onCancelGenerate}
+                    className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-red-500/20 text-zinc-200 hover:text-red-200 text-[11px] font-semibold"
+                  >
+                    Parar
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {errorState && !isGenerating && (
+            <div className="p-3 rounded-2xl bg-[#1a0d0f]/95 border border-red-500/40 text-xs text-red-100 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold text-red-200">{errorState.message}</p>
+                    {errorState.details.length > 0 && (
+                      <p className="mt-1 text-[11px] text-red-200/80 font-mono break-all">
+                        {errorState.details.join(' | ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClearError}
+                  aria-label="Fechar erro"
+                  className="p-1 text-red-300 hover:text-white"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onGenerate(errorState.prompt, 'real')}
+                  className="min-h-[38px] px-3 rounded-xl bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Tentar outra vez
+                </button>
+              </div>
+            </div>
+          )}
+
+          {referenceImage && (
+            <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0e1512] border border-white/12 text-xs text-zinc-200">
+              <img src={referenceImage.dataUrl} alt={referenceImage.name} className="w-6 h-6 rounded object-cover" />
+              <span className="truncate max-w-[140px]">Ref: {referenceImage.name}</span>
+              <button
+                type="button"
+                onClick={() => setReferenceImage(null)}
+                className="p-0.5 text-zinc-400 hover:text-white"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {prompt.trim() && <details className="rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-1"><summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-black text-zinc-300">Comparar variantes do prompt (opcional)</summary><div className="max-h-[46dvh] overflow-y-auto"><HarnessPanel kind="imagem" prompt={prompt} onUse={setPrompt} /></div></details>}
+          <div className="p-2 rounded-[24px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 space-y-2">
+            <div className="flex items-end gap-1.5">
+              <input ref={fileRef} type="file" accept="image/*" onChange={handleAttachRef} className="hidden" />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                aria-label="Anexar imagem para recriar ou mudar" title="Anexar imagem para recriar/mudar"
+                className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-300 flex items-center justify-center shrink-0"
+              >
+                <Paperclip className="w-4 h-4" />
+              </button>
+
+              <textarea
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSubmit();
+                  }
+                }}
+                rows={1}
+                placeholder="Escreve em português: um gato astronauta na lua… (anexa foto para recriar/mudar)"
+                className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
+              />
+
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={!prompt.trim() || isGenerating}
+                aria-label={settings.imageGenerationEnabled ? "Gerar imagem" : "Pesquisar referências"}
+                className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
+              >
+                <ArrowUp className="w-5 h-5 stroke-[2.5]" />
+              </button>
+            </div>
+            <ImageStudioSd prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
+          </div>
+        </div>
+      </div>
+
+      </div>
       {moreOpen && (
         <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
           <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
@@ -347,13 +463,17 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <button type="button" onClick={() => { const n=!datasetOpen; setDatasetOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🗂️ Datasets</button>
         </div>
       )}
-      {/* v330 álbuns automáticos: favoritos/recentes/editadas, alvos 48dp */}
+      {/* v387: álbuns+pastas recolhidos — criar e ver imagens primeiro */}
+      <details className="mx-3 mb-1.5 rounded-2xl border border-white/10 bg-white/[0.03]">
+        <summary className="min-h-[48px] px-3 flex items-center justify-between cursor-pointer text-xs font-black text-zinc-200">
+          <span>📁 Pastas e álbuns · {activeProject.name}</span><span className="text-zinc-400">{ordered.length} imagem(ns) ▾</span>
+        </summary>
       <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Álbuns automáticos">
         {GALLERY_ALBUMS.map((a) => (
           <button key={a.id} type="button" aria-pressed={album === a.id} onClick={() => { setAlbum(a.id); setBrokenIds({}); }}
             className={`min-h-[48px] px-3 rounded-full text-xs font-bold whitespace-nowrap shrink-0 ${album === a.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/5 border border-white/10 text-zinc-200'}`}>{a.label}</button>
         ))}
-        <span className="min-h-[48px] flex items-center text-[11px] text-zinc-500 shrink-0">{ordered.length} imagem(ns) · original guardado, voltar à original no antes/depois</span>
+        
       </div>
       {/* Pastas de projeto v121: capa, contagem, arrastar imagem para dentro, apagar pasta */}
       <div className={`sm-gallery-folders px-3 pt-1.5 pb-1.5 border-b border-white/6 ${webOpen ? 'hidden' : ''}`}>
@@ -367,9 +487,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 onDragOver={(e) => { e.preventDefault(); setDropFolderId(proj.id); }}
                 onDragLeave={() => setDropFolderId((v) => (v === proj.id ? null : v))}
                 onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragItemId; setDropFolderId(null); setDragItemId(null); if (id) { onMoveItemToProject?.(id, proj.id); setFolderNotice(`Imagem movida para a pasta “${proj.name}”.`); } }}
-                className={`relative shrink-0 w-[104px] rounded-xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
+                className={`relative shrink-0 w-[92px] rounded-xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
                 <button type="button" onClick={() => { setShowAllProjects(false); onSelectProject(proj.id); }} aria-current={active ? 'true' : undefined} className="block w-full text-left">
-                  <span className="block h-[30px] bg-black/60">{cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={(e)=>{e.currentTarget.style.display='none';}} className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-base">📁</span>}</span>
+                  <span className="block h-[24px] bg-black/60">{cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={(e)=>{e.currentTarget.style.display='none';}} className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-base">📁</span>}</span>
                   <span className={`block px-2 py-1 ${active ? 'bg-sky-400 text-zinc-950' : 'bg-[#0f1613] text-zinc-200'}`}>
                     <span className="block text-[11px] font-bold leading-tight line-clamp-2 break-words">📁 {proj.name}</span>
                     <span className="block text-[10px] opacity-80">{items.length} imagem(ns){active ? ' · aberta' : ''}</span>
@@ -393,6 +513,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         {folderNotice && <p role="status" className="mt-1 text-[11px] text-emerald-300">{folderNotice}</p>}
       </div>
 
+      </details>
       {renameOpen && (
         <form
           onSubmit={(e) => {
@@ -706,6 +827,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         {item.mode === 'code' ? `Antiga · ${item.provider}` : `Real · ${item.provider}`}
                         {' · 📁 '}{projects.find((pr) => pr.id === (item.projectId || 'geral'))?.name || 'Geral'}
                       </p>
+                      <details className="mt-1.5 rounded-xl border border-white/8 bg-black/25 px-2 py-1">
+                        <summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-black text-zinc-300">··· Mais opções (nome, ajustar, aprender, descarregar)</summary>
                       {renameItemId === item.id ? (
                         <form className="mt-1.5 flex gap-1" onSubmit={(e) => { e.preventDefault(); const n = renameItemText.trim(); if (n) onRenameItem?.(item.id, n); setRenameItemId(null); }}>
                           <input value={renameItemText} onChange={(e) => setRenameItemText(e.target.value)} autoFocus placeholder="Nome desta imagem…" aria-label="Novo nome da imagem" className="flex-1 min-w-0 min-h-[40px] px-2 rounded-lg bg-black/50 border border-sky-400/40 text-xs text-zinc-100" />
@@ -761,8 +884,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           {item.learningStatus === 'learned' && (()=>{const points=[item.visionTitle?`título: ${item.visionTitle}`:'',item.meaning?'significado da imagem':'',item.description?'descrição completa':'',...(item.objects||[]).slice(0,4).map(x=>`objeto: ${x}`),...(item.tags||[]).slice(0,3).map(x=>`tag: ${x}`),...(item.colors||[]).slice(0,2).map(x=>`cor: ${x}`),item.style?`estilo: ${item.style}`:'',item.recreationPrompt?'prompt de recriação':''].filter(Boolean);const v=validation[item.id]||{right:item.visionValidation?.right||[],wrong:item.visionValidation?.wrong||[],note:item.visionValidation?.note||''};const setV=(next:{right:string[];wrong:string[];note:string})=>setValidation(prev=>({...prev,[item.id]:next}));return <div className="mt-2 space-y-1.5"><p className="font-semibold text-zinc-100">Validar visão: marca certo/errado</p>{points.map(point=><div key={point} className="flex items-center gap-1"><span className="flex-1 min-w-0 truncate">{point}</span><button type="button" aria-label={`Certo: ${point}`} onClick={()=>setV({right:Array.from(new Set([...v.right,point])),wrong:v.wrong.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.right.includes(point)?'bg-emerald-500 text-zinc-950':'bg-white/8 text-zinc-200'}`}>✓</button><button type="button" aria-label={`Errado: ${point}`} onClick={()=>setV({wrong:Array.from(new Set([...v.wrong,point])),right:v.right.filter(x=>x!==point),note:v.note})} className={`min-h-[36px] px-2 rounded-lg font-bold ${v.wrong.includes(point)?'bg-red-500 text-white':'bg-white/8 text-zinc-200'}`}>✗</button></div>)}<input value={v.note} onChange={(e)=>setV({...v,note:e.target.value})} placeholder="O que está errado/certo? Ex.: não é gato, é cão" className="w-full min-h-[40px] px-2 rounded-lg bg-black/50 border border-white/10 text-[11px] text-zinc-100" /><button type="button" onClick={()=>onValidateVision?.(item,v.right,v.wrong,v.note)} className="w-full min-h-[40px] rounded-lg bg-violet-500 text-white text-[11px] font-bold">Guardar validação e ensinar</button>{item.visionValidation && <p className="text-emerald-200">Validação guardada: {item.visionValidation.right.length} certo(s), {item.visionValidation.wrong.length} errado(s).</p>}</div>;})()}
                         </details>
                       )}
+                      </details>
                     </div>
-
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/6">
                         <button
@@ -868,120 +991,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             })}
           </div>
         )}
-      </div>
-
-      <div className={`shrink-0 px-3 pt-1.5 pb-2 bg-[#050706] ${webOpen ? 'hidden' : ''}`}>
-        <div className="max-w-4xl mx-auto space-y-2">
-          {isGenerating && (
-            <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
-              <span className="truncate">{progressText || (settings.imageGenerationEnabled ? 'A gerar imagem…' : 'A pesquisar referências…')}</span>
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="h-2 w-12 rounded-full bg-white/10 overflow-hidden">
-                  <span className="block h-full w-1/2 bg-emerald-400 animate-thinking-bar" />
-                </span>
-                {onCancelGenerate && (
-                  <button
-                    type="button"
-                    onClick={onCancelGenerate}
-                    className="min-h-[32px] px-2.5 rounded-lg bg-white/10 hover:bg-red-500/20 text-zinc-200 hover:text-red-200 text-[11px] font-semibold"
-                  >
-                    Parar
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
-          {errorState && !isGenerating && (
-            <div className="p-3 rounded-2xl bg-[#1a0d0f]/95 border border-red-500/40 text-xs text-red-100 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-red-200">{errorState.message}</p>
-                    {errorState.details.length > 0 && (
-                      <p className="mt-1 text-[11px] text-red-200/80 font-mono break-all">
-                        {errorState.details.join(' | ')}
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={onClearError}
-                  aria-label="Fechar erro"
-                  className="p-1 text-red-300 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => onGenerate(errorState.prompt, 'real')}
-                  className="min-h-[38px] px-3 rounded-xl bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Tentar outra vez
-                </button>
-              </div>
-            </div>
-          )}
-
-          {referenceImage && (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0e1512] border border-white/12 text-xs text-zinc-200">
-              <img src={referenceImage.dataUrl} alt={referenceImage.name} className="w-6 h-6 rounded object-cover" />
-              <span className="truncate max-w-[140px]">Ref: {referenceImage.name}</span>
-              <button
-                type="button"
-                onClick={() => setReferenceImage(null)}
-                className="p-0.5 text-zinc-400 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-
-          {prompt.trim() && <div className="max-h-[46dvh] overflow-y-auto"><HarnessPanel kind="imagem" prompt={prompt} onUse={setPrompt} /></div>}
-          <div className="p-2 rounded-[24px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 space-y-2">
-            <div className="flex items-end gap-1.5">
-              <input ref={fileRef} type="file" accept="image/*" onChange={handleAttachRef} className="hidden" />
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                aria-label="Anexar imagem de referência"
-                className="min-h-[44px] min-w-[44px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-300 flex items-center justify-center shrink-0"
-              >
-                <Paperclip className="w-4 h-4" />
-              </button>
-
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSubmit();
-                  }
-                }}
-                rows={1}
-                placeholder={settings.imageGenerationEnabled ? "Descreve a imagem real a gerar…" : "Descreve a referência a pesquisar (ex.: cão deitado)…"}
-                className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
-              />
-
-              <button
-                type="button"
-                onClick={handleSubmit}
-                disabled={!prompt.trim() || isGenerating}
-                aria-label={settings.imageGenerationEnabled ? "Gerar imagem" : "Pesquisar referências"}
-                className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
-              >
-                <ArrowUp className="w-5 h-5 stroke-[2.5]" />
-              </button>
-            </div>
-            <ImageStudioSd prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
-          </div>
-        </div>
       </div>
 
       {studio && (

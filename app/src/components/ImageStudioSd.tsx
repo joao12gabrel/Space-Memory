@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { SD_FORMATS, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_FORMATS, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -8,8 +8,9 @@ interface InboxImage { id: string; request_id?: string; title?: string; prompt?:
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
  *  Gera no Kaggle/Colab do Joao e volta pelo recetor para a Galeria. */
-export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChange, onImprove }: {
+export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference }: {
   inbox?: VideoInboxConfig; projectId: string; prompt: string;
+  reference?: { name: string; dataUrl: string } | null; onClearReference?: () => void;
   onPromptChange?: (p: string) => void;
   onImprove?: (pt: string) => Promise<{ text: string; label: string } | null>;
   onImport?: (items: GalleryItem[]) => void;
@@ -22,6 +23,8 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [improving, setImproving] = useState(false);
+  const [strength, setStrength] = useState(0.55);
+  const [lastResult, setLastResult] = useState<GalleryItem | null>(null); // v387 resultado direto para ver
   const busyRef = useRef(false);
   const ready = !!inbox && videoInboxConfigured(inbox);
   const persist = (r: SdImageRequest[]) => { setRequests(r); saveSdRequests(r); };
@@ -52,6 +55,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
         await fetch(`${base}/image/inbox/delete`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) }).catch(() => {});
       }
       if (gallery.length) {
+        setLastResult(gallery[0]);
         onImport?.(gallery);
         persist(requests.map((q) => items.some((i) => i.request_id === q.id) ? { ...q, status: 'pronto' as const } : q));
         setMsg(`✅ ${gallery.length} imagem(ns) SD entrou(aram) na Galeria/Biblioteca. Valida Fixe/Não fixe.`);
@@ -59,11 +63,13 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     } catch (e) { if (manual) setMsg(e instanceof Error ? e.message : 'Falha ao procurar imagens.'); }
     finally { busyRef.current = false; setBusy(false); }
   };
-  useEffect(() => { if (ready) void checkInbox(); /* ao abrir */ }, [ready]); // eslint-disable-line
+  useEffect(() => { if (ready) void checkInbox(); /* ao abrir */
+    const t = setInterval(() => { void checkInbox(); }, 60000); // v387 procura de minuto a minuto
+    return () => clearInterval(t); }, [ready]); // eslint-disable-line
 
   const create = () => {
     if (!prompt.trim()) return;
-    const req = createSdRequest({ prompt, negative, format, cfg, seed });
+    const req = createSdRequest({ prompt, negative, format, cfg, seed, reference: reference || undefined, strength });
     persist([req, ...requests]);
     const blob = new Blob([sdImageNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -72,13 +78,30 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     setMsg('⏳ Pedido guardado e notebook descarregado. Importa no Kaggle/Colab (GPU + Internet on), Run All, cola o token no fim — a imagem volta sozinha para a Galeria.');
   };
 
+  const downloadNotebook = (req: SdImageRequest) => {
+    const blob = new Blob([sdImageNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `imagem-sd-${req.id}.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
   return (
-    <details aria-label="SD open source nas Imagens" className="rounded-2xl border border-fuchsia-400/25 bg-fuchsia-500/8 px-3 py-2">
-      <summary className="min-h-[48px] flex items-center justify-between gap-2 cursor-pointer list-none">
-        <span className="text-xs font-black text-fuchsia-100">🎨 SD open source — gerar aqui nas Imagens</span>
-        <span className="text-[11px] font-bold text-fuchsia-200">{SD_MODEL.name} · 20 passos · Euler a</span>
-      </summary>
+    <section aria-label="SD open source nas Imagens" className="rounded-2xl border border-fuchsia-400/25 bg-fuchsia-500/8 px-3 py-2">
+      <div className="min-h-[48px] flex items-center justify-between gap-2">
+        <span className="text-sm font-black text-fuchsia-100">🎨 Criar imagem SD — open source</span>
+        <span className="text-[11px] font-bold text-fuchsia-200 text-right">{SD_MODEL.name} · 20 passos · Euler a</span>
+      </div>
         <div className="mt-2 space-y-2">
+          {lastResult && <figure className="rounded-2xl overflow-hidden border border-emerald-400/40 bg-black/50">
+            <img src={lastResult.imageUrl} alt={lastResult.prompt} className="w-full max-h-[52dvh] object-contain" />
+            <figcaption className="px-3 py-2 text-xs font-bold text-emerald-200">✅ Imagem nova — já está na Galeria, em destaque. Valida Fixe/Não fixe no cartão.</figcaption>
+          </figure>}
+          {reference && <div className="flex items-center gap-2 rounded-xl bg-black/40 border border-fuchsia-400/30 p-2">
+            <img src={reference.dataUrl} alt={reference.name} className="w-14 h-14 rounded-lg object-cover shrink-0" />
+            <div className="flex-1 min-w-0"><p className="text-xs font-black text-fuchsia-100">Imagem → imagem: recriar igual ou mudar</p>
+            <p className="text-[11px] text-zinc-400 truncate">{reference.name} · escreve o que muda (ou «igual») no compositor</p>
+            <label className="text-[11px] font-bold text-zinc-300">Força da mudança {clampStrength(strength)} (baixo = mais igual)
+              <input type="range" min={0.3} max={0.9} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full min-h-[44px]" /></label></div>
+            <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
+          </div>}
           <p className="text-[11px] leading-relaxed text-zinc-400">Prompt em <b className="text-zinc-200">inglês</b> (sujeito, estilo, luz). Gera na tua GPU aberta Kaggle/Colab e volta pelo recetor — não é instantâneo no telemóvel. Licença {SD_MODEL.licence}; {SD_MODEL.library}.</p>
           <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <p className="text-[11px] text-zinc-400">Escreve em português natural no compositor acima; a IA passa para inglês: <b className="text-zinc-200">{prompt.trim() || "escreve primeiro no compositor"}</b></p>
@@ -104,9 +127,14 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
           {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}
           {!!requests.length && <ul className="space-y-1">{requests.slice(0, 5).map((r) => (
             <li key={r.id} className="rounded-lg bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300">
-              {r.status === 'pronto' ? '✅ Na Galeria' : r.status === 'enviado' ? '🎬 Notebook descarregado — gera no Kaggle/Colab' : '⏳ Na fila'} · {sdFormat(r.format).label} · CFG {r.cfg} · seed {r.seed}<br /><span className="text-zinc-100">{r.prompt}</span>
+              {r.status === 'pronto' ? '✅ Na Galeria' : r.status === 'enviado' ? '🎬 Notebook descarregado — gera no Kaggle/Colab' : '⏳ Na fila'}{r.reference ? ' · imagem→imagem' : ''} · {sdFormat(r.format).label} · CFG {r.cfg} · seed {r.seed}<br /><span className="text-zinc-100">{r.prompt}</span>
+              {r.status !== 'pronto' && <button type="button" onClick={() => downloadNotebook(r)} className="mt-1.5 w-full min-h-[48px] rounded-lg bg-fuchsia-400 text-zinc-950 text-xs font-black">▶ Notebook pronto — gerar no Kaggle/Colab</button>}
             </li>))}</ul>}
+          <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
+            <summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-bold text-zinc-300">Auxiliares open source e licenças</summary>
+            <ul className="pb-2 space-y-1">{SD_AUXILIARIES.map((a) => <li key={a.name} className="text-[11px] text-zinc-400"><b className="text-zinc-200">{a.name}</b> — {a.role} · <span className="text-emerald-300">{a.licence}</span></li>)}</ul>
+          </details>
         </div>
-    </details>
+    </section>
   );
 }
