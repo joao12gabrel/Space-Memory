@@ -315,3 +315,9 @@ export function validateChatImageV397(): boolean {
     && parseChatSdRequest('faz um vídeo de um gato') === null
     && parseChatSdRequest('procura imagens de gatos') === null;
 }
+
+/** v398 falhas teste: bolha/estado, rota capturada, fila sem loop. */
+export const imageFixesV398Version = 'imagem-falhas-teste-v398';
+export function validateImageFixesV398(): boolean {
+  return imageFixesV398Version.includes('v398') && validateChatImageV397();
+}

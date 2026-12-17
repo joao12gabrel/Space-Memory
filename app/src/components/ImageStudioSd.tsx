@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { AppSettings, GalleryItem } from '../types/spaceMemory';
 import { generateRealImageFree } from '../services/aiRouter'; // v392 rota direta aberta sem Kaggle/token
 import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, validateDirectPrompt, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
-import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight } from '../services/localLightImage'; // imagem-leve-telemovel-v395
+import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight } from '../services/localLightImage'; // imagem-leve-telemovel-v398
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -43,13 +43,13 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const [route, setRoute] = useState<'leve'|'direto'>('leve'); // v395 leve telemóvel defeito, sem limite API
   const [lessons, setLessons] = useState(loadLightLessons());
   const [verdict, setVerdict] = useState('');
-  const queueRef = useRef<string[]>([]); const [queueCount, setQueueCount] = useState(0); // v393 fila várias imagens
+  const queueRef = useRef<Array<{prompt:string;route:'leve'|'direto';seed:number}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
   const processQueue = async () => {
     if (directBusyRef.current) return;
-    const asked = queueRef.current.shift(); setQueueCount(queueRef.current.length);
-    if (!asked) return;
+    const job = queueRef.current.shift(); setQueueCount(queueRef.current.length);
+    if (!job) return; const asked=job.prompt; const jobRoute=job.route; cancelRef.current=false;
     directBusyRef.current = true; setDirectBusy(true); setLastResult(null);
-    setMsg(`🎨 A gerar já (${queueRef.current.length} em espera) — modelo aberto SDXL direto, sem Kaggle nem token…`);
+    setMsg(`🎨 A gerar já (${queueRef.current.length} em espera) — rota ${jobRoute==='leve'?'📱 Leve no telemóvel':'⚡ Direto reserva'}, sem Kaggle nem token…`);
     try {
       const ai = onImprove ? await onImprove(asked).catch(() => null) : null;
       const out = parseSdImproved(ai?.text || '', asked);
@@ -57,14 +57,15 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix; // sistema próprio aprende certo/errado
       lastPromptRef.current = asked;
       setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}`);
-      let res: any; let usedRoute: 'leve'|'direto' = route;
-      if (route === 'leve') {
+      let res: any; let usedRoute: 'leve'|'direto' = jobRoute;
+      if (jobRoute === 'leve') {
         try {
           const caps = await probeLocalLight();
           if (!caps.cached && !window.confirm(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)? Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`)) throw new Error('Download cancelado');
-          const local = await generateLocalLightImage(finalPrompt, seed, (st) => setMsg(st));
+          const local = await generateLocalLightImage(finalPrompt, job.seed, (st) => setMsg(st));
           res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s · seed ${local.seed}`, width: 512, height: 512, promptUsed: finalPrompt };
         } catch (localError) {
+          if (cancelRef.current) throw new Error('Cancelado por ti');
           // v395 fallback direto: erro local (tipo/WebGPU/download) não deixa
           // o Joao sem imagem — tenta SDXL direto e diz honestamente.
           usedRoute = 'direto';
@@ -74,21 +75,24 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       } else {
         res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
       }
+      if (cancelRef.current) throw new Error('Cancelado por ti');
       const item: GalleryItem = { id: `img_direta_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, projectId, prompt: res.promptUsed || finalPrompt, name: asked.slice(0, 60),
         mode: 'real', provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-        sourceKind: 'generated', tags: usedRoute === 'leve' ? ['leve-v395','nanodiffuser','telemovel'] : ['direta-v395-fallback','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
+        sourceKind: 'generated', tags: usedRoute === 'leve' ? ['leve-v398','nanodiffuser','telemovel'] : ['direta-v398-fallback','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
         license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
-      setLastResult(item); onImport?.([item]);
+      setFailedPrompt(''); setLastResult(item); onImport?.([item]);
       setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : '✅ Imagem nova gerada e guardada na Galeria. Podes pedir outra já.');
-    } catch (e) { setMsg(`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — a fila continua para a próxima.`); }
+    } catch (e) { const cancelled=cancelRef.current; setFailedPrompt(cancelled?'':asked); setMsg(cancelled?'⏹️ Cancelado — prompt guardado para repetires quando quiseres.':`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — toca Repetir prompt ou escreve outro.`); }
     finally { directBusyRef.current = false; setDirectBusy(false); if (queueRef.current.length) void processQueue(); }
   };
   const directBusyRef = useRef(false);
-  const generateDirect = () => {
-    const asked = prompt.trim();
+  const generateDirect = (retryPrompt?: string) => {
+    const asked = (retryPrompt ?? prompt).trim();
     if (!asked) return;
+    // v398 sem loop/duplicados: mesmo prompt+rota já em espera não entra outra vez.
+    if (queueRef.current.some((j)=>j.prompt===asked&&j.route===route)) { setMsg('⏳ Esse prompt já está na fila — não dupliquei.'); return; }
     if (reference) setMsg('Foto de referência guardada p/ aprender; modelo leve gera do texto (img2img local ainda não).');
-    queueRef.current.push(asked); setQueueCount(queueRef.current.length);
+    queueRef.current.push({prompt:asked,route,seed}); setQueueCount(queueRef.current.length); setFailedPrompt('');
     onCreated?.(); // limpa compositor já: podes escrever a próxima imagem
     setMsg(queueRef.current.length > 1 || directBusyRef.current ? `⏳ Na fila (${queueRef.current.length}) — gera uma a uma, sem bloquear. Escreve já a próxima.` : '🎨 Pedido aceite — a gerar…');
     void processQueue();
@@ -114,7 +118,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <button type="button" onClick={()=>{setLessons(saveLightLesson({prompt:lastResult.prompt,seed,verdict:'nao-fixe'}));setVerdict('📝 Não fixe guardado — correção p/ aprender.');}} className="min-h-[52px] rounded-xl bg-red-500 text-white text-sm font-black">👎 Não fixe</button>
             </div>{verdict && <p className="px-3 pb-2 text-xs text-emerald-200">{verdict}</p>}
           </figure>}
-          {directBusy && !lastResult && <div className="rounded-2xl border border-white/10 bg-black/40 aspect-square flex items-center justify-center text-sm font-bold text-zinc-300 animate-pulse">🎨 A gerar imagem nova…</div>}
+          {directBusy && !lastResult && <div className="rounded-2xl border border-white/10 bg-black/40 aspect-square flex items-center justify-center text-sm font-bold text-zinc-300 animate-pulse">🎨 A gerar imagem nova…<span className="block px-4 text-xs font-semibold text-zinc-400">Skeleton enquanto o modelo trabalha; podes escrever o próximo prompt.</span></div>}
           {reference && <div className="flex items-center gap-2 rounded-xl bg-black/40 border border-white/12 p-2">
             <img src={reference.dataUrl} alt={reference.name} className="w-14 h-14 rounded-lg object-cover shrink-0" />
             <div className="flex-1 min-w-0"><p className="text-xs font-black text-fuchsia-100">Imagem → imagem: recriar igual ou mudar</p>
@@ -129,7 +133,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <button type="button" aria-pressed={route==='direto'} onClick={()=>setRoute('direto')} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${route==='direto'?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>⚡ Direto reserva<br/><span className="font-bold">SDXL · limite/minuto</span></button>
           </div>
           <p className="text-xs leading-relaxed text-zinc-400">Português + <b className="text-zinc-200">Enter gera</b>. Leve = NanoDiffuser 512px 1 passo no processador (base baixa p/ subir: qualidade modesta assumida, reutilizável, ensina certo/errado Fixe/Não fixe: {lessons.filter(l=>l.verdict==='fixe').length} Fixe / {lessons.filter(l=>l.verdict==='nao-fixe').length} Não fixe). Cai na Galeria.</p>
-          <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
+          <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Formato">
@@ -145,10 +149,14 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" disabled={!prompt.trim()} onClick={generateDirect} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : '▶ Gerar imagem já (direto)'}</button>
+            <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : route==='leve' ? '▶ Gerar imagem já (Leve)' : '▶ Gerar imagem já (Direto)'}</button>
             <button type="button" onClick={() => { const b=new Blob([ownImageDatasetJsonl()],{type:'application/jsonl'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='imagem-leve-licoes.jsonl'; a.click(); }} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black">⬇ Dataset próprio certo/errado ({lessons.length})</button>
           </div>
           {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}
+          {(directBusy || queueCount>0 || failedPrompt) && <div className="grid grid-cols-2 gap-2">
+            {failedPrompt && <button type="button" onClick={()=>generateDirect(failedPrompt)} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black">↻ Repetir prompt</button>}
+            {(directBusy || queueCount>0) && <button type="button" onClick={()=>{cancelRef.current=true;queueRef.current=[];setQueueCount(0);setMsg('⏹️ A cancelar — a fila foi limpa; o resultado atual é descartado.');}} className="min-h-[52px] rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-sm font-black">⏹️ Cancelar fila</button>}
+          </div>}
           <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
             <summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-bold text-zinc-300">Auxiliares open source e licenças</summary>
             <ul className="pb-2 space-y-1">{SD_AUXILIARIES.map((a) => <li key={a.name} className="text-[11px] text-zinc-400"><b className="text-zinc-200">{a.name}</b> — {a.role} · <span className="text-emerald-300">{a.licence}</span></li>)}</ul>

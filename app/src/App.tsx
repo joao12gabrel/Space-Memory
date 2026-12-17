@@ -1383,7 +1383,14 @@ export default function App() {
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
       if (!chatSd.fromImage) {
-        // v392: gera JÁ direto (SDXL aberto/AI Horde), sem Kaggle/token, cai na Galeria.
+        // v398 bolha/estado/miniatura: pedido e skeleton aparecem já;
+        // a mesma bolha passa a pronta/erro, sem duplicar mensagens.
+        const pendingId = `msg_${Date.now()}_img`;
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: pendingId, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Imagem · a criar',
+          content: '🎨 A criar a imagem aqui no chat…',
+          generatedImage: { id: pendingId, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: 'gerando' as const },
+        }]);
         try {
           const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
           const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix;
@@ -1404,20 +1411,20 @@ export default function App() {
           }
           const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
             provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-            sourceKind: 'generated' as const, tags: usedRoute === 'leve' ? ['chat-v397','leve','nanodiffuser'] : ['chat-v397','direta-fallback','sdxl-aberto'], description: `Gerada no chat principal: ${res.provider}`,
+            sourceKind: 'generated' as const, tags: usedRoute === 'leve' ? ['chat-v398','leve','nanodiffuser'] : ['chat-v398','direta-fallback','sdxl-aberto'], description: `Gerada no chat principal: ${res.provider}`,
             license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
-          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
-            id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-            providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.`,
-            generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real' as const, projectId, saved: true, provider: res.provider, width: res.width, height: res.height },
+          mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
+            ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.`,
+            generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real' as const, projectId, saved: true, state: 'pronta' as const, provider: res.provider, width: res.width, height: res.height },
             suggestions: ['cria um gato astronauta na lua', 'cria uma imagem de um elétrico em Lisboa'],
-          }]);
+          }));
         } catch (e) {
-          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
-            id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-            providerLabel: 'Imagem · rota direta', content: `❌ Não gerou agora: ${e instanceof Error ? e.message : 'erro'} — tenta outra vez aqui no chat daqui a pouco.`,
-          }]);
+          mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
+            ...m, providerLabel: 'Imagem · erro', content: `❌ Não gerou agora: ${e instanceof Error ? e.message : 'erro'} — toca **Gerar outra** para repetir o mesmo prompt.`,
+            generatedImage: { id: pendingId, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: 'erro' as const },
+            suggestions: [`cria uma imagem de ${chatSd.prompt}`],
+          }));
         }
         return;
       }

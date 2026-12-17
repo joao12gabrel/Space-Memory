@@ -666,8 +666,10 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           const cands = gi.candidates && gi.candidates.length ? gi.candidates : [{ id: gi.id, url: gi.url, prompt: gi.prompt, provider: gi.provider || msg.providerLabel || 'Motor real', width: gi.width || 768, height: gi.height || 768, licensedFallback: gi.licensedFallback, saved: gi.saved, best: true }];
           const save = (id: string, open: 'none' | 'gallery' | 'editor') => onSaveChatImage ? onSaveChatImage(msg, id, open) : (open === 'editor' ? onEditGalleryImage(id) : onOpenGalleryImage(id, gi.projectId));
           return (
-          <div className="mt-3 max-w-[560px] rounded-2xl overflow-hidden bg-black/50 border border-white/10" aria-label="Imagem gerada no chat">
-            {gi.originalUrl ? (
+          <div className="mt-3 w-full max-w-[420px] rounded-2xl overflow-hidden bg-black/50 border border-white/10" aria-label="Imagem gerada no chat" aria-busy={gi.state==='gerando'}>
+            {gi.state==='gerando' || !gi.url ? (
+              <div className="aspect-square w-full bg-zinc-800/80 animate-pulse flex flex-col items-center justify-center gap-2 px-4 text-center" role="status"><span className="text-3xl" aria-hidden>🎨</span><span className="text-sm font-black text-zinc-100">A criar imagem…</span><span className="text-xs text-zinc-400 line-clamp-2">“{gi.prompt}”</span></div>
+            ) : gi.originalUrl ? (
               <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={gi.originalUrl} afterUrl={gi.url} name={gi.prompt} download /></div>
             ) : cands.length > 1 ? (
               <div className="grid grid-cols-2 gap-1.5 p-1.5">
@@ -685,14 +687,14 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                 ))}
               </div>
             ) : (
-              <img src={gi.url} alt={gi.prompt} referrerPolicy="no-referrer" className="w-full max-h-[34dvh] object-contain bg-zinc-800" />
+              <img src={gi.url} alt={gi.prompt} referrerPolicy="no-referrer" loading="lazy" decoding="async" className="w-full aspect-square max-h-[52dvh] object-cover bg-zinc-800" />
             )}
             <div className="p-2.5 flex flex-wrap items-center gap-1.5 bg-[#0a0f0d]">
               <span className="text-[11px] text-emerald-300 font-medium mr-auto">
-                {cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}{cands.find((c) => c.best)?.tags?.length ? ` · 🏷️ ${cands.find((c) => c.best)!.tags!.join(', ')}` : ''}{cands.find((c) => c.best)?.validation ? ` · ${cands.find((c) => c.best)!.validation!.status === 'matches' ? '✅ condiz com o pedido' : cands.find((c) => c.best)!.validation!.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}
+                {gi.state==='gerando' ? '⏳ A gerar · miniatura a caminho' : gi.state==='erro' ? '❌ Não gerou · toca Gerar outra' : cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}{cands.find((c) => c.best)?.tags?.length ? ` · 🏷️ ${cands.find((c) => c.best)!.tags!.join(', ')}` : ''}{cands.find((c) => c.best)?.validation ? ` · ${cands.find((c) => c.best)!.validation!.status === 'matches' ? '✅ condiz com o pedido' : cands.find((c) => c.best)!.validation!.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}
               </span>
-              {!gi.originalUrl && <ExactDownloadButtons url={gi.url} name={gi.prompt} compact />}
-              {cands.length === 1 && !gi.originalUrl && (
+              {gi.state!=='gerando' && gi.url && !gi.originalUrl && <ExactDownloadButtons url={gi.url} name={gi.prompt} compact />}
+              {cands.length === 1 && gi.state!=='gerando' && gi.url && !gi.originalUrl && (
                 <>
                   <button type="button" onClick={() => save(gi.id, 'none')} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5" /> {gi.saved ? '✓ Na Galeria' : 'Guardar na Galeria'}</button>
                   <button type="button" onClick={() => save(gi.id, 'editor')} className="min-h-[48px] px-3 rounded-xl bg-sky-500/18 text-sky-300 text-xs font-semibold flex items-center gap-1"><Pencil className="w-3.5 h-3.5" /> Abrir no editor</button>

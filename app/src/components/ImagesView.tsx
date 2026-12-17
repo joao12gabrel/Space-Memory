@@ -307,9 +307,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const sdMode = !webOpen && !searchOpen;
 
   return (
-    <div className="sm-gallery sm-gallery-v390 sm-gallery-v391 flex flex-col gap-4 h-full min-h-0 w-full max-w-6xl mx-auto overflow-y-auto overflow-x-hidden min-w-0 pb-6"> {/* galeria-estudio-v390 galeria-overflow-v208 um so scroll, sem sobreposicao */}
-      <header className="sm-gallery-toolbar order-1 px-4 pt-4 grid grid-cols-[1fr_auto_auto] items-center gap-2 min-w-0">
-        <div className="min-w-0"><h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2><p className="text-xs text-zinc-400">{gallery.length} imagem(ns) · {activeProject.name}</p></div>
+    <div className="sm-gallery sm-gallery-v390 sm-gallery-v391 sm-gallery-v398 flex flex-col gap-4 h-full min-h-0 w-full max-w-6xl mx-auto overflow-y-auto overflow-x-hidden min-w-0 pb-6"> {/* galeria-estudio-v390 galeria-overflow-v208 um so scroll, sem sobreposicao */}
+      <header className="sm-gallery-toolbar order-1 px-4 pt-4 flex flex-wrap items-center gap-2 min-w-0">
+        <div className="min-w-0 flex-1 basis-40"><h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2><p className="text-xs text-zinc-400">{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p></div>
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
         <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         {moreOpen && <label className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
@@ -337,7 +337,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
         <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
-          <span className="text-[10px] font-bold opacity-80 text-center">rápido · 4 passos</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">Leve no telemóvel</span>
         </button>
         <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>
@@ -348,7 +348,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <span className="text-[10px] font-bold opacity-80 text-center">procurar dentro</span>
         </button>
       </div>
-      <div id="criar-imagem-sd" aria-label="Criar imagem" className="order-6 px-4">
+      <div id="criar-imagem-sd" aria-label="Criar imagem" className="order-3 px-4"> {/* v398 compositor no topo do modo Gerar */}
       <div className={sdMode ? '' : 'hidden'}>
         <div className="max-w-4xl mx-auto space-y-3">
           {isGenerating && !sdMode && (
@@ -460,9 +460,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </div>
       )}
       {/* v387: álbuns+pastas recolhidos — criar e ver imagens primeiro */}
-      <details className="order-3 mx-4 rounded-3xl border border-white/10 bg-white/[0.03]">
+      <details className="order-4 mx-4 rounded-3xl border border-white/10 bg-white/[0.03]">
         <summary className="min-h-[52px] px-4 flex items-center justify-between cursor-pointer text-sm font-black text-zinc-200">
-          <span>📁 Pastas e álbuns · {activeProject.name}</span><span className="text-zinc-400">{ordered.length} imagem(ns) ▾</span>
+          <span className="min-w-0 truncate">📁 Pastas e álbuns · {activeProject.name}</span><span className="shrink-0 text-zinc-400">{folderItems.length} nesta pasta · {gallery.length} total ▾</span>
         </summary>
       <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Álbuns automáticos">
         {GALLERY_ALBUMS.map((a) => (
@@ -778,7 +778,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       : 'border-white/10'
                   }`}
                 >
-                  <div className="relative aspect-square bg-gradient-to-br from-zinc-800 to-zinc-900 overflow-hidden">
+                  <div className="relative aspect-square bg-gradient-to-br from-zinc-800 to-zinc-900 overflow-hidden animate-pulse">
                     <button type="button" aria-label="Tocar no objeto para o jogo captcha" className="relative w-full h-full block" onClick={(e)=>{const btn=e.currentTarget as HTMLButtonElement;const r=btn.getBoundingClientRect();const img=btn.querySelector('img');const ratio=img&&img.naturalWidth&&img.naturalHeight?img.naturalWidth/img.naturalHeight:(imgRatios[item.id]||1);const cw=ratio>=1?r.width:r.height*ratio;const ch=ratio>=1?r.width/ratio:r.height;const ox=r.left+(r.width-cw)/2;const oy=r.top+(r.height-ch)/2;if(e.clientX<ox||e.clientX>ox+cw||e.clientY<oy||e.clientY>oy+ch)return;const x=Math.round(((e.clientX-ox)/cw)*100);const y=Math.round(((e.clientY-oy)/ch)*100);const box=(item.objectBoxes||[]).find(b=>x/100>=b.box.x&&x/100<=b.box.x+b.box.w&&y/100>=b.box.y&&y/100<=b.box.y+b.box.h);const guess=box?.labelPt||box?.label||item.objects?.[0]||item.tags?.[0]||'objeto';setCaptcha(prev=>({...prev,[item.id]:{x,y,label:'',guess}}));}}>
                       {brokenIds[item.id] || !item.imageUrl ? (
                         <span className="flex w-full h-full flex-col items-center justify-center gap-1 px-3 text-center">
