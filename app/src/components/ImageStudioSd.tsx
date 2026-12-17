@@ -2,14 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { AppSettings, GalleryItem } from '../types/spaceMemory';
 import { generateRealImageFree } from '../services/aiRouter'; // v392 rota direta aberta sem Kaggle/token
 import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, validateDirectPrompt, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
-import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight } from '../services/localLightImage'; // imagem-leve-telemovel-v394
+import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight } from '../services/localLightImage'; // imagem-leve-telemovel-v395
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
- *  v394: sem Kaggle na imagem — só local leve ou serviço direto fácil. Base baixa, sobe com certo/errado. */
+ *  v395: timestep Float32 + fallback direto; v394 sem Kaggle na imagem — só local leve ou serviço direto fácil. Base baixa, sobe com certo/errado. */
 export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference, submitSignal = 0, onCreated, onSendToChat }: {
   settings: AppSettings; inbox?: VideoInboxConfig; projectId: string; prompt: string;
   reference?: { name: string; dataUrl: string } | null; onClearReference?: () => void;
@@ -40,7 +40,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
 
 
   const [directBusy, setDirectBusy] = useState(false);
-  const [route, setRoute] = useState<'leve'|'direto'>('leve'); // v394 leve telemóvel defeito, sem limite API
+  const [route, setRoute] = useState<'leve'|'direto'>('leve'); // v395 leve telemóvel defeito, sem limite API
   const [lessons, setLessons] = useState(loadLightLessons());
   const [verdict, setVerdict] = useState('');
   const queueRef = useRef<string[]>([]); const [queueCount, setQueueCount] = useState(0); // v393 fila várias imagens
@@ -57,19 +57,27 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix; // sistema próprio aprende certo/errado
       lastPromptRef.current = asked;
       setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}`);
-      let res: any;
+      let res: any; let usedRoute: 'leve'|'direto' = route;
       if (route === 'leve') {
-        const caps = await probeLocalLight();
-        if (!caps.cached && !window.confirm(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)? Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`)) throw new Error('Download cancelado — podes usar rota Direto.');
-        const local = await generateLocalLightImage(finalPrompt, seed, (st) => setMsg(st));
-        res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s · seed ${local.seed}`, width: 512, height: 512, promptUsed: finalPrompt };
+        try {
+          const caps = await probeLocalLight();
+          if (!caps.cached && !window.confirm(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)? Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`)) throw new Error('Download cancelado');
+          const local = await generateLocalLightImage(finalPrompt, seed, (st) => setMsg(st));
+          res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s · seed ${local.seed}`, width: 512, height: 512, promptUsed: finalPrompt };
+        } catch (localError) {
+          // v395 fallback direto: erro local (tipo/WebGPU/download) não deixa
+          // o Joao sem imagem — tenta SDXL direto e diz honestamente.
+          usedRoute = 'direto';
+          setMsg(`⚠️ Modelo leve falhou (${localError instanceof Error ? localError.message : 'erro local'}). A tentar rota Direto reserva…`);
+          res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
+        }
       } else {
         res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
       }
       const item: GalleryItem = { id: `img_direta_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, projectId, prompt: res.promptUsed || finalPrompt, name: asked.slice(0, 60),
         mode: 'real', provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-        sourceKind: 'generated', tags: route === 'leve' ? ['leve-v394','nanodiffuser','telemovel'] : ['direta-v393','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
-        license: route === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
+        sourceKind: 'generated', tags: usedRoute === 'leve' ? ['leve-v395','nanodiffuser','telemovel'] : ['direta-v395-fallback','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
+        license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
       setLastResult(item); onImport?.([item]);
       setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : '✅ Imagem nova gerada e guardada na Galeria. Podes pedir outra já.');
     } catch (e) { setMsg(`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — a fila continua para a próxima.`); }

@@ -1,9 +1,10 @@
-// imagem-leve-telemovel-v394 — modelo leve reutilizável no telemóvel.
+// imagem-leve-telemovel-v395 — modelo leve reutilizável no telemóvel.
 // NanoDiffuser (SDXS-512 DreamShaper quantizado Q4/Q8, 1 passo, ~382MiB,
 // OpenRAIL++) via ONNX Runtime Web WebGPU (MIT) + Transformers.js (Apache-2.0).
 // Qualidade modesta assumida: objetivo é gerar muitas, reutilizar e aprender
 // com Fixe/Não fixe — não é imagem XPTO nem API com limite.
-export const localLightImageVersion = 'imagem-leve-telemovel-v394';
+export const localLightImageVersion = 'imagem-leve-telemovel-v395';
+export const localLightImageVersionV394 = 'imagem-leve-telemovel-v394'; // histórico/tester
 export const LOCAL_LIGHT_MODEL = {
   name: 'NanoDiffuser · SDXS-512 DreamShaper Q4/Q8',
   repo: 'utkucoban/NanoDiffuser',
@@ -24,6 +25,32 @@ const FILES = ['text_encoder_q4.onnx','text_encoder_q4.onnx.data','unet_mixed_q4
 const CACHE = 'space-memory-nanodiffuser-v394';
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.29.0/dist/ort.webgpu.min.mjs';
 const TF = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0/dist/transformers.min.js';
+// v395 contrato de tipos do grafo NanoDiffuser (erro real no Android do Joao:
+// OrtRun actual tensor(float16), expected tensor(float)). O timestep do
+// U-Net é float32; sample/embeds/latente VAE continuam float16.
+export const NANO_TENSOR_TYPES = { sample: 'float16', timestep: 'float', encoderHiddenStates: 'float16', vaeLatent: 'float16' } as const;
+export function makeNanoTimestepTensor(ort: any): any {
+  const data = new Float32Array([999]);
+  const tensor = new ort.Tensor(NANO_TENSOR_TYPES.timestep, data, [1]);
+  if (tensor.type !== 'float' || !(tensor.data instanceof Float32Array)) throw new Error('Timestep NanoDiffuser inválido: tem de ser Float32Array/tensor(float).');
+  return tensor;
+}
+export function validateNanoFeedTypes(feeds: Record<string, any>): boolean {
+  return Object.entries(feeds).every(([name, tensor]) => {
+    const expected = /timestep|time/i.test(name) ? NANO_TENSOR_TYPES.timestep
+      : /encoder|hidden|text|embed/i.test(name) ? NANO_TENSOR_TYPES.encoderHiddenStates : NANO_TENSOR_TYPES.sample;
+    return tensor?.type === expected && (expected !== 'float' || tensor.data instanceof Float32Array);
+  });
+}
+// v395 roadmap compressão p/ qualquer dispositivo (ideia do Joao): modelo
+// pesado não entra como está — quantização Q4/Q8/INT8, pruning estruturado,
+// destilação p/ poucos passos, cache reutilizável e gate por RAM/WebGPU.
+export const MODEL_COMPRESSION_ROADMAP_V395 = [
+  { etapa: 'quantização', detalhe: 'Q4/Q8/INT8/FP16 por camada sensível; medir tamanho, RAM, tempo e qualidade antes/depois' },
+  { etapa: 'pruning', detalhe: 'remover canais/blocos pouco usados com fine-tune curto; só aceitar se Fixe não cair' },
+  { etapa: 'destilação', detalhe: 'professor pesado → aluno leve 1-4 passos, dataset certo/errado Fixe/Não fixe do Joao' },
+  { etapa: 'qualquer dispositivo', detalhe: 'gate WebGPU/RAM/espaço, download uma vez em cache, fallback direto honesto quando não cabe' },
+] as const;
 
 export interface LocalCaps { webgpu: boolean; shaderF16: boolean; ramGb?: number; freeGb?: number; cached: boolean; resumo: string }
 export async function probeLocalLight(): Promise<LocalCaps> {
@@ -110,10 +137,11 @@ export async function generateLocalLightImage(promptEn: string, seedIn: number, 
   s = await session(FILES[2], FILES[3]);
   const feeds: Record<string, any> = {};
   for (const name of s.inputNames) {
-    if (/timestep|time/i.test(name)) feeds[name] = new ort.Tensor('float16', toF16([999]), [1]);
+    if (/timestep|time/i.test(name)) feeds[name] = makeNanoTimestepTensor(ort); // v395 Float32Array, não float16
     else if (/encoder|hidden|text|embed/i.test(name)) feeds[name] = embeds;
     else feeds[name] = new ort.Tensor('float16', toF16(noise), [1, 4, 64, 64]);
   }
+  if (!validateNanoFeedTypes(feeds)) throw new Error('Tipos NanoDiffuser inválidos antes do U-Net (timestep tem de ser float/Float32Array).');
   const unetOut = await s.run(feeds);
   const predRaw: any = unetOut[s.outputNames[0]];
   const pred = predRaw.type === 'float16' ? fromF16(predRaw.data) : Float32Array.from(predRaw.data as ArrayLike<number>);
@@ -149,8 +177,16 @@ export function saveLightLesson(l: Omit<LightLesson, 'id' | 'at' | 'model'>): Li
 }
 export function lightLessonsJsonl(): string { return loadLightLessons().map((l) => JSON.stringify(l)).join('\n'); }
 export function validateLocalLightV394(): boolean {
-  return localLightImageVersion.includes('v394') && LOCAL_LIGHT_MODEL.sizeMb < 400 && LOCAL_LIGHT_MODEL.steps === 1
+  return localLightImageVersionV394.includes('v394') && LOCAL_LIGHT_MODEL.sizeMb < 400 && LOCAL_LIGHT_MODEL.steps === 1
     && LOCAL_LIGHT_RESEARCH.length >= 5 && seededNoise(7, 4).length === 4 && f16(1) === 0x3c00;
+}
+export function validateLocalLightV395(): boolean {
+  const fakeOrt = { Tensor: class { type: string; data: unknown; dims: number[]; constructor(type: string, data: unknown, dims: number[]) { this.type = type; this.data = data; this.dims = dims; } } };
+  const timestep = makeNanoTimestepTensor(fakeOrt);
+  return localLightImageVersion.includes('v395') && timestep.type === 'float' && timestep.data instanceof Float32Array
+    && validateNanoFeedTypes({ sample: { type: 'float16', data: new Uint16Array(4) }, timestep, encoder_hidden_states: { type: 'float16', data: new Uint16Array(4) } })
+    && !validateNanoFeedTypes({ timestep: { type: 'float16', data: new Uint16Array([1]) } })
+    && MODEL_COMPRESSION_ROADMAP_V395.length === 4 && validateLocalLightV394();
 }
 
 // Sistema próprio Space Memory Image: open source por baixo (NanoDiffuser),
