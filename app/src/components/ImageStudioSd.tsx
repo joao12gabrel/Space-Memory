@@ -4,7 +4,7 @@ import { generateRealImageFree } from '../services/aiRouter'; // v392 rota diret
 import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, validateDirectPrompt, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { loadLightLessons, saveLightLesson, ownImageDatasetJsonl, learnedPromptRules } from '../services/localLightImage'; // v404 só lições/regras; sem Leve
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
-import { generateCloudflareImage, CLOUDFLARE_IMAGE_V406 } from '../services/cloudflareImage'; // ponte-cloudflare-v406
+import { generateCloudflareImage, CLOUDFLARE_IMAGE_V406, getFluxQuota, FLUX_QUOTA_EVENT, type FluxQuota } from '../services/cloudflareImage'; // contador-flux-restantes-v425 // ponte-cloudflare-v406
 import { loadComparisons, saveComparison, updateComparison, comparisonDatasetJsonl, type ImageComparison, type CompareWinner } from '../services/imageCompare'; // comparacao-flux-kaggle-v407
 import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
 import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420
@@ -47,7 +47,9 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const [route] = useState<'cloudflare'>('cloudflare'); // ponte-cloudflare-v406 só Cloudflare
   const [lessons, setLessons] = useState(loadLightLessons());
   const [verdict, setVerdict] = useState('');
-  const [mode, setMode] = useState<ChatImageEngine>(() => getChatImageEngine()); // tres-modos-imagem-v417 FLUX só / a nossa só / Ambas
+  const [mode, setMode] = useState<ChatImageEngine>(() => getChatImageEngine());
+  const [fluxQuota, setFluxQuota] = useState<FluxQuota>(() => getFluxQuota()); // contador-flux-restantes-v425
+  useEffect(() => { const h = () => setFluxQuota(getFluxQuota()); window.addEventListener(FLUX_QUOTA_EVENT, h); const t = setInterval(h, 60000); return () => { window.removeEventListener(FLUX_QUOTA_EVENT, h); clearInterval(t); }; }, []); // tres-modos-imagem-v417 FLUX só / a nossa só / Ambas
   const [comparisons, setComparisons] = useState<ImageComparison[]>(() => loadComparisons());
   const [kaggleItem, setKaggleItem] = useState<GalleryItem | null>(null);
   const [compareNote, setCompareNote] = useState('');
@@ -163,7 +165,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
     <section aria-label="SD open source nas Imagens" className="sm-sd-v391 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
       <div className="min-h-[48px] flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-base font-black text-zinc-50 whitespace-nowrap">🎨 Criar imagem</span>
-        <span className="text-[11px] font-bold text-emerald-300">FLUX ~57/dia · a nossa sem quota</span>
+        <span className="text-[11px] font-bold text-emerald-300" data-flux-quota="contador-flux-restantes-v425">☁️ {fluxQuota.remainingLabel} · a nossa sem quota</span>
       </div>
         <div className="mt-3 space-y-3">
           {lastResult && <figure className="rounded-2xl overflow-hidden border border-emerald-400/40 bg-black/50">
@@ -189,6 +191,11 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <button key={m} type="button" aria-pressed={mode===m} onClick={() => { setMode(m); setChatImageEngine(m); }}
                 className={`min-h-[56px] rounded-2xl px-1 text-xs font-black leading-tight ${mode===m ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/10 text-zinc-200'}`}>{label}<br/><span className="text-[10px] font-bold opacity-80">{sub}</span></button>
             ))}
+          </div>
+          <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 p-3 space-y-1.5" data-flux-quota-card="contador-flux-restantes-v425">
+            <div className="flex items-center justify-between gap-2 text-xs font-black text-sky-100"><span>☁️ FLUX restantes hoje</span><span>{fluxQuota.remainingImages}/{fluxQuota.totalImages}</span></div>
+            <div className="h-2.5 rounded-full bg-black/50 overflow-hidden" role="progressbar" aria-valuenow={fluxQuota.remainingImages} aria-valuemin={0} aria-valuemax={fluxQuota.totalImages} aria-label="Imagens FLUX restantes hoje"><div className="h-full bg-sky-400 rounded-full" style={{width: `${Math.round(fluxQuota.remainingImages/fluxQuota.totalImages*100)}%`}} /></div>
+            <p className="text-[11px] leading-relaxed text-zinc-300">Usadas nesta app hoje: <b>{fluxQuota.usedImages}</b> ({fluxQuota.usedNeurons.toLocaleString('pt-PT')} Neurons) · restam ≈{fluxQuota.remainingNeurons.toLocaleString('pt-PT')} Neurons. Grátis: 10.000 Neurons/dia, repõe 00:00 UTC. Se pagares (Workers Paid, US$5/mês): {fluxQuota.costLabel}. Contador local por cada imagem que a ponte devolve; uso fora desta app não entra — a conta Cloudflare manda.</p>
           </div>
           {mode !== 'flux' && activeCmp && <div className="rounded-2xl border border-violet-400/40 bg-black/40 p-2 space-y-2" data-compare="comparacao-flux-kaggle-v407">
             <p className="text-xs font-black text-violet-200">⚖️ Comparação: “{activeCmp.promptPt.slice(0, 80)}”</p>

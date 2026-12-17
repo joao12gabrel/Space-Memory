@@ -45,6 +45,7 @@ import { ProductivityPanel } from './ProductivityPanel';
 import { ResearchPdfModal } from './ResearchPdfModal'; // pdf-pesquisa-fontes-v410
 import { parseResearchPdfRequest, type ResearchPurpose } from '../services/researchPdf'; // pdf-pesquisa-fontes-v410
 import { getChatImageEngine, setChatImageEngine, nextChatImageEngine, CHAT_IMAGE_ENGINE_LABEL, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
+import { getFluxQuota, FLUX_QUOTA_EVENT } from '../services/cloudflareImage'; // contador-flux-restantes-v425
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
@@ -1157,6 +1158,8 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [imageEngine, setImageEngine] = useState<ChatImageEngine>(() => getChatImageEngine()); // chat-motor-imagem-v416
+  const [fluxLeft, setFluxLeft] = useState(() => getFluxQuota().remainingImages); // contador-flux-restantes-v425
+  useEffect(() => { const h = () => setFluxLeft(getFluxQuota().remainingImages); window.addEventListener(FLUX_QUOTA_EVENT, h); return () => window.removeEventListener(FLUX_QUOTA_EVENT, h); }, []);
   const [pdfOpen, setPdfOpen] = useState(false); // pdf-pesquisa-fontes-v410
   const [pdfTopic, setPdfTopic] = useState('');
   const [pdfPurpose, setPdfPurpose] = useState<ResearchPurpose>('escola');
@@ -2228,7 +2231,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
 
               <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
-              <button type="button" data-image-engine="tres-modos-imagem-v417" onClick={() => { const next = nextChatImageEngine(imageEngine); setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? '🎨 Imagens: só FLUX (professor, rápido). «cria um gato» aparece aqui + Galeria.' : next === 'kaggle' ? '🎨 Imagens: só a nossa (Kaggle, aluno, sem gastar FLUX). Vai para a fila e volta sozinha para a Galeria.' : '🎨 Imagens: Ambas — FLUX já + a nossa na fila Kaggle, mesmo prompt, para comparar.'); }} aria-label="Quem faz as imagens: FLUX, a nossa Kaggle ou Ambas" title="Toca para mudar: FLUX só · A nossa só · Ambas" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${imageEngine === 'kaggle' ? 'bg-amber-400 text-zinc-950 border-amber-200' : imageEngine === 'ambas' ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-sky-500/20 text-sky-100 border-sky-400/40'}`}>{CHAT_IMAGE_ENGINE_LABEL[imageEngine]}</button>
+              <button type="button" data-image-engine="tres-modos-imagem-v417" onClick={() => { const next = nextChatImageEngine(imageEngine); setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? `🎨 Imagens: só FLUX (professor, rápido). Restam ${getFluxQuota().remainingImages}/57 hoje nesta app. «cria um gato» aparece aqui + Galeria.` : next === 'kaggle' ? '🎨 Imagens: só a nossa (Kaggle, aluno, sem gastar FLUX). Vai para a fila e volta sozinha para a Galeria.' : `🎨 Imagens: Ambas — FLUX já (restam ${getFluxQuota().remainingImages}/57 hoje) + a nossa na fila Kaggle, mesmo prompt, para comparar.`); }} aria-label="Quem faz as imagens: FLUX, a nossa Kaggle ou Ambas" title={`Toca para mudar: FLUX só · A nossa só · Ambas — FLUX restantes hoje nesta app: ${fluxLeft}/57`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${imageEngine === 'kaggle' ? 'bg-amber-400 text-zinc-950 border-amber-200' : imageEngine === 'ambas' ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-sky-500/20 text-sky-100 border-sky-400/40'}`}>{CHAT_IMAGE_ENGINE_LABEL[imageEngine]}</button>
               <button
               type="button"
               onClick={() => void handleVoiceToggle()}
