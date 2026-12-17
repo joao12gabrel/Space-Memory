@@ -4,6 +4,7 @@ import { generateRealImageFree } from '../services/aiRouter'; // v392 rota diret
 import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, validateDirectPrompt, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight, confirmLocalLightDownload, isLocalLightDownloadCancelled } from '../services/localLightImage'; // imagem-leve-telemovel-v398
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
+import { generateZImageTurbo, Z_IMAGE_TURBO_V403 } from '../services/zImageTurbo'; // z-image-turbo-hf-space-v403
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
@@ -40,16 +41,16 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
 
 
   const [directBusy, setDirectBusy] = useState(false);
-  const [route, setRoute] = useState<'leve'|'direto'>('leve'); // v395 leve telemóvel defeito, sem limite API
+  const [route, setRoute] = useState<'leve'|'direto'|'zimage'>('leve'); // v395 leve telemóvel defeito, sem limite API
   const [lessons, setLessons] = useState(loadLightLessons());
   const [verdict, setVerdict] = useState('');
-  const queueRef = useRef<Array<{prompt:string;route:'leve'|'direto';seed:number}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
+  const queueRef = useRef<Array<{prompt:string;route:'leve'|'direto'|'zimage';seed:number}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
   const processQueue = async () => {
     if (directBusyRef.current) return;
     const job = queueRef.current.shift(); setQueueCount(queueRef.current.length);
     if (!job) return; const asked=job.prompt; const jobRoute=job.route; cancelRef.current=false;
     directBusyRef.current = true; setDirectBusy(true); setLastResult(null);
-    setMsg(`🎨 A gerar já (${queueRef.current.length} em espera) — rota ${jobRoute==='leve'?'📱 Leve no telemóvel':'⚡ Direto reserva'}, sem Kaggle nem token…`);
+    setMsg(`🎨 A gerar já (${queueRef.current.length} em espera) — rota ${jobRoute==='leve'?'📱 Leve no telemóvel':jobRoute==='zimage'?'✨ Z-Image qualidade (quota curta)':'⚡ Direto reserva'}, sem Kaggle nem token…`);
     try {
       const ai = onImprove ? await onImprove(asked).catch(() => null) : null;
       const out = parseSdImproved(ai?.text || '', asked);
@@ -57,7 +58,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix; // sistema próprio aprende certo/errado
       lastPromptRef.current = asked;
       setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}`);
-      let res: any; let usedRoute: 'leve'|'direto' = jobRoute;
+      let res: any; let usedRoute: 'leve'|'direto'|'zimage' = jobRoute;
       if (jobRoute === 'leve') {
         try {
           const caps = await probeLocalLight();
@@ -71,14 +72,18 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
           // respeitada; erro honesto e a pessoa decide tocar Direto.
           throw new Error(`Modelo leve local falhou (${localError instanceof Error ? localError.message : 'erro local'}). Não fui para OVH/Horde — repete Leve ou escolhe ⚡ Direto reserva.`);
         }
+      } else if (jobRoute === 'zimage') {
+        // v403 explícito: Space público de outra pessoa, ZeroGPU sem
+        // login, quota ~2min/dia — qualidade, poucas/dia, sem fingir.
+        res = await generateZImageTurbo(finalPrompt, (st) => setMsg(st));
       } else {
         res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
       }
       if (cancelRef.current) throw new Error('Cancelado por ti');
       const item: GalleryItem = { id: `img_direta_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, projectId, prompt: res.promptUsed || finalPrompt, name: asked.slice(0, 60),
         mode: 'real', provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-        sourceKind: 'generated', tags: usedRoute === 'leve' ? ['leve-v398','nanodiffuser','telemovel'] : ['direta-v398-fallback','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
-        license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
+        sourceKind: 'generated', tags: usedRoute === 'leve' ? ['leve-v398','nanodiffuser','telemovel'] : usedRoute === 'zimage' ? ['zimage-v403','hf-space','apache-2.0'] : ['direta-v398-fallback','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
+        license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : usedRoute === 'zimage' ? 'Z-Image Turbo Apache 2.0 (via HF Space público)' : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
       setFailedPrompt(''); setLastResult(item); onImport?.([item]);
       setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : '✅ Imagem nova gerada e guardada na Galeria. Podes pedir outra já.');
     } catch (e) { const dlCancel=isLocalLightDownloadCancelled(e); const cancelled=cancelRef.current||dlCancel; setFailedPrompt(asked); setMsg(dlCancel?'⏹️ Download cancelado por ti — não descarreguei agora e o prompt ficou guardado. Toca Repetir quando quiseres (Wi-Fi recomendado) ou escolhe ⚡ Direto reserva.':cancelled?'⏹️ Cancelado — prompt guardado para repetires quando quiseres.':`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — toca Repetir prompt ou escreve outro.`); }
@@ -127,11 +132,12 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modelo de imagem">{SD_MODELS.map((m)=>(<button key={m.id} type="button" aria-pressed={model===m.id} onClick={()=>{setModel(m.id);setCfg(m.cfg);}} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${model===m.id?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>{m.label}</button>))}</div>
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Rota imagem">
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Rota imagem">
             <button type="button" aria-pressed={route==='leve'} onClick={()=>setRoute('leve')} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${route==='leve'?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>📱 Leve telemóvel<br/><span className="font-bold">~382MiB 1x · sem limite</span></button>
             <button type="button" aria-pressed={route==='direto'} onClick={()=>setRoute('direto')} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${route==='direto'?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>⚡ Direto reserva<br/><span className="font-bold">SDXL · limite/minuto</span></button>
+            <button type="button" aria-pressed={route==='zimage'} onClick={()=>setRoute('zimage')} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${route==='zimage'?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>✨ Z-Image qualidade<br/><span className="font-bold">sem login · poucas/dia</span></button>
           </div>
-          <p className="text-xs leading-relaxed text-zinc-400">Português + <b className="text-zinc-200">Enter gera</b>. Leve = NanoDiffuser 512px 1 passo no processador (base baixa p/ subir: qualidade modesta assumida, reutilizável, ensina certo/errado Fixe/Não fixe: {lessons.filter(l=>l.verdict==='fixe').length} Fixe / {lessons.filter(l=>l.verdict==='nao-fixe').length} Não fixe). Cai na Galeria.</p>
+          <p className="text-xs leading-relaxed text-zinc-400">Português + <b className="text-zinc-200">Enter gera</b>. Leve = NanoDiffuser 512px 1 passo no processador (base baixa p/ subir: qualidade modesta assumida, reutilizável, ensina certo/errado Fixe/Não fixe: {lessons.filter(l=>l.verdict==='fixe').length} Fixe / {lessons.filter(l=>l.verdict==='nao-fixe').length} Não fixe). Cai na Galeria. Z-Image = Space público HF (Apache 2.0) sem login, mas {Z_IMAGE_TURBO_V403.quotaNote}.</p>
           <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
@@ -148,7 +154,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : route==='leve' ? '▶ Gerar imagem já (Leve)' : '▶ Gerar imagem já (Direto)'}</button>
+            <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : route==='leve' ? '▶ Gerar imagem já (Leve)' : route==='zimage' ? '▶ Gerar imagem já (Z-Image)' : '▶ Gerar imagem já (Direto)'}</button>
             <button type="button" onClick={() => { const b=new Blob([ownImageDatasetJsonl()],{type:'application/jsonl'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='imagem-leve-licoes.jsonl'; a.click(); }} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black">⬇ Dataset próprio certo/errado ({lessons.length})</button>
           </div>
           {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}

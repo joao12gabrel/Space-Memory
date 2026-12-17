@@ -297,7 +297,7 @@ export type ReasoningMode = 'basic' | 'medium' | 'super';
 
 export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'ollama' | 'custom' | 'slm' | 'local'; // slm-api-v184
 
-export type FreeImageEngineId = 'ovh' | 'kavel' | 'aihorde' | 'render';
+export type FreeImageEngineId = 'ovh' | 'zimage' | 'kavel' | 'aihorde' | 'render';
 
 export interface AppSettings {
   userName: string;

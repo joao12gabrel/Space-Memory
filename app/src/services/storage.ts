@@ -79,7 +79,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   saveGemmaDualAi: true,
   autoLearnEnabled: true,
   datasetStudyEnabled: true,
-  imagePriority: ['ovh', 'kavel', 'aihorde', 'render'],
+  imagePriority: ['ovh', 'zimage', 'kavel', 'aihorde', 'render'] // v403 Z-Image reserva qualidade,
 };
 
 export function createDefaultConversation(
@@ -829,7 +829,7 @@ function safeEndpoint(v: unknown, fallback: string): string {
 export function sanitizeSettings(input: unknown): AppSettings {
   const p: Record<string, unknown> = isRecord(input) ? input : {};
   const str = (key: keyof AppSettings, max = 500) => asStr(p[key], max);
-  const validEngines: FreeImageEngineId[] = ['ovh', 'kavel', 'aihorde', 'render'];
+  const validEngines: FreeImageEngineId[] = ['ovh', 'zimage', 'kavel', 'aihorde', 'render'];
   const priority = Array.isArray(p.imagePriority)
     ? Array.from(new Set(p.imagePriority.filter((e): e is FreeImageEngineId => validEngines.includes(e as FreeImageEngineId))))
     : [];

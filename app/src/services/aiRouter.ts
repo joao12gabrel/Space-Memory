@@ -29,6 +29,7 @@ import { searchGiantBombConcepts, searchWikidataGames } from './gameDataSources'
 import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { buildAppIdentityBlock, capabilityAnswerIssues } from './appIdentity'; // v353 identidade/capacidades do chat
+import { generateZImageTurbo } from './zImageTurbo'; // z-image-turbo-hf-space-v403 reserva qualidade honesta
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -1817,7 +1818,7 @@ async function generateRealImageFreeOnly(
   // progresso com tempo decorrido e prazos por motor — nunca silêncio longo.
   let engines = settings.imagePriority.filter((e, i, all) => !(e === 'render' && all.includes('kavel')) && all.indexOf(e) === i);
   if (skipEnhance) { // v393 rota direta: OVH primeiro, AI Horde reserva sempre presente
-    engines = ['ovh', ...engines.filter((e) => e !== 'ovh' && e !== 'aihorde'), 'aihorde'];
+    engines = ['ovh', 'zimage', ...engines.filter((e) => e !== 'ovh' && e !== 'zimage' && e !== 'aihorde'), 'aihorde']; // v403 OVH -> Z-Image qualidade -> reservas
   }
   const queueStarted = Date.now();
   const queueNote = (label: string) => onProgress?.(`${label} · há ${Math.round((Date.now() - queueStarted) / 1000)}s na fila grátis (podes cancelar; se falhar digo o erro, sem desenho programado)`);
@@ -1858,6 +1859,19 @@ async function generateRealImageFreeOnly(
             break;
           }
         }
+      }
+    }
+
+    if (engine === 'zimage') {
+      // v403 Space público de outra pessoa (ZeroGPU): qualidade alta,
+      // quota curta sem login. Falha/quota cai p/ a reserva seguinte.
+      queueNote('A tentar Z-Image Turbo qualidade (HF Space público, quota diária curta)');
+      try {
+        const z = await generateZImageTurbo(prompt, onProgress, signal);
+        return imageDone(z);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
+        errors.push(err instanceof Error ? err.message : 'Z-Image indisponível');
       }
     }
 
