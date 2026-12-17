@@ -570,7 +570,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         runCheck('imagem-leve-v394','Imagem leve telemóvel v394',()=>({ok:validateLocalLightV394(),detail:'NanoDiffuser ~382MiB 1 passo WebGPU OpenRAIL++, cache reutilizável sem limite API, qualidade modesta, Fixe/Não fixe exportável. TinySD/LCM/SD-Turbo/Bonsai avaliados.'}));
         runCheck('imagem-falhas-teste-v398','Imagem: falhas do teste corrigidas v398',()=>({ok:validateImageFixesV398(),detail:'Chat mostra bolha pendente com skeleton/estado e miniatura, depois pronta/erro na mesma bolha; Enter respeita rota capturada; fila deduplica sem loop, Repetir prompt e Cancelar fila; compositor no topo do modo Gerar, contagens/pasta coerentes, layout mobile sem cortes e skeleton na Galeria.'}));
         runCheck('download-leve-inline-v401','Download Leve inline Aceitar/Cancelar v401',()=>({ok:validateLocalLightV401(),detail:'Sem window.confirm: cartão inline na app com botões Aceitar download/Cancelar (data-testid download-leve-aceitar/cancelar), válido no chat e em Imagens; cancelar guarda o prompt e não descarrega.'}));
-                        runCheck('chat-imagem-direta-v397','Chat principal cria imagem v397',()=>({ok:validateChatImageV397(),detail:'Escrever normalmente no chat principal («cria um gato») gera pela ponte Z-Image, mostra a imagem no próprio chat e guarda na Galeria, sem ir às Imagens.'}));
+                        runCheck('chat-imagem-direta-v397','Chat principal cria imagem v397',()=>({ok:validateChatImageV397(),detail:'Escrever normalmente no chat principal («cria um gato») gera pela ponte Cloudflare, mostra a imagem no próprio chat e guarda na Galeria, sem ir às Imagens.'}));
         runCheck('compressao-modelos-v396','Compressão modelos telemóvel v396',()=>({ok:validateCompressionV396(),detail:'ONNX Runtime Web MIT + Transformers.js Apache-2.0; NanoDiffuser destilado Q4/INT8 ~382MiB melhor telemóvel; TinySD/LCM reserva; Diffusers.js/Bonsai vários GB reserva computador; gate WebGPU/espaço/cache.'}));
         runCheck('imagem-leve-timestep-v395','Imagem leve timestep Float32 + compressão v395',()=>({ok:validateLocalLightV395(),detail:'Erro Android OrtRun float16≠float corrigido: timestep Float32Array/tensor(float), sample/embeds float16 validados antes do U-Net, fallback Direto se local falhar. Roadmap comprimir modelo pesado p/ qualquer dispositivo: quantização Q4/Q8/INT8, pruning, destilação 1-4 passos com Fixe/Não fixe, gate RAM/WebGPU e cache.'}));
         runCheck('imagem-direta-v393','Imagem direta prompt validado v393',()=>({ok:validateDiretaV393(),detail:'Sujeito PT->EN validado (gato nunca vira cão), sem segunda melhoria do prompt, imagem antiga limpa ao mudar prompt/gerar, cartão mostra prompt usado.'}));
@@ -1107,31 +1107,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="space-y-2 pt-2 border-t border-white/8">
                   <label className="text-xs font-medium text-emerald-300">
-                    Imagem: Z-Image ponte automática · StableDiffusion.fr manual (v405, sem OVH/Leve)
+                    Imagem Cloudflare — ponte única (v406)
                   </label>
                   <p className="text-[11px] leading-relaxed text-zinc-500">
-                    <b className="text-zinc-300">AI Horde</b> = voluntários com GPU + fila por <b className="text-zinc-300">kudos</b>: sem conta (anónimo) funciona mas vai para o fim da fila e pode demorar minutos — não há número fixo por dia. Chave registada grátis melhora a prioridade.{' '}
-                    <a href="https://aihorde.net/register" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">registar em aihorde.net ↗</a>
+                    Cola o <b className="text-zinc-300">URL do teu Worker</b> (termina em workers.dev). A app manda o prompt, o Worker gera com FLUX.1 schnell e a imagem volta para o chat/Galeria. ~57 imagens/dia no grátis; sem chave no telemóvel.
                   </p>
                   <input
-                    type="password"
-                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                    value={draft.aiHordeKey}
-                    onChange={(e) => updateDraft({ aiHordeKey: e.target.value })}
-                    placeholder="Chave AI Horde (opcional — sem ela: anónimo, fila mais lenta)"
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
+                    type="url" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                    value={draft.cloudflareWorkerUrl}
+                    onChange={(e) => updateDraft({ cloudflareWorkerUrl: e.target.value })}
+                    placeholder="https://space-memory-ponte.…workers.dev"
+                    aria-label="URL do Worker Cloudflare"
+                    className="w-full min-h-[48px] px-3 rounded-xl bg-black/60 border border-emerald-400/30 text-xs font-mono text-zinc-100"
                   />
-                  <p className="text-[11px] leading-relaxed text-zinc-500">
-                    <b className="text-zinc-300">Hugging Face</b> = biblioteca de modelos/datasets e demos (Spaces). A API de imagem <b className="text-zinc-300">não é grátis</b> em conta free: hoje não inclui créditos (só créditos comprados ou PRO com $2/mês), por isso não a usamos como motor escondido. Spaces ZeroGPU têm quota grátis pequena (5 min GPU/dia em conta free), mas são demos de terceiros, sem garantia.
-                  </p>
-                  <input
-                    type="password"
-                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-                    value={draft.hfToken}
-                    onChange={(e) => updateDraft({ hfToken: e.target.value })}
-                    placeholder="Token Hugging Face (hf_..., opcional — não gera imagem grátis)"
-                    className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
-                  />
+                  <p className="text-[11px] font-bold text-emerald-300">{draft.cloudflareWorkerUrl.trim() ? '✓ URL guardado neste telemóvel' : '⏳ A aguardar URL do Worker'}</p>
                   <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Bancos de imagens grandes (pesquisa web)</b> — chaves grátis tuas, só neste telemóvel e fora dos backups. Sem chave, a pesquisa usa Openverse/Wikimedia CC. Imagens destes bancos servem para usar/editar/desenhar e ficam fora de dataset/treino IA (termos das fontes).</p>
                   {([
                     ['pexelsKey', 'Pexels — chave grátis', 'https://www.pexels.com/api/', 'pexels.com/api'],
@@ -1291,7 +1280,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <p className="text-xs text-zinc-400">
                   Ordem de imagem real gratuita:{' '}
-                  <span className="text-zinc-200">Z-Image (HF Space, quota curta) → StableDiffusion.fr manual; chat só com as tuas chaves</span>.
+                  <span className="text-zinc-200">só ponte Cloudflare Workers AI (~57/dia); chat só com as tuas chaves</span>.
                 </p>
               </div>
             )}

@@ -1394,13 +1394,13 @@ export default function App() {
         try {
           const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
           const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix;
-          // v404: chat imagem só ponte Z-Image automática; StableDiffusion.fr é manual em Imagens.
-          setThinkingStatus('🎨 A criar imagem Z-Image aqui no chat…');
+          // ponte-cloudflare-v406: chat imagem só Cloudflare.
+          setThinkingStatus('🎨 A criar imagem Cloudflare aqui no chat…');
           const res: any = await generateRealImageFree(finalPrompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
           const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
             provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-            sourceKind: 'generated' as const, tags: ['chat-v404','zimage','hf-space'], description: `Gerada no chat principal: ${res.provider}`,
-            license: 'Z-Image Turbo Apache 2.0 (via HF Space público)', learningStatus: 'pending' as const };
+            sourceKind: 'generated' as const, tags: ['chat-v406','cloudflare','workers-ai'], description: `Gerada no chat principal: ${res.provider}`,
+            license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
             ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.`,

@@ -29,7 +29,7 @@ import { searchGiantBombConcepts, searchWikidataGames } from './gameDataSources'
 import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { buildAppIdentityBlock, capabilityAnswerIssues } from './appIdentity'; // v353 identidade/capacidades do chat
-import { generateZImageTurbo } from './zImageTurbo'; // z-image-turbo-hf-space-v403 reserva qualidade honesta
+import { generateCloudflareImage } from './cloudflareImage'; // ponte-cloudflare-v406 única rota imagem
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -1804,55 +1804,25 @@ async function generateRealImageFreeOnly(
 
   // v272 fila de imagem: sem espera duplicada Kavel+Render (mesmo servidor),
   // progresso com tempo decorrido e prazos por motor — nunca silêncio longo.
-  const engines = ['zimage'] as const; // v404 só ponte Z-Image automática (+ Leve local e SD.fr manual na UI); sem OVH/Kavel/Horde
+  const engines = ['cloudflare'] as const; // ponte-cloudflare-v406: só Cloudflare, sem Z-Image/SD.fr/OVH/Horde
   const queueStarted = Date.now();
-  const queueNote = (label: string) => onProgress?.(`${label} · há ${Math.round((Date.now() - queueStarted) / 1000)}s na fila grátis (podes cancelar; se falhar digo o erro, sem desenho programado)`);
+  const queueNote = (label: string) => onProgress?.(`${label} · há ${Math.round((Date.now() - queueStarted) / 1000)}s (podes cancelar; se falhar digo o erro, sem desenho programado)`);
   for (const engine of engines) {
-    if (signal?.aborted) {
-      throw new DOMException('Geração cancelada.', 'AbortError');
-    }
-
-    if (engine === 'zimage') {
-      // v403 Space público de outra pessoa (ZeroGPU): qualidade alta,
-      // quota curta sem login. Falha/quota cai p/ a reserva seguinte.
-      queueNote('A tentar Z-Image Turbo qualidade (HF Space público, quota diária curta)');
+    if (signal?.aborted) throw new DOMException('Geração cancelada.', 'AbortError');
+    if (engine === 'cloudflare') {
+      queueNote('A gerar na ponte Cloudflare Workers AI (~57 imagens/dia no grátis)');
       try {
-        const z = await generateZImageTurbo(prompt, onProgress, signal);
-        return imageDone(z);
+        return imageDone(await generateCloudflareImage(prompt, settings.cloudflareWorkerUrl, onProgress, signal));
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
-        errors.push(err instanceof Error ? err.message : 'Z-Image indisponível');
+        errors.push(err instanceof Error ? err.message : 'Cloudflare indisponível');
       }
     }
-
-  }
-
-  // v273 fallback LICENCIADO (não é geração): se os motores grátis falham/
-  // fila longa, procura imagem CC0/CC BY Openverse/Wikimedia e entrega
-  // etiquetada com autor/licença/fonte — nunca fingida como gerada.
-  if (!signal?.aborted) {
-    try {
-      onProgress?.('Motores grátis ocupados — a procurar imagem licenciada CC (Openverse/Wikimedia) como alternativa etiquetada…');
-      // v341: mais fontes licenciadas no fallback — stock só com chaves dele
-      const fbSources: Array<'Openverse'|'Wikimedia Commons'|'Pexels'|'Pixabay'|'Unsplash'> = ['Openverse', 'Wikimedia Commons'];
-      if (settings.pexelsKey?.trim()) fbSources.push('Pexels');
-      if (settings.pixabayKey?.trim()) fbSources.push('Pixabay');
-      if (settings.unsplashKey?.trim()) fbSources.push('Unsplash');
-      const found = await searchLicensedImages(prompt, { sources: fbSources, limit: 8, keys: { pexelsKey: settings.pexelsKey, pixabayKey: settings.pixabayKey, unsplashKey: settings.unsplashKey } });
-      const hit = found.results.find((r) => /^https:\/\//.test(r.imageUrl));
-      if (hit) {
-        return imageDone({ imageUrl: hit.imageUrl, width: hit.width || 768, height: hit.height || 768,
-          provider: `Imagem licenciada ${hit.source} (NÃO gerada) — ${hit.creator || 'autor na fonte'}, ${hit.license}`,
-          warning: `⚠️ Os motores grátis de geração falharam (${errors.join(' · ') || 'sem resposta'}). Em vez de desenho programado, trouxe uma imagem LICENCIADA parecida: “${hit.title}” — ${hit.attribution} Fonte: ${hit.sourceUrl}. Pede outra vez para tentar gerar de novo.`,
-          attribution: hit.attribution, sourceUrl: hit.sourceUrl, licensedFallback: true });
-      }
-      errors.push(...found.errors.map((e) => `Licenciada: ${e}`));
-    } catch (e) { errors.push(`Licenciada: ${e instanceof Error ? e.message : 'indisponível'}`); }
   }
   if (!imageCreditSettled) { imageCreditSettled = true; releaseCredits(imageCreditId); }
   throw new RealImageError(
-    'Os motores gratuitos de imagem real estão ocupados ou indisponíveis neste momento.',
-    errors.length > 0 ? errors : ['Nenhum motor gratuito respondeu.']
+    'A ponte Cloudflare não gerou agora.',
+    errors.length > 0 ? errors : ['Cloudflare não respondeu.']
   );
 }
 
@@ -1942,32 +1912,11 @@ export async function generateRealImageFree(
   settings: AppSettings,
   onProgress?: (status: string) => void,
   signal?: AbortSignal,
-  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>,
-  options?: { skipEnhance?: boolean } // v393
+  _onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>,
+  options?: { skipEnhance?: boolean }
 ): Promise<RealImageResult> {
-  const metaReady = settings.metaImageEnabled && settings.metaImageKey.trim();
-  if (metaReady && settings.metaImageMode === 'meta-first') {
-    try {
-      return await generateMetaImagePaid(prompt, settings, onProgress, signal, onConfirmPaid);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Meta indisponível';
-      if (/cancelada|Limite Meta|exige confirmação|desligada|sem chave/i.test(msg)) throw new RealImageError(msg, [metaImageBudgetLabel()]);
-      onProgress?.(`Meta falhou sem imagem (${msg}). A tentar rotas grátis…`);
-    }
-  }
-  try {
-    return await generateRealImageFreeOnly(prompt, settings, onProgress, signal, !!options?.skipEnhance);
-  } catch (freeErr) {
-    if (!metaReady) throw freeErr;
-    const freeDetails = freeErr instanceof RealImageError ? freeErr.details : [freeErr instanceof Error ? freeErr.message : 'rotas grátis falharam'];
-    onProgress?.('Rotas grátis falharam. Meta paga opcional disponível dentro do teto…');
-    try {
-      return await generateMetaImagePaid(prompt, settings, onProgress, signal, onConfirmPaid);
-    } catch (metaErr) {
-      const msg = metaErr instanceof Error ? metaErr.message : 'Meta indisponível';
-      throw new RealImageError(msg, [...freeDetails, metaImageBudgetLabel()]);
-    }
-  }
+  // ponte-cloudflare-v406: só Cloudflare. Sem Meta/Z-Image/SD.fr escondidos.
+  return generateRealImageFreeOnly(prompt, settings, onProgress, signal, !!options?.skipEnhance);
 }
 
 export async function syncTrainingToKaggle(

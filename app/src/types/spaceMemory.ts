@@ -297,7 +297,7 @@ export type ReasoningMode = 'basic' | 'medium' | 'super';
 
 export type ChatProviderPreference = 'auto' | 'gemma' | 'render' | 'groq' | 'openrouter' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'ollama' | 'custom' | 'slm' | 'local'; // slm-api-v184
 
-export type FreeImageEngineId = 'ovh' | 'zimage' | 'kavel' | 'aihorde' | 'render';
+export type FreeImageEngineId = 'cloudflare'; // ponte-cloudflare-v406 única rota
 
 export interface AppSettings {
   userName: string;
@@ -360,6 +360,7 @@ export interface AppSettings {
   // v132: estudo diário limitado de datasets licenciados CC (nunca stock).
   datasetStudyEnabled: boolean;
   imagePriority: FreeImageEngineId[];
+  cloudflareWorkerUrl: string; // ponte-cloudflare-v406 URL do Worker do Joao (não é segredo)
 }
 
 export interface AutoTestResult {
