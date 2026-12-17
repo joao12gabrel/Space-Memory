@@ -276,7 +276,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
         <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
           <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo}</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-            {SPACE_MEMORY_VIDEO.promessa} A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa. {SPACE_MEMORY_VIDEO.honesto}
+            {SPACE_MEMORY_VIDEO.promessa} A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa. {SPACE_MEMORY_VIDEO.honesto} Módulo próprio: <b>space-memory-video/</b> (datasets 602 vídeo + 240 imagem).
           </p>
           <ol className="grid grid-cols-5 gap-1 mt-3" aria-label="Como o nosso gerador funciona">
             {SPACE_MEMORY_VIDEO.pipeline.map((step) => (

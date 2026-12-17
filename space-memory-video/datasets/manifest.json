@@ -1,0 +1,12 @@
+{
+  "module": "space-memory-video",
+  "version": "v375",
+  "date": "2026-12-17",
+  "video_records": 602,
+  "image_records": 240,
+  "secrets": "none",
+  "personal_data": false,
+  "third_party_media_copied": false,
+  "note": "Regras/prompts/templates + política de fontes licenciadas. Sem treino feito nem modelo próprio; destilação precisa de clipes/imagens reais validados Fixe/Não fixe.",
+  "kaggle_dataset": "joao12gabrel/space-memory-training (privado; upload só com login do Joao)"
+}

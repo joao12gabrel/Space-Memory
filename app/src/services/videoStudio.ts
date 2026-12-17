@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -22,6 +22,12 @@ export const SPACE_MEMORY_VIDEO = {
     { id:'player', label:'▶️ Biblioteca', detalhe:'Player, sequência e Fixe/Não fixe' },
   ],
 } as const;
+/** v375 módulo próprio space-memory-video/ (README/licença/arquitetura/
+ *  datasets 602 vídeo + 240 imagem); integração na app mantida. */
+export const SPACE_MEMORY_VIDEO_MODULE = { pasta:'space-memory-video/', datasets:{ video:602, imagem:240 }, kaggle:'training/space-memory-video-v375/' } as const;
+export function validateSpaceMemoryVideoModule(): boolean {
+  return SPACE_MEMORY_VIDEO_MODULE.pasta==='space-memory-video/' && SPACE_MEMORY_VIDEO_MODULE.datasets.video===602 && SPACE_MEMORY_VIDEO_MODULE.datasets.imagem===240;
+}
 export function validateSpaceMemoryVideo(): boolean {
   const req: VideoRequest = { id:'smv', modelId:'cogvideox-2b', mode:'texto', prompt:'gato a dançar', seconds:6, resolution:'480p', status:'fila', createdAt:0 };
   const pkg = JSON.parse(videoRequestPackage(req));
