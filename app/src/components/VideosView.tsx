@@ -13,6 +13,7 @@ import {
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
+import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
 const chip = 'min-h-[48px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5';
@@ -42,11 +43,13 @@ function makeReferenceThumb(url?: string): Promise<string | undefined> {
 
 /** v357 aba Vídeos: modelos abertos fora do telemóvel (Kaggle/Colab),
  *  fila de pedidos, clipes validados Fixe/Não fixe e sequência. */
-export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
+export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   gallery: GalleryItem[];
   onFeedback?: (clip: VideoClip, vote: 'fixe' | 'nao-fixe') => void;
   /** v369 modelo real melhora o prompt; null = sem rota (fallback local honesto). */
   onImprovePrompt?: (prompt: string, mode: VideoMode, imageDataUrl?: string) => Promise<{ text: string; label: string } | null>;
+  /** v372 recetor: servidor+token das Definições (token nunca sai daqui). */
+  inbox?: VideoInboxConfig;
 }) {
   const [draft0] = useState(loadVideoDraft); // v371 formulário persistente
   const [modelId, setModelId] = useState<VideoModelId>(draft0.modelId);
@@ -157,7 +160,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
     persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
   };
   const downloadNotebook = (req: VideoRequest) => {
-    const blob = new Blob([videoRequestNotebook(req)], { type: 'application/x-ipynb+json' });
+    const blob = new Blob([videoRequestNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = videoNotebookName(req); a.click();
     URL.revokeObjectURL(a.href);
@@ -174,6 +177,48 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
   };
   const stats = videoStats(requests, clips);
   const pendingReqs = requests.filter((r) => r.status === 'fila' || r.status === 'enviado');
+  // v372 recetor automático: procura na caixa, importa e apaga de lá.
+  const inboxReady = !!inbox && videoInboxConfigured(inbox);
+  const [inboxBusy, setInboxBusy] = useState(false);
+  const [inboxMsg, setInboxMsg] = useState('');
+  const inboxBusyRef = useRef(false);
+  const checkInbox = async (manual = false) => {
+    if (!inbox || !videoInboxConfigured(inbox) || inboxBusyRef.current) return;
+    inboxBusyRef.current = true; setInboxBusy(true);
+    try {
+      const items = await listVideoInbox(inbox);
+      const plan = planInboxImport(items, loadVideoClips());
+      let nextClips = loadVideoClips(); let nextReqs = loadVideoRequests(); let imported = 0;
+      for (const item of plan.importar) {
+        const blob = await fetchVideoInboxClip(inbox, item.id);
+        const clip = inboxItemToClip(item, await blobToDataUrl(blob), nextReqs);
+        nextClips = [clip, ...nextClips.filter((c) => c.inboxId !== item.id)];
+        if (item.request_id) nextReqs = nextReqs.map((r) => r.id === item.request_id ? { ...r, status: 'pronto' as const } : r);
+        imported += 1;
+      }
+      if (imported) {
+        const kept = retention.auto ? applyRetention(nextClips, retention.keep) : nextClips;
+        persistClips(kept); persistReq(nextReqs); setArea('biblioteca');
+        for (const item of plan.importar) await deleteVideoInboxClip(inbox, item.id).catch(() => {});
+        setInboxMsg(`📥 ${imported} clipe(s) chegou(aram) sozinho(s) à Biblioteca. Valida Fixe/Não fixe.`);
+        setMsg(`📥 ${imported} vídeo(s) novo(s) na Biblioteca — chegou pela caixa do servidor.`);
+      } else if (plan.grandes.length) {
+        setInboxMsg(`⚠️ ${plan.grandes.length} clipe(s) na caixa grande(s) demais para guardar no telemóvel (>6MB) — fica(m) na caixa até 7 dias; descarrega do Kaggle e importa por link.`);
+      } else if (manual) {
+        setInboxMsg('Caixa vazia por agora — quando o notebook enviar, o clipe aparece aqui sozinho.');
+      }
+      for (const item of plan.jaTem) await deleteVideoInboxClip(inbox, item.id).catch(() => {});
+    } catch (e) {
+      if (manual) setInboxMsg(`⚠️ Não consegui falar com a caixa: ${e instanceof Error ? e.message : 'erro'} Se o servidor grátis estiver a dormir, espera ~1 min e tenta outra vez.`);
+    } finally { inboxBusyRef.current = false; setInboxBusy(false); }
+  };
+  useEffect(() => {
+    if (!inboxReady) return;
+    void checkInbox(false);
+    const t = setInterval(() => void checkInbox(false), 60000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inboxReady, inbox?.serverUrl]);
   const addClip = (url: string, title: string, sizeBytes = 0) => {
     const clip: VideoClip = {
       id: `clip_${Date.now()}`, title: title || prompt.trim().slice(0, 60) || 'Clipe de vídeo',
@@ -274,6 +319,23 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
         <p className="text-[11px] text-zinc-400 -mt-2">{area === 'rascunhos'
           ? 'Rascunhos: pedidos e fila à espera de gerar no Kaggle/Colab.'
           : 'Biblioteca: vídeos gerados guardados dentro da app — seleciona, valida Fixe/Não fixe e treina sem gastar Google nem sistema externo.'}</p>
+
+        <section aria-label="Recetor automático de vídeo" className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-3 flex flex-col gap-2">
+          <h3 className="text-sm font-black">📥 Recetor automático — o clipe volta sozinho</h3>
+          {inboxReady ? (<>
+            <p className="text-[11px] text-zinc-300 leading-relaxed">Ligado ao teu servidor. Quando o notebook terminar, envia o clipe para a caixa e ele entra aqui na Biblioteca sem importares à mão. A app procura ao abrir e de minuto a minuto.</p>
+            <button type="button" disabled={inboxBusy} onClick={() => void checkInbox(true)} className={`${btn} bg-emerald-500 text-zinc-950 disabled:opacity-50`}>
+              {inboxBusy ? 'A procurar na caixa…' : 'Procurar vídeos novos'}
+            </button>
+          </>) : (<>
+            <p className="text-[11px] text-zinc-300 leading-relaxed">Ainda não configurado — por isso o regresso é manual. É grátis e usa o teu servidor Render que já existe; falta só o teu token (passo teu, nunca no chat):</p>
+            <ol className="flex flex-col gap-1">
+              {VIDEO_INBOX_SETUP.map((step) => <li key={step} className="text-[11px] text-zinc-400 leading-relaxed">{step}</li>)}
+            </ol>
+          </>)}
+          {inboxMsg && <p className="text-xs text-emerald-200" role="status">{inboxMsg}</p>}
+          <p className="text-[11px] text-zinc-500 leading-relaxed">{VIDEO_INBOX_NOTE}</p>
+        </section>
 
         <section aria-label="Palco do estúdio" className="rounded-3xl border border-white/10 bg-black/60 overflow-hidden">
           <div className="relative aspect-video max-h-[420px] w-full flex items-center justify-center bg-gradient-to-br from-violet-900/60 via-black to-emerald-900/40">

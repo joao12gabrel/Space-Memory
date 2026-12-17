@@ -24,7 +24,7 @@ async function adminCall(settings: AppSettings, path: string, body?: unknown): P
   return data;
 }
 export async function mintRenderPersonToken(settings: AppSettings, label: string): Promise<{ token: string; masked: string; id: string }> {
-  const data = await adminCall(settings, '/tokens', { label: label.trim() || 'Pessoa', scopes: ['chat', 'image', 'search', 'learn'], days: 90 });
+  const data = await adminCall(settings, '/tokens', { label: label.trim() || 'Pessoa', scopes: ['chat', 'image', 'search', 'learn', 'video'], days: 90 });
   return { token: String(data.token || ''), masked: String(data.masked || maskSecret(String(data.token || ''))), id: String(data.id || '') };
 }
 export async function listRenderPersonTokens(settings: AppSettings): Promise<RenderPersonToken[]> {

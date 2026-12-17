@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -70,6 +70,8 @@ export interface VideoClip {
   // v360: referência que gerou o clipe + tamanho local (0 = só link).
   referenceId?: string; referenceName?: string; referenceThumb?: string;
   sizeBytes?: number;
+  // v372 id na caixa do servidor (dedupe da importação automática).
+  inboxId?: string;
 }
 const REQ_KEY = 'sm_video_requests_v357';
 const CLIP_KEY = 'sm_video_clips_v357';
@@ -120,8 +122,8 @@ export function sequenceTotalSeconds(clips: VideoClip[], sequence: string[]): nu
  *  sessão dele (login dele). Nunca prometer envio direto. */
 export const VIDEO_CONNECTION = {
   automatica: false,
-  titulo: 'Ligação Kaggle/Colab: manual e honesta',
-  detalhe: 'A app não entra na tua conta nem envia sozinha. Ela prepara o pacote e o notebook prontos; tu abres o Kaggle/Colab com o teu login, corres, e trazes o clipe de volta para validar.',
+  titulo: 'Gerar no Kaggle/Colab; regresso automático pela tua caixa',
+  detalhe: 'A app não entra na tua conta nem gera sozinha. Tu corres o notebook com o teu login; no fim ele envia o clipe para a caixa do teu servidor (token) e a app importa para a Biblioteca. Sem recetor configurado, trazes o clipe.mp4 à mão.',
   kaggle: 'https://www.kaggle.com/code',
   colab: 'https://colab.research.google.com/',
 } as const;
@@ -143,7 +145,7 @@ export function videoStats(requests:VideoRequest[],clips:VideoClip[]){
 }
 /** Notebook .ipynb pronto a correr no Kaggle/Colab (GPU grátis).
  *  Sem chaves: o pedido vai embutido; saída clipe.mp4 para trazer à app. */
-export function videoRequestNotebook(req:VideoRequest):string{
+export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string{
   const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
   const frames=Math.max(17,Math.round(secs*m.fps));
   const code=[
@@ -187,7 +189,8 @@ export function videoRequestNotebook(req:VideoRequest):string{
     cell('markdown',`# ${m.name} (${isImage ? 'Imagem → Vídeo' : 'Texto → Vídeo'}) — ${req.prompt}\n${isImage ? 'Antes de gerar: carrega a tua foto nesta sessão com o nome **referencia.jpg**.\n' : ''}Licença: ${m.license}\nLimites: ${m.limits}\nCorre as células com GPU grátis ligada. No fim descarrega **clipe.mp4** e traz para a app (Vídeos → Trazer o clipe) para validar Fixe/Não fixe.`),
     cell('code','!pip -q install -U diffusers transformers accelerate imageio imageio-ffmpeg'),
     cell('code',code), cell('code',gen),
-    cell('markdown','Pronto: descarrega `clipe.mp4` e valida na app. Se falhar (sem GPU/memória), tenta 480p, menos segundos ou CogVideoX-2B.'),
+    cell('code', videoInboxUploadCell(req, inboxServerUrl)),
+    cell('markdown','Pronto: se a célula acima disse ENVIADO, abre a app (Vídeos) — o clipe entra sozinho na Biblioteca. Senão descarrega `clipe.mp4` e importa à mão. Se falhar (sem GPU/memória), tenta 480p, menos segundos ou CogVideoX-2B.'),
   ],metadata:{kernelspec:{display_name:'Python 3',language:'python',name:'python3'}},nbformat:4,nbformat_minor:5},null,2);
 }
 /** Fluxo testado: pedido → pacote → notebook → clipe → Fixe. */
@@ -197,7 +200,7 @@ export function validateVideoFlow():boolean{
   const clip:VideoClip={id:'c1',title:'cão',modelId:req.modelId,prompt:req.prompt,url:'https://exemplo/clipe.mp4',seconds:5,createdAt:0,feedback:'fixe'};
   const st=videoStats([req],[clip]);
   return pkg.prompt===req.prompt && pkg.destino.includes('Kaggle/Colab')
-    && nb.nbformat===4 && nb.cells.length===5 && JSON.stringify(nb).includes('clipe.mp4')
+    && nb.nbformat===4 && nb.cells.length===6 && JSON.stringify(nb).includes('clipe.mp4')
     && !/api[_-]?key|sk-/i.test(videoRequestNotebook(req))
     && VIDEO_CONNECTION.automatica===false && st.fixe===1 && st.naFila===1
     && VIDEO_STATUS_META.fila.label.length>2;
@@ -481,7 +484,7 @@ export function videoGenerateGuide(req: VideoRequest): VideoGenerateGuide {
       'Nas definições do notebook (Settings): Accelerator = GPU (T4 grátis) e Internet = On. Sem GPU não gera.',
       'Run All (correr todas as células) e espera minutos — só aí o vídeo está a gerar, gastando minutos da quota.',
       'No fim, em Output, descarrega clipe.mp4.',
-      'Volta à app: Vídeos → Biblioteca → Ficheiro, escolhe clipe.mp4 e valida Fixe/Não fixe.',
+      'Corre a última célula: pede o token (escondido) e envia o clipe sozinho para a tua caixa. Abre a app (Vídeos) — entra na Biblioteca. Sem recetor configurado, importa clipe.mp4 à mão em Biblioteca → Ficheiro.',
       'Para a sessão no Kaggle (Stop session / desligar) para não gastar quota à toa.',
     ],
     colab: [
@@ -490,7 +493,7 @@ export function videoGenerateGuide(req: VideoRequest): VideoGenerateGuide {
       'Ambiente de execução → Alterar tipo de ambiente → GPU (T4 grátis). Sem GPU não gera.',
       'Ambiente de execução → Executar tudo (Run All) e espera minutos.',
       'Nos ficheiros da sessão, descarrega clipe.mp4.',
-      'Volta à app: Vídeos → Biblioteca → Ficheiro, escolhe clipe.mp4 e valida Fixe/Não fixe.',
+      'Corre a última célula: pede o token (escondido) e envia o clipe sozinho para a tua caixa. Abre a app (Vídeos) — entra na Biblioteca. Sem recetor configurado, importa clipe.mp4 à mão em Biblioteca → Ficheiro.',
       'Ambiente de execução → Desligar e eliminar ambiente, para parar a sessão.',
     ],
   };
@@ -544,4 +547,45 @@ export function validateVideoFlowFixes(): boolean {
     && videoStageState({ hasPhoto: false, prompt: 'x', requests: [], clips: [{ id: 'c', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }] }).kind === 'ideia'
     && videoStageState({ hasPhoto: false, prompt: '', requests: [req], clips: [] }).badge.includes('Notebook descarregado')
     && draft.seconds === 6 && draft.resolution === '480p' && draft.mode === 'imagem';
+}
+
+/** v372 célula final do notebook: envia clipe.mp4 para a caixa do
+ *  servidor do Joao (Render grátis) com o token pedido em getpass —
+ *  o token NUNCA vai dentro do notebook. Sem servidor/token, explica
+ *  e não falha a geração (fallback manual continua). */
+export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = ''): string {
+  const server = /^https:\/\//.test(inboxServerUrl.trim()) ? inboxServerUrl.trim().replace(/\/$/, '') : '';
+  const qs = new URLSearchParams({ requestId: req.id, title: req.prompt.slice(0, 80),
+    prompt: req.prompt.slice(0, 400), model: req.modelId, seconds: String(clampSeconds(req.modelId, req.seconds)) });
+  return [
+    '# v372 enviar o clipe para a app (caixa do teu servidor Render, grátis)',
+    'import getpass, urllib.request, urllib.error, os',
+    `SERVIDOR = ${JSON.stringify(server)}  # URL do servidor (não é segredo); vazio = ainda não configurado`,
+    `PEDIDO_QS = ${JSON.stringify(qs.toString())}`,
+    'if not os.path.exists("clipe.mp4"):',
+    '    print("Sem clipe.mp4 — a geração falhou antes; nada a enviar.")',
+    'elif not SERVIDOR:',
+    '    print("Recetor não configurado: na app, Definições → URL da API Render + token; depois descarrega um notebook novo. Por agora descarrega clipe.mp4 e importa à mão na Biblioteca.")',
+    'else:',
+    '    token = getpass.getpass("Token do recetor (o mesmo das Definições da app; fica escondido): ")',
+    '    dados = open("clipe.mp4","rb").read()',
+    '    pedido = urllib.request.Request(SERVIDOR + "/video/inbox?" + PEDIDO_QS, data=dados, method="POST",',
+    '        headers={"X-Space-Token": token, "Content-Type": "video/mp4"})',
+    '    try:',
+    '        with urllib.request.urlopen(pedido, timeout=120) as r:',
+    '            print("ENVIADO para a caixa do servidor:", r.status, "— abre a app (Vídeos) e o clipe entra na Biblioteca.")',
+    '    except urllib.error.HTTPError as e:',
+    '        print("Servidor recusou:", e.code, e.read().decode()[:300], "— descarrega clipe.mp4 e importa à mão.")',
+    '    except Exception as e:',
+    '        print("Não consegui enviar (servidor a dormir?):", e, "— espera 1 min e corre só esta célula outra vez, ou importa à mão.")',
+  ].join('\n');
+}
+export function validateVideoInboxNotebook(): boolean {
+  const req: VideoRequest = { id: 'vid_9', modelId: 'cogvideox-2b', mode: 'texto', prompt: 'gato a dançar', seconds: 6, resolution: '480p', status: 'enviado', createdAt: 0 };
+  const nb = videoRequestNotebook(req, 'https://space-memory-api.onrender.com');
+  const semServidor = videoRequestNotebook(req);
+  return nb.includes('/video/inbox?') && nb.includes('getpass') && nb.includes('ENVIADO')
+    && nb.includes('requestId=vid_9') && !/smp_[a-z0-9]/i.test(nb)
+    && semServidor.includes('Recetor não configurado')
+    && JSON.parse(nb).cells.length === 6;
 }

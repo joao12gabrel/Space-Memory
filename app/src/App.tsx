@@ -3453,7 +3453,7 @@ export default function App() {
       </div>
       <main className="sm-app-main flex-1 min-h-0 overflow-hidden">
         {activeTab === 'videos' ? (
-          <VideosView gallery={gallery} onImprovePrompt={async (promptText, mode, imageDataUrl) => {
+          <VideosView gallery={gallery} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} onImprovePrompt={async (promptText, mode, imageDataUrl) => {
             const r = await callStructuredModel(settings, {
               prefer: 'gemini', timeoutMs: 14000, imageDataUrl,
               system: 'Melhoras prompts de vídeo curto (3-6s) para modelos abertos (Wan/CogVideoX/LTX). Mantém o sujeito e a ideia da pessoa, sem inventar outra cena. Acrescenta só o que falta: movimento concreto, câmara, luz e emoção, em português europeu, 1-3 frases. Se houver imagem, descreve o movimento a dar à foto sem mudar a pessoa/lugar. Responde SÓ com o prompt melhorado, sem aspas nem explicações.',

@@ -115,3 +115,52 @@ class TestApi(unittest.TestCase):
         except urllib.error.HTTPError as e: self.assertEqual(e.code, 400)
 
 if __name__ == "__main__": unittest.main()
+
+
+class TestVideoInbox(unittest.TestCase):
+    """v372 recetor: sem token no servidor recusa; com token recebe,
+    lista, descarrega e apaga; lixo não-vídeo é recusado."""
+    @classmethod
+    def setUpClass(cls):
+        cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+        cls.base = f"http://127.0.0.1:{cls.srv.server_address[1]}"
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+    @classmethod
+    def tearDownClass(cls): cls.srv.shutdown()
+    def call(self, path, data=None, token=None, ctype="application/json"):
+        h = {"Content-Type": ctype}
+        if token: h["X-Space-Token"] = token
+        r = urllib.request.Request(self.base + path, data=data, headers=h,
+                                   method="POST" if data is not None else "GET")
+        try:
+            with urllib.request.urlopen(r, timeout=10) as resp:
+                return resp.status, resp.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+    def test_recetor_com_token(self):
+        mp4 = b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 2000
+        old, old_admin, old_persons = api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens
+        try:
+            api.TOKEN = ""; api.ADMIN_TOKEN = ""; api._all_person_tokens = lambda store=None: []
+            code, _ = self.call("/video/inbox", mp4, ctype="video/mp4")
+            self.assertEqual(code, 503)  # caixa fechada sem token
+            api.TOKEN = "token-teste-v372"
+            code, _ = self.call("/video/inbox", mp4, token="errado", ctype="video/mp4")
+            self.assertEqual(code, 401)
+            code, _ = self.call("/video/inbox", b"lixo" * 500, token="token-teste-v372", ctype="video/mp4")
+            self.assertEqual(code, 415)
+            code, body = self.call("/video/inbox?requestId=vid_1&title=gato", mp4,
+                                   token="token-teste-v372", ctype="video/mp4")
+            self.assertEqual(code, 201)
+            vid = json.loads(body)["clip"]["id"]
+            code, body = self.call("/video/inbox", token="token-teste-v372")
+            self.assertEqual(code, 200)
+            self.assertTrue(any(c["id"] == vid for c in json.loads(body)["clips"]))
+            code, body = self.call(f"/video/inbox/{vid}", token="token-teste-v372")
+            self.assertEqual(code, 200); self.assertEqual(body, mp4)
+            code, _ = self.call("/video/inbox/delete", json.dumps({"id": vid}).encode(), token="token-teste-v372")
+            self.assertEqual(code, 200)
+            code, _ = self.call(f"/video/inbox/{vid}", token="token-teste-v372")
+            self.assertEqual(code, 404)
+        finally:
+            api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens = old, old_admin, old_persons
