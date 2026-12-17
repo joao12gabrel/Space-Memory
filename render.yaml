@@ -23,6 +23,8 @@ services:
         sync: false
       - key: CLOUDFLARE_API_TOKEN
         sync: false
+      - key: RENDER_TOKEN
+        sync: false
       - key: SPACE_MEMORY_TOKEN
         sync: false
       - key: SPACE_MEMORY_ADMIN_TOKEN
@@ -36,5 +38,7 @@ services:
     buildCommand: "true"
     startCommand: "python server/app.py"
     envVars:
+      - key: RENDER_TOKEN
+        sync: false
       - key: SPACE_MEMORY_TOKEN
         sync: false

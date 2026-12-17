@@ -6,7 +6,7 @@
 // todos os pedidos dessa sessão reutilizam. Melhor ainda: guardar uma
 // vez nos Kaggle Secrets (ou Colab Secrets) com o nome
 // RENDER_TOKEN e nunca mais colar.
-export const receiverTokenVersion = 'token-uma-vez-v389-render-token-v413';
+export const receiverTokenVersion = 'token-uma-vez-v389-render-token-v414';
 export const TOKEN_SIMPLE =
   '🔑 O token é um só — o mesmo para todos os pedidos (imagem e vídeo). ' +
   'Não precisas de um token novo por pedido. Colas uma vez por sessão ' +
@@ -57,7 +57,7 @@ export const receiverTokenCell = (): string =>
    '_ = obter_token_recetor()'].join('\n');
 export function validateReceiverToken(): boolean {
   const py = receiverTokenPythonLines().join('\n');
-  return receiverTokenVersion.includes('render-token-v413')
+  return receiverTokenVersion.includes('render-token-v414')
     && TOKEN_SIMPLE.includes('um só') && KAGGLE_SECRETS_STEPS.length === 5
     && py.includes('UserSecretsClient') && py.includes('get_secret("RENDER_TOKEN")') && py.includes('get_secret("SPACE_MEMORY_TOKEN")')
     && py.includes('google.colab') && py.includes('_SM_TOKEN')

@@ -20,7 +20,9 @@ Endpoints:
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
   GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
-  SPACE_MEMORY_TOKEN (opcional: exige header X-Space-Token)
+  RENDER_TOKEN (nome igual em todo o lado: Render/app/Kaggle/Colab;
+  SPACE_MEMORY_TOKEN antigo aceite como reserva; header X-Render-Token,
+  X-Space-Token ou Authorization Bearer)
   PORT, API_STORE (ficheiro JSON de dados)
 Sem chaves, /chat usa LLM7 anónimo gratuito. Nunca inventa respostas:
 se todos os provedores falharem devolve 502 com o erro.
@@ -33,7 +35,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 STORE = Path(os.environ.get("API_STORE", ROOT / "data" / "api_store.json"))
-TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "").strip()
+# v414: nome igual em todo o lado — RENDER_TOKEN. O nome antigo
+# SPACE_MEMORY_TOKEN continua aceite como reserva (valor igual).
+_TOKENS = [t for t in (os.environ.get("RENDER_TOKEN", "").strip(),
+                       os.environ.get("SPACE_MEMORY_TOKEN", "").strip()) if t]
+TOKEN = _TOKENS[0] if _TOKENS else ""
 ADMIN_TOKEN = os.environ.get("SPACE_MEMORY_ADMIN_TOKEN", "") or TOKEN
 # v242 tokens por pessoa: servidor guarda so SHA-256, nunca o token cru.
 # SPACE_MEMORY_PERSON_TOKEN_HASHES='[{"id":"joao","label":"Joao","sha256":"...","scopes":["chat"]}]'
@@ -599,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, X-Space-Admin-Token, Authorization")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Render-Token, X-Space-Token, X-Space-Admin-Token, Authorization")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -613,7 +619,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, X-Space-Admin-Token, Authorization")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Render-Token, X-Space-Token, X-Space-Admin-Token, Authorization")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
@@ -623,8 +629,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         return self.send_json(200, {"ok": True})
     def principal(self):
-        raw=(self.headers.get("X-Space-Token") or "").strip()
-        if TOKEN and hmac.compare_digest(raw,TOKEN): return {"id":"owner","label":"Dono","scopes":["*"]}
+        raw=(self.headers.get("X-Render-Token") or self.headers.get("X-Space-Token") or "").strip()
+        if not raw and (self.headers.get("Authorization") or "").startswith("Bearer "):
+            raw=self.headers.get("Authorization")[7:].strip()
+        if raw and any(hmac.compare_digest(raw,t) for t in _TOKENS): return {"id":"owner","label":"Dono","scopes":["*"]}
         rec=_find_person_token(raw)
         if rec: return rec
         return None if _auth_configured() else {"id":"local","label":"Local sem token","scopes":["*"]}
@@ -653,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
         if p not in ("/", "/health") and not _rate_ok(self.client_address[0], p, 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 385, "imageInbox": _auth_configured(), "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 414, "tokenEnv": "RENDER_TOKEN", "imageInbox": _auth_configured(), "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
                 "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete", "/image/inbox", "/image/inbox/delete"]})
         if p == "/tokens":
@@ -664,7 +672,7 @@ class Handler(BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self.send_json(200, search_web((qs.get("q") or [""])[0]))
         if p == "/video/inbox" or p.startswith("/video/inbox/"):
-            if not _auth_configured(): return self.send_json(503, {"error": "recetor de vídeo sem token no servidor: define SPACE_MEMORY_TOKEN (ou token por pessoa) no Render"})
+            if not _auth_configured(): return self.send_json(503, {"error": "recetor de vídeo sem token no servidor: define RENDER_TOKEN (ou token por pessoa) no Render"})
             if not self.authorized("video"): return self.send_json(401, {"error": "token invalido ou sem permissao video"})
             person = self.principal() or {}
             with LOCK:
@@ -679,7 +687,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = (VIDEO_DIR / str(it["file"])).read_bytes()
                 return self.send_bytes(200, data, str(it.get("content_type") or "video/mp4"))
         if p == "/image/inbox" or p.startswith("/image/inbox/"):
-            if not _auth_configured(): return self.send_json(503, {"error": "recetor de imagem sem token no servidor: define SPACE_MEMORY_TOKEN no Render"})
+            if not _auth_configured(): return self.send_json(503, {"error": "recetor de imagem sem token no servidor: define RENDER_TOKEN no Render"})
             if not self.authorized("image"): return self.send_json(401, {"error": "token invalido ou sem permissao image"})
             person = self.principal() or {}
             with LOCK:
@@ -707,7 +715,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video","/image/inbox":"image","/image/inbox/delete":"image"}.get(p,"chat")
         if p in ("/video/inbox","/video/inbox/delete","/image/inbox","/image/inbox/delete") and not _auth_configured():
-            return self.send_json(503, {"error": "recetor sem token no servidor: define SPACE_MEMORY_TOKEN (ou token por pessoa) no Render"})
+            return self.send_json(503, {"error": "recetor sem token no servidor: define RENDER_TOKEN (ou token por pessoa) no Render"})
         if p not in ("/tokens","/tokens/revoke") and not self.authorized(scope): return self.send_json(401, {"error": "token invalido ou sem permissao"})
         if p == "/video/inbox":
             try: n = int(self.headers.get("Content-Length") or 0)

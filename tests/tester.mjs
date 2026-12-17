@@ -292,6 +292,6 @@ c('PDF pesquisa fontes v410',has('pdf-pesquisa-fontes-v410','parseResearchPdfReq
 c('Sandbox multi design rapido v411',has('sandbox-multi-design-rapido-v411','design-anti-ia-css-completo-v411','validateSandboxMultiV411','validateDesignAntiAiV411','validateFastSnakeV411','isSimpleCodeRequest','auditDesign','Pyodide','DESIGN ANTI-IA + CSS COMPLETO v411','caminho rápido sem Dual')&&read('docs/V411-SANDBOX-MULTI-DESIGN-RAPIDO.md').includes('Pyodide'));
 fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v166\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 c('Preferencias projeto v412',has('preferencias-projeto-v412','validateProjectPrefsV412','buildProjectPreferenceBlock','recordAbProjectPreference','PREFERÊNCIAS POR TIPO DE PROJETO v412','pedido atual manda')&&read('docs/V412-PREFERENCIAS-PROJETO.md').includes('por tipo'));
-c('RENDER_TOKEN label v413',has('render-token-v413','2 · RENDER_TOKEN (o mesmo código em todo o lado)','Label: RENDER_TOKEN','get_secret("RENDER_TOKEN")')&&read('docs/V413-RENDER-TOKEN.md').includes('RENDER_TOKEN'));
+c('RENDER_TOKEN igual v414',has('render-token-v414','2 · RENDER_TOKEN (o mesmo código em todo o lado)','Label: RENDER_TOKEN','get_secret("RENDER_TOKEN")')&&read('api/app.py').includes('os.environ.get("RENDER_TOKEN"')&&read('api/app.py').includes('X-Render-Token')&&read('docs/V414-RENDER-TOKEN-API.md').includes('RENDER_TOKEN'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 

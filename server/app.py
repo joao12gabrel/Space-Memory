@@ -6,7 +6,7 @@ Funciona com Python 3.11+ (biblioteca padrao):
 Variaveis de ambiente opcionais:
     PORT                  porta (predefinida: 8000)
     SPACE_MEMORY_DB       caminho da base SQLite
-    SPACE_MEMORY_TOKEN    se definido, exige cabecalho X-Space-Token
+    RENDER_TOKEN          se definido, exige X-Render-Token (SPACE_MEMORY_TOKEN antigo = reserva)
     AI_API_URL            endpoint compativel com OpenAI /chat/completions
     AI_API_KEY            chave desse endpoint (nunca guardar no Git)
     AI_MODEL              nome do modelo externo
@@ -35,7 +35,8 @@ WEB_FILE = ROOT / "web" / "index.html"
 APP_JS_FILE = ROOT / "web" / "app-v2.js"
 SEED_FILE = ROOT / "data" / "seed.json"
 DB_PATH = Path(os.environ.get("SPACE_MEMORY_DB", ROOT / "data" / "space_memory.db"))
-TOKEN = os.environ.get("SPACE_MEMORY_TOKEN", "")
+_TOKENS=[t for t in (os.environ.get("RENDER_TOKEN","").strip(),os.environ.get("SPACE_MEMORY_TOKEN","").strip()) if t]
+TOKEN = _TOKENS[0] if _TOKENS else ""
 CHAT_LOCK = threading.Lock()
 KINDS = {"memory", "skill", "rule", "task", "idea", "reference"}
 STOP = {"a", "o", "e", "de", "do", "da", "em", "no", "na", "para", "por", "com", "que", "um", "uma", "os", "as", "ao", "se", "me", "te", "eu", "tu", "ele", "ela", "isto", "isso"}
@@ -298,7 +299,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Space-Token, Authorization")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Render-Token, X-Space-Token, Authorization")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers(); self.wfile.write(body)
@@ -309,7 +310,8 @@ class Handler(BaseHTTPRequestHandler):
     def authorized(self):
         if not TOKEN:
             return True
-        return self.headers.get("X-Space-Token") == TOKEN or self.headers.get("Authorization") == "Bearer " + TOKEN
+        raw=(self.headers.get("X-Render-Token") or self.headers.get("X-Space-Token") or "").strip()
+        return bool(raw) and raw in _TOKENS or any(self.headers.get("Authorization")=="Bearer "+t for t in _TOKENS)
 
     def read_json(self):
         try:

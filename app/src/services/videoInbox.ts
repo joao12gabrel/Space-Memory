@@ -26,10 +26,10 @@ export const VIDEO_INBOX_SETUP = [
 export const VIDEO_INBOX_NOTE = 'Caixa temporária no teu servidor grátis: guarda até 10 clipes por 7 dias até a app importar. Não é arquivo nem geração dentro da app — gerar continua no Kaggle/Colab.';
 
 const base = (c: VideoInboxConfig) => c.serverUrl.trim().replace(/\/$/, '');
-const headers = (c: VideoInboxConfig) => ({ 'X-Space-Token': c.token.trim() });
+const headers = (c: VideoInboxConfig) => ({ 'X-Render-Token': c.token.trim(), 'X-Space-Token': c.token.trim() });
 async function inboxError(res: Response): Promise<Error> {
   const data = await res.json().catch(() => ({} as { error?: string }));
-  if (res.status === 503) return new Error('O servidor ainda não tem token definido (SPACE_MEMORY_TOKEN no Render) — segue os passos do cartão do recetor.');
+  if (res.status === 503) return new Error('O servidor ainda não tem token definido (RENDER_TOKEN no Render) — segue os passos do cartão do recetor.');
   if (res.status === 401) return new Error('Token recusado pelo servidor — confirma que o token das Definições é igual ao do Render (e tem permissão video, se for token por pessoa).');
   return new Error(data.error || `Servidor HTTP ${res.status}`);
 }
