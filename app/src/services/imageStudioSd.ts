@@ -7,19 +7,28 @@
 // (uso livre com restrições de uso responsável; saídas podem ser usadas,
 // mas não é Apache/MIT), diffusers = Apache-2.0, o nosso código = nosso.
 import { receiverTokenPythonLines, receiverTokenCell } from './receiverToken';
-export const imageStudioSdVersion = 'estudio-imagem-sd-v385 token-uma-vez-lote-v389';
+export const imageStudioSdVersion = 'estudio-imagem-sd-v385 token-uma-vez-lote-v389 lcm-rapido-v391';
 export const imagesLayoutVersion = 'imagens-layout-limpo-v387';
 /** Auxiliares open source usados à volta do SD (licenças verificadas):
  *  nada de site/código copiado; cada um entra só onde ajuda. */
 export const SD_AUXILIARIES = [
   { name: 'diffusers + transformers + accelerate', role: 'corre o SD1.5 texto→imagem e imagem→imagem no notebook', licence: 'Apache-2.0' },
-  { name: 'Stable Diffusion 1.5', role: 'modelo de imagem (20 passos, Euler a)', licence: 'CreativeML OpenRAIL-M' },
+  { name: 'LCM Dreamshaper v7 (rápido, defeito)', role: 'imagem em 4 passos — segundos na GPU depois do modelo carregar', licence: 'MIT no repo; base DreamShaper/SD1.5 CreativeML OpenRAIL-M' },
+  { name: 'Stable Diffusion 1.5 (qualidade)', role: 'modelo de imagem (20 passos, Euler a)', licence: 'CreativeML OpenRAIL-M' },
+  { name: 'SD-Turbo / TinySD (avaliados, não defeito)', role: 'SD-Turbo 1–4 passos mas licença Stability restritiva; TinySD leve mas ~20 passos', licence: 'Stability / CreativeML OpenRAIL-M' },
   { name: 'Pillow', role: 'abre/redimensiona a foto de referência no notebook', licence: 'HPND (permissiva)' },
   { name: 'U²-Netp (na app)', role: 'remover fundo/contorno no editor, no telemóvel', licence: 'Apache-2.0' },
   { name: 'Openverse / Wikimedia Commons', role: 'referências licenciadas para aprender/validar', licence: 'CC por item (autor/licença guardados)' },
 ] as const;
-export const SD_MODEL = { id: 'sd15', name: 'Stable Diffusion 1.5', steps: 20, sampler: 'Euler a',
-  licence: 'CreativeML OpenRAIL-M (uso responsável; não é Apache/MIT)', library: 'diffusers (Apache-2.0)' } as const;
+export const SD_MODELS = [
+  { id: 'lcm', name: 'LCM Dreamshaper v7', label: '⚡ Rápido · LCM 4 passos', steps: 4, sampler: 'LCM', cfg: 8,
+    licence: 'MIT (repo SimianLuo) + base CreativeML OpenRAIL-M', library: 'diffusers (Apache-2.0)', repo: 'SimianLuo/LCM_Dreamshaper_v7' },
+  { id: 'sd15', name: 'Stable Diffusion 1.5', label: '🎨 Qualidade · SD1.5 20 passos', steps: 20, sampler: 'Euler a', cfg: 5,
+    licence: 'CreativeML OpenRAIL-M (uso responsável; não é Apache/MIT)', library: 'diffusers (Apache-2.0)', repo: 'stable-diffusion-v1-5/stable-diffusion-v1-5' },
+] as const;
+export type SdModelId = typeof SD_MODELS[number]['id'];
+export const sdModel = (id?: string) => SD_MODELS.find((m) => m.id === id) || SD_MODELS[0];
+export const SD_MODEL = SD_MODELS[0];
 export const SD_FORMATS = [
   { id: 'quadrado', label: 'Quadrado 512×512', width: 512, height: 512 },
   { id: 'retrato', label: 'Retrato 512×768', width: 512, height: 768 },
@@ -30,7 +39,7 @@ export const sdFormat = (id: string) => SD_FORMATS.find((f) => f.id === id) || S
 export const SD_NEGATIVE_DEFAULT = 'blurry, deformed hands, watermark, low quality, distorted';
 export interface SdImageRequest {
   id: string; prompt: string; negative: string; format: SdFormatId;
-  cfg: number; seed: number; status: 'fila' | 'enviado' | 'pronto'; createdAt: number;
+  cfg: number; seed: number; model?: SdModelId; status: 'fila' | 'enviado' | 'pronto'; createdAt: number;
   /** v387 imagem→imagem: foto anexada (miniatura leve) para recriar igual ou mudar. */
   reference?: { name: string; dataUrl: string }; strength?: number;
 }
@@ -44,10 +53,10 @@ export function loadSdRequests(): SdImageRequest[] {
 export function saveSdRequests(r: SdImageRequest[]): boolean {
   try { localStorage.setItem(KEY, JSON.stringify(r.slice(0, 40))); return true; } catch { return false; }
 }
-export function createSdRequest(p: { prompt: string; negative?: string; format?: string; cfg?: number; seed?: number; reference?: { name: string; dataUrl: string }; strength?: number }): SdImageRequest {
+export function createSdRequest(p: { prompt: string; negative?: string; format?: string; cfg?: number; seed?: number; model?: string; reference?: { name: string; dataUrl: string }; strength?: number }): SdImageRequest {
   return { id: `img_sd_${Date.now()}`, prompt: p.prompt.trim().slice(0, 500),
     negative: (p.negative ?? autoNegativeFor(p.prompt)).slice(0, 300), format: sdFormat(p.format || 'quadrado').id,
-    cfg: clampCfg(p.cfg ?? 5), seed: normalizeSeed(p.seed ?? -1), status: 'fila', createdAt: Date.now(), reference: p.reference?.dataUrl ? { name: p.reference.name.slice(0, 80), dataUrl: p.reference.dataUrl } : undefined, strength: p.reference ? clampStrength(p.strength ?? 0.55) : undefined };
+    cfg: clampCfg(p.cfg ?? sdModel(p.model).cfg), model: sdModel(p.model).id, seed: normalizeSeed(p.seed ?? -1), status: 'fila', createdAt: Date.now(), reference: p.reference?.dataUrl ? { name: p.reference.name.slice(0, 80), dataUrl: p.reference.dataUrl } : undefined, strength: p.reference ? clampStrength(p.strength ?? 0.55) : undefined };
 }
 /** Notebook próprio (Kaggle/Colab): SD1.5 via diffusers, Euler a, 20
  *  passos, seed reproduzível, envia PNG raw para /image/inbox com token
@@ -56,22 +65,25 @@ function sdNotebookCells(req: SdImageRequest, serverUrl = '', outFile = 'imagem.
   const f = sdFormat(req.format);
   const server = /^https:\/\//.test(serverUrl.trim()) ? serverUrl.trim().replace(/\/$/, '') : '';
   const qs = new URLSearchParams({ requestId: req.id, title: req.prompt.slice(0, 80), prompt: req.prompt.slice(0, 400),
-    model: 'sd15', format: req.format, cfg: String(req.cfg), seed: String(req.seed) });
+    model: sdModel(req.model).id, format: req.format, cfg: String(req.cfg), seed: String(req.seed) });
   const cells = [
     '# 🎨 Space Memory — Estúdio de Imagem SD (v385)\n# SD1.5 (CreativeML OpenRAIL-M) via diffusers (Apache-2.0). GPU grátis ligada + Internet on.',
     '!pip -q install -U diffusers transformers accelerate pillow',
     ['import json, torch',
-     `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({ prompt: req.prompt, negative: req.negative, width: f.width, height: f.height, cfg: req.cfg, seed: req.seed, steps: 20, sampler: 'Euler a', strength: req.strength ?? 0.55, referencia: !!req.reference }))})`,
+     `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({ prompt: req.prompt, negative: req.negative, width: f.width, height: f.height, cfg: req.cfg, seed: req.seed, steps: sdModel(req.model).steps, sampler: sdModel(req.model).sampler, modelo: sdModel(req.model).id, strength: req.strength ?? 0.55, referencia: !!req.reference }))})`,
      'print(PEDIDO)',
      'print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa a GPU grátis nas definições")'].join('\n'),
     ['import time, random, base64, io',
-     'from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline, EulerAncestralDiscreteScheduler',
+     'from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline, EulerAncestralDiscreteScheduler, LatentConsistencyModelPipeline',
      'from PIL import Image',
      ...(req.reference ? [`REF_B64 = ${JSON.stringify(req.reference.dataUrl.replace(/^data:[^,]+,/, ''))}`,
        'ref = Image.open(io.BytesIO(base64.b64decode(REF_B64))).convert("RGB")'] : []),
-     'pipe_cls = StableDiffusionImg2ImgPipeline if PEDIDO["referencia"] else StableDiffusionPipeline',
-     'pipe = pipe_cls.from_pretrained("stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16)',
-     'pipe.scheduler = EulerAncestralDiscreteScheduler.from_config(pipe.scheduler.config)  # Euler a',
+     'if PEDIDO["modelo"] == "lcm" and not PEDIDO["referencia"]:',
+     '    pipe = LatentConsistencyModelPipeline.from_pretrained("SimianLuo/LCM_Dreamshaper_v7", torch_dtype=torch.float16)',
+     'else:',
+     '    pipe_cls = StableDiffusionImg2ImgPipeline if PEDIDO["referencia"] else StableDiffusionPipeline',
+     '    pipe = pipe_cls.from_pretrained("stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16)',
+     '    pipe.scheduler = EulerAncestralDiscreteScheduler.from_config(pipe.scheduler.config)  # Euler a',
      'pipe = pipe.to("cuda")',
      'seed = PEDIDO["seed"] if PEDIDO["seed"] >= 0 else random.randint(0, 2147483647)',
      'print("SEED usada:", seed, "(guarda-a para repetir/refinar)")',
@@ -79,9 +91,9 @@ function sdNotebookCells(req: SdImageRequest, serverUrl = '', outFile = 'imagem.
      'gen = torch.Generator("cuda").manual_seed(seed)',
      'if PEDIDO["referencia"]:',
      '    ref = ref.resize((PEDIDO["width"], PEDIDO["height"]))',
-     '    img = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negative"], image=ref, strength=PEDIDO["strength"], num_inference_steps=20, guidance_scale=PEDIDO["cfg"], generator=gen).images[0]',
+     '    img = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negative"], image=ref, strength=PEDIDO["strength"], num_inference_steps=(20 if PEDIDO["referencia"] else PEDIDO["steps"]), guidance_scale=PEDIDO["cfg"], generator=gen).images[0]',
      'else:',
-     '    img = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negative"], width=PEDIDO["width"], height=PEDIDO["height"], num_inference_steps=20, guidance_scale=PEDIDO["cfg"], generator=gen).images[0]',
+     '    img = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negative"], width=PEDIDO["width"], height=PEDIDO["height"], num_inference_steps=(20 if PEDIDO["referencia"] else PEDIDO["steps"]), guidance_scale=PEDIDO["cfg"], generator=gen).images[0]',
      'print("GERAÇÃO segundos:", round(time.time() - inicio, 1))',
      'img.save("imagem.png")',
      'print("imagem.png pronta")'].join('\n'),
@@ -159,7 +171,7 @@ export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: b
 }
 export function sdChatReply(req: SdImageRequest): string {
   return [`🎨 **Pedido SD criado** nas Imagens/Galeria existentes (sem área nova).`,
-    `${sdFormat(req.format).label} · CFG ${req.cfg} · seed ${req.seed} · SD1.5 · 20 passos · Euler a`,
+    `${sdFormat(req.format).label} · CFG ${req.cfg} · seed ${req.seed} · ${sdModel(req.model).name} · ${sdModel(req.model).steps} passos · ${sdModel(req.model).sampler}`,
     `Prompt EN: “${req.prompt}”`,
     `Negativo automático (editável nas Imagens): “${req.negative}”`,
     `⏳ **Ainda não gerado** — o telemóvel não tem GPU para isto: em **Imagens → 🎨 Criar imagem SD** toca **▶ Gerar no Kaggle/Colab** (notebook pronto${req.reference ? ', com a tua foto lá dentro para recriar/mudar' : ''}), corre Run All — o token é um só para todos os pedidos: colas uma vez por sessão (ou guarda nos Kaggle Secrets SPACE_MEMORY_TOKEN e nunca mais colas). A imagem volta pelo recetor e aparece **direto na Galeria** para veres, sem procurares.`].join('\n');
@@ -170,13 +182,13 @@ export function validateImageStudioSd(): boolean {
   const chat = parseChatSdRequest('gera uma imagem no SD de um gato astronauta, retrato');
   return imageStudioSdVersion.includes('v385') && SD_FORMATS.length === 3
     && sdFormat('paisagem').width === 768 && clampCfg(99) === 15 && normalizeSeed(-5) === -1
-    && nb.includes('EulerAncestralDiscreteScheduler') && nb.includes('num_inference_steps=20')
+    && nb.includes('LatentConsistencyModelPipeline') && nb.includes('SimianLuo/LCM_Dreamshaper_v7')
     && nb.includes('/image/inbox?') && nb.includes('getpass') && !/smp_[a-z0-9]/i.test(nb)
     && JSON.parse(nb).cells.length === 5
     && chat?.format === 'retrato' && !!chat.prompt.includes('gato astronauta')
     && parseChatSdRequest('o que é stable diffusion?') === null
     && parseChatSdRequest('procura imagens de gatos') === null
-    && sdChatReply(req).includes('Ainda não gerado') && SD_MODEL.licence.includes('OpenRAIL');
+    && sdChatReply(req).includes('Ainda não gerado') && SD_MODEL.licence.includes('MIT');
 }
 
 /** v386 português natural → EN: a pessoa escreve como fala; a IA
@@ -238,4 +250,15 @@ export function validateImagesSdUnicoV388(): boolean {
 export const galleryStudioV390Version = 'galeria-estudio-v390';
 export function validateGalleryStudioV390(): boolean {
   return galleryStudioV390Version.includes('v390') && SD_FORMATS.length === 3;
+}
+
+/** v391 imagem rápida: LCM 4 passos defeito; SD-Turbo avaliado mas
+ *  licença Stability restritiva, TinySD leve mas não poucos passos. */
+export const lcmRapidoV391Version = 'lcm-rapido-v391 galeria-essencia-v391 video-biblioteca-v391';
+export function validateLcmRapidoV391(): boolean {
+  const fast = createSdRequest({ prompt: 'a cat' });
+  const nb = sdImageNotebook(fast, 'https://space-memory-api.onrender.com');
+  return lcmRapidoV391Version.includes('v391') && fast.model === 'lcm' && SD_MODELS[0].steps === 4
+    && nb.includes('LatentConsistencyModelPipeline') && nb.includes('"steps":4')
+    && SD_AUXILIARIES.some((a) => a.name.includes('SD-Turbo'));
 }

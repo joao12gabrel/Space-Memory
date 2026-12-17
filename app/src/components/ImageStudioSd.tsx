@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { SD_FORMATS, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -19,7 +19,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
 }) {
   const [negative, setNegative] = useState(SD_NEGATIVE_DEFAULT);
   const [format, setFormat] = useState<SdFormatId>('quadrado');
-  const [cfg, setCfg] = useState(5);
+  const [cfg, setCfg] = useState(8); const [model, setModel] = useState<'lcm'|'sd15'>('lcm');
   const [seed, setSeed] = useState(-1);
   const [requests, setRequests] = useState<SdImageRequest[]>(() => loadSdRequests());
   const [msg, setMsg] = useState('');
@@ -49,10 +49,10 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
         const url = await blobToDataUrl(await r.blob());
         const f = sdFormat(it.format || 'quadrado');
         gallery.push({ id: `img_sd_inbox_${it.id}`, projectId, prompt: it.prompt || it.title || 'Imagem SD',
-          name: (it.title || 'Imagem SD').slice(0, 60), mode: 'real', provider: 'Space Memory SD1.5 (Kaggle/Colab)',
+          name: (it.title || 'Imagem SD').slice(0, 60), mode: 'real', provider: 'Space Memory LCM/SD (Kaggle/Colab)',
           imageUrl: url, createdAt: it.created_at ? Math.round(it.created_at * 1000) : Date.now(),
-          width: f.width, height: f.height, sourceKind: 'generated', tags: ['sd15', 'euler-a'],
-          description: `Gerada por nós: SD1.5 · 20 passos · Euler a · seed ${it.seed || '?'} · ${f.label}`,
+          width: f.width, height: f.height, sourceKind: 'generated', tags: ['lcm-rapido-v391', 'sd'],
+          description: `Gerada por nós: LCM/SD · seed ${it.seed || '?'} · ${f.label}`,
           license: SD_MODEL.licence, learningStatus: 'pending' });
         await fetch(`${base}/image/inbox/delete`, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ id: it.id }) }).catch(() => {});
       }
@@ -71,7 +71,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
 
   const create = () => {
     if (!prompt.trim()) return;
-    const req = createSdRequest({ prompt, negative, format, cfg, seed, reference: reference || undefined, strength });
+    const req = createSdRequest({ prompt, negative, format, cfg, seed, model, reference: reference || undefined, strength });
     persist([req, ...requests]);
     const blob = new Blob([sdImageNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -99,17 +99,17 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     a.download = `imagem-sd-${req.id}.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   };
   return (
-    <section aria-label="SD open source nas Imagens" className="rounded-3xl border border-fuchsia-400/25 bg-fuchsia-500/8 p-4">
+    <section aria-label="SD open source nas Imagens" className="sm-sd-v391 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
       <div className="min-h-[48px] flex items-center justify-between gap-2">
-        <span className="text-sm font-black text-fuchsia-100">🎨 Criar imagem SD — open source</span>
-        <span className="text-[11px] font-bold text-fuchsia-200 text-right">{SD_MODEL.name} · 20 passos · Euler a</span>
+        <span className="text-base font-black text-zinc-50">🎨 Criar imagem</span>
+        <span className="text-[11px] font-bold text-emerald-300 text-right">{sdModel(model).label}</span>
       </div>
         <div className="mt-3 space-y-3">
           {lastResult && <figure className="rounded-2xl overflow-hidden border border-emerald-400/40 bg-black/50">
             <img src={lastResult.imageUrl} alt={lastResult.prompt} className="w-full max-h-[52dvh] object-contain" />
             <figcaption className="px-3 py-2 text-xs font-bold text-emerald-200">✅ Imagem nova — já está na Galeria, em destaque. Valida Fixe/Não fixe no cartão.</figcaption>
           </figure>}
-          {reference && <div className="flex items-center gap-2 rounded-xl bg-black/40 border border-fuchsia-400/30 p-2">
+          {reference && <div className="flex items-center gap-2 rounded-xl bg-black/40 border border-white/12 p-2">
             <img src={reference.dataUrl} alt={reference.name} className="w-14 h-14 rounded-lg object-cover shrink-0" />
             <div className="flex-1 min-w-0"><p className="text-xs font-black text-fuchsia-100">Imagem → imagem: recriar igual ou mudar</p>
             <p className="text-[11px] text-zinc-400 truncate">{reference.name} · escreve o que muda (ou «igual») no compositor</p>
@@ -117,14 +117,15 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
               <input type="range" min={0.3} max={0.9} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full min-h-[44px]" /></label></div>
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
-          <p className="text-[11px] leading-relaxed text-zinc-400">Escreve em <b className="text-zinc-200">português</b> no compositor acima e prime <b className="text-zinc-200">Enter</b> (ou ▶): cria já o pedido SD. Gera na tua GPU aberta Kaggle/Colab e volta pelo recetor — não é instantâneo no telemóvel. Licença {SD_MODEL.licence}; {SD_MODEL.library}.</p>
-          <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modelo de imagem">{SD_MODELS.map((m)=>(<button key={m.id} type="button" aria-pressed={model===m.id} onClick={()=>{setModel(m.id);setCfg(m.cfg);}} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${model===m.id?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>{m.label}</button>))}</div>
+          <p className="text-xs leading-relaxed text-zinc-400">Português no compositor + <b className="text-zinc-200">Enter</b>. Rápido = 4 passos na GPU aberta; primeira vez carrega o modelo, depois segundos. Volta direto à Galeria.</p>
+          <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Formato">
             {SD_FORMATS.map((f) => (
               <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setFormat(f.id)}
-                className={`min-h-[48px] rounded-xl text-[11px] font-black px-1 ${format === f.id ? 'bg-fuchsia-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{f.label}</button>
+                className={`min-h-[48px] rounded-xl text-[11px] font-black px-1 ${format === f.id ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{f.label}</button>
             ))}
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -134,7 +135,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" disabled={!prompt.trim()} onClick={create} className="min-h-[52px] rounded-xl bg-fuchsia-400 text-zinc-950 text-sm font-black disabled:opacity-40">▶ Criar pedido + notebook Kaggle/Colab</button>
+            <button type="button" disabled={!prompt.trim()} onClick={create} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">▶ Criar pedido + notebook Kaggle/Colab</button>
             <button type="button" disabled={!ready || busy} onClick={() => void checkInbox(true)} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-40">{busy ? 'A procurar…' : 'Procurar imagens novas'}</button>
           </div>
           {!ready && <p className="text-[11px] text-amber-200">Recetor por configurar (Definições → Recetor): sem ele, importa imagem.png à mão na Galeria.</p>}
@@ -143,7 +144,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
           {!!requests.length && <ul className="space-y-1">{requests.slice(0, 5).map((r) => (
             <li key={r.id} className="rounded-lg bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300">
               {r.status === 'pronto' ? '✅ Na Galeria' : r.status === 'enviado' ? '🎬 Notebook descarregado — gera no Kaggle/Colab' : '⏳ Na fila'}{r.reference ? ' · imagem→imagem' : ''} · {sdFormat(r.format).label} · CFG {r.cfg} · seed {r.seed}<br /><span className="text-zinc-100">{r.prompt}</span>
-              {r.status !== 'pronto' && <button type="button" onClick={() => downloadNotebook(r)} className="mt-1.5 w-full min-h-[48px] rounded-lg bg-fuchsia-400 text-zinc-950 text-xs font-black">▶ Notebook pronto — gerar no Kaggle/Colab</button>}
+              {r.status !== 'pronto' && <button type="button" onClick={() => downloadNotebook(r)} className="mt-1.5 w-full min-h-[48px] rounded-lg bg-emerald-400 text-zinc-950 text-xs font-black">▶ Notebook pronto — gerar no Kaggle/Colab</button>}
             </li>))}</ul>}
           <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
             <summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-bold text-zinc-300">Auxiliares open source e licenças</summary>

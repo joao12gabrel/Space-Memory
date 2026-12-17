@@ -101,7 +101,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const seqClips = useMemo(() => sequence.map((id) => clips.find((c) => c.id === id)).filter(Boolean) as VideoClip[], [sequence, clips]);
 
   const persistReq = (next: VideoRequest[]) => { setRequests(next); saveVideoRequests(next); };
-  const persistClips = (next: VideoClip[]) => { setClips(next); if (!saveVideoClips(next)) setMsg('⚠️ Sem espaço no telemóvel para guardar o clipe — usa um link ou apaga clipes antigos.'); };
+  const persistClips = (next: VideoClip[]): boolean => { const ok = saveVideoClips(next); if (ok) setClips(next); else setMsg('⚠️ Sem espaço no telemóvel para guardar o clipe — fica na caixa do servidor; apaga clipes antigos e procura outra vez.'); return ok; }; // video-biblioteca-v391
   const persistSeq = (next: string[]) => { setSequence(next); saveVideoSequence(next); };
   const pruneTo = (next: VideoClip[], keep: number) => {
     const kept = applyRetention(next, keep);
@@ -215,7 +215,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
       }
       if (imported) {
         const kept = retention.auto ? applyRetention(nextClips, retention.keep) : nextClips;
-        persistClips(kept); persistReq(nextReqs); setArea('biblioteca');
+        if (!persistClips(kept)) { setInboxMsg('⚠️ Clipe chegou mas não coube no telemóvel — NÃO apaguei da caixa. Apaga clipes antigos e toca Procurar vídeos novos.'); return; }
+        persistReq(nextReqs); setArea('biblioteca');
         for (const item of plan.importar) await deleteVideoInboxClip(inbox, item.id).catch(() => {});
         void notifyVideo('✅ Vídeo pronto na Biblioteca', `${imported} clipe(s) chegou(aram) — abre Vídeos → Biblioteca e valida Fixe/Não fixe.`, 'biblioteca'); setInboxMsg(`📥 ${imported} clipe(s) chegou(aram) sozinho(s) à Biblioteca. Valida Fixe/Não fixe.`);
         setMsg(`📥 ${imported} vídeo(s) novo(s) na Biblioteca — chegou pela caixa do servidor.`);
@@ -232,8 +233,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   useEffect(() => {
     if (!inboxReady) return;
     void checkInbox(false);
-    const t = setInterval(() => void checkInbox(false), 60000);
-    return () => clearInterval(t);
+    const t = setInterval(() => void checkInbox(false), 20000); const vis=()=>{if(!document.hidden) void checkInbox(false);}; document.addEventListener('visibilitychange',vis); window.addEventListener('focus',vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange',vis); window.removeEventListener('focus',vis); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inboxReady, inbox?.serverUrl]);
   const addClip = (url: string, title: string, sizeBytes = 0) => {

@@ -325,3 +325,9 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .sm-gallery-v390 .sm-gallery-search { grid-template-columns: repeat(3, minmax(0,1fr)) !important; }
   .sm-gallery-v390 .sm-gallery-search button { min-height: 56px !important; }
 }
+
+/* galeria-essencia-v391: essência Galeria — grelha primeiro, respiro, sem rosa */
+.sm-gallery-v391 { gap: 1rem; }
+.sm-gallery-v391 .sm-gallery-search { grid-template-columns: repeat(3,minmax(0,1fr)) !important; }
+.sm-gallery-v391 .sm-gallery-search button { min-height: 52px !important; }
+.sm-sd-v391 input, .sm-sd-v391 button { min-height: 48px; }

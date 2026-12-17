@@ -305,7 +305,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const sdMode = !webOpen && !searchOpen;
 
   return (
-    <div className="sm-gallery sm-gallery-v390 flex flex-col gap-4 h-full min-h-0 w-full max-w-6xl mx-auto overflow-y-auto overflow-x-hidden min-w-0 pb-6"> {/* galeria-estudio-v390 galeria-overflow-v208 um so scroll, sem sobreposicao */}
+    <div className="sm-gallery sm-gallery-v390 sm-gallery-v391 flex flex-col gap-4 h-full min-h-0 w-full max-w-6xl mx-auto overflow-y-auto overflow-x-hidden min-w-0 pb-6"> {/* galeria-estudio-v390 galeria-overflow-v208 um so scroll, sem sobreposicao */}
       <header className="sm-gallery-toolbar order-1 px-4 pt-4 grid grid-cols-[1fr_auto_auto] items-center gap-2 min-w-0">
         <div className="min-w-0"><h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2><p className="text-xs text-zinc-400">{gallery.length} imagem(ns) · {activeProject.name}</p></div>
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
@@ -333,9 +333,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
       {/* v388 modos separados: gerar SD (compositor único) vs referências vs galeria — nunca os dois ao mesmo tempo */}
       <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
-        <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-fuchsia-400 text-zinc-950 shadow-lg shadow-fuchsia-500/20' : 'bg-white/6 border border-fuchsia-400/30 text-zinc-100'}`}>
+        <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
-          <span className="text-[10px] font-bold opacity-80 text-center">SD open source</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">rápido · 4 passos</span>
         </button>
         <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>
