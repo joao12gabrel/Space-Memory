@@ -10,7 +10,7 @@ import {
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
-  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
+  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { WEBGPU_PROTOTYPE, probeWebGpuCaps, runWebGpuPrototype, type WebGpuCaps } from '../services/videoWebGpuPrototype'; // video-webgpu-prototipo-v380
@@ -228,7 +228,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
       id: `clip_${Date.now()}`, title: title || prompt.trim().slice(0, 60) || 'Clipe de vídeo',
       modelId, mode, prompt: prompt.trim(), url, seconds: clampSeconds(modelId, seconds), createdAt: Date.now(),
       referenceId: mode === 'imagem' ? reference?.id : undefined, referenceName: mode === 'imagem' ? refName : undefined,
-      referenceThumb: mode === 'imagem' ? refThumb : undefined, sizeBytes,
+      referenceThumb: mode === 'imagem' ? refThumb : undefined, sizeBytes, preset,
     };
     const next = [clip, ...clips]; setArea('biblioteca');
     if (retention.auto && planRetention(next, retention.keep).length) {
@@ -260,6 +260,15 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     persistClips(clips.map((c) => c.id === clip.id ? { ...c, feedback: v } : c));
     onFeedback?.(clip, v);
     setMsg(v === 'fixe' ? '👍 Fixe guardado — este estilo/prompt fica como exemplo bom.' : '👎 Não fixe guardado — a app aprende a evitar isto.');
+  };
+  const downloadLessons = () => {
+    const data = videoDistillationDataset(clips);
+    if (!data) { setMsg('Ainda sem lições: valida clipes com Fixe/Não fixe na Biblioteca.'); return; }
+    const blob = new Blob([data + '\n'], { type: 'application/x-ndjson' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = 'space-memory-video-licoes-destilacao.jsonl'; a.click();
+    URL.revokeObjectURL(a.href);
+    setMsg('🧠 Lições descarregadas para o dataset de destilação. Ainda não é treino feito.');
   };
   const shownClips = filterVideoClips(clips, libFilter);
   const training = videoTrainingSummary(clips);
@@ -422,55 +431,6 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
 
         </>}
         {area === 'rascunhos' && <>
-        <section aria-label="Geração real" className="rounded-2xl border border-violet-400/40 bg-violet-500/10 p-3 flex flex-col gap-2">
-          <h3 className="text-sm font-black">{VIDEO_REAL_GENERATION.titulo}</h3>
-          <p className="text-[11px] text-zinc-300 leading-relaxed">{VIDEO_REAL_GENERATION.honesto}</p>
-          <ol className="flex flex-wrap gap-1.5" aria-label="Estados da geração real">{VIDEO_REAL_GENERATION.estados.map((e)=><li key={e} className="min-h-[32px] px-2.5 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{e}</li>)}</ol>
-          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">{VIDEO_ON_DEVICE_ROADMAP.objetivo}</summary>
-            <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_ON_DEVICE_ROADMAP.hoje}</p>
-            <ol className="grid gap-1 mt-1">{VIDEO_ON_DEVICE_ROADMAP.passos.map((x)=><li key={x} className="text-[11px] text-zinc-400 leading-relaxed">{x}</li>)}</ol>
-            <p className="text-[11px] text-zinc-500 mt-1">Fontes: {VIDEO_ON_DEVICE_ROADMAP.fontes.join(' · ')}</p>
-            <div className="mt-2 rounded-xl bg-black/30 border border-white/10 p-2 flex flex-col gap-2">
-              <p className="text-[11px] font-black">{WEBGPU_PROTOTYPE.titulo}</p>
-              <p className="text-[11px] text-zinc-400 leading-relaxed">{WEBGPU_PROTOTYPE.aviso} {WEBGPU_PROTOTYPE.imagem}</p>
-              {gpuCaps && <p className="text-[11px] text-zinc-300 leading-relaxed">WebGPU: {gpuCaps.adapter ? 'sim' : 'não'}{gpuCaps.deviceMemoryGb ? ` · RAM ~${gpuCaps.deviceMemoryGb}GB` : ''}{gpuCaps.storageFreeGb !== undefined ? ` · livre ~${gpuCaps.storageFreeGb}GB` : ''}{gpuCaps.maxBufferMb ? ` · buffer ${gpuCaps.maxBufferMb}MB` : ''} — {gpuCaps.resumo}</p>}
-              {gpuBusy && <p className="text-[11px] text-amber-200" role="status">{gpuBusy}</p>}
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" disabled={!!gpuBusy} onClick={() => void testPhoneGpu()} className={`${btn} bg-white/10 disabled:opacity-50`}>🧪 Testar este telemóvel</button>
-                <button type="button" disabled={!!gpuBusy} onClick={runPhonePrototype} className={`${btn} bg-violet-500 text-white disabled:opacity-50`}>▶ Tentar no processador</button>
-              </div>
-            </div></details>
-          <button type="button" onClick={()=>{setPrompt(VIDEO_REAL_GENERATION.exemplo);setMode('texto');setPreset('equilibrado');setModelId('ecto-wan');setSeconds(5);setResolution('480p');}} className={`${btn} bg-white/10`}>🐱 Exemplo: gato a andar na rua</button>
-        </section>
-        <section aria-label="Preset rápido mobile" className="flex flex-col gap-2">
-          <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_MOBILE_ADVANTAGE}</p>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Escolher preset de 1 toque">
-          {VIDEO_PRESETS.map((x) => (
-            <button key={x.id} type="button" aria-pressed={preset === x.id}
-              onClick={() => { setPreset(x.id); setModelId(x.modelId); setSeconds(clampSeconds(x.modelId, x.seconds)); setResolution(x.resolution); setMsg(`${x.label}: ${x.hint} · ${x.estimativa}. Ainda não gera — guarda o pedido e toca Gerar.`); }}
-              className={`min-h-[56px] rounded-2xl border px-2 text-xs font-black flex flex-col items-center justify-center gap-0.5 ${preset === x.id ? 'border-emerald-300/70 bg-emerald-500 text-zinc-950' : 'border-white/10 bg-white/5'}`}>
-              <span>{x.label}</span><span className="text-[10px] font-bold opacity-80">{x.seconds}s · {x.resolution}</span>
-            </button>
-          ))}
-          </div>
-          <p className="text-[11px] text-zinc-400">{videoPreset(preset).hint} · estimativa honesta: {videoPreset(preset).estimativa} (quota grátis, sem créditos/marca de água).</p>
-        </section>
-        <section aria-label="Modelo" className="flex flex-col gap-2">
-          <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Escolher modelo">
-          {VIDEO_MODELS.map((m) => (
-            <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((x) => clampSeconds(m.id, x)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
-              aria-pressed={modelId === m.id}
-              className={`min-h-[52px] shrink-0 rounded-full border px-4 text-sm font-black flex items-center gap-2 ${modelId === m.id ? 'border-violet-300/70 bg-violet-500 text-white' : 'border-white/10 bg-white/5'}`}>
-              {modelId === m.id && <CheckCircle2 className="w-4 h-4" />}{m.name}<span className="text-[10px] font-bold opacity-80">até {m.maxSeconds}s{m.imageToVideo ? ' · foto' : ' · só texto'}</span>
-            </button>
-          ))}
-          </div>
-          <details className="rounded-2xl bg-white/5 border border-white/10 px-3">
-            <summary className="min-h-[48px] flex items-center text-[11px] font-bold text-zinc-300 cursor-pointer">{model.name}: {model.bestFor} Detalhes e licença</summary>
-            <p className="text-[11px] text-zinc-400 pb-3 leading-relaxed">{model.engine} · {model.resolutions.join('/')} · {model.fps}fps. Licença: {model.license}. Limites: {model.limits}</p>
-          </details>
-        </section>
-
         <section aria-label="Novo pedido" className="rounded-3xl border border-violet-400/25 bg-gradient-to-b from-white/10 to-white/5 p-3 flex flex-col gap-3 shadow-[0_18px_50px_-20px_rgba(139,92,246,0.55)]">
           <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/45 border border-white/10 p-1" role="group" aria-label="Modo de geração">
             {VIDEO_MODES.map((m) => (
@@ -538,6 +498,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             )}
           </div>
           <p className="text-[11px] text-zinc-500 -mt-1">{VIDEO_PROMPT_HELPER_NOTE}</p>
+          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">⚙️ Mais opções do prompt — variantes, sugestões, segundos</summary><div className="flex flex-col gap-3 pt-1">
           <HarnessPanel kind="video" prompt={prompt} onUse={(t) => { setPromptBefore(prompt); setPrompt(t); setMsg('🔁 Variante escolhida no prompt. Revê e guarda o pedido — isto não gerou vídeo.'); }} />
           <div aria-label="Sugestões para o prompt">
             <p className="text-[11px] font-black text-zinc-300 mb-1.5">Sugestões — toca para juntar ao prompt:</p>
@@ -569,10 +530,15 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
                 {model.resolutions.map((r) => <option key={r} value={r}>{r}</option>)}
               </select>
             </label>
-          </div>
+          </div></div></details>
           <button type="button" onClick={addRequest} className={`${btn} bg-violet-500 text-white`}>
             <Plus className="w-4 h-4" /> {VIDEO_REAL_GENERATION.cta} — {mode === 'imagem' ? 'a foto ganha movimento real' : 'cena nova a partir do texto'}
           </button>
+          <div className="rounded-2xl bg-black/30 border border-emerald-400/25 p-3 flex flex-col gap-2">
+            <p className="text-xs font-black">{VIDEO_LEARNING.titulo}</p>
+            <p className="text-[11px] text-zinc-400 leading-relaxed">👍 {training.bons} Fixe = exemplos bons · 👎 {training.maus} Não fixe = correções · {training.porValidar} por validar. {VIDEO_LEARNING.honesto}</p>
+            <button type="button" onClick={downloadLessons} className={`${btn} bg-white/10`}><Download className="w-4 h-4" /> {VIDEO_LEARNING.botao}</button>
+          </div>
           <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">Como funciona (4 passos)</summary><ol className="list-none grid gap-1.5" aria-label="Como funciona">
             {VIDEO_QUEUE_STEPS.map((step, i) => (
               <li key={step} className="flex gap-2.5 rounded-xl bg-black/25 border border-white/5 px-3 py-2">
@@ -582,6 +548,65 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             ))}
           </ol></details>
         </section>
+
+        <details className="rounded-2xl border border-white/10 bg-white/5 px-3">
+          <summary className="min-h-[52px] flex items-center text-sm font-black cursor-pointer">⚙️ Opções avançadas — preset, modelo e detalhes</summary>
+          <div className="flex flex-col gap-3 pb-3">
+        <section aria-label="Geração real" className="rounded-2xl border border-violet-400/40 bg-violet-500/10 p-3 flex flex-col gap-2">
+          <h3 className="text-sm font-black">{VIDEO_REAL_GENERATION.titulo}</h3>
+          <p className="text-[11px] text-zinc-300 leading-relaxed">{VIDEO_REAL_GENERATION.honesto}</p>
+          <ol className="flex flex-wrap gap-1.5" aria-label="Estados da geração real">{VIDEO_REAL_GENERATION.estados.map((e)=><li key={e} className="min-h-[32px] px-2.5 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{e}</li>)}</ol>
+          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">{VIDEO_ON_DEVICE_ROADMAP.objetivo}</summary>
+            <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_ON_DEVICE_ROADMAP.hoje}</p>
+            <ol className="grid gap-1 mt-1">{VIDEO_ON_DEVICE_ROADMAP.passos.map((x)=><li key={x} className="text-[11px] text-zinc-400 leading-relaxed">{x}</li>)}</ol>
+            <p className="text-[11px] text-zinc-500 mt-1">Fontes: {VIDEO_ON_DEVICE_ROADMAP.fontes.join(' · ')}</p>
+            <div className="mt-2 rounded-xl bg-black/30 border border-amber-400/25 p-2">
+              <p className="text-[11px] font-black">{VIDEO_WEAK_GPU.titulo}: {weakGpuPlan(gpuCaps ? { adapter: gpuCaps.adapter, deviceMemoryGb: gpuCaps.deviceMemoryGb, maxBufferMb: gpuCaps.maxBufferMb } : undefined).resolucao} · {weakGpuPlan(gpuCaps ? { adapter: gpuCaps.adapter, deviceMemoryGb: gpuCaps.deviceMemoryGb, maxBufferMb: gpuCaps.maxBufferMb } : undefined).frames} frames · {weakGpuPlan(gpuCaps ? { adapter: gpuCaps.adapter, deviceMemoryGb: gpuCaps.deviceMemoryGb, maxBufferMb: gpuCaps.maxBufferMb } : undefined).passos} passos</p>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_WEAK_GPU.tecnicas.join(' · ')}. {VIDEO_WEAK_GPU.estimativa} {VIDEO_WEAK_GPU.fallback}</p>
+            </div>
+            <div className="mt-2 rounded-xl bg-black/30 border border-white/10 p-2 flex flex-col gap-2">
+              <p className="text-[11px] font-black">{WEBGPU_PROTOTYPE.titulo}</p>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">{WEBGPU_PROTOTYPE.aviso} {WEBGPU_PROTOTYPE.imagem}</p>
+              {gpuCaps && <p className="text-[11px] text-zinc-300 leading-relaxed">WebGPU: {gpuCaps.adapter ? 'sim' : 'não'}{gpuCaps.deviceMemoryGb ? ` · RAM ~${gpuCaps.deviceMemoryGb}GB` : ''}{gpuCaps.storageFreeGb !== undefined ? ` · livre ~${gpuCaps.storageFreeGb}GB` : ''}{gpuCaps.maxBufferMb ? ` · buffer ${gpuCaps.maxBufferMb}MB` : ''} — {gpuCaps.resumo}</p>}
+              {gpuBusy && <p className="text-[11px] text-amber-200" role="status">{gpuBusy}</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={!!gpuBusy} onClick={() => void testPhoneGpu()} className={`${btn} bg-white/10 disabled:opacity-50`}>🧪 Testar este telemóvel</button>
+                <button type="button" disabled={!!gpuBusy} onClick={runPhonePrototype} className={`${btn} bg-violet-500 text-white disabled:opacity-50`}>▶ Tentar no processador</button>
+              </div>
+            </div></details>
+          <button type="button" onClick={()=>{setPrompt(VIDEO_REAL_GENERATION.exemplo);setMode('texto');setPreset('equilibrado');setModelId('ecto-wan');setSeconds(5);setResolution('480p');}} className={`${btn} bg-white/10`}>🐱 Exemplo: gato a andar na rua</button>
+        </section>
+        <section aria-label="Preset rápido mobile" className="flex flex-col gap-2">
+          <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_MOBILE_ADVANTAGE}</p>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Escolher preset de 1 toque">
+          {VIDEO_PRESETS.map((x) => (
+            <button key={x.id} type="button" aria-pressed={preset === x.id}
+              onClick={() => { setPreset(x.id); setModelId(x.modelId); setSeconds(clampSeconds(x.modelId, x.seconds)); setResolution(x.resolution); setMsg(`${x.label}: ${x.hint} · ${x.estimativa}. Ainda não gera — guarda o pedido e toca Gerar.`); }}
+              className={`min-h-[56px] rounded-2xl border px-2 text-xs font-black flex flex-col items-center justify-center gap-0.5 ${preset === x.id ? 'border-emerald-300/70 bg-emerald-500 text-zinc-950' : 'border-white/10 bg-white/5'}`}>
+              <span>{x.label}</span><span className="text-[10px] font-bold opacity-80">{x.seconds}s · {x.resolution}</span>
+            </button>
+          ))}
+          </div>
+          <p className="text-[11px] text-zinc-400">{videoPreset(preset).hint} · estimativa honesta: {videoPreset(preset).estimativa} (quota grátis, sem créditos/marca de água).</p>
+        </section>
+        <section aria-label="Modelo" className="flex flex-col gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Escolher modelo">
+          {VIDEO_MODELS.map((m) => (
+            <button key={m.id} type="button" onClick={() => { setModelId(m.id); setSeconds((x) => clampSeconds(m.id, x)); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); }}
+              aria-pressed={modelId === m.id}
+              className={`min-h-[52px] shrink-0 rounded-full border px-4 text-sm font-black flex items-center gap-2 ${modelId === m.id ? 'border-violet-300/70 bg-violet-500 text-white' : 'border-white/10 bg-white/5'}`}>
+              {modelId === m.id && <CheckCircle2 className="w-4 h-4" />}{m.name}<span className="text-[10px] font-bold opacity-80">até {m.maxSeconds}s{m.imageToVideo ? ' · foto' : ' · só texto'}</span>
+            </button>
+          ))}
+          </div>
+          <details className="rounded-2xl bg-white/5 border border-white/10 px-3">
+            <summary className="min-h-[48px] flex items-center text-[11px] font-bold text-zinc-300 cursor-pointer">{model.name}: {model.bestFor} Detalhes e licença</summary>
+            <p className="text-[11px] text-zinc-400 pb-3 leading-relaxed">{model.engine} · {model.resolutions.join('/')} · {model.fps}fps. Licença: {model.license}. Limites: {model.limits}</p>
+          </details>
+        </section>
+
+          </div>
+        </details>
 
         <section aria-label="Rascunhos e fila de pedidos" className="flex flex-col gap-2">
           <h3 className="text-sm font-black">Rascunhos / fila ({requests.length})</h3>

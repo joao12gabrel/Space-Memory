@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378 video-on-device-roadmap-v379 video-webgpu-prototipo-v380';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378 video-on-device-roadmap-v379 video-webgpu-prototipo-v380 videos-estudio-limpo-v381 aprendizagem-destilacao-v381 placa-fraca-v381';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -124,7 +124,7 @@ export function validateVideoRealGeneration(): boolean {
   return VIDEO_REAL_GENERATION.exemplo.includes('gato a andar na rua')
     && VIDEO_REAL_GENERATION.honesto.includes('não é zoom')
     && VIDEO_REAL_GENERATION.estados.length === 5
-    && pkg.prompt === VIDEO_REAL_GENERATION.exemplo && pkg.versao === 380;
+    && pkg.prompt === VIDEO_REAL_GENERATION.exemplo && pkg.versao === 381;
 }
 
 /** v379 direcção Joao 02:01: quebrar o impossível — texto/imagem->vídeo
@@ -188,6 +188,7 @@ export interface VideoClip {
   sizeBytes?: number;
   // v372 id na caixa do servidor (dedupe da importação automática).
   inboxId?: string;
+  preset?: VideoPresetId; // v381 lição de destilação guarda preset usado
 }
 const REQ_KEY = 'sm_video_requests_v357';
 const CLIP_KEY = 'sm_video_clips_v357';
@@ -213,7 +214,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 380, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 381, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
@@ -445,6 +446,68 @@ export function videoTrainingSummary(clips: VideoClip[]) {
     porValidar: clips.filter((c) => !c.feedback).length,
   };
 }
+/** v381 Joao 02:06/02:07: estúdio limpo (prompt/foto+Criar primeiro,
+ *  presets/modelos recolhidos) e o nosso aprende também com o open
+ *  source: cada clipe validado vira lição p/ dataset de destilação.
+ *  Honesto: recolher lições NÃO é treino feito nem modelo próprio. */
+export const VIDEO_STUDIO_CLEAN = {
+  titulo: 'Estúdio limpo: prompt primeiro',
+  ordem: ['Modo texto/imagem', 'Foto (opcional)', 'Prompt', 'Criar vídeo real', 'Opções avançadas recolhidas'],
+  avancadas: '⚙️ Opções avançadas — preset, modelo e detalhes',
+} as const;
+export const VIDEO_LEARNING = {
+  titulo: '🧠 O nosso aprende com o open source',
+  honesto: 'Fixe vira exemplo bom e Não fixe vira correção: prompt, modelo e preset de cada clipe entram no dataset de destilação. Isto ainda não é treino feito nem modelo próprio — é a matéria para destilar depois.',
+  botao: 'Descarregar lições (dataset)',
+} as const;
+export function videoDistillationDataset(clips: VideoClip[]): string {
+  return clips.filter((c) => c.feedback).map((c) => JSON.stringify({
+    tipo: c.feedback === 'fixe' ? 'licao-positiva' : 'licao-correcao',
+    feedback: c.feedback, prompt: c.prompt, modelo: c.modelId,
+    preset: c.preset || null, modo: videoModeOf(c), segundos: c.seconds,
+    origem: 'open-source + validacao nossa (Fixe/Nao fixe)',
+    nota: c.feedbackNote || null, criadoEm: c.createdAt,
+  })).join('\n');
+}
+export function validateVideoLearning(): boolean {
+  const mk = (id: string, feedback?: VideoClip['feedback']): VideoClip => ({
+    id, title: id, modelId: 'ecto-wan', prompt: 'gato a andar na rua', url: 'https://exemplo/x.mp4',
+    seconds: 5, createdAt: 0, feedback, preset: 'equilibrado',
+  });
+  const lines = videoDistillationDataset([mk('a','fixe'), mk('b','nao-fixe'), mk('c')]).split('\n').filter(Boolean);
+  const first = JSON.parse(lines[0] || '{}');
+  return VIDEO_STUDIO_CLEAN.ordem[3].includes('Criar')
+    && VIDEO_LEARNING.honesto.includes('ainda não é treino feito')
+    && lines.length === 2 && first.tipo === 'licao-positiva'
+    && first.modelo === 'ecto-wan' && first.preset === 'equilibrado';
+}
+
+/** v381 Joao 02:07: gerar através da placa da pessoa mesmo fraca.
+ *  Modo placa fraca automático: baixa resolução/frames/passos,
+ *  offload/quantização quando aplicável, estimativa honesta e
+ *  fallback (GPU aberta) sem fingir que correu se não correr. */
+export const VIDEO_WEAK_GPU = {
+  titulo: '🪫 Placa fraca — automático',
+  plano: { resolucao: '256×448', frames: 17, passos: 8, segundos: 2 },
+  tecnicas: ['quantização GGUF/INT8 quando o modelo suporta', 'offload sequencial CPU↔GPU (não carregar tudo na placa)', 'frames e passos mínimos, sobe só se a placa aguentar'],
+  estimativa: 'Placa fraca: minutos por clipe curto e qualidade baixa; se faltar memória, pára e cai para a GPU aberta — sem fingir.',
+  fallback: 'Fallback honesto: Kaggle/Colab GPU grátis gera a cena e o recetor devolve à Biblioteca.',
+} as const;
+export function weakGpuPlan(caps?: { adapter?: boolean; deviceMemoryGb?: number; maxBufferMb?: number }) {
+  const fraco = !caps?.adapter || (caps.deviceMemoryGb !== undefined && caps.deviceMemoryGb < 6)
+    || (caps.maxBufferMb !== undefined && caps.maxBufferMb < 512);
+  return { ...VIDEO_WEAK_GPU.plano, passos: fraco ? 6 : VIDEO_WEAK_GPU.plano.passos,
+    modo: fraco ? 'placa-fraca' : 'placa-normal', estimativa: VIDEO_WEAK_GPU.estimativa };
+}
+export function validateVideoWeakGpu(): boolean {
+  const fraco = weakGpuPlan({ adapter: true, deviceMemoryGb: 4, maxBufferMb: 256 });
+  const normal = weakGpuPlan({ adapter: true, deviceMemoryGb: 12, maxBufferMb: 2048 });
+  return fraco.modo === 'placa-fraca' && fraco.passos < normal.passos
+    && VIDEO_WEAK_GPU.tecnicas.some((t) => t.includes('offload'))
+    && VIDEO_WEAK_GPU.estimativa.includes('sem fingir')
+    && VIDEO_WEAK_GPU.fallback.includes('Kaggle');
+}
+
 export function validateVideoLibrary(): boolean {
   const mk = (id: string, feedback?: VideoClip['feedback']): VideoClip => ({
     id, title: id, modelId: 'ecto-wan', prompt: '', url: 'https://exemplo/x.mp4',

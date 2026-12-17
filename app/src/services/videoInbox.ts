@@ -68,7 +68,7 @@ export function inboxItemToClip(item: VideoInboxItem, dataUrl: string, requests:
     modelId, mode: req?.mode, prompt: item.prompt || req?.prompt || '',
     url: dataUrl, seconds: clampSeconds(modelId, Number(item.seconds) || req?.seconds || 5),
     createdAt: item.created_at ? Math.round(item.created_at * 1000) : Date.now(),
-    referenceId: req?.referenceId, referenceName: req?.referenceName, referenceThumb: req?.referenceThumb,
+    preset: req?.preset, referenceId: req?.referenceId, referenceName: req?.referenceName, referenceThumb: req?.referenceThumb,
     sizeBytes: Number(item.size) || 0,
   };
 }
