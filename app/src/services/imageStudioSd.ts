@@ -194,3 +194,13 @@ export function validateImagesLayoutV387(): boolean {
     && SD_AUXILIARIES.length >= 5 && SD_AUXILIARIES.every((a) => a.licence.length > 3)
     && clampStrength(9) === 0.9 && sdChatReply(req).includes('direto na Galeria');
 }
+
+/** v388: chat nunca cai em jogo/Build Game e Imagens tem compositor
+ *  único SD (Enter cria pedido; referências são modo separado). */
+export const imagesSdUnicoV388Version = 'imagens-sd-unico-enter-v388';
+export function validateImagesSdUnicoV388(): boolean {
+  const cat = parseChatSdRequest('Cria uma imagem de um gato');
+  return imagesSdUnicoV388Version.includes('v388')
+    && !!cat && cat.prompt.includes('gato')
+    && parseChatSdRequest('procura imagens de gatos') === null;
+}

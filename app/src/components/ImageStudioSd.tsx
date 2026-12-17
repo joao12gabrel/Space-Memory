@@ -8,12 +8,14 @@ interface InboxImage { id: string; request_id?: string; title?: string; prompt?:
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
  *  Gera no Kaggle/Colab do Joao e volta pelo recetor para a Galeria. */
-export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference }: {
+export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference, submitSignal = 0, onCreated }: {
   inbox?: VideoInboxConfig; projectId: string; prompt: string;
   reference?: { name: string; dataUrl: string } | null; onClearReference?: () => void;
   onPromptChange?: (p: string) => void;
   onImprove?: (pt: string) => Promise<{ text: string; label: string } | null>;
   onImport?: (items: GalleryItem[]) => void;
+  /** v388: Enter/seta do compositor único cria o pedido SD. */
+  submitSignal?: number; onCreated?: () => void;
 }) {
   const [negative, setNegative] = useState(SD_NEGATIVE_DEFAULT);
   const [format, setFormat] = useState<SdFormatId>('quadrado');
@@ -75,8 +77,12 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `imagem-sd-${req.id}.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     persist([{ ...req, status: 'enviado' }, ...requests]);
-    setMsg('⏳ Pedido guardado e notebook descarregado. Importa no Kaggle/Colab (GPU + Internet on), Run All, cola o token no fim — a imagem volta sozinha para a Galeria.');
+    setMsg('⏳ Pedido de imagem criado e notebook descarregado. Importa no Kaggle/Colab (GPU + Internet on), Run All, cola o token no fim — a imagem volta sozinha para a Galeria.');
+    onCreated?.();
   };
+
+  const submitRef = useRef(0);
+  useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; create(); } }, [submitSignal]); // v388 Enter cria pedido SD
 
   const downloadNotebook = (req: SdImageRequest) => {
     const blob = new Blob([sdImageNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
@@ -102,7 +108,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
               <input type="range" min={0.3} max={0.9} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full min-h-[44px]" /></label></div>
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
-          <p className="text-[11px] leading-relaxed text-zinc-400">Prompt em <b className="text-zinc-200">inglês</b> (sujeito, estilo, luz). Gera na tua GPU aberta Kaggle/Colab e volta pelo recetor — não é instantâneo no telemóvel. Licença {SD_MODEL.licence}; {SD_MODEL.library}.</p>
+          <p className="text-[11px] leading-relaxed text-zinc-400">Escreve em <b className="text-zinc-200">português</b> no compositor acima e prime <b className="text-zinc-200">Enter</b> (ou ▶): cria já o pedido SD. Gera na tua GPU aberta Kaggle/Colab e volta pelo recetor — não é instantâneo no telemóvel. Licença {SD_MODEL.licence}; {SD_MODEL.library}.</p>
           <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <p className="text-[11px] text-zinc-400">Escreve em português natural no compositor acima; a IA passa para inglês: <b className="text-zinc-200">{prompt.trim() || "escreve primeiro no compositor"}</b></p>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
@@ -120,7 +126,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
-            <button type="button" disabled={!prompt.trim()} onClick={create} className="min-h-[52px] rounded-xl bg-fuchsia-400 text-zinc-950 text-sm font-black disabled:opacity-40">▶ Gerar no Kaggle/Colab</button>
+            <button type="button" disabled={!prompt.trim()} onClick={create} className="min-h-[52px] rounded-xl bg-fuchsia-400 text-zinc-950 text-sm font-black disabled:opacity-40">▶ Criar pedido + notebook Kaggle/Colab</button>
             <button type="button" disabled={!ready || busy} onClick={() => void checkInbox(true)} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-40">{busy ? 'A procurar…' : 'Procurar imagens novas'}</button>
           </div>
           {!ready && <p className="text-[11px] text-amber-200">Recetor por configurar (Definições → Recetor): sem ele, importa imagem.png à mão na Galeria.</p>}

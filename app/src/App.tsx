@@ -8,7 +8,7 @@ import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
-import { isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v364 sem resíduos de jogo
+import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
 import { detectProjectSuggestion, dismissSuggestion, isDefaultProject, isSuggestionDismissed, parseProjectIconCommand } from './services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
@@ -1284,6 +1284,7 @@ export default function App() {
     // consulta de créditos/orçamento é a exceção informativa intencional.
     const informational = isInformationalQuestion(text);
     const localCmdsEnabled = !informational;
+    const gameCmdsEnabled = localCmdsEnabled && GAME_CHAT_ROUTES_ENABLED; // v388 nunca Build Game/jogo no chat
 
     // v284 FEEDBACK PRIMEIRO: "feedback: ..." / "/feedback ..." guarda
     // licao local ja, sem chave/modelo — nunca cai em sandbox (codigo),
@@ -1298,11 +1299,11 @@ export default function App() {
       // aplicada nas próximas criações semelhantes; «Não fixe» valida com IA/visão.
       const fbProject = loadStudio3DProject();
       const fbGenre = String(fbProject.game?.controlProfile || '');
-      const learnedRule = fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
-      const researchFbNote = fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToGenreRules(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), recordGameDatabaseExample(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
-      const defaultsNote = fbFirst.vote === 'up' ? learnBlueprintDefaults(fbProject) : null; // v305 Fixe guarda defaults do género
+      const learnedRule = GAME_CHAT_ROUTES_ENABLED && fbFirst.vote !== 'mid' ? learnFeedbackRule(fbFirst.vote, fbFirst.note, `${fbProject.name} ${fbFirst.note}`, fbGenre) : null;
+      const researchFbNote = GAME_CHAT_ROUTES_ENABLED && fbFirst.vote !== 'mid' ? [applyFeedbackToResearch(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToVisualRefs(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), applyFeedbackToGenreRules(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note), recordGameDatabaseExample(fbFirst.vote, guessResearchGenre(`${fbGenre} ${fbProject.name}`), fbFirst.note)].filter(Boolean).join('\n') : ''; // v302 + referências visuais aprendem com feedback
+      const defaultsNote = GAME_CHAT_ROUTES_ENABLED && fbFirst.vote === 'up' ? learnBlueprintDefaults(fbProject) : null; // v305 Fixe guarda defaults do género
       let fbAiNote = '';
-      if (fbFirst.vote === 'down') {
+      if (GAME_CHAT_ROUTES_ENABLED && fbFirst.vote === 'down') {
         setIsThinking(true); setThinkingStatus('🧠 A validar o «Não fixe» com IA Super + visão da cena…');
         try {
           const problems = currentHybridProblems(fbProject);
@@ -1414,7 +1415,7 @@ export default function App() {
     // pelo chat, sem roubar conversa normal.
     const creditsCmd = parseCreditsChatCommand(text);
     const sceneCmd = creditsCmd ? null : parseSceneChatCommand(text);
-    if ((creditsCmd && (!informational || /cr[ée]dito|or[çc]amento|saldo/i.test(text))) || (sceneCmd && localCmdsEnabled)) {
+    if ((creditsCmd && (!informational || /cr[ée]dito|or[çc]amento|saldo/i.test(text))) || (sceneCmd && gameCmdsEnabled)) {
       let content = creditsBudgetSummary();
       let providerLabel = 'Guarda de créditos';
       if (sceneCmd) {
@@ -1454,7 +1455,7 @@ export default function App() {
     // 1a000aaaa2. audio-skill-adaptativa-fontes-unificadas-ceu-sol-v205:
     // skill de áudio adaptativa por projeto + sons externos pelo chat.
     const audioCmd = isGameCreationPrompt(text) ? null : parseAudioChatCommand(text); // v251 criar jogo vence áudio
-    if (localCmdsEnabled && audioCmd) {
+    if (gameCmdsEnabled && audioCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       const scene = loadStudio3DProject();
       let profile = loadAudioProfile(scene);
@@ -1505,7 +1506,7 @@ export default function App() {
     // 1a000aaa. ideias-jogo-sprites-assets-chat-v199: sugestões de ideias
     // para o jogo atual, executáveis com um toque (sprites/assets/câmara…).
     const ideasCmd = isGameCreationPrompt(text) ? null : parseGameIdeasCommand(text); // v251
-    if (localCmdsEnabled && ideasCmd) {
+    if (gameCmdsEnabled && ideasCmd) {
       const { content, suggestions } = gameIdeasMessage(loadStudio3DProject(), ideasCmd.theme);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
@@ -1518,7 +1519,7 @@ export default function App() {
     // 1a000aa. ai-sandbox-compilar-testar-v198: a IA compila/testa na
     // sandbox própria e só atualiza o painel do jogo se passar.
     const sandboxCmd = parseSandboxCommand(text);
-    if (localCmdsEnabled && sandboxCmd) {
+    if (gameCmdsEnabled && sandboxCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -1540,7 +1541,7 @@ export default function App() {
     // posicoes editaveis falando; sandbox valida antes de aplicar.
     // v235 imagem -> personagem: cores da imagem + nome viram heroi editavel
     const imgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
-    if (localCmdsEnabled && imgAtt && /(personagem|heroi|boneco).*(desta|dessa|da) imagem|imagem.*(personagem|heroi|boneco)|redesenha.*3d/i.test(text)) {
+    if (gameCmdsEnabled && imgAtt && /(personagem|heroi|boneco).*(desta|dessa|da) imagem|imagem.*(personagem|heroi|boneco)|redesenha.*3d/i.test(text)) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -1583,15 +1584,15 @@ export default function App() {
     const semanticCmd = localCmdsEnabled ? parseSemanticMemoryCommand(text) : null;
     const projectCmd = localCmdsEnabled ? parseProjectMemoryCommand(text) : null;
     const rememberCmd = localCmdsEnabled ? text.trim().match(/^(?:lembra-te que|lembra que|memoriza que|guarda na memória que)\s+(.+)$/i) : null;
-    const shareCmd = localCmdsEnabled && isShareGameRequest(text);
-    const mapCmd = localCmdsEnabled && !isGameCreationPrompt(text) && isMapBlueprintRequest(text); // v251 jogo com mapa continua jogo
+    const shareCmd = gameCmdsEnabled && isShareGameRequest(text);
+    const mapCmd = gameCmdsEnabled && !isGameCreationPrompt(text) && isMapBlueprintRequest(text); // v251 jogo com mapa continua jogo
     if (semanticCmd || projectCmd || rememberCmd || shareCmd || mapCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
         const sceneNow = loadStudio3DProject();
         const gameName = sceneNow.name || 'Jogo Space Memory';
-        let content = ''; let providerLabel = 'Memória · projeto · mapa · partilha v238';
+        let content = ''; let providerLabel = 'Memória · projeto';
         if (rememberCmd?.[1]) {
           const saved = rememberSemanticNow(rememberCmd[1], { projectId, scope: 'project', kind: 'user' });
           content = saved ? `🧠 Guardado na memória semântica deste projeto: “${rememberCmd[1]}”. Pergunta “o que lembras sobre …?” quando quiseres.` : '🧠 Não guardei: texto demasiado curto ou parece conter um segredo/chave (nunca guardo segredos).';
@@ -1600,9 +1601,8 @@ export default function App() {
         } else if (projectCmd?.type === 'list') {
           content = projectListSummary();
         } else if (projectCmd?.type === 'name') {
-          saveStudio3DProject({ ...sceneNow, name: projectCmd.name, updatedAt: Date.now() });
           const journal = recordProjectMemory(projectCmd.name, 'decision', `Nome do projeto definido: ${projectCmd.name}. Pedido: ${text}`);
-          content = `📓 Projeto chamado **«${projectCmd.name}»**. A partir de agora guardo a memória exata (prompts, decisões, música, mapa, regras, missões).\n${journal ? projectJournalSummary(journal, 12) : ''}`;
+          content = `📓 Projeto chamado **«${projectCmd.name}»**. A partir de agora guardo a memória exata (prompts e decisões).\n${journal ? projectJournalSummary(journal, 12) : ''}`;
           setActiveTab('chat');
         } else if (projectCmd?.type === 'continue' || projectCmd?.type === 'recall') {
           const wanted = projectCmd.name || gameName;
@@ -1611,7 +1611,7 @@ export default function App() {
             : `📓 Ainda não tenho diário exato de «${wanted}». ${projectListSummary()}`;
           if (journal && projectCmd.type === 'continue') {
             recordProjectMemory(journal.name, 'system', 'Projeto retomado pelo chat para continuar exatamente daqui.');
-            content += '\n\n✅ Retomado: os próximos pedidos de jogo editam este projeto com esta memória. Diz o que queres mudar a seguir.';
+            content += '\n\n✅ Retomado com esta memória. Diz o que queres fazer a seguir.';
             setActiveTab('chat');
           }
         } else if (projectCmd?.type === 'delete') {
@@ -1658,7 +1658,7 @@ export default function App() {
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, content,
           createdAt: Date.now(), providerLabel,
-          suggestions: ['pré-visualizar jogo', 'partilha o jogo', 'o que decidimos neste projeto?', '/projetos'],
+          suggestions: NO_GAME_RESIDUE_SUGGESTIONS,
         }]);
         addLessonSilently({ category: 'style', sentiment: 'positive', summary: `v238 memoria/projeto/mapa/partilha: “${text.slice(0, 100)}”`, context: 'memoria-semantica-recast-mapa-projeto-partilha-v238: memoria semantica local, Recast navmesh, mapa prompt/foto/planta, memoria exata projeto, link offline.' });
       } catch (e) {
@@ -1683,7 +1683,7 @@ export default function App() {
     // v305 blueprint editável pelo chat: «blueprint: liga minimapa /
     // desliga moedas / câmara primeira pessoa» aplica no jogo aberto
     // (snapshot antes; versão anterior do blueprint guardada).
-    const bpEdit = localCmdsEnabled && !isGameCreationPrompt(text) ? parseBlueprintChatEdit(text) : null;
+    const bpEdit = gameCmdsEnabled && !isGameCreationPrompt(text) ? parseBlueprintChatEdit(text) : null;
     if (bpEdit) {
       const sceneNow = loadStudio3DProject();
       snapshotBeforeEdit(sceneNow, 'Antes de editar o blueprint pelo chat');
@@ -1699,7 +1699,7 @@ export default function App() {
       return;
     }
 
-    const weaponEdit = localCmdsEnabled && !isGameCreationPrompt(text) ? parseWeaponChatEdit(text) : null;
+    const weaponEdit = gameCmdsEnabled && !isGameCreationPrompt(text) ? parseWeaponChatEdit(text) : null;
     if (weaponEdit) {
       const sceneNow = loadStudio3DProject();
       const logicNow = sanitizeGameLogic(sceneNow.game?.logic);
@@ -1732,7 +1732,7 @@ export default function App() {
     // v314 refinamento do jogo aberto aplica À CENA (objetos/mundo/HUD)
     // com snapshot antes — ou diz honestamente que não conseguiu.
     // Antes caía em Build Game Chat/Mapa, guardava lógica e dizia feito.
-    if (localCmdsEnabled && !isGameCreationPrompt(text) && isSceneRefinement(text)) {
+    if (gameCmdsEnabled && !isGameCreationPrompt(text) && isSceneRefinement(text)) {
       const sceneNow = loadStudio3DProject();
       const refined = applySceneRefinement(sceneNow, text);
       if (refined.ok) {
@@ -1752,7 +1752,7 @@ export default function App() {
 
     const gameChatCmd = parseGameChatCommand(text);
     const fightingCorrection = /\b(luta|ringue|rondas?)\b/i.test(text) && (isGameCreationPrompt(text) || /^corrige/i.test(text.trim()));
-    if (localCmdsEnabled && gameChatCmd && !fightingCorrection) { // v311 correção de luta cria luta com rondas, não Build Game Chat genérico
+    if (gameCmdsEnabled && gameChatCmd && !fightingCorrection) { // v311 correção de luta cria luta com rondas, não Build Game Chat genérico
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -1779,7 +1779,7 @@ export default function App() {
 
     // v301 gerar mapa à vontade: layout novo dentro do género atual
     // (snapshot antes; «voltar atrás» desfaz). Criação de jogo novo vence.
-    if (localCmdsEnabled && !isGameCreationPrompt(text) && /\b(gera|gerar|cria|criar|faz|fazer|quero|outro|novo|muda|mudar|troca|trocar)\b[^.]{0,24}\bmapa\b/i.test(text) && /outro|novo|diferente|gera|gerar|muda|troca|à vontade|a vontade/i.test(text)) {
+    if (gameCmdsEnabled && !isGameCreationPrompt(text) && /\b(gera|gerar|cria|criar|faz|fazer|quero|outro|novo|muda|mudar|troca|trocar)\b[^.]{0,24}\bmapa\b/i.test(text) && /outro|novo|diferente|gera|gerar|muda|troca|à vontade|a vontade/i.test(text)) {
       const sceneNow = loadStudio3DProject();
       snapshotBeforeEdit(sceneNow, 'Antes de gerar outro mapa'); // v301
       const gen = generateClosedMap(sceneNow);
@@ -1795,7 +1795,7 @@ export default function App() {
 
     // v294 voltar atrás/refazer: rollback exato do snapshot guardado antes
     // da última edição do híbrido/chat ou criação/substituição de jogo.
-    if (localCmdsEnabled && /^(voltar atr[aá]s|desfazer|desfaz|undo|refazer|refaz|redo)\b/i.test(text.trim())) {
+    if (gameCmdsEnabled && /^(voltar atr[aá]s|desfazer|desfaz|undo|refazer|refaz|redo)\b/i.test(text.trim())) {
       const wantsRedo = /^(refazer|refaz|redo)\b/i.test(text.trim());
       const r = wantsRedo ? redoSceneEdit(loadStudio3DProject()) : rollbackSceneEdit(loadStudio3DProject());
       if (r) { saveStudio3DProject(r.project); setActiveTab('chat'); }
@@ -1815,12 +1815,12 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: '🎨 **Estúdio de desenho aberto** em Imagens — desenha à mão, por cima de uma referência se quiseres, com camadas de traço e desfazer/refazer no topo. O desenho guardado fica na Galeria.',
         createdAt: Date.now(), providerLabel: 'Desenho manual · local',
-        suggestions: ['gera uma imagem de um pôr do sol', 'faz um jogo de futebol'],
+        suggestions: ['cria uma imagem de um pôr do sol', 'faz um vídeo de um gato a dançar na rua'],
       }]);
       return;
     }
     // v275 repor mapa limpo (feedback v284 tratado no inicio).
-    if (localCmdsEnabled && /^(repor|repõe|repoe|reset|fechar jogo|fecha o jogo|mapa limpo|começar do zero|comecar do zero)\b/i.test(text.trim()) && /mapa|jogo|limpo|zero|repor|reset/i.test(text)) {
+    if (gameCmdsEnabled && /^(repor|repõe|repoe|reset|fechar jogo|fecha o jogo|mapa limpo|começar do zero|comecar do zero)\b/i.test(text.trim()) && /mapa|jogo|limpo|zero|repor|reset/i.test(text)) {
       const warn = backupProjectIfUnsaved(loadStudio3DProject());
       snapshotBeforeEdit(loadStudio3DProject(), 'Antes de repor o mapa limpo'); // v294
       const fresh = defaultStudio3DProject(); saveStudio3DProject(fresh); savePendingGamePlan(null); setActiveTab('chat');
@@ -1837,7 +1837,7 @@ export default function App() {
     // projeto/género (FPS→Futebol, Cidade→Pesca, estúdio Terror/chat Luta).
     // Aplica refinamento à cena aberta ou diz honestamente; criar outro
     // jogo só com pedido explícito («cria outro jogo», «e um jogo de…»).
-    if (localCmdsEnabled && isOpenGameCorrection(text)) {
+    if (gameCmdsEnabled && isOpenGameCorrection(text)) {
       const sceneNow = loadStudio3DProject();
       const refined = applySceneRefinement(sceneNow, text);
       // v311 exceção: corrigir a luta ABERTA recria a luta com rondas (mesmo projeto/género)
@@ -1864,7 +1864,7 @@ export default function App() {
     const pendingPlan = loadPendingGamePlan();
     // v271: comandos locais do plano (concorrentes: conceito visivel e
     // reabrivel) — nunca caem no modelo real nem falham sem chave.
-    if (localCmdsEnabled && isGamePlanCommand(text)) {
+    if (gameCmdsEnabled && isGamePlanCommand(text)) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const,
         content: pendingPlan ? gamePlanMessage(pendingPlan) : '🎮 Ainda não há plano pendente. Diz o jogo que queres (ex.: “faz um Subway no túnel fechado”, “jogo de pesca no lago”, “shooter FPS em arena”) e eu mostro a ficha com loop, objetivo, sistemas liga/desliga e 3 templates antes de gerar.',
@@ -1874,12 +1874,12 @@ export default function App() {
       return;
     }
     const templateChoice = pendingPlan ? parseTemplateChoice(text) : null;
-    if (localCmdsEnabled && pendingPlan && (isPlanConfirmation(text) || templateChoice)) {
+    if (gameCmdsEnabled && pendingPlan && (isPlanConfirmation(text) || templateChoice)) {
       learnConfirmedBase(pendingPlan, true); savePendingGamePlan(null);
       addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Base de género confirmada: ${pendingPlan.label}`, context: 'chat-jogo-pesquisa-valida-confirma-bases-v268: pessoa confirmou plano/fontes/sistemas; reutilizar esta base neste género.' });
       const chosen = templatesFor(pendingPlan).find((t) => t.n === (templateChoice || pendingPlan.template || 1));
       text = `${pendingPlan.prompt}. ${chosen ? chosen.promptSuffix : ''} cria já`;
-    } else if (localCmdsEnabled && !wantsDirectCreation(text) && !attachments.length) {
+    } else if (gameCmdsEnabled && !wantsDirectCreation(text) && !attachments.length) {
       const planPrompt = pendingPlan && /^corrige/i.test(text.trim()) ? `${pendingPlan.prompt}. Correção: ${text}` : text;
       const looksGame = Boolean(parseMultiPartGameRequest(planPrompt) || parseGameFromZero(planPrompt, false) || parseCreatorCommand(planPrompt)?.kind === 'game' || looksLikeGameUpdate(planPrompt));
       if (looksGame && !/ajuda|help/i.test(planPrompt)) {
@@ -1909,7 +1909,7 @@ export default function App() {
     // genérico nem obriga a repetir a correção/confirmação: cada parte é
     // construída com o seu blueprint, guardada na Biblioteca, e a imagem
     // chega a seguir. UMA mensagem de confirmação com checklist.
-    const multiPart = localCmdsEnabled ? parseMultiPartGameRequest(text) : null;
+    const multiPart = gameCmdsEnabled ? parseMultiPartGameRequest(text) : null;
     if (multiPart) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
@@ -1952,7 +1952,7 @@ export default function App() {
       return;
     }
     const zeroCmd = parseGameFromZero(text, attachments.some((a) => a.kind === 'image' && a.dataUrl));
-    if (localCmdsEnabled && zeroCmd) {
+    if (gameCmdsEnabled && zeroCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -2004,7 +2004,7 @@ export default function App() {
     // natural -> codigo -> sandbox valida -> aplica (personagem/jogo/
     // musica/efeitos). Falhou na sandbox = nada muda.
     const creatorCmd = parseCreatorCommand(text);
-    if (localCmdsEnabled && creatorCmd) {
+    if (gameCmdsEnabled && creatorCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -2061,7 +2061,7 @@ export default function App() {
 
     // 1a000ab. modelacao-codigo-sculta-v209: modelar 3D por código no chat.
     const modelingCmd = parseModelingChatCommand(text);
-    if (localCmdsEnabled && modelingCmd) {
+    if (gameCmdsEnabled && modelingCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       let content = MODELING_HELP;
       if (modelingCmd.kind !== 'help') {
@@ -2083,7 +2083,7 @@ export default function App() {
     // 1a000a. glb-datasets-gamestudio-ai-v198: chat = Game Studio AI
     // (GLB, datasets, preview de animação + feedback, gamepad, 3 IAs).
     const gameStudioCmd = parseGameStudioAiCommand(text);
-    if (localCmdsEnabled && gameStudioCmd) {
+    if (gameCmdsEnabled && gameStudioCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       setIsThinking(true);
       try {
@@ -2123,7 +2123,7 @@ export default function App() {
     // 1a000. jogo-3d-chat-preview-v188: o chat principal programa o jogo 3D
     // (sem aba 2D) — criar/programar/animar/corrigir/pré-visualizar.
     const game3dCmd = parseGame3DChatCommand(text);
-    if (localCmdsEnabled && game3dCmd) {
+    if (gameCmdsEnabled && game3dCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       let content = GAME3D_HELP;
       if (game3dCmd.kind === 'open') {
@@ -2213,7 +2213,7 @@ export default function App() {
     // 1a00b. assets-texturas-licenciados-v192: /assets, /texturas, procura
     // licenciada/importar/galeria e aplicar textura real ao jogo pelo chat.
     const assetCmd = parseAssetChatCommand(text);
-    if (localCmdsEnabled && assetCmd) {
+    if (gameCmdsEnabled && assetCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       let content = ASSETS_HELP;
       try {
@@ -2338,7 +2338,7 @@ export default function App() {
     // 1a00. sprites-licenciados-pintar-js3d-v185: /sprites, pesquisa
     // licenciada, projetos/pastas, pintar/importar e código JS 3D pelo chat.
     const spriteCmd = parseSpriteChatCommand(text);
-    if (localCmdsEnabled && spriteCmd) {
+    if (gameCmdsEnabled && spriteCmd) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage]);
       const ensureAppFolder = (name: string): Project => {
         const existing = findProjectByName(projects, name);
@@ -2467,7 +2467,7 @@ export default function App() {
 
     // motor-realista-webgl-godot-v202: modo realista/voxel/qualidade/Godot
     const realisticCmd = parseRealisticCommand(text);
-    if (localCmdsEnabled && realisticCmd) {
+    if (gameCmdsEnabled && realisticCmd) {
       const content = applyRealisticCommand(realisticCmd);
       setActiveTab('chat');
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
@@ -2481,7 +2481,7 @@ export default function App() {
     // 1a0. studio-3d-blender-v184: /3d, personagens/objetos e animações
     // criados pelo chat em linguagem natural, direto para o Estúdio 3D.
     const studio3dCmd = parseStudio3DChatCommand(text);
-    if (localCmdsEnabled && studio3dCmd) {
+    if (gameCmdsEnabled && studio3dCmd) {
       let content = STUDIO3D_HELP;
       if (studio3dCmd.kind === 'open') {
         setActiveTab('chat');

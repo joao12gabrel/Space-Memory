@@ -116,6 +116,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [renameItemId, setRenameItemId] = useState<string | null>(null);
   const [renameItemText, setRenameItemText] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sdSubmitSignal, setSdSubmitSignal] = useState(0); // v388 Enter do compositor único SD
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const [ideasOpen, setIdeasOpen] = useState(false);
   const [datasetOpen, setDatasetOpen] = useState(false);
@@ -295,13 +296,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     }
   }, [webOpen, webResults]);
 
+  // v388 compositor ÚNICO do gerador SD: Enter/seta cria o pedido SD.
+  // Nunca pesquisa referências aqui — isso é o modo 🌐 Referências, separado.
   const handleSubmit = () => {
-    const trimmed = prompt.trim();
-    if (!trimmed || isGenerating) return;
-    onGenerate(trimmed, 'real', referenceImage?.dataUrl);
-    setPrompt('');
-    setReferenceImage(null);
+    if (!prompt.trim()) return;
+    setSdSubmitSignal((n) => n + 1);
   };
+  const sdMode = !webOpen && !searchOpen;
 
   return (
     <div className="sm-gallery flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
@@ -329,20 +330,25 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[48px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">··· Mais ferramentas</button>
       </div>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
-      <div className="sm-gallery-search px-3 pb-1.5 grid grid-cols-2 gap-1.5">
-        <button type="button" onClick={toggleWebSearch} aria-expanded={webOpen} className="min-w-0 min-h-[52px] px-2 py-1.5 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20 flex flex-col items-center justify-center leading-tight active:scale-[0.99]">
-          <span className="text-[13px] font-black text-center">🌐 Internet</span>
-          <span className="text-[10px] font-bold opacity-80 text-center">fora da app · ex.: gato</span>
+      {/* v388 modos separados: gerar SD (compositor único) vs referências vs galeria — nunca os dois ao mesmo tempo */}
+      <div className="sm-gallery-search px-3 pb-1.5 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Modo das Imagens">
+        <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`min-w-0 min-h-[52px] px-1 py-1.5 rounded-2xl flex flex-col items-center justify-center leading-tight active:scale-[0.99] ${sdMode ? 'bg-fuchsia-400 text-zinc-950 shadow-lg shadow-fuchsia-500/20' : 'bg-white/6 border border-fuchsia-400/30 text-zinc-100'}`}>
+          <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">SD open source</span>
         </button>
-        <button type="button" onClick={() => { const n=!searchOpen; setSearchOpen(n); if(n){setProjectIdeasOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} aria-expanded={searchOpen} className="min-w-0 min-h-[52px] px-2 py-1.5 rounded-2xl bg-white/6 border border-sky-400/30 text-zinc-100 flex flex-col items-center justify-center leading-tight active:scale-[0.99]">
-          <span className="text-[13px] font-black text-center">🔍 Minha galeria</span>
-          <span className="text-[10px] font-bold text-zinc-400 text-center">dentro · nome/projeto/tag</span>
+        <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`min-w-0 min-h-[52px] px-1 py-1.5 rounded-2xl flex flex-col items-center justify-center leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
+          <span className="text-[12px] font-black text-center">🌐 Referências</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">pesquisar fora</span>
+        </button>
+        <button type="button" role="tab" aria-selected={searchOpen} onClick={() => { setSearchOpen(true); setWebOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }} aria-expanded={searchOpen} className={`min-w-0 min-h-[52px] px-1 py-1.5 rounded-2xl flex flex-col items-center justify-center leading-tight active:scale-[0.99] ${searchOpen ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
+          <span className="text-[12px] font-black text-center">🔍 Minha galeria</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">procurar dentro</span>
         </button>
       </div>
       <div id="criar-imagem-sd" aria-label="Criar imagem">
-      <div className={`px-3 pt-1.5 pb-2 ${webOpen ? 'hidden' : ''}`}>
+      <div className={`px-3 pt-1.5 pb-2 ${sdMode ? '' : 'hidden'}`}>
         <div className="max-w-4xl mx-auto space-y-2">
-          {isGenerating && (
+          {isGenerating && !sdMode && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
               <span className="truncate">{progressText || (settings.imageGenerationEnabled ? 'A gerar imagem…' : 'A pesquisar referências…')}</span>
               <div className="flex items-center gap-2 shrink-0">
@@ -362,7 +368,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </div>
           )}
 
-          {errorState && !isGenerating && (
+          {errorState && !isGenerating && !sdMode && (
             <div className="p-3 rounded-2xl bg-[#1a0d0f]/95 border border-red-500/40 text-xs text-red-100 space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-start gap-2">
@@ -398,19 +404,6 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </div>
           )}
 
-          {referenceImage && (
-            <div className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#0e1512] border border-white/12 text-xs text-zinc-200">
-              <img src={referenceImage.dataUrl} alt={referenceImage.name} className="w-6 h-6 rounded object-cover" />
-              <span className="truncate max-w-[140px]">Ref: {referenceImage.name}</span>
-              <button
-                type="button"
-                onClick={() => setReferenceImage(null)}
-                className="p-0.5 text-zinc-400 hover:text-white"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
 
           {prompt.trim() && <details className="rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-1"><summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-black text-zinc-300">Comparar variantes do prompt (opcional)</summary><div className="max-h-[46dvh] overflow-y-auto"><HarnessPanel kind="imagem" prompt={prompt} onUse={setPrompt} /></div></details>}
           <div className="p-2 rounded-[24px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 space-y-2">
@@ -435,21 +428,21 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }
                 }}
                 rows={1}
-                placeholder="Escreve em português: um gato astronauta na lua… (anexa foto para recriar/mudar)"
+                placeholder="Descreve a imagem em português… Enter cria o pedido SD (anexa foto para recriar/mudar)"
                 className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
               />
 
               <button
                 type="button"
                 onClick={handleSubmit}
-                disabled={!prompt.trim() || isGenerating}
-                aria-label={settings.imageGenerationEnabled ? "Gerar imagem" : "Pesquisar referências"}
+                disabled={!prompt.trim()}
+                aria-label="Criar pedido de imagem SD"
                 className="min-h-[44px] min-w-[44px] rounded-full bg-emerald-500 hover:bg-emerald-400 disabled:bg-emerald-500/25 disabled:text-zinc-500 text-zinc-950 flex items-center justify-center shrink-0 transition-colors"
               >
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />
               </button>
             </div>
-            <ImageStudioSd prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
+            <ImageStudioSd prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} submitSignal={sdSubmitSignal} onCreated={() => { setPrompt(''); setReferenceImage(null); }} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
           </div>
         </div>
       </div>

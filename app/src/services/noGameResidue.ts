@@ -6,6 +6,11 @@
 // na UI/chat. Foco: Conversa · Imagens · Vídeos. Perguntas informativas
 // e ajuda de código/ideias em texto continuam para o modelo real.
 export const NO_GAME_RESIDUE_VERSION = 'sem-residuos-jogo-v364';
+/** v388: rotas locais de jogo/Build Game desligadas no chat — nunca
+ *  executam, mesmo que um parser antigo reconheça o texto. Código/ideias
+ *  em texto continuam para o modelo real; imagem/vídeo têm rotas próprias. */
+export const GAME_CHAT_ROUTES_ENABLED = false;
+export const chatImagesV388Version = 'chat-sem-jogo-imagens-sd-unico-v388';
 
 const norm = (t: string) => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
@@ -27,11 +32,12 @@ export const GAME_RESIDUE_LABELS = [
 export function isGameResidueRequest(text: string): boolean {
   const t = norm(text);
   if (!t) return false;
-  if (/^\/(gamestudio|datasets\s+jogos|jogo|jogo-zero|ideias|modela|assets|projetos|snapshot|snapshots|creditos)\b/.test(t)) return true;
-  if (/\b(game studio ai|datasets? de jogos|estudio (de )?jogo|jogo 3d)\b/.test(t)) return true;
+  if (/^\/(gamestudio|gamechat|buildgame|build-game|logica-jogo|datasets\s+jogos|jogo|jogo-zero|ideias|modela|assets|sprites|sons|fontes-musica|projetos|snapshot|snapshots|creditos)\b/.test(t)) return true;
+  if (/\b(game studio ai|build game( chat)?|datasets? de jogos|estudio (de )?jogo|estudio 3d|jogo 3d|cena 3d|blueprint do jogo|hud do jogo)\b/.test(t)) return true;
   if (/^(pre[- ]?visualizar|visualizar|abrir|abre|jogar|joga|testar|corrige|corrigir|programa|programar|cria|criar|faz|fazer|gera|gerar|mete|coloca|adiciona|apaga|apagar|remix|repor mapa limpo)\b[^.!?\n]{0,80}\bjogo\b/.test(t)) return true;
   if (/\b(cria|faz|gera|programa)\b[^.!?\n]{0,40}\b(subway|metro infinito|shooter|fps|minecraft|voxel|futebol puro|jogo de (luta|pesca|corrida|terror|plataformas))\b/.test(t)) return true;
   if (/^(repor mapa limpo|pre[- ]?visualizar jogo|ver animacao( a correr)?)$/.test(t)) return true;
+  if (/^(cria|criar|faz|fazer|gera|gerar|mete|coloca|adiciona|muda|troca|corrige|programa|modela|abre|abrir|liga|desliga)\b[^.!?\n]{0,80}\b(mapa do jogo|cena 3d|personagem 3d|sprite|glb|hud|blueprint|moedas do jogo|vida do jogador|inimigos|npc|respawn|checkpoint|inventario|municoes)\b/.test(t)) return true;
   return false;
 }
 
@@ -46,7 +52,9 @@ export const NO_GAME_RESIDUE_SUGGESTIONS = [
 ];
 
 export function validateNoGameResidue(): boolean {
-  return NO_GAME_RESIDUE_VERSION === 'sem-residuos-jogo-v364'
+  return NO_GAME_RESIDUE_VERSION === 'sem-residuos-jogo-v364' && GAME_CHAT_ROUTES_ENABLED === false && chatImagesV388Version.includes('v388')
+    && isGameResidueRequest('/gamechat mete moedas') && isGameResidueRequest('cria uma cena 3D com inimigos')
+    && !isGameResidueRequest('cria uma imagem de um gato') && !isGameResidueRequest('faz um vídeo de um gato')
     && isGameResidueRequest('Cria um jogo 3D com @personagem')
     && isGameResidueRequest('Pré-visualizar jogo')
     && isGameResidueRequest('/gamestudio')
