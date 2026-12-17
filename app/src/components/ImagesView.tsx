@@ -351,38 +351,23 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
   return (
     <div className="sm-gallery sm-gallery-v390 sm-gallery-v391 sm-gallery-v398 flex flex-col gap-4 h-full min-h-0 w-full max-w-6xl mx-auto overflow-y-auto overflow-x-hidden min-w-0 pb-6"> {/* galeria-estudio-v390 galeria-overflow-v208 um so scroll, sem sobreposicao */}
-      <header className="sm-gallery-toolbar order-1 px-4 pt-4 flex flex-wrap items-center gap-2 min-w-0">
-        <div className="min-w-0 flex-1 basis-40"><h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2><p className="text-xs text-zinc-400">{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p></div>
-        {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
-        {gallery.length > 0 && <button type="button" aria-pressed={selectMode} onClick={() => selectMode ? exitSelect() : setSelectMode(true)} className={`min-h-[48px] px-3 sm:px-4 rounded-full text-xs font-bold shrink-0 border ${selectMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}>☑️ Selecionar</button>}
-        <button type="button" onClick={() => void checkImageInbox(true)} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-violet-500/15 border border-violet-400/40 text-violet-100 text-xs font-bold shrink-0">📥 Kaggle</button>
-        <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
-        {moreOpen && <label className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
-          🧍 GLB → Jogo
-          <input type="file" accept=".glb,model/gltf-binary" className="hidden" aria-label="Importar GLB das imagens para o jogo" onChange={async (e) => {
-            const file = e.target.files?.[0]; e.target.value = '';
-            if (!file) return;
-            const scan = await inspectUpload(file, 'glb'); if (!scan.ok) { setFolderNotice(`⚠️ ${scan.reason}`); return; }
-            try {
-              const buffer = await file.arrayBuffer();
-              const report = preflightGlb(buffer, file.name);
-              if (report.verdict === 'block') throw new Error(glbPreflightSummary(report));
-              const parsed = await attachGlbSource(parseGlb(buffer, file.name)); // v208 original HD guardado
-              localStorage.setItem(PENDING_GLB_KEY, JSON.stringify({ name: parsed.name, animations: parsed.animations, triangleCount: parsed.triangleCount, mesh: parsed.mesh, preflightSummary: glbPreflightSummary(report) }));
-              setFolderNotice(`🧍 GLB “${parsed.name}” pronto (${parsed.triangleCount.toLocaleString('pt-PT')} triângulos). ${glbPreflightSummary(report)} A abrir o Game Studio…`);
-              onOpenGameStudio?.();
-            } catch (err) { setFolderNotice(`⚠️ ${err instanceof Error ? err.message : 'Não consegui importar esse GLB.'}`); }
-          }} />
-        </label>}
-        {moreOpen && <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>}
-        <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[48px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">··· Mais</button>
+      <header className="sm-gallery-toolbar order-1 px-4 pt-4 min-w-0" data-galeria="galeria-limpa-v417">
+        <div className="min-w-0 w-full">
+          <h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2>
+          <p className="text-xs text-zinc-400 truncate">{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p>
+        </div>
+        <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 w-full">
+          {gallery.length > 0 && <button type="button" aria-pressed={selectMode} onClick={() => selectMode ? exitSelect() : setSelectMode(true)} className={`min-h-[48px] px-3 rounded-full text-xs font-bold border ${selectMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}>☑️ Selecionar</button>}
+          <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold">🎨 Desenhar</button>
+          <button type="button" onClick={() => { const n=!moreOpen; setMoreOpen(n); }} aria-expanded={moreOpen} className="min-h-[48px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">⚙️ Ferramentas</button>
+        </div>
       </header>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
       {/* v388 modos separados: gerar SD (compositor único) vs referências vs galeria — nunca os dois ao mesmo tempo */}
       <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
         <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
-          <span className="text-[10px] font-bold opacity-80 text-center">Cloudflare · ponte</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">FLUX · a nossa · Ambas</span>
         </button>
         <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>
@@ -506,8 +491,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       )}
       {/* v387: álbuns+pastas recolhidos — criar e ver imagens primeiro */}
       <details className="order-4 mx-4 rounded-3xl border border-white/10 bg-white/[0.03]">
-        <summary className="min-h-[52px] px-4 flex items-center justify-between cursor-pointer text-sm font-black text-zinc-200">
-          <span className="min-w-0 truncate">📁 Pastas e álbuns · {activeProject.name}</span><span className="shrink-0 text-zinc-400">{folderItems.length} nesta pasta · {gallery.length} total ▾</span>
+        <summary className="min-h-[48px] px-4 flex items-center justify-between gap-2 cursor-pointer text-xs font-black text-zinc-300">
+          <span className="min-w-0 truncate">📁 {activeProject.name}</span><span className="shrink-0 text-zinc-400">{folderItems.length}/{gallery.length} ▾</span>
         </summary>
       <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Álbuns automáticos">
         {GALLERY_ALBUMS.map((a) => (
@@ -613,8 +598,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       {/* Pesquisa + Importar: só quando pedidos (ícone na barra de projetos) */}
       {searchOpen && (
-      <div className="order-4 px-4 flex items-center gap-2">
-        <div className="relative flex-1">
+      <div className="order-4 px-4 flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[180px]">
           <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
@@ -637,10 +622,10 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         <button
           type="button"
           onClick={() => importRef.current?.click()}
-          className="min-h-[40px] px-3 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-300 text-xs font-semibold flex items-center gap-1.5 shrink-0"
+          className="min-h-[48px] px-3 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-300 text-xs font-semibold flex items-center gap-1.5 shrink-0"
         >
           <Upload className="w-3.5 h-3.5" />
-          Aprender imagem
+          Importar
         </button>
         <span className="text-xs font-mono text-zinc-400 whitespace-nowrap px-1">
           {ordered.length}

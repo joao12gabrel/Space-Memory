@@ -6,6 +6,8 @@ import { loadLightLessons, saveLightLesson, ownImageDatasetJsonl, learnedPromptR
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 import { generateCloudflareImage, CLOUDFLARE_IMAGE_V406 } from '../services/cloudflareImage'; // ponte-cloudflare-v406
 import { loadComparisons, saveComparison, updateComparison, comparisonDatasetJsonl, type ImageComparison, type CompareWinner } from '../services/imageCompare'; // comparacao-flux-kaggle-v407
+import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
+import { enqueueImageRequest } from '../services/imageQueue'; // fila-kaggle-v417
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
@@ -45,12 +47,13 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const [route] = useState<'cloudflare'>('cloudflare'); // ponte-cloudflare-v406 só Cloudflare
   const [lessons, setLessons] = useState(loadLightLessons());
   const [verdict, setVerdict] = useState('');
-  const [compareOn, setCompareOn] = useState(true); // v407 professor FLUX vs aluno Kaggle
+  const [mode, setMode] = useState<ChatImageEngine>(() => getChatImageEngine()); // tres-modos-imagem-v417 FLUX só / a nossa só / Ambas
   const [comparisons, setComparisons] = useState<ImageComparison[]>(() => loadComparisons());
   const [kaggleItem, setKaggleItem] = useState<GalleryItem | null>(null);
   const [compareNote, setCompareNote] = useState('');
   const activeCmp = comparisons[0] || null;
-  const queueRef = useRef<Array<{prompt:string;route:'cloudflare';seed:number}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
+  const activeCmpRef = useRef<ImageComparison | null>(null); activeCmpRef.current = activeCmp;
+  const queueRef = useRef<Array<{prompt:string;route:'cloudflare';seed:number;mode:ChatImageEngine}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
   const processQueue = async () => {
     if (directBusyRef.current) return;
     const job = queueRef.current.shift(); setQueueCount(queueRef.current.length);
@@ -63,6 +66,27 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const checked = validateDirectPrompt(asked, out.prompt); // v393 sujeito validado
       const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix; // sistema próprio aprende certo/errado
       lastPromptRef.current = asked;
+      // fila-kaggle-v417: a nossa/Ambas enfileira DE VERDADE no Render
+      let queueNote = '';
+      if (job.mode === 'kaggle' || job.mode === 'ambas') {
+        const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15' });
+        persist([req, ...loadSdRequests()].slice(0, 40)); setKaggleItem(null);
+        let queuedId = '';
+        try {
+          const queued = await enqueueImageRequest(inbox,
+            { prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15', title: asked });
+          queuedId = queued?.id || '';
+        } catch { /* nota honesta abaixo */ }
+        const cmp: ImageComparison = { id: `cmp_${Date.now()}`, promptPt: asked, promptEn: finalPrompt, seed, kaggleRequestId: queuedId || req.id, createdAt: Date.now() };
+        setComparisons(saveComparison(cmp));
+        queueNote = queuedId
+          ? '🎓 A nossa: pedido na fila do servidor — com a sessão Kaggle ligada, gera e entra sozinha na Galeria.'
+          : '🎓 A nossa: pedido guardado aqui, mas a fila do servidor não aceitou (URL/token nas Definições?) — ainda não foi para o Kaggle.';
+        if (job.mode === 'kaggle') {
+          setMsg(`✅ Só a nossa, sem gastar quota FLUX. ${queueNote}`);
+          return;
+        }
+      }
       setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}`);
       const res: any = await generateCloudflareImage(finalPrompt, settings.cloudflareWorkerUrl, (st) => setMsg(st)); const usedRoute='cloudflare' as const;
       if (cancelRef.current) throw new Error('Cancelado por ti');
@@ -71,14 +95,10 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
         sourceKind: 'generated', tags: ['cloudflare-v406','workers-ai','apache-2.0'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
         license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' };
       setFailedPrompt(''); setLastResult(item); onImport?.([item]);
-      if (compareOn) { // v407: mesmo prompt p/ o aluno Kaggle SD (pedido + notebook; volta pelo recetor)
-        const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15' });
-        persist([req, ...requests].slice(0, 40)); setKaggleItem(null);
-        const cmp: ImageComparison = { id: `cmp_${Date.now()}`, promptPt: asked, promptEn: finalPrompt, seed, fluxItemId: item.id, kaggleRequestId: req.id, createdAt: Date.now() };
-        setComparisons(saveComparison(cmp));
-        setMsg('⚖️ FLUX pronto. Lado Kaggle: descarrega o notebook, corre no Kaggle (GPU grátis) e toca «Procurar imagem Kaggle» — volta pelo recetor Render.');
+      if (job.mode === 'ambas' && activeCmpRef.current) {
+        setComparisons(updateComparison(activeCmpRef.current.id, { fluxItemId: item.id }));
       }
-      setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : '✅ Imagem nova gerada e guardada na Galeria. Podes pedir outra já.');
+      setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : `✅ Imagem nova gerada e guardada na Galeria.${queueNote ? ` ${queueNote}` : ''}`);
     } catch (e) { const cancelled=cancelRef.current; setFailedPrompt(asked); setMsg(cancelled?'⏹️ Cancelado — prompt guardado para repetires quando quiseres.':`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — toca Repetir prompt ou escreve outro.`); }
     finally { directBusyRef.current = false; setDirectBusy(false); if (queueRef.current.length) void processQueue(); }
   };
@@ -87,9 +107,9 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
     const asked = (retryPrompt ?? prompt).trim();
     if (!asked) return;
     // v398 sem loop/duplicados: mesmo prompt+rota já em espera não entra outra vez.
-    if (queueRef.current.some((j)=>j.prompt===asked&&j.route===route)) { setMsg('⏳ Esse prompt já está na fila — não dupliquei.'); return; }
+    if (queueRef.current.some((j)=>j.prompt===asked&&j.mode===mode)) { setMsg('⏳ Esse prompt já está na fila — não dupliquei.'); return; }
     if (reference) setMsg('Foto de referência guardada p/ aprender; Cloudflare gera do texto (img2img ainda não).');
-    queueRef.current.push({prompt:asked,route,seed}); setQueueCount(queueRef.current.length); setFailedPrompt('');
+    queueRef.current.push({prompt:asked,route,seed,mode}); setQueueCount(queueRef.current.length); setFailedPrompt('');
     onCreated?.(); // limpa compositor já: podes escrever a próxima imagem
     setMsg(queueRef.current.length > 1 || directBusyRef.current ? `⏳ Na fila (${queueRef.current.length}) — gera uma a uma, sem bloquear. Escreve já a próxima.` : '🎨 Pedido aceite — a gerar…');
     void processQueue();
@@ -101,17 +121,17 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
     const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'space-memory-kaggle-sd.ipynb'; a.click();
     setMsg('📓 Notebook Kaggle descarregado: abre no Kaggle, GPU grátis + Internet on, Run All. Token uma vez por sessão (Secrets/getpass), nunca no chat.');
   };
-  const fetchKaggleImage = async () => {
-    if (!inbox || !videoInboxConfigured(inbox)) { setMsg('Recetor Render sem URL/token nas Definições — a imagem Kaggle não consegue voltar sozinha.'); return; }
+  const fetchKaggleImage = async (silent = false) => {
+    if (!inbox || !videoInboxConfigured(inbox)) { if (!silent) setMsg('Recetor Render sem URL/token nas Definições — a imagem Kaggle não consegue voltar sozinha.'); return; }
     try {
-      setMsg('📥 A procurar a imagem Kaggle na caixa do recetor…');
+      if (!silent) setMsg('📥 A procurar a imagem Kaggle na caixa do recetor…');
       const base = inbox.serverUrl.trim().replace(/\/$/, '');
       const res = await fetch(`${base}/image/inbox`, { headers: { 'X-Space-Token': inbox.token.trim() }, cache: 'no-store' });
       if (!res.ok) throw new Error(`Recetor HTTP ${res.status} (token/servidor a dormir?)`);
       const data = await res.json().catch(() => ({}));
       const images: InboxImage[] = Array.isArray(data.images) ? data.images : [];
       const found = images.find((x) => x.request_id === activeCmp?.kaggleRequestId) || images[0];
-      if (!found) { setMsg('Ainda nada na caixa — o Kaggle ainda não enviou. Corre o notebook e tenta outra vez.'); return; }
+      if (!found) { if (!silent) setMsg('Ainda nada na caixa — o Kaggle ainda não enviou. Com a sessão ligada ela chega sozinha.'); return; }
       const blobRes = await fetch(`${base}/image/inbox/${encodeURIComponent(found.id)}`, { headers: { 'X-Space-Token': inbox.token.trim() }, cache: 'no-store' });
       if (!blobRes.ok) throw new Error(`Recetor HTTP ${blobRes.status} ao baixar a imagem`);
       const dataUrl = await blobToDataUrl(await blobRes.blob());
@@ -122,7 +142,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       if (activeCmp) setComparisons(updateComparison(activeCmp.id, { kaggleItemId: item.id }));
       await fetch(`${base}/image/inbox/delete`, { method: 'POST', headers: { 'X-Space-Token': inbox.token.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: found.id }) }).catch(() => null);
       setMsg('✅ Imagem Kaggle chegou e entrou na Galeria. Compara lado a lado e julga: quem ganhou?');
-    } catch (e) { setMsg(`❌ Não consegui buscar ao recetor: ${e instanceof Error ? e.message : 'erro'}`); }
+    } catch (e) { if (!silent) setMsg(`❌ Não consegui buscar ao recetor: ${e instanceof Error ? e.message : 'erro'}`); }
   };
   const judge = (winner: CompareWinner) => {
     if (!activeCmp) return;
@@ -134,12 +154,18 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
 
   const submitRef = useRef(0);
   useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; generateDirect(); } }, [submitSignal]); // v388 Enter cria pedido SD
+  // fila-kaggle-v417: sem botão manual — procura sozinho enquanto espera
+  useEffect(() => {
+    if (mode === 'flux' || !activeCmp || kaggleItem) return;
+    const t = setInterval(() => { if (!document.hidden) void fetchKaggleImage(true); }, 20000);
+    return () => clearInterval(t);
+  }, [mode, activeCmp?.id, !!kaggleItem]); // eslint-disable-line
 
   return (
     <section aria-label="SD open source nas Imagens" className="sm-sd-v391 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
       <div className="min-h-[48px] flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <span className="text-base font-black text-zinc-50 whitespace-nowrap">🎨 Criar imagem</span>
-        <span className="text-[11px] font-bold text-emerald-300">☁️ Cloudflare ponte · ~57/dia</span>
+        <span className="text-[11px] font-bold text-emerald-300">FLUX ~57/dia · a nossa sem quota</span>
       </div>
         <div className="mt-3 space-y-3">
           {lastResult && <figure className="rounded-2xl overflow-hidden border border-emerald-400/40 bg-black/50">
@@ -160,21 +186,19 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <input type="range" min={0.3} max={0.9} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full min-h-[44px]" /></label></div>
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
-          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modelo de imagem">{SD_MODELS.map((m)=>(<button key={m.id} type="button" aria-pressed={model===m.id} onClick={()=>{setModel(m.id);setCfg(m.cfg);}} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${model===m.id?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>{m.label}</button>))}</div>
-          <div className="grid grid-cols-1 gap-2" role="group" aria-label="Rota imagem">
-            <button type="button" aria-pressed={route==='cloudflare'}  className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${route==='cloudflare'?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>☁️ Cloudflare FLUX.1 schnell<br/><span className="font-bold">a tua quota · ~57/dia</span></button>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Quem faz a imagem" data-modos="tres-modos-imagem-v417">
+            {([['flux','🎨 FLUX','só professor · rápido'],['kaggle','🎨 A nossa','só aluno · sem quota'],['ambas','🎨 Ambas','comparar os dois']] as Array<[ChatImageEngine,string,string]>).map(([m,label,sub]) => (
+              <button key={m} type="button" aria-pressed={mode===m} onClick={() => { setMode(m); setChatImageEngine(m); }}
+                className={`min-h-[56px] rounded-2xl px-1 text-xs font-black leading-tight ${mode===m ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/10 text-zinc-200'}`}>{label}<br/><span className="text-[10px] font-bold opacity-80">{sub}</span></button>
+            ))}
           </div>
-          <button type="button" aria-pressed={compareOn} onClick={() => setCompareOn(!compareOn)} className={`w-full min-h-[52px] rounded-2xl px-2 text-xs font-black ${compareOn ? 'bg-violet-400 text-zinc-950' : 'bg-white/6 border border-white/10 text-zinc-200'}`}>⚖️ Comparar FLUX (professor) vs Kaggle SD (aluno) {compareOn ? '· ligado' : '· desligado'}<br/><span className="font-bold">mesmo prompt dos dois lados · feedback vira dataset</span></button>
-          {compareOn && activeCmp && <div className="rounded-2xl border border-violet-400/40 bg-black/40 p-2 space-y-2" data-compare="comparacao-flux-kaggle-v407">
+          {mode !== 'flux' && activeCmp && <div className="rounded-2xl border border-violet-400/40 bg-black/40 p-2 space-y-2" data-compare="comparacao-flux-kaggle-v407">
             <p className="text-xs font-black text-violet-200">⚖️ Comparação: “{activeCmp.promptPt.slice(0, 80)}”</p>
             <div className="grid grid-cols-2 gap-2">
-              <figure>{lastResult ? <img src={lastResult.imageUrl} alt="FLUX" className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">FLUX ainda sem imagem nesta sessão</div>}<figcaption className="text-[11px] font-bold text-emerald-300 pt-1">☁️ FLUX · professor</figcaption></figure>
-              <figure>{kaggleItem ? <img src={kaggleItem.imageUrl} alt="Kaggle SD" className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">⏳ Kaggle SD por gerar — corre o notebook na tua sessão</div>}<figcaption className="text-[11px] font-bold text-violet-300 pt-1">🎓 Kaggle SD · aluno (ainda não treinado nosso)</figcaption></figure>
+              <figure>{lastResult ? <img src={lastResult.imageUrl} alt="FLUX" className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">FLUX sem imagem neste pedido</div>}<figcaption className="text-[11px] font-bold text-emerald-300 pt-1">☁️ FLUX · professor</figcaption></figure>
+              <figure>{kaggleItem ? <img src={kaggleItem.imageUrl} alt="Kaggle SD" className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">⏳ A nossa por gerar — está na fila; com a sessão Kaggle ligada chega sozinha</div>}<figcaption className="text-[11px] font-bold text-violet-300 pt-1">🎓 A nossa · aluno Kaggle</figcaption></figure>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={downloadKaggleNotebook} className="min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-xs font-black">📓 Notebook Kaggle</button>
-              <button type="button" onClick={() => void fetchKaggleImage()} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black">📥 Procurar imagem Kaggle</button>
-            </div>
+            <p className="text-[11px] text-zinc-400">Sem botões manuais: com a sessão Kaggle ligada, a imagem do aluno chega sozinha à Galeria.</p>
             <input value={compareNote} onChange={(e) => setCompareNote(e.target.value)} placeholder="O que está certo/errado? Ex.: aluno fez 6 dedos, professor acertou no gato" className="w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
             <div className="grid grid-cols-4 gap-1.5">
               <button type="button" onClick={() => judge('flux')} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-black">👍 FLUX</button>
@@ -186,6 +210,9 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <button type="button" onClick={() => { const b = new Blob([comparisonDatasetJsonl()], { type: 'application/jsonl' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'comparacao-flux-kaggle.jsonl'; a.click(); }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black">⬇ Dataset comparação p/ Kaggle ({comparisons.filter((c) => c.winner).length})</button>
           </div>}
           <p className="text-xs leading-relaxed text-zinc-400">Português + <b className="text-zinc-200">Enter gera</b>. Imagem só ponte ☁️ Cloudflare Workers AI (FLUX.1 schnell Apache 2.0, {CLOUDFLARE_IMAGE_V406.quotaNote}). URL do Worker em Definições. Cai na Galeria; ensina Fixe/Não fixe ({lessons.filter(l=>l.verdict==='fixe').length} Fixe / {lessons.filter(l=>l.verdict==='nao-fixe').length} Não fixe).</p>
+          <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
+            <summary className="min-h-[48px] flex items-center cursor-pointer text-xs font-black text-zinc-300">⚙️ Avançado (melhorar prompt, negativo, formato, CFG, seed)</summary>
+            <div className="space-y-3 pb-2">
           <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
@@ -201,18 +228,21 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <label className="text-[11px] font-bold text-zinc-300">Seed (-1 = aleatória)
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : '▶ Gerar imagem já (Cloudflare)'}</button>
-            <button type="button" onClick={() => { const b=new Blob([ownImageDatasetJsonl()],{type:'application/jsonl'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='imagem-licoes.jsonl'; a.click(); }} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black">⬇ Dataset próprio certo/errado ({lessons.length})</button>
-          </div>
+            </div>
+          </details>
+          <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="w-full min-h-[56px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : mode === 'flux' ? '▶ Gerar com FLUX' : mode === 'kaggle' ? '▶ Gerar só com a nossa (fila Kaggle)' : '▶ Gerar com Ambas'}</button>
           {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}
           {(directBusy || queueCount>0 || failedPrompt) && <div className="grid grid-cols-2 gap-2">
             {failedPrompt && <button type="button" onClick={()=>generateDirect(failedPrompt)} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black">↻ Repetir prompt</button>}
             {(directBusy || queueCount>0) && <button type="button" onClick={()=>{cancelRef.current=true;queueRef.current=[];setQueueCount(0);setMsg('⏹️ A cancelar — a fila foi limpa; o resultado atual é descartado.');}} className="min-h-[52px] rounded-xl bg-red-500/15 border border-red-400/40 text-red-200 text-sm font-black">⏹️ Cancelar fila</button>}
           </div>}
           <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
-            <summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-bold text-zinc-300">Auxiliares open source e licenças</summary>
+            <summary className="min-h-[48px] flex items-center cursor-pointer text-[11px] font-bold text-zinc-300">Auxiliares, licenças e datasets</summary>
             <ul className="pb-2 space-y-1">{SD_AUXILIARIES.map((a) => <li key={a.name} className="text-[11px] text-zinc-400"><b className="text-zinc-200">{a.name}</b> — {a.role} · <span className="text-emerald-300">{a.licence}</span></li>)}</ul>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pb-2">
+              <button type="button" onClick={() => { const b=new Blob([ownImageDatasetJsonl()],{type:'application/jsonl'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='imagem-licoes.jsonl'; a.click(); }} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black">⬇ Dataset certo/errado ({lessons.length})</button>
+              <button type="button" onClick={downloadKaggleNotebook} className="min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black">📓 Notebook aluno (ligar sessão)</button>
+            </div>
           </details>
         </div>
     </section>

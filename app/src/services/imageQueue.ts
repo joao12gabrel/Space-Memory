@@ -1,0 +1,49 @@
+// fila-kaggle-v417: a app enfileira o pedido do aluno no Render
+// (POST /image/requests, mesmo RENDER_TOKEN). O notebook do aluno, uma
+// vez ligado no Kaggle, ouve a fila, gera e envia para /image/inbox;
+// a Galeria importa sozinha (v415). Antes o pedido ficava só local e
+// o aluno nunca gerava.
+import { videoInboxConfigured, type VideoInboxConfig } from './videoInbox';
+
+export const IMAGE_QUEUE_V417 = 'fila-kaggle-v417';
+
+export interface ImageQueueRequest {
+  prompt: string; negative?: string; format?: string; cfg?: number;
+  seed?: number; model?: string; title?: string;
+}
+export interface QueuedImageRequest extends ImageQueueRequest {
+  id: string; status: string; created_at?: number;
+}
+
+const headers = (token: string) => ({
+  'X-Render-Token': token.trim(), 'X-Space-Token': token.trim(),
+  'Content-Type': 'application/json',
+});
+
+/** Enfileira no servidor. Sem URL/token devolve null (nada fingido). */
+export async function enqueueImageRequest(
+  config: VideoInboxConfig | undefined,
+  req: ImageQueueRequest,
+  fetchFn: typeof fetch = fetch,
+): Promise<QueuedImageRequest | null> {
+  if (!config || !videoInboxConfigured(config)) return null;
+  if (!req.prompt?.trim()) return null;
+  const base = config.serverUrl.trim().replace(/\/$/, '');
+  const res = await fetchFn(`${base}/image/requests`, {
+    method: 'POST', headers: headers(config.token), cache: 'no-store',
+    body: JSON.stringify({
+      prompt: req.prompt.trim().slice(0, 500),
+      negative: (req.negative || '').slice(0, 300),
+      format: req.format || 'quadrado', cfg: req.cfg ?? 8,
+      seed: req.seed ?? -1, model: req.model || 'sd15',
+      title: (req.title || req.prompt).slice(0, 120),
+    }),
+  });
+  if (!res.ok) throw new Error(`Fila Render HTTP ${res.status}`);
+  const data = await res.json().catch(() => ({}));
+  return (data?.request as QueuedImageRequest) || null;
+}
+
+export function validateImageQueueV417(): boolean {
+  return IMAGE_QUEUE_V417.includes('v417');
+}

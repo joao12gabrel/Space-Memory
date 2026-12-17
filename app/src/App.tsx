@@ -7,7 +7,8 @@ import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
-import { resolveChatImageEngine } from './services/chatImageEngine'; // chat-motor-imagem-v416
+import { resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
+import { enqueueImageRequest } from './services/imageQueue'; // fila-kaggle-v417
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
@@ -77,7 +78,7 @@ import {
   sendChatMessage,
   callStructuredModel,
 } from './services/aiRouter';
-import { abPreferenceNote, isChatAbOn, preferredAbMode, recordAbChoice, type AbMode } from './services/chatAb'; // chat-ab-dual-v409
+import { abPreferenceNote, preferredAbMode, recordAbChoice, wantsAbFromPrompt, type AbMode } from './services/chatAb'; // chat-ab-dual-v409 ab-automatico-v417
 import { recordAbProjectPreference, recordProjectPreference } from './services/projectPrefs'; // preferencias-projeto-v412
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
@@ -1386,19 +1387,35 @@ export default function App() {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
-      // chat-motor-imagem-v416: seletor do chat (ou «com a nossa» no prompt)
-      // manda para a nossa Kaggle: pedido na fila, imagem volta sozinha
-      // para a Galeria pelo recetor. FLUX continua o caminho rápido.
-      if (!chatSd.fromImage && resolveChatImageEngine(text) === 'kaggle') {
+      // tres-modos-imagem-v417 + fila-kaggle-v417: FLUX só, a nossa só
+      // ou Ambas. A nossa/Ambas enfileiram DE VERDADE no Render
+      // (/image/requests); com a sessão Kaggle ligada o aluno gera e a
+      // imagem entra sozinha na Galeria pelo recetor. Sem token/servidor
+      // diz-se honestamente — nunca «pedido criado» a fingir.
+      const imgEngine = chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
+      let queueNote = '';
+      if (imgEngine === 'kaggle' || imgEngine === 'ambas') {
         const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
         saveSdRequests([req, ...loadSdRequests()]);
-        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
-          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-          providerLabel: 'Imagem · a nossa (Kaggle)',
-          content: `🎨 Pedido criado para **a nossa** (Kaggle): «${chatSd.prompt}».\n\nHonesto: a nossa não gera instantâneo no telemóvel — corre na sessão Kaggle (Imagens → pedido → notebook) e, quando enviar, a imagem **entra sozinha na Galeria** pelo recetor. Para já e rápido, toca no seletor **🎨 A nossa → 🎨 FLUX** no chat.`,
-          suggestions: ['abre a aba Imagens', 'cria um gato com o FLUX'],
-        }]);
-        return;
+        let queued: Awaited<ReturnType<typeof enqueueImageRequest>> = null;
+        let queueError = '';
+        try {
+          queued = await enqueueImageRequest(
+            { serverUrl: settings.renderApiUrl, token: settings.renderToken },
+            { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, title: chatSd.prompt });
+        } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
+        queueNote = queued
+          ? `🎓 **A nossa** (Kaggle): pedido na fila do servidor — com a sessão Kaggle ligada, gera e entra sozinha na **Galeria**.`
+          : `🎓 **A nossa** (Kaggle): pedido guardado aqui, mas ${queueError ? `a fila do servidor falhou (${queueError})` : 'falta URL/token do recetor nas Definições'} — ainda não foi para o Kaggle.`;
+        if (imgEngine === 'kaggle') {
+          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+            id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+            providerLabel: 'Imagem · a nossa (Kaggle)',
+            content: `🎨 Só **a nossa**, sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
+            suggestions: ['abre a aba Imagens', 'cria um gato com as duas'],
+          }]);
+          return;
+        }
       }
       if (!chatSd.fromImage) {
         // v398 bolha/estado/miniatura: pedido e skeleton aparecem já;
@@ -1421,7 +1438,7 @@ export default function App() {
             license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
-            ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.`,
+            ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.${queueNote ? `\n\n${queueNote}` : ''}`,
             generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real' as const, projectId, saved: true, state: 'pronta' as const, provider: res.provider, width: res.width, height: res.height },
             suggestions: ['cria um gato astronauta na lua', 'cria uma imagem de um elétrico em Lisboa'],
           }));
@@ -2837,14 +2854,14 @@ export default function App() {
         }
       }
 
-      // chat-ab-dual-v409: protótipo A/B (⚖️ no compositor, desligado por
-      // defeito p/ poupar quota). Ligado e sem anexos: A = uma IA,
-      // B = Dual, em paralelo; a escolha do Joao treina a preferência.
+      // ab-automatico-v417: sem botão A/B — só quando a pessoa pede no
+      // chat («compara duas respostas»). A = uma IA, B = Dual, em
+      // paralelo; a escolha do Joao treina a preferência.
       // Desligado: a preferência aprendida (≥3 escolhas no tipo) manda
       // na rota por defeito, sem passar por cima de Básico/Super explícitos.
       recordProjectPreference({ prompt: text, signal: 'pedido' }); // v412: estilo dito no pedido aprende por tipo de projeto
       const abTier = classifyDualAiRoute({ prompt: text, reasoningMode: settings.reasoningMode || 'medium', hasAttachments: attachments.length > 0 }).tier;
-      const abOn = isChatAbOn() && attachments.length === 0;
+      const abOn = wantsAbFromPrompt(text) && attachments.length === 0; // ab-automatico-v417
       const learnedPref = !abOn && (settings.reasoningMode || 'medium') === 'medium' ? preferredAbMode(abTier) : null;
       const chatParams = {
         prompt: text,

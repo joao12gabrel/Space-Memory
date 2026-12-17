@@ -331,3 +331,18 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
 .sm-gallery-v391 .sm-gallery-search { grid-template-columns: repeat(3,minmax(0,1fr)) !important; }
 .sm-gallery-v391 .sm-gallery-search button { min-height: 52px !important; }
 .sm-sd-v391 input, .sm-sd-v391 button { min-height: 48px; }
+
+/* galeria-limpa-v417: cabeçalho em duas linhas (título largura total,
+   ações em grelha que quebra) — nunca título espremido na vertical
+   nem botões sobrepostos, telemóvel e computador. */
+.sm-gallery-v390 .sm-gallery-toolbar { flex-wrap: wrap !important; overflow: visible !important; }
+.sm-gallery-v390 .sm-gallery-toolbar > div { min-width: 0; }
+.sm-gallery-toolbar button { min-height: 48px !important; white-space: normal; }
+@media (max-width: 767px) {
+  .sm-gallery-v390 .sm-gallery-search { grid-template-columns: repeat(3, minmax(0,1fr)) !important; }
+  .sm-composer button { min-height: 48px; }
+}
+@media (min-width: 768px) {
+  .sm-gallery { max-width: 72rem; }
+  .sm-chat-home, .sm-composer { max-width: 880px; margin-inline: auto; width: 100%; }
+}

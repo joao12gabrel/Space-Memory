@@ -71,6 +71,18 @@ export function abDatasetJsonl(choices = loadAbChoices()): string {
     source: 'space-memory-validado', licence: 'dados do utilizador, uso proprio',
   })).join('\n');
 }
+// ab-automatico-v417: sem botão A/B no chat — só quando a pessoa pede
+// («compara duas respostas», «A/B», «duas versões da resposta»).
+export function wantsAbFromPrompt(text: string): boolean {
+  const t = ` ${text.toLowerCase()} `;
+  return /\b(a\/b|compara(r)? (duas|2) respostas|duas respostas|duas vers(ões|oes) da resposta|responde de duas maneiras)\b/.test(t);
+}
+export function validateChatAbV417(): boolean {
+  return wantsAbFromPrompt('compara duas respostas: o que é fotossíntese?')
+    && wantsAbFromPrompt('faz A/B sobre isto')
+    && !wantsAbFromPrompt('o que é fotossíntese?')
+    && !wantsAbFromPrompt('compara gatos e cães');
+}
 export function validateChatAbV409(): boolean {
   const mk = (id: string, winner: AbMode): AbChoice => ({
     id, prompt: 'o que é fotossíntese?', tier: 'simple',

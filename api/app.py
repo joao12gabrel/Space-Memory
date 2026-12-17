@@ -17,6 +17,8 @@ Endpoints:
   POST /video/inbox/delete apaga após a app importar (retenção: 10 / 7 dias)
   POST /image/inbox recebe PNG/JPEG do notebook SD (token, scope image) v385
   GET  /image/inbox lista; GET /image/inbox/<id>; POST /image/inbox/delete
+  POST /image/requests fila do aluno Kaggle v417 (app enfileira, notebook ouve)
+  GET  /image/requests pedidos pendentes; POST /image/requests/done fecha
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
   GROQ_API_KEY, OPENROUTER_API_KEY, GEMINI_API_KEY (opcionais)
@@ -582,6 +584,22 @@ def _image_kind(data):
     if data[:8] == b"\x89PNG\r\n\x1a\n": return "png", "image/png"
     if data[:3] == b"\xff\xd8\xff": return "jpg", "image/jpeg"
     return None
+# fila-kaggle-v417: pedidos do aluno à espera da sessão Kaggle.
+# A app enfileira (POST), o notebook ouve (GET), gera e envia a imagem
+# para /image/inbox com requestId — isso fecha o pedido sozinho.
+IMAGE_REQUEST_KEEP = 40
+def _image_requests(store):
+    items = store.get("image_requests")
+    return items if isinstance(items, list) else []
+def _image_requests_cleanup(store):
+    now_s = time.time(); kept = []
+    for it in sorted(_image_requests(store), key=lambda x: float(x.get("created_at") or 0), reverse=True):
+        if now_s - float(it.get("created_at") or 0) <= VIDEO_TTL and len(kept) < IMAGE_REQUEST_KEEP:
+            kept.append(it)
+    store["image_requests"] = kept
+    return kept
+def _image_request_public(it):
+    return {k: it.get(k) for k in ("id","prompt","negative","format","cfg","seed","model","title","status","created_at")}
 def _video_kind(data):
     if len(data) > 12 and data[4:8] == b"ftyp": return "mp4", "video/mp4"
     if data[:4] == b"\x1a\x45\xdf\xa3": return "webm", "video/webm"
@@ -632,7 +650,8 @@ class Handler(BaseHTTPRequestHandler):
         raw=(self.headers.get("X-Render-Token") or self.headers.get("X-Space-Token") or "").strip()
         if not raw and (self.headers.get("Authorization") or "").startswith("Bearer "):
             raw=self.headers.get("Authorization")[7:].strip()
-        if raw and any(hmac.compare_digest(raw,t) for t in _TOKENS): return {"id":"owner","label":"Dono","scopes":["*"]}
+        _all = _TOKENS + ([TOKEN] if TOKEN and TOKEN not in _TOKENS else [])
+        if raw and any(hmac.compare_digest(raw,t) for t in _all): return {"id":"owner","label":"Dono","scopes":["*"]}
         rec=_find_person_token(raw)
         if rec: return rec
         return None if _auth_configured() else {"id":"local","label":"Local sem token","scopes":["*"]}
@@ -661,9 +680,9 @@ class Handler(BaseHTTPRequestHandler):
         if p not in ("/", "/health") and not _rate_ok(self.client_address[0], p, 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
         if p in ("/", "/health"):
-            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 414, "tokenEnv": "RENDER_TOKEN", "imageInbox": _auth_configured(), "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
+            return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 417, "tokenEnv": "RENDER_TOKEN", "imageInbox": _auth_configured(), "imageQueue": _auth_configured(), "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete", "/image/inbox", "/image/inbox/delete"]})
+                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete", "/image/inbox", "/image/inbox/delete", "/image/requests", "/image/requests/done"]})
         if p == "/tokens":
             if not self.admin_authorized(): return self.send_json(401, {"error": "token admin invalido"})
             return self.send_json(200, {"tokens": [_public_token(x) for x in _all_person_tokens()]})
@@ -686,6 +705,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not it: return self.send_json(404, {"error": "clipe não está na caixa (já importado, expirado ou de outra pessoa)"})
                 data = (VIDEO_DIR / str(it["file"])).read_bytes()
                 return self.send_bytes(200, data, str(it.get("content_type") or "video/mp4"))
+        if p == "/image/requests":
+            if not _auth_configured(): return self.send_json(503, {"error": "fila de imagem sem token no servidor: define RENDER_TOKEN no Render"})
+            if not self.authorized("image"): return self.send_json(401, {"error": "token invalido ou sem permissao image"})
+            person = self.principal() or {}
+            with LOCK:
+                store = load_store(); items = _image_requests_cleanup(store); save_store(store)
+                mine = [x for x in items if str(x.get("owner")) == str(person.get("id")) and x.get("status") == "fila"]
+                mine.sort(key=lambda x: float(x.get("created_at") or 0))
+                return self.send_json(200, {"requests": [_image_request_public(x) for x in mine],
+                    "note": "gera cada pedido e envia PNG raw para /image/inbox?requestId=<id> com o mesmo token"})
         if p == "/image/inbox" or p.startswith("/image/inbox/"):
             if not _auth_configured(): return self.send_json(503, {"error": "recetor de imagem sem token no servidor: define RENDER_TOKEN no Render"})
             if not self.authorized("image"): return self.send_json(401, {"error": "token invalido ou sem permissao image"})
@@ -713,8 +742,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         if not _rate_ok(self.client_address[0], p, 30 if p in ("/chat","/image","/nvidia/chat","/meta-image") else 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
-        scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video","/image/inbox":"image","/image/inbox/delete":"image"}.get(p,"chat")
-        if p in ("/video/inbox","/video/inbox/delete","/image/inbox","/image/inbox/delete") and not _auth_configured():
+        scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video","/image/inbox":"image","/image/inbox/delete":"image","/image/requests":"image","/image/requests/done":"image"}.get(p,"chat")
+        if p in ("/video/inbox","/video/inbox/delete","/image/inbox","/image/inbox/delete","/image/requests","/image/requests/done") and not _auth_configured():
             return self.send_json(503, {"error": "recetor sem token no servidor: define RENDER_TOKEN (ou token por pessoa) no Render"})
         if p not in ("/tokens","/tokens/revoke") and not self.authorized(scope): return self.send_json(401, {"error": "token invalido ou sem permissao"})
         if p == "/video/inbox":
@@ -766,7 +795,14 @@ class Handler(BaseHTTPRequestHandler):
                         "format": q("format", 20), "cfg": q("cfg", 10), "seed": q("seed", 20),
                         "size": len(raw), "content_type": ctype, "created_at": time.time()}
                 store["image_inbox"] = [item] + _image_items(store)
-                _image_cleanup(store); save_store(store)
+                _image_cleanup(store)
+                # fila-kaggle-v417: imagem com requestId fecha o pedido
+                rid = item.get("request_id")
+                if rid:
+                    for rq in _image_requests(store):
+                        if str(rq.get("id")) == str(rid) and str(rq.get("owner")) == str(person.get("id")):
+                            rq["status"] = "feito"; rq["done_at"] = time.time()
+                save_store(store)
             return self.send_json(201, {"ok": True, "image": _image_public(item),
                 "note": "na caixa do servidor; abre a app (Imagens) e ela importa para a Galeria"})
         try: data = self.body_json(5_000_000 if p in ("/kaggle/sync", "/nvidia/chat") else 200_000)
@@ -812,6 +848,45 @@ class Handler(BaseHTTPRequestHandler):
                     store["image_inbox"] = [x for x in items if x not in mine]
                     save_store(store)
                 return self.send_json(200, {"ok": True, "deleted": target})
+            if p == "/image/requests":
+                prompt = str(data.get("prompt") or "").strip()[:500]
+                if not prompt: return self.send_json(400, {"error": "prompt vazio"})
+                person = self.principal() or {}
+                try: seed = int(data.get("seed", -1))
+                except (TypeError, ValueError): seed = -1
+                try: cfg = float(data.get("cfg", 8))
+                except (TypeError, ValueError): cfg = 8.0
+                with LOCK:
+                    store = load_store(); items = _image_requests_cleanup(store)
+                    # sem duplicados: mesmo dono+prompt+seed ainda na fila
+                    dup = next((x for x in items if str(x.get("owner")) == str(person.get("id"))
+                                and x.get("status") == "fila" and x.get("prompt") == prompt
+                                and int(x.get("seed") or -1) == seed), None)
+                    if dup:
+                        save_store(store)
+                        return self.send_json(200, {"ok": True, "request": _image_request_public(dup), "duplicado": True,
+                            "note": "pedido já estava na fila — não dupliquei"})
+                    item = {"id": "imgq_" + secrets.token_hex(8), "owner": str(person.get("id")),
+                            "prompt": prompt, "negative": str(data.get("negative") or "")[:300],
+                            "format": str(data.get("format") or "quadrado")[:20],
+                            "cfg": max(1.0, min(15.0, cfg)), "seed": seed,
+                            "model": str(data.get("model") or "sd15")[:30],
+                            "title": str(data.get("title") or prompt)[:120],
+                            "status": "fila", "created_at": time.time()}
+                    store["image_requests"] = [item] + items
+                    _image_requests_cleanup(store); save_store(store)
+                return self.send_json(201, {"ok": True, "request": _image_request_public(item),
+                    "note": "na fila do aluno; com a sessão Kaggle ligada, gera e volta sozinho para a Galeria"})
+            if p == "/image/requests/done":
+                person = self.principal() or {}
+                with LOCK:
+                    store = load_store(); items = _image_requests(store)
+                    target = str(data.get("id") or "")
+                    mine = [x for x in items if str(x.get("id")) == target and str(x.get("owner")) == str(person.get("id"))]
+                    if not mine: return self.send_json(404, {"error": "pedido não está na fila"})
+                    for x in mine: x["status"] = "feito"; x["done_at"] = time.time()
+                    save_store(store)
+                return self.send_json(200, {"ok": True, "done": target})
             if p == "/video/inbox/delete":
                 person = self.principal() or {}
                 with LOCK:

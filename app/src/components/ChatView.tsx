@@ -44,7 +44,7 @@ import { CodeBlockCard } from './CodeBlockCard';
 import { ProductivityPanel } from './ProductivityPanel';
 import { ResearchPdfModal } from './ResearchPdfModal'; // pdf-pesquisa-fontes-v410
 import { parseResearchPdfRequest, type ResearchPurpose } from '../services/researchPdf'; // pdf-pesquisa-fontes-v410
-import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // chat-motor-imagem-v416
+import { getChatImageEngine, setChatImageEngine, nextChatImageEngine, CHAT_IMAGE_ENGINE_LABEL, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
@@ -55,7 +55,7 @@ import { inspectUpload } from '../services/uploadGuard';
 import { chatHeaderLabels } from '../services/designSystem';
 import { conversationTitleEverywhere } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
 import { conversationSearchHits, stepSearchHit, highlightSegments, sendButtonState, internetButtonLabel } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343 // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
-import { abDatasetJsonl, abPreferenceNote, isChatAbOn, loadAbChoices, setChatAbOn } from '../services/chatAb'; // chat-ab-dual-v409
+import { abDatasetJsonl, abPreferenceNote, loadAbChoices } from '../services/chatAb'; // chat-ab-dual-v409 ab-automatico-v417 sem botão
 
 interface ChatViewProps {
   userName: string;
@@ -1153,7 +1153,6 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [liveSteps, setLiveSteps] = useState<TimedStep[]>([]); const liveStepsRef = useRef<TimedStep[]>([]); // v193+v246
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
-  const [abOn, setAbOn] = useState(() => isChatAbOn()); // chat-ab-dual-v409
   const [imageEngine, setImageEngine] = useState<ChatImageEngine>(() => getChatImageEngine()); // chat-motor-imagem-v416
   const [pdfOpen, setPdfOpen] = useState(false); // pdf-pesquisa-fontes-v410
   const [pdfTopic, setPdfTopic] = useState('');
@@ -2226,8 +2225,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
 
               <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
-              <button type="button" data-ab-toggle="chat-ab-dual-v409" onClick={() => { const next = !abOn; setAbOn(next); setChatAbOn(next); setComposerNotice(next ? '⚖️ A/B ligado: cada pergunta gera A (uma IA) e B (Dual) — gasta o dobro, escolhes a melhor e ela treina a preferência.' : '⚖️ A/B desligado: uma resposta só, pela tua preferência aprendida.'); }} aria-label="Comparar A/B: uma IA vs Dual" aria-pressed={abOn} title="A/B: A = uma IA · B = Dual; a tua escolha treina a preferência" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${abOn ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-white/6 text-zinc-300 border-white/10'}`}>⚖️ A/B{abOn ? ' ligado' : ''}</button>
-              <button type="button" data-image-engine="chat-motor-imagem-v416" onClick={() => { const next: ChatImageEngine = imageEngine === 'flux' ? 'kaggle' : 'flux'; setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? '🎨 Imagens no chat: FLUX (professor, rápido). Escreve «cria um gato» e aparece aqui + Galeria.' : '🎨 Imagens no chat: a nossa (Kaggle, aluno). O pedido vai para a fila e a imagem volta sozinha para a Galeria.'); }} aria-label="Motor de imagem do chat: FLUX ou a nossa Kaggle" aria-pressed={imageEngine === 'kaggle'} title="Quem faz as imagens do chat: FLUX (professor) ou a nossa (Kaggle)" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${imageEngine === 'kaggle' ? 'bg-amber-400 text-zinc-950 border-amber-200' : 'bg-sky-500/20 text-sky-100 border-sky-400/40'}`}>{imageEngine === 'flux' ? '🎨 FLUX' : '🎨 A nossa'}</button>
+              <button type="button" data-image-engine="tres-modos-imagem-v417" onClick={() => { const next = nextChatImageEngine(imageEngine); setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? '🎨 Imagens: só FLUX (professor, rápido). «cria um gato» aparece aqui + Galeria.' : next === 'kaggle' ? '🎨 Imagens: só a nossa (Kaggle, aluno, sem gastar FLUX). Vai para a fila e volta sozinha para a Galeria.' : '🎨 Imagens: Ambas — FLUX já + a nossa na fila Kaggle, mesmo prompt, para comparar.'); }} aria-label="Quem faz as imagens: FLUX, a nossa Kaggle ou Ambas" title="Toca para mudar: FLUX só · A nossa só · Ambas" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${imageEngine === 'kaggle' ? 'bg-amber-400 text-zinc-950 border-amber-200' : imageEngine === 'ambas' ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-sky-500/20 text-sky-100 border-sky-400/40'}`}>{CHAT_IMAGE_ENGINE_LABEL[imageEngine]}</button>
               <button
               type="button"
               onClick={() => void handleVoiceToggle()}

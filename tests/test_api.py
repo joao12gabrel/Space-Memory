@@ -187,3 +187,24 @@ class TestVideoInbox(unittest.TestCase):
             self.assertEqual(code, 200)
         finally:
             api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens = old, old_admin, old_persons
+
+    def test_fila_kaggle_v417(self):
+        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 2000
+        old, old_admin, old_persons = api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens
+        try:
+            api.TOKEN = "token-teste-v417"; api.ADMIN_TOKEN = ""; api._all_person_tokens = lambda store=None: []
+            code, _ = self.call("/image/requests", json.dumps({"prompt": "gato"}).encode())
+            self.assertEqual(code, 401)
+            code, body = self.call("/image/requests", json.dumps({"prompt": "a cute cat", "seed": 7}).encode(), token="token-teste-v417")
+            self.assertEqual(code, 201)
+            rid = json.loads(body)["request"]["id"]
+            code, body = self.call("/image/requests", json.dumps({"prompt": "a cute cat", "seed": 7}).encode(), token="token-teste-v417")
+            self.assertEqual(code, 200); self.assertTrue(json.loads(body)["duplicado"])
+            code, body = self.call("/image/requests", token="token-teste-v417")
+            self.assertTrue(any(r["id"] == rid for r in json.loads(body)["requests"]))
+            code, _ = self.call(f"/image/inbox?requestId={rid}&title=gato", png, token="token-teste-v417", ctype="image/png")
+            self.assertEqual(code, 201)
+            code, body = self.call("/image/requests", token="token-teste-v417")
+            self.assertFalse(any(r["id"] == rid for r in json.loads(body)["requests"]))
+        finally:
+            api.TOKEN, api.ADMIN_TOKEN, api._all_person_tokens = old, old_admin, old_persons
