@@ -149,6 +149,7 @@ import {
 } from '../types/spaceMemory';
 
 export type SettingsSectionId =
+  | 'videoReceiver'
   | 'usage'
   | 'slm'
   | 'connections'
@@ -552,6 +553,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         runCheck('videos-melhorar-prompt-v369','Vídeos: melhorar prompt + sugestões v369',()=>({ok:validateVideoPromptHelper()&&validateVideoStudio(),detail:'Joao: sistema que melhora o prompt/cena com sugestões em baixo. Botão Melhorar prompt no composer usa modelo real disponível (Gemini Flash-Lite/crítico, com a foto no modo imagem) e diz quem melhorou; sem rota, fallback honesto de regras locais de escrita dito como não-IA, com desfazer. Sugestões tocáveis em baixo por câmara, luz, movimento e emoção juntam ao prompt sem duplicar. Melhorar prompt não gera vídeo nem finge geração.'}));
         runCheck('videos-fluxo-corrigido-v371','Vídeos: fluxo corrigido v371',()=>({ok:validateVideoFlowFixes()&&validateVideoStudio(),detail:'Correções do teste browser: Gerar abre folha de passos com escolha Kaggle/Colab, nome do .ipynb, upload, GPU, Run All, descarregar clipe.mp4, importar na Biblioteca e parar a sessão. Contadores coerentes (por gerar = fila+notebook), palco com um só estado, prompt limpa ao guardar, formulário persiste, foto sem duplicar e Limpar só com foto, aviso único sem cortes.'}));
         runCheck('video-recetor-automatico-v372','Vídeo: recetor automático com token v372',()=>({ok:validateVideoInbox()&&validateVideoInboxNotebook()&&validateVideoStudio(),detail:'Joao: forma gratuita com servidor/token para o clipe voltar sozinho à app. Recetor no Render existente (space-memory-api): notebook envia clipe.mp4 com token pedido em getpass (nunca dentro do notebook nem no chat), app procura ao abrir/de minuto a minuto, importa para a Biblioteca ligado ao pedido, marca pronto e apaga da caixa. Caixa temporária 10 clipes/7 dias, máx 25MB, só mp4/webm verdadeiro, por pessoa; sem token no servidor recusa 503. Passo do Joao: SPACE_MEMORY_TOKEN no Render + mesmo token e URL aqui nas Definições. Gerar continua no Kaggle/Colab.'}));
+        runCheck('recetor-video-render-v373','Vídeo: secção Recetor/Render visível v373',()=>({ok:validateVideoInbox(),detail:'Definições → primeira secção «📥 Recetor de Vídeo / Render»: URL space-memory-api.onrender.com + token (código inventado, mesmo SPACE_MEMORY_TOKEN), botão usar URL e testar servidor. Campo já não fica enterrado em Chaves API.'}));
         runCheck('harness-variantes-licao-v370','Harness: variantes, comparação e lição v370',()=>({ok:validateHarnessLoop()&&validateVideoStudio(),detail:'Joao enviou reel sobre Harness2 (Google Research): mesma tarefa com várias versões de instruções, comparar, ficar com a melhor, guardar a lição, sem mexer no modelo. Ciclo leve local próprio (sem copiar código) em Vídeos e Imagens: 4 variantes do prompt, pontuação por critérios visíveis, Fixe/Não fixe manda mais, usar a melhor, lição guardada para a próxima. Não treina nem muda o modelo, não gera nada.'}));
         runCheck('identidade-capacidades-chat-v353','Identidade/capacidades do chat v353',()=>({ok:validateAppIdentity(),detail:'O chat conhece e afirma as capacidades reais: conversa/pesquisa com fontes, imagens de referência no chat e na Galeria, editor e desenho manual aqui na app, vídeos, memória/feedback; Jogo 3D removido com backup. Nunca diz que não edita imagem aqui nem manda para GIMP/Photopea/ferramentas externas; geração de imagem desligada por defeito dita honestamente (liga-se nas Definições). Resposta que negue/esqueça áreas é reescrita por modelo real antes de chegar.'}));
         runCheck('voxel-camara-atras-v347','Voxel câmara atrás do jogador v347',()=>({ok:validateVoxelLife()&&validateVoxelTerrain()&&validateHybridFix()&&validateBlueprintEcs(),detail:'Capturas v341: personagem longe/de frente, câmara diagonal alta a mexer para baixo sem lógica, close-up frontal. Agora estilo Minecraft: câmara atrás do jogador a seguir (yaw 0, pitch 18, zoom 1.35), personagem de costas à escala visível, sem deriva cinematográfica de pitch, botão Atrás do jogador em vez de Close-up. Mundo voxel com vida: blocos relva/terra/pedra/madeira, árvores tronco+copa, dia com nuvens em blocos, colocar/remover blocos e controlos nomeados. Híbrido deteta câmara à frente/diagonal/longinqua/dentro do terreno e corrige num clique.'}));
@@ -716,6 +718,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
         <div className="max-w-xl mx-auto space-y-2.5 pb-10">
+          {/* v373: recetor visível no topo — Joao não encontrava o token enterrado nas chaves */}
+          <section className="rounded-2xl border border-emerald-400/40 bg-emerald-500/[.07] overflow-hidden" data-video-receiver-settings="recetor-video-render-v373">
+            {renderHeader('videoReceiver','📥 Recetor de Vídeo / Render', draft.renderApiUrl?.trim() && draft.renderToken?.trim() ? '✓ URL e token guardados neste telemóvel' : 'Cola aqui o token para o vídeo voltar sozinho à Biblioteca')}
+            {expanded === 'videoReceiver' && (
+              <div className="px-4 pb-4 pt-3 border-t border-emerald-400/25 space-y-3">
+                <p className="text-xs leading-relaxed text-zinc-200"><b>É aqui.</b> O token é o <b>código/palavra-passe longa que inventaste</b> no Render em <b>SPACE_MEMORY_TOKEN</b> — não é o nome. Cola o mesmo código aqui, só neste telemóvel, nunca no chat.</p>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-emerald-200">1 · URL do servidor Render</label>
+                  <input type="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.renderApiUrl} onChange={(e)=>updateDraft({renderApiUrl:e.target.value})} placeholder="https://space-memory-api.onrender.com" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-emerald-400/35 text-sm font-mono text-zinc-100" />
+                  <button type="button" onClick={()=>updateDraft({renderApiUrl:'https://space-memory-api.onrender.com'})} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Usar URL space-memory-api.onrender.com</button>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-emerald-200">2 · Token do recetor (mesmo SPACE_MEMORY_TOKEN)</label>
+                  <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.renderToken} onChange={(e)=>updateDraft({renderToken:e.target.value})} placeholder="Cola aqui o código que inventaste no Render" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-emerald-400/35 text-sm font-mono text-zinc-100" />
+                  <p className="text-[11px] text-zinc-400">Guardado: {maskSecret(draft.renderToken)} · fica só neste telemóvel e fora dos backups.</p>
+                </div>
+                <button type="button" onClick={()=>handleTest('render')} className="w-full min-h-[52px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black">Testar servidor Render</button>
+                {testStatuses.render && <p className={`text-xs ${testStatuses.render.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{testStatuses.render.message}</p>}
+                <p className="text-[11px] leading-relaxed text-zinc-400">Depois: <b>Vídeos → Recetor automático → Procurar vídeos novos</b>. Gerar continua no Kaggle/Colab; esta secção só liga o regresso automático do clipe à Biblioteca.</p>
+              </div>
+            )}
+          </section>
+
           {/* 0. Uso hoje — contadores locais honestos */}
           <section className="rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
             {renderHeader('usage','📊 Uso hoje — Gemini · Gemma · OpenRouter · Groq',`${USAGE_KINDS.reduce((n,k)=>n+usageToday[k].requests,0)} pedidos hoje nesta app · contagem local, não é a quota oficial`)}
@@ -918,7 +943,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       type="url"
                       value={draft.renderApiUrl}
                       onChange={(e) => updateDraft({ renderApiUrl: e.target.value })}
-                      placeholder="URL do teu servidor Render (opcional)"
+                      placeholder="https://space-memory-api.onrender.com"
                       className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100"
                     />
                     <button
@@ -939,14 +964,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="space-y-2 rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-3">
                   <p className="text-xs font-semibold text-emerald-200">🔐 Cofre de chaves + token Render por pessoa</p>
                   <p className="text-[11px] leading-relaxed text-zinc-400">Chaves cifradas neste aparelho (AES-GCM, chave nao extraivel); localStorage sem segredos. Cada pessoa tem token mascarado proprio, revogavel, com limite proprio: atacar o dela nao afeta as outras nem o servidor.</p>
-                  <input type="password" autoComplete="new-password" value={draft.renderToken} onChange={(e)=>updateDraft({renderToken:e.target.value})} placeholder="O meu token Render (smp_...)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
+                  <input type="password" autoComplete="new-password" value={draft.renderToken} onChange={(e)=>updateDraft({renderToken:e.target.value})} placeholder="Token do recetor — também está no topo das Definições" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                   <p className="text-[11px] text-zinc-500">Guardado: {maskSecret(draft.renderToken)}</p>
                   <input type="password" autoComplete="new-password" value={draft.renderAdminToken} onChange={(e)=>updateDraft({renderAdminToken:e.target.value})} placeholder="Token admin Render (so dono, so aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                   <div className="flex gap-2"><input value={newTokenLabel} onChange={(e)=>setNewTokenLabel(e.target.value)} placeholder="Nome da pessoa" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" /><button type="button" onClick={handleMintToken} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Criar token</button><button type="button" onClick={handleListTokens} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Listar</button></div>
                   {mintedToken && <textarea readOnly value={mintedToken} rows={2} className="w-full rounded-xl bg-black/70 border border-amber-400/40 p-2 text-[11px] font-mono text-amber-100" />}
                   {tokenNotice && <p className="text-[11px] text-zinc-300">{tokenNotice}</p>}
                   {personTokens.map((t)=>(<div key={t.id} className="flex items-center gap-2 text-[11px] text-zinc-300"><span className="flex-1 min-w-0 truncate">{t.label} · {t.masked} · {t.revoked?'revogado':'ativo'}</span>{!t.revoked && <button type="button" onClick={()=>handleRevokeToken(t.id)} className="min-h-[36px] px-2 rounded-lg bg-red-500/15 text-red-200 font-semibold">Revogar</button>}</div>))}
-                  <p className="text-[11px] text-zinc-500">No Render define SPACE_MEMORY_ADMIN_TOKEN (e opcional SPACE_MEMORY_PERSON_TOKEN_HASHES). Sem isso, criar tokens fica bloqueado honestamente. 📥 Recetor de vídeo v372: define também SPACE_MEMORY_TOKEN no Render e cola o mesmo valor em «O meu token Render» + URL https://space-memory-api.onrender.com acima — assim o clipe do Kaggle/Colab volta sozinho à Biblioteca.</p>
+                  <p className="text-[11px] text-zinc-500">No Render define SPACE_MEMORY_ADMIN_TOKEN (e opcional SPACE_MEMORY_PERSON_TOKEN_HASHES). Sem isso, criar tokens fica bloqueado honestamente. 📥 Recetor de vídeo v372: define também SPACE_MEMORY_TOKEN no Render e cola o mesmo valor na secção «📥 Recetor de Vídeo / Render» no topo das Definições — assim o clipe do Kaggle/Colab volta sozinho à Biblioteca.</p>
                 </div>
 
                 <div className="space-y-2 rounded-2xl border border-emerald-400/30 bg-emerald-400/5 p-3">

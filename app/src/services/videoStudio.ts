@@ -565,7 +565,7 @@ export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = ''): st
     'if not os.path.exists("clipe.mp4"):',
     '    print("Sem clipe.mp4 — a geração falhou antes; nada a enviar.")',
     'elif not SERVIDOR:',
-    '    print("Recetor não configurado: na app, Definições → URL da API Render + token; depois descarrega um notebook novo. Por agora descarrega clipe.mp4 e importa à mão na Biblioteca.")',
+    '    print("Recetor não configurado: na app, Definições → Recetor de Vídeo / Render (URL + token); depois descarrega um notebook novo. Por agora descarrega clipe.mp4 e importa à mão na Biblioteca.")',
     'else:',
     '    token = getpass.getpass("Token do recetor (o mesmo das Definições da app; fica escondido): ")',
     '    dados = open("clipe.mp4","rb").read()',

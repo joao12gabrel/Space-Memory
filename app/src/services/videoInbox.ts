@@ -19,7 +19,7 @@ export const videoInboxConfigured = (c: VideoInboxConfig) =>
   /^https:\/\//.test(c.serverUrl.trim()) && c.token.trim().length >= 8;
 export const VIDEO_INBOX_SETUP = [
   '1) No Render (space-memory-api, já existe e é grátis): Environment → SPACE_MEMORY_TOKEN = uma palavra-passe longa inventada por ti. Sem isto o recetor recusa (caixa fechada).',
-  '2) Na app: Definições → URL da API Render = https://space-memory-api.onrender.com e «O meu token Render» = o mesmo token. Cola só aí, nunca no chat.',
+  '2) Na app: Definições → primeira secção «📥 Recetor de Vídeo / Render» → URL https://space-memory-api.onrender.com + token = o mesmo código que inventaste. Cola só aí, nunca no chat.',
   '3) Gera como antes: o notebook pede o token no fim (getpass, escondido) e envia o clipe sozinho para a caixa.',
   '4) Abre Vídeos na app: ela procura, importa para a Biblioteca e apaga da caixa. Se o servidor estiver a dormir (grátis), espera ~1 min e toca «Procurar vídeos novos».',
 ] as const;

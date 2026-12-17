@@ -5,6 +5,7 @@ const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/componen
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
 c('Videos estudio composer v367',has('videos-estudio-composer-v367','validateVideoComposerDesign','VIDEO_COMPOSER','Composer de vídeo','Anexar foto','Foto anexada','Detalhes e licença','Como funciona (4 passos)'));
+c('Recetor video Render visivel v373',has('recetor-video-render-v373','Recetor de Vídeo / Render','Token do recetor','Usar URL space-memory-api.onrender.com','primeira secção'));
 c('Video recetor automatico v372',has('video-recetor-automatico-v372','validateVideoInbox','validateVideoInboxNotebook','videoInboxUploadCell','Recetor automático','Procurar vídeos novos','getpass','SPACE_MEMORY_TOKEN')&&api.includes('/video/inbox')&&api.includes('VIDEO_KEEP'));
 c('Videos fluxo corrigido v371',has('videos-fluxo-corrigido-v371','validateVideoFlowFixes','videoGenerateGuide','videoStageState','loadVideoDraft','Folha de passos para gerar','Run All','parar a sessão','por gerar'));
 c('Harness variantes licao v370',has('harness-variantes-licao-v370','validateHarnessLoop','buildHarnessVariants','applyHarnessFeedback','HarnessPanel','Comparar variantes','Lição guardada','Não treina'));
@@ -241,7 +242,7 @@ c('Fluxos menus correção v351',has('fluxos-menus-correcao-v351','validateFlowF
 c('Cena limpa género v352',has('cena-limpa-genero-v352','validateCleanGenreScene','foreignSceneObjects','cleanWorldPatch','cena-fora-do-genero','Relva do campo'));
 c('Enquadramento HUD placas v355',has('enquadramento-hud-placas-v355','validateFramingFixes','cappedRenderScale','layoutPlates','crouchButtonBottomPx','decorAllowedForGenre','fishRenderRz'));
 c('Aba Videos modelos abertos v357',has('aba-videos-modelos-abertos-v357','validateVideoStudio','VIDEO_MODELS','Ecto / Wan','CogVideoX-2B','LTX-Video','videoRequestPackage','Kaggle/Colab','Fixe','Sequência','VideosView'));
-c('Videos design notebook v359',has('videos-design-notebook-v359','validateVideoFlow','videoRequestNotebook','VIDEO_CONNECTION','Notebook pronto','Ligação Kaggle/Colab: manual e honesta'));
+c('Videos design notebook v359',has('videos-design-notebook-v359','validateVideoFlow','videoRequestNotebook','VIDEO_CONNECTION','Notebook pronto','A app não entra na tua conta nem gera sozinha'));
 c('Videos miniatura retencao v360',has('videos-miniatura-retencao-v360','validateVideoRetention','planRetention','referenceThumbFor','videoStorageUsage','Espaço no telemóvel','Fixe protegidos','Sem foto de referência'));
 c('Sem Jogo foco video v358',has('sem-jogo-foco-video-v358','backup/jogo-3d-v357','três áreas')&&!src.includes("activeTab === 'studio3d'")&&!src.includes('<span>Jogo 3D</span>'));
 c('Fluidez FPS adaptativa v356',has('fluidez-fps-adaptativa-v356','validateFrameFluidity','frameDelta','physicsSubsteps','stepFluidity','tierPlan','fxDue'));
