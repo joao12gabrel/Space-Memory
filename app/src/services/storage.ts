@@ -170,8 +170,30 @@ export function validateMessage(raw: unknown, idx = 0): ChatMessage | null {
   const quote = isRecord(raw.quote) && (raw.quote.role === 'user' || raw.quote.role === 'assistant')
     ? { id: asId(raw.quote.id, `quote_${idx}`), role: raw.quote.role as 'user' | 'assistant', excerpt: asStr(raw.quote.excerpt, 500), content: asStr(raw.quote.content, 16_000) || undefined }
     : undefined;
-  // quality/previews/generatedImage de backup não são de confiança (podem
-  // forjar sandbox/Dual/fontes): a qualidade é recalculada na UI.
+  // v399 miniatura chat realmente: generatedImage validado campo a campo
+  // (URL imagem segura, tamanhos limitados) — antes era apagado em cada
+  // normalizeProject/mutate e a imagem nunca aparecia na bolha do chat.
+  // quality/previews continuam fora: qualidade é recalculada na UI.
+  const giRaw = isRecord(raw.generatedImage) ? raw.generatedImage : null;
+  const giUrl = giRaw && isSafeMediaUrl(giRaw.url) ? giRaw.url : '';
+  const giState = (giRaw && (giRaw.state==='gerando'||giRaw.state==='pronta'||giRaw.state==='erro') ? giRaw.state : (giUrl ? 'pronta' : undefined)) as 'gerando'|'pronta'|'erro'|undefined;
+  const generatedImage = giRaw && (giUrl || giState) ? {
+    id: asId(giRaw.id, `img_restored_${idx}`), url: giUrl,
+    prompt: asStr(giRaw.prompt, 2000), mode: giRaw.mode==='code' ? 'code' as const : 'real' as const,
+    projectId: asId(giRaw.projectId, ''), folderName: asStr(giRaw.folderName,120)||undefined,
+    originalUrl: isSafeMediaUrl(giRaw.originalUrl) ? giRaw.originalUrl : undefined,
+    provider: asStr(giRaw.provider,200)||undefined,
+    width: asNum(giRaw.width)||undefined, height: asNum(giRaw.height)||undefined,
+    licensedFallback: asBool(giRaw.licensedFallback)||undefined,
+    saved: asBool(giRaw.saved)||undefined, state: giState,
+    candidates: Array.isArray(giRaw.candidates) ? giRaw.candidates.filter(isRecord).filter(c=>isSafeMediaUrl(c.url)).slice(0,4).map((c,ci)=>({
+      id: asId(c.id,`cand_${idx}_${ci}`), url: c.url as string, prompt: asStr(c.prompt,2000),
+      provider: asStr(c.provider,200)||'Motor real', width: asNum(c.width,512), height: asNum(c.height,512),
+      licensedFallback: asBool(c.licensedFallback)||undefined, saved: asBool(c.saved)||undefined,
+      best: asBool(c.best)||undefined, reason: asStr(c.reason,500)||undefined,
+      tags: asStrArray(c.tags,8,60).length?asStrArray(c.tags,8,60):undefined,
+    })) : undefined,
+  } : undefined;
   return {
     id: asId(raw.id, `msg_restored_${idx}`), role: raw.role, content,
     createdAt: asNum(raw.createdAt, Date.now()), attachments: attachments?.length ? attachments : undefined,
@@ -181,6 +203,7 @@ export function validateMessage(raw: unknown, idx = 0): ChatMessage | null {
     feedback: isRecord(raw.feedback) && (raw.feedback.vote === 'up' || raw.feedback.vote === 'mid' || raw.feedback.vote === 'down')
       ? { vote: raw.feedback.vote, note: asStr(raw.feedback.note, 1000) || undefined, savedAt: asNum(raw.feedback.savedAt, Date.now()) } : undefined,
     suggestions: asStrArray(raw.suggestions, 8, 240).length ? asStrArray(raw.suggestions, 8, 240) : undefined,
+    generatedImage,
   };
 }
 export function validateProjects(input: unknown): Project[] {
@@ -1611,4 +1634,13 @@ export function buildKagglePackage(
     preferencesJsonl: exportPreferencePairs(gallery, projects),
     evolutionJson: JSON.stringify(buildSelfEvolutionReport(projects, lessons, gallery), null, 2),
   };
+}
+
+export const chatThumbnailV399Version = 'chat-miniatura-v399';
+export function validateChatThumbnailV399(): boolean {
+  const m = validateMessage({ id:'m1', role:'assistant', content:'ok', createdAt:1,
+    generatedImage:{ id:'img1', url:'data:image/png;base64,iVBORw0KGgo=', prompt:'gato', mode:'real', projectId:'geral', saved:true, state:'pronta' } });
+  const bad = validateMessage({ id:'m2', role:'assistant', content:'ok', createdAt:1,
+    generatedImage:{ id:'x', url:'javascript:alert(1)', prompt:'x', mode:'real', projectId:'geral' } });
+  return !!m?.generatedImage?.url.startsWith('data:image/png') && m.generatedImage.state==='pronta' && !bad?.generatedImage;
 }

@@ -849,13 +849,13 @@ export function groqModelOrder(settings: AppSettings): string[] {
   const legacy = !selected || /^llama-3\.[13]-/.test(selected);
   return Array.from(new Set([...(legacy ? [] : [selected]), ...GROQ_MODELS]));
 }
-export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const;
+export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','ovh','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const; // v399 ovh sem chave
 
 // --- v88/v193: Dual AI / Gemini-Gemma 40-50%, outras IAs complementam sem limite artificial ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
-export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // slm-api-v184
-export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','gemini','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // passos-vivos-chat-v193: Gemini entra cedo; SLM simples se ligado
-export const DUAL_AI_DEPRIORITIZED_ORDER: DualAiProvider[] = ['slm','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemini','gemma'];
+export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'ovh' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // v399 chat sem chave OVH anónimo // slm-api-v184
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','gemini','groq','openrouter','ovh','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // passos-vivos-chat-v193: Gemini entra cedo; SLM simples se ligado
+export const DUAL_AI_DEPRIORITIZED_ORDER: DualAiProvider[] = ['slm','groq','openrouter','ovh','sambanova','cohere','zro','nvidia','render','ollama','custom','gemini','gemma'];
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -893,8 +893,15 @@ export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
-export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom' | 'slm'; // slm-api-v184
+export type ReserveKind = 'gemini' | 'ovh' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom' | 'slm'; // slm-api-v184
+// v399 chat normal sem chave: OVH AI Endpoints anónimo (sem conta/chave,
+// 2 pedidos/min/IP/modelo, CORS aberto, modelos abertos). Rotação de
+// modelos quando um bate 429. Limite honesto: não é ilimitado.
+export const OVH_ANON_CHAT_MODELS = ['Mistral-Small-3.2-24B-Instruct-2506','Meta-Llama-3_3-70B-Instruct','gpt-oss-20b'] as const;
+export const ovhAnonChatVersion = 'chat-sem-chave-ovh-v399';
+export function validateOvhAnonChatV399(): boolean { return OVH_ANON_CHAT_MODELS.length===3 && ovhAnonChatVersion.includes('v399'); }
 export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOverride?: string): {url:string;key:string;model:string;label:string;headers?:Record<string,string>}|null {
+  if (kind==='ovh') { const model = OVH_ANON_CHAT_MODELS.includes(modelOverride as typeof OVH_ANON_CHAT_MODELS[number]) ? modelOverride! : OVH_ANON_CHAT_MODELS[0]; return {url:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',key:'anonymous',model,label:`OVH ${model} grátis sem chave (2/min)`}; }
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
   if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
@@ -921,7 +928,7 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOver
   }
   return null;
 }
-export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro','nvidia','custom','slm'];
+export const RESERVE_KINDS: ReserveKind[] = ['gemini','ovh','sambanova','cohere','zro','nvidia','custom','slm'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
@@ -970,7 +977,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     if (got) return got;
   }
   // Reservas como crítico (se o rascunho não veio delas)
-  for (const kind of ['gemini','sambanova','zro','custom'] as ReserveKind[]) {
+  for (const kind of ['ovh','gemini','sambanova','zro','custom'] as ReserveKind[]) {
     if (left() < 2000) break;
     const rr = reserveRoute(settings, kind);
     if (!rr || primaryLabel.toLowerCase().includes(kind)) continue;
@@ -1550,13 +1557,15 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate) && !(hasVisionAttachments && candidate !== 'gemini' && candidate !== 'nvidia')) {
+    if ((candidate === 'gemini' || candidate === 'ovh' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate) && !(hasVisionAttachments && candidate !== 'gemini' && candidate !== 'nvidia')) {
       // v99 NVIDIA: mesma chave, vários modelos trial. Com imagem só modelos
       // de visão; se um falhar/quota, troca para o próximo automaticamente.
       const visionUrls = (candidate==='nvidia' || candidate==='gemini') ? [...visionUrlsAll] : []; // v247+v155 visao incl. fotogramas
       const routes = candidate==='nvidia'
         ? nvidiaModelOrder(settings, visionUrls.length>0).map((m)=>reserveRoute(settings,'nvidia',m.id)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[]
-        : [reserveRoute(settings,candidate)].filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[];
+        : candidate==='ovh'
+          ? OVH_ANON_CHAT_MODELS.map((m)=>reserveRoute(settings,'ovh',m)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[] // v399 rotação 429 sem chave
+          : [reserveRoute(settings,candidate)].filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[];
       for (const rr of routes) {
         onStatus?.(`A tentar reserva grátis ${rr.label}…`);
         const userPayload = visionUrls.length>0 ? [{type:'text',text:finalUserText||'Analisa estas imagens em português de Portugal.'},...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
@@ -1672,7 +1681,7 @@ export async function sendChatMessage(params: {
 
   }
   if (hasVisionAttachments) failureReasons.unshift('nenhuma rota de visão respondeu (a imagem não foi enviada a modelos só-texto)');
-  throw new Error(redactSecrets(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada nem fingir um modelo. Passo: abre ⚙️ Definições, cola uma chave grátis tua (Groq/OpenRouter/Google) só aí no telemóvel, guarda e envia outra vez. Comandos locais claros (criar jogo, galeria) continuam a funcionar sem chave.`, knownSecrets));
+  throw new Error(redactSecrets(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada nem fingir um modelo. Já tentei a rota grátis sem chave (OVH anónimo, 2/min/modelo — pode estar no limite). Espera um minuto e envia outra vez, ou cola uma chave grátis tua (Groq/OpenRouter/Google) nas ⚙️ Definições só no telemóvel.`, knownSecrets));
 }
 /**
  * Transcrição de voz de alta precisão em português usando Groq Whisper gratuito (whisper-large-v3-turbo).

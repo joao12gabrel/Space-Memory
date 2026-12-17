@@ -1405,9 +1405,8 @@ export default function App() {
             const local = await generateLocalLightImage(finalPrompt, -1, (st) => setThinkingStatus(st));
             res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s`, width: 512, height: 512, promptUsed: finalPrompt };
           } catch (localError) {
-            usedRoute = 'direto';
-            setThinkingStatus(`⚠️ Modelo leve falhou (${localError instanceof Error ? localError.message : 'erro local'}). A tentar Direto reserva…`);
-            res = await generateRealImageFree(finalPrompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
+            // v399 chat Leve local nunca OVH/Horde escondido.
+            throw new Error(`Modelo leve local falhou (${localError instanceof Error ? localError.message : 'erro local'}). Não fui para OVH/Horde — repete ou gera em Imagens → ⚡ Direto reserva.`);
           }
           const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
             provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,

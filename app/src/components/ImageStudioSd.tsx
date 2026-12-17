@@ -66,11 +66,9 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
           res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s · seed ${local.seed}`, width: 512, height: 512, promptUsed: finalPrompt };
         } catch (localError) {
           if (cancelRef.current) throw new Error('Cancelado por ti');
-          // v395 fallback direto: erro local (tipo/WebGPU/download) não deixa
-          // o Joao sem imagem — tenta SDXL direto e diz honestamente.
-          usedRoute = 'direto';
-          setMsg(`⚠️ Modelo leve falhou (${localError instanceof Error ? localError.message : 'erro local'}). A tentar rota Direto reserva…`);
-          res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
+          // v399 Leve local NUNCA cai para OVH/Horde: rota escolhida é
+          // respeitada; erro honesto e a pessoa decide tocar Direto.
+          throw new Error(`Modelo leve local falhou (${localError instanceof Error ? localError.message : 'erro local'}). Não fui para OVH/Horde — repete Leve ou escolhe ⚡ Direto reserva.`);
         }
       } else {
         res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
