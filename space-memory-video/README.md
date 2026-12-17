@@ -11,6 +11,7 @@ app mostra e o Fixe/Não fixe ensina a próxima. Gerar demora minutos,
 dentro da quota semanal grátis.
 
 ## Estrutura
+- `CONCORRENCIA.md` — pesquisa concorrentes mobile + vantagem nossa (v376).
 - `ARCHITECTURE.md` — como as peças ligam (app, notebook, recetor).
 - `datasets/` — regras/prompts vídeo (602) + imagem (240), com
   política de fontes licenciadas; sem média de terceiros copiada.

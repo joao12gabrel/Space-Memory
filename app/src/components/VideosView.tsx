@@ -10,7 +10,7 @@ import {
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
-  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO,
+  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
@@ -61,6 +61,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [mode, setMode] = useState<VideoMode>(draft0.mode);
   const [ownPhoto, setOwnPhoto] = useState<{ name: string; url: string } | null>(
     draft0.ownPhotoUrl ? { name: draft0.ownPhotoName || 'Foto minha', url: draft0.ownPhotoUrl } : null);
+  const [preset, setPreset] = useState<VideoPresetId>(draft0.preset || 'equilibrado'); // v376 presets mobile 1 toque
   const [guideReq, setGuideReq] = useState<VideoRequest | null>(null);
   const [guideWhere, setGuideWhere] = useState<'kaggle' | 'colab'>('kaggle');
   const photoRef = useRef<HTMLInputElement>(null);
@@ -86,9 +87,9 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const refName = ownPhoto?.name || reference?.name || reference?.visionTitle || undefined;
   const refUrl = ownPhoto?.url || reference?.imageUrl;
   useEffect(() => { let live = true; void makeReferenceThumb(refUrl).then((t) => { if (live) setRefThumb(t); }); return () => { live = false; }; }, [refUrl]);
-  useEffect(() => { saveVideoDraft({ modelId, mode, prompt, negative, seconds, resolution, referenceId,
+  useEffect(() => { saveVideoDraft({ modelId, mode, prompt, negative, seconds, resolution, referenceId, preset,
     ownPhotoName: ownPhoto?.name, ownPhotoUrl: ownPhoto && ownPhoto.url.length <= 400000 ? ownPhoto.url : refThumb }); },
-    [modelId, mode, prompt, negative, seconds, resolution, referenceId, ownPhoto, refThumb]);
+    [modelId, mode, prompt, negative, seconds, resolution, referenceId, preset, ownPhoto, refThumb]);
   const usage = videoStorageUsage(clips, requests);
   const prunePlan = planRetention(clips, retention.keep);
   const seqClips = useMemo(() => sequence.map((id) => clips.find((c) => c.id === id)).filter(Boolean) as VideoClip[], [sequence, clips]);
@@ -143,7 +144,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     if (modeError) { setMsg(`⚠️ ${modeError}`); return; }
     const req: VideoRequest = {
       id: `vid_${Date.now()}`, modelId, mode, prompt: prompt.trim(), negative: negative.trim() || undefined,
-      seconds: clampSeconds(modelId, seconds), resolution,
+      seconds: clampSeconds(modelId, seconds), resolution, preset,
       referenceName: mode === 'imagem' ? refName : undefined,
       referenceId: mode === 'imagem' ? reference?.id : undefined, referenceThumb: mode === 'imagem' ? refThumb : undefined,
       status: 'fila', createdAt: Date.now(),
@@ -409,6 +410,19 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
 
         </>}
         {area === 'rascunhos' && <>
+        <section aria-label="Preset rápido mobile" className="flex flex-col gap-2">
+          <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_MOBILE_ADVANTAGE}</p>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Escolher preset de 1 toque">
+          {VIDEO_PRESETS.map((x) => (
+            <button key={x.id} type="button" aria-pressed={preset === x.id}
+              onClick={() => { setPreset(x.id); setModelId(x.modelId); setSeconds(clampSeconds(x.modelId, x.seconds)); setResolution(x.resolution); setMsg(`${x.label}: ${x.hint} · ${x.estimativa}. Ainda não gera — guarda o pedido e toca Gerar.`); }}
+              className={`min-h-[56px] rounded-2xl border px-2 text-xs font-black flex flex-col items-center justify-center gap-0.5 ${preset === x.id ? 'border-emerald-300/70 bg-emerald-500 text-zinc-950' : 'border-white/10 bg-white/5'}`}>
+              <span>{x.label}</span><span className="text-[10px] font-bold opacity-80">{x.seconds}s · {x.resolution}</span>
+            </button>
+          ))}
+          </div>
+          <p className="text-[11px] text-zinc-400">{videoPreset(preset).hint} · estimativa honesta: {videoPreset(preset).estimativa} (quota grátis, sem créditos/marca de água).</p>
+        </section>
         <section aria-label="Modelo" className="flex flex-col gap-2">
           <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Escolher modelo">
           {VIDEO_MODELS.map((m) => (

@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -74,6 +74,38 @@ export const VIDEO_MODELS: VideoModel[] = [
 export const videoModel = (id: VideoModelId): VideoModel =>
   VIDEO_MODELS.find((m) => m.id === id) || VIDEO_MODELS[0];
 
+/** v376 concorrência mobile (pesquisa 2026-12-17, space-memory-video/
+ *  CONCORRENCIA.md): concorrentes cobram créditos/marca de água/filas
+ *  longas e open-source exige GPU forte/desktop. Vantagem nossa:
+ *  telemóvel simples, sem créditos nem marca de água, presets leves de
+ *  1 toque com estimativa honesta de tempo/quota — sem fingir instantâneo. */
+export type VideoPresetId = 'rapido' | 'equilibrado' | 'qualidade';
+export interface VideoPreset { id: VideoPresetId; label: string; hint: string;
+  modelId: VideoModelId; seconds: number; resolution: string; steps: number; estimativa: string }
+export const VIDEO_PRESETS: VideoPreset[] = [
+  { id:'rapido', label:'⚡ Rápido', hint:'Testar ideia depressa, leve na quota',
+    modelId:'ltx-video', seconds:3, resolution:'480p', steps:25, estimativa:'~2–6 min na GPU grátis' },
+  { id:'equilibrado', label:'🎬 Equilibrado', hint:'Bom para a maioria dos clipes',
+    modelId:'ecto-wan', seconds:5, resolution:'480p', steps:40, estimativa:'~5–15 min na GPU grátis' },
+  { id:'qualidade', label:'💎 Qualidade', hint:'Mais detalhe, mais espera/quota',
+    modelId:'ecto-wan', seconds:5, resolution:'720p', steps:50, estimativa:'~10–25 min na GPU grátis' },
+];
+export const videoPreset = (id?: string): VideoPreset =>
+  VIDEO_PRESETS.find((x) => x.id === id) || VIDEO_PRESETS[1];
+export const VIDEO_MOBILE_ADVANTAGE = 'Só telemóvel, sem créditos nem marca de água: escreve ou anexa foto, 1 toque no preset, gera na GPU grátis e volta sozinho à Biblioteca. Demora minutos — não é instantâneo.';
+export function validateVideoMobilePresets(): boolean {
+  const req: VideoRequest = { id:'p1', modelId:'ltx-video', mode:'texto', prompt:'gato', seconds:3,
+    resolution:'480p', preset:'rapido', status:'fila', createdAt:0 };
+  const pkg = JSON.parse(videoRequestPackage(req));
+  const nb = videoRequestNotebook(req);
+  return VIDEO_PRESETS.length === 3
+    && VIDEO_PRESETS.every((x) => x.steps >= 20 && x.estimativa.includes('min'))
+    && videoPreset('rapido').steps < videoPreset('qualidade').steps
+    && pkg.preset === 'rapido' && pkg.passos === 25 && String(pkg.estimativa).includes('min')
+    && nb.includes('num_inference_steps=25') && !nb.includes('num_inference_steps=${steps}')
+    && VIDEO_MOBILE_ADVANTAGE.includes('sem créditos') && VIDEO_MOBILE_ADVANTAGE.includes('não é instantâneo');
+}
+
 export type VideoRequestStatus = 'fila' | 'enviado' | 'pronto' | 'falhou';
 /** v362 modos claros do estúdio (Joao: texto→vídeo ou imagem→vídeo). */
 export type VideoMode = 'texto' | 'imagem';
@@ -96,7 +128,7 @@ export interface VideoRequest {
   // v360: foto da referência na fila — id da Galeria + miniatura leve
   // (nunca a imagem inteira, para não carregar a memória do telemóvel).
   referenceId?: string; referenceThumb?: string;
-  status: VideoRequestStatus; createdAt: number; note?: string;
+  status: VideoRequestStatus; createdAt: number; note?: string; preset?: VideoPresetId;
 }
 export interface VideoClip {
   id: string; title: string; modelId: VideoModelId; prompt: string; mode?: VideoMode;
@@ -132,10 +164,11 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 374, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 376, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
+    preset: videoPreset(req.preset).id, passos: videoPreset(req.preset).steps, estimativa: videoPreset(req.preset).estimativa,
     imagemReferencia: videoModeOf(req) === 'imagem' ? (req.referenceName || 'referencia.jpg') : null,
     destino: 'Kaggle/Colab (GPU grátis) — gerar fora do telemóvel e devolver o clipe para validar na app',
     limites: m.limits,
@@ -181,7 +214,7 @@ export function videoStats(requests:VideoRequest[],clips:VideoClip[]){
 /** Notebook .ipynb pronto a correr no Kaggle/Colab (GPU grátis).
  *  Sem chaves: o pedido vai embutido; saída clipe.mp4 para trazer à app. */
 export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string{
-  const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
+  const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds); const steps=videoPreset(req.preset).steps;
   const frames=Math.max(17,Math.round(secs*m.fps));
   const code=[
     '# 🎬 Space Memory Video — o nosso gerador (v374)','import json, torch','print("🎬 Space Memory Video — a gerar na GPU aberta; no fim o clipe volta à Biblioteca da app.")',
@@ -194,27 +227,27 @@ export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string
        'pipe = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula',
        'img = load_image("referencia.jpg")',
-       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
+       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
        'pipe = WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula (modelo pesado: pode pedir GPU forte)',
        'img = load_image("referencia.jpg")',
-       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
+       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
   const genText = req.modelId==='cogvideox-2b'
     ? ['from diffusers import CogVideoXPipeline','from diffusers.utils import export_to_video',
        'pipe = CogVideoXPipeline.from_pretrained("THUDM/CogVideoX-2b", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
-       `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=50, num_frames=${frames}, guidance_scale=6).frames[0]`,
+       `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=${steps}, num_frames=${frames}, guidance_scale=6).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
     : req.modelId==='ltx-video'
     ? ['from diffusers import LTXPipeline','from diffusers.utils import export_to_video',
        'pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
-       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
+       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanPipeline','from diffusers.utils import export_to_video',
        'pipe = WanPipeline.from_pretrained("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
-       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
+       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
   const thumbB64 = isImage && req.referenceThumb?.startsWith('data:') ? req.referenceThumb.split(',')[1] : '';
   const embedPhoto = thumbB64 ? ['import base64',`open("referencia.jpg","wb").write(base64.b64decode("${thumbB64}"))`,'print("referencia.jpg pronta (foto do pedido embutida)")'].join('\n')+'\n' : '';
@@ -544,15 +577,16 @@ export function videoStageState(o: { hasPhoto: boolean; prompt: string; requests
   return { kind: 'vazio', badge: '⏳ Ainda não gerado' };
 }
 /** Formulário do estúdio persistente (não se perde ao sair/recarregar). */
-export interface VideoDraft { modelId: VideoModelId; mode: VideoMode; prompt: string; negative: string;
+export interface VideoDraft { modelId: VideoModelId; mode: VideoMode; prompt: string; negative: string; preset?: VideoPresetId;
   seconds: number; resolution: string; referenceId: string; ownPhotoName?: string; ownPhotoUrl?: string }
 const DRAFT_KEY = 'sm_video_draft_v371';
-export const VIDEO_DRAFT_DEFAULT: VideoDraft = { modelId: 'ecto-wan', mode: 'texto', prompt: '',
+export const VIDEO_DRAFT_DEFAULT: VideoDraft = { modelId: 'ecto-wan', mode: 'texto', prompt: '', preset: 'equilibrado',
   negative: '', seconds: 5, resolution: '720p', referenceId: '' };
 export function normalizeVideoDraft(v: Partial<VideoDraft> | null | undefined): VideoDraft {
   const d = { ...VIDEO_DRAFT_DEFAULT, ...(v || {}) };
   if (!VIDEO_MODELS.some((m) => m.id === d.modelId)) d.modelId = 'ecto-wan';
   if (d.mode !== 'imagem') d.mode = 'texto';
+  d.preset = videoPreset(d.preset).id;
   d.seconds = clampSeconds(d.modelId, Number(d.seconds) || 5);
   if (!videoModel(d.modelId).resolutions.includes(d.resolution)) d.resolution = videoModel(d.modelId).resolutions[0];
   d.prompt = String(d.prompt || '').slice(0, 2000); d.negative = String(d.negative || '').slice(0, 500);

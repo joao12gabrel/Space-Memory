@@ -5,6 +5,7 @@ const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/componen
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
 c('Videos estudio composer v367',has('videos-estudio-composer-v367','validateVideoComposerDesign','VIDEO_COMPOSER','Composer de vídeo','Anexar foto','Foto anexada','Detalhes e licença','Como funciona (4 passos)'));
+c('Video mobile presets v376',has('video-mobile-presets-v376','validateVideoMobilePresets','VIDEO_PRESETS','VIDEO_MOBILE_ADVANTAGE','sem créditos','Preset rápido mobile')&&read('space-memory-video/CONCORRENCIA.md').includes('Concorrência'));
 c('Space Memory Video modulo proprio v375',has('space-memory-video-modulo-v375','SPACE_MEMORY_VIDEO_MODULE','validateSpaceMemoryVideoModule','space-memory-video/')&&read('space-memory-video/README.md').includes('Space Memory Video')&&read('space-memory-video/datasets/manifest.json').includes('602'));
 c('Space Memory Video nosso gerador v374',has('space-memory-video-v374','SPACE_MEMORY_VIDEO','validateSpaceMemoryVideo','o nosso gerador','Player Space Memory Video','Não é um modelo próprio','Nossa AI','GPU aberta'));
 c('Recetor video Render visivel v373',has('recetor-video-render-v373','Recetor de Vídeo / Render','Token do recetor','Usar URL space-memory-api.onrender.com','primeira secção'));
