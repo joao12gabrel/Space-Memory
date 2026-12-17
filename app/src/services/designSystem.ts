@@ -16,14 +16,16 @@ export function gameFlowStep(hasGame: boolean, hasPlan: boolean): number {
   return hasGame ? 3 : hasPlan ? 2 : 0;
 }
 /** Álbuns automáticos da galeria (sem pastas manuais novas). */
-export type GalleryAlbum = 'todas' | 'favoritos' | 'recentes' | 'editadas';
+export type GalleryAlbum = 'todas' | 'favoritos' | 'recentes' | 'editadas' | 'sdxl'; // sdxl-galeria-melhorar-v427
 export const GALLERY_ALBUMS: { id: GalleryAlbum; label: string }[] = [
   { id: 'todas', label: 'Todas' },
   { id: 'favoritos', label: '⭐ Favoritos' },
   { id: 'recentes', label: '🕐 Recentes' },
   { id: 'editadas', label: '✏️ Editadas' },
+  { id: 'sdxl', label: '🎓 SDXL · Kaggle' },
 ];
-export function inAlbum(item: { pinned?: boolean; feedback?: string; createdAt: number; originalUrl?: string; imageUrl: string }, album: GalleryAlbum, now = Date.now()): boolean {
+export function inAlbum(item: { pinned?: boolean; feedback?: string; createdAt: number; originalUrl?: string; imageUrl: string; provider?: string; tags?: string[] }, album: GalleryAlbum, now = Date.now()): boolean {
+  if (album === 'sdxl') return /sdxl/i.test(item.provider || '') || (item.tags || []).some((t) => /kaggle-sdxl|sdxl/i.test(t));
   if (album === 'favoritos') return !!item.pinned || item.feedback === 'ok';
   if (album === 'recentes') return now - item.createdAt < 7 * 24 * 3600 * 1000;
   if (album === 'editadas') return !!item.originalUrl && item.originalUrl !== item.imageUrl;
@@ -46,6 +48,8 @@ export function validateDesignSystem(): boolean {
     && inAlbum({ pinned: true, createdAt: now, imageUrl: 'a' }, 'favoritos', now)
     && inAlbum({ createdAt: now, imageUrl: 'b', originalUrl: 'a' }, 'editadas', now)
     && !inAlbum({ createdAt: now - 30 * 24 * 3600 * 1000, imageUrl: 'a' }, 'recentes', now)
+    && inAlbum({ createdAt: now, imageUrl: 'c', provider: 'SDXL · Kaggle' }, 'sdxl', now)
+    && !inAlbum({ createdAt: now, imageUrl: 'd', provider: 'FLUX' }, 'sdxl', now)
     && continueItems({}).length === 3;
 }
 

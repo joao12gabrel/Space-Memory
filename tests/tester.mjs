@@ -305,6 +305,7 @@ c('Portrait galeria videos desenho continuar v423',has('portrait-galeria-videos-
 c('Chat retry rotas ocupados v424',has('chat-retry-rotas-v424','validateChatRetryV424','clearTransientCooldownsV424','rotateChatRoutesV424','tentar outra vez por outra rota')&&read('docs/V424-CHAT-RETRY-ROTAS.md').includes('2ª passagem'));
 c('SDXL aluno junto FLUX v426',has('sdxl-aluno-flux-v426','validateSdxlAlunoV426','validateInboxSdxlMetaV426','Kaggle SDXL','OpenRAIL++','contador-flux-restantes-v425','🎨 Ambas')&&read('training/fila-kaggle/aluno-fila.ipynb').includes('stable-diffusion-xl-base-1.0')&&read('training/fila-kaggle/aluno-fila.ipynb').includes('sdxl-kaggle-aluno')&&read('docs/V426-SDXL-ALUNO-FLUX.md').includes('FLUX não sai'));
 c('Contador FLUX restantes custo v425',has('contador-flux-restantes-v425','validateFluxQuotaV425','recordFluxImageGenerated','FLUX restantes hoje','172.8','0,0019')&&read('docs/V425-CONTADOR-FLUX-CUSTO.md').includes('57 imagens'));
+c('SDXL Galeria melhorar v427',has('sdxl-galeria-melhorar-v427','validateSdxlGaleriaV427','buildSdxlImproveRequest','isSdxlGalleryItem','🎓 Melhorar com SDXL','🎓 SDXL · Kaggle','melhora esta imagem com SDXL','melhoria-de:','contador-flux-restantes-v425')&&read('docs/V427-SDXL-GALERIA-MELHORAR.md').includes('img2img')&&read('training/fila-kaggle/aluno-fila.ipynb').includes('sourceId')&&api.includes('source_id'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 

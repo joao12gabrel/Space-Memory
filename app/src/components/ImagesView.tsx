@@ -32,6 +32,7 @@ import { inspectUpload } from '../services/uploadGuard';
 import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSystem';
 import { ImageStudioSd } from './ImageStudioSd'; // estudio-imagem-sd-v385
 import { importImageInbox } from '../services/imageInbox'; // galeria-selecionar-autoimport-v415
+import { buildSdxlImproveRequest, enqueueImageRequest, isSdxlGalleryItem, queueHonestNote } from '../services/imageQueue'; // sdxl-galeria-melhorar-v427
 import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
@@ -170,6 +171,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [inboxNotice, setInboxNotice] = useState('');
+  const [sdxlBusyId, setSdxlBusyId] = useState<string | null>(null); // v427
   const inboxBusyRef = useRef(false);
   const galleryRef = useRef(gallery); galleryRef.current = gallery;
   const toggleSelected = (id: string) => setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
@@ -205,6 +207,22 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     window.addEventListener('focus', onVis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('focus', onVis); };
   }, []);
+  // sdxl-galeria-melhorar-v427: empurrão intermédio — nova geração SDXL a
+  // partir do prompt/metadados; original intacta, resultado ligado a ela.
+  const improveWithSdxl = async (item: GalleryItem) => {
+    if (sdxlBusyId) return;
+    setSdxlBusyId(item.id);
+    try {
+      const queued = await enqueueImageRequest(
+        { serverUrl: settings.renderApiUrl, token: settings.renderToken },
+        buildSdxlImproveRequest(item));
+      setFolderNotice(queued
+        ? '🎓 Melhorar com SDXL: pedido na fila Kaggle. A original fica intacta; a melhoria volta sozinha à Galeria ligada a ela (nova geração do prompt, não edição de píxeis).'
+        : queueHonestNote('not-configured'));
+    } catch (e) {
+      setFolderNotice(queueHonestNote('error', e instanceof Error ? e.message : 'erro'));
+    } finally { setSdxlBusyId(null); }
+  };
   // popup-apagar-profissional-v160: nada do confirm feio do navegador.
   const [pendingDelete, setPendingDelete] = useState<
     | { kind: 'item'; id: string; name: string }
@@ -835,6 +853,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       )}
                       {(()=>{const ratio=imgRatios[item.id]||(item.width&&item.height?item.width/item.height:1);const cw=ratio>=1?100:100*ratio;const ch=ratio>=1?100/ratio:100;const ox=(100-cw)/2;const oy=(100-ch)/2;const pos=(ax:number,ay:number)=>({left:`${ox+(ax/100)*cw}%`,top:`${oy+(ay/100)*ch}%`});return <>{(item.captchaAnnotations||[]).map(a=><span key={a.id} title={`${a.label} (${a.correct?'certo':'corrigido'})`} className={`absolute w-5 h-5 -ml-2.5 -mt-2.5 rounded-full border-2 border-white text-[10px] font-bold flex items-center justify-center ${a.correct?'bg-emerald-500 text-zinc-950':'bg-red-500 text-white'}`} style={pos(a.x,a.y)}>✓</span>)}{captcha[item.id] && <span className="absolute w-6 h-6 -ml-3 -mt-3 rounded-full bg-sky-400 border-2 border-white" style={pos(captcha[item.id].x,captcha[item.id].y)} />}</>;})()}
                       {selectMode && <span aria-hidden className={`absolute top-1.5 right-1.5 w-12 h-12 rounded-full border-2 flex items-center justify-center text-xl font-black pointer-events-none ${selectedIds.includes(item.id) ? 'bg-sky-400 border-sky-200 text-zinc-950' : 'bg-black/60 border-white/70 text-white'}`}>{selectedIds.includes(item.id) ? '✓' : ''}</span>}
+                      {isSdxlGalleryItem(item) && <span className="absolute top-1.5 left-1.5 text-[10px] font-black bg-violet-500 text-white px-2 py-1 rounded-full pointer-events-none shadow">🎓 SDXL · Kaggle</span>}
                       <span className="absolute bottom-1.5 left-1.5 flex gap-1 pointer-events-none">
                         {item.feedback === 'ok' && <span className="text-[10px] font-black bg-emerald-500 text-zinc-950 px-1.5 py-0.5 rounded-full">✓ BOM</span>}
                         {item.feedback === 'nok' && <span className="text-[10px] font-black bg-red-500 text-white px-1.5 py-0.5 rounded-full">✗ MAU</span>}
@@ -953,6 +972,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                         </button>
                       </div>
 
+                      <button type="button" disabled={sdxlBusyId === item.id} onClick={() => void improveWithSdxl(item)}
+                        title="Nova geração SDXL no Kaggle a partir do prompt desta imagem; original intacta"
+                        className="w-full min-h-[48px] rounded-xl bg-violet-500/20 border border-violet-400/40 text-violet-100 text-xs font-black disabled:opacity-50">
+                        {sdxlBusyId === item.id ? '🎓 A enfileirar SDXL…' : '🎓 Melhorar com SDXL'}
+                      </button>
                       {projects.length > 1 && (
                         <div>
                           <button type="button" aria-label="Mover imagem para pasta" aria-expanded={moveMenuFor === item.id}

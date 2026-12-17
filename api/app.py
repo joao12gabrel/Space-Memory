@@ -579,7 +579,7 @@ def _image_cleanup(store):
     store["image_inbox"] = kept
     return kept
 def _image_public(it):
-    return {k: it.get(k) for k in ("id","request_id","title","prompt","model","format","cfg","seed","size","content_type","created_at")}
+    return {k: it.get(k) for k in ("id","request_id","title","prompt","model","format","cfg","seed","size","content_type","created_at","source_id","source_title")}  # sdxl-galeria-melhorar-v427
 def _image_kind(data):
     if data[:8] == b"\x89PNG\r\n\x1a\n": return "png", "image/png"
     if data[:3] == b"\xff\xd8\xff": return "jpg", "image/jpeg"
@@ -599,7 +599,7 @@ def _image_requests_cleanup(store):
     store["image_requests"] = kept
     return kept
 def _image_request_public(it):
-    return {k: it.get(k) for k in ("id","prompt","negative","format","cfg","seed","model","title","status","created_at")}
+    return {k: it.get(k) for k in ("id","prompt","negative","format","cfg","seed","model","title","status","created_at","source_id","source_title")}  # sdxl-galeria-melhorar-v427
 def _video_kind(data):
     if len(data) > 12 and data[4:8] == b"ftyp": return "mp4", "video/mp4"
     if data[:4] == b"\x1a\x45\xdf\xa3": return "webm", "video/webm"
@@ -793,6 +793,7 @@ class Handler(BaseHTTPRequestHandler):
                         "request_id": q("requestId", 80), "title": q("title", 120),
                         "prompt": q("prompt", 500), "model": q("model", 60),
                         "format": q("format", 20), "cfg": q("cfg", 10), "seed": q("seed", 20),
+                        "source_id": q("sourceId", 120), "source_title": q("sourceTitle", 120),
                         "size": len(raw), "content_type": ctype, "created_at": time.time()}
                 store["image_inbox"] = [item] + _image_items(store)
                 _image_cleanup(store)
@@ -872,6 +873,8 @@ class Handler(BaseHTTPRequestHandler):
                             "cfg": max(1.0, min(15.0, cfg)), "seed": seed,
                             "model": str(data.get("model") or "sd15")[:30],
                             "title": str(data.get("title") or prompt)[:120],
+                            "source_id": str(data.get("source_id") or "")[:120],
+                            "source_title": str(data.get("source_title") or "")[:120],
                             "status": "fila", "created_at": time.time()}
                     store["image_requests"] = [item] + items
                     _image_requests_cleanup(store); save_store(store)

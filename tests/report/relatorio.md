@@ -1,12 +1,80 @@
 # Teste Space Memory v166
 
-✅ 148 · ❌ 0
+✅ 216 · ❌ 0
 
-- ✅ Versão v201 visível
+- ✅ Videos estudio composer v367
+- ✅ Imagens layout limpo v387
+- ✅ Chat sem jogo Imagens SD unico v388
+- ✅ Imagem só Cloudflare v406
+- ✅ Chat imagem direta v397
+- ✅ Comparação FLUX Kaggle v407
+- ✅ Sem OVH imagem v406
+- ✅ Cloudflare FLUX v406
+- ✅ Chat fluido snake v402
+- ✅ Download Leve inline v401
+- ✅ Download OVH video antigo v400
+- ✅ Chat miniatura Cloudflare v406
+- ✅ Imagem falhas teste v398
+- ✅ Compressao modelos telemovel v396
+- ✅ Imagem leve timestep compressao v395
+- ✅ Imagem leve telemovel v394
+- ✅ Imagem direta prompt validado v393
+- ✅ LCM rapido v391
+- ✅ Galeria estudio v390
+- ✅ Token uma vez lote v389
+- ✅ SD prompt PT-EN v386
+- ✅ Estudio imagem SD v385
+- ✅ Video notificacoes v384
+- ✅ Token recetor auth v383
+- ✅ Videos modelos ideias mobile v382
+- ✅ Videos estudio limpo aprendizagem v381
+- ✅ Video WebGPU prototipo v380
+- ✅ Video on-device roadmap v379
+- ✅ Video geracao real v378 sem zoom
+- ✅ Video mobile presets v376
+- ✅ Space Memory Video modulo proprio v375
+- ✅ Space Memory Video nosso gerador v374
+- ✅ Recetor video Render visivel v373
+- ✅ Video recetor automatico v372
+- ✅ Videos fluxo corrigido v371
+- ✅ Harness variantes licao v370
+- ✅ Videos melhorar prompt v369
+- ✅ Videos estudio chat v365
+- ✅ Videos estudio texto imagem v362
+- ✅ Sem residuos jogo v364
+- ✅ Video no chat v363
+- ✅ Videos rascunhos biblioteca v361
+- ✅ Pesca plataformas formas v347
+- ✅ Sem sobreposicao teclado v337
+- ✅ UX telemovel ecra pequeno v349
+- ✅ Lista UX teste passo v343
+- ✅ Referencias imagem sem geracao v342
+- ✅ Memoria imagens chat v340
+- ✅ Imagem chat candidatas v339
+- ✅ Falhas telemovel v338
+- ✅ Menu lateral profissional v336
+- ✅ Refinamento cena sem heranca confianca v314
+- ✅ Morte queda vitoria genero v313
+- ✅ Placas nome vida inimigos v312
+- ✅ Luta rondas genero puro HUD limpo noite v311
+- ✅ Blueprint editável + versões + defaults v305
+- ✅ FPS vida + IAs especializadas + autoaprendizagem v298
+- ✅ Acessorios genero orientacao HUD armas chat v310
+- ✅ Sem efeitos chao constantes v299
+- ✅ Cidade viva + trânsito NPC + Yuka/BVH v297
+- ✅ Endless runner logicas genero v318
+- ✅ Terror tower defense v316
+- ✅ HUD shooter armas municoes v315
+- ✅ Versão atual coerente (appVersion=version.json=CURRENT)
+- ✅ Blueprint manda cena v253
+- ✅ ECS blueprint fontes v252
+- ✅ Rota criação jogo v251
 - ✅ Resposta sem clutter v117
 - ✅ Compositor largura total botões abaixo v114
 - ✅ Página principal compacta v113
-- ✅ Index React v201
+- ✅ Index React versão atual
+- ✅ Mediabunny WebCodecs fotogramas v248
+- ✅ Video referencia captura v247
 - ✅ Chat estilo ChatGPT v117
 - ✅ Teclado visualViewport v117
 - ✅ Chat Básico/Médio/Super
@@ -15,7 +83,7 @@
 - ✅ Citar/responder mensagem
 - ✅ Pesquisa + YouTube aprendizagem
 - ✅ Projetos/regras/memória
-- ✅ Imagem real OVH/Kavel/AI Horde
+- ✅ Imagem só Cloudflare
 - ✅ Sem imagem programada v137
 - ✅ Galeria + editor por imagem
 - ✅ Definições chaves/testador/Kaggle
@@ -104,7 +172,7 @@
 - ✅ Editor sem ecrã preto + error boundary v145
 - ✅ Limpeza neve/residuos + contorno fino v147
 - ✅ Fundo IA leve U2Netp + Poof opcional v148
-- ✅ Imagem Horde fila 3min leve + HF honesto v149
+- ✅ Sem Horde/OVH v404
 - ✅ Desenho zoom pinch/pan + auto-corrigir forma + sem traço null v150
 - ✅ Desenho guardar com foto sem branco v151
 - ✅ Trace zoom visível + final PNG/JPG v152
@@ -154,3 +222,100 @@
 - ✅ Ideias jogo sprites assets chat v199
 - ✅ Fisicas terreno camara sprites 3IAs v200
 - ✅ Controles generos fontes jogo animacao IA v201
+- ✅ Motor realista WebGL Godot v202
+- ✅ SceneDocument CommandBus GLB preflight credits v203
+- ✅ Audio skill adaptativa fontes unificadas ceu sol v205
+- ✅ GLB endireitar camara closeup audio v205
+- ✅ Scroll fim menu viewport proporcao auditoria v206
+- ✅ Auditoria total v207 chat imagens jogo api
+- ✅ Three.js GLB texturas skinning terreno HD v208
+- ✅ Chat limpo projeto automatico galeria overflow v208
+- ✅ Efeitos explosao queda particulas musica livre modelacao codigo v209
+- ✅ React 321 duplicado ThreeViewport sem lazy v209
+- ✅ Galeria sem Est swipe projetos icone v210
+- ✅ Botoes novo mapa GLB visivel v211
+- ✅ Preview Three.js personagem mapa realista v212
+- ✅ Camara retorno animacoes pes v213
+- ✅ Animacoes genero rig arma chute vida v214
+- ✅ Camara segue frente tras toast v215
+- ✅ Chat criador sandbox personagem em pe v216
+- ✅ Skill criador jogos zero fontes datasets imagem v217
+- ✅ Game Chat logica ilimitada moedas menus GPS minimapa v218
+- ✅ Andar realista bracos pes poeira sons v219
+- ✅ Jogador animado NPC inimigos spawn v220
+- ✅ Agua fisica lava vulcao gelo poeiras v222
+- ✅ Comandos ecra troca arma personagem chuva v223
+- ✅ Espectador sistemas tradicionais v224
+- ✅ Biomas zonas sem chip v221
+- ✅ NPC IA local menus agua controlos v225
+- ✅ Agua real todos GLB cara heroi chat opcional v226
+- ✅ Soco fisica sem atravessar vida HUD opcional v227
+- ✅ GLB NPC inimigo heroi bracos swipe camara v228
+- ✅ Skins acessorios armas veiculos fontes GLB v229
+- ✅ Swipe opcional lava mortal agua aviso v230
+- ✅ Sem mensagem obstaculo afogar peito teclado heroi rampas v231
+- ✅ Morte mensagens contagem publico v232
+- ✅ Rapier KayKit Kenney v233
+- ✅ Pes chao personagens variados export PWA APK v234
+- ✅ Imagem personagem nome vida vista cover feedback v235
+- ✅ Swipe animais semaforos som espacial v236
+- ✅ Casas portas escadas subterraneo folego missoes projeto v237
+- ✅ Memoria semantica Recast mapa projeto partilha v238
+- ✅ Auditoria seguranca boas-vindas chaves v239
+- ✅ Fluxo mensagem formatacao galeria sem fugas v240
+- ✅ Aprendizagem feedback distilacao Kaggle v241
+- ✅ XSS CSP cofre token pessoa v243
+- ✅ Bloqueio APK executaveis uploads sandbox v244
+- ✅ Guarda codigo jogo malicioso v243
+- ✅ Horizontal cheats projetos remix v245
+- ✅ Horizontal todas paginas fluxo cobra v249
+- ✅ XSS CSP cofre token pessoa v243
+- ✅ Horizontal cheats projetos remix v245
+- ✅ Gerar mapa vida texturas sem placeholder v301
+- ✅ Velocidade viva deslizar natural vida aberta voxel chunks v303
+- ✅ Pesquisa SerpApi IA HUD essencial aprende v302
+- ✅ Referencias visuais genero comparacao cena v306
+- ✅ SerpApi pesquisa fontes v289
+- ✅ Etiquetas contagens perguntas Minecraft futebol v290
+- ✅ Híbrido Minecraft futebol cena controlos fontes v291
+- ✅ Rotulos ambiente real sobrevivencia ondas sem perguntas v295
+- ✅ IA Super confianca verificada v296
+- ✅ Snapshot rollback hibrido v294
+- ✅ Arena FPS mapa genero hibrido v293
+- ✅ Híbrido triplo Minecraft futebol shooter v292
+- ✅ Minecraft futebol negacoes v288
+- ✅ Hibrido visual codigo sugestoes um clique v287
+- ✅ Kart plataformas futebol camara HUD v286
+- ✅ Pesca cabecalho/fontes v285
+- ✅ Blueprint sem heranca + feedback + Knight ranking v284
+- ✅ Texturas objeto personagem genero v320
+- ✅ SerpApi usar mais orcamento estudo v322
+- ✅ Dessincronia chat estudio correcao projeto v321
+- ✅ Regras categoria aprendizagem permanente v319
+- ✅ Painel Studio essencial sem duplicados v307
+- ✅ Desenho app inteira v330
+- ✅ Terror/esconde visual v332
+- ✅ Voxel/Minecraft câmara+cenário v333
+- ✅ Fluxos menus correção v351
+- ✅ Cena limpa género v352
+- ✅ Enquadramento HUD placas v355
+- ✅ Aba Videos modelos abertos v357
+- ✅ Videos design notebook v359
+- ✅ Videos miniatura retencao v360
+- ✅ Sem Jogo foco video v358
+- ✅ Fluidez FPS adaptativa v356
+- ✅ Orcamento cena telemovel v354
+- ✅ Identidade capacidades chat v353
+- ✅ Menus pesquisa botoes chat v335
+- ✅ Responsivo Android v334
+- ✅ Desenho manual casa v331
+- ✅ Contrato genero autoridade local hash cascata v329
+- ✅ Completar contorno fundo v328
+- ✅ Falhas visuais vista escala placas camara v327
+- ✅ Imagens chat texto v326
+- ✅ Fontes dados jogos auditadas v324
+- ✅ Base dados jogos referencias vida assets v323
+- ✅ Coerencia chat datasets v408
+- ✅ Chat A/B Dual preferencia v409
+- ✅ PDF pesquisa fontes v410
+- ✅ Sandbox multi design rapido v411

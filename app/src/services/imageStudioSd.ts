@@ -160,6 +160,12 @@ export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: b
     const change = clean(t.replace(/^(por favor[, ]*)?(recria|refaz|reproduz|muda|troca|transforma)\s+(esta\s+)?(imagem|foto)?\s*/i, ''));
     return { prompt: change && !/^igual/i.test(change) ? `recreate the attached image with this change: ${change}` : 'recreate the attached image, same subject, composition and style, higher quality', format, fromImage: true };
   }
+  // sdxl-galeria-melhorar-v427: «melhora esta imagem com SDXL» / «só com a nossa»
+  if (/(melhor\w*|corrige|empurr\w*)/i.test(t) && /(sdxl|a nossa|kaggle)/i.test(t) && /(imagem|foto|esta|isto)/i.test(t)) {
+    const rest = clean(t.replace(/^(por favor[, ]*)?(melhora|melhorar|corrige|corrigir|dá um empurrão a|da um empurrao a)\s+(esta\s+)?(imagem|foto)?\s*/i, '')
+      .replace(/\b(com|pelo|no|na)\s+(o\s+|a\s+)?(sdxl|nossa|kaggle)\b/gi, ''));
+    return { prompt: rest && rest.length > 3 ? rest : 'melhora esta imagem', format, fromImage: !!opts?.hasImageAttachment };
+  }
   const explicit = /(stable diffusion|\bSD1\.5\b|est[úu]dio (de )?imagem|gera(r)? (uma )?imagem (no|com|pelo) (SD|stable))/i.test(t);
   const natural = /^(por favor[, ]*)?(cria|criar|gera|gerar|faz|fazer|desenha|desenhar|quero|queria)\s+(uma\s+|um\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\b/i.test(t)
     || /^(por favor[, ]*)?(cria|gera|faz)\s+.{3,}\b(imagem|foto)\b/i.test(t)

@@ -20,13 +20,13 @@ export function nextChatImageEngine(e: ChatImageEngine): ChatImageEngine {
 }
 export const CHAT_IMAGE_ENGINE_LABEL: Record<ChatImageEngine, string> = {
   flux: '🎨 FLUX',
-  kaggle: '🎨 A nossa',
+  kaggle: '🎨 SDXL',
   ambas: '🎨 Ambas',
 };
 export function engineFromPrompt(text: string): ChatImageEngine | null {
   const t = ` ${text.toLowerCase()} `;
   if (/\b(as duas|os dois|ambas|ambos|compar\w*|professor e (o )?aluno|flux e (a nossa|kaggle)|kaggle e (o )?flux)\b/.test(t)) return 'ambas';
-  if (/\b(só a nossa|so a nossa|com a nossa|na nossa|nosso modelo|modelo nosso|kaggle|aluno)\b/.test(t)) return 'kaggle';
+  if (/\b(só a nossa|so a nossa|com a nossa|na nossa|nosso modelo|modelo nosso|kaggle|aluno|sdxl)\b/.test(t)) return 'kaggle'; // sdxl-galeria-melhorar-v427
   if (/\b(só o flux|so o flux|com o flux|no flux|flux|professor|cloudflare)\b/.test(t)) return 'flux';
   return null;
 }
@@ -36,6 +36,8 @@ export function resolveChatImageEngine(text: string): ChatImageEngine {
 export function validateChatImageEngineV417(): boolean {
   return engineFromPrompt('cria um gato só com a nossa') === 'kaggle'
     && engineFromPrompt('cria um gato no Kaggle') === 'kaggle'
+    && engineFromPrompt('melhora esta imagem com SDXL') === 'kaggle'
+    && engineFromPrompt('cria um gato só com a nossa') === 'kaggle'
     && engineFromPrompt('cria um gato só com o FLUX') === 'flux'
     && engineFromPrompt('cria um gato com as duas') === 'ambas'
     && engineFromPrompt('compara professor e aluno: um gato') === 'ambas'

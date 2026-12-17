@@ -9,6 +9,7 @@ import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from './vi
 export interface InboxImageMeta {
   id: string; request_id?: string; title?: string; prompt?: string;
   model?: string; format?: string; seed?: string; size?: number; created_at?: number;
+  source_id?: string; source_title?: string; // v427 melhoria ligada à original
 }
 
 export const IMAGE_INBOX_AUTOIMPORT_V415 = 'galeria-selecionar-autoimport-v415';
@@ -38,10 +39,10 @@ export function inboxMetaToGalleryItem(meta: InboxImageMeta, dataUrl: string, pr
     id: inboxGalleryId(meta.id), projectId,
     prompt,
     name: (meta.title || prompt).slice(0, 60),
-    mode: 'real', provider: isSdxl ? 'Kaggle · SDXL aberto (aluno)' : 'Kaggle · Stable Diffusion aberto (aluno)',
+    mode: 'real', provider: isSdxl ? 'SDXL · Kaggle (aluno aberto)' : 'Kaggle · Stable Diffusion aberto (aluno)', // sdxl-galeria-melhorar-v427
     imageUrl: dataUrl, createdAt: Date.now(), width: dims[0], height: dims[1],
-    sourceKind: 'generated', tags: [isSdxl ? 'kaggle-sdxl' : 'kaggle-sd', 'recetor-render', IMAGE_INBOX_AUTOIMPORT_V415],
-    description: `Chegou sozinha pelo recetor Render (/image/inbox)${meta.seed ? ` · seed ${meta.seed}` : ''}`,
+    sourceKind: 'generated', tags: [isSdxl ? 'kaggle-sdxl' : 'kaggle-sd', 'recetor-render', IMAGE_INBOX_AUTOIMPORT_V415, ...(meta.source_id ? [`melhoria-de:${meta.source_id}`] : [])],
+    description: `Chegou sozinha pelo recetor Render (/image/inbox)${meta.seed ? ` · seed ${meta.seed}` : ''}${meta.source_id ? ` · melhoria SDXL da imagem original «${meta.source_title || meta.source_id}» (original intacta)` : ''}`,
     license: isSdxl ? 'CreativeML OpenRAIL++-M (SDXL base 1.0)' : 'CreativeML OpenRAIL-M (SD1.5)', learningStatus: 'pending',
   };
 }
@@ -88,9 +89,9 @@ export function validateImageInboxAutoImportV415(): boolean {
 
 export function validateInboxSdxlMetaV426(): boolean {
   const item = inboxMetaToGalleryItem(
-    { id: 'x1', title: 'uma banana numa mesa', prompt: 'a banana on a table', model: 'sdxl-kaggle-aluno', format: 'quadrado', seed: '42' },
+    { id: 'x1', title: 'Melhoria SDXL · uma banana numa mesa', prompt: 'a banana on a table', model: 'sdxl-kaggle-aluno', format: 'quadrado', seed: '42', source_id: 'img_orig', source_title: 'banana' },
     'data:image/png;base64,AA', 'p1');
-  return item.provider.includes('SDXL') && item.width === 1024
+  return item.provider.includes('SDXL · Kaggle') && item.width === 1024 && (item.tags || []).some((t) => t === 'melhoria-de:img_orig')
     && (item.name||'').includes('banana') && item.prompt.includes('banana')
     && (item.license||'').includes('OpenRAIL++');
 }

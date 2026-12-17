@@ -8,7 +8,7 @@ import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
-import { enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420
+import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
@@ -1392,7 +1392,10 @@ export default function App() {
       // (/image/requests); com a sessão Kaggle ligada o aluno gera e a
       // imagem entra sozinha na Galeria pelo recetor. Sem token/servidor
       // diz-se honestamente — nunca «pedido criado» a fingir.
-      const imgEngine = chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
+      // sdxl-galeria-melhorar-v427: «melhora esta imagem com SDXL» enfileira
+      // SDXL mesmo com foto anexada / última da Galeria; original intacta.
+      const sdxlImprove = /(melhor\w*|corrige|empurr\w*)/i.test(text) && /(sdxl|a nossa|kaggle)/i.test(text);
+      const imgEngine = sdxlImprove ? 'kaggle' : chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
       let queueNote = '';
       if (imgEngine === 'kaggle' || imgEngine === 'ambas') {
         const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
@@ -1400,16 +1403,21 @@ export default function App() {
         let queued: Awaited<ReturnType<typeof enqueueImageRequest>> = null;
         let queueError = '';
         try {
+          const latestGallery = [...gallery].sort((a, b) => b.createdAt - a.createdAt)[0];
           queued = await enqueueImageRequest(
             { serverUrl: settings.renderApiUrl, token: settings.renderToken },
-            { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, model: 'sdxl', title: chatSd.prompt });
+            sdxlImprove && !sdImgAtt && latestGallery
+              ? buildSdxlImproveRequest(latestGallery)
+              : sdxlImprove
+                ? { ...buildSdxlImproveRequest({ id: 'chat-anexo', prompt: improved.prompt, name: chatSd.prompt }), sourceId: undefined, sourceTitle: chatSd.prompt }
+                : { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, model: 'sdxl', title: chatSd.prompt });
         } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
         queueNote = queueHonestNote(queued ? 'queued' : queueError ? 'error' : 'not-configured', queueError);
         if (imgEngine === 'kaggle') {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
             providerLabel: 'Imagem · a nossa (Kaggle SDXL)',
-            content: `🎨 Só **a nossa** (SDXL no Kaggle), sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
+            content: sdxlImprove ? `🎓 **Melhorar com SDXL** (Kaggle, sem gastar FLUX): nova geração a partir do prompt/metadados, original intacta e resultado ligado a ela na Galeria. Honesto: ainda não é edição img2img dos mesmos píxeis.\n\n${queueNote}` : `🎨 Só **a nossa** (SDXL no Kaggle), sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
             suggestions: ['abre a aba Imagens', 'cria um gato com as duas'],
           }]);
           return;

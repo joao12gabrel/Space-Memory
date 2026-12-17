@@ -1,11 +1,341 @@
 {
-  "at": "2026-12-15T06:48:14.232Z",
-  "version": "v207",
-  "pass": 158,
+  "at": "2026-12-17T21:24:17.544Z",
+  "version": "v427",
+  "pass": 267,
   "fail": 0,
   "results": [
     {
-      "name": "Versão v207 visível",
+      "name": "Videos estudio composer v367",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagens layout limpo v387",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat sem jogo Imagens SD unico v388",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem só Cloudflare v406",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat imagem direta v397",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Comparação FLUX Kaggle v407",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem OVH imagem v406",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cloudflare FLUX v406",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat fluido snake v402",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Download Leve inline v401",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Download OVH video antigo v400",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat miniatura Cloudflare v406",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem falhas teste v398",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Compressao modelos telemovel v396",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem leve timestep compressao v395",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem leve telemovel v394",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem direta prompt validado v393",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "LCM rapido v391",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria estudio v390",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Token uma vez lote v389",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SD prompt PT-EN v386",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estudio imagem SD v385",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video notificacoes v384",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Token recetor auth v383",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos modelos ideias mobile v382",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos estudio limpo aprendizagem v381",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video WebGPU prototipo v380",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video on-device roadmap v379",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video geracao real v378 sem zoom",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video mobile presets v376",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Space Memory Video modulo proprio v375",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Space Memory Video nosso gerador v374",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Recetor video Render visivel v373",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video recetor automatico v372",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos fluxo corrigido v371",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Harness variantes licao v370",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos melhorar prompt v369",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos estudio chat v365",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos estudio texto imagem v362",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem residuos jogo v364",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video no chat v363",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos rascunhos biblioteca v361",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesca plataformas formas v347",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem sobreposicao teclado v337",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UX telemovel ecra pequeno v349",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Lista UX teste passo v343",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Referencias imagem sem geracao v342",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Memoria imagens chat v340",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem chat candidatas v339",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Falhas telemovel v338",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Menu lateral profissional v336",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Refinamento cena sem heranca confianca v314",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Morte queda vitoria genero v313",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Placas nome vida inimigos v312",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Luta rondas genero puro HUD limpo noite v311",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Blueprint editável + versões + defaults v305",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "FPS vida + IAs especializadas + autoaprendizagem v298",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Acessorios genero orientacao HUD armas chat v310",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem efeitos chao constantes v299",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cidade viva + trânsito NPC + Yuka/BVH v297",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Endless runner logicas genero v318",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Terror tower defense v316",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "HUD shooter armas municoes v315",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
+      "ok": true,
+      "detail": "v427"
+    },
+    {
+      "name": "Blueprint manda cena v253",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "ECS blueprint fontes v252",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Rota criação jogo v251",
       "ok": true,
       "detail": ""
     },
@@ -25,7 +355,17 @@
       "detail": ""
     },
     {
-      "name": "Index React v207",
+      "name": "Index React versão atual",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Mediabunny WebCodecs fotogramas v248",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Video referencia captura v247",
       "ok": true,
       "detail": ""
     },
@@ -70,7 +410,7 @@
       "detail": ""
     },
     {
-      "name": "Imagem real OVH/Kavel/AI Horde",
+      "name": "Imagem só Cloudflare",
       "ok": true,
       "detail": ""
     },
@@ -515,7 +855,7 @@
       "detail": ""
     },
     {
-      "name": "Imagem Horde fila 3min leve + HF honesto v149",
+      "name": "Sem Horde/OVH v404",
       "ok": true,
       "detail": ""
     },
@@ -791,6 +1131,211 @@
     },
     {
       "name": "Auditoria total v207 chat imagens jogo api",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Three.js GLB texturas skinning terreno HD v208",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat limpo projeto automatico galeria overflow v208",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Efeitos explosao queda particulas musica livre modelacao codigo v209",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "React 321 duplicado ThreeViewport sem lazy v209",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria sem Est swipe projetos icone v210",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Botoes novo mapa GLB visivel v211",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Preview Three.js personagem mapa realista v212",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Camara retorno animacoes pes v213",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Animacoes genero rig arma chute vida v214",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Camara segue frente tras toast v215",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat criador sandbox personagem em pe v216",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Skill criador jogos zero fontes datasets imagem v217",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Game Chat logica ilimitada moedas menus GPS minimapa v218",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Andar realista bracos pes poeira sons v219",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Jogador animado NPC inimigos spawn v220",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agua fisica lava vulcao gelo poeiras v222",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Comandos ecra troca arma personagem chuva v223",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Espectador sistemas tradicionais v224",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biomas zonas sem chip v221",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "NPC IA local menus agua controlos v225",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agua real todos GLB cara heroi chat opcional v226",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Soco fisica sem atravessar vida HUD opcional v227",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "GLB NPC inimigo heroi bracos swipe camara v228",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Skins acessorios armas veiculos fontes GLB v229",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Swipe opcional lava mortal agua aviso v230",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem mensagem obstaculo afogar peito teclado heroi rampas v231",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Morte mensagens contagem publico v232",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Rapier KayKit Kenney v233",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pes chao personagens variados export PWA APK v234",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem personagem nome vida vista cover feedback v235",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Swipe animais semaforos som espacial v236",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Casas portas escadas subterraneo folego missoes projeto v237",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Memoria semantica Recast mapa projeto partilha v238",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Auditoria seguranca boas-vindas chaves v239",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fluxo mensagem formatacao galeria sem fugas v240",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Aprendizagem feedback distilacao Kaggle v241",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "XSS CSP cofre token pessoa v243",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Bloqueio APK executaveis uploads sandbox v244",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Guarda codigo jogo malicioso v243",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Horizontal cheats projetos remix v245",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Horizontal todas paginas fluxo cobra v249",
       "ok": true,
       "detail": ""
     }

@@ -11,6 +11,7 @@ export const IMAGE_QUEUE_V417 = 'fila-kaggle-v417';
 export interface ImageQueueRequest {
   prompt: string; negative?: string; format?: string; cfg?: number;
   seed?: number; model?: string; title?: string;
+  sourceId?: string; sourceTitle?: string; // v427 melhoria ligada à original
 }
 export interface QueuedImageRequest extends ImageQueueRequest {
   id: string; status: string; created_at?: number;
@@ -38,6 +39,8 @@ export async function enqueueImageRequest(
       format: req.format || 'quadrado', cfg: req.cfg ?? 8,
       seed: req.seed ?? -1, model: req.model || 'sdxl',
       title: (req.title || req.prompt).slice(0, 120),
+      source_id: (req.sourceId || '').slice(0, 120),
+      source_title: (req.sourceTitle || '').slice(0, 120),
     }),
   });
   if (!res.ok) throw new Error(`Fila Render HTTP ${res.status}`);
@@ -70,4 +73,39 @@ export function validateSdxlAlunoV426(): boolean {
   return SDXL_ALUNO_V426.includes('v426') && KAGGLE_ALUNO_MODEL === 'sdxl'
     && queueHonestNote('queued').includes('Kaggle SDXL')
     && queueHonestNote('queued').includes('sessão Kaggle');
+}
+
+/** sdxl-galeria-melhorar-v427: SDXL visível na Galeria + empurrão intermédio.
+ * «Melhorar com SDXL» enfileira NOVA geração a partir do prompt/metadados
+ * da imagem (img2img de píxeis ainda não está ligado no ouvinte) — a
+ * original fica intacta e o resultado volta ligado a ela (source_id). */
+export const SDXL_GALERIA_V427 = 'sdxl-galeria-melhorar-v427';
+export function isSdxlGalleryItem(item: { provider?: string; tags?: string[] }): boolean {
+  return /sdxl/i.test(item.provider || '') || (item.tags || []).some((t) => /kaggle-sdxl|sdxl/i.test(t));
+}
+export function buildSdxlImproveRequest(item: {
+  id: string; prompt?: string; name?: string; visionTitle?: string;
+  recreationPrompt?: string; description?: string; width?: number; height?: number;
+}): ImageQueueRequest {
+  const base = (item.recreationPrompt || item.prompt || item.visionTitle || item.name || 'imagem').trim();
+  const title = (item.name || item.visionTitle || item.prompt || 'imagem').trim();
+  const format = item.width && item.height
+    ? (item.height > item.width * 1.1 ? 'retrato' : item.width > item.height * 1.1 ? 'paisagem' : 'quadrado')
+    : 'quadrado';
+  return {
+    prompt: `${base}. Improved version of the same scene and subject: correct composition, anatomy, hands and objects, natural light, sharper detail, clean background`.slice(0, 500),
+    negative: 'blurry, deformed, extra fingers, extra limbs, fused objects, watermark, text, low quality',
+    format, cfg: 7, seed: -1, model: 'sdxl',
+    title: `Melhoria SDXL · ${title}`.slice(0, 120),
+    sourceId: item.id, sourceTitle: title.slice(0, 120),
+  };
+}
+export function validateSdxlGaleriaV427(): boolean {
+  const req = buildSdxlImproveRequest({ id: 'img1', prompt: 'a banana on a table', name: 'banana numa mesa', width: 1024, height: 1024 });
+  return SDXL_GALERIA_V427.includes('v427') && req.model === 'sdxl'
+    && req.sourceId === 'img1' && (req.title || '').includes('Melhoria SDXL')
+    && req.prompt.includes('banana') && req.prompt.includes('hands')
+    && isSdxlGalleryItem({ provider: 'SDXL · Kaggle (aluno aberto)' })
+    && isSdxlGalleryItem({ provider: 'x', tags: ['kaggle-sdxl'] })
+    && !isSdxlGalleryItem({ provider: 'Cloudflare Workers AI · FLUX.1 schnell' });
 }
