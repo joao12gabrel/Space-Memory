@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Camera, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, ImagePlus, Library, ListVideo, PenLine, Plus, Sparkles, Square, CheckSquare, ThumbsDown, ThumbsUp, Trash2, Type, Upload, Wand2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { HarnessPanel } from './HarnessPanel'; // harness-variantes-licao-v370
 import type { GalleryItem } from '../types/spaceMemory';
 import {
   VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_STUDIO_IDEAS, videoStudioStages, VIDEO_LIBRARY_FILTERS, VIDEO_MODES, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, validateVideoMode, videoModeOf, videoTrainingSummary,
@@ -398,6 +399,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
             )}
           </div>
           <p className="text-[11px] text-zinc-500 -mt-1">{VIDEO_PROMPT_HELPER_NOTE}</p>
+          <HarnessPanel kind="video" prompt={prompt} onUse={(t) => { setPromptBefore(prompt); setPrompt(t); setMsg('🔁 Variante escolhida no prompt. Revê e guarda o pedido — isto não gerou vídeo.'); }} />
           <div aria-label="Sugestões para o prompt">
             <p className="text-[11px] font-black text-zinc-300 mb-1.5">Sugestões — toca para juntar ao prompt:</p>
             <div className="flex flex-wrap gap-1.5">

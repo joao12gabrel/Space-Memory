@@ -22,6 +22,7 @@ import { PROMPT_TEMPLATES, templateVariables, fillTemplate, loadCustomPromptTemp
 import { parseNaturalEdit, applyNaturalEdit } from '../services/naturalEdit';
 import { buildProjectIdeas, buildEditSuggestions } from '../services/projectIdeas';
 import { ConfirmDialog } from './ConfirmDialog'; // popup-apagar-profissional-v160
+import { HarnessPanel } from './HarnessPanel'; // harness-variantes-licao-v370
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
 import { downloadExactImage, downloadSvgExact } from '../services/exactImage'; // antes-depois-download-exato-v182
 import { displayGalleryTitle } from '../services/galleryTitle'; // v253 titulo PT
@@ -938,6 +939,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </div>
           )}
 
+          {prompt.trim() && <div className="max-h-[46dvh] overflow-y-auto"><HarnessPanel kind="imagem" prompt={prompt} onUse={setPrompt} /></div>}
           <div className="p-2 rounded-[24px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 space-y-2">
             <div className="flex items-end gap-1.5">
               <input ref={fileRef} type="file" accept="image/*" onChange={handleAttachRef} className="hidden" />
