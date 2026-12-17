@@ -850,13 +850,13 @@ export function groqModelOrder(settings: AppSettings): string[] {
   const legacy = !selected || /^llama-3\.[13]-/.test(selected);
   return Array.from(new Set([...(legacy ? [] : [selected]), ...GROQ_MODELS]));
 }
-export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','ovh','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const; // v399 ovh sem chave
+export const AUTO_PROVIDER_ORDER = ['gemini','gemma','openrouter','groq','sambanova','cohere','zro','nvidia','render','ollama','custom'] as const;
 
 // --- v88/v193: Dual AI / Gemini-Gemma 40-50%, outras IAs complementam sem limite artificial ---
 export type DualAiTier = 'simple' | 'medium' | 'complex';
-export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'ovh' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // v399 chat sem chave OVH anónimo // slm-api-v184
-export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','gemini','groq','openrouter','ovh','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // passos-vivos-chat-v193: Gemini entra cedo; SLM simples se ligado
-export const DUAL_AI_DEPRIORITIZED_ORDER: DualAiProvider[] = ['slm','groq','openrouter','ovh','sambanova','cohere','zro','nvidia','render','ollama','custom','gemini','gemma'];
+export type DualAiProvider = 'gemma' | 'openrouter' | 'groq' | 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'render' | 'ollama' | 'custom' | 'slm'; // slm-api-v184
+export const DUAL_AI_ECONOMY_ORDER: DualAiProvider[] = ['slm','gemini','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemma']; // passos-vivos-chat-v193: Gemini entra cedo; SLM simples se ligado
+export const DUAL_AI_DEPRIORITIZED_ORDER: DualAiProvider[] = ['slm','groq','openrouter','sambanova','cohere','zro','nvidia','render','ollama','custom','gemini','gemma'];
 export interface DualAiDecision { tier: DualAiTier; score: number; useGemmaFirst: boolean; order: DualAiProvider[]; reason: string; gemmaShare: number; }
 export function classifyDualAiRoute(input: { prompt: string; reasoningMode: ReasoningMode; correctionRequest?: boolean; hasAttachments?: boolean; hasSources?: boolean; saveGemma?: boolean; gemmaShare?: number; totalRequests?: number }): DualAiDecision {
   const prompt = input.prompt || '';
@@ -894,25 +894,15 @@ export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:
   return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model,label:`Gemma 4 ${model.includes('26b')?'26B A4B':'31B'} (AI Studio)`};
 }
 // --- v77: reservas grátis além de Groq/OpenRouter (Gemini/SambaNova/Cohere) ---
-export type ReserveKind = 'gemini' | 'ovh' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom' | 'slm'; // slm-api-v184
-// v399 chat normal sem chave: OVH AI Endpoints anónimo (sem conta/chave,
-// 2 pedidos/min/IP/modelo, CORS aberto, modelos abertos). Rotação de
-// modelos quando um bate 429. Limite honesto: não é ilimitado.
-export const OVH_ANON_CHAT_MODELS = ['laguna-xs-2.1','nemotron3-nano-30b','Mistral-Small-3.2-24B-Instruct-2506','Meta-Llama-3_3-70B-Instruct','gpt-oss-20b','gemma-4-26b-a4b','gpt-oss-120b','qwen3.6-35b-a3b'] as const; // v402 chat-fluido-sem-429-v402: 8 modelos abertos, rotação aleatória
-export const ovhAnonChatVersion = 'chat-sem-chave-ovh-v400';
-export const ovhAnonChatVersionV399 = 'chat-sem-chave-ovh-v399';
-export function validateOvhAnonChatV399(): boolean { return OVH_ANON_CHAT_MODELS.length>=3 && ovhAnonChatVersionV399.includes('v399'); }
-export const chatFluidoV402Version='chat-fluido-sem-429-v402';
-export function ovhAnonChatOrderV402(): string[] { const a=[...OVH_ANON_CHAT_MODELS]; const start=Math.floor(Math.random()*a.length); return [...a.slice(start),...a.slice(0,start)]; }
-export function friendlyChatFailureV402(): string { return 'Os modelos gratuitos estão ocupados neste minuto. Não perdi a tua mensagem — espera uns segundos e toca em enviar outra vez. Se tiveres uma chave grátis tua nas Definições, o chat fica mais fluido.'; }
-export function validateChatFluidoV402(): boolean { return OVH_ANON_CHAT_MODELS.length===8 && ovhAnonChatOrderV402().length===8 && !/HTTP|429/.test(friendlyChatFailureV402()) && chatFluidoV402Version.includes('v402'); }
+export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' | 'custom' | 'slm'; // slm-api-v184
+// v404 sem OVH: chat só com chaves do Joao (Google/Groq/OpenRouter/NVIDIA/reservas com chave).
+export const chatSemOvhV404='sem-ovh-v404';
+export function friendlyChatFailureV402(): string { return 'Os modelos das tuas chaves estão ocupados neste minuto. Não perdi a tua mensagem — espera uns segundos e toca em enviar outra vez.'; }
+export function validateChatFluidoV402(): boolean { return !/HTTP|429/.test(friendlyChatFailureV402()); }
 export function reserveRouteHeaders(rr:{key:string;headers?:Record<string,string>}): Record<string,string> {
-  // v400 OVH anónimo: Authorization Bearer anonymous dá 403; sem header é anónimo (429 se limite).
   return { 'Content-Type':'application/json', ...(rr.key ? { Authorization:`Bearer ${rr.key}` } : {}), ...(rr.headers||{}) };
 }
-export function validateOvhAnonChatV400(settings: AppSettings): boolean { const rr=reserveRoute(settings,'ovh'); return !!rr && rr.key==='' && !('Authorization' in reserveRouteHeaders(rr)) && ovhAnonChatVersion.includes('v400') && validateOvhAnonChatV399(); }
 export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOverride?: string): {url:string;key:string;model:string;label:string;headers?:Record<string,string>}|null {
-  if (kind==='ovh') { const model = OVH_ANON_CHAT_MODELS.includes(modelOverride as typeof OVH_ANON_CHAT_MODELS[number]) ? modelOverride! : OVH_ANON_CHAT_MODELS[0]; return {url:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',key:'',model,label:`OVH ${model} grátis sem chave (2/min)`}; }
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
   if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
@@ -939,7 +929,7 @@ export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOver
   }
   return null;
 }
-export const RESERVE_KINDS: ReserveKind[] = ['gemini','ovh','sambanova','cohere','zro','nvidia','custom','slm'];
+export const RESERVE_KINDS: ReserveKind[] = ['gemini','sambanova','cohere','zro','nvidia','custom','slm'];
 
 // --- v74: verificação silenciosa (sandbox + segundo modelo crítico) ---
 async function callVerifierModel(settings: AppSettings, primaryLabel: string, system: string, user: string, timeoutMs: number, signal?: AbortSignal, temperature = 0.1, maxTokens = 2000): Promise<{text:string;label:string}|null> {
@@ -988,7 +978,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
     if (got) return got;
   }
   // Reservas como crítico (se o rascunho não veio delas)
-  for (const kind of ['ovh','gemini','sambanova','zro','custom'] as ReserveKind[]) {
+  for (const kind of ['gemini','sambanova','zro','custom'] as ReserveKind[]) {
     if (left() < 2000) break;
     const rr = reserveRoute(settings, kind);
     if (!rr || primaryLabel.toLowerCase().includes(kind)) continue;
@@ -1569,17 +1559,15 @@ export async function sendChatMessage(params: {
       }
     }
 
-    if ((candidate === 'gemini' || candidate === 'ovh' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate) && !(hasVisionAttachments && candidate !== 'gemini' && candidate !== 'nvidia')) {
+    if ((candidate === 'gemini' || candidate === 'sambanova' || candidate === 'cohere' || candidate === 'zro' || candidate === 'nvidia' || candidate === 'custom' || candidate === 'slm') && !(candidate === 'gemini' && googleGeminiAttempted) && !isProviderCoolingDown(candidate) && !(hasVisionAttachments && candidate !== 'gemini' && candidate !== 'nvidia')) {
       // v99 NVIDIA: mesma chave, vários modelos trial. Com imagem só modelos
       // de visão; se um falhar/quota, troca para o próximo automaticamente.
       const visionUrls = (candidate==='nvidia' || candidate==='gemini') ? [...visionUrlsAll] : []; // v247+v155 visao incl. fotogramas
       const routes = candidate==='nvidia'
         ? nvidiaModelOrder(settings, visionUrls.length>0).map((m)=>reserveRoute(settings,'nvidia',m.id)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[]
-        : candidate==='ovh'
-          ? ovhAnonChatOrderV402().map((m)=>reserveRoute(settings,'ovh',m)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[] // v399 rotação 429 sem chave
-          : [reserveRoute(settings,candidate)].filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[];
+        : [reserveRoute(settings,candidate)].filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[];
       for (const rr of routes) {
-        onStatus?.(candidate==='ovh' ? 'A responder…' : `A tentar reserva grátis ${rr.label}…`);
+        onStatus?.(`A tentar ${rr.label}…`);
         const userPayload = visionUrls.length>0 ? [{type:'text',text:finalUserText||'Analisa estas imagens em português de Portugal.'},...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
         const res = await streamOpenAICompatibleChat({
           url: rr.url,
@@ -1593,7 +1581,7 @@ export async function sendChatMessage(params: {
         if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
         if (candidate === 'gemini') googleGeminiAttempted = true;
         failureReasons.push(candidate === 'gemini' ? describeGoogleAiError(rr.label, res.status, res.errorDetail) : res.status ? `${rr.label} HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : `${rr.label} sem resposta/CORS`);
-        if ((res.errorKind==='auth' && candidate !== 'ovh') || isOutOfBudget()) break; // v400 OVH 403/429 roda modelos
+        if (res.errorKind==='auth' || isOutOfBudget()) break;
       }
       if (routes.length) markProviderFailed(candidate, 30_000);
     }
@@ -1816,50 +1804,12 @@ async function generateRealImageFreeOnly(
 
   // v272 fila de imagem: sem espera duplicada Kavel+Render (mesmo servidor),
   // progresso com tempo decorrido e prazos por motor — nunca silêncio longo.
-  let engines = settings.imagePriority.filter((e, i, all) => !(e === 'render' && all.includes('kavel')) && all.indexOf(e) === i);
-  if (skipEnhance) { // v393 rota direta: OVH primeiro, AI Horde reserva sempre presente
-    engines = ['ovh', 'zimage', ...engines.filter((e) => e !== 'ovh' && e !== 'zimage' && e !== 'aihorde'), 'aihorde']; // v403 OVH -> Z-Image qualidade -> reservas
-  }
+  const engines = ['zimage'] as const; // v404 só ponte Z-Image automática (+ Leve local e SD.fr manual na UI); sem OVH/Kavel/Horde
   const queueStarted = Date.now();
   const queueNote = (label: string) => onProgress?.(`${label} · há ${Math.round((Date.now() - queueStarted) / 1000)}s na fila grátis (podes cancelar; se falhar digo o erro, sem desenho programado)`);
   for (const engine of engines) {
     if (signal?.aborted) {
       throw new DOMException('Geração cancelada.', 'AbortError');
-    }
-
-    if (engine === 'ovh') {
-      // OVH SDXL grátis sem chave, direto do telemóvel (quota por IP do Joao).
-      queueNote('A gerar imagem real grátis via OVH (1ª rota, até ~75s)');
-      // v393: limite anónimo 2/min — 429 espera e repete (não bloqueia à 2ª imagem)
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const res = await fetchWithTimeout('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: 'stable-diffusion-xl-base-v10', prompt, n: 1, size: '1024x1024', response_format: 'b64_json' }),
-          }, 75000, signal);
-          const data = await res.json().catch(() => ({} as any)) as any;
-          if (res.status === 429 && attempt < 2) {
-            const waitS = attempt === 0 ? 32 : 62;
-            for (let left = waitS; left > 0; left -= 8) {
-              if (signal?.aborted) throw new DOMException('Geração cancelada.', 'AbortError');
-              onProgress?.(`⏳ Limite grátis por minuto — a esperar ${left}s e repito sozinho (não precisas fazer nada)…`);
-              await new Promise((r) => setTimeout(r, Math.min(8000, left * 1000)));
-            }
-            continue;
-          }
-          if (!res.ok) throw new Error(`OVH HTTP ${res.status} ${String(data?.message || data?.error?.message || '').slice(0,120)}`);
-          const item = data?.data?.[0] || {};
-          const imageUrl = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
-          if (!imageUrl) throw new Error('OVH sem imagem na resposta');
-          return imageDone({ imageUrl, provider: 'SDXL aberto via OVH grátis (direto, sem token)', width: 1024, height: 1024, promptUsed: prompt });
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
-          if (attempt === 2 || !(err instanceof Error) || !/429/.test(err.message)) {
-            errors.push(err instanceof Error ? err.message : 'OVH indisponível');
-            break;
-          }
-        }
-      }
     }
 
     if (engine === 'zimage') {
@@ -1875,242 +1825,6 @@ async function generateRealImageFreeOnly(
       }
     }
 
-    if (engine === 'kavel' || engine === 'render') {
-      // Reserva no nosso servidor Render: Kavel -> AI Horde, freeOnly.
-      // Nunca cai para Cloudflare/Hugging Face/Meta nem rotas removidas.
-      queueNote('A tentar reserva grátis Kavel/AI Horde (até ~90s)');
-      try {
-        const base = (settings.renderApiUrl || '').replace(/\/$/, ''); // v239 sem servidor pessoal por omissao
-        if (!base) throw new Error('Sem servidor Render teu definido: reserva Kavel via servidor nao usada.');
-        const res = await fetchWithTimeout(`${base}/image`, {
-          method: 'POST', headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ prompt, quality: 'eco', ovh: false, kavel: true, freeOnly: true }),
-        }, 90000, signal);
-        const data = await res.json().catch(() => ({} as any)) as any;
-        if (!res.ok) throw new Error(String(data?.error || data?.message || `Render HTTP ${res.status}`).slice(0, 220));
-        const imageUrl = data.imageUrl || data.url || data.image || data.data?.[0]?.url;
-        if (!imageUrl) throw new Error('Reserva sem imagem na resposta');
-        return imageDone({ imageUrl, provider: String(data.provider || data.model || 'Kavel/AI Horde grátis'), width: 768, height: 768 });
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
-        errors.push(err instanceof Error ? err.message : 'Reserva indisponível');
-      }
-    }
-
-    if (engine === 'aihorde') {
-      // imagem-horde-hf-v149: AI Horde = fila de voluntários + kudos.
-      // Anónimo (0000000000) tem a prioridade mais baixa; não há nº fixo/dia,
-      // a espera depende de workers/modelo/fila. Modelos leves SD1.5 primeiro:
-      // SDXL/Albedo pedem kudos à cabeça e davam 403 no anónimo.
-      const hordeKey = settings.aiHordeKey?.trim() || '0000000000';
-      const anonymous = hordeKey === '0000000000';
-      onProgress?.(
-        anonymous
-          ? 'AI Horde: a entrar na fila gratuita (anónimo = prioridade mais baixa, pode demorar minutos)…'
-          : 'AI Horde: a entrar na fila gratuita com a tua chave (prioridade pelos teus kudos)…'
-      );
-      let jobId = '';
-      const cancelHordeJob = () => {
-        if (!jobId) return;
-        // Best-effort: liberta a fila se cancelarmos/desistirmos.
-        void fetch(`https://aihorde.net/api/v2/generate/status/${jobId}`, {
-          method: 'DELETE',
-          headers: { apikey: hordeKey, 'Client-Agent': 'SpaceMemory:3.0:personal-mobile' },
-          keepalive: true,
-        }).catch(() => undefined);
-      };
-      try {
-        const startRes = await fetchWithTimeout(
-          'https://aihorde.net/api/v2/generate/async',
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              apikey: hordeKey,
-              'Client-Agent': 'SpaceMemory:3.0:personal-mobile',
-            },
-            body: JSON.stringify({
-              prompt,
-              params: {
-                width: 512,
-                height: 512,
-                steps: 16,
-                n: 1,
-                sampler_name: 'k_euler_a',
-              },
-              models: ['Deliberate', 'Anything Diffusion', 'stable_diffusion'],
-              nsfw: false,
-              censor_nsfw: true,
-              slow_workers: true,
-              allow_downgrade: true,
-              r2: true,
-            }),
-          },
-          15000,
-          signal
-        );
-
-        const startData = (await startRes.json().catch(() => ({}))) as {
-          id?: string;
-          message?: string;
-          kudos?: number;
-        };
-        if (!startRes.ok || !startData.id) {
-          const detail = String(startData.message || '').slice(0, 160);
-          if (startRes.status === 403) {
-            errors.push(
-              `AI Horde recusou à entrada (403${detail ? `: ${detail}` : ''}). Normalmente é kudos insuficientes para o pedido; já usamos modelo leve 512px com allow_downgrade. Uma chave registada grátis melhora a prioridade.`
-            );
-          } else if (startRes.status === 429) {
-            errors.push('AI Horde: demasiados pedidos seguidos (429). Espera um pouco e tenta outra vez.');
-          } else {
-            errors.push(`AI Horde: HTTP ${startRes.status} ao entrar na fila${detail ? ` — ${detail}` : ''}`);
-          }
-          continue;
-        }
-
-        jobId = startData.id;
-        // Espera realista pela fila: até ~3 min, a mostrar posição/estimativa.
-        // Fila longa não é erro; o utilizador pode cancelar a qualquer momento.
-        const deadline = Date.now() + 120000; // v272 fila com prazo visível
-        let finished = false;
-        let faulted = false;
-        let lastQueue = '';
-        while (Date.now() < deadline) {
-          if (signal?.aborted) {
-            cancelHordeJob();
-            throw new DOMException('Geração cancelada.', 'AbortError');
-          }
-          await new Promise((r) => setTimeout(r, 3000));
-          if (signal?.aborted) {
-            cancelHordeJob();
-            throw new DOMException('Geração cancelada.', 'AbortError');
-          }
-          const checkRes = await fetchWithTimeout(
-            `https://aihorde.net/api/v2/generate/check/${jobId}`,
-            { headers: { 'Client-Agent': 'SpaceMemory:3.0:personal-mobile' } },
-            8000,
-            signal
-          ).catch((err) => {
-            if (signal?.aborted) throw err;
-            return null;
-          });
-          if (!checkRes || !checkRes.ok) continue;
-          const check = (await checkRes.json().catch(() => ({}))) as {
-            done?: boolean;
-            faulted?: boolean;
-            wait_time?: number;
-            queue_position?: number;
-            processing?: number;
-            waiting?: number;
-          };
-          if (check.faulted) { faulted = true; break; }
-          if (check.done) { finished = true; break; }
-          const elapsed = Math.round((120000 - (deadline - Date.now())) / 1000);
-          const queueLabel =
-            (check.processing ?? 0) > 0
-              ? 'um voluntário já está a gerar'
-              : `fila #${check.queue_position ?? '?'}${typeof check.wait_time === 'number' ? `, estimativa ~${check.wait_time}s` : ''}`;
-          lastQueue = queueLabel;
-          onProgress?.(
-            `AI Horde: ${queueLabel} · à espera há ${elapsed}s (máx. 2 min nesta rota, podes cancelar). Fila longa não é erro${anonymous ? ' — anónimo vai atrás de quem tem kudos' : ''}.`
-          );
-        }
-
-        if (faulted) {
-          errors.push('AI Horde: o worker voluntário reportou falha nesta geração. Tenta outra vez (outro worker pode apanhar).');
-          continue;
-        }
-        if (!finished) {
-          cancelHordeJob();
-          errors.push(
-            `AI Horde: a fila não terminou em 2 min${lastQueue ? ` (${lastQueue})` : ''}. Não é erro teu nem limite diário fixo: é fila de voluntários${anonymous ? ' e anónimo tem a prioridade mais baixa' : ''}. Tenta outra vez ou regista uma chave grátis para prioridade.`
-          );
-          continue;
-        }
-
-        const statusRes = await fetchWithTimeout(
-          `https://aihorde.net/api/v2/generate/status/${jobId}`,
-          { headers: { 'Client-Agent': 'SpaceMemory:3.0:personal-mobile' } },
-          10000,
-          signal
-        );
-        if (statusRes.ok) {
-          const statusData = (await statusRes.json().catch(() => ({}))) as {
-            generations?: Array<{ img?: string; model?: string; censored?: boolean }>;
-          };
-          const gen = statusData.generations?.find((g) => g.img && !g.censored);
-          if (gen?.img) {
-            return imageDone({
-              imageUrl: gen.img,
-              provider: `AI Horde grátis (${gen.model || 'SD leve'}, 512px)`,
-              width: 512,
-              height: 512,
-            });
-          }
-          errors.push('AI Horde: terminou sem imagem utilizável (pode ter sido censurada). Tenta reformular o prompt.');
-        } else {
-          errors.push(`AI Horde: HTTP ${statusRes.status} ao recolher a imagem.`);
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) {
-          cancelHordeJob();
-          throw err;
-        }
-        const msg = err instanceof Error ? err.message : 'erro de rede';
-        errors.push(`AI Horde: ${msg}`);
-      }
-    }
-
-    if (engine === 'render' && settings.renderApiUrl.trim()) {
-      onProgress?.('A gerar via servidor Python Render…');
-      try {
-        const base = settings.renderApiUrl.trim().replace(/\/$/, '');
-        const res = await fetchWithTimeout(
-          `${base}/image`,
-          {
-            method: 'POST',
-            headers: renderHeaders(settings, { 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ prompt, width: 768, height: 768 }),
-          },
-          18000,
-          signal
-        );
-        if (!res.ok) {
-          errors.push(`Render /image: HTTP ${res.status}`);
-        } else {
-          const ctype = res.headers.get('content-type') || '';
-          if (ctype.includes('image/')) {
-            const blob = await res.blob();
-            const dataUrl = await blobToDataUrl(blob);
-            return imageDone({ imageUrl: dataUrl, provider: 'Servidor Render', width: 768, height: 768 });
-          }
-          const data = (await res.json()) as {
-            imageUrl?: string;
-            url?: string;
-            image_base64?: string;
-          };
-          if (data.image_base64) {
-            const src = data.image_base64.startsWith('data:')
-              ? data.image_base64
-              : `data:image/png;base64,${data.image_base64}`;
-            return imageDone({ imageUrl: src, provider: 'Servidor Render', width: 768, height: 768 });
-          }
-          if (data.imageUrl || data.url) {
-            return imageDone({
-              imageUrl: (data.imageUrl || data.url)!,
-              provider: 'Servidor Render',
-              width: 768,
-              height: 768,
-            });
-          }
-          errors.push('Render /image: resposta sem imagem');
-        }
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
-        errors.push(`Render /image: ${err instanceof Error ? err.message : 'indisponível'}`);
-      }
-    }
   }
 
   // v273 fallback LICENCIADO (não é geração): se os motores grátis falham/

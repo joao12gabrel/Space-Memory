@@ -7,7 +7,7 @@ import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
-import { LOCAL_LIGHT_MODEL, generateLocalLightImage, learnedPromptRules, probeLocalLight, confirmLocalLightDownload, isLocalLightDownloadCancelled } from './services/localLightImage'; // v397 imagem leve no chat principal
+import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
@@ -58,7 +58,6 @@ import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingC
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
-import { LocalLightDownloadPrompt } from './components/LocalLightDownloadPrompt'; // download-leve-inline-v401
 import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion, hasUpdate } from './services/appVersion'; // v263 versao central; v329 hash de build
 import { cascadeDecision, contractReportLine, runGenreContract } from './services/genreContract'; // v329 contrato local autoridade + cascata quota
 import { continueItems, keyboardOpenFor } from './services/designSystem'; // v337
@@ -1395,25 +1394,13 @@ export default function App() {
         try {
           const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
           const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix;
-          // v397: escrever normalmente no chat principal gera AQUI —
-          // leve no telemóvel primeiro, Direto só como reserva, imagem
-          // mostrada no próprio chat e guardada na Galeria.
-          let res: any; let usedRoute: 'leve'|'direto' = 'leve';
-          try {
-            const caps = await probeLocalLight();
-            await confirmLocalLightDownload(caps); // v401 cartão inline Aceitar/Cancelar, sem window.confirm
-            setThinkingStatus('🎨 A criar imagem leve aqui no chat…');
-            const local = await generateLocalLightImage(finalPrompt, -1, (st) => setThinkingStatus(st));
-            res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s`, width: 512, height: 512, promptUsed: finalPrompt };
-          } catch (localError) {
-            // v399 chat Leve local nunca OVH/Horde escondido.
-            if (isLocalLightDownloadCancelled(localError)) throw new Error('Download cancelado por ti — não descarreguei agora. O prompt ficou guardado; repete quando quiseres (Wi-Fi recomendado) ou gera em Imagens → ⚡ Direto reserva.');
-            throw new Error(`Modelo leve local falhou (${localError instanceof Error ? localError.message : 'erro local'}). Não fui para OVH/Horde — repete ou gera em Imagens → ⚡ Direto reserva.`);
-          }
+          // v404: chat imagem só ponte Z-Image automática; StableDiffusion.fr é manual em Imagens.
+          setThinkingStatus('🎨 A criar imagem Z-Image aqui no chat…');
+          const res: any = await generateRealImageFree(finalPrompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
           const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
             provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-            sourceKind: 'generated' as const, tags: usedRoute === 'leve' ? ['chat-v398','leve','nanodiffuser'] : ['chat-v398','direta-fallback','sdxl-aberto'], description: `Gerada no chat principal: ${res.provider}`,
-            license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' as const };
+            sourceKind: 'generated' as const, tags: ['chat-v404','zimage','hf-space'], description: `Gerada no chat principal: ${res.provider}`,
+            license: 'Z-Image Turbo Apache 2.0 (via HF Space público)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
             ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.`,
@@ -3502,7 +3489,6 @@ export default function App() {
             className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-zinc-100 text-sm font-black">✕</button>
         </div>
       )}
-      <LocalLightDownloadPrompt />
       {storageWarning && (
         <div role="alert" className="sm-alert shrink-0 mx-3 mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-start gap-2">
           <p className="flex-1 text-xs text-amber-100">{storageWarning}</p>
