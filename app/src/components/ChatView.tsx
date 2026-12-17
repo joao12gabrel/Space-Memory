@@ -42,6 +42,8 @@ import { ChatAttachment, ChatMessage, Conversation, GalleryItem, Project, Reason
 import { galleryItemLabel, normText } from '../services/chatGalleryTasks'; // chat-galeria-tarefas-v175
 import { CodeBlockCard } from './CodeBlockCard';
 import { ProductivityPanel } from './ProductivityPanel';
+import { ResearchPdfModal } from './ResearchPdfModal'; // pdf-pesquisa-fontes-v410
+import { parseResearchPdfRequest, type ResearchPurpose } from '../services/researchPdf'; // pdf-pesquisa-fontes-v410
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
@@ -1151,6 +1153,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [abOn, setAbOn] = useState(() => isChatAbOn()); // chat-ab-dual-v409
+  const [pdfOpen, setPdfOpen] = useState(false); // pdf-pesquisa-fontes-v410
+  const [pdfTopic, setPdfTopic] = useState('');
+  const [pdfPurpose, setPdfPurpose] = useState<ResearchPurpose>('escola');
   const [searchOpen, setSearchOpen] = useState(false);
   const [confirmDeleteConv, setConfirmDeleteConv] = useState(false); // v337 apagar conversa atual facil de encontrar
   const [chatMenuOpen, setChatMenuOpen] = useState(false); // v335 menu ⋯ profissional
@@ -1640,6 +1645,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
     const trimmed = input.trim();
     if ((!trimmed && attachments.length === 0) || isThinking) return;
     if (listening) stopVoiceCapture();
+    // pdf-pesquisa-fontes-v410: pedido claro de documento executa a ação
+    // (pesquisar fontes + montar PDF), não vira resposta de texto despejada.
+    const pdfRequest = attachments.length === 0 ? parseResearchPdfRequest(trimmed) : null;
+    if (pdfRequest) {
+      setPdfTopic(pdfRequest.topic);
+      setPdfPurpose(pdfRequest.purpose);
+      setPdfOpen(true);
+      setComposerNotice(`📄 PDF de pesquisa sobre «${pdfRequest.topic}»: vou pesquisar fontes e montar o documento bonito.`);
+      setQuoted(undefined);
+      setInput('');
+      setVoiceError('');
+      return;
+    }
     onSendMessage(trimmed || 'Analisa este anexo.', attachments, quoted);
     setQuoted(undefined);
     setInput('');
@@ -2207,6 +2225,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
               <button type="button" data-ab-toggle="chat-ab-dual-v409" onClick={() => { const next = !abOn; setAbOn(next); setChatAbOn(next); setComposerNotice(next ? '⚖️ A/B ligado: cada pergunta gera A (uma IA) e B (Dual) — gasta o dobro, escolhes a melhor e ela treina a preferência.' : '⚖️ A/B desligado: uma resposta só, pela tua preferência aprendida.'); }} aria-label="Comparar A/B: uma IA vs Dual" aria-pressed={abOn} title="A/B: A = uma IA · B = Dual; a tua escolha treina a preferência" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${abOn ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-white/6 text-zinc-300 border-white/10'}`}>⚖️ A/B{abOn ? ' ligado' : ''}</button>
+              <button type="button" data-pdf-research="pdf-pesquisa-fontes-v410" onClick={() => { setPdfTopic(input.trim().length >= 3 ? input.trim() : ''); setPdfOpen(true); }} aria-label="Criar PDF de pesquisa com fontes" title="📄 PDF de pesquisa: tema → fontes → documento bonito descarregável (escola, trabalho, negócio, slides)" className="min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border bg-red-500/15 text-red-200 border-red-400/30">📄 PDF</button>
               <div className="flex-1" />
             <button
               type="button"
@@ -2248,6 +2267,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       </div>
 
+      <ResearchPdfModal open={pdfOpen} initialTopic={pdfTopic} initialPurpose={pdfPurpose} onClose={() => setPdfOpen(false)} />
       <LinkVideoModal
         item={viewerState?.item ?? null}
         initialTab={viewerState?.tab ?? 'visual'}

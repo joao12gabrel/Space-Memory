@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { CalendarPlus, CheckSquare, Download, ExternalLink, FileText, Play, X } from 'lucide-react';
 import type { ChatMessage } from '../types/spaceMemory';
 import { createAnswerPdfBlob, createTasksIcs, isValidLocalDateTime, toLocalDateTimeValue } from '../services/productivityTools';
+import { ResearchPdfModal } from './ResearchPdfModal'; // pdf-pesquisa-fontes-v410
 
 const CHECK_KEY = 'sm_task_checks_v105';
 function loadChecks(): Record<string, boolean> {
@@ -56,6 +57,7 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
   });
   const [checkWarning, setCheckWarning] = useState('');
   const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+  const [researchPdfOpen, setResearchPdfOpen] = useState(false); // pdf-pesquisa-fontes-v410
 
   const pdfBlobRef = useRef<Blob | null>(null);
   const getPdfBlob = () => {
@@ -142,7 +144,9 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => setPdfPreviewOpen(true)} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"><FileText className="w-4 h-4 text-red-400" /> Pré-visualizar PDF</button>
         <button type="button" onClick={() => void savePdf(getPdfBlob())} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> Descarregar PDF</button>
+        <button type="button" data-pdf-research="pdf-pesquisa-fontes-v410" onClick={() => setResearchPdfOpen(true)} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><FileText className="w-4 h-4" /> 📄 PDF de pesquisa com fontes</button>
       </div>
+      <ResearchPdfModal open={researchPdfOpen} initialTopic={(msg.content.match(/^#{1,3}\s+(.+)$/m)?.[1] || msg.sources?.[0]?.title || '').replace(/\*\*/g, '').slice(0, 90)} onClose={() => setResearchPdfOpen(false)} />
 
       {pdfPreviewOpen && (
         <div className="fixed inset-0 z-[70] bg-black/85 p-3 pt-safe pb-safe flex flex-col" role="dialog" aria-label="Pré-visualização PDF">
