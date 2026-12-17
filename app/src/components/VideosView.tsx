@@ -13,6 +13,7 @@ import {
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
+import { WEBGPU_PROTOTYPE, probeWebGpuCaps, runWebGpuPrototype, type WebGpuCaps } from '../services/videoWebGpuPrototype'; // video-webgpu-prototipo-v380
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
@@ -73,6 +74,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [playingSeq, setPlayingSeq] = useState(0);
   const [now, setNow] = useState(Date.now());
   const [improving, setImproving] = useState(false);
+  const [gpuCaps, setGpuCaps] = useState<WebGpuCaps | null>(null); // v380
+  const [gpuBusy, setGpuBusy] = useState('');
   const [promptBefore, setPromptBefore] = useState('');
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(t);},[]);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
@@ -236,6 +239,15 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
         ? `🎞️ Clipe guardado, mas já passaste o limite de ${retention.keep} — apaga antigos no cartão de espaço.`
         : '🎞️ Clipe guardado. Valida com Fixe/Não fixe para a app aprender.');
     }
+  };
+  // v380 protótipo WebGPU real: gate capacidade + confirmação download.
+  const testPhoneGpu = async () => { setGpuBusy('A testar WebGPU, RAM e espaço deste telemóvel…'); try { const c = await probeWebGpuCaps(); setGpuCaps(c); setMsg(`🧪 ${c.resumo}`); } finally { setGpuBusy(''); } };
+  const runPhonePrototype = () => {
+    if (mode === 'imagem') { setMsg(`⚠️ ${WEBGPU_PROTOTYPE.imagem}`); return; }
+    if (!prompt.trim()) { setMsg('Escreve a cena primeiro (ex.: gato a andar na rua).'); return; }
+    if (!gpuCaps || gpuCaps.veredito === 'sem-webgpu' || gpuCaps.veredito === 'sem-espaco') { setMsg('⚠️ Testa primeiro este telemóvel — sem WebGPU/espaço o protótipo não descarrega nada.'); return; }
+    setPending({ title: 'Descarregar modelo ~6,7GB?', message: WEBGPU_PROTOTYPE.aviso, detail: `${WEBGPU_PROTOTYPE.modelo} · ${WEBGPU_PROTOTYPE.plano.frames} frames ${WEBGPU_PROTOTYPE.plano.width}×${WEBGPU_PROTOTYPE.plano.height} · só texto→vídeo`, confirmLabel: 'Sim, tentar no processador',
+      onConfirm: () => { void (async () => { try { const blob = await runWebGpuPrototype(prompt, setGpuBusy); if (blob.size > 6*1024*1024) { setMsg('⚠️ Clipe local >6MB, grande demais p/ Biblioteca — não guardado.'); return; } addClip(await blobToDataUrl(blob), 'WebGPU no telemóvel', blob.size); setMsg('🎉 Clipe gerado no processador e guardado na Biblioteca. Valida Fixe/Não fixe.'); } catch (e) { setMsg(`⚠️ Protótipo não gerou: ${e instanceof Error ? e.message : 'erro desconhecido'} Ponte GPU continua disponível.`); } finally { setGpuBusy(''); } })(); } });
   };
   const onFile = (file?: File) => {
     if (!file) return;
@@ -417,7 +429,17 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">{VIDEO_ON_DEVICE_ROADMAP.objetivo}</summary>
             <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_ON_DEVICE_ROADMAP.hoje}</p>
             <ol className="grid gap-1 mt-1">{VIDEO_ON_DEVICE_ROADMAP.passos.map((x)=><li key={x} className="text-[11px] text-zinc-400 leading-relaxed">{x}</li>)}</ol>
-            <p className="text-[11px] text-zinc-500 mt-1">Fontes: {VIDEO_ON_DEVICE_ROADMAP.fontes.join(' · ')}</p></details>
+            <p className="text-[11px] text-zinc-500 mt-1">Fontes: {VIDEO_ON_DEVICE_ROADMAP.fontes.join(' · ')}</p>
+            <div className="mt-2 rounded-xl bg-black/30 border border-white/10 p-2 flex flex-col gap-2">
+              <p className="text-[11px] font-black">{WEBGPU_PROTOTYPE.titulo}</p>
+              <p className="text-[11px] text-zinc-400 leading-relaxed">{WEBGPU_PROTOTYPE.aviso} {WEBGPU_PROTOTYPE.imagem}</p>
+              {gpuCaps && <p className="text-[11px] text-zinc-300 leading-relaxed">WebGPU: {gpuCaps.adapter ? 'sim' : 'não'}{gpuCaps.deviceMemoryGb ? ` · RAM ~${gpuCaps.deviceMemoryGb}GB` : ''}{gpuCaps.storageFreeGb !== undefined ? ` · livre ~${gpuCaps.storageFreeGb}GB` : ''}{gpuCaps.maxBufferMb ? ` · buffer ${gpuCaps.maxBufferMb}MB` : ''} — {gpuCaps.resumo}</p>}
+              {gpuBusy && <p className="text-[11px] text-amber-200" role="status">{gpuBusy}</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={!!gpuBusy} onClick={() => void testPhoneGpu()} className={`${btn} bg-white/10 disabled:opacity-50`}>🧪 Testar este telemóvel</button>
+                <button type="button" disabled={!!gpuBusy} onClick={runPhonePrototype} className={`${btn} bg-violet-500 text-white disabled:opacity-50`}>▶ Tentar no processador</button>
+              </div>
+            </div></details>
           <button type="button" onClick={()=>{setPrompt(VIDEO_REAL_GENERATION.exemplo);setMode('texto');setPreset('equilibrado');setModelId('ecto-wan');setSeconds(5);setResolution('480p');}} className={`${btn} bg-white/10`}>🐱 Exemplo: gato a andar na rua</button>
         </section>
         <section aria-label="Preset rápido mobile" className="flex flex-col gap-2">

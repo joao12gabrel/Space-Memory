@@ -41,3 +41,16 @@ Escolha executável: 1) protótipo WebGPU Diffusers.js Wan GGUF
 17–33 frames 256–480p poucos passos com gate WebGPU/memória;
 2) medir Android real; 3) Android NPU MobileWan/ExecuTorch;
 4) híbrido GPU continua ponte. Sem zoom fingido.
+
+## v380 protótipo WebGPU (2026-12-17)
+Pesquisa internet/YouTube/GitHub: Diffusers.js preview Apache-2.0 corre
+Wan 2.1 1.3B Apache-2.0 no browser WebGPU, download 6,7GB, CausVid LoRA
+não-comercial (excluído); benchmarks em Mac M4 Max, não telemóvel.
+MobileWan BSD-3-Clause-Clear + Qualcomm Responsible AI, checkpoint HF,
+480×832/81f/3 passos em Snapdragon NPU, decoder otimizado não libertado.
+ExecuTorch BSD e LiteRT Apache-2.0: runtimes Android CPU/GPU/NPU.
+YouTube: demos Snapdragon on-device, sem código reutilizável encontrado.
+Implementado: gate capacidade (WebGPU adapter/buffer, RAM, espaço,
+WebCodecs) + confirmação 6,7GB + lazy Diffusers.js 17f 256×448 12 passos
+texto→vídeo, MP4 p/ Biblioteca se correr; erro honesto se OOM/preview
+falhar. Imagem→vídeo local = Android NPU futuro. Ponte GPU mantém-se.
