@@ -68,6 +68,7 @@ import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } 
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
 import {
+  classifyDualAiRoute,
   generateRealImageFree,
   RealImageError,
   resetProviderCooldowns,
@@ -75,6 +76,7 @@ import {
   sendChatMessage,
   callStructuredModel,
 } from './services/aiRouter';
+import { abPreferenceNote, isChatAbOn, preferredAbMode, recordAbChoice, type AbMode } from './services/chatAb'; // chat-ab-dual-v409
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v243
@@ -2819,7 +2821,15 @@ export default function App() {
         }
       }
 
-      const response = await sendChatMessage({
+      // chat-ab-dual-v409: protótipo A/B (⚖️ no compositor, desligado por
+      // defeito p/ poupar quota). Ligado e sem anexos: A = uma IA,
+      // B = Dual, em paralelo; a escolha do Joao treina a preferência.
+      // Desligado: a preferência aprendida (≥3 escolhas no tipo) manda
+      // na rota por defeito, sem passar por cima de Básico/Super explícitos.
+      const abTier = classifyDualAiRoute({ prompt: text, reasoningMode: settings.reasoningMode || 'medium', hasAttachments: attachments.length > 0 }).tier;
+      const abOn = isChatAbOn() && attachments.length === 0;
+      const learnedPref = !abOn && (settings.reasoningMode || 'medium') === 'medium' ? preferredAbMode(abTier) : null;
+      const chatParams = {
         prompt: text,
         quotedContext: quote ? { role: quote.role, content: quote.content || quote.excerpt } : undefined,
         history: priorHistory,
@@ -2832,27 +2842,55 @@ export default function App() {
         activeProject: currentProject,
         allProjects: projects,
         signal: abortCtrl.signal,
-        onStatus: (status) => { if (chatAbortRef.current === abortCtrl) setThinkingStatus(status); },
-        onPartialText: (partial, providerLabel) => {
-          if (!abortCtrl.signal.aborted) {
-            setStreamingMessage({ content: partial, providerLabel });
-            setThinkingStatus(`${providerLabel} · a escrever…`);
-          }
-        },
-      });
+        onStatus: (status: string) => { if (chatAbortRef.current === abortCtrl) setThinkingStatus(status); },
+      };
+      let response;
+      let abTest: ChatMessage['abTest'];
+      if (abOn) {
+        setThinkingStatus('⚖️ A/B: A = uma IA · B = Dual, a responder os dois…');
+        const [ra, rb] = await Promise.allSettled([
+          sendChatMessage({ ...chatParams, forceDual: false }),
+          sendChatMessage({ ...chatParams, forceDual: true }),
+        ]);
+        if (ra.status === 'rejected' && rb.status === 'rejected') throw ra.reason;
+        const a = ra.status === 'fulfilled' ? ra.value : null;
+        const b = rb.status === 'fulfilled' ? rb.value : null;
+        response = (b || a)!;
+        if (a && b) {
+          abTest = {
+            prompt: text, tier: abTier,
+            a: { content: a.content, providerLabel: a.providerLabel },
+            b: { content: b.content, providerLabel: b.providerLabel },
+          };
+        }
+      } else {
+        response = await sendChatMessage({
+          ...chatParams,
+          forceDual: learnedPref ? learnedPref === 'dual' : undefined,
+          onPartialText: (partial, providerLabel) => {
+            if (!abortCtrl.signal.aborted) {
+              setStreamingMessage({ content: partial, providerLabel });
+              setThinkingStatus(`${providerLabel} · a escrever…`);
+            }
+          },
+        });
+      }
 
       if (forcedLocalAbortRef.current || abortCtrl.signal.aborted) return;
 
       const assistantMsg: ChatMessage = {
         id: `msg_${Date.now()}_a`,
         role: 'assistant',
-        content: (()=>{const inbox=settings.autoLearnEnabled?buildMultimodalLesson(text,attachments,response.previews,response.content):null; return inbox?`${response.content}\n\n${inbox.notice}`:response.content;})(),
+        content: abTest
+          ? '⚖️ **A/B — qual está melhor?**\nA = uma IA (rápida) · B = Dual (principal + crítico). Toca em **👍 Esta é melhor** numa delas: a tua escolha treina a preferência para este tipo de pergunta.'
+          : (()=>{const inbox=settings.autoLearnEnabled?buildMultimodalLesson(text,attachments,response.previews,response.content):null; return inbox?`${response.content}\n\n${inbox.notice}`:response.content;})(),
         createdAt: Date.now(),
-        providerLabel: response.providerLabel,
+        providerLabel: abTest ? 'A/B · uma IA vs Dual' : response.providerLabel,
         sources: response.sources,
         previews: response.previews,
         searchNote: response.searchNote,
-        quality: response.quality,
+        quality: abTest ? undefined : response.quality,
+        abTest,
       };
 
       mutateProjectConversation(
@@ -2946,6 +2984,30 @@ export default function App() {
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,
       summary: note || (vote === 'up' ? 'Resposta aprovada pelo utilizador.' : vote === 'mid' ? 'Resposta mais ou menos: parte certa, parte a melhorar — não treinar como boa nem má.' : 'Resposta marcada para melhoria.'),
       context: targetMsg?.content.slice(0, 140) }, ...prev]);
+  };
+
+  // chat-ab-dual-v409: escolha A/B treina a preferência de rota e a
+  // mensagem passa a ser a resposta escolhida (a outra fica no registo).
+  const handleAbChoice = (messageId: string, winner: AbMode) => {
+    const targetMsg = activeConversation.messages.find((m) => m.id === messageId);
+    const ab = targetMsg?.abTest;
+    if (!ab) return;
+    const chosen = winner === 'dual' ? ab.b : ab.a;
+    mutateProjectConversation(activeProject.id, activeConversation.id, (msgs) =>
+      msgs.map((m) => m.id === messageId
+        ? { ...m, content: chosen.content, providerLabel: chosen.providerLabel, abTest: { ...ab, winner } }
+        : m)
+    );
+    recordAbChoice({
+      id: messageId, prompt: ab.prompt, tier: ab.tier,
+      aContent: ab.a.content, aProvider: ab.a.providerLabel,
+      bContent: ab.b.content, bProvider: ab.b.providerLabel,
+      winner, createdAt: Date.now(),
+    });
+    addLessonSilently({ category: 'preference', sentiment: 'positive',
+      summary: `A/B chat: ${winner === 'dual' ? 'Dual (B)' : 'uma IA (A)'} melhor em pergunta ${ab.tier === 'simple' ? 'simples' : ab.tier === 'medium' ? 'média' : 'complexa'}: «${ab.prompt.slice(0, 100)}»`,
+      context: `chat-ab-dual-v409: ${abPreferenceNote(ab.tier)} Preferência registada não é treino de pesos feito.` });
+    recordLearningEvent(`A/B ${winner}`, ab.prompt.slice(0, 140), 'positive');
   };
 
   const confirmPaidMetaImage = (info: { costLabel: string; budgetLabel: string; warning: string }) =>
@@ -3563,6 +3625,7 @@ export default function App() {
             onSaveChatImage={handleSaveChatImage}
             onSendMessage={handleSendMessage}
             onSubmitFeedback={handleSubmitFeedback}
+            onAbChoice={handleAbChoice}
             projectSuggestion={projectSuggestion}
             onAcceptProjectSuggestion={handleAcceptProjectSuggestion}
             onDismissProjectSuggestion={handleDismissProjectSuggestion}

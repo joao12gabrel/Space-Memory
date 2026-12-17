@@ -1047,6 +1047,9 @@ export async function sendChatMessage(params: {
   visionJsonOnly?: boolean;
   // v159 SVG IA: só rotas COM visão, resposta crua (SVG), OpenRouter/NVIDIA primeiro.
   visionRawOnly?: boolean;
+  // chat-ab-dual-v409: força uma IA (false) ou Dual (true) para o
+  // protótipo A/B e para a preferência aprendida; undefined = regra atual.
+  forceDual?: boolean;
 }): Promise<ChatResponseResult> {
   const {
     prompt: rawPrompt,
@@ -1065,6 +1068,7 @@ export async function sendChatMessage(params: {
     onPartialText,
     visionJsonOnly = false,
     visionRawOnly = false,
+    forceDual,
   } = params;
 
   // v136: prompt real separado do wrapper de citação; classificação,
@@ -1289,7 +1293,7 @@ export async function sendChatMessage(params: {
         content = stripToolCallLeaks(developed.text); collaborators.push(developed.label);
       }
     }
-    const dualCollab = !hasVisionAttachments && shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0});
+    const dualCollab = !hasVisionAttachments && (forceDual ?? shouldDualCollaborate({prompt,reasoningMode,correctionRequest,hasAttachments:attachments.length>0,hasSources:sources.length>0})); // chat-ab-dual-v409
     const verifyOpts = { requireTouchControls: touchRequired };
     try {
       // 0) Anti-repetição: correção igual à anterior nunca passa como sucesso.

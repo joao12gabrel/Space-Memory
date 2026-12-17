@@ -52,6 +52,7 @@ import { inspectUpload } from '../services/uploadGuard';
 import { chatHeaderLabels } from '../services/designSystem';
 import { conversationTitleEverywhere } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
 import { conversationSearchHits, stepSearchHit, highlightSegments, sendButtonState, internetButtonLabel } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343 // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
+import { abDatasetJsonl, abPreferenceNote, isChatAbOn, loadAbChoices, setChatAbOn } from '../services/chatAb'; // chat-ab-dual-v409
 
 interface ChatViewProps {
   userName: string;
@@ -86,6 +87,7 @@ interface ChatViewProps {
   onSaveChatImage?: (msg: ChatMessage, candidateId: string, open: 'none' | 'gallery' | 'editor') => void; // v339
   onSendMessage: (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void;
   onSubmitFeedback: (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
+  onAbChoice?: (messageId: string, winner: 'single' | 'dual') => void; // chat-ab-dual-v409
   projectSuggestion?: ProjectSuggestion | null; // v208
   onAcceptProjectSuggestion?: () => void;
   onDismissProjectSuggestion?: () => void;
@@ -499,6 +501,7 @@ interface MemoMessageBubbleProps {
   onEditGalleryImage: (imageId: string) => void;
   onSaveChatImage?: (msg: ChatMessage, candidateId: string, open: 'none' | 'gallery' | 'editor') => void; // v339
   onStartFeedback: (msgId: string, vote: 'up' | 'mid' | 'down') => void;
+  onAbChoice?: (messageId: string, winner: 'single' | 'dual') => void; // chat-ab-dual-v409
   onChangeFeedbackNote: (note: string) => void;
   onCancelFeedback: () => void;
   onSaveFeedback: (msgId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
@@ -523,6 +526,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   onEditGalleryImage,
   onSaveChatImage,
   onStartFeedback,
+  onAbChoice,
   onChangeFeedbackNote,
   onCancelFeedback,
   onSaveFeedback,
@@ -657,6 +661,31 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
                   ? <p key={`${msg.id}_txt_${idx}`} className="text-[15px] leading-relaxed whitespace-pre-wrap break-words">{highlighted(seg.content)}</p>
                   : <RichMarkdownBlock key={`${msg.id}_txt_${idx}`} text={seg.content} />
               )
+            )}
+          </div>
+        )}
+
+        {!isUser && msg.abTest && (
+          <div className="mt-2 space-y-2" data-ab="chat-ab-dual-v409">
+            {!msg.abTest.winner ? (
+              ([
+                { mode: 'single' as const, title: 'A · Uma IA (rápida)', side: msg.abTest.a },
+                { mode: 'dual' as const, title: 'B · Dual (principal + crítico)', side: msg.abTest.b },
+              ]).map(({ mode, title, side }) => (
+                <div key={mode} className="rounded-2xl border border-violet-400/35 bg-black/35 p-3 space-y-2">
+                  <p className="text-xs font-black text-violet-200">{title} <span className="font-semibold text-zinc-500">· {compactProviderLabel(side.providerLabel)}</span></p>
+                  <RichMarkdownBlock text={side.content} />
+                  <button type="button" onClick={() => onAbChoice?.(msg.id, mode)} className="w-full min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-sm font-black">👍 Esta é melhor ({mode === 'single' ? 'A' : 'B'})</button>
+                </div>
+              ))
+            ) : (
+              <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/8 px-3 py-2 space-y-1.5">
+                <p className="text-xs font-bold text-emerald-200">⚖️ Escolheste {msg.abTest.winner === 'dual' ? 'B · Dual' : 'A · uma IA'} — preferência registada. {abPreferenceNote(msg.abTest.tier)}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => onAbChoice?.(msg.id, msg.abTest!.winner === 'dual' ? 'single' : 'dual')} className="min-h-[48px] px-3 rounded-lg bg-white/8 border border-white/12 text-xs font-bold text-zinc-100">Trocar para {msg.abTest.winner === 'dual' ? 'A · uma IA' : 'B · Dual'}</button>
+                  <button type="button" onClick={() => { const b = new Blob([abDatasetJsonl()], { type: 'application/jsonl' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'preferencia-chat-ab-dual.jsonl'; a.click(); }} className="min-h-[48px] px-3 rounded-lg bg-white/8 border border-white/12 text-xs font-bold text-zinc-100">⬇ Dataset preferência ({loadAbChoices().length})</button>
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -1088,6 +1117,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onSaveChatImage,
   onSendMessage,
   onSubmitFeedback,
+  onAbChoice,
   projectSuggestion,
   onAcceptProjectSuggestion,
   onDismissProjectSuggestion,
@@ -1120,6 +1150,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [liveSteps, setLiveSteps] = useState<TimedStep[]>([]); const liveStepsRef = useRef<TimedStep[]>([]); // v193+v246
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
+  const [abOn, setAbOn] = useState(() => isChatAbOn()); // chat-ab-dual-v409
   const [searchOpen, setSearchOpen] = useState(false);
   const [confirmDeleteConv, setConfirmDeleteConv] = useState(false); // v337 apagar conversa atual facil de encontrar
   const [chatMenuOpen, setChatMenuOpen] = useState(false); // v335 menu ⋯ profissional
@@ -1881,6 +1912,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 searchActive={!!activeHit && activeHit.messageId === msg.id}
                 onFollowUp={(text, m) => { if (!isThinking) onSendMessage(text, [], { id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); }}
                 onStartFeedback={handleStartFeedback}
+                onAbChoice={onAbChoice}
                 onChangeFeedbackNote={setFeedbackNote}
                 onCancelFeedback={handleCancelFeedback}
                 onSaveFeedback={handleSaveFeedback}
@@ -2174,6 +2206,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
 
               <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
+              <button type="button" data-ab-toggle="chat-ab-dual-v409" onClick={() => { const next = !abOn; setAbOn(next); setChatAbOn(next); setComposerNotice(next ? '⚖️ A/B ligado: cada pergunta gera A (uma IA) e B (Dual) — gasta o dobro, escolhes a melhor e ela treina a preferência.' : '⚖️ A/B desligado: uma resposta só, pela tua preferência aprendida.'); }} aria-label="Comparar A/B: uma IA vs Dual" aria-pressed={abOn} title="A/B: A = uma IA · B = Dual; a tua escolha treina a preferência" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${abOn ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-white/6 text-zinc-300 border-white/10'}`}>⚖️ A/B{abOn ? ' ligado' : ''}</button>
               <div className="flex-1" />
             <button
               type="button"

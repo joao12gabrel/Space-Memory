@@ -153,6 +153,15 @@ export interface ChatMessage {
   // ideias-jogo-sprites-assets-chat-v199: próximos pedidos clicáveis
   // (ideias de jogo/sprites/assets executáveis com um toque).
   suggestions?: string[];
+  // chat-ab-dual-v409: A = uma IA, B = Dual; a escolha treina a
+  // preferência de rota por tipo de pergunta (ver services/chatAb).
+  abTest?: {
+    prompt: string;
+    tier: 'simple' | 'medium' | 'complex';
+    a: { content: string; providerLabel: string };
+    b: { content: string; providerLabel: string };
+    winner?: 'single' | 'dual';
+  };
 }
 
 export interface Conversation {
