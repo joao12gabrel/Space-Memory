@@ -144,7 +144,6 @@ export const ProductivityPanel: React.FC<{ msg: ChatMessage }> = ({ msg }) => {
       <div className="flex flex-wrap gap-1.5">
         <button type="button" onClick={() => setPdfPreviewOpen(true)} className="min-h-[44px] px-3 rounded-xl bg-white/5 border border-white/10 text-xs font-semibold text-zinc-200 flex items-center gap-1.5"><FileText className="w-4 h-4 text-red-400" /> Pré-visualizar PDF</button>
         <button type="button" onClick={() => void savePdf(getPdfBlob())} className="min-h-[44px] px-3 rounded-xl bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"><Download className="w-4 h-4" /> Descarregar PDF</button>
-        <button type="button" data-pdf-research="pdf-pesquisa-fontes-v410" onClick={() => setResearchPdfOpen(true)} className="min-h-[48px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold flex items-center gap-1.5"><FileText className="w-4 h-4" /> 📄 PDF de pesquisa com fontes</button>
       </div>
       <ResearchPdfModal open={researchPdfOpen} initialTopic={(msg.content.match(/^#{1,3}\s+(.+)$/m)?.[1] || msg.sources?.[0]?.title || '').replace(/\*\*/g, '').slice(0, 90)} onClose={() => setResearchPdfOpen(false)} />
 

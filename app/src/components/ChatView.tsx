@@ -44,6 +44,7 @@ import { CodeBlockCard } from './CodeBlockCard';
 import { ProductivityPanel } from './ProductivityPanel';
 import { ResearchPdfModal } from './ResearchPdfModal'; // pdf-pesquisa-fontes-v410
 import { parseResearchPdfRequest, type ResearchPurpose } from '../services/researchPdf'; // pdf-pesquisa-fontes-v410
+import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // chat-motor-imagem-v416
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
@@ -1153,6 +1154,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
   const [abOn, setAbOn] = useState(() => isChatAbOn()); // chat-ab-dual-v409
+  const [imageEngine, setImageEngine] = useState<ChatImageEngine>(() => getChatImageEngine()); // chat-motor-imagem-v416
   const [pdfOpen, setPdfOpen] = useState(false); // pdf-pesquisa-fontes-v410
   const [pdfTopic, setPdfTopic] = useState('');
   const [pdfPurpose, setPdfPurpose] = useState<ResearchPurpose>('escola');
@@ -2186,7 +2188,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               placeholder="Escreve normalmente… ex.: cria um gato (imagem aqui no chat)"
               className="sm-composer-input w-full max-h-36 min-h-[48px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
-            <div className="flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-1 max-w-full">
             <button
               type="button"
               onClick={() => { setComposerNotice('📎 Anexos: escolhe imagem, vídeo ou ficheiro (máx. 4).'); fileInputRef.current?.click(); }}
@@ -2225,14 +2227,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
               <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
               <button type="button" data-ab-toggle="chat-ab-dual-v409" onClick={() => { const next = !abOn; setAbOn(next); setChatAbOn(next); setComposerNotice(next ? '⚖️ A/B ligado: cada pergunta gera A (uma IA) e B (Dual) — gasta o dobro, escolhes a melhor e ela treina a preferência.' : '⚖️ A/B desligado: uma resposta só, pela tua preferência aprendida.'); }} aria-label="Comparar A/B: uma IA vs Dual" aria-pressed={abOn} title="A/B: A = uma IA · B = Dual; a tua escolha treina a preferência" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${abOn ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-white/6 text-zinc-300 border-white/10'}`}>⚖️ A/B{abOn ? ' ligado' : ''}</button>
-              <button type="button" data-pdf-research="pdf-pesquisa-fontes-v410" onClick={() => { setPdfTopic(input.trim().length >= 3 ? input.trim() : ''); setPdfOpen(true); }} aria-label="Criar PDF de pesquisa com fontes" title="📄 PDF de pesquisa: tema → fontes → documento bonito descarregável (escola, trabalho, negócio, slides)" className="min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border bg-red-500/15 text-red-200 border-red-400/30">📄 PDF</button>
-              <div className="flex-1" />
-            <button
+              <button type="button" data-image-engine="chat-motor-imagem-v416" onClick={() => { const next: ChatImageEngine = imageEngine === 'flux' ? 'kaggle' : 'flux'; setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? '🎨 Imagens no chat: FLUX (professor, rápido). Escreve «cria um gato» e aparece aqui + Galeria.' : '🎨 Imagens no chat: a nossa (Kaggle, aluno). O pedido vai para a fila e a imagem volta sozinha para a Galeria.'); }} aria-label="Motor de imagem do chat: FLUX ou a nossa Kaggle" aria-pressed={imageEngine === 'kaggle'} title="Quem faz as imagens do chat: FLUX (professor) ou a nossa (Kaggle)" className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${imageEngine === 'kaggle' ? 'bg-amber-400 text-zinc-950 border-amber-200' : 'bg-sky-500/20 text-sky-100 border-sky-400/40'}`}>{imageEngine === 'flux' ? '🎨 FLUX' : '🎨 A nossa'}</button>
+              <button
               type="button"
               onClick={() => void handleVoiceToggle()}
               disabled={transcribing}
               aria-label={listening ? 'Parar ditado' : 'Ditar por voz'}
-              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`ml-auto min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 listening
                   ? 'bg-red-500 text-white'
                   : transcribing

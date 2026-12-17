@@ -7,6 +7,7 @@ import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
+import { resolveChatImageEngine } from './services/chatImageEngine'; // chat-motor-imagem-v416
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
@@ -1385,6 +1386,20 @@ export default function App() {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
+      // chat-motor-imagem-v416: seletor do chat (ou «com a nossa» no prompt)
+      // manda para a nossa Kaggle: pedido na fila, imagem volta sozinha
+      // para a Galeria pelo recetor. FLUX continua o caminho rápido.
+      if (!chatSd.fromImage && resolveChatImageEngine(text) === 'kaggle') {
+        const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
+        saveSdRequests([req, ...loadSdRequests()]);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Imagem · a nossa (Kaggle)',
+          content: `🎨 Pedido criado para **a nossa** (Kaggle): «${chatSd.prompt}».\n\nHonesto: a nossa não gera instantâneo no telemóvel — corre na sessão Kaggle (Imagens → pedido → notebook) e, quando enviar, a imagem **entra sozinha na Galeria** pelo recetor. Para já e rápido, toca no seletor **🎨 A nossa → 🎨 FLUX** no chat.`,
+          suggestions: ['abre a aba Imagens', 'cria um gato com o FLUX'],
+        }]);
+        return;
+      }
       if (!chatSd.fromImage) {
         // v398 bolha/estado/miniatura: pedido e skeleton aparecem já;
         // a mesma bolha passa a pronta/erro, sem duplicar mensagens.
