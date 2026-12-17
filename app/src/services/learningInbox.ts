@@ -15,7 +15,7 @@ export const FREE_API_PRIORITY=[
  ['2 · NVIDIA vários modelos trial mesma chave + OpenRouter :free','Direto opcional com chave nvapi- criada em build.nvidia.com (trial só prototipagem/teste interno, não produção; limite exato não publicado, relatos até ~40/min partilhados; via nosso Render por CORS, chave só no telemóvel). Sem chave/falha: nvidia/nemotron-3-ultra-550b-a55b:free no OpenRouter verifica/analisa (550B MoE, 1M contexto, text-only, OpenMDW-1.1; :free 20/min e 50/dia partilhados). Sem dados confidenciais: conteúdo pode ser registado/usado para melhorar produtos/modelos.'],
  ['3 · Groq','Terceira rota/reserva rápida texto/código e voz Whisper; chave grátis já guardada.'],
  ['4 · Z-Image Turbo (ponte HF Space)','Imagem qualidade sem login, quota ZeroGPU curta (~2 min GPU/dia sem login).'],
- ['5 · StableDiffusion.fr + Leve local','SD.fr ponte manual SD1.5 512px sem conta (2/min, 42/h, 1000/dia); Leve NanoDiffuser no telemóvel sem limite.'],
+ ['5 · Z-Image + StableDiffusion.fr','Z-Image ponte automática (quota ZeroGPU curta sem login); SD.fr ponte manual SD1.5 512px sem conta (2/min, 42/h, 1000/dia).'],
  ['6 · Hugging Face','Modelos/datasets/treino abertos; token opcional, verificar licenças.'],
  ['7 · Kaggle + Colab','GPU grátis para treino/lotes; resultados guardados fora.'],
  ['8 · Render','Organizador 24h da nossa API; pode dormir, não é GPU.'],

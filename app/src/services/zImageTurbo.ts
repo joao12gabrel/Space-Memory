@@ -28,7 +28,7 @@ export const Z_IMAGE_TURBO_V403 = {
 
 export function zImageQuotaMessageV403(raw: string): string {
   if (/quota|exceeded|limit/i.test(raw)) {
-    return 'Z-Image: quota ZeroGPU de hoje esgotada neste IP (sem login são ~2 min GPU/dia). Não é erro teu — usa Leve/Direto ou tenta amanhã.';
+    return 'Z-Image: quota ZeroGPU de hoje esgotada neste IP (sem login são ~2 min GPU/dia). Não é erro teu — usa a ponte 🌉 StableDiffusion.fr em Imagens ou tenta amanhã.';
   }
   return `Z-Image indisponível agora (${raw.slice(0, 140)})`;
 }
@@ -101,7 +101,7 @@ export async function generateZImageTurbo(
     return { imageUrl, provider: Z_IMAGE_TURBO_V403.providerLabel, width: Z_IMAGE_TURBO_V403.size, height: Z_IMAGE_TURBO_V403.size, promptUsed: prompt };
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (timeout.signal.aborted) throw new Error('Z-Image demorou demais (fila ZeroGPU) — tenta Leve/Direto.');
+    if (timeout.signal.aborted) throw new Error('Z-Image demorou demais (fila ZeroGPU) — usa a ponte 🌉 StableDiffusion.fr em Imagens ou tenta amanhã.');
     throw err instanceof Error ? err : new Error('Z-Image indisponível agora.');
   } finally {
     clearTimeout(timer);

@@ -337,7 +337,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
         <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
-          <span className="text-[10px] font-bold opacity-80 text-center">Leve no telemóvel</span>
+          <span className="text-[10px] font-bold opacity-80 text-center">Z-Image · ponte</span>
         </button>
         <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>

@@ -568,9 +568,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         runCheck('video-notificacoes-v384','Vídeo: notificações e estados v384',()=>({ok:validateVideoNotifications(),detail:'Pedido do Joao: aviso quando o vídeo ficar pronto. Cartão em Vídeos pede permissão de notificações, testa aviso, mostra estados fila → gerando Kaggle/Colab → importado na Biblioteca e tempo estimado honesto por modelo/segundos/resolução (CogVideoX 6s ≈7min provado). Notifica ao guardar na fila, ao começar a gerar e quando o clipe chega/importa na Biblioteca. Sem servidor push: app fechada de vez só avisa ao reabrir/procurar, dito honestamente.'}));
         runCheck('token-recetor-auth-v383','Token recetor testado a sério v383',()=>({ok:validateVideoInboxNotebook(),detail:'Servidor ativo (/health) não prova auth: teste chama GET /video/inbox com X-Space-Token e distingue token aceite, 401 token diferente do Render e 503 sem token no servidor. Notebook faz strip de espaços/quebras ao colar e explica 401.'}));
         runCheck('imagem-leve-v394','Imagem leve telemóvel v394',()=>({ok:validateLocalLightV394(),detail:'NanoDiffuser ~382MiB 1 passo WebGPU OpenRAIL++, cache reutilizável sem limite API, qualidade modesta, Fixe/Não fixe exportável. TinySD/LCM/SD-Turbo/Bonsai avaliados.'}));
-        runCheck('imagem-falhas-teste-v398','Imagem: falhas do teste corrigidas v398',()=>({ok:validateImageFixesV398(),detail:'Chat mostra bolha pendente com skeleton/estado e miniatura, depois pronta/erro na mesma bolha; Enter respeita rota Leve/Direto capturada; fila deduplica sem loop, Repetir prompt e Cancelar fila; compositor no topo do modo Gerar, contagens/pasta coerentes, layout mobile sem cortes e skeleton na Galeria.'}));
+        runCheck('imagem-falhas-teste-v398','Imagem: falhas do teste corrigidas v398',()=>({ok:validateImageFixesV398(),detail:'Chat mostra bolha pendente com skeleton/estado e miniatura, depois pronta/erro na mesma bolha; Enter respeita rota capturada; fila deduplica sem loop, Repetir prompt e Cancelar fila; compositor no topo do modo Gerar, contagens/pasta coerentes, layout mobile sem cortes e skeleton na Galeria.'}));
         runCheck('download-leve-inline-v401','Download Leve inline Aceitar/Cancelar v401',()=>({ok:validateLocalLightV401(),detail:'Sem window.confirm: cartão inline na app com botões Aceitar download/Cancelar (data-testid download-leve-aceitar/cancelar), válido no chat e em Imagens; cancelar guarda o prompt e não descarrega.'}));
-                        runCheck('chat-imagem-direta-v397','Chat principal cria imagem v397',()=>({ok:validateChatImageV397(),detail:'Escrever normalmente no chat principal («cria um gato») gera leve no telemóvel (Direto reserva), mostra a imagem no próprio chat e guarda na Galeria, sem ir às Imagens.'}));
+                        runCheck('chat-imagem-direta-v397','Chat principal cria imagem v397',()=>({ok:validateChatImageV397(),detail:'Escrever normalmente no chat principal («cria um gato») gera pela ponte Z-Image, mostra a imagem no próprio chat e guarda na Galeria, sem ir às Imagens.'}));
         runCheck('compressao-modelos-v396','Compressão modelos telemóvel v396',()=>({ok:validateCompressionV396(),detail:'ONNX Runtime Web MIT + Transformers.js Apache-2.0; NanoDiffuser destilado Q4/INT8 ~382MiB melhor telemóvel; TinySD/LCM reserva; Diffusers.js/Bonsai vários GB reserva computador; gate WebGPU/espaço/cache.'}));
         runCheck('imagem-leve-timestep-v395','Imagem leve timestep Float32 + compressão v395',()=>({ok:validateLocalLightV395(),detail:'Erro Android OrtRun float16≠float corrigido: timestep Float32Array/tensor(float), sample/embeds float16 validados antes do U-Net, fallback Direto se local falhar. Roadmap comprimir modelo pesado p/ qualquer dispositivo: quantização Q4/Q8/INT8, pruning, destilação 1-4 passos com Fixe/Não fixe, gate RAM/WebGPU e cache.'}));
         runCheck('imagem-direta-v393','Imagem direta prompt validado v393',()=>({ok:validateDiretaV393(),detail:'Sujeito PT->EN validado (gato nunca vira cão), sem segunda melhoria do prompt, imagem antiga limpa ao mudar prompt/gerar, cartão mostra prompt usado.'}));
@@ -1107,7 +1107,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="space-y-2 pt-2 border-t border-white/8">
                   <label className="text-xs font-medium text-emerald-300">
-                    Imagem: Leve local · Z-Image ponte · StableDiffusion.fr manual (v404, sem OVH)
+                    Imagem: Z-Image ponte automática · StableDiffusion.fr manual (v405, sem OVH/Leve)
                   </label>
                   <p className="text-[11px] leading-relaxed text-zinc-500">
                     <b className="text-zinc-300">AI Horde</b> = voluntários com GPU + fila por <b className="text-zinc-300">kudos</b>: sem conta (anónimo) funciona mas vai para o fim da fila e pode demorar minutos — não há número fixo por dia. Chave registada grátis melhora a prioridade.{' '}
@@ -1291,7 +1291,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <p className="text-xs text-zinc-400">
                   Ordem de imagem real gratuita:{' '}
-                  <span className="text-zinc-200">Leve local → Z-Image (HF Space) → StableDiffusion.fr manual; chat só com as tuas chaves</span>.
+                  <span className="text-zinc-200">Z-Image (HF Space, quota curta) → StableDiffusion.fr manual; chat só com as tuas chaves</span>.
                 </p>
               </div>
             )}
