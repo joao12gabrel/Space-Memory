@@ -1,5 +1,5 @@
 // comparacao-flux-kaggle-v407 — professor FLUX (Cloudflare) vs aluno
-// Kaggle SD (modelo aberto, ainda NÃO treinado nosso). Mesmo prompt dos
+// Kaggle SDXL v426 (modelo aberto, ainda NÃO treinado nosso). Mesmo prompt dos
 // dois lados; feedback Fixe/Não fixe + vencedor viram dataset JSONL para
 // destilação futura. Registar feedback não é treinar o modelo.
 export const imageCompareVersion = 'comparacao-flux-kaggle-v407';
@@ -28,7 +28,7 @@ export function comparisonDatasetJsonl(list = loadComparisons()): string {
   return list.filter((c) => c.winner).map((c) => JSON.stringify({
     type: 'comparacao_flux_kaggle', prompt_pt: c.promptPt, prompt_en: c.promptEn, seed: c.seed,
     professor: 'FLUX.1 schnell (Cloudflare Workers AI, Apache-2.0)',
-    aluno: 'Stable Diffusion aberto no Kaggle (ainda nao treinado nosso)',
+    aluno: 'SDXL aberto no Kaggle (stabilityai/stable-diffusion-xl-base-1.0, ainda nao treinado nosso)',
     vencedor: c.winner, nota: c.note || '', label: c.winner === 'kaggle' ? 'certo' : c.winner === 'flux' ? 'corrigir-para-flux' : c.winner,
     source: 'space-memory-validado', licence: 'dados do utilizador, uso proprio',
   })).join('\n');

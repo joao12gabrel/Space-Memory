@@ -303,6 +303,7 @@ c('Composer landscape menus v421',has('composer-landscape-menus-v421','validateR
 c('Composer lateral pequeno v422',has('composer-lateral-pequeno-v422','validateComposerLateralV422')&&read('docs/V422-COMPOSER-LATERAL.md').includes('780px'));
 c('Portrait galeria videos desenho continuar v423',has('portrait-galeria-videos-desenho-continuar-v423','validatePortraitV423','sm-videos-pipeline','sm-drawing-root')&&read('docs/V423-PORTRAIT-GALERIA-VIDEOS-DESENHO.md').includes('Composer'));
 c('Chat retry rotas ocupados v424',has('chat-retry-rotas-v424','validateChatRetryV424','clearTransientCooldownsV424','rotateChatRoutesV424','tentar outra vez por outra rota')&&read('docs/V424-CHAT-RETRY-ROTAS.md').includes('2ª passagem'));
+c('SDXL aluno junto FLUX v426',has('sdxl-aluno-flux-v426','validateSdxlAlunoV426','validateInboxSdxlMetaV426','Kaggle SDXL','OpenRAIL++','contador-flux-restantes-v425','🎨 Ambas')&&read('training/fila-kaggle/aluno-fila.ipynb').includes('stable-diffusion-xl-base-1.0')&&read('training/fila-kaggle/aluno-fila.ipynb').includes('sdxl-kaggle-aluno')&&read('docs/V426-SDXL-ALUNO-FLUX.md').includes('FLUX não sai'));
 c('Contador FLUX restantes custo v425',has('contador-flux-restantes-v425','validateFluxQuotaV425','recordFluxImageGenerated','FLUX restantes hoje','172.8','0,0019')&&read('docs/V425-CONTADOR-FLUX-CUSTO.md').includes('57 imagens'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 

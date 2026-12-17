@@ -7,9 +7,10 @@ import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../s
 import { generateCloudflareImage, CLOUDFLARE_IMAGE_V406, getFluxQuota, FLUX_QUOTA_EVENT, type FluxQuota } from '../services/cloudflareImage'; // contador-flux-restantes-v425 // ponte-cloudflare-v406
 import { loadComparisons, saveComparison, updateComparison, comparisonDatasetJsonl, type ImageComparison, type CompareWinner } from '../services/imageCompare'; // comparacao-flux-kaggle-v407
 import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
-import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420
+import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-aluno-flux-v426
+import { inboxMetaToGalleryItem, type InboxImageMeta } from '../services/imageInbox';
 
-interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
+interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; model?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
@@ -71,12 +72,12 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       // fila-kaggle-v417: a nossa/Ambas enfileira DE VERDADE no Render
       let queueNote = '';
       if (job.mode === 'kaggle' || job.mode === 'ambas') {
-        const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15' });
+        const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15' }); // registo local; fila vai SDXL v426
         persist([req, ...loadSdRequests()].slice(0, 40)); setKaggleItem(null);
         let queuedId = ''; let queueError = '';
         try {
           const queued = await enqueueImageRequest(inbox,
-            { prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15', title: asked });
+            { prompt: finalPrompt, negative, format, cfg, seed, model: 'sdxl', title: asked });
           queuedId = queued?.id || '';
         } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
         const cmp: ImageComparison = { id: `cmp_${Date.now()}`, promptPt: asked, promptEn: finalPrompt, seed, kaggleRequestId: queuedId || req.id, createdAt: Date.now() };
@@ -135,13 +136,11 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const blobRes = await fetch(`${base}/image/inbox/${encodeURIComponent(found.id)}`, { headers: { 'X-Space-Token': inbox.token.trim() }, cache: 'no-store' });
       if (!blobRes.ok) throw new Error(`Recetor HTTP ${blobRes.status} ao baixar a imagem`);
       const dataUrl = await blobToDataUrl(await blobRes.blob());
-      const item: GalleryItem = { id: `img_kaggle_${found.id}`, projectId, prompt: found.prompt || activeCmp?.promptEn || '', name: (found.title || 'Kaggle SD').slice(0, 60),
-        mode: 'real', provider: 'Kaggle · Stable Diffusion aberto (aluno, ainda não treinado nosso)', imageUrl: dataUrl, createdAt: Date.now(), width: 512, height: 512,
-        sourceKind: 'generated', tags: ['kaggle-sd-v407','comparacao'], description: 'Lado aluno da comparação FLUX vs Kaggle SD', license: 'CreativeML OpenRAIL-M (SD1.5)', learningStatus: 'pending' };
+      const item: GalleryItem = inboxMetaToGalleryItem({ ...found, prompt: found.prompt || activeCmp?.promptEn || '', title: found.title || activeCmp?.promptPt || found.prompt || 'Kaggle SDXL' }, dataUrl, projectId);
       setKaggleItem(item); onImport?.([item]);
       if (activeCmp) setComparisons(updateComparison(activeCmp.id, { kaggleItemId: item.id }));
       await fetch(`${base}/image/inbox/delete`, { method: 'POST', headers: { 'X-Space-Token': inbox.token.trim(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: found.id }) }).catch(() => null);
-      setMsg('✅ Imagem Kaggle chegou e entrou na Galeria. Compara lado a lado e julga: quem ganhou?');
+      setMsg('✅ Imagem Kaggle SDXL chegou e entrou na Galeria. Compara lado a lado e julga: quem ganhou?');
     } catch (e) { if (!silent) setMsg(`❌ Não consegui buscar ao recetor: ${e instanceof Error ? e.message : 'erro'}`); }
   };
   const judge = (winner: CompareWinner) => {
@@ -187,7 +186,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Quem faz a imagem" data-modos="tres-modos-imagem-v417">
-            {([['flux','🎨 FLUX','só professor · rápido'],['kaggle','🎨 A nossa','só aluno · sem quota'],['ambas','🎨 Ambas','comparar os dois']] as Array<[ChatImageEngine,string,string]>).map(([m,label,sub]) => (
+            {([['flux','🎨 FLUX','só professor · rápido'],['kaggle','🎨 A nossa','SDXL · sem quota FLUX'],['ambas','🎨 Ambas','FLUX vs SDXL']] as Array<[ChatImageEngine,string,string]>).map(([m,label,sub]) => (
               <button key={m} type="button" aria-pressed={mode===m} onClick={() => { setMode(m); setChatImageEngine(m); }}
                 className={`min-h-[56px] rounded-2xl px-1 text-xs font-black leading-tight ${mode===m ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/10 text-zinc-200'}`}>{label}<br/><span className="text-[10px] font-bold opacity-80">{sub}</span></button>
             ))}
@@ -201,13 +200,13 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <p className="text-xs font-black text-violet-200">⚖️ Comparação: “{activeCmp.promptPt.slice(0, 80)}”</p>
             <div className="grid grid-cols-2 gap-2">
               <figure>{lastResult ? <img src={lastResult.imageUrl} alt="FLUX" className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">FLUX sem imagem neste pedido</div>}<figcaption className="text-[11px] font-bold text-emerald-300 pt-1">☁️ FLUX · professor</figcaption></figure>
-              <figure>{kaggleItem ? <img src={kaggleItem.imageUrl} alt="Kaggle SD" className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">⏳ A nossa por gerar — está na fila; com a sessão Kaggle ligada chega sozinha</div>}<figcaption className="text-[11px] font-bold text-violet-300 pt-1">🎓 A nossa · aluno Kaggle</figcaption></figure>
+              <figure>{kaggleItem ? <img src={kaggleItem.imageUrl} alt={kaggleItem.prompt || "Kaggle SDXL"} className="w-full aspect-square object-cover rounded-xl" /> : <div className="aspect-square rounded-xl bg-white/6 flex items-center justify-center text-[11px] text-zinc-400 p-2 text-center">⏳ A nossa por gerar — está na fila; com a sessão Kaggle ligada chega sozinha</div>}<figcaption className="text-[11px] font-bold text-violet-300 pt-1">🎓 A nossa · SDXL Kaggle</figcaption></figure>
             </div>
             <p className="text-[11px] text-zinc-400">Sem botões manuais: com a sessão Kaggle ligada, a imagem do aluno chega sozinha à Galeria.</p>
             <input value={compareNote} onChange={(e) => setCompareNote(e.target.value)} placeholder="O que está certo/errado? Ex.: aluno fez 6 dedos, professor acertou no gato" className="w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
             <div className="grid grid-cols-4 gap-1.5">
               <button type="button" onClick={() => judge('flux')} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-[11px] font-black">👍 FLUX</button>
-              <button type="button" onClick={() => judge('kaggle')} className="min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-[11px] font-black">👍 Kaggle</button>
+              <button type="button" onClick={() => judge('kaggle')} className="min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-[11px] font-black">👍 SDXL</button>
               <button type="button" onClick={() => judge('empate')} className="min-h-[52px] rounded-xl bg-white/10 text-zinc-100 text-[11px] font-black">🤝 Empate</button>
               <button type="button" onClick={() => judge('nenhum')} className="min-h-[52px] rounded-xl bg-red-500 text-white text-[11px] font-black">👎 Nenhum</button>
             </div>
@@ -235,7 +234,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
           </div>
             </div>
           </details>
-          <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="w-full min-h-[56px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : mode === 'flux' ? '▶ Gerar com FLUX' : mode === 'kaggle' ? '▶ Gerar só com a nossa (fila Kaggle)' : '▶ Gerar com Ambas'}</button>
+          <button type="button" disabled={!prompt.trim()} onClick={()=>generateDirect()} className="w-full min-h-[56px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : mode === 'flux' ? '▶ Gerar com FLUX' : mode === 'kaggle' ? '▶ Gerar só com a nossa SDXL (fila Kaggle)' : '▶ Gerar com Ambas'}</button>
           {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}
           {(directBusy || queueCount>0 || failedPrompt) && <div className="grid grid-cols-2 gap-2">
             {failedPrompt && <button type="button" onClick={()=>generateDirect(failedPrompt)} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black">↻ Repetir prompt</button>}

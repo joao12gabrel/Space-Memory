@@ -1402,14 +1402,14 @@ export default function App() {
         try {
           queued = await enqueueImageRequest(
             { serverUrl: settings.renderApiUrl, token: settings.renderToken },
-            { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, title: chatSd.prompt });
+            { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, model: 'sdxl', title: chatSd.prompt });
         } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
         queueNote = queueHonestNote(queued ? 'queued' : queueError ? 'error' : 'not-configured', queueError);
         if (imgEngine === 'kaggle') {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-            providerLabel: 'Imagem · a nossa (Kaggle)',
-            content: `🎨 Só **a nossa**, sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
+            providerLabel: 'Imagem · a nossa (Kaggle SDXL)',
+            content: `🎨 Só **a nossa** (SDXL no Kaggle), sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
             suggestions: ['abre a aba Imagens', 'cria um gato com as duas'],
           }]);
           return;

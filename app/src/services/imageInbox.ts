@@ -8,7 +8,7 @@ import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from './vi
 
 export interface InboxImageMeta {
   id: string; request_id?: string; title?: string; prompt?: string;
-  format?: string; seed?: string; size?: number; created_at?: number;
+  model?: string; format?: string; seed?: string; size?: number; created_at?: number;
 }
 
 export const IMAGE_INBOX_AUTOIMPORT_V415 = 'galeria-selecionar-autoimport-v415';
@@ -29,15 +29,20 @@ export function planImageInboxImport(metas: InboxImageMeta[], existingIds: Itera
 }
 
 export function inboxMetaToGalleryItem(meta: InboxImageMeta, dataUrl: string, projectId: string): GalleryItem {
+  // sdxl-aluno-flux-v426: título/alt vêm do prompt DESTE pedido (nunca
+  // de um teste antigo) e o modelo real vem nos metadados do notebook.
+  const isSdxl = /sdxl/i.test(meta.model || '');
+  const dims = meta.format === 'retrato' ? [768, 1024] : meta.format === 'paisagem' ? [1024, 768] : isSdxl ? [1024, 1024] : [512, 512];
+  const prompt = meta.prompt || meta.title || 'Imagem Kaggle';
   return {
     id: inboxGalleryId(meta.id), projectId,
-    prompt: meta.prompt || meta.title || 'Imagem Kaggle',
-    name: (meta.title || 'Kaggle SD').slice(0, 60),
-    mode: 'real', provider: 'Kaggle · Stable Diffusion aberto (aluno)',
-    imageUrl: dataUrl, createdAt: Date.now(), width: 512, height: 512,
-    sourceKind: 'generated', tags: ['kaggle-sd', 'recetor-render', IMAGE_INBOX_AUTOIMPORT_V415],
+    prompt,
+    name: (meta.title || prompt).slice(0, 60),
+    mode: 'real', provider: isSdxl ? 'Kaggle · SDXL aberto (aluno)' : 'Kaggle · Stable Diffusion aberto (aluno)',
+    imageUrl: dataUrl, createdAt: Date.now(), width: dims[0], height: dims[1],
+    sourceKind: 'generated', tags: [isSdxl ? 'kaggle-sdxl' : 'kaggle-sd', 'recetor-render', IMAGE_INBOX_AUTOIMPORT_V415],
     description: `Chegou sozinha pelo recetor Render (/image/inbox)${meta.seed ? ` · seed ${meta.seed}` : ''}`,
-    license: 'CreativeML OpenRAIL-M (SD1.5)', learningStatus: 'pending',
+    license: isSdxl ? 'CreativeML OpenRAIL++-M (SDXL base 1.0)' : 'CreativeML OpenRAIL-M (SD1.5)', learningStatus: 'pending',
   };
 }
 
@@ -79,4 +84,13 @@ export function validateImageInboxAutoImportV415(): boolean {
   return plan.length === 1 && plan[0].id === 'a'
     && inboxGalleryId('x') === 'img_kaggle_x'
     && IMAGE_INBOX_AUTOIMPORT_V415.includes('v415');
+}
+
+export function validateInboxSdxlMetaV426(): boolean {
+  const item = inboxMetaToGalleryItem(
+    { id: 'x1', title: 'uma banana numa mesa', prompt: 'a banana on a table', model: 'sdxl-kaggle-aluno', format: 'quadrado', seed: '42' },
+    'data:image/png;base64,AA', 'p1');
+  return item.provider.includes('SDXL') && item.width === 1024
+    && (item.name||'').includes('banana') && item.prompt.includes('banana')
+    && (item.license||'').includes('OpenRAIL++');
 }
