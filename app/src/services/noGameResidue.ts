@@ -29,8 +29,10 @@ export const GAME_RESIDUE_LABELS = [
  * informativas («o que é um jogo?») nem pedidos de imagem/vídeo —
  * essas rotas correm antes desta guarda no chat.
  */
+export function isHtmlMiniGameRequest(text: string): boolean { const t=norm(text); return /\b(snake|cobra|joguinho|mini[- ]?jogo|jogo simples)\b/.test(t) || (/\bjogo\b/.test(t) && /\b(html|css|javascript|browser|navegador)\b/.test(t)); } // v402 snake HTML é código normal
 export function isGameResidueRequest(text: string): boolean {
   const t = norm(text);
+  if (isHtmlMiniGameRequest(text) && !/\b(3d|game studio|build game|blueprint|hud|glb|voxel|fps|minecraft)\b/.test(t)) return false;
   if (!t) return false;
   if (/^\/(gamestudio|gamechat|buildgame|build-game|logica-jogo|datasets\s+jogos|jogo|jogo-zero|ideias|modela|assets|sprites|sons|fontes-musica|projetos|snapshot|snapshots|creditos)\b/.test(t)) return true;
   if (/\b(game studio ai|build game( chat)?|datasets? de jogos|estudio (de )?jogo|estudio 3d|jogo 3d|cena 3d|blueprint do jogo|hud do jogo)\b/.test(t)) return true;
@@ -66,5 +68,6 @@ export function validateNoGameResidue(): boolean {
     && !isGameResidueRequest('/myphotos')
     && /backup/.test(noGameResidueReply())
     && /Conversa · Imagens · Vídeos/.test(noGameResidueReply())
-    && NO_GAME_RESIDUE_SUGGESTIONS.every((s) => !/jogo/i.test(s));
+    && NO_GAME_RESIDUE_SUGGESTIONS.every((s) => !/jogo/i.test(s))
+    && isHtmlMiniGameRequest('faz o joguinho da cobra em HTML') && !isGameResidueRequest('faz o joguinho da cobra em HTML') && isGameResidueRequest('cria um jogo 3D');
 }

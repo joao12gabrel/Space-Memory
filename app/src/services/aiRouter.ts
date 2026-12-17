@@ -897,10 +897,14 @@ export type ReserveKind = 'gemini' | 'ovh' | 'sambanova' | 'cohere' | 'zro' | 'n
 // v399 chat normal sem chave: OVH AI Endpoints anónimo (sem conta/chave,
 // 2 pedidos/min/IP/modelo, CORS aberto, modelos abertos). Rotação de
 // modelos quando um bate 429. Limite honesto: não é ilimitado.
-export const OVH_ANON_CHAT_MODELS = ['Mistral-Small-3.2-24B-Instruct-2506','Meta-Llama-3_3-70B-Instruct','gpt-oss-20b'] as const;
+export const OVH_ANON_CHAT_MODELS = ['laguna-xs-2.1','nemotron3-nano-30b','Mistral-Small-3.2-24B-Instruct-2506','Meta-Llama-3_3-70B-Instruct','gpt-oss-20b','gemma-4-26b-a4b','gpt-oss-120b','qwen3.6-35b-a3b'] as const; // v402 chat-fluido-sem-429-v402: 8 modelos abertos, rotação aleatória
 export const ovhAnonChatVersion = 'chat-sem-chave-ovh-v400';
 export const ovhAnonChatVersionV399 = 'chat-sem-chave-ovh-v399';
-export function validateOvhAnonChatV399(): boolean { return OVH_ANON_CHAT_MODELS.length===3 && ovhAnonChatVersionV399.includes('v399'); }
+export function validateOvhAnonChatV399(): boolean { return OVH_ANON_CHAT_MODELS.length>=3 && ovhAnonChatVersionV399.includes('v399'); }
+export const chatFluidoV402Version='chat-fluido-sem-429-v402';
+export function ovhAnonChatOrderV402(): string[] { const a=[...OVH_ANON_CHAT_MODELS]; const start=Math.floor(Math.random()*a.length); return [...a.slice(start),...a.slice(0,start)]; }
+export function friendlyChatFailureV402(): string { return 'Os modelos gratuitos estão ocupados neste minuto. Não perdi a tua mensagem — espera uns segundos e toca em enviar outra vez. Se tiveres uma chave grátis tua nas Definições, o chat fica mais fluido.'; }
+export function validateChatFluidoV402(): boolean { return OVH_ANON_CHAT_MODELS.length===8 && ovhAnonChatOrderV402().length===8 && !/HTTP|429/.test(friendlyChatFailureV402()) && chatFluidoV402Version.includes('v402'); }
 export function reserveRouteHeaders(rr:{key:string;headers?:Record<string,string>}): Record<string,string> {
   // v400 OVH anónimo: Authorization Bearer anonymous dá 403; sem header é anónimo (429 se limite).
   return { 'Content-Type':'application/json', ...(rr.key ? { Authorization:`Bearer ${rr.key}` } : {}), ...(rr.headers||{}) };
@@ -1207,7 +1211,8 @@ export async function sendChatMessage(params: {
     : '';
   const videoRefContext = [...previews.filter((p) => p.kind === 'youtube').map((p) => videoReferenceContext({ title: p.title, transcript: p.transcript, frameCount: p.frameUrls?.length || 0 })), ...attachments.filter((a) => a.kind === 'video').map((a) => videoReferenceContext({ title: a.name, transcript: a.transcriptText, frameCount: a.videoFrames?.length || 0, local: true }))].join('\n\n');
   const shotContext = isScreenshotErrorRequest(prompt, attachments.some((a) => a.kind === 'image' && !!a.dataUrl)) ? screenshotErrorContext(prompt) : '';
-  const finalUserText = `${quotedBlock}${prompt}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
+  const htmlMiniGameContract = /\b(snake|cobra|joguinho|mini[- ]?jogo|jogo simples|html|css|javascript)\b/i.test(prompt) && /\b(jogo|snake|cobra|html|css|javascript)\b/i.test(prompt) ? '\n\n[MINI-JOGO HTML v402] Se pedirem um jogo simples (ex.: cobra/snake), programa-o AQUI no chat: um único bloco ```html completo e jogável no telemóvel (canvas, botões táteis grandes + setas/swipe, pontuação, reiniciar), sem bibliotecas externas. Não digas que jogos saíram da app — o que saiu foi o estúdio 3D antigo; código HTML simples é conversa/código normal e a pré-visualização abre no cartão.' : '';
+  const finalUserText = `${quotedBlock}${prompt}${htmlMiniGameContract}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
   const failureReasons: string[] = [];
   const startedAt = sendStartedAt;
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
@@ -1570,10 +1575,10 @@ export async function sendChatMessage(params: {
       const routes = candidate==='nvidia'
         ? nvidiaModelOrder(settings, visionUrls.length>0).map((m)=>reserveRoute(settings,'nvidia',m.id)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[]
         : candidate==='ovh'
-          ? OVH_ANON_CHAT_MODELS.map((m)=>reserveRoute(settings,'ovh',m)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[] // v399 rotação 429 sem chave
+          ? ovhAnonChatOrderV402().map((m)=>reserveRoute(settings,'ovh',m)).filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[] // v399 rotação 429 sem chave
           : [reserveRoute(settings,candidate)].filter(Boolean) as NonNullable<ReturnType<typeof reserveRoute>>[];
       for (const rr of routes) {
-        onStatus?.(`A tentar reserva grátis ${rr.label}…`);
+        onStatus?.(candidate==='ovh' ? 'A responder…' : `A tentar reserva grátis ${rr.label}…`);
         const userPayload = visionUrls.length>0 ? [{type:'text',text:finalUserText||'Analisa estas imagens em português de Portugal.'},...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
         const res = await streamOpenAICompatibleChat({
           url: rr.url,
@@ -1687,7 +1692,7 @@ export async function sendChatMessage(params: {
 
   }
   if (hasVisionAttachments) failureReasons.unshift('nenhuma rota de visão respondeu (a imagem não foi enviada a modelos só-texto)');
-  throw new Error(redactSecrets(`Nenhum modelo real respondeu agora${failureReasons.length ? ` (${Array.from(new Set(failureReasons)).slice(0,3).join(' · ')})` : ''}. Não vou mostrar uma resposta enlatada nem fingir um modelo. Já tentei a rota grátis sem chave (OVH anónimo, 2/min/modelo — pode estar no limite). Espera um minuto e envia outra vez, ou cola uma chave grátis tua (Groq/OpenRouter/Google) nas ⚙️ Definições só no telemóvel.`, knownSecrets));
+  throw new Error(friendlyChatFailureV402()); // v402 nunca HTTP/429 visível ao Joao
 }
 /**
  * Transcrição de voz de alta precisão em português usando Groq Whisper gratuito (whisper-large-v3-turbo).
