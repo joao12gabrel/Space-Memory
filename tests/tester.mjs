@@ -286,5 +286,6 @@ c('Completar contorno fundo v328',has('completar-contorno-v328','completeContour
 c('Falhas visuais vista escala placas camara v327',has('falhas-visuais-vista-escala-placas-camara-v327','validateVisualFixes','signBlocksView','plateScreenPos','genreGlbFile','Perseguidor do metro','vista-tapada-escala-placas'));
 c('Imagens chat texto v326',has('imagens-chat-texto-v326','validateImageAssist','IMAGE_ENHANCE_SYSTEM','parseImageQa'));c('Fontes dados jogos auditadas v324',has('fontes-dados-jogos-auditadas-v324','validateGameDataSources','parseGiantBombConcepts','parseWikidataGames','GAME_DATA_SOURCES_AUDIT','giantBombKey'));
 c('Base dados jogos referencias vida assets v323',has('base-dados-jogos-referencias-vida-assets-v323','validateGameDatabase','gameDatabaseNote','recordGameDatabaseExample','exportGameDatabaseJsonl','LICENSED_ASSET_CATALOG','ambientLifeEntry'));
+c('Coerencia chat datasets v408',has('coerencia-chat-v408','coherenceIssues','validateChatCoherence','COERÊNCIA v408','resíduo de jogo fora do tema'));
 fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v166\n\n✅ '+pass+' · ❌ '+fail+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);

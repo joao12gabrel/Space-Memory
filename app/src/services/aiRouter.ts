@@ -20,7 +20,7 @@ import { verifyAnswerCode, codeErrors, extractCodeBlocks } from './codeVerifier'
 import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
 import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaImageReservation, reserveMetaImage, META_IMAGE_MODEL } from './metaImageBudget';
 import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
-import { answerSimilarity, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
+import { answerSimilarity, coherenceIssues, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
 import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
@@ -536,6 +536,7 @@ function buildSystemInstruction(
     buildAppIdentityBlock(imageGenerationEnabled), // v353
     'Responde sempre em português de Portugal (pt-PT), claro, direto e profissional. NÃO repitas nem reformules a pergunta, NÃO comeces com «Claro!»/«Como respondi…» e não faças texto longo sem necessidade. Primeira frase = resposta. Tabelas Markdown só com poucas linhas e células curtas.',
     'FERRAMENTAS: a pesquisa já foi executada pela app antes de te chamar. NUNCA devolvas JSON de ferramenta/função (ex.: {"tool":"search"...}), nunca simules uma chamada; responde diretamente com o que sabes e com as fontes fornecidas.',
+    'COERÊNCIA v408: responde SÓ ao que foi pedido nesta mensagem (e ao contexto citado). Nunca mudes de tema, nunca tragas jogos/HUD/voxel nem assuntos de conversas antigas se não forem o tema, nunca repitas a resposta anterior. Se não souberes, diz isso sobre ESTE tema — não respondas a outra coisa.',
     'CONTEXTO/FOLLOW-UP: pedidos como «mais detalhes», «continua» ou uma citação referem-se à mensagem citada/última resposta — desenvolve esse tema com informação NOVA, sem repetir a resposta anterior nem pedir o contexto outra vez.',
     'MEMÓRIA PERSISTENTE: usa histórico, factos, regras, lições e resumos de projetos/conversas antigas mesmo após mudança de assunto; quando o utilizador voltar a um tema de 20+ mensagens/chats atrás, retoma esse contexto sem pedir para repetir. Se houver conflito, a instrução mais recente vence.',
     'Usa a memória persistente abaixo para nunca fazeres perguntas repetidas sobre como o utilizador trabalha ou sobre o projeto atual.',
@@ -1263,6 +1264,18 @@ export async function sendChatMessage(params: {
         verifierTimeout(), signal, 0.35, VERIFIER_BUDGET[reasoningMode].maxTokens);
       if (rewritten && !isToolCallOnly(rewritten.text) && capabilityAnswerIssues(prompt, rewritten.text).length < identityIssues.length) {
         content = stripToolCallLeaks(rewritten.text); collaborators.push(rewritten.label);
+      }
+    }
+    // v408 coerência: fora de tema/resíduo/repetida -> reescrita real
+    const cohIssues = hasVisionAttachments ? [] : coherenceIssues(prompt, content, lastAssistantAnswer);
+    if (cohIssues.length && !isOutOfBudget()) {
+      onStatus?.('Resposta fora do tema detetada: a corrigir…');
+      const fixed = await callVerifierModel(settings, label,
+        `Responde em português de Portugal DIRETAMENTE a este pedido, sem mudar de tema e sem repetir a resposta anterior. Problemas do rascunho: ${cohIssues.join('; ')}. Primeira frase = resposta. NUNCA devolvas JSON de ferramenta.`,
+        `Pedido: ${prompt}\n\nContexto citado: ${quotedContext?.content?.slice(0,2000) || 'nenhum'}\n\nRascunho rejeitado (não repetir):\n${content.slice(0,4000)}`,
+        verifierTimeout(), signal, 0.35, VERIFIER_BUDGET[reasoningMode].maxTokens);
+      if (fixed && !isToolCallOnly(fixed.text) && coherenceIssues(prompt, fixed.text, lastAssistantAnswer).length < cohIssues.length) {
+        content = stripToolCallLeaks(fixed.text); collaborators.push(fixed.label);
       }
     }
     // v136 anti-repetição em follow-ups («mais detalhes» ≠ mesma resposta)

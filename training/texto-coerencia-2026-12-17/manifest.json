@@ -1,0 +1,9 @@
+{
+  "records": 100,
+  "types": {
+    "coherence_example": 60,
+    "failure_correction": 40
+  },
+  "sha256": "0c6f8ad5084e0e871d751a88c19afd1f0a71a616cc09441e41cb218eed7c1309",
+  "note": "templates nossos; não é treino feito; upload Kaggle pendente de sessão"
+}

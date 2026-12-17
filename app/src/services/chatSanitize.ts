@@ -75,3 +75,33 @@ export function answerSimilarity(a: string, b: string): number {
   for (const t of A) if (B.has(t)) inter++;
   return inter / (A.size + B.size - inter);
 }
+
+// coerencia-chat-v408 v408 coerência: resposta que não tem nada a ver com o pedido, resíduo
+// de jogo fora de contexto ou repetição da anterior nunca passa sem
+// reescrita por modelo real (nunca resposta enlatada local).
+const STOP = new Set('para como qual quais quando onde porque por que quem isso isto aquilo esse essa este esta aquele aquela mais menos muito pouco pode podes consegue consegues quero fazer faz diz explica mostra conta sobre entre depois antes agora hoje aqui ali tambem nao sim uma uns umas dos das pelo pela pelos pelas com sem que os as ao aos na no nas nos de do da em e o a'.split(' '));
+const GAME_LEAK = /\b(hud|spawn|npc|voxel|minecraft|boss final|barra de vida|estúdio 3d|jogo 3d)\b/i;
+export function coherenceIssues(prompt: string, answer: string, previous = ''): string[] {
+  const p = cleanQuotedPrompt(prompt || '');
+  const a = stripToolCallLeaks(answer || '');
+  const issues: string[] = [];
+  if (!a) return ['resposta vazia'];
+  if (isChatErrorContent(a)) return issues;
+  if (GAME_LEAK.test(a) && !/\b(jogo|game|snake|cobra|minecraft|voxel|hud|npc)\b/i.test(p)) issues.push('resíduo de jogo fora do tema pedido');
+  const pTokens = [...tokenSet(p)].filter((t) => !STOP.has(t) && t.length >= 4);
+  const aTokens = tokenSet(a);
+  const isShortOrFollow = pTokens.length < 3 || isFollowUpPrompt(p) || /^(olá|ola|oi|bom dia|boa tarde|boa noite|obrigado|ok|sim|não|nao)\b/i.test(p.trim());
+  const isCode = /```/.test(a);
+  if (!isShortOrFollow && !isCode && a.length > 120) {
+    const hit = pTokens.filter((t) => aTokens.has(t) || [...aTokens].some((x) => x.startsWith(t.slice(0, 5)))).length;
+    if (hit === 0) issues.push('resposta sem relação com o tema do pedido');
+  }
+  if (previous && answerSimilarity(previous, a) > 0.85 && !isFollowUpPrompt(p)) issues.push('resposta repetida da anterior');
+  if (/\b(como modelo de linguagem|não tenho acesso a|não consigo navegar|conhecimento cortado)\b/i.test(a)) issues.push('negação de capacidade/internet');
+  return issues;
+}
+export function validateChatCoherence(): boolean {
+  return coherenceIssues('como faço pão caseiro', 'O HUD do jogo voxel tem spawn de NPC e barra de vida para o boss final, com muitos detalhes sobre o mapa e os inimigos do nível.').length > 0
+    && coherenceIssues('como faço pão caseiro', 'Para pão caseiro mistura farinha, água, fermento e sal, amassa, deixa levedar uma hora e coze a 220 graus.').length === 0
+    && coherenceIssues('olá', 'Olá! Como posso ajudar?').length === 0;
+}
