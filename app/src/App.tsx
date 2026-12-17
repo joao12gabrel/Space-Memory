@@ -1306,7 +1306,30 @@ export default function App() {
     }
   };
 
-  const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
+  // chat-melhorias-v430: ramificar, editar/regenerar, fixar
+  const handleBranchConversation430 = (upToMessageId: string) => {
+    const idx = activeConversation.messages.findIndex((m) => m.id === upToMessageId);
+    if (idx < 0) return;
+    const branch = createDefaultConversation(`${activeConversation.title || 'Conversa'} · ramo`, activeConversation.messages.slice(0, idx + 1));
+    setProjects((prev) => prev.map((rawProj) => {
+      if (rawProj.id !== activeProject.id) return rawProj;
+      const proj = normalizeProject(rawProj);
+      return { ...proj, conversations: [branch, ...(proj.conversations || [])], activeConversationId: branch.id, messages: branch.messages, updatedAt: Date.now() };
+    }));
+    setActiveTab('chat');
+  };
+  const handleEditResend430 = (messageId: string, text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
+    const idx = activeConversation.messages.findIndex((m) => m.id === messageId);
+    if (idx < 0) { void handleSendMessage(text, attachments, quote); return; }
+    const prior = activeConversation.messages.slice(0, idx);
+    mutateProjectConversation(activeProject.id, activeConversation.id, () => prior);
+    void handleSendMessage(text, attachments, quote, prior);
+  };
+  const handleTogglePin430 = (messageId: string) => {
+    mutateProjectConversation(activeProject.id, activeConversation.id, (msgs) => msgs.map((m) => m.id === messageId ? { ...m, pinned: !m.pinned } : m));
+  };
+
+  const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[]) => {
     // Um envio de cada vez: o segundo não aborta nem rouba o primeiro.
     if (chatBusyRef.current) {
       setThinkingStatus('Já há um pedido a correr — espera ou toca Parar.');
@@ -1315,7 +1338,7 @@ export default function App() {
     chatBusyRef.current = true;
     const runId = ++chatRunRef.current;
     try {
-      await handleSendMessageInner(text, attachments, quote);
+      await handleSendMessageInner(text, attachments, quote, priorHistoryOverride);
     } finally {
       if (chatRunRef.current === runId) {
         chatBusyRef.current = false;
@@ -1326,7 +1349,7 @@ export default function App() {
     }
   };
 
-  const handleSendMessageInner = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => {
+  const handleSendMessageInner = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[]) => {
     const userMessage: ChatMessage = {
       id: `msg_${Date.now()}_u`,
       role: 'user',
@@ -1339,7 +1362,7 @@ export default function App() {
     const currentProject = activeProject;
     const projectId = currentProject.id;
     const convId = activeConversation.id;
-    const priorHistory = activeConversation.messages;
+    const priorHistory = priorHistoryOverride ?? activeConversation.messages; // chat-melhorias-v430 editar/regenerar
     // Pergunta informativa sobre um comando não o executa ("como crio um
     // projeto?" explica, não cria). Slash/imperativos continuam a executar;
     // consulta de créditos/orçamento é a exceção informativa intencional.
@@ -3778,6 +3801,9 @@ export default function App() {
             }}
             onSaveChatImage={handleSaveChatImage}
             onSendMessage={handleSendMessage}
+            onBranchConversation={handleBranchConversation430}
+            onEditResend={handleEditResend430}
+            onTogglePinMessage={handleTogglePin430}
             onSubmitFeedback={handleSubmitFeedback}
             onAbChoice={handleAbChoice}
             projectSuggestion={projectSuggestion}

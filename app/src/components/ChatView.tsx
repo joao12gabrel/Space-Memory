@@ -57,6 +57,7 @@ import { chatHeaderLabels } from '../services/designSystem';
 import { conversationTitleEverywhere } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
 import { conversationSearchHits, stepSearchHit, highlightSegments, sendButtonState, internetButtonLabel } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343 // v337 cabecalho claro // bloqueio-apk-executaveis-uploads-sandbox-v244
 import { abDatasetJsonl, abPreferenceNote, loadAbChoices } from '../services/chatAb'; // chat-ab-dual-v409 ab-automatico-v417 sem botão
+import { conversationToMarkdown, shareOrCopyText, speakText430, stopSpeaking430, extractPdfText, loadDraft430, saveDraft430, loadA11y430, saveA11y430, type ChatA11y } from '../services/chatV430'; // chat-melhorias-v430
 
 interface ChatViewProps {
   userName: string;
@@ -92,6 +93,9 @@ interface ChatViewProps {
   onSendMessage: (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void;
   onSubmitFeedback: (messageId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
   onAbChoice?: (messageId: string, winner: 'single' | 'dual') => void; // chat-ab-dual-v409
+  onBranchConversation?: (upToMessageId: string) => void; // chat-melhorias-v430
+  onEditResend?: (messageId: string, text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote']) => void; // chat-melhorias-v430
+  onTogglePinMessage?: (messageId: string) => void; // chat-melhorias-v430
   projectSuggestion?: ProjectSuggestion | null; // v208
   onAcceptProjectSuggestion?: () => void;
   onDismissProjectSuggestion?: () => void;
@@ -527,6 +531,34 @@ function smartAppendTranscript(prev: string, nextSegment: string): string {
   return `${prev}${needsSpace ? ' ' : ''}${trimmedSegment}`;
 }
 
+// chat-melhorias-v430: menu de ações por mensagem (sem clutter)
+const MessageActions430: React.FC<{ msg: ChatMessage; disabled?: boolean; onEdit?: () => void; onRegenerate?: () => void; onBranch?: () => void; onTogglePin?: () => void }> = ({ msg, disabled, onEdit, onRegenerate, onBranch, onTogglePin }) => {
+  const [open, setOpen] = React.useState(false);
+  const [note, setNote] = React.useState('');
+  const [speaking, setSpeaking] = React.useState(false);
+  const item = "w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-2.5 disabled:opacity-40";
+  const done = (t: string) => { setNote(t); window.setTimeout(() => { setNote(''); setOpen(false); }, 1400); };
+  return (
+    <span className="relative inline-flex" data-chat-actions="chat-melhorias-v430">
+      <button type="button" aria-label="Ações da mensagem" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="min-h-[40px] min-w-[40px] rounded-lg text-zinc-500 hover:bg-white/8 hover:text-zinc-100 flex items-center justify-center"><MoreVertical className="w-4 h-4" /></button>
+      {msg.pinned && <span className="self-center text-[11px]" aria-label="Mensagem fixada">📌</span>}
+      {open && (<>
+        <button type="button" aria-label="Fechar ações" className="fixed inset-0 z-40 cursor-default" onClick={() => setOpen(false)} />
+        <span role="menu" aria-label="Ações da mensagem" className="absolute right-0 bottom-[calc(100%+4px)] z-50 w-[min(240px,calc(100vw-24px))] rounded-2xl border border-white/12 bg-[#0d1310] shadow-2xl shadow-black/70 p-1.5 block">
+          <button type="button" role="menuitem" className={item} onClick={async () => done(await copyText428(msg.content) ? '✓ Copiado' : 'Não consegui copiar')}>📋 Copiar</button>
+          <button type="button" role="menuitem" className={item} onClick={async () => { const r = await shareOrCopyText('Space Memory', msg.content); done(r === 'shared' ? '✓ Partilhado' : r === 'copied' ? '✓ Copiado para partilhar' : 'Não consegui partilhar'); }}>↗ Partilhar</button>
+          {msg.role === 'assistant' && <button type="button" role="menuitem" className={item} onClick={() => { if (speaking) { stopSpeaking430(); setSpeaking(false); setOpen(false); } else if (speakText430(msg.content)) { setSpeaking(true); done('🔊 A ler em voz alta'); } else done('Voz indisponível neste navegador'); }}>{speaking ? '⏹ Parar de ouvir' : '🔊 Ouvir resposta'}</button>}
+          <button type="button" role="menuitem" className={item} onClick={() => { onTogglePin?.(); done(msg.pinned ? '📌 Desfixada' : '📌 Fixada no topo'); }}>{msg.pinned ? '📌 Desfixar' : '📌 Fixar mensagem'}</button>
+          {msg.role === 'user' && onEdit && <button type="button" role="menuitem" disabled={disabled} className={item} onClick={() => { setOpen(false); onEdit(); }}>✏️ Editar pergunta</button>}
+          {msg.role === 'assistant' && onRegenerate && <button type="button" role="menuitem" disabled={disabled} className={item} onClick={() => { setOpen(false); onRegenerate(); }}>↻ Regenerar resposta</button>}
+          {onBranch && <button type="button" role="menuitem" disabled={disabled} className={item} onClick={() => { setOpen(false); onBranch(); }}>🌿 Ramificar daqui</button>}
+          {note && <span role="status" className="block px-3 py-1.5 text-xs font-bold text-emerald-300">{note}</span>}
+        </span>
+      </>)}
+    </span>
+  );
+};
+
 interface MemoMessageBubbleProps {
   msg: ChatMessage;
   inlineYoutubeIds: Record<string, boolean>;
@@ -545,6 +577,10 @@ interface MemoMessageBubbleProps {
   onCancelFeedback: () => void;
   onSaveFeedback: (msgId: string, vote: 'up' | 'mid' | 'down', note?: string) => void;
   onQuoteMessage: (msg: ChatMessage) => void;
+  onEditMessage430?: (msg: ChatMessage) => void;
+  onRegenerate430?: (msg: ChatMessage) => void;
+  onBranch430?: (msg: ChatMessage) => void;
+  onTogglePin430?: (msg: ChatMessage) => void;
   onFollowUp: (text: string, msg: ChatMessage) => void;
   followUpDisabled: boolean;
   searchQuery?: string; // v343 destaque ocorrências
@@ -570,6 +606,10 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   onCancelFeedback,
   onSaveFeedback,
   onQuoteMessage,
+  onEditMessage430,
+  onRegenerate430,
+  onBranch430,
+  onTogglePin430,
   onFollowUp,
   followUpDisabled,
   searchQuery = '',
@@ -1044,11 +1084,10 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           <ProductivityPanel msg={{ ...msg, quality }} />
           </details>
         )}
-        {!isUser && (
-          <div className="mt-1 flex justify-end">
-            <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[36px] px-2.5 rounded-lg text-zinc-500 hover:bg-sky-500/15 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>
-          </div>
-        )}
+        <div className="mt-1 flex justify-end items-center gap-0.5">
+          {!isUser && <button type="button" onClick={() => onQuoteMessage(msg)} className="min-h-[40px] px-2.5 rounded-lg text-zinc-500 hover:bg-sky-500/15 hover:text-sky-300 text-[11px] font-semibold">↩ Responder</button>}
+          <MessageActions430 msg={msg} disabled={followUpDisabled} onEdit={onEditMessage430 ? () => onEditMessage430(msg) : undefined} onRegenerate={onRegenerate430 ? () => onRegenerate430(msg) : undefined} onBranch={onBranch430 ? () => onBranch430(msg) : undefined} onTogglePin={onTogglePin430 ? () => onTogglePin430(msg) : undefined} />
+        </div>
         {!isUser && (
           <div className="mt-1.5 flex flex-wrap items-center gap-1">
             <span className="text-[11px] text-zinc-500 truncate max-w-[72%]" title={msg.providerLabel || undefined}>
@@ -1158,6 +1197,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
   onEditGalleryImage,
   onSaveChatImage,
   onSendMessage,
+  onBranchConversation,
+  onEditResend,
+  onTogglePinMessage,
   onSubmitFeedback,
   onAbChoice,
   projectSuggestion,
@@ -1166,6 +1208,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
 }) => {
   type ConvDraft = { input: string; quoted?: ChatMessage['quote']; attachments: ChatAttachment[] };
   const [drafts, setDrafts] = useState<Record<string, ConvDraft>>({});
+  const [editingFromId, setEditingFromId] = useState<string | null>(null); // chat-melhorias-v430
+  const [a11y, setA11y] = useState<ChatA11y>(() => loadA11y430()); // chat-melhorias-v430
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const draftKey = `${activeProject.id}:${activeConversation.id}`;
   const draft = drafts[draftKey] || { input: '', attachments: [] };
   const input = draft.input;
@@ -1188,6 +1233,15 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const setAttachments = useCallback((value: ChatAttachment[] | ((prev: ChatAttachment[]) => ChatAttachment[])) => {
     patchDraft((prev) => ({ attachments: typeof value === 'function' ? value(prev.attachments) : value }));
   }, [patchDraft]);
+  // chat-melhorias-v430: rascunho persistente por conversa (texto+citação;
+  // anexos não persistem para não encher o armazenamento)
+  useEffect(() => {
+    if (drafts[draftKey]) return;
+    const saved = loadDraft430(draftKey);
+    if (saved && (saved.input || saved.quoted)) setDrafts((prev) => prev[draftKey] ? prev : { ...prev, [draftKey]: { input: saved.input || '', quoted: saved.quoted, attachments: [] } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftKey]);
+  useEffect(() => { const t = window.setTimeout(() => saveDraft430(draftKey, input, quoted), 400); return () => window.clearTimeout(t); }, [draftKey, input, quoted]);
   const [attachError, setAttachError] = useState('');
   const [liveSteps, setLiveSteps] = useState<TimedStep[]>([]); const liveStepsRef = useRef<TimedStep[]>([]); // v193+v246
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
@@ -1379,8 +1433,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     });
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  const processFiles430 = async (files: File[]) => {
     const errors: string[] = [];
     try {
       if (files.length === 0) return;
@@ -1394,7 +1447,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
         if (scan.warnings.length) errors.push(scan.reason);
         const isImage = file.type.startsWith('image/');
         const isVideo = file.type.startsWith('video/');
-        const limit = isImage ? 8 * 1024 * 1024 : isVideo ? 60 * 1024 * 1024 : 1024 * 1024;
+        const isAudio = file.type.startsWith('audio/');
+        const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+        const limit = isImage ? 8 * 1024 * 1024 : isVideo ? 60 * 1024 * 1024 : isAudio ? 24 * 1024 * 1024 : isPdf ? 12 * 1024 * 1024 : 1024 * 1024;
         if (file.size > limit) {
           errors.push(`${file.name}: ${Math.round(file.size / 1024 / 1024)} MB passa o limite de ${Math.round(limit / 1024 / 1024)} MB.`);
           continue;
@@ -1425,6 +1480,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
             try {
               loaded.push(await analyzeLocalVideoFile(file, groqKey, transcribeAudioWithGroq, (msg) => setVideoAnalyzingText(msg)));
             } finally { setVideoAnalyzingText(''); }
+          } else if (isPdf) {
+            const textContent = await extractPdfText(file).catch(() => '');
+            if (!textContent) { errors.push(`${file.name}: PDF sem texto extraível (pode ser digitalizado/imagem) — não invento o conteúdo.`); continue; }
+            totalChars += textContent.length;
+            loaded.push({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: file.name, kind: 'file', mimeType: 'application/pdf', size: file.size, textContent: `[PDF ${file.name} — texto extraído]\n${textContent}` });
+          } else if (isAudio) {
+            if (!groqKey.trim()) { errors.push(`${file.name}: áudio precisa da chave Groq (Whisper) nas Definições para transcrever — sem ela não ouço o ficheiro.`); continue; }
+            setVideoAnalyzingText(`A transcrever áudio ${file.name}…`);
+            try {
+              const transcriptText = await transcribeAudioWithGroq(file, groqKey);
+              if (!transcriptText.trim()) { errors.push(`${file.name}: transcrição vazia.`); continue; }
+              totalChars += transcriptText.length;
+              loaded.push({ id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: file.name, kind: 'file', mimeType: file.type, size: file.size, transcriptText, textContent: `[Áudio ${file.name} — transcrição Whisper]\n${transcriptText}` });
+            } finally { setVideoAnalyzingText(''); }
           } else {
             const textContent = (await file.text().catch(() => '')).slice(0, 200_000);
             if (!textContent) { errors.push(`${file.name}: não consegui ler texto deste ficheiro.`); continue; }
@@ -1437,10 +1506,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
       }
       if (loaded.length) setAttachments((prev) => [...prev, ...loaded].slice(0, 4));
     } finally {
-      e.target.value = '';
       setAttachError(errors.join(' '));
     }
   };
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => { const files = Array.from(e.target.files || []); e.target.value = ''; void processFiles430(files); };
 
   const stopVoiceCapture = () => {
     wantListeningRef.current = false;
@@ -1700,7 +1769,9 @@ export const ChatView: React.FC<ChatViewProps> = ({
       setVoiceError('');
       return;
     }
-    onSendMessage(trimmed || 'Analisa este anexo.', attachments, quoted);
+    if (editingFromId && onEditResend) onEditResend(editingFromId, trimmed || 'Analisa este anexo.', attachments, quoted);
+    else onSendMessage(trimmed || 'Analisa este anexo.', attachments, quoted);
+    setEditingFromId(null);
     setQuoted(undefined);
     setInput('');
     setAttachments([]);
@@ -1761,6 +1832,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); onCreateConversation(); }}><MessageSquarePlus className="w-4 h-4 text-emerald-400 shrink-0" /> Nova conversa</button>
                 <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameConvText(conversationTitleEverywhere(activeConversation)); setRenameConvOpen(true); }}><Pencil className="w-4 h-4 text-sky-400 shrink-0" /> Renomear conversa</button>
                 <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setSearchOpen(true); }}><Search className="w-4 h-4 text-sky-400 shrink-0" /> Pesquisar na conversa</button>
+                <button type="button" role="menuitem" data-export-conv="chat-melhorias-v430" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); const b = new Blob([conversationToMarkdown(activeConversation)], { type: 'text/markdown' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `${(activeConversation.title || 'conversa').replace(/[^\wÀ-ÿ -]/g, '').trim() || 'conversa'}.md`; a.click(); window.setTimeout(() => URL.revokeObjectURL(a.href), 4000); }}>⬇ Exportar conversa (.md)</button>
+                <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={async () => { setChatMenuOpen(false); await shareOrCopyText(activeConversation.title || 'Conversa', conversationToMarkdown(activeConversation)); }}>↗ Partilhar conversa</button>
+                <button type="button" role="menuitem" aria-pressed={a11y.largeText} className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { const v = { ...a11y, largeText: !a11y.largeText }; setA11y(v); saveA11y430(v); }}>🔠 Texto maior <span className="ml-auto text-xs font-bold text-zinc-400">{a11y.largeText ? 'Ligado' : 'Desligado'}</span></button>
+                <button type="button" role="menuitem" aria-pressed={a11y.highContrast} className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { const v = { ...a11y, highContrast: !a11y.highContrast }; setA11y(v); saveA11y430(v); }}>◐ Contraste alto <span className="ml-auto text-xs font-bold text-zinc-400">{a11y.highContrast ? 'Ligado' : 'Desligado'}</span></button>
                 {!isDefaultProject(activeProject) && (<>
                   <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-zinc-500 border-t border-white/8">Projeto</p>
                   <button type="button" role="menuitem" className="w-full min-h-[48px] px-3 rounded-xl hover:bg-white/8 text-left text-sm text-zinc-100 flex items-center gap-3" onClick={() => { setChatMenuOpen(false); setRenameText(activeProject.name); setRenameOpen(true); }}><FolderKanban className="w-4 h-4 text-amber-400 shrink-0" /> Renomear projeto</button>
@@ -1858,7 +1933,14 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div ref={scrollRef} onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className="flex-1 min-h-0 overflow-y-auto" style={{scrollPaddingBottom:'220px'}}><div className="sm-chat-scroll w-full max-w-[880px] mx-auto px-4 sm:px-5 pt-4 pb-32 space-y-6">
+      <div ref={scrollRef} data-a11y="chat-melhorias-v430" onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className={`flex-1 min-h-0 overflow-y-auto ${a11y.largeText ? 'sm-a11y-large' : ''} ${a11y.highContrast ? 'sm-a11y-contrast' : ''}`} style={{scrollPaddingBottom:'220px'}}><div className="sm-chat-scroll w-full max-w-[880px] mx-auto px-4 sm:px-5 pt-4 pb-32 space-y-6">
+        {activeConversation.messages.some((m) => m.pinned) && (
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" aria-label="Mensagens fixadas">
+            {activeConversation.messages.filter((m) => m.pinned).map((m) => (
+              <button key={m.id} type="button" onClick={() => document.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="shrink-0 min-h-[40px] max-w-[220px] px-3 rounded-full bg-amber-400/12 border border-amber-400/35 text-[11px] font-semibold text-amber-100 truncate">📌 {m.content.replace(/\s+/g, ' ').slice(0, 60)}</button>
+            ))}
+          </div>
+        )}
         {filteredMessages.length === 0 ? (
           <div className="sm-chat-home w-full max-w-xl mx-auto pt-[8vh] sm:pt-[14vh] text-center">
             <div className="flex flex-col items-center gap-2.5">
@@ -1965,6 +2047,10 @@ export const ChatView: React.FC<ChatViewProps> = ({
                 onOpenProjectImages={onOpenProjectImages}
                 onEditGalleryImage={onEditGalleryImage}
                 onSaveChatImage={onSaveChatImage}
+                onEditMessage430={(m) => { setEditingFromId(m.id); setInput(m.content); setAttachments(m.attachments || []); setComposerNotice('✏️ A editar a pergunta — ao enviar, a conversa continua a partir daqui (respostas seguintes são substituídas).'); requestAnimationFrame(() => textareaRef.current?.focus()); }}
+                onRegenerate430={(m) => { const msgs = activeConversation.messages; const idx = msgs.findIndex((x) => x.id === m.id); const prevUser = [...msgs.slice(0, idx)].reverse().find((x) => x.role === 'user'); if (prevUser && onEditResend && !isThinking) onEditResend(prevUser.id, prevUser.content, prevUser.attachments || [], prevUser.quote); }}
+                onBranch430={onBranchConversation ? (m) => onBranchConversation(m.id) : undefined}
+                onTogglePin430={onTogglePinMessage ? (m) => onTogglePinMessage(m.id) : undefined}
                 onQuoteMessage={(m) => { setQuoted({ id: m.id, role: m.role, excerpt: m.content.replace(/\s+/g, ' ').slice(0, 240), content: m.content.slice(0, 16000) }); textareaRef.current?.focus(); }}
                 followUpDisabled={isThinking}
                 searchQuery={searchOpen ? searchQuery.trim() : ''}
@@ -2130,6 +2216,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
+          {editingFromId && (
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-400/30 text-[11px] text-amber-100">
+              <span className="flex-1">✏️ A editar pergunta — enviar substitui a partir daqui.</span>
+              <button type="button" aria-label="Cancelar edição" onClick={() => { setEditingFromId(null); setInput(''); setAttachments([]); }} className="shrink-0 min-h-[36px] px-2 font-bold">Cancelar</button>
+            </div>
+          )}
           {quoted && (
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-400/25 text-[11px] text-zinc-300">
               <span className="flex-1 truncate">↩ A responder a: {quoted.excerpt}</span>
@@ -2199,18 +2291,20 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
 
-          <div className="sm-composer flex flex-col gap-0.5 p-2 rounded-[26px] bg-[#101613]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60">
+          <div className="sm-composer flex flex-col gap-0.5 p-2 rounded-[26px] bg-[#101613]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/60" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const files = Array.from(e.dataTransfer?.files || []); if (files.length) { e.preventDefault(); void processFiles430(files); } }}>
             <input
               ref={fileInputRef}
               type="file"
               multiple
-              accept="image/*,video/*,.txt,.md,.json,.js,.ts,.tsx,.py,.html,.css,.csv"
+              accept="image/*,video/*,audio/*,.pdf,.txt,.md,.json,.js,.ts,.tsx,.py,.html,.css,.csv"
               onChange={handleFileChange}
               className="hidden"
             />
 
+            <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" onChange={handleFileChange} className="hidden" aria-label="Tirar foto com a câmara" />
             <textarea
               ref={textareaRef}
+              onPaste={(e) => { const files = Array.from(e.clipboardData?.files || []); if (files.length) { e.preventDefault(); void processFiles430(files); } }}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -2231,12 +2325,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
             <div className="sm-composer-bar flex items-center gap-1 max-w-full">
             <button
               type="button"
-              onClick={() => { setComposerNotice('📎 Anexos: escolhe imagem, vídeo ou ficheiro (máx. 4).'); fileInputRef.current?.click(); }}
+              onClick={() => { setComposerNotice('📎 Anexos: imagem, vídeo, PDF, áudio ou ficheiro (máx. 4). Também podes colar/arrastar.'); fileInputRef.current?.click(); }}
               aria-label="Anexar imagem, vídeo ou ficheiro"
               className="min-h-[48px] min-w-[48px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
             >
               <Plus className="w-5 h-5" />
             </button>
+            <button type="button" onClick={() => cameraInputRef.current?.click()} aria-label="Tirar foto com a câmara" title="Câmara" className="min-h-[48px] min-w-[48px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors text-base">📷</button>
 
             <button
               type="button"

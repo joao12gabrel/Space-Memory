@@ -123,6 +123,7 @@ export interface ChatMessage {
   quality?: AnswerQuality;
   providerLabel?: string;
   feedback?: MessageFeedback;
+  pinned?: boolean; // chat-melhorias-v430 fixar mensagem
   generatedImage?: {
     id: string;
     url: string;

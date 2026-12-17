@@ -506,3 +506,9 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
 /* copiar-prompt-chat-v428: selecionar só o texto desejado nas mensagens */
 .sm-chat-message, .sm-chat-message p, .sm-chat-message li, .sm-chat-message code { -webkit-user-select: text; user-select: text; }
 .sm-chat-message button { -webkit-user-select: none; user-select: none; }
+
+/* chat-melhorias-v430 acessibilidade */
+.sm-a11y-large .sm-chat-message p, .sm-a11y-large .sm-chat-message li { font-size: 17.5px !important; line-height: 1.65 !important; }
+.sm-a11y-contrast .sm-chat-message { color: #ffffff !important; }
+.sm-a11y-contrast .sm-chat-message p, .sm-a11y-contrast .sm-chat-message li, .sm-a11y-contrast .sm-chat-message span { color: #f4f4f5 !important; }
+.sm-a11y-contrast .sm-chat-message a { color: #7dd3fc !important; text-decoration: underline; }
