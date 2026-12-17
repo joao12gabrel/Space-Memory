@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { AppSettings, GalleryItem } from '../types/spaceMemory';
 import { generateRealImageFree } from '../services/aiRouter'; // v392 rota direta aberta sem Kaggle/token
 import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, validateDirectPrompt, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
-import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight } from '../services/localLightImage'; // imagem-leve-telemovel-v398
+import { LOCAL_LIGHT_MODEL, generateLocalLightImage, loadLightLessons, saveLightLesson, lightLessonsJsonl, ownImageDatasetJsonl, learnedPromptRules, probeLocalLight, confirmLocalLightDownload, isLocalLightDownloadCancelled } from '../services/localLightImage'; // imagem-leve-telemovel-v398
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -61,10 +61,11 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       if (jobRoute === 'leve') {
         try {
           const caps = await probeLocalLight();
-          if (!caps.cached && !window.confirm(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)? Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`)) throw new Error('Download cancelado');
+          await confirmLocalLightDownload(caps); // v400 cache completo/parcial + cancelado próprio
           const local = await generateLocalLightImage(finalPrompt, job.seed, (st) => setMsg(st));
           res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s · seed ${local.seed}`, width: 512, height: 512, promptUsed: finalPrompt };
         } catch (localError) {
+          if (isLocalLightDownloadCancelled(localError)) throw localError;
           if (cancelRef.current) throw new Error('Cancelado por ti');
           // v399 Leve local NUNCA cai para OVH/Horde: rota escolhida é
           // respeitada; erro honesto e a pessoa decide tocar Direto.
@@ -80,7 +81,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
         license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
       setFailedPrompt(''); setLastResult(item); onImport?.([item]);
       setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : '✅ Imagem nova gerada e guardada na Galeria. Podes pedir outra já.');
-    } catch (e) { const cancelled=cancelRef.current; setFailedPrompt(cancelled?'':asked); setMsg(cancelled?'⏹️ Cancelado — prompt guardado para repetires quando quiseres.':`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — toca Repetir prompt ou escreve outro.`); }
+    } catch (e) { const dlCancel=isLocalLightDownloadCancelled(e); const cancelled=cancelRef.current||dlCancel; setFailedPrompt(asked); setMsg(dlCancel?'⏹️ Download cancelado por ti — não descarreguei agora e o prompt ficou guardado. Toca Repetir quando quiseres (Wi-Fi recomendado) ou escolhe ⚡ Direto reserva.':cancelled?'⏹️ Cancelado — prompt guardado para repetires quando quiseres.':`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — toca Repetir prompt ou escreve outro.`); }
     finally { directBusyRef.current = false; setDirectBusy(false); if (queueRef.current.length) void processQueue(); }
   };
   const directBusyRef = useRef(false);

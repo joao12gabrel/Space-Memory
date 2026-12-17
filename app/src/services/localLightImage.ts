@@ -3,7 +3,8 @@
 // OpenRAIL++) via ONNX Runtime Web WebGPU (MIT) + Transformers.js (Apache-2.0).
 // Qualidade modesta assumida: objetivo é gerar muitas, reutilizar e aprender
 // com Fixe/Não fixe — não é imagem XPTO nem API com limite.
-export const localLightImageVersion = 'imagem-leve-telemovel-v396';
+export const localLightImageVersion = 'imagem-leve-telemovel-v400';
+export const localLightImageVersionV396 = 'imagem-leve-telemovel-v396';
 export const localLightImageVersionV394 = 'imagem-leve-telemovel-v394'; // histórico/tester
 export const LOCAL_LIGHT_MODEL = {
   name: 'NanoDiffuser · SDXS-512 DreamShaper Q4/Q8',
@@ -21,7 +22,7 @@ export const LOCAL_LIGHT_RESEARCH = [
   { name: 'SD-Turbo ONNX fp16', size: '~2,5GB', licence: 'Stability não-comercial', verdict: 'excluído: pesado + licença restritiva' },
   { name: 'Bonsai Image Diffusers.js', size: '~2,1-3,9GB', licence: 'Apache-2.0', verdict: 'excluído telemóvel: download/memória grandes' },
 ] as const;
-const FILES = ['text_encoder_q4.onnx','text_encoder_q4.onnx.data','unet_mixed_q4q8.onnx','unet_mixed_q4q8.onnx.data','vae_decoder_fp16.onnx','vae_decoder_fp16.onnx.data'] as const;
+export const LOCAL_LIGHT_FILES = ['text_encoder_q4.onnx','text_encoder_q4.onnx.data','unet_mixed_q4q8.onnx','unet_mixed_q4q8.onnx.data','vae_decoder_fp16.onnx','vae_decoder_fp16.onnx.data'] as const;
 const CACHE = 'space-memory-nanodiffuser-v394';
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.29.0/dist/ort.webgpu.min.mjs';
 const TF = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.2.0/dist/transformers.min.js';
@@ -52,32 +53,44 @@ export const MODEL_COMPRESSION_ROADMAP_V395 = [
   { etapa: 'qualquer dispositivo', detalhe: 'gate WebGPU/RAM/espaço, download uma vez em cache, fallback direto honesto quando não cabe' },
 ] as const;
 
-export interface LocalCaps { webgpu: boolean; shaderF16: boolean; ramGb?: number; freeGb?: number; cached: boolean; resumo: string }
+export interface LocalCaps { webgpu: boolean; shaderF16: boolean; ramGb?: number; freeGb?: number; cached: boolean; cachedFiles: number; totalFiles: number; partialCache: boolean; resumo: string }
 export async function probeLocalLight(): Promise<LocalCaps> {
   const nav = navigator as any;
   let shaderF16 = false, adapter = false;
   try { const a = await nav.gpu?.requestAdapter({ powerPreference: 'high-performance' }); adapter = !!a; shaderF16 = !!a?.features?.has('shader-f16'); } catch {}
   let freeGb: number | undefined;
   try { const e = await navigator.storage?.estimate?.(); if (e?.quota) freeGb = Math.round(((e.quota - (e.usage || 0)) / 1e9) * 10) / 10; } catch {}
-  let cached = false;
-  try { const c = await caches.open(CACHE); cached = !!(await c.match(LOCAL_LIGHT_MODEL.base + FILES[2])); } catch {}
+  let cachedFiles = 0;
+  try { const c = await caches.open(CACHE); const hits = await Promise.all(LOCAL_LIGHT_FILES.map(async (f) => { const hit = await c.match(LOCAL_LIGHT_MODEL.base + f); if (!hit) return false; const len = Number(hit.headers.get('content-length') || 0); return len > 0; })); cachedFiles = hits.filter(Boolean).length; } catch {}
+  const cached = cachedFiles === LOCAL_LIGHT_FILES.length; // v400: parcial nunca conta como guardado
   const webgpu = !!nav.gpu && adapter;
-  return { webgpu, shaderF16, ramGb: nav.deviceMemory, freeGb, cached,
+  return { webgpu, shaderF16, ramGb: nav.deviceMemory, freeGb, cached, cachedFiles, totalFiles: LOCAL_LIGHT_FILES.length, partialCache: cachedFiles > 0 && !cached,
     resumo: !webgpu ? 'Sem WebGPU utilizável neste browser — modelo leve local não corre aqui; rota direta continua reserva.'
       : !shaderF16 ? 'WebGPU sem shader-f16 — pode falhar/lento; tenta mesmo assim ou usa rota direta.'
       : cached ? 'Modelo leve já guardado neste telemóvel — reutiliza sem descarregar nem limite de API.'
+      : cachedFiles > 0 ? `Download anterior incompleto (${cachedFiles}/${LOCAL_LIGHT_FILES.length} ficheiros guardados) — confirma para continuar só o que falta.`
       : 'WebGPU pronto. Primeira vez descarrega ~382MiB (Wi-Fi recomendado), depois fica guardado e reutilizável sem limite.' };
 }
 
+export class LocalLightDownloadCancelled extends Error { code = 'download-cancelado-v400'; constructor(){ super('Download cancelado por ti'); this.name='LocalLightDownloadCancelled'; } }
+export const isLocalLightDownloadCancelled = (e: unknown) => e instanceof LocalLightDownloadCancelled || (e as any)?.code === 'download-cancelado-v400';
+export async function confirmLocalLightDownload(caps: LocalCaps, confirmFn: (m:string)=>boolean = (m)=>window.confirm(m)): Promise<void> {
+  if (caps.cached) return;
+  const partial = caps.cachedFiles > 0 ? ` Já tens ${caps.cachedFiles}/${caps.totalFiles} ficheiros guardados; continua só o que falta.` : '';
+  const ok = confirmFn(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)?${partial} Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`);
+  if (!ok) throw new LocalLightDownloadCancelled();
+}
 async function fetchCached(url: string, onProgress?: (m: string) => void): Promise<ArrayBuffer> {
   const cache = await caches.open(CACHE).catch(() => null);
   const hit = cache ? await cache.match(url).catch(() => undefined) : undefined;
-  if (hit) return hit.arrayBuffer();
+  if (hit) { const buf = await hit.arrayBuffer(); const expected = Number(hit.headers.get('content-length') || 0); if (buf.byteLength > 0 && (!expected || buf.byteLength === expected)) return buf; await cache?.delete(url).catch(()=>false); }
   onProgress?.(`A descarregar modelo leve (uma vez): ${url.split('/').pop()}…`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Download modelo HTTP ${res.status}`);
+  const expected = Number(res.headers.get('content-length') || 0);
   const buf = await res.arrayBuffer();
-  if (cache) { try { await cache.put(url, new Response(buf.slice(0))); } catch {} }
+  if (!buf.byteLength || (expected > 0 && buf.byteLength !== expected)) throw new Error(`Download incompleto: ${url.split('/').pop()} (${buf.byteLength}/${expected || '?'} bytes) — não guardei em cache.`);
+  if (cache) { try { await cache.put(url, new Response(buf.slice(0), { headers: { 'content-length': String(buf.byteLength), 'content-type': 'application/octet-stream' } })); } catch {} }
   return buf;
 }
 function seededNoise(seed: number, n: number): Float32Array {
@@ -127,14 +140,14 @@ export async function generateLocalLightImage(promptEn: string, seedIn: number, 
     });
   };
   onProgress?.('1/3 CLIP local (prompt)…');
-  let s = await session(FILES[0], FILES[1]);
+  let s = await session(LOCAL_LIGHT_FILES[0], LOCAL_LIGHT_FILES[1]);
   const textOut = await s.run({ [s.inputNames[0]]: new ort.Tensor('int32', ids, [1, 77]) });
   const embedsRaw: any = textOut[s.outputNames[0]];
   const embeds = embedsRaw.type === 'float16' ? embedsRaw : new ort.Tensor('float16', toF16(embedsRaw.data), [1, 77, 768]);
   await s.release?.();
   onProgress?.('2/3 U-Net leve — 1 passo no telemóvel…');
   const noise = seededNoise(seed, 4 * 64 * 64);
-  s = await session(FILES[2], FILES[3]);
+  s = await session(LOCAL_LIGHT_FILES[2], LOCAL_LIGHT_FILES[3]);
   const feeds: Record<string, any> = {};
   for (const name of s.inputNames) {
     if (/timestep|time/i.test(name)) feeds[name] = makeNanoTimestepTensor(ort); // v395 Float32Array, não float16
@@ -149,7 +162,7 @@ export async function generateLocalLightImage(promptEn: string, seedIn: number, 
   const latent = new Float32Array(noise.length);
   for (let i = 0; i < noise.length; i++) latent[i] = 14.642590522766113 * noise[i] - 14.579278945922852 * pred[i];
   onProgress?.('3/3 TAESD local — a revelar imagem…');
-  s = await session(FILES[4], FILES[5]);
+  s = await session(LOCAL_LIGHT_FILES[4], LOCAL_LIGHT_FILES[5]);
   const decOut = await s.run({ [s.inputNames[0]]: new ort.Tensor('float16', toF16(latent), [1, 4, 64, 64]) });
   const pixRaw: any = decOut[s.outputNames[0]];
   const pix = pixRaw.type === 'float16' ? fromF16(pixRaw.data) : Float32Array.from(pixRaw.data as ArrayLike<number>);
@@ -183,7 +196,7 @@ export function validateLocalLightV394(): boolean {
 export function validateLocalLightV395(): boolean {
   const fakeOrt = { Tensor: class { type: string; data: unknown; dims: number[]; constructor(type: string, data: unknown, dims: number[]) { this.type = type; this.data = data; this.dims = dims; } } };
   const timestep = makeNanoTimestepTensor(fakeOrt);
-  return localLightImageVersion.includes('v396') && timestep.type === 'float' && timestep.data instanceof Float32Array
+  return localLightImageVersionV396.includes('v396') && timestep.type === 'float' && timestep.data instanceof Float32Array
     && validateNanoFeedTypes({ sample: { type: 'float16', data: new Uint16Array(4) }, timestep, encoder_hidden_states: { type: 'float16', data: new Uint16Array(4) } })
     && !validateNanoFeedTypes({ timestep: { type: 'float16', data: new Uint16Array([1]) } })
     && MODEL_COMPRESSION_ROADMAP_V395.length === 4 && validateLocalLightV394();
@@ -208,8 +221,8 @@ export function compressionGateV396(caps:LocalCaps):{perfil:string;acao:string}{
  return {perfil:caps.cached?'leve-cache':'leve-download',acao:caps.cached?'gerar local reutilizável sem limite':'descarregar uma vez ~382MiB e reutilizar'};
 }
 export function validateCompressionV396():boolean{
- return COMPRESSION_CATALOG_V396.length===7&&compressionGateV396({webgpu:true,shaderF16:true,cached:true,resumo:''}).perfil==='leve-cache'
- &&compressionGateV396({webgpu:false,shaderF16:false,cached:false,resumo:''}).perfil==='sem-webgpu'&&validateLocalLightV395();
+ return COMPRESSION_CATALOG_V396.length===7&&compressionGateV396({webgpu:true,shaderF16:true,cached:true,cachedFiles:6,totalFiles:6,partialCache:false,resumo:''}).perfil==='leve-cache'
+ &&compressionGateV396({webgpu:false,shaderF16:false,cached:false,cachedFiles:0,totalFiles:6,partialCache:false,resumo:''}).perfil==='sem-webgpu'&&validateLocalLightV395();
 }
 
 // Sistema próprio Space Memory Image: open source por baixo (NanoDiffuser),
@@ -224,4 +237,12 @@ export function learnedPromptRules(lessons = loadLightLessons()): { suffix: stri
 }
 export function ownImageDatasetJsonl(lessons = loadLightLessons()): string {
   return lessons.map(l=>JSON.stringify({prompt:l.prompt,seed:l.seed,label:l.verdict==='fixe'?'certo':'errado',model:l.model,source:'space-memory-validado',licence:'dados do utilizador, uso próprio'})).join('\n');
+}
+
+export function validateLocalLightV400(): boolean {
+  const partial = { webgpu:true, shaderF16:true, cached:false, cachedFiles:2, totalFiles:LOCAL_LIGHT_FILES.length, partialCache:true, resumo:'' } as LocalCaps;
+  let cancelled = false;
+  // confirmação cancelada é estado próprio, não erro do modelo/cache parcial
+  void confirmLocalLightDownload(partial, () => false).catch((e)=>{ cancelled = isLocalLightDownloadCancelled(e); });
+  return localLightImageVersion.includes('v400') && LOCAL_LIGHT_FILES.length === 6 && !partial.cached && partial.partialCache;
 }

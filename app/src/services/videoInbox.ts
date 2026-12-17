@@ -63,7 +63,7 @@ export function inboxItemToClip(item: VideoInboxItem, dataUrl: string, requests:
   const req = requests.find((r) => r.id === item.request_id);
   const modelId = req?.modelId || MODEL_IDS.find((m) => m === item.model) || 'ecto-wan';
   return {
-    id: `clip_${item.id}`, inboxId: item.id,
+    id: `clip_${item.id}`, inboxId: item.id, requestId: item.request_id || req?.id,
     title: (item.title || req?.prompt || 'Clipe gerado').slice(0, 80),
     modelId, mode: req?.mode, prompt: item.prompt || req?.prompt || '',
     url: dataUrl, seconds: clampSeconds(modelId, Number(item.seconds) || req?.seconds || 5),

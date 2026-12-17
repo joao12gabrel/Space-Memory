@@ -178,7 +178,7 @@ export interface VideoRequest {
   // v360: foto da referência na fila — id da Galeria + miniatura leve
   // (nunca a imagem inteira, para não carregar a memória do telemóvel).
   referenceId?: string; referenceThumb?: string;
-  status: VideoRequestStatus; createdAt: number; note?: string; preset?: VideoPresetId;
+  status: VideoRequestStatus; createdAt: number; statusAt?: number; note?: string; preset?: VideoPresetId; // v400 idade real do estado
 }
 export interface VideoClip {
   id: string; title: string; modelId: VideoModelId; prompt: string; mode?: VideoMode;
@@ -188,7 +188,7 @@ export interface VideoClip {
   referenceId?: string; referenceName?: string; referenceThumb?: string;
   sizeBytes?: number;
   // v372 id na caixa do servidor (dedupe da importação automática).
-  inboxId?: string;
+  inboxId?: string; requestId?: string; // v400 liga clipe ao pedido
   preset?: VideoPresetId; // v381 lição de destilação guarda preset usado
 }
 const REQ_KEY = 'sm_video_requests_v357';
@@ -201,7 +201,7 @@ const load = <T,>(key: string): T[] => {
 const save = (key: string, v: unknown) => {
   try { localStorage.setItem(key, JSON.stringify(v)); return true; } catch { return false; }
 };
-export const loadVideoRequests = () => load<VideoRequest>(REQ_KEY).slice(0, 60);
+export const loadVideoRequests = () => load<VideoRequest>(REQ_KEY).slice(0, 60).map((r:any)=>({ ...r, status:['fila','enviado','pronto','falhou'].includes(r?.status)?r.status:'fila', createdAt:Number(r?.createdAt)||Date.now(), statusAt:Number(r?.statusAt)||Number(r?.createdAt)||Date.now() })); // v400 pedidos antigos normalizados
 export const saveVideoRequests = (r: VideoRequest[]) => save(REQ_KEY, r.slice(0, 60));
 export const loadVideoClips = () => load<VideoClip>(CLIP_KEY).slice(0, 80);
 export const saveVideoClips = (c: VideoClip[]) => save(CLIP_KEY, c.slice(0, 80));
@@ -261,6 +261,28 @@ export function videoStats(requests:VideoRequest[],clips:VideoClip[]){
     clipes:clips.length, fixe:clips.filter(c=>c.feedback==='fixe').length,
     naoFixe:clips.filter(c=>c.feedback==='nao-fixe').length,
     porValidar:clips.filter(c=>!c.feedback).length };
+}
+// v400 estado antigo honesto: notebook descarregado há muito não é
+// «a gerar» confirmado; clipe na Biblioteca reconcilia pedido pronto.
+export const videoOldStateVersion = 'video-estado-antigo-v400';
+const normPrompt = (x:string)=>x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+export function reconcileVideoRequests(requests:VideoRequest[],clips:VideoClip[]):VideoRequest[]{
+  return requests.map((r)=>{
+    if(r.status==='pronto') return r;
+    const hit=clips.some((c)=>c.requestId===r.id || (normPrompt(c.prompt)===normPrompt(r.prompt) && c.createdAt>=r.createdAt-60000));
+    return hit ? { ...r, status:'pronto' as const, statusAt:Date.now() } : r;
+  });
+}
+export function deriveVideoRequestState(r:VideoRequest,now=Date.now()):{status:VideoRequestStatus;label:string;hint:string;stale:boolean}{
+  const ageMin=Math.max(0,(now-(r.statusAt||r.createdAt))/60000);
+  if(r.status==='enviado'&&ageMin>45) return {status:r.status,stale:true,label:'📓 Notebook descarregado — geração não confirmada',hint:'Estado antigo: confirma no Kaggle/Colab se ainda corre, procura no recetor ou gera outra vez; não afirmo que está a gerar'};
+  if(r.status==='fila'&&ageMin>1440) return {status:r.status,stale:true,label:'⏳ Pedido antigo — ainda não gerado',hint:'Está guardado há mais de um dia e não gera sozinho; toca Gerar no Kaggle/Colab quando quiseres'};
+  return {status:r.status,stale:false,label:VIDEO_STATUS_META[r.status].label,hint:VIDEO_STATUS_META[r.status].hint};
+}
+export function validateVideoOldStateV400():boolean{
+  const old:VideoRequest={id:'old',modelId:'cogvideox-2b',prompt:'gato na rua',seconds:3,resolution:'480p',status:'enviado',createdAt:0,statusAt:0};
+  const clip:VideoClip={id:'c',requestId:'old',title:'gato',modelId:'cogvideox-2b',prompt:'gato na rua',url:'x',seconds:3,createdAt:10};
+  return videoOldStateVersion.includes('v400')&&deriveVideoRequestState(old,2*3600000).stale&&deriveVideoRequestState(old,2*3600000).label.includes('não confirmada')&&reconcileVideoRequests([old],[clip])[0].status==='pronto';
 }
 /** Notebook .ipynb pronto a correr no Kaggle/Colab (GPU grátis).
  *  Sem chaves: o pedido vai embutido; saída clipe.mp4 para trazer à app. */

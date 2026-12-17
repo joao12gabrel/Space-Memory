@@ -898,10 +898,16 @@ export type ReserveKind = 'gemini' | 'ovh' | 'sambanova' | 'cohere' | 'zro' | 'n
 // 2 pedidos/min/IP/modelo, CORS aberto, modelos abertos). Rotação de
 // modelos quando um bate 429. Limite honesto: não é ilimitado.
 export const OVH_ANON_CHAT_MODELS = ['Mistral-Small-3.2-24B-Instruct-2506','Meta-Llama-3_3-70B-Instruct','gpt-oss-20b'] as const;
-export const ovhAnonChatVersion = 'chat-sem-chave-ovh-v399';
-export function validateOvhAnonChatV399(): boolean { return OVH_ANON_CHAT_MODELS.length===3 && ovhAnonChatVersion.includes('v399'); }
+export const ovhAnonChatVersion = 'chat-sem-chave-ovh-v400';
+export const ovhAnonChatVersionV399 = 'chat-sem-chave-ovh-v399';
+export function validateOvhAnonChatV399(): boolean { return OVH_ANON_CHAT_MODELS.length===3 && ovhAnonChatVersionV399.includes('v399'); }
+export function reserveRouteHeaders(rr:{key:string;headers?:Record<string,string>}): Record<string,string> {
+  // v400 OVH anónimo: Authorization Bearer anonymous dá 403; sem header é anónimo (429 se limite).
+  return { 'Content-Type':'application/json', ...(rr.key ? { Authorization:`Bearer ${rr.key}` } : {}), ...(rr.headers||{}) };
+}
+export function validateOvhAnonChatV400(settings: AppSettings): boolean { const rr=reserveRoute(settings,'ovh'); return !!rr && rr.key==='' && !('Authorization' in reserveRouteHeaders(rr)) && ovhAnonChatVersion.includes('v400') && validateOvhAnonChatV399(); }
 export function reserveRoute(settings: AppSettings, kind: ReserveKind, modelOverride?: string): {url:string;key:string;model:string;label:string;headers?:Record<string,string>}|null {
-  if (kind==='ovh') { const model = OVH_ANON_CHAT_MODELS.includes(modelOverride as typeof OVH_ANON_CHAT_MODELS[number]) ? modelOverride! : OVH_ANON_CHAT_MODELS[0]; return {url:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',key:'anonymous',model,label:`OVH ${model} grátis sem chave (2/min)`}; }
+  if (kind==='ovh') { const model = OVH_ANON_CHAT_MODELS.includes(modelOverride as typeof OVH_ANON_CHAT_MODELS[number]) ? modelOverride! : OVH_ANON_CHAT_MODELS[0]; return {url:'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',key:'',model,label:`OVH ${model} grátis sem chave (2/min)`}; }
   if (kind==='gemini' && settings.geminiKey?.trim()) return {url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:settings.geminiKey.trim(),model:'gemini-3.5-flash-lite',label:'Gemini Flash-Lite'};
   if (kind==='sambanova' && settings.sambaNovaKey?.trim()) return {url:'https://api.sambanova.ai/v1/chat/completions',key:settings.sambaNovaKey.trim(),model:'gpt-oss-120b',label:'SambaNova GPT-OSS 120B'};
   if (kind==='cohere' && settings.cohereKey?.trim()) return {url:'https://api.cohere.ai/compatibility/v1/chat/completions',key:settings.cohereKey.trim(),model:'command-a-plus-05-2026',label:'Cohere Command A+'};
@@ -945,7 +951,7 @@ async function callVerifierModel(settings: AppSettings, primaryLabel: string, sy
   const tryRoute = async (url:string,key:string,model:string,label:string,usageKind?:UsageKind,extraHeaders:Record<string,string>={}) => {
     if (left() < 2000) return null;
     const res = await streamOpenAICompatibleChat({
-      url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`,...extraHeaders},
+      url, headers:{'Content-Type':'application/json',...(key?{Authorization:`Bearer ${key}`}:{}),...extraHeaders},
       body:{model,temperature,max_tokens:maxTokens,messages:[{role:'system',content:system},{role:'user',content:user}]},
       providerLabel:label, connectTimeoutMs:attemptTimeout(), deadlineMs:Math.max(1000,left()), signal, usageKind,
     });
@@ -1412,7 +1418,7 @@ export async function sendChatMessage(params: {
           const rr = gemmaRoute(settings, model)!;
           onStatus?.(model === gemmaModelOrder(settings)[0] ? `A ligar a ${rr.label} (principal)…` : `${describeGoogleAiError('Gemma anterior', lastStatus, lastDetail)} A tentar ${rr.label}…`);
           const res = await streamOpenAICompatibleChat({
-            url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`,...(rr.headers||{})},
+            url: rr.url, headers:reserveRouteHeaders(rr),
             body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
             providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), deadlineMs:Math.max(1000,remainingTotalMs()), signal, onPartialText:bufferedPartial, usageKind:'gemma',
           });
@@ -1571,7 +1577,7 @@ export async function sendChatMessage(params: {
         const userPayload = visionUrls.length>0 ? [{type:'text',text:finalUserText||'Analisa estas imagens em português de Portugal.'},...visionUrls.map((url)=>({type:'image_url',image_url:{url}}))] : finalUserText;
         const res = await streamOpenAICompatibleChat({
           url: rr.url,
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}`, ...(rr.headers||{}) },
+          headers: reserveRouteHeaders(rr),
           body: { model: rr.model, temperature: profile.temperature, max_tokens: profile.maxTokens,
             messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory, { role: 'user', content: userPayload }] },
           providerLabel: rr.label,
@@ -1581,7 +1587,7 @@ export async function sendChatMessage(params: {
         if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
         if (candidate === 'gemini') googleGeminiAttempted = true;
         failureReasons.push(candidate === 'gemini' ? describeGoogleAiError(rr.label, res.status, res.errorDetail) : res.status ? `${rr.label} HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : `${rr.label} sem resposta/CORS`);
-        if (res.errorKind==='auth' || isOutOfBudget()) break;
+        if ((res.errorKind==='auth' && candidate !== 'ovh') || isOutOfBudget()) break; // v400 OVH 403/429 roda modelos
       }
       if (routes.length) markProviderFailed(candidate, 30_000);
     }
@@ -2288,7 +2294,7 @@ export async function testConnection(
       const short = (label:string,res:{status:number;errorKind?:string}) =>
         `${label}: ${res.status ? `HTTP ${res.status}` : 'sem resposta (timeout/rede)'}${res.errorKind==='quota'?' quota':res.errorKind==='capacity'?' sobrecarga Google':''}`;
       const callGoogle = async (rr: {url:string;key:string;model:string;label:string;headers?:Record<string,string>}) => streamOpenAICompatibleChat({
-        url: rr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`,...(rr.headers||{})},
+        url: rr.url, headers:reserveRouteHeaders(rr),
         body:{model:rr.model,temperature:0,max_tokens:8,messages:[{role:'user',content:'Responde só: OK'}]},
         providerLabel:rr.label, connectTimeoutMs:8000, usageKind:'gemma',
       });
@@ -2347,7 +2353,7 @@ export async function testConnection(
       for (const nm of nvidiaModelOrder(settings)) {
         const rr = reserveRoute(settings,'nvidia',nm.id);
         if (!rr) return { ok:false, message:'Sem chave NVIDIA guardada (ou sem URL Render). Cria a chave grátis em build.nvidia.com e cola-a só aqui.' };
-        const res = await streamOpenAICompatibleChat({url:rr.url,headers:{'Content-Type':'application/json',Authorization:`Bearer ${rr.key}`,...(rr.headers||{})},body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},providerLabel:rr.label,connectTimeoutMs:12000});
+        const res = await streamOpenAICompatibleChat({url:rr.url,headers:reserveRouteHeaders(rr),body:{model:rr.model,temperature:0,max_tokens:16,messages:[{role:'user',content:'Responde só: OK'}]},providerLabel:rr.label,connectTimeoutMs:12000});
         if (res.ok) return {ok:true,message:attempts.length?`✅ ${rr.label} ligado e a responder (fallback mesma chave). Antes: ${attempts.join(' · ')}.`:`✅ ${rr.label} ligado e a responder. Mesma chave serve os outros modelos NVIDIA trial.`};
         attempts.push(`${nm.label}: ${res.status?`HTTP ${res.status}`:'sem resposta'}`);
         if (res.errorKind==='auth') break;
@@ -2358,7 +2364,7 @@ export async function testConnection(
       const rr = reserveRoute(settings, kind);
       if (!rr) return { ok: false, message: kind==='custom' ? 'Sem URL do endpoint próprio. Cola o URL do teu FreeLLMAPI/LM Studio (ex.: http://localhost:3001/v1).' : kind==='slm' ? 'SLM desligado ou sem URL. Liga o interruptor e cola o URL do teu SLM (OpenAI-compatível, ex.: http://localhost:8080/v1).' : `Sem chave ${kind} guardada.` };
       const res = await streamOpenAICompatibleChat({
-        url: rr.url, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${rr.key}`, ...(rr.headers||{}) },
+        url: rr.url, headers: reserveRouteHeaders(rr),
         body: { model: rr.model, temperature: 0, max_tokens: 16, messages: [{ role: 'user', content: 'Responde só: OK' }] },
         providerLabel: rr.label, connectTimeoutMs: 12000,
       });

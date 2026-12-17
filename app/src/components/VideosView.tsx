@@ -8,7 +8,7 @@ import {
   clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook, videoBatchNotebook,
-  videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
+  videoRequestPackage, videoStats, deriveVideoRequestState, reconcileVideoRequests, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_MOBILE_LAYOUT_V382, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
@@ -67,7 +67,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [guideReq, setGuideReq] = useState<VideoRequest | null>(null);
   const [guideWhere, setGuideWhere] = useState<'kaggle' | 'colab'>('kaggle');
   const photoRef = useRef<HTMLInputElement>(null);
-  const [requests, setRequests] = useState<VideoRequest[]>(() => loadVideoRequests());
+  const [requests, setRequests] = useState<VideoRequest[]>(() => reconcileVideoRequests(loadVideoRequests(), loadVideoClips())); // v400 estado antigo reconciliado
   const [clips, setClips] = useState<VideoClip[]>(() => loadVideoClips());
   const [sequence, setSequence] = useState<string[]>(() => loadVideoSequence());
   const [clipUrl, setClipUrl] = useState('');
@@ -153,7 +153,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
       seconds: clampSeconds(modelId, seconds), resolution, preset,
       referenceName: mode === 'imagem' ? refName : undefined,
       referenceId: mode === 'imagem' ? reference?.id : undefined, referenceThumb: mode === 'imagem' ? refThumb : undefined,
-      status: 'fila', createdAt: Date.now(),
+      status: 'fila', createdAt: Date.now(), statusAt: Date.now(),
     };
     persistReq([req, ...requests]);
     setPrompt(''); setNegative(''); setPromptBefore(''); // v371 limpa o composer
@@ -164,14 +164,14 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `pedido-video-${req.id}.json`; a.click();
     URL.revokeObjectURL(a.href);
-    persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
+    persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' as const, statusAt: Date.now() } : r));
   };
   const downloadNotebook = (req: VideoRequest) => {
     const blob = new Blob([videoRequestNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = videoNotebookName(req); a.click();
     URL.revokeObjectURL(a.href);
-    persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
+    persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' as const, statusAt: Date.now() } : r));
     setMsg('📓 Notebook pronto: abre no Kaggle/Colab com o teu login, liga a GPU grátis, corre as células e traz o clipe.mp4 de volta.');
   };
   // v389 lote: todos os pedidos por gerar numa sessão, token uma vez
@@ -181,7 +181,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     const blob = new Blob([videoBatchNotebook(pend, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `videos-lote-${pend.length}-pedidos.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    persistReq(requests.map((r) => pend.some((x) => x.id === r.id) ? { ...r, status: 'enviado' as const } : r));
+    persistReq(requests.map((r) => pend.some((x) => x.id === r.id) ? { ...r, status: 'enviado' as const, statusAt: Date.now() } : r));
     setMsg(`📓 Lote de ${pend.length} vídeo(s) descarregado: importa no Kaggle/Colab, GPU on, Run All. O token é um só — colas uma vez no início e serve para todos (ou guarda nos Kaggle Secrets SPACE_MEMORY_TOKEN e nunca mais colas).`);
   };
   // v371: Gerar abre folha de passos com escolha Kaggle/Colab (não abre
@@ -210,7 +210,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
         const blob = await fetchVideoInboxClip(inbox, item.id);
         const clip = inboxItemToClip(item, await blobToDataUrl(blob), nextReqs);
         nextClips = [clip, ...nextClips.filter((c) => c.inboxId !== item.id)];
-        if (item.request_id) nextReqs = nextReqs.map((r) => r.id === item.request_id ? { ...r, status: 'pronto' as const } : r);
+        if (item.request_id) nextReqs = nextReqs.map((r) => r.id === item.request_id ? { ...r, status: 'pronto' as const, statusAt: Date.now() } : r);
         imported += 1;
       }
       if (imported) {
@@ -665,8 +665,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
                 <div className="min-w-0">
               <p className="text-sm font-bold">{r.prompt}</p>
               <p className="text-[11px] text-zinc-400 mt-0.5">{videoModeOf(r) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
-              <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{videoStateLabel(r.status)}</span>
-              <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint} · criado {videoWaitLabel(r.createdAt, now)}{r.status!=='pronto' ? ' · não está a gerar sozinho' : ''} · {estimateVideoMinutes(r.modelId, r.seconds, r.resolution).label}</span></p>
+              <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{deriveVideoRequestState(r, now).label}</span>
+              <span className="text-[11px] text-zinc-500 ml-2">{deriveVideoRequestState(r, now).hint} · criado {videoWaitLabel(r.createdAt, now)}{r.status!=='pronto' ? ' · não está a gerar sozinho' : ''} · {estimateVideoMinutes(r.modelId, r.seconds, r.resolution).label}</span></p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 mt-2">

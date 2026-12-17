@@ -7,7 +7,7 @@ import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
-import { LOCAL_LIGHT_MODEL, generateLocalLightImage, learnedPromptRules, probeLocalLight } from './services/localLightImage'; // v397 imagem leve no chat principal
+import { LOCAL_LIGHT_MODEL, generateLocalLightImage, learnedPromptRules, probeLocalLight, confirmLocalLightDownload, isLocalLightDownloadCancelled } from './services/localLightImage'; // v397 imagem leve no chat principal
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
@@ -1400,12 +1400,13 @@ export default function App() {
           let res: any; let usedRoute: 'leve'|'direto' = 'leve';
           try {
             const caps = await probeLocalLight();
-            if (!caps.cached && !window.confirm(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)? Depois cria imagens aqui no chat, sem limite de API.`)) throw new Error('Download cancelado');
+            await confirmLocalLightDownload(caps); // v400 cache completo/parcial + cancelado próprio
             setThinkingStatus('🎨 A criar imagem leve aqui no chat…');
             const local = await generateLocalLightImage(finalPrompt, -1, (st) => setThinkingStatus(st));
             res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s`, width: 512, height: 512, promptUsed: finalPrompt };
           } catch (localError) {
             // v399 chat Leve local nunca OVH/Horde escondido.
+            if (isLocalLightDownloadCancelled(localError)) throw new Error('Download cancelado por ti — não descarreguei agora. O prompt ficou guardado; repete quando quiseres (Wi-Fi recomendado) ou gera em Imagens → ⚡ Direto reserva.');
             throw new Error(`Modelo leve local falhou (${localError instanceof Error ? localError.message : 'erro local'}). Não fui para OVH/Horde — repete ou gera em Imagens → ⚡ Direto reserva.`);
           }
           const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
