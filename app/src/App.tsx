@@ -58,6 +58,7 @@ import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingC
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
 import { Mascot } from './components/Mascot';
+import { LocalLightDownloadPrompt } from './components/LocalLightDownloadPrompt'; // download-leve-inline-v401
 import { APP_VERSION, APP_VERSION_LABEL, fetchLatestVersion, hasUpdate } from './services/appVersion'; // v263 versao central; v329 hash de build
 import { cascadeDecision, contractReportLine, runGenreContract } from './services/genreContract'; // v329 contrato local autoridade + cascata quota
 import { continueItems, keyboardOpenFor } from './services/designSystem'; // v337
@@ -1400,7 +1401,7 @@ export default function App() {
           let res: any; let usedRoute: 'leve'|'direto' = 'leve';
           try {
             const caps = await probeLocalLight();
-            await confirmLocalLightDownload(caps); // v400 cache completo/parcial + cancelado próprio
+            await confirmLocalLightDownload(caps); // v401 cartão inline Aceitar/Cancelar, sem window.confirm
             setThinkingStatus('🎨 A criar imagem leve aqui no chat…');
             const local = await generateLocalLightImage(finalPrompt, -1, (st) => setThinkingStatus(st));
             res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s`, width: 512, height: 512, promptUsed: finalPrompt };
@@ -3501,6 +3502,7 @@ export default function App() {
             className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-zinc-100 text-sm font-black">✕</button>
         </div>
       )}
+      <LocalLightDownloadPrompt />
       {storageWarning && (
         <div role="alert" className="sm-alert shrink-0 mx-3 mt-2 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 flex items-start gap-2">
           <p className="flex-1 text-xs text-amber-100">{storageWarning}</p>

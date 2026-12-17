@@ -3,7 +3,8 @@
 // OpenRAIL++) via ONNX Runtime Web WebGPU (MIT) + Transformers.js (Apache-2.0).
 // Qualidade modesta assumida: objetivo é gerar muitas, reutilizar e aprender
 // com Fixe/Não fixe — não é imagem XPTO nem API com limite.
-export const localLightImageVersion = 'imagem-leve-telemovel-v400';
+export const localLightImageVersion = 'imagem-leve-telemovel-v401';
+export const localLightImageVersionV400 = 'imagem-leve-telemovel-v400'; // histórico/tester
 export const localLightImageVersionV396 = 'imagem-leve-telemovel-v396';
 export const localLightImageVersionV394 = 'imagem-leve-telemovel-v394'; // histórico/tester
 export const LOCAL_LIGHT_MODEL = {
@@ -74,10 +75,22 @@ export async function probeLocalLight(): Promise<LocalCaps> {
 
 export class LocalLightDownloadCancelled extends Error { code = 'download-cancelado-v400'; constructor(){ super('Download cancelado por ti'); this.name='LocalLightDownloadCancelled'; } }
 export const isLocalLightDownloadCancelled = (e: unknown) => e instanceof LocalLightDownloadCancelled || (e as any)?.code === 'download-cancelado-v400';
-export async function confirmLocalLightDownload(caps: LocalCaps, confirmFn: (m:string)=>boolean = (m)=>window.confirm(m)): Promise<void> {
-  if (caps.cached) return;
+// v401: sem confirm nativo (browser/automação cancelava sozinho e parecia
+// erro). A confirmação é um cartão inline na app com botões Aceitar/Cancelar
+// testáveis (data-testid), montado no App e válido p/ chat e Imagens.
+export const LOCAL_LIGHT_DOWNLOAD_EVENT = 'space-memory:confirmar-download-leve-v401';
+export interface LocalLightDownloadRequest { message: string; resolve: (ok: boolean) => void }
+export function localLightDownloadMessage(caps: LocalCaps): string {
   const partial = caps.cachedFiles > 0 ? ` Já tens ${caps.cachedFiles}/${caps.totalFiles} ficheiros guardados; continua só o que falta.` : '';
-  const ok = confirmFn(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)?${partial} Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`);
+  return `Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)?${partial} Depois fica guardado neste telemóvel, reutilizável sem limite de API. Qualidade modesta 512px.`;
+}
+export async function confirmLocalLightDownload(caps: LocalCaps, confirmFn?: (m:string)=>boolean|Promise<boolean>): Promise<void> {
+  if (caps.cached) return;
+  const message = localLightDownloadMessage(caps);
+  const ok = confirmFn ? await confirmFn(message)
+    : await new Promise<boolean>((resolve) => {
+        window.dispatchEvent(new CustomEvent<LocalLightDownloadRequest>(LOCAL_LIGHT_DOWNLOAD_EVENT, { detail: { message, resolve } }));
+      });
   if (!ok) throw new LocalLightDownloadCancelled();
 }
 async function fetchCached(url: string, onProgress?: (m: string) => void): Promise<ArrayBuffer> {
@@ -244,5 +257,11 @@ export function validateLocalLightV400(): boolean {
   let cancelled = false;
   // confirmação cancelada é estado próprio, não erro do modelo/cache parcial
   void confirmLocalLightDownload(partial, () => false).catch((e)=>{ cancelled = isLocalLightDownloadCancelled(e); });
-  return localLightImageVersion.includes('v400') && LOCAL_LIGHT_FILES.length === 6 && !partial.cached && partial.partialCache;
+  return localLightImageVersionV400.includes('v400') && LOCAL_LIGHT_FILES.length === 6 && !partial.cached && partial.partialCache;
+}
+
+export function validateLocalLightV401(): boolean {
+  const caps = { webgpu:true, shaderF16:true, cached:false, cachedFiles:0, totalFiles:LOCAL_LIGHT_FILES.length, partialCache:false, resumo:'' } as LocalCaps;
+  return localLightImageVersion.includes('v401') && LOCAL_LIGHT_DOWNLOAD_EVENT.includes('v401')
+    && localLightDownloadMessage(caps).includes('382MiB') && validateLocalLightV400();
 }

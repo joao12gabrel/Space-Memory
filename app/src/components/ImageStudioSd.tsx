@@ -61,7 +61,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       if (jobRoute === 'leve') {
         try {
           const caps = await probeLocalLight();
-          await confirmLocalLightDownload(caps); // v400 cache completo/parcial + cancelado próprio
+          await confirmLocalLightDownload(caps); // v401 cartão inline Aceitar/Cancelar, sem window.confirm
           const local = await generateLocalLightImage(finalPrompt, job.seed, (st) => setMsg(st));
           res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s · seed ${local.seed}`, width: 512, height: 512, promptUsed: finalPrompt };
         } catch (localError) {
