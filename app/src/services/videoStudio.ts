@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -405,4 +405,56 @@ export const VIDEO_COMPOSER = { attachLabel: 'Anexar foto', sendLabel: 'Criar v�
 export function validateVideoComposerDesign(): boolean {
   return VIDEO_MODELS.length === 3 && VIDEO_COMPOSER.attachLabel.includes('foto')
     && VIDEO_COMPOSER.placeholder.includes('anexa') && validateVideoStudioChat();
+}
+
+/** v369 melhorar prompt + sugestões em baixo (Joao 2026-12-17 00:19):
+ *  câmara, luz, movimento e emoção tocáveis. Modelo real melhora quando
+ *  há rota; sem modelo, regras locais de escrita — ditas honestamente,
+ *  nunca apresentadas como IA. Não gera vídeo, só melhora o texto. */
+export interface VideoPromptSuggestion { category: string; label: string; fragment: string }
+export const VIDEO_PROMPT_SUGGESTIONS: VideoPromptSuggestion[] = [
+  { category: '🎥 Câmara', label: 'Câmara lenta', fragment: 'câmara lenta suave' },
+  { category: '🎥 Câmara', label: 'Aproximar devagar', fragment: 'câmara a aproximar devagar do rosto' },
+  { category: '🎥 Câmara', label: 'Seguir ao lado', fragment: 'câmara a seguir ao lado em movimento' },
+  { category: '💡 Luz', label: 'Pôr do sol', fragment: 'luz dourada de pôr do sol' },
+  { category: '💡 Luz', label: 'Luz suave', fragment: 'luz suave e natural, sombras delicadas' },
+  { category: '💡 Luz', label: 'Noite c/ néon', fragment: 'noite com luzes néon e reflexos no chão' },
+  { category: '🏃 Movimento', label: 'Vento no cabelo', fragment: 'vento leve a mexer o cabelo e a roupa' },
+  { category: '🏃 Movimento', label: 'Sorrir e acenar', fragment: 'sorri e acena para a câmara' },
+  { category: '🏃 Movimento', label: 'Andar p/ câmara', fragment: 'anda em direção à câmara com passos naturais' },
+  { category: '❤️ Emoção', label: 'Alegria', fragment: 'expressão alegre e natural' },
+  { category: '❤️ Emoção', label: 'Calma', fragment: 'ambiente calmo e sereno' },
+  { category: '❤️ Emoção', label: 'Cinematográfico', fragment: 'estilo cinematográfico, cores ricas, detalhe realista' },
+];
+export function appendPromptSuggestion(prompt: string, fragment: string): string {
+  const base = prompt.trim().replace(/[.,\s]+$/, '');
+  if (!base) return fragment[0].toUpperCase() + fragment.slice(1);
+  if (base.toLowerCase().includes(fragment.toLowerCase())) return prompt.trim();
+  return `${base}, ${fragment}`;
+}
+/** Fallback honesto local: acrescenta só o que falta (câmara/luz/moção/
+ *  qualidade), sem inventar sujeito nem fingir IA. */
+export function improveVideoPromptLocal(prompt: string, mode: VideoMode): { text: string; added: string[] } {
+  let text = prompt.trim(); const added: string[] = [];
+  if (!text) return { text, added };
+  const has = (re: RegExp) => re.test(text.toLowerCase());
+  const add = (frag: string, label: string) => { text = appendPromptSuggestion(text, frag); added.push(label); };
+  if (!has(/câmara|camera|plano|zoom/)) add(mode === 'imagem' ? 'câmara lenta a aproximar devagar' : 'câmara lenta suave', 'câmara');
+  if (!has(/luz|sol|noite|néon|neon|sombra/)) add('luz natural suave', 'luz');
+  if (mode === 'imagem' && !has(/sorri|acena|anda|mexe|vento|olha|pisca/)) add('movimento natural e subtil, pisca e sorri', 'movimento');
+  if (!has(/cinematogr|realista|detalhe/)) add('estilo cinematográfico, detalhe realista', 'qualidade');
+  return { text, added };
+}
+export const VIDEO_PROMPT_HELPER_NOTE = 'Melhorar prompt só melhora o texto — não gera o vídeo. Com modelo disponível usa IA real; sem modelo usa regras locais de escrita, ditas como tal.';
+export function validateVideoPromptHelper(): boolean {
+  const local = improveVideoPromptLocal('um gato na rua', 'texto');
+  const img = improveVideoPromptLocal('o meu gato', 'imagem');
+  const rich = improveVideoPromptLocal('gato, câmara lenta, luz de pôr do sol, estilo cinematográfico realista', 'texto');
+  return VIDEO_PROMPT_SUGGESTIONS.length >= 12
+    && ['🎥 Câmara', '💡 Luz', '🏃 Movimento', '❤️ Emoção'].every((c) => VIDEO_PROMPT_SUGGESTIONS.some((x) => x.category === c))
+    && appendPromptSuggestion('gato', 'luz suave') === 'gato, luz suave'
+    && appendPromptSuggestion('gato, luz suave', 'luz suave') === 'gato, luz suave'
+    && local.text.includes('câmara') && local.text.includes('luz') && local.added.length >= 3
+    && img.text.includes('movimento natural') && rich.added.length === 0
+    && VIDEO_PROMPT_HELPER_NOTE.includes('não gera');
 }

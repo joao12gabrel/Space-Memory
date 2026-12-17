@@ -8,6 +8,7 @@ import {
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
+  VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 
@@ -39,9 +40,11 @@ function makeReferenceThumb(url?: string): Promise<string | undefined> {
 
 /** v357 aba Vídeos: modelos abertos fora do telemóvel (Kaggle/Colab),
  *  fila de pedidos, clipes validados Fixe/Não fixe e sequência. */
-export function VideosView({ gallery, onFeedback }: {
+export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
   gallery: GalleryItem[];
   onFeedback?: (clip: VideoClip, vote: 'fixe' | 'nao-fixe') => void;
+  /** v369 modelo real melhora o prompt; null = sem rota (fallback local honesto). */
+  onImprovePrompt?: (prompt: string, mode: VideoMode, imageDataUrl?: string) => Promise<{ text: string; label: string } | null>;
 }) {
   const [modelId, setModelId] = useState<VideoModelId>('ecto-wan');
   const [prompt, setPrompt] = useState('');
@@ -59,6 +62,8 @@ export function VideosView({ gallery, onFeedback }: {
   const [msg, setMsg] = useState('');
   const [playingSeq, setPlayingSeq] = useState(0);
   const [now, setNow] = useState(Date.now());
+  const [improving, setImproving] = useState(false);
+  const [promptBefore, setPromptBefore] = useState('');
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(t);},[]);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
@@ -110,6 +115,15 @@ export function VideosView({ gallery, onFeedback }: {
     const reader = new FileReader();
     reader.onload = () => { setOwnPhoto({ name: file.name, url: String(reader.result || '') }); setReferenceId(''); setMode('imagem'); setMsg('🖼️ Foto tua escolhida. No Kaggle/Colab carrega a mesma foto como referencia.jpg.'); };
     reader.readAsDataURL(file);
+  };
+  const improvePrompt = async () => {
+    if (!prompt.trim()) { setMsg('Escreve primeiro uma ideia curta — depois eu melhoro o prompt.'); return; }
+    setPromptBefore(prompt); setImproving(true);
+    try {
+      const ai = onImprovePrompt ? await onImprovePrompt(prompt.trim(), mode, mode === 'imagem' && refUrl?.startsWith('data:') ? refUrl : undefined).catch(() => null) : null;
+      if (ai?.text?.trim()) { setPrompt(ai.text.trim()); setMsg(`✨ Prompt melhorado por ${ai.label}. Revê e ajusta antes de guardar o pedido — isto não gerou vídeo.`); }
+      else { const local = improveVideoPromptLocal(prompt, mode); setPrompt(local.text); setMsg(local.added.length ? `✨ Prompt melhorado com regras locais de escrita (sem modelo disponível agora — não é IA): juntei ${local.added.join(', ')}.` : 'O prompt já tem câmara, luz e qualidade — nada a juntar localmente.'); }
+    } finally { setImproving(false); }
   };
   const addRequest = () => {
     if (!prompt.trim()) { setMsg('Escreve primeiro o que queres ver no vídeo.'); return; }
@@ -375,6 +389,30 @@ export function VideosView({ gallery, onFeedback }: {
           <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
             placeholder="Descreve o vídeo… ou anexa uma foto e diz o movimento"
             className="min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-base" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={improving} onClick={() => void improvePrompt()} className={`${chip} bg-amber-400 text-zinc-950 disabled:opacity-50`}>
+              <Sparkles className="w-4 h-4" /> {improving ? 'A melhorar…' : 'Melhorar prompt'}
+            </button>
+            {promptBefore && promptBefore !== prompt && (
+              <button type="button" onClick={() => { setPrompt(promptBefore); setPromptBefore(''); }} className={`${chip} bg-white/10`}>↩ Desfazer melhoria</button>
+            )}
+          </div>
+          <p className="text-[11px] text-zinc-500 -mt-1">{VIDEO_PROMPT_HELPER_NOTE}</p>
+          <div aria-label="Sugestões para o prompt">
+            <p className="text-[11px] font-black text-zinc-300 mb-1.5">Sugestões — toca para juntar ao prompt:</p>
+            <div className="flex flex-wrap gap-1.5">
+              {VIDEO_PROMPT_SUGGESTIONS.map((sug) => {
+                const active = prompt.toLowerCase().includes(sug.fragment.toLowerCase());
+                return (
+                  <button key={sug.fragment} type="button" aria-pressed={active} title={sug.fragment}
+                    onClick={() => setPrompt((cur) => appendPromptSuggestion(cur, sug.fragment))}
+                    className={`min-h-[48px] rounded-full px-3 text-[11px] font-bold ${active ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>
+                    {active ? '✓ ' : '+ '}{sug.category} · {sug.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <input value={negative} onChange={(e) => setNegative(e.target.value)} aria-label="Evitar"
             placeholder="Evitar (opcional): mãos deformadas, texto, marca de água"
             className="min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base" />

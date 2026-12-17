@@ -71,6 +71,7 @@ import {
   resetProviderCooldowns,
   searchWebWithSources,
   sendChatMessage,
+  callStructuredModel,
 } from './services/aiRouter';
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
@@ -3452,7 +3453,15 @@ export default function App() {
       </div>
       <main className="sm-app-main flex-1 min-h-0 overflow-hidden">
         {activeTab === 'videos' ? (
-          <VideosView gallery={gallery} onFeedback={(clip, vote) => addLessonSilently({ category: 'feedback', sentiment: vote === 'fixe' ? 'positive' : 'negative', summary: `Clipe de vídeo ${vote === 'fixe' ? 'APROVADO (Fixe)' : 'REJEITADO (Não fixe)'}: ${clip.title}`, context: `Modelo: ${clip.modelId} | Prompt: ${clip.prompt.slice(0, 320)} | ${clip.seconds}s. Feedback v357 aba Vídeos para destilação/aprendizagem.` })} />
+          <VideosView gallery={gallery} onImprovePrompt={async (promptText, mode, imageDataUrl) => {
+            const r = await callStructuredModel(settings, {
+              prefer: 'gemini', timeoutMs: 14000, imageDataUrl,
+              system: 'Melhoras prompts de vídeo curto (3-6s) para modelos abertos (Wan/CogVideoX/LTX). Mantém o sujeito e a ideia da pessoa, sem inventar outra cena. Acrescenta só o que falta: movimento concreto, câmara, luz e emoção, em português europeu, 1-3 frases. Se houver imagem, descreve o movimento a dar à foto sem mudar a pessoa/lugar. Responde SÓ com o prompt melhorado, sem aspas nem explicações.',
+              user: `Modo: ${mode === 'imagem' ? 'Imagem → Vídeo' : 'Texto → Vídeo'}\nPrompt: ${promptText}`,
+            }).catch(() => null);
+            const text = r?.text?.trim().replace(/^["“]|["”]$/g, '');
+            return r && text ? { text, label: r.label } : null;
+          }} onFeedback={(clip, vote) => addLessonSilently({ category: 'feedback', sentiment: vote === 'fixe' ? 'positive' : 'negative', summary: `Clipe de vídeo ${vote === 'fixe' ? 'APROVADO (Fixe)' : 'REJEITADO (Não fixe)'}: ${clip.title}`, context: `Modelo: ${clip.modelId} | Prompt: ${clip.prompt.slice(0, 320)} | ${clip.seconds}s. Feedback v357 aba Vídeos para destilação/aprendizagem.` })} />
         ) : activeTab === 'chat' ? (
           <ChatView
             userName={settings.userName || 'amigo'}
