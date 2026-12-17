@@ -302,6 +302,7 @@ c('Falhas browser v420',has('fila-honesta-config-v420','queueHonestNote','valida
 c('Composer landscape menus v421',has('composer-landscape-menus-v421','validateResponsiveV421','sm-composer-bar','sm-gallery-grid','orientationchange')&&read('app/src/index.css').includes('body.kb-open .sm-app-nav')&&read('docs/V421-COMPOSER-LANDSCAPE-MENUS.md').includes('landscape'));
 c('Composer lateral pequeno v422',has('composer-lateral-pequeno-v422','validateComposerLateralV422')&&read('docs/V422-COMPOSER-LATERAL.md').includes('780px'));
 c('Portrait galeria videos desenho continuar v423',has('portrait-galeria-videos-desenho-continuar-v423','validatePortraitV423','sm-videos-pipeline','sm-drawing-root')&&read('docs/V423-PORTRAIT-GALERIA-VIDEOS-DESENHO.md').includes('Composer'));
+c('Chat retry rotas ocupados v424',has('chat-retry-rotas-v424','validateChatRetryV424','clearTransientCooldownsV424','rotateChatRoutesV424','tentar outra vez por outra rota')&&read('docs/V424-CHAT-RETRY-ROTAS.md').includes('2ª passagem'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 

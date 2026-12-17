@@ -44,7 +44,7 @@ export interface ChatResponseResult {
   quality?: AnswerQuality;
 }
 
-const providerCooldownUntil = new Map<string, number>();
+const providerCooldownUntil = new Map<string, { until: number; kind: string }>(); // chat-retry-rotas-v424
 const webSearchCache = new Map<
   string,
   { sources: WebSource[]; previews: WebPreviewItem[]; note?: string; expiresAt: number }
@@ -55,17 +55,27 @@ export function resetProviderCooldowns(): void {
 }
 
 function isProviderCoolingDown(key: string): boolean {
-  const until = providerCooldownUntil.get(key);
-  if (!until) return false;
-  if (Date.now() >= until) {
+  const entry = providerCooldownUntil.get(key);
+  if (!entry) return false;
+  if (Date.now() >= entry.until) {
     providerCooldownUntil.delete(key);
     return false;
   }
   return true;
 }
 
-function markProviderFailed(key: string, cooldownMs = 120_000): void {
-  providerCooldownUntil.set(key, Date.now() + cooldownMs);
+function markProviderFailed(key: string, cooldownMs = 120_000, kind = 'transient'): void {
+  providerCooldownUntil.set(key, { until: Date.now() + cooldownMs, kind });
+}
+// chat-retry-rotas-v424: cooldown transitório (ocupado/quota/timeout) não pode
+// bloquear o retry que o utilizador pede explicitamente nem a 2ª passagem;
+// só auth (chave errada) fica em espera longa.
+export function clearTransientCooldownsV424(): number {
+  let cleared = 0;
+  for (const [key, entry] of providerCooldownUntil) {
+    if (entry.kind !== 'auth') { providerCooldownUntil.delete(key); cleared++; }
+  }
+  return cleared;
 }
 
 function markProviderHealthy(key: string): void {
@@ -909,6 +919,32 @@ export type ReserveKind = 'gemini' | 'sambanova' | 'cohere' | 'zro' | 'nvidia' |
 export const chatSemOvhV404='sem-ovh-v404';
 export function friendlyChatFailureV402(): string { return 'Os modelos das tuas chaves estão ocupados neste minuto. Não perdi a tua mensagem — espera uns segundos e toca em enviar outra vez.'; }
 export function validateChatFluidoV402(): boolean { return !/HTTP|429/.test(friendlyChatFailureV402()); }
+// chat-retry-rotas-v424: modelos ocupados (429/503/timeout) = falha transitória.
+// 2ª passagem automática com espera curta e rotas rodadas, em vez de desistir
+// à primeira e mandar o Joao tocar outra vez (que caía nos cooldowns).
+export const CHAT_RETRY_MARKER_V424 = 'chat-retry-rotas-v424';
+export function isTransientChatFailureV424(kind?: string, status?: number): boolean {
+  if (kind === 'auth' || kind === 'model') return false;
+  if (kind === 'capacity' || kind === 'quota' || kind === 'timeout') return true;
+  return !status || status === 408 || status === 429 || status >= 500;
+}
+export function chatRetryDelayMsV424(retryAfterMs?: number): number {
+  // Respeita retryDelay curto do fornecedor; delay longo (quota/minuto) não
+  // trava o chat — a 2ª passagem roda para outras rotas após espera curta.
+  if (retryAfterMs && retryAfterMs > 0 && retryAfterMs <= 6000) return Math.max(1200, Math.round(retryAfterMs));
+  return 1500;
+}
+export function rotateChatRoutesV424<T>(routes: T[]): T[] {
+  if (routes.length < 3) return [...routes];
+  return [...routes.slice(2), ...routes.slice(0, 2)]; // quem falhou primeiro vai para o fim
+}
+export function validateChatRetryV424(): boolean {
+  return isTransientChatFailureV424('capacity', 503) && isTransientChatFailureV424('quota', 429)
+    && isTransientChatFailureV424('timeout', 0) && !isTransientChatFailureV424('auth', 401)
+    && chatRetryDelayMsV424(3000) === 3000 && chatRetryDelayMsV424(60000) === 1500
+    && chatRetryDelayMsV424() === 1500
+    && rotateChatRoutesV424(['a','b','c','d']).join('') === 'cdab';
+}
 export function reserveRouteHeaders(rr:{key:string;headers?:Record<string,string>}): Record<string,string> {
   return { 'Content-Type':'application/json', ...(rr.key ? { Authorization:`Bearer ${rr.key}` } : {}), ...(rr.headers||{}) };
 }
@@ -1222,11 +1258,15 @@ export async function sendChatMessage(params: {
   const finalUserText = `${quotedBlock}${prompt}${projectPrefBlock}${designContract}${htmlMiniGameContract}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
   const failureReasons: string[] = [];
   const startedAt = sendStartedAt;
-  const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
+  let TOTAL_DEADLINE_MS = profile.deadlineMs + // v424 extensível só para a 2ª passagem transitória
+     ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
   const remainingTotalMs = () => TOTAL_DEADLINE_MS - (Date.now() - startedAt);
   const remainingBudget = (capMs: number) =>
     Math.max(0, Math.min(visionJsonOnly || visionRawOnly ? Math.max(capMs, 20000) : capMs, remainingTotalMs()));
   const isOutOfBudget = () => remainingTotalMs() <= 750;
+  // v424: nenhuma rota come o orçamento todo — sobra tempo para as outras
+  // rotas e para a 2ª passagem quando a primeira está ocupada/lenta.
+  const routeDeadlineMs = () => Math.max(1000, Math.min(remainingTotalMs(), Math.max(12000, Math.round(profile.deadlineMs * 0.6))));
   const verifierTimeout = () => Math.max(0, Math.min(VERIFIER_BUDGET[reasoningMode].timeoutMs, remainingTotalMs() - 500));
   const likelyCode = correctionRequest || /c[óo]digo|html|css|javascript|script|jogo|programa|fun[çc][ãa]o|python|app|site/i.test(prompt);
   const bufferedPartial = (likelyCode || reasoningMode === 'super' || !onPartialText) ? undefined
@@ -1420,7 +1460,13 @@ export async function sendChatMessage(params: {
         : [settings.providerPreference, ...autoOrder.filter((x) => x !== settings.providerPreference)];
 
   let googleGeminiAttempted = false;
-  for (const candidate of order) {
+  // v424: se TODAS as rotas estão em cooldown transitório, este envio é o
+  // retry explícito do utilizador — limpa e tenta a sério (auth fica).
+  if (order.length && order.every((c) => isProviderCoolingDown(c))) clearTransientCooldownsV424();
+  for (let pass = 0; pass < 2; pass++) {
+   const passOrder = pass === 0 ? order : rotateChatRoutesV424(order);
+   const failuresBeforePass = failureReasons.length;
+   for (const candidate of passOrder) {
     if (signal?.aborted) {
       throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
     }
@@ -1444,7 +1490,7 @@ export async function sendChatMessage(params: {
           const res = await streamOpenAICompatibleChat({
             url: rr.url, headers:reserveRouteHeaders(rr),
             body:{model:rr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
-            providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), deadlineMs:Math.max(1000,remainingTotalMs()), signal, onPartialText:bufferedPartial, usageKind:'gemma',
+            providerLabel:rr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?20000:reasoningMode==='medium'?10000:5000), deadlineMs:routeDeadlineMs(), signal, onPartialText:bufferedPartial, usageKind:'gemma',
           });
           if (res.ok && res.content) { markProviderHealthy('gemma'); return finalizeAnswer(res.content, rr.label); }
           lastKind = res.errorKind; lastStatus = res.status; lastDetail = res.errorDetail || '';
@@ -1460,13 +1506,13 @@ export async function sendChatMessage(params: {
             const res = await streamOpenAICompatibleChat({
               url: gr.url, headers:{'Content-Type':'application/json',Authorization:`Bearer ${gr.key}`},
               body:{model:gr.model,temperature:profile.temperature,max_tokens:profile.maxTokens,messages:[{role:'system',content:systemPrompt},...formattedHistory,{role:'user',content:userPayload}]},
-              providerLabel:gr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4000), deadlineMs:Math.max(1000,remainingTotalMs()), signal, onPartialText:bufferedPartial, usageKind:'gemini',
+              providerLabel:gr.label, connectTimeoutMs:remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4000), deadlineMs:routeDeadlineMs(), signal, onPartialText:bufferedPartial, usageKind:'gemini',
             });
             if (res.ok && res.content) { markProviderHealthy('gemma'); markProviderHealthy('gemini'); return finalizeAnswer(res.content, gr.label); }
             failureReasons.push(describeGoogleAiError(gr.label, res.status, res.errorDetail));
           }
         }
-        markProviderFailed('gemma', lastKind==='auth' ? 180_000 : lastKind==='capacity' ? 30_000 : 60_000);
+        markProviderFailed('gemma', lastKind==='auth' ? 180_000 : lastKind==='capacity' ? 15_000 : 30_000, lastKind==='auth' ? 'auth' : 'transient'); // v424 cooldown curto: ocupado recupera em segundos
       } else {
         failureReasons.push('Gemma 4 AI Studio sem chave Google guardada');
       }
@@ -1498,7 +1544,7 @@ export async function sendChatMessage(params: {
           },
           providerLabel: label,
           usageKind: 'groq',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)), deadlineMs:Math.max(1000,remainingTotalMs()),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)), deadlineMs:routeDeadlineMs(),
           signal,
           onPartialText: bufferedPartial,
         });
@@ -1509,7 +1555,7 @@ export async function sendChatMessage(params: {
         }
         failureReasons.push(res.status ? `Groq HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : 'Groq timeout');
         if (res.errorKind === 'auth') {
-          markProviderFailed('groq', 180_000);
+          markProviderFailed('groq', 180_000, 'auth');
           break;
         }
         if (res.errorKind === 'timeout' && mIdx === modelsToTry.length - 1) markProviderFailed('groq', 30_000);
@@ -1569,7 +1615,7 @@ export async function sendChatMessage(params: {
           },
           providerLabel: openRouterModelLabel(model),
           usageKind: 'openrouter',
-          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)), deadlineMs:Math.max(1000,remainingTotalMs()),
+          connectTimeoutMs: remainingBudget(mIdx === 0 ? (reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500) : (reasoningMode==='super'?12000:5000)), deadlineMs:routeDeadlineMs(),
           signal,
           onPartialText: bufferedPartial,
         });
@@ -1580,7 +1626,7 @@ export async function sendChatMessage(params: {
         }
         failureReasons.push(res.status ? `OpenRouter HTTP ${res.status}${res.errorDetail ? ` — ${res.errorDetail}` : ''}` : 'OpenRouter lento/sem resposta');
         if (res.errorKind === 'auth') {
-          markProviderFailed('openrouter', 180_000);
+          markProviderFailed('openrouter', 180_000, 'auth');
           break;
         }
         if (res.errorKind === 'timeout' && mIdx === orModels.length - 1) markProviderFailed('openrouter', 30_000);
@@ -1603,7 +1649,7 @@ export async function sendChatMessage(params: {
           body: { model: rr.model, temperature: profile.temperature, max_tokens: profile.maxTokens,
             messages: [{ role: 'system', content: systemPrompt }, ...formattedHistory, { role: 'user', content: userPayload }] },
           providerLabel: rr.label,
-          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500), deadlineMs:Math.max(1000,remainingTotalMs()),
+          connectTimeoutMs: remainingBudget(reasoningMode==='super'?16000:reasoningMode==='medium'?8000:4500), deadlineMs:routeDeadlineMs(),
           signal, onPartialText: bufferedPartial, usageKind: candidate === 'gemini' ? 'gemini' : undefined,
         });
         if (res.ok && res.content) { markProviderHealthy(candidate); return finalizeAnswer(res.content, rr.label); }
@@ -1707,6 +1753,31 @@ export async function sendChatMessage(params: {
       }
     }
 
+   }
+   // chat-retry-rotas-v424: 1ª passagem falhou por ocupação/quota/timeout
+   // (ou nem tentou, por cooldowns)? Espera curta, limpa cooldowns
+   // transitórios, estende o prazo um pouco e tenta por rotas rodadas.
+   if (pass === 0 && !signal?.aborted) {
+     const passFailures = failureReasons.slice(failuresBeforePass);
+     const transient = passFailures.length === 0
+       || passFailures.some((r) => /429|503|502|504|timeout|sem resposta|lento|indispon|ocupad|RESOURCE_EXHAUSTED|UNAVAILABLE/i.test(r));
+     const onlyAuth = passFailures.length > 0 && passFailures.every((r) => /401|403|sem chave|sem permissão/i.test(r));
+     if (transient && !onlyAuth) {
+       const hint = passFailures.join(' ').match(/retryDelay=([\d.]+)s/);
+       const waitMs = chatRetryDelayMsV424(hint ? Number(hint[1]) * 1000 : undefined);
+       onStatus?.('Modelos ocupados neste minuto: a tentar outra vez por outra rota…');
+       TOTAL_DEADLINE_MS += waitMs + 12000;
+       await new Promise<void>((resolve) => {
+         const timer = setTimeout(resolve, waitMs);
+         signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+       });
+       if (signal?.aborted) throw new DOMException('Pedido cancelado pelo utilizador.', 'AbortError');
+       clearTransientCooldownsV424();
+       googleGeminiAttempted = false;
+       continue;
+     }
+   }
+   break;
   }
   if (hasVisionAttachments) failureReasons.unshift('nenhuma rota de visão respondeu (a imagem não foi enviada a modelos só-texto)');
   throw new Error(friendlyChatFailureV402()); // v402 nunca HTTP/429 visível ao Joao
