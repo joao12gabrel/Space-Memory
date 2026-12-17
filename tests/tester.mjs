@@ -5,6 +5,7 @@ const src=['app/src/App.tsx','app/src/components/ChatView.tsx','app/src/componen
 const index=read('web/index.html'),api=read('api/app.py');const R=[];const c=(n,ok,d='')=>{R.push({name:n,ok:!!ok,detail:d});console.log((ok?'✅ ':'❌ ')+n+(d?' — '+d:''))};
 const has=(...x)=>x.every(t=>src.includes(t));
 c('Videos estudio composer v367',has('videos-estudio-composer-v367','validateVideoComposerDesign','VIDEO_COMPOSER','Composer de vídeo','Anexar foto','Foto anexada','Detalhes e licença','Como funciona (4 passos)'));
+c('Videos fluxo corrigido v371',has('videos-fluxo-corrigido-v371','validateVideoFlowFixes','videoGenerateGuide','videoStageState','loadVideoDraft','Folha de passos para gerar','Run All','parar a sessão','por gerar'));
 c('Harness variantes licao v370',has('harness-variantes-licao-v370','validateHarnessLoop','buildHarnessVariants','applyHarnessFeedback','HarnessPanel','Comparar variantes','Lição guardada','Não treina'));
 c('Videos melhorar prompt v369',has('videos-melhorar-prompt-v369','validateVideoPromptHelper','VIDEO_PROMPT_SUGGESTIONS','Melhorar prompt','Sugestões — toca para juntar','improveVideoPromptLocal','callStructuredModel','não é IA'));
 c('Videos estudio chat v365',has('videos-estudio-chat-v365','validateVideoStudioChat','VIDEO_STUDIO_IDEAS','videoStudioStages','Palco do estúdio','Percurso de criação','Ideias rápidas','O teu palco de vídeo'));

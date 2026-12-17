@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -132,9 +132,14 @@ export const VIDEO_STATUS_META: Record<VideoRequestStatus,{label:string;hint:str
   falhou:{label:'Falhou',hint:'Tenta outro modelo/seed ou prompt mais simples'},
 };
 export function videoStats(requests:VideoRequest[],clips:VideoClip[]){
-  return { pedidos:requests.length, naFila:requests.filter(r=>r.status==='fila').length,
+  // v371 contadores coerentes: «por gerar» = fila + notebook descarregado
+  // (antes o cabeçalho contava só fila e o banner contava os dois).
+  const porGerar=requests.filter(r=>r.status==='fila'||r.status==='enviado').length;
+  return { pedidos:requests.length, naFila:porGerar, porGerar,
+    prontos:requests.filter(r=>r.status==='pronto').length,
     clipes:clips.length, fixe:clips.filter(c=>c.feedback==='fixe').length,
-    naoFixe:clips.filter(c=>c.feedback==='nao-fixe').length };
+    naoFixe:clips.filter(c=>c.feedback==='nao-fixe').length,
+    porValidar:clips.filter(c=>!c.feedback).length };
 }
 /** Notebook .ipynb pronto a correr no Kaggle/Colab (GPU grátis).
  *  Sem chaves: o pedido vai embutido; saída clipe.mp4 para trazer à app. */
@@ -457,4 +462,86 @@ export function validateVideoPromptHelper(): boolean {
     && local.text.includes('câmara') && local.text.includes('luz') && local.added.length >= 3
     && img.text.includes('movimento natural') && rich.added.length === 0
     && VIDEO_PROMPT_HELPER_NOTE.includes('não gera');
+}
+
+
+/** v371 correções do teste browser 2026-12-17: folha de passos
+ *  Kaggle/Colab com escolha, contadores coerentes, palco com um só
+ *  estado, formulário persistente. Sem geração falsa, sem jogos. */
+export const videoNotebookName = (req: VideoRequest) => `video-${req.id}.ipynb`;
+export interface VideoGenerateGuide { titulo: string; ficheiro: string; kaggle: string[]; colab: string[] }
+export function videoGenerateGuide(req: VideoRequest): VideoGenerateGuide {
+  const f = videoNotebookName(req);
+  return {
+    titulo: `Gerar «${req.prompt.slice(0, 60)}» (${videoModel(req.modelId).name}, ${clampSeconds(req.modelId, req.seconds)}s)`,
+    ficheiro: f,
+    kaggle: [
+      `Descarrega o notebook ${f} (botão abaixo) — fica nos Downloads do telemóvel/computador.`,
+      'Abre o Kaggle com o teu login → Create → New Notebook → File → Import Notebook e carrega esse .ipynb (upload).',
+      'Nas definições do notebook (Settings): Accelerator = GPU (T4 grátis) e Internet = On. Sem GPU não gera.',
+      'Run All (correr todas as células) e espera minutos — só aí o vídeo está a gerar, gastando minutos da quota.',
+      'No fim, em Output, descarrega clipe.mp4.',
+      'Volta à app: Vídeos → Biblioteca → Ficheiro, escolhe clipe.mp4 e valida Fixe/Não fixe.',
+      'Para a sessão no Kaggle (Stop session / desligar) para não gastar quota à toa.',
+    ],
+    colab: [
+      `Descarrega o notebook ${f} (botão abaixo).`,
+      'Abre o Colab com o teu login → Ficheiro → Carregar notebook (upload) e escolhe esse .ipynb.',
+      'Ambiente de execução → Alterar tipo de ambiente → GPU (T4 grátis). Sem GPU não gera.',
+      'Ambiente de execução → Executar tudo (Run All) e espera minutos.',
+      'Nos ficheiros da sessão, descarrega clipe.mp4.',
+      'Volta à app: Vídeos → Biblioteca → Ficheiro, escolhe clipe.mp4 e valida Fixe/Não fixe.',
+      'Ambiente de execução → Desligar e eliminar ambiente, para parar a sessão.',
+    ],
+  };
+}
+/** Palco com UM estado coerente: o selo descreve exatamente o que se vê. */
+export type VideoStageKind = 'foto' | 'ideia' | 'clipe' | 'pedido' | 'vazio';
+export function videoStageState(o: { hasPhoto: boolean; prompt: string; requests: VideoRequest[]; clips: VideoClip[] }):
+  { kind: VideoStageKind; badge: string } {
+  if (o.hasPhoto) return { kind: 'foto', badge: '🖼️ Foto de partida — ainda não gerado' };
+  if (o.prompt.trim()) return { kind: 'ideia', badge: '✍️ Ideia a escrever — ainda não gerado' };
+  if (o.clips[0]) return { kind: 'clipe', badge: '✅ Último clipe — na Biblioteca' };
+  if (o.requests[0]) return { kind: 'pedido', badge: VIDEO_STATUS_META[o.requests[0].status].label };
+  return { kind: 'vazio', badge: '⏳ Ainda não gerado' };
+}
+/** Formulário do estúdio persistente (não se perde ao sair/recarregar). */
+export interface VideoDraft { modelId: VideoModelId; mode: VideoMode; prompt: string; negative: string;
+  seconds: number; resolution: string; referenceId: string; ownPhotoName?: string; ownPhotoUrl?: string }
+const DRAFT_KEY = 'sm_video_draft_v371';
+export const VIDEO_DRAFT_DEFAULT: VideoDraft = { modelId: 'ecto-wan', mode: 'texto', prompt: '',
+  negative: '', seconds: 5, resolution: '720p', referenceId: '' };
+export function normalizeVideoDraft(v: Partial<VideoDraft> | null | undefined): VideoDraft {
+  const d = { ...VIDEO_DRAFT_DEFAULT, ...(v || {}) };
+  if (!VIDEO_MODELS.some((m) => m.id === d.modelId)) d.modelId = 'ecto-wan';
+  if (d.mode !== 'imagem') d.mode = 'texto';
+  d.seconds = clampSeconds(d.modelId, Number(d.seconds) || 5);
+  if (!videoModel(d.modelId).resolutions.includes(d.resolution)) d.resolution = videoModel(d.modelId).resolutions[0];
+  d.prompt = String(d.prompt || '').slice(0, 2000); d.negative = String(d.negative || '').slice(0, 500);
+  d.referenceId = String(d.referenceId || '');
+  // foto própria só persiste se leve (miniatura); nunca encher o telemóvel
+  if (!d.ownPhotoUrl || d.ownPhotoUrl.length > 400000) { delete d.ownPhotoUrl; delete d.ownPhotoName; }
+  return d;
+}
+export function loadVideoDraft(): VideoDraft {
+  try { return normalizeVideoDraft(JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')); }
+  catch { return { ...VIDEO_DRAFT_DEFAULT }; }
+}
+export const saveVideoDraft = (d: VideoDraft) => save(DRAFT_KEY, normalizeVideoDraft(d));
+export function validateVideoFlowFixes(): boolean {
+  const req: VideoRequest = { id: 'abc', modelId: 'cogvideox-2b', mode: 'texto', prompt: 'gato a dançar',
+    seconds: 6, resolution: '480p', status: 'enviado', createdAt: 0 };
+  const g = videoGenerateGuide(req);
+  const stats = videoStats([req, { ...req, id: 'd', status: 'fila' }, { ...req, id: 'e', status: 'pronto' }],
+    [{ id: 'c', title: 'c', modelId: 'ecto-wan', prompt: '', url: 'https://e/x.mp4', seconds: 5, createdAt: 0 }]);
+  const draft = normalizeVideoDraft({ modelId: 'cogvideox-2b', mode: 'imagem', prompt: 'x', seconds: 99, resolution: '4k' });
+  return g.ficheiro === 'video-abc.ipynb' && g.kaggle.length >= 7 && g.colab.length >= 7
+    && g.kaggle.join(' ').includes('GPU') && g.kaggle.join(' ').includes('Run All')
+    && g.kaggle.join(' ').includes('clipe.mp4') && g.kaggle.join(' ').includes('Biblioteca')
+    && /[Pp]ara a sessão/.test(g.kaggle.join(' ')) && g.colab.join(' ').includes('Executar tudo')
+    && stats.pedidos === 3 && stats.porGerar === 2 && stats.naFila === 2 && stats.prontos === 1 && stats.porValidar === 1
+    && videoStageState({ hasPhoto: true, prompt: 'x', requests: [req], clips: [] }).kind === 'foto'
+    && videoStageState({ hasPhoto: false, prompt: 'x', requests: [], clips: [{ id: 'c', title: '', modelId: 'ecto-wan', prompt: '', url: '', seconds: 5, createdAt: 0 }] }).kind === 'ideia'
+    && videoStageState({ hasPhoto: false, prompt: '', requests: [req], clips: [] }).badge.includes('Notebook descarregado')
+    && draft.seconds === 6 && draft.resolution === '480p' && draft.mode === 'imagem';
 }

@@ -10,6 +10,7 @@ import {
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
+  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 
@@ -47,14 +48,18 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
   /** v369 modelo real melhora o prompt; null = sem rota (fallback local honesto). */
   onImprovePrompt?: (prompt: string, mode: VideoMode, imageDataUrl?: string) => Promise<{ text: string; label: string } | null>;
 }) {
-  const [modelId, setModelId] = useState<VideoModelId>('ecto-wan');
-  const [prompt, setPrompt] = useState('');
-  const [negative, setNegative] = useState('');
-  const [seconds, setSeconds] = useState(5);
-  const [resolution, setResolution] = useState('720p');
-  const [referenceId, setReferenceId] = useState('');
-  const [mode, setMode] = useState<VideoMode>('texto');
-  const [ownPhoto, setOwnPhoto] = useState<{ name: string; url: string } | null>(null);
+  const [draft0] = useState(loadVideoDraft); // v371 formulário persistente
+  const [modelId, setModelId] = useState<VideoModelId>(draft0.modelId);
+  const [prompt, setPrompt] = useState(draft0.prompt);
+  const [negative, setNegative] = useState(draft0.negative);
+  const [seconds, setSeconds] = useState(draft0.seconds);
+  const [resolution, setResolution] = useState(draft0.resolution);
+  const [referenceId, setReferenceId] = useState(draft0.referenceId);
+  const [mode, setMode] = useState<VideoMode>(draft0.mode);
+  const [ownPhoto, setOwnPhoto] = useState<{ name: string; url: string } | null>(
+    draft0.ownPhotoUrl ? { name: draft0.ownPhotoName || 'Foto minha', url: draft0.ownPhotoUrl } : null);
+  const [guideReq, setGuideReq] = useState<VideoRequest | null>(null);
+  const [guideWhere, setGuideWhere] = useState<'kaggle' | 'colab'>('kaggle');
   const photoRef = useRef<HTMLInputElement>(null);
   const [requests, setRequests] = useState<VideoRequest[]>(() => loadVideoRequests());
   const [clips, setClips] = useState<VideoClip[]>(() => loadVideoClips());
@@ -78,6 +83,9 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
   const refName = ownPhoto?.name || reference?.name || reference?.visionTitle || undefined;
   const refUrl = ownPhoto?.url || reference?.imageUrl;
   useEffect(() => { let live = true; void makeReferenceThumb(refUrl).then((t) => { if (live) setRefThumb(t); }); return () => { live = false; }; }, [refUrl]);
+  useEffect(() => { saveVideoDraft({ modelId, mode, prompt, negative, seconds, resolution, referenceId,
+    ownPhotoName: ownPhoto?.name, ownPhotoUrl: ownPhoto && ownPhoto.url.length <= 400000 ? ownPhoto.url : refThumb }); },
+    [modelId, mode, prompt, negative, seconds, resolution, referenceId, ownPhoto, refThumb]);
   const usage = videoStorageUsage(clips, requests);
   const prunePlan = planRetention(clips, retention.keep);
   const seqClips = useMemo(() => sequence.map((id) => clips.find((c) => c.id === id)).filter(Boolean) as VideoClip[], [sequence, clips]);
@@ -138,6 +146,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
       status: 'fila', createdAt: Date.now(),
     };
     persistReq([req, ...requests]);
+    setPrompt(''); setNegative(''); setPromptBefore(''); // v371 limpa o composer
     setMsg(`⏳ Pedido guardado — AINDA NÃO ESTÁ A GERAR (${mode === 'imagem' ? 'Imagem → Vídeo' : 'Texto → Vídeo'}, ${model.name}, ${req.seconds}s). Toca em «▶ Gerar no Kaggle/Colab» no pedido abaixo.`);
   };
   const downloadPackage = (req: VideoRequest) => {
@@ -150,13 +159,19 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
   const downloadNotebook = (req: VideoRequest) => {
     const blob = new Blob([videoRequestNotebook(req)], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `video-${req.id}.ipynb`; a.click();
+    a.href = URL.createObjectURL(blob); a.download = videoNotebookName(req); a.click();
     URL.revokeObjectURL(a.href);
     persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
     setMsg('📓 Notebook pronto: abre no Kaggle/Colab com o teu login, liga a GPU grátis, corre as células e traz o clipe.mp4 de volta.');
   };
-  const generateNow = (req: VideoRequest) => { downloadNotebook(req); window.open(VIDEO_CONNECTION.kaggle, '_blank', 'noreferrer');
-    setMsg('▶ Notebook descarregado e Kaggle aberto: importa o .ipynb, liga a GPU grátis, corre todas as células e traz o clipe.mp4 para a Biblioteca. Só aí o vídeo gera.'); };
+  // v371: Gerar abre folha de passos com escolha Kaggle/Colab (não abre
+  // site genérico sem instruções).
+  const generateNow = (req: VideoRequest) => { setGuideReq(req); setGuideWhere('kaggle'); };
+  const startGenerate = (req: VideoRequest, where: 'kaggle' | 'colab') => {
+    downloadNotebook(req);
+    window.open(where === 'kaggle' ? VIDEO_CONNECTION.kaggle : VIDEO_CONNECTION.colab, '_blank', 'noreferrer');
+    setMsg(`▶ Notebook ${videoNotebookName(req)} descarregado. Segue os passos da folha: upload, GPU, Run All, descarregar clipe.mp4, importar na Biblioteca e parar a sessão.`);
+  };
   const stats = videoStats(requests, clips);
   const pendingReqs = requests.filter((r) => r.status === 'fila' || r.status === 'enviado');
   const addClip = (url: string, title: string, sizeBytes = 0) => {
@@ -219,7 +234,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
             Escreve, anexa uma foto e cria. A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa.
           </p>
           <div className="flex flex-wrap gap-2 mt-3" aria-label="Resumo">
-            {[`${stats.pedidos} pedido(s)`, `${stats.naFila} na fila`, `${stats.clipes} clipe(s)`, `👍 ${stats.fixe} Fixe`, `👎 ${stats.naoFixe} Não fixe`].map((t) => (
+            {[`${stats.pedidos} pedido(s)`, `${stats.porGerar} por gerar`, `${stats.clipes} clipe(s) na Biblioteca`, `👍 ${stats.fixe} Fixe`, `👎 ${stats.naoFixe} Não fixe`, `${stats.porValidar} por validar`].map((t) => (
               <span key={t} className="min-h-[32px] px-3 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{t}</span>
             ))}
           </div>
@@ -233,10 +248,17 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
           </div>
         </header>
 
-{pendingReqs.length > 0 && (
-          <p role="alert" className="text-xs font-bold rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-3 leading-relaxed">
-            {VIDEO_NOT_GENERATING} Tens {pendingReqs.length} pedido(s) à espera
-            {pendingReqs[0] ? ` (mais antigo ${videoWaitLabel(pendingReqs[pendingReqs.length-1].createdAt, now)})` : ''} — toca em «▶ Gerar no Kaggle/Colab» no pedido.
+{pendingReqs.length > 0 && !guideReq && (
+          <p role="alert" className="text-xs font-bold rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-3 leading-relaxed break-words">
+            ⚠️ {stats.porGerar} pedido(s) por gerar — não estão a gerar sozinhos
+            (mais antigo {videoWaitLabel(Math.min(...pendingReqs.map((r) => r.createdAt)), now)}).
+            Toca em «▶ Gerar» no pedido e segue a folha de passos.
+          </p>
+        )}
+        {msg && (
+          <p role="status" className="text-xs rounded-2xl border border-violet-400/30 bg-violet-500/10 px-3 py-3 leading-relaxed break-words flex gap-2">
+            <span className="flex-1">{msg}</span>
+            <button type="button" aria-label="Fechar aviso" onClick={() => setMsg('')} className="min-h-[48px] min-w-[48px] -my-2 rounded-full bg-white/10 shrink-0">✕</button>
           </p>
         )}
         <nav aria-label="Áreas de vídeo" className="grid grid-cols-2 gap-2">
@@ -255,20 +277,21 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
 
         <section aria-label="Palco do estúdio" className="rounded-3xl border border-white/10 bg-black/60 overflow-hidden">
           <div className="relative aspect-video max-h-[420px] w-full flex items-center justify-center bg-gradient-to-br from-violet-900/60 via-black to-emerald-900/40">
-            {clips[0] ? (
+{(() => { const stage = videoStageState({ hasPhoto: !!refUrl && mode === 'imagem', prompt, requests, clips }); return (<>
+            {stage.kind === 'clipe' && clips[0] ? (
               <video src={clips[0].url} controls playsInline preload="metadata" className="absolute inset-0 h-full w-full object-contain bg-black" />
-            ) : refUrl ? (
+            ) : stage.kind === 'foto' && refUrl ? (
               <img src={refUrl} alt={`Palco: ${refName || 'foto de partida'}`} className="absolute inset-0 h-full w-full object-contain bg-black" />
             ) : (
               <div className="px-6 text-center">
                 <Clapperboard className="mx-auto w-10 h-10 text-violet-300" />
                 <p className="mt-2 text-sm font-black">O teu palco de vídeo</p>
-                <p className="text-xs text-zinc-400 mt-1">{prompt.trim() || 'Escreve uma ideia abaixo ou escolhe uma foto — o clipe gerado aparece aqui e fica na Biblioteca.'}</p>
+                <p className="text-xs text-zinc-400 mt-1 break-words">{stage.kind === 'ideia' ? prompt.trim() : stage.kind === 'pedido' && requests[0] ? requests[0].prompt : 'Escreve uma ideia abaixo ou escolhe uma foto — o clipe gerado aparece aqui e fica na Biblioteca.'}</p>
               </div>
             )}
-            <span className="absolute left-3 top-3 min-h-[28px] px-2.5 rounded-full bg-black/70 text-[11px] font-black flex items-center">
-              {clips[0] ? '✅ Último clipe — na Biblioteca' : requests[0] ? VIDEO_STATUS_META[requests[0].status].label : '⏳ Ainda não gerado'}
-            </span>
+            <span className="absolute left-3 top-3 max-w-[calc(100%-24px)] min-h-[28px] px-2.5 py-1 rounded-full bg-black/70 text-[11px] font-black flex items-center break-words">
+              {stage.badge}
+            </span></>); })()}
           </div>
           <ol className="grid grid-cols-4 gap-1 p-2" aria-label="Percurso de criação">
             {videoStudioStages(requests, clips).map((st, i) => (
@@ -352,7 +375,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
               ) : <p className="text-xs text-zinc-400 text-center py-3">Sem foto ainda — a pessoa e o lugar do vídeo vêm desta imagem.</p>}
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => photoRef.current?.click()} className={`${btn} bg-violet-500 text-white`}><Upload className="w-4 h-4" /> Foto minha</button>
-                <button type="button" onClick={() => { setOwnPhoto(null); setReferenceId(''); }} className={`${btn} bg-white/10`}>Limpar foto</button>
+{refUrl && <button type="button" onClick={() => { setOwnPhoto(null); setReferenceId(''); }} className={`${btn} bg-white/10`}>Limpar foto</button>}
               </div>
               
               <label className="text-xs font-bold">…ou da Galeria
@@ -376,13 +399,13 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
           <div className="rounded-2xl bg-black/45 border border-white/10 p-2 flex items-center gap-2" aria-label="Composer de vídeo">
             <button type="button" onClick={() => photoRef.current?.click()} aria-label="Anexar foto"
               className="min-h-[52px] min-w-[52px] rounded-full bg-white/10 flex items-center justify-center shrink-0"><ImagePlus className="w-5 h-5" /></button>
-            {refUrl ? (
+{refUrl && mode === 'texto' ? (
               <span className="flex items-center gap-2 min-w-0">
                 <img src={refUrl} alt={`Foto anexada: ${refName || 'referência'}`} className="w-12 h-12 rounded-xl object-cover bg-black shrink-0" />
                 <span className="text-[11px] font-bold truncate">{refName || 'Foto anexada'}<span className="block text-zinc-500">Imagem → Vídeo</span></span>
                 <button type="button" aria-label="Remover foto anexada" onClick={() => { setOwnPhoto(null); setReferenceId(''); setMode('texto'); }} className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 shrink-0">✕</button>
               </span>
-            ) : <span className="text-[11px] text-zinc-400">Anexar foto (opcional) — ou escreve só texto.</span>}
+            ) : <span className="text-[11px] text-zinc-400">{refUrl ? 'Foto escolhida acima (Imagem → Vídeo).' : 'Anexar foto (opcional) — ou escreve só texto.'}</span>}
             <input ref={photoRef} type="file" accept="image/*" className="hidden" aria-label="Anexar foto"
               onChange={(e) => { onOwnPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
@@ -443,8 +466,6 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
             ))}
           </ol></details>
         </section>
-
-        {msg && <p role="status" className="text-xs rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2">{msg}</p>}
 
         <section aria-label="Rascunhos e fila de pedidos" className="flex flex-col gap-2">
           <h3 className="text-sm font-black">Rascunhos / fila ({requests.length})</h3>
@@ -571,6 +592,34 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt }: {
         </section>
         </>}
       </div>
+{guideReq && (() => { const guide = videoGenerateGuide(guideReq); const steps = guideWhere === 'kaggle' ? guide.kaggle : guide.colab; return (
+        <section aria-label="Folha de passos para gerar" className="fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-3xl border border-violet-400/40 bg-zinc-950 p-4 pb-8 shadow-2xl">
+          <div className="max-w-[880px] mx-auto flex flex-col gap-3">
+            <div className="flex items-start gap-2">
+              <h3 className="flex-1 text-base font-black break-words">▶ {guide.titulo}</h3>
+              <button type="button" aria-label="Fechar folha de passos" onClick={() => setGuideReq(null)} className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 shrink-0">✕</button>
+            </div>
+            <p className="text-xs text-zinc-300 break-words">Notebook: <b>{guide.ficheiro}</b>. Escolhe onde gerar — a app não entra na tua conta; tu fazes login e corres lá.</p>
+            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Escolher Kaggle ou Colab">
+              <button type="button" aria-pressed={guideWhere === 'kaggle'} onClick={() => setGuideWhere('kaggle')} className={`${btn} ${guideWhere === 'kaggle' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>Kaggle</button>
+              <button type="button" aria-pressed={guideWhere === 'colab'} onClick={() => setGuideWhere('colab')} className={`${btn} ${guideWhere === 'colab' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>Colab</button>
+            </div>
+            <ol className="grid gap-2" aria-label={`Passos ${guideWhere === 'kaggle' ? 'Kaggle' : 'Colab'}`}>
+              {steps.map((step, i) => (
+                <li key={step} className="flex gap-2.5 rounded-2xl bg-white/5 border border-white/10 px-3 py-2.5">
+                  <span className="shrink-0 w-7 h-7 rounded-full bg-emerald-500/25 text-emerald-100 text-xs font-black flex items-center justify-center">{i + 1}</span>
+                  <span className="text-xs text-zinc-200 leading-relaxed break-words">{step}</span>
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => startGenerate(guideReq, guideWhere)} className={`${btn} bg-emerald-500 text-zinc-950`}>
+              <Download className="w-4 h-4" /> Descarregar {guide.ficheiro} e abrir {guideWhere === 'kaggle' ? 'Kaggle' : 'Colab'}
+            </button>
+            <button type="button" onClick={() => { setGuideReq(null); setArea('biblioteca'); }} className={`${btn} bg-white/10`}>
+              Já tenho o clipe.mp4 — importar na Biblioteca
+            </button>
+          </div>
+        </section>); })()}
       <ConfirmDialog open={!!pending} title={pending?.title || ''} message={pending?.message || ''}
         detail={pending?.detail} confirmLabel={pending?.confirmLabel}
         onConfirm={() => { const p = pending; setPending(null); p?.onConfirm(); }}
