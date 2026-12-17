@@ -78,7 +78,7 @@ import {
   sendChatMessage,
   callStructuredModel,
 } from './services/aiRouter';
-import { abPreferenceNote, preferredAbMode, recordAbChoice, wantsAbFromPrompt, type AbMode } from './services/chatAb'; // chat-ab-dual-v409 ab-automatico-v417
+import { abPreferenceNote, preferredAbMode, recordAbChoice, cleanAbPrompt, wantsAbFromPrompt, type AbMode } from './services/chatAb'; // chat-ab-dual-v409 segunda-opiniao-ab-v418
 import { recordAbProjectPreference, recordProjectPreference } from './services/projectPrefs'; // preferencias-projeto-v412
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
@@ -2854,17 +2854,17 @@ export default function App() {
         }
       }
 
-      // ab-automatico-v417: sem botão A/B — só quando a pessoa pede no
+      // segunda-opiniao-ab-v418: sem botão A/B — só quando a pessoa pede no
       // chat («compara duas respostas»). A = uma IA, B = Dual, em
       // paralelo; a escolha do Joao treina a preferência.
       // Desligado: a preferência aprendida (≥3 escolhas no tipo) manda
       // na rota por defeito, sem passar por cima de Básico/Super explícitos.
       recordProjectPreference({ prompt: text, signal: 'pedido' }); // v412: estilo dito no pedido aprende por tipo de projeto
       const abTier = classifyDualAiRoute({ prompt: text, reasoningMode: settings.reasoningMode || 'medium', hasAttachments: attachments.length > 0 }).tier;
-      const abOn = wantsAbFromPrompt(text) && attachments.length === 0; // ab-automatico-v417
+      const abOn = wantsAbFromPrompt(text) && attachments.length === 0; // segunda-opiniao-ab-v418
       const learnedPref = !abOn && (settings.reasoningMode || 'medium') === 'medium' ? preferredAbMode(abTier) : null;
       const chatParams = {
-        prompt: text,
+        prompt: abOn ? cleanAbPrompt(text) : text, // segunda-opiniao-ab-v418 pergunta limpa p/ A e B
         quotedContext: quote ? { role: quote.role, content: quote.content || quote.excerpt } : undefined,
         history: priorHistory,
         attachments,
@@ -2892,7 +2892,7 @@ export default function App() {
         response = (b || a)!;
         if (a && b) {
           abTest = {
-            prompt: text, tier: abTier,
+            prompt: cleanAbPrompt(text), tier: abTier,
             a: { content: a.content, providerLabel: a.providerLabel },
             b: { content: b.content, providerLabel: b.providerLabel },
           };

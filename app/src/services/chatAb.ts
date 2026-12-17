@@ -71,17 +71,37 @@ export function abDatasetJsonl(choices = loadAbChoices()): string {
     source: 'space-memory-validado', licence: 'dados do utilizador, uso proprio',
   })).join('\n');
 }
-// ab-automatico-v417: sem botão A/B no chat — só quando a pessoa pede
-// («compara duas respostas», «A/B», «duas versões da resposta»).
+// ab-automatico-v417 + segunda-opiniao-ab-v418: sem botão A/B no chat —
+// só quando a pessoa pede («compara duas respostas», «segunda opinião»,
+// «A/B»). Pergunta informativa ou negação não dispara (não gasta o dobro).
 export function wantsAbFromPrompt(text: string): boolean {
-  const t = ` ${text.toLowerCase()} `;
-  return /\b(a\/b|compara(r)? (duas|2) respostas|duas respostas|duas vers(ões|oes) da resposta|responde de duas maneiras)\b/.test(t);
+  const t = ` ${text.toLowerCase().trim()} `;
+  if (/^\s*(o que é|o que e|como funciona|explica|define)\b/.test(t)) return false;
+  if (/\b(não|nao|sem)\s+(quero\s+)?(uma\s+)?(segunda opinião|segunda opiniao|a\/b)\b/.test(t)) return false;
+  return /\b(a\/b|compara(r)? (duas |2 )?respostas|duas respostas|duas vers(ões|oes) da resposta|responde de duas maneiras|segunda opinião|segunda opiniao|outra opinião|outra opiniao|duas opiniões|duas opinioes)\b/.test(t);
+}
+/** Tira o gatilho («segunda opinião:») e deixa a pergunta limpa p/ A e B. */
+export function cleanAbPrompt(text: string): string {
+  const cleaned = text.trim()
+    .replace(/^(por favor[, ]*)?(dá-me|da-me|quero|queria|faz|fazer|compara|comparar)?\s*(uma\s+)?(segunda opinião|segunda opiniao|outra opinião|outra opiniao|duas opiniões|duas opinioes|a\/b|duas respostas)\s*(sobre|de|:|—|-)?\s*/i, '')
+    .replace(/^compara(r)?\s+(duas\s+|2\s+)?respostas\s*[:—-]?\s*/i, '')
+    .trim();
+  return cleaned.length >= 8 && !/^(isto|isso|esse|essa)\b/i.test(cleaned) ? cleaned : text.trim();
+}
+export function validateChatAbV418(): boolean {
+  return wantsAbFromPrompt('segunda opinião: vale a pena comprar isto?')
+    && wantsAbFromPrompt('dá-me outra opinião sobre o plano')
+    && wantsAbFromPrompt('compara respostas: o que é fotossíntese?')
+    && !wantsAbFromPrompt('o que é uma segunda opinião médica?')
+    && !wantsAbFromPrompt('não quero segunda opinião, responde direto')
+    && !wantsAbFromPrompt('compara gatos e cães')
+    && cleanAbPrompt('segunda opinião: vale a pena comprar isto?') === 'vale a pena comprar isto?'
+    && cleanAbPrompt('compara duas respostas: o que é fotossíntese?') === 'o que é fotossíntese?';
 }
 export function validateChatAbV417(): boolean {
-  return wantsAbFromPrompt('compara duas respostas: o que é fotossíntese?')
+  return validateChatAbV418()
     && wantsAbFromPrompt('faz A/B sobre isto')
-    && !wantsAbFromPrompt('o que é fotossíntese?')
-    && !wantsAbFromPrompt('compara gatos e cães');
+    && !wantsAbFromPrompt('o que é fotossíntese?');
 }
 export function validateChatAbV409(): boolean {
   const mk = (id: string, winner: AbMode): AbChoice => ({
