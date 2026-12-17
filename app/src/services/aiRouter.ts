@@ -31,6 +31,7 @@ import { compactHistory, compactSourceText, rankAndDedupeSources } from './optim
 import { buildAppIdentityBlock, capabilityAnswerIssues } from './appIdentity'; // v353 identidade/capacidades do chat
 import { generateCloudflareImage } from './cloudflareImage'; // ponte-cloudflare-v406 única rota imagem
 import { DESIGN_ANTI_AI_RULES_V411 } from './designSystem'; // design-anti-ia-css-completo-v411
+import { buildProjectPreferenceBlock } from './projectPrefs'; // preferencias-projeto-v412
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -1217,7 +1218,8 @@ export async function sendChatMessage(params: {
   const shotContext = isScreenshotErrorRequest(prompt, attachments.some((a) => a.kind === 'image' && !!a.dataUrl)) ? screenshotErrorContext(prompt) : '';
   const designContract = /c[óo]digo|html|css|javascript|site|p[áa]gina|landing|design|jogo|snake|cobra|app/i.test(prompt) ? `\n\n[DESIGN ANTI-IA + CSS COMPLETO v411]\n${DESIGN_ANTI_AI_RULES_V411.map((r,i)=>`${i+1}. ${r}`).join('\n')}\nEntrega à primeira: um único bloco completo quando for página/jogo, CSS todo incluído (nada de «adiciona o teu CSS»), sem bibliotecas externas, testável em sandbox. Para Snake/jogo simples: canvas responsivo, pontuação, reiniciar, pausa, botões táteis ≥52px + swipe + setas, sem sobreposição.` : '';
   const htmlMiniGameContract = /\b(snake|cobra|joguinho|mini[- ]?jogo|jogo simples|html|css|javascript)\b/i.test(prompt) && /\b(jogo|snake|cobra|html|css|javascript)\b/i.test(prompt) ? '\n\n[MINI-JOGO HTML v402] Se pedirem um jogo simples (ex.: cobra/snake), programa-o AQUI no chat: um único bloco ```html completo e jogável no telemóvel (canvas, botões táteis grandes + setas/swipe, pontuação, reiniciar), sem bibliotecas externas. Não digas que jogos saíram da app — o que saiu foi o estúdio 3D antigo; código HTML simples é conversa/código normal e a pré-visualização abre no cartão.' : '';
-  const finalUserText = `${quotedBlock}${prompt}${designContract}${htmlMiniGameContract}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
+  const projectPrefBlock = buildProjectPreferenceBlock(prompt); // preferencias-projeto-v412: tipo + estilo aprendido entram no prompt
+  const finalUserText = `${quotedBlock}${prompt}${projectPrefBlock}${designContract}${htmlMiniGameContract}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
   const failureReasons: string[] = [];
   const startedAt = sendStartedAt;
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);

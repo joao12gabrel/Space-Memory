@@ -77,6 +77,7 @@ import {
   callStructuredModel,
 } from './services/aiRouter';
 import { abPreferenceNote, isChatAbOn, preferredAbMode, recordAbChoice, type AbMode } from './services/chatAb'; // chat-ab-dual-v409
+import { recordAbProjectPreference, recordProjectPreference } from './services/projectPrefs'; // preferencias-projeto-v412
 import { buildMultimodalLesson } from './services/learningInbox';
 import { recordLearningEvent } from './services/learningLoop'; // aprendizagem-feedback-distilacao-kaggle-v241
 import { mergeSecrets, unlockKeyVault } from './services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v243
@@ -2826,6 +2827,7 @@ export default function App() {
       // B = Dual, em paralelo; a escolha do Joao treina a preferência.
       // Desligado: a preferência aprendida (≥3 escolhas no tipo) manda
       // na rota por defeito, sem passar por cima de Básico/Super explícitos.
+      recordProjectPreference({ prompt: text, signal: 'pedido' }); // v412: estilo dito no pedido aprende por tipo de projeto
       const abTier = classifyDualAiRoute({ prompt: text, reasoningMode: settings.reasoningMode || 'medium', hasAttachments: attachments.length > 0 }).tier;
       const abOn = isChatAbOn() && attachments.length === 0;
       const learnedPref = !abOn && (settings.reasoningMode || 'medium') === 'medium' ? preferredAbMode(abTier) : null;
@@ -2979,7 +2981,8 @@ export default function App() {
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
     if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); recordGameDatabaseExample(vote, g, note); } // v302+v319+v323 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
     if (targetMsg?.generatedImage && vote !== 'mid') { applyImageFeedback(targetMsg.generatedImage.id, vote, note); addLessonSilently({ category: 'feedback', sentiment: vote === 'up' ? 'positive' : 'negative', summary: `${vote === 'up' ? 'Fixe' : 'Não fixe'} em imagem do chat: «${targetMsg.generatedImage.prompt.slice(0, 120)}»${note ? ` — ${note}` : ''}`, context: `Memória de imagens v340: ${vote === 'up' ? 'referência validada reutilizável (só lógica)' : 'não reutilizar como referência'}.` }); } // v340
-    recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
+    if (vote !== 'mid' && targetMsg) { const prevUser = [...activeConversation.messages].slice(0, activeConversation.messages.findIndex((m) => m.id === messageId)).reverse().find((m) => m.role === 'user'); recordProjectPreference({ prompt: prevUser?.content || note || '', content: targetMsg.content, signal: vote === 'up' ? 'fixe' : 'nao-fixe', note, id: `feedback:${messageId}:${vote}` }); } // v412 Fixe/Não fixe treina estilo por tipo
+        recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,
       summary: note || (vote === 'up' ? 'Resposta aprovada pelo utilizador.' : vote === 'mid' ? 'Resposta mais ou menos: parte certa, parte a melhorar — não treinar como boa nem má.' : 'Resposta marcada para melhoria.'),
@@ -3007,7 +3010,8 @@ export default function App() {
     addLessonSilently({ category: 'preference', sentiment: 'positive',
       summary: `A/B chat: ${winner === 'dual' ? 'Dual (B)' : 'uma IA (A)'} melhor em pergunta ${ab.tier === 'simple' ? 'simples' : ab.tier === 'medium' ? 'média' : 'complexa'}: «${ab.prompt.slice(0, 100)}»`,
       context: `chat-ab-dual-v409: ${abPreferenceNote(ab.tier)} Preferência registada não é treino de pesos feito.` });
-    recordLearningEvent(`A/B ${winner}`, ab.prompt.slice(0, 140), 'positive');
+    recordAbProjectPreference({ prompt: ab.prompt, chosen: chosen.content, rejected: (winner === 'dual' ? ab.a : ab.b).content, id: messageId }); // v412 escolha A/B treina estilo por tipo
+        recordLearningEvent(`A/B ${winner}`, ab.prompt.slice(0, 140), 'positive');
   };
 
   const confirmPaidMetaImage = (info: { costLabel: string; budgetLabel: string; warning: string }) =>
