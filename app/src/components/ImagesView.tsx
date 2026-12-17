@@ -805,7 +805,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar na internet (fora da app)</button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+          <div className="sm-gallery-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
             {ordered.map((item) => {
               const isHighlighted = item.id === highlightedId;
               return (

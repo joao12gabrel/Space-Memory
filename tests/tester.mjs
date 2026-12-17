@@ -299,5 +299,7 @@ c('Tres modos fila Kaggle limpo v417',has('tres-modos-imagem-v417','fila-kaggle-
 c('Segunda opiniao AB automatico v418',has('segunda-opiniao-ab-v418','wantsAbFromPrompt','cleanAbPrompt','validateChatAbV418','segunda opinião')&&!read('app/src/components/ChatView.tsx').includes('data-ab-toggle')&&read('docs/V418-SEGUNDA-OPINIAO-AB.md').includes('sem botão'));
 c('Design system profissional v419',has('design-system-profissional-v419','validateDesignSystemV419','DESIGN_TOKENS_V419','--sm-content-chat','sm-videos')&&read('docs/V419-DESIGN-SYSTEM.md').includes('MIT')&&read('docs/V419-DESIGN-SYSTEM.md').includes('sem template'));
 c('Falhas browser v420',has('fila-honesta-config-v420','queueHonestNote','validateImageQueueV420','chat-retry-v420','truncados-v420','sessão Kaggle')&&!read('app/src/index.css').includes('.sm-composer > div:last-child { flex-wrap: nowrap')&&read('app/src/index.css').includes('flex-wrap: wrap !important')&&read('docs/V420-FALHAS-BROWSER.md').includes('Enviar'));
+c('Composer landscape menus v421',has('composer-landscape-menus-v421','validateResponsiveV421','sm-composer-bar','sm-gallery-grid','orientationchange')&&read('app/src/index.css').includes('body.kb-open .sm-app-nav')&&read('docs/V421-COMPOSER-LANDSCAPE-MENUS.md').includes('landscape'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
+
 

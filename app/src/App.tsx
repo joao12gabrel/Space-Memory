@@ -3523,12 +3523,14 @@ export default function App() {
       }
     };
     const onFocusOut = () => setTimeout(update, 150);
+    const onRotate = () => { baseline = window.innerHeight; document.documentElement.style.setProperty('--kb','0px'); setTimeout(update, 120); setTimeout(update, 450); };
+    window.addEventListener('orientationchange', onRotate);
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     update();
-    return () => { vv?.removeEventListener('resize', update); vv?.removeEventListener('scroll', update); document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
+    return () => { window.removeEventListener('orientationchange', onRotate); vv?.removeEventListener('resize', update); vv?.removeEventListener('scroll', update); document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
   }, []);
 
   const statusText = isThinking

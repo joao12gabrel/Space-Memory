@@ -2190,7 +2190,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               placeholder="Escreve normalmente… ex.: cria um gato (imagem aqui no chat)"
               className="sm-composer-input w-full max-h-36 min-h-[48px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
-            <div className="flex flex-wrap items-center gap-1 max-w-full">
+            <div className="sm-composer-bar flex items-center gap-1 max-w-full">
             <button
               type="button"
               onClick={() => { setComposerNotice('📎 Anexos: escolhe imagem, vídeo ou ficheiro (máx. 4).'); fileInputRef.current?.click(); }}

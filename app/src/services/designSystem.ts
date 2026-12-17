@@ -131,3 +131,9 @@ export function validateDesignSystemV419(): boolean {
     && DESIGN_TOKENS_V419.contentChatPx < DESIGN_TOKENS_V419.contentWidePx
     && designSystemV419.includes('v419');
 }
+
+/** v421: composer uma linha, landscape compacto, menus sempre na rotacao. */
+export const responsiveV421 = 'composer-landscape-menus-v421';
+export function validateResponsiveV421(): boolean {
+  return responsiveV421.includes('v421') && keyboardOpenFor(false, 412, 412, 412) === false;
+}
