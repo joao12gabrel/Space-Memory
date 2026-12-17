@@ -29,7 +29,7 @@ import { searchGiantBombConcepts, searchWikidataGames } from './gameDataSources'
 import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenciado etiquetado
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { buildAppIdentityBlock, capabilityAnswerIssues } from './appIdentity'; // v353 identidade/capacidades do chat
-import { generateCloudflareImage } from './cloudflareImage'; // ponte-cloudflare-v406 única rota imagem
+import { generateCloudflareImage, type PonteModelo } from './cloudflareImage'; // ponte-cloudflare-v406 única rota imagem
 import { DESIGN_ANTI_AI_RULES_V411 } from './designSystem'; // design-anti-ia-css-completo-v411
 import { buildProjectPreferenceBlock } from './projectPrefs'; // preferencias-projeto-v412
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
@@ -1873,7 +1873,7 @@ async function generateRealImageFreeOnly(
   settings: AppSettings,
   onProgress?: (status: string) => void,
   signal?: AbortSignal,
-  skipEnhance = false // v393: prompt já validado não é re-melhorado (sujeito não muda)
+  skipEnhance = false, modelo: PonteModelo = 'flux' // v426 ponte Cloudflare SDXL
 ): Promise<RealImageResult> {
   const errors: string[] = [];
   // v326: API de texto melhora o prompt (curto, opcional); sem modelo ou
@@ -1909,9 +1909,9 @@ async function generateRealImageFreeOnly(
   for (const engine of engines) {
     if (signal?.aborted) throw new DOMException('Geração cancelada.', 'AbortError');
     if (engine === 'cloudflare') {
-      queueNote('A gerar na ponte Cloudflare Workers AI (~57 imagens/dia no grátis)');
+      queueNote(modelo === 'sdxl' ? 'A gerar SDXL na ponte Cloudflare Workers AI' : 'A gerar na ponte Cloudflare Workers AI (~57 imagens/dia no grátis)');
       try {
-        return imageDone(await generateCloudflareImage(prompt, settings.cloudflareWorkerUrl, onProgress, signal));
+        return imageDone(await generateCloudflareImage(prompt, settings.cloudflareWorkerUrl, onProgress, signal, modelo));
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
         errors.push(err instanceof Error ? err.message : 'Cloudflare indisponível');
@@ -2012,10 +2012,10 @@ export async function generateRealImageFree(
   onProgress?: (status: string) => void,
   signal?: AbortSignal,
   _onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>,
-  options?: { skipEnhance?: boolean }
+  options?: { skipEnhance?: boolean; modelo?: PonteModelo }
 ): Promise<RealImageResult> {
   // ponte-cloudflare-v406: só Cloudflare. Sem Meta/Z-Image/SD.fr escondidos.
-  return generateRealImageFreeOnly(prompt, settings, onProgress, signal, !!options?.skipEnhance);
+  return generateRealImageFreeOnly(prompt, settings, onProgress, signal, !!options?.skipEnhance, options?.modelo ?? 'flux');
 }
 
 export async function syncTrainingToKaggle(
