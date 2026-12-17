@@ -7,7 +7,7 @@ import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../s
 import { generateCloudflareImage, CLOUDFLARE_IMAGE_V406 } from '../services/cloudflareImage'; // ponte-cloudflare-v406
 import { loadComparisons, saveComparison, updateComparison, comparisonDatasetJsonl, type ImageComparison, type CompareWinner } from '../services/imageCompare'; // comparacao-flux-kaggle-v407
 import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
-import { enqueueImageRequest } from '../services/imageQueue'; // fila-kaggle-v417
+import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
@@ -71,17 +71,15 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       if (job.mode === 'kaggle' || job.mode === 'ambas') {
         const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15' });
         persist([req, ...loadSdRequests()].slice(0, 40)); setKaggleItem(null);
-        let queuedId = '';
+        let queuedId = ''; let queueError = '';
         try {
           const queued = await enqueueImageRequest(inbox,
             { prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15', title: asked });
           queuedId = queued?.id || '';
-        } catch { /* nota honesta abaixo */ }
+        } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
         const cmp: ImageComparison = { id: `cmp_${Date.now()}`, promptPt: asked, promptEn: finalPrompt, seed, kaggleRequestId: queuedId || req.id, createdAt: Date.now() };
         setComparisons(saveComparison(cmp));
-        queueNote = queuedId
-          ? '🎓 A nossa: pedido na fila do servidor — com a sessão Kaggle ligada, gera e entra sozinha na Galeria.'
-          : '🎓 A nossa: pedido guardado aqui, mas a fila do servidor não aceitou (URL/token nas Definições?) — ainda não foi para o Kaggle.';
+        queueNote = queueHonestNote(queuedId ? 'queued' : queueError ? 'error' : 'not-configured', queueError).replace(/\*\*/g, '');
         if (job.mode === 'kaggle') {
           setMsg(`✅ Só a nossa, sem gastar quota FLUX. ${queueNote}`);
           return;

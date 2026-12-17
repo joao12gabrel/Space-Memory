@@ -248,7 +248,7 @@ body.kb-open .sm-app-main { flex: 1 1 auto; min-height: 0; }
   .sm-studio-wrap { padding-left: .6rem; padding-right: .6rem; }
   /* compositor: botoes nao esmagam a caixa nem saem do ecra */
   .sm-composer { max-width: 100%; }
-  .sm-composer > div:last-child { flex-wrap: nowrap; min-width: 0; }
+  .sm-composer > div:last-child { flex-wrap: wrap !important; min-width: 0; max-width: 100%; } /* v420 enviar nunca cortado */
   .sm-composer button { min-height: 48px; min-width: 44px; }
   .sm-app-nav button { min-height: 48px; min-width: 0; }
 }

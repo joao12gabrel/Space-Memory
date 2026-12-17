@@ -47,3 +47,17 @@ export async function enqueueImageRequest(
 export function validateImageQueueV417(): boolean {
   return IMAGE_QUEUE_V417.includes('v417');
 }
+
+/** v420 fila-honesta-config: mensagem verdadeira por estado. */
+export const IMAGE_QUEUE_V420 = 'fila-honesta-config-v420';
+export type QueueState = 'queued' | 'not-configured' | 'error';
+export function queueHonestNote(state: QueueState, error = ''): string {
+  if (state === 'queued') return '🎓 **A nossa** (Kaggle): pedido guardado na fila do servidor. Honesto: só gera quando a sessão Kaggle com o notebook ouvinte estiver ligada; depois entra sozinha na **Galeria**. Sem sessão ligada fica à espera — não está a gerar já.';
+  if (state === 'not-configured') return '🎓 **A nossa** (Kaggle): pedido guardado aqui, mas ainda NÃO foi para a fila — falta configurar o recetor: **Definições → URL do servidor Render + RENDER_TOKEN** (o mesmo código no Render, na app e nos Secrets do Kaggle). Depois pede outra vez.';
+  return `🎓 **A nossa** (Kaggle): pedido guardado aqui, mas a fila do servidor falhou (${error || 'erro'}). Confirma em **Definições** o URL e o **RENDER_TOKEN** (mesmo código em todo o lado) e pede outra vez — ainda não foi para o Kaggle.`;
+}
+export function validateImageQueueV420(): boolean {
+  return queueHonestNote('queued').includes('sessão Kaggle')
+    && queueHonestNote('not-configured').includes('RENDER_TOKEN')
+    && queueHonestNote('error','HTTP 401').includes('401');
+}

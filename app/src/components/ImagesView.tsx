@@ -354,7 +354,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       <header className="sm-gallery-toolbar order-1 px-4 pt-4 min-w-0" data-galeria="galeria-limpa-v417">
         <div className="min-w-0 w-full">
           <h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2>
-          <p className="text-xs text-zinc-400 truncate">{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p>
+          <p className="text-xs text-zinc-400 break-words"> {/* truncados-v420 */}{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p>
         </div>
         <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 w-full">
           {gallery.length > 0 && <button type="button" aria-pressed={selectMode} onClick={() => selectMode ? exitSelect() : setSelectMode(true)} className={`min-h-[48px] px-3 rounded-full text-xs font-bold border ${selectMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}>☑️ Selecionar</button>}

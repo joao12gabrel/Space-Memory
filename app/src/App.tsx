@@ -8,7 +8,7 @@ import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
-import { enqueueImageRequest } from './services/imageQueue'; // fila-kaggle-v417
+import { enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
@@ -1404,9 +1404,7 @@ export default function App() {
             { serverUrl: settings.renderApiUrl, token: settings.renderToken },
             { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, title: chatSd.prompt });
         } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
-        queueNote = queued
-          ? `🎓 **A nossa** (Kaggle): pedido na fila do servidor — com a sessão Kaggle ligada, gera e entra sozinha na **Galeria**.`
-          : `🎓 **A nossa** (Kaggle): pedido guardado aqui, mas ${queueError ? `a fila do servidor falhou (${queueError})` : 'falta URL/token do recetor nas Definições'} — ainda não foi para o Kaggle.`;
+        queueNote = queueHonestNote(queued ? 'queued' : queueError ? 'error' : 'not-configured', queueError);
         if (imgEngine === 'kaggle') {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
@@ -2960,7 +2958,7 @@ export default function App() {
           role: 'assistant',
           content: `Não consegui obter resposta de um modelo real agora (${err instanceof Error ? err.message : 'erro de rede'}). Não vou inventar uma resposta local enlatada. Verifica a ligação/chaves e envia o pedido outra vez.`,
           createdAt: Date.now(),
-          providerLabel: 'Erro — tentar outra vez',
+          providerLabel: 'Erro — tentar outra vez', suggestions: [text], // chat-retry-v420
         };
         mutateProjectConversation(projectId, convId, (msgs) => [...msgs, recoveryMsg]);
       }
@@ -3600,7 +3598,7 @@ export default function App() {
           <button key={it.area} type="button" onClick={() => setActiveTab(it.area)} aria-current={activeTab === it.area || undefined}
             className={`min-h-[48px] px-2.5 rounded-xl text-left min-w-0 ${activeTab === it.area ? 'bg-emerald-500/20 border border-emerald-400/40' : 'bg-white/5 border border-white/10'}`}>
             <span className="block text-[10px] font-black text-zinc-400">{it.label}</span>
-            <span className="block text-xs font-bold truncate">{it.title}</span>
+            <span className="block text-xs font-bold line-clamp-2 break-words" title={it.title}>{it.title}</span> {/* truncados-v420 */}
           </button>
         ))}
       </div>

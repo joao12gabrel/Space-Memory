@@ -760,7 +760,10 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
         )}
 
-        {!isUser && msg.suggestions && msg.suggestions.length > 0 && (
+        {!isUser && msg.providerLabel?.startsWith('Erro') && msg.suggestions?.[0] && (
+          <button type="button" data-chat-retry="chat-retry-v420" disabled={followUpDisabled} onClick={() => onFollowUp(msg.suggestions![0], msg)} className="mt-3 min-h-[48px] px-4 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-40">↻ Tentar outra vez</button>
+        )}
+        {!isUser && msg.suggestions && msg.suggestions.length > 0 && !msg.providerLabel?.startsWith('Erro') && (
           <div className="mt-3 flex flex-wrap gap-1.5" aria-label="Ideias seguintes — toca para executar">
             {msg.suggestions.map((suggestion) => (
               <button
