@@ -7,7 +7,7 @@ import {
   clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
-  videoRequestPackage, videoStats, videoStorageUsage,
+  videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 
@@ -58,6 +58,8 @@ export function VideosView({ gallery, onFeedback }: {
   const [clipUrl, setClipUrl] = useState('');
   const [msg, setMsg] = useState('');
   const [playingSeq, setPlayingSeq] = useState(0);
+  const [now, setNow] = useState(Date.now());
+  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(t);},[]);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
   const [area, setArea] = useState<'rascunhos' | 'biblioteca'>('rascunhos');
@@ -121,7 +123,7 @@ export function VideosView({ gallery, onFeedback }: {
       status: 'fila', createdAt: Date.now(),
     };
     persistReq([req, ...requests]);
-    setMsg(`🎬 Pedido na fila — ainda não gerado (${mode === 'imagem' ? 'Imagem → Vídeo' : 'Texto → Vídeo'}, ${model.name}, ${req.seconds}s). Descarrega o notebook e corre-o no Kaggle/Colab.`);
+    setMsg(`⏳ Pedido guardado — AINDA NÃO ESTÁ A GERAR (${mode === 'imagem' ? 'Imagem → Vídeo' : 'Texto → Vídeo'}, ${model.name}, ${req.seconds}s). Toca em «▶ Gerar no Kaggle/Colab» no pedido abaixo.`);
   };
   const downloadPackage = (req: VideoRequest) => {
     const blob = new Blob([videoRequestPackage(req)], { type: 'application/json' });
@@ -138,7 +140,10 @@ export function VideosView({ gallery, onFeedback }: {
     persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
     setMsg('📓 Notebook pronto: abre no Kaggle/Colab com o teu login, liga a GPU grátis, corre as células e traz o clipe.mp4 de volta.');
   };
+  const generateNow = (req: VideoRequest) => { downloadNotebook(req); window.open(VIDEO_CONNECTION.kaggle, '_blank', 'noreferrer');
+    setMsg('▶ Notebook descarregado e Kaggle aberto: importa o .ipynb, liga a GPU grátis, corre todas as células e traz o clipe.mp4 para a Biblioteca. Só aí o vídeo gera.'); };
   const stats = videoStats(requests, clips);
+  const pendingReqs = requests.filter((r) => r.status === 'fila' || r.status === 'enviado');
   const addClip = (url: string, title: string, sizeBytes = 0) => {
     const clip: VideoClip = {
       id: `clip_${Date.now()}`, title: title || prompt.trim().slice(0, 60) || 'Clipe de vídeo',
@@ -213,6 +218,12 @@ export function VideosView({ gallery, onFeedback }: {
           </div>
         </header>
 
+{pendingReqs.length > 0 && (
+          <p role="alert" className="text-xs font-bold rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-3 leading-relaxed">
+            {VIDEO_NOT_GENERATING} Tens {pendingReqs.length} pedido(s) à espera
+            {pendingReqs[0] ? ` (mais antigo ${videoWaitLabel(pendingReqs[pendingReqs.length-1].createdAt, now)})` : ''} — toca em «▶ Gerar no Kaggle/Colab» no pedido.
+          </p>
+        )}
         <nav aria-label="Áreas de vídeo" className="grid grid-cols-2 gap-2">
           <button type="button" aria-pressed={area === 'rascunhos'} onClick={() => setArea('rascunhos')}
             className={`${btn} ${area === 'rascunhos' ? 'bg-violet-500 text-white' : 'bg-white/10'}`}>
@@ -381,7 +392,7 @@ export function VideosView({ gallery, onFeedback }: {
             </label>
           </div>
           <button type="button" onClick={addRequest} className={`${btn} bg-violet-500 text-white`}>
-            <Plus className="w-4 h-4" /> {mode === 'imagem' ? 'Criar vídeo da foto (fila)' : 'Criar vídeo do texto (fila)'}
+            <Plus className="w-4 h-4" /> {mode === 'imagem' ? 'Guardar pedido da foto (ainda não gera)' : 'Guardar pedido de texto (ainda não gera)'}
           </button>
           <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">Como funciona (4 passos)</summary><ol className="list-none grid gap-1.5" aria-label="Como funciona">
             {VIDEO_QUEUE_STEPS.map((step, i) => (
@@ -413,10 +424,11 @@ export function VideosView({ gallery, onFeedback }: {
               <p className="text-sm font-bold">{r.prompt}</p>
               <p className="text-[11px] text-zinc-400 mt-0.5">{videoModeOf(r) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
               <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{VIDEO_STATUS_META[r.status].label}</span>
-              <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint}</span></p>
+              <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint} · criado {videoWaitLabel(r.createdAt, now)}{r.status!=='pronto' ? ' · não está a gerar sozinho' : ''}</span></p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 mt-2">
+                <button type="button" onClick={() => generateNow(r)} className={`${chip} bg-emerald-500 text-zinc-950`}>▶ Gerar no Kaggle/Colab</button>
                 <button type="button" onClick={() => downloadNotebook(r)} className={`${chip} bg-violet-500 text-white`}><BookOpen className="w-4 h-4" /> Notebook pronto</button>
                 <button type="button" onClick={() => downloadPackage(r)} className={`${chip} bg-white/10`}><Download className="w-4 h-4" /> Pacote JSON</button>
                 <button type="button" onClick={() => { void navigator.clipboard?.writeText(videoRequestPackage(r)); setMsg('📋 Pacote copiado.'); }} className={`${chip} bg-white/10`}><Copy className="w-4 h-4" /> Copiar pacote</button>

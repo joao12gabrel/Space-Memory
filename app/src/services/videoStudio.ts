@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368';
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -149,32 +149,34 @@ export function videoRequestNotebook(req:VideoRequest):string{
   const isImage = videoModeOf(req)==='imagem';
   const genImage = req.modelId==='ltx-video'
     ? ['from diffusers import LTXImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
-       'pipe = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16).to("cuda")',
+       'pipe = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula',
        'img = load_image("referencia.jpg")',
        `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
-       'pipe = WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", torch_dtype=torch.float16).to("cuda")',
+       'pipe = WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula (modelo pesado: pode pedir GPU forte)',
        'img = load_image("referencia.jpg")',
        `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
   const genText = req.modelId==='cogvideox-2b'
     ? ['from diffusers import CogVideoXPipeline','from diffusers.utils import export_to_video',
-       'pipe = CogVideoXPipeline.from_pretrained("THUDM/CogVideoX-2b", torch_dtype=torch.float16).to("cuda")',
+       'pipe = CogVideoXPipeline.from_pretrained("THUDM/CogVideoX-2b", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=50, num_frames=${frames}, guidance_scale=6).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
     : req.modelId==='ltx-video'
     ? ['from diffusers import LTXPipeline','from diffusers.utils import export_to_video',
-       'pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16).to("cuda")',
+       'pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
        `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanPipeline','from diffusers.utils import export_to_video',
-       'pipe = WanPipeline.from_pretrained("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16).to("cuda")',
+       'pipe = WanPipeline.from_pretrained("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=40).frames[0]`,
        `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
-  const gen = isImage ? genImage : genText;
+  const thumbB64 = isImage && req.referenceThumb?.startsWith('data:') ? req.referenceThumb.split(',')[1] : '';
+  const embedPhoto = thumbB64 ? ['import base64',`open("referencia.jpg","wb").write(base64.b64decode("${thumbB64}"))`,'print("referencia.jpg pronta (foto do pedido embutida)")'].join('\n')+'\n' : '';
+  const gen = (isImage ? embedPhoto : '') + (isImage ? genImage : genText);
   const cell=(type:string,src:string)=>({cell_type:type,metadata:{},source:src.split('\n').map(l=>l+'\n'),...(type==='code'?{execution_count:null,outputs:[]}:{})});
   return JSON.stringify({cells:[
     cell('markdown',`# ${m.name} (${isImage ? 'Imagem → Vídeo' : 'Texto → Vídeo'}) — ${req.prompt}\n${isImage ? 'Antes de gerar: carrega a tua foto nesta sessão com o nome **referencia.jpg**.\n' : ''}Licença: ${m.license}\nLimites: ${m.limits}\nCorre as células com GPU grátis ligada. No fim descarrega **clipe.mp4** e traz para a app (Vídeos → Trazer o clipe) para validar Fixe/Não fixe.`),
@@ -385,6 +387,19 @@ export function validateVideoStudioChat(): boolean {
     && videoStudioStages([req], [])[1].done && videoStudioStages([req], [clip]).every((x) => x.done);
 }
 
+export function videoWaitLabel(createdAt:number, now=Date.now()):string{
+  const min=Math.max(0,Math.floor((now-createdAt)/60000));
+  if(min<1) return 'agora mesmo';
+  if(min<60) return `há ${min} min`;
+  return `há ${Math.floor(min/60)}h ${min%60}min`;
+}
+export const VIDEO_NOT_GENERATING='⚠️ Não está a gerar sozinho: a app é estática, sem servidor/GPU. Só gera quando correres o notebook no Kaggle/Colab.';
+export function validateVideoQueueHonesty():boolean{
+  const req:VideoRequest={id:'q',modelId:'ltx-video',mode:'imagem',prompt:'gato a mexer',seconds:5,resolution:'720p',referenceName:'gato.jpg',referenceThumb:'data:image/jpeg;base64,/9j/AA==',status:'fila',createdAt:0};
+  const nb=videoRequestNotebook(req);
+  return videoWaitLabel(0,11*60000)==='há 11 min' && VIDEO_NOT_GENERATING.includes('Não está a gerar sozinho')
+    && nb.includes('referencia.jpg') && nb.includes('base64') && nb.includes('enable_model_cpu_offload');
+}
 /** v367 composer tipo chat: modelo compacto + foto anexada visível. */
 export const VIDEO_COMPOSER = { attachLabel: 'Anexar foto', sendLabel: 'Criar vídeo', placeholder: 'Descreve o vídeo… ou anexa uma foto e diz o movimento' };
 export function validateVideoComposerDesign(): boolean {
