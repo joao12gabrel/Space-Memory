@@ -162,7 +162,11 @@ export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: b
   }
   const explicit = /(stable diffusion|\bSD1\.5\b|est[úu]dio (de )?imagem|gera(r)? (uma )?imagem (no|com|pelo) (SD|stable))/i.test(t);
   const natural = /^(por favor[, ]*)?(cria|criar|gera|gerar|faz|fazer|desenha|desenhar|quero|queria)\s+(uma\s+|um\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\b/i.test(t)
-    || /^(por favor[, ]*)?(cria|gera|faz)\s+.{3,}\b(imagem|foto)\b/i.test(t);
+    || /^(por favor[, ]*)?(cria|gera|faz)\s+.{3,}\b(imagem|foto)\b/i.test(t)
+    // v397 escrever normalmente no chat principal: «cria um gato»,
+    // «faz um elétrico em Lisboa» também é imagem (nunca jogo/vídeo/texto).
+    || (/^(por favor[, ]*)?(cria|gera|faz|desenha)\s+(um|uma|o|a)\s+.{2,}/i.test(t)
+      && !/\b(jogo|v[íi]deo|texto|hist[óo]ria|poema|m[úu]sica|site|app|aplica[çc][ãa]o|projeto|conversa|lista|plano|mapa|c[óo]digo|programa)\b/i.test(t));
   if (!explicit && !natural) return null;
   const prompt = clean(t.replace(/^(por favor[, ]*)?(cria|criar|faz|fazer|gera|gerar|desenha|desenhar|quero|queria)\s+/i, '')
     .replace(/^(uma\s+|um\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\s+(no|com|pelo|em|de|do|da|:)?\s*/i, '')
@@ -298,4 +302,16 @@ export function validateDiretaV393(): boolean {
   const dog = validateDirectPrompt('um cão a correr', 'a dog running in a park');
   return diretaV393Version.includes('v393') && cat.corrected && /\bcat\b/i.test(cat.prompt) && !/\bdog\b/i.test(cat.prompt)
     && !ok.corrected && !dog.corrected;
+}
+
+/** v397 chat principal cria e mostra imagem sem ir às Imagens. */
+export const chatImageV397Version = 'chat-imagem-direta-v397';
+export function validateChatImageV397(): boolean {
+  return chatImageV397Version.includes('v397')
+    && parseChatSdRequest('cria um gato')?.prompt.includes('gato') === true
+    && parseChatSdRequest('faz um elétrico em Lisboa')?.prompt.includes('elétrico') === true
+    && parseChatSdRequest('cria uma imagem de um gato')?.prompt.includes('gato') === true
+    && parseChatSdRequest('cria um jogo de tiros') === null
+    && parseChatSdRequest('faz um vídeo de um gato') === null
+    && parseChatSdRequest('procura imagens de gatos') === null;
 }

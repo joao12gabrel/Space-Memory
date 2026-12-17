@@ -2131,7 +2131,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
-              placeholder="Escreve, cola um link/YouTube ou dita… (@foto, /myphotos, -fundo noite)"
+              placeholder="Escreve normalmente… ex.: cria um gato (imagem aqui no chat)"
               className="sm-composer-input w-full max-h-36 min-h-[48px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="flex items-center gap-1">

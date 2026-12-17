@@ -7,6 +7,7 @@ import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
+import { LOCAL_LIGHT_MODEL, generateLocalLightImage, learnedPromptRules, probeLocalLight } from './services/localLightImage'; // v397 imagem leve no chat principal
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
@@ -1385,21 +1386,37 @@ export default function App() {
         // v392: gera JÁ direto (SDXL aberto/AI Horde), sem Kaggle/token, cai na Galeria.
         try {
           const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
-          const res = await generateRealImageFree(checkedChat.prompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
-          const item = { id: `img_direta_${Date.now()}`, projectId, prompt: res.promptUsed || checkedChat.prompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
+          const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix;
+          // v397: escrever normalmente no chat principal gera AQUI —
+          // leve no telemóvel primeiro, Direto só como reserva, imagem
+          // mostrada no próprio chat e guardada na Galeria.
+          let res: any; let usedRoute: 'leve'|'direto' = 'leve';
+          try {
+            const caps = await probeLocalLight();
+            if (!caps.cached && !window.confirm(`Descarregar modelo leve uma vez (~${LOCAL_LIGHT_MODEL.sizeMb}MiB, Wi-Fi recomendado)? Depois cria imagens aqui no chat, sem limite de API.`)) throw new Error('Download cancelado');
+            setThinkingStatus('🎨 A criar imagem leve aqui no chat…');
+            const local = await generateLocalLightImage(finalPrompt, -1, (st) => setThinkingStatus(st));
+            res = { imageUrl: local.dataUrl, provider: `Leve no telemóvel · ${LOCAL_LIGHT_MODEL.name} · ${local.seconds}s`, width: 512, height: 512, promptUsed: finalPrompt };
+          } catch (localError) {
+            usedRoute = 'direto';
+            setThinkingStatus(`⚠️ Modelo leve falhou (${localError instanceof Error ? localError.message : 'erro local'}). A tentar Direto reserva…`);
+            res = await generateRealImageFree(finalPrompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
+          }
+          const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
             provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-            sourceKind: 'generated' as const, tags: ['direta-v393','sdxl-aberto'], description: `Gerada direto no chat: ${res.provider}`,
-            license: 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' as const };
-          void handleImportGalleryItems([item]);
+            sourceKind: 'generated' as const, tags: usedRoute === 'leve' ? ['chat-v397','leve','nanodiffuser'] : ['chat-v397','direta-fallback','sdxl-aberto'], description: `Gerada no chat principal: ${res.provider}`,
+            license: usedRoute === 'leve' ? LOCAL_LIGHT_MODEL.licence : 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' as const };
+          await handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-            providerLabel: 'Imagem gerada · direto', content: `✅ Imagem gerada já (${res.provider}) e guardada na **Galeria** — abre **Imagens** para veres em destaque. Prompt usado: “${res.promptUsed || checkedChat.prompt}”`,
-            suggestions: ['abre a aba Imagens', 'cria uma imagem de um elétrico em Lisboa, paisagem'],
+            providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.`,
+            generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real' as const, projectId, saved: true, provider: res.provider, width: res.width, height: res.height },
+            suggestions: ['cria um gato astronauta na lua', 'cria uma imagem de um elétrico em Lisboa'],
           }]);
         } catch (e) {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-            providerLabel: 'Imagem · rota direta', content: `❌ Não gerou agora: ${e instanceof Error ? e.message : 'erro'} — a rota grátis tem limite por minuto; tenta outra vez daqui a pouco.`,
+            providerLabel: 'Imagem · rota direta', content: `❌ Não gerou agora: ${e instanceof Error ? e.message : 'erro'} — tenta outra vez aqui no chat daqui a pouco.`,
           }]);
         }
         return;
