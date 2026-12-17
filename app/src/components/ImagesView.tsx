@@ -429,7 +429,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }
                 }}
                 rows={1}
-                placeholder="Descreve a imagem em português… Enter cria o pedido SD"
+                placeholder="Descreve a imagem em português… Enter gera já"
                 className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
               />
 
@@ -443,7 +443,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />
               </button>
             </div>
-            <ImageStudioSd prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} submitSignal={sdSubmitSignal} onCreated={() => { setPrompt(''); setReferenceImage(null); }} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
+            <ImageStudioSd settings={settings} prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} submitSignal={sdSubmitSignal} onCreated={() => { setPrompt(''); setReferenceImage(null); }} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
           </div>
         </div>
       </div>

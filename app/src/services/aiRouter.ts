@@ -1806,14 +1806,14 @@ async function generateRealImageFreeOnly(
       try {
         const res = await fetchWithTimeout('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'stable-diffusion-xl-base-1-0', prompt, n: 1, size: '768x768', response_format: 'b64_json' }),
+          body: JSON.stringify({ model: 'stable-diffusion-xl-base-v10', prompt, n: 1, size: '1024x1024', response_format: 'b64_json' }),
         }, 75000, signal);
         const data = await res.json().catch(() => ({} as any)) as any;
         if (!res.ok) throw new Error(`OVH HTTP ${res.status} ${String(data?.message || data?.error?.message || '').slice(0,120)}`);
         const item = data?.data?.[0] || {};
         const imageUrl = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
         if (!imageUrl) throw new Error('OVH sem imagem na resposta');
-        return imageDone({ imageUrl, provider: 'OVH SDXL grátis (direto do telemóvel)', width: 768, height: 768 });
+        return imageDone({ imageUrl, provider: 'SDXL aberto via OVH grátis (direto, sem token)', width: 1024, height: 1024 });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
         errors.push(err instanceof Error ? err.message : 'OVH indisponível');

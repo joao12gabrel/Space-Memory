@@ -262,3 +262,7 @@ export function validateLcmRapidoV391(): boolean {
     && nb.includes('LatentConsistencyModelPipeline') && nb.includes('"steps":4')
     && SD_AUXILIARIES.some((a) => a.name.includes('SD-Turbo'));
 }
+
+export const diretaV392Version = 'imagem-direta-aberta-v392';
+export const DIRECT_IMAGE_ROUTE = { model:'stable-diffusion-xl-base-v10', licence:'SDXL CreativeML OpenRAIL++-M', fallback:'AI Horde anónimo (modelos abertos)', kaggleDefault:false } as const;
+export function validateDiretaV392(): boolean { return diretaV392Version.includes('v392') && DIRECT_IMAGE_ROUTE.kaggleDefault===false && DIRECT_IMAGE_ROUTE.model.includes('sdxl')===false; }

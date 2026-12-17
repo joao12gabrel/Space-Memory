@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { GalleryItem } from '../types/spaceMemory';
+import type { AppSettings, GalleryItem } from '../types/spaceMemory';
+import { generateRealImageFree } from '../services/aiRouter'; // v392 rota direta aberta sem Kaggle/token
 import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
@@ -8,8 +9,8 @@ interface InboxImage { id: string; request_id?: string; title?: string; prompt?:
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
  *  Gera no Kaggle/Colab do Joao e volta pelo recetor para a Galeria. */
-export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference, submitSignal = 0, onCreated }: {
-  inbox?: VideoInboxConfig; projectId: string; prompt: string;
+export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference, submitSignal = 0, onCreated }: {
+  settings: AppSettings; inbox?: VideoInboxConfig; projectId: string; prompt: string;
   reference?: { name: string; dataUrl: string } | null; onClearReference?: () => void;
   onPromptChange?: (p: string) => void;
   onImprove?: (pt: string) => Promise<{ text: string; label: string } | null>;
@@ -69,6 +70,25 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     const t = setInterval(() => { void checkInbox(); }, 60000); // v387 procura de minuto a minuto
     return () => clearInterval(t); }, [ready]); // eslint-disable-line
 
+  const [directBusy, setDirectBusy] = useState(false);
+  const generateDirect = async () => {
+    if (!prompt.trim() || directBusy) return;
+    if (reference) { create(); return; } // imagem->imagem continua notebook opcional
+    setDirectBusy(true); setMsg('🎨 A gerar já — modelo aberto SDXL direto da internet, sem Kaggle nem token…');
+    try {
+      const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null;
+      const out = parseSdImproved(ai?.text || '', prompt.trim());
+      const res = await generateRealImageFree(`${out.prompt}. Avoid: ${negative || out.negative}`, settings, (st) => setMsg(st));
+      const item: GalleryItem = { id: `img_direta_${Date.now()}`, projectId, prompt: out.prompt, name: prompt.trim().slice(0, 60),
+        mode: 'real', provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
+        sourceKind: 'generated', tags: ['direta-v392','sdxl-aberto'], description: `Gerada direto: ${res.provider} · sem Kaggle/token`,
+        license: 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
+      setLastResult(item); onImport?.([item]);
+      setMsg('✅ Imagem gerada e guardada na Galeria. Valida Fixe/Não fixe no cartão.');
+      onCreated?.();
+    } catch (e) { setMsg(`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — tenta outra vez (rota grátis tem limite por minuto).`); }
+    finally { setDirectBusy(false); }
+  };
   const create = () => {
     if (!prompt.trim()) return;
     const req = createSdRequest({ prompt, negative, format, cfg, seed, model, reference: reference || undefined, strength });
@@ -82,7 +102,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
   };
 
   const submitRef = useRef(0);
-  useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; create(); } }, [submitSignal]); // v388 Enter cria pedido SD
+  useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; void generateDirect(); } }, [submitSignal]); // v388 Enter cria pedido SD
 
   const pending = requests.filter((r) => r.status !== 'pronto');
   const downloadBatch = () => {
@@ -102,7 +122,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     <section aria-label="SD open source nas Imagens" className="sm-sd-v391 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
       <div className="min-h-[48px] flex items-center justify-between gap-2">
         <span className="text-base font-black text-zinc-50">🎨 Criar imagem</span>
-        <span className="text-[11px] font-bold text-emerald-300 text-right">{sdModel(model).label}</span>
+        <span className="text-[11px] font-bold text-emerald-300 text-right">⚡ Direto · SDXL aberto · sem token</span>
       </div>
         <div className="mt-3 space-y-3">
           {lastResult && <figure className="rounded-2xl overflow-hidden border border-emerald-400/40 bg-black/50">
@@ -118,7 +138,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Modelo de imagem">{SD_MODELS.map((m)=>(<button key={m.id} type="button" aria-pressed={model===m.id} onClick={()=>{setModel(m.id);setCfg(m.cfg);}} className={`min-h-[52px] rounded-2xl px-2 text-xs font-black ${model===m.id?'bg-emerald-400 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>{m.label}</button>))}</div>
-          <p className="text-xs leading-relaxed text-zinc-400">Português no compositor + <b className="text-zinc-200">Enter</b>. Rápido = 4 passos na GPU aberta; primeira vez carrega o modelo, depois segundos. Volta direto à Galeria.</p>
+          <p className="text-xs leading-relaxed text-zinc-400">Português no compositor + <b className="text-zinc-200">Enter gera já</b> (segundos, modelo aberto SDXL/AI Horde, sem Kaggle nem token). Cai direto na Galeria.</p>
           <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
@@ -135,7 +155,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" disabled={!prompt.trim()} onClick={create} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">▶ Criar pedido + notebook Kaggle/Colab</button>
+            <button type="button" disabled={!prompt.trim() || directBusy} onClick={() => void generateDirect()} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? 'A gerar…' : '▶ Gerar imagem já (direto)'}</button>
             <button type="button" disabled={!ready || busy} onClick={() => void checkInbox(true)} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-40">{busy ? 'A procurar…' : 'Procurar imagens novas'}</button>
           </div>
           {!ready && <p className="text-[11px] text-amber-200">Recetor por configurar (Definições → Recetor): sem ele, importa imagem.png à mão na Galeria.</p>}

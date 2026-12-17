@@ -1381,6 +1381,28 @@ export default function App() {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
+      if (!chatSd.fromImage) {
+        // v392: gera JÁ direto (SDXL aberto/AI Horde), sem Kaggle/token, cai na Galeria.
+        try {
+          const res = await generateRealImageFree(`${improved.prompt}. Avoid: ${improved.negative}`, settings, (st) => setThinkingStatus(st));
+          const item = { id: `img_direta_${Date.now()}`, projectId, prompt: improved.prompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
+            provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
+            sourceKind: 'generated' as const, tags: ['direta-v392','sdxl-aberto'], description: `Gerada direto no chat: ${res.provider}`,
+            license: 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' as const };
+          void handleImportGalleryItems([item]);
+          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+            id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+            providerLabel: 'Imagem gerada · direto', content: `✅ Imagem gerada já (${res.provider}) e guardada na **Galeria** — abre **Imagens** para veres em destaque. Prompt: “${improved.prompt}”`,
+            suggestions: ['abre a aba Imagens', 'cria uma imagem de um elétrico em Lisboa, paisagem'],
+          }]);
+        } catch (e) {
+          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+            id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+            providerLabel: 'Imagem · rota direta', content: `❌ Não gerou agora: ${e instanceof Error ? e.message : 'erro'} — a rota grátis tem limite por minuto; tenta outra vez daqui a pouco.`,
+          }]);
+        }
+        return;
+      }
       const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative, reference: sdThumb && sdImgAtt ? { name: sdImgAtt.name, dataUrl: sdThumb } : undefined });
       saveSdRequests([req, ...loadSdRequests()]);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
