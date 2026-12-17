@@ -105,3 +105,17 @@ export function validateLayoutFix(): boolean {
     && chatHeaderLabels('Geral', '', true).subtitle === 'Conversa'
     && SLM_SIMPLE_NOTE.includes('Opcional') && SLM_SIMPLE_NOTE.includes('telemóvel');
 }
+
+export const designAntiAiV411 = 'design-anti-ia-css-completo-v411';
+export const DESIGN_ANTI_AI_RULES_V411 = [
+  'Identidade própria: paleta/tipografia/layout ligados ao tema, nunca gradiente roxo+Inter+cartões centrados genéricos de IA.',
+  'CSS completo num só bloco: variáveis (:root), reset box-sizing, layout responsivo mobile-first, clamp/media queries, sem transbordo horizontal.',
+  'Estados completos: hover, focus-visible, active, disabled, loading/erro/vazio quando aplicável; alvos táteis ≥48px.',
+  'Hierarquia real: título, subtítulo, ação principal óbvia, espaçamento consistente, contraste legível, texto curto.',
+  'Movimento com propósito e prefers-reduced-motion; sem animações decorativas pesadas.',
+  'Conteúdo específico do pedido (nomes, números, textos reais), sem lorem ipsum nem emojis como ícones principais.',
+  'Auto-verificação antes de entregar: viewport, toque, contraste, foco, responsivo e sandbox sem erros.',
+] as const;
+export function validateDesignAntiAiV411(): boolean {
+  return DESIGN_ANTI_AI_RULES_V411.length >= 7 && DESIGN_ANTI_AI_RULES_V411.join(' ').includes('48px') && DESIGN_ANTI_AI_RULES_V411.join(' ').includes('prefers-reduced-motion');
+}

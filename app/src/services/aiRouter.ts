@@ -30,6 +30,7 @@ import { searchLicensedImages } from './imageWebSearch'; // v273 fallback licenc
 import { compactHistory, compactSourceText, rankAndDedupeSources } from './optimizationFlow'; // v259 fontes/tokens
 import { buildAppIdentityBlock, capabilityAnswerIssues } from './appIdentity'; // v353 identidade/capacidades do chat
 import { generateCloudflareImage } from './cloudflareImage'; // ponte-cloudflare-v406 única rota imagem
+import { DESIGN_ANTI_AI_RULES_V411 } from './designSystem'; // design-anti-ia-css-completo-v411
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
 
 
@@ -883,11 +884,18 @@ export function classifyDualAiRoute(input: { prompt: string; reasoningMode: Reas
 // v100: colaboração dual só onde compensa. Simples/médio sem código = 1 modelo
 // (poupa quota/tempo); complexo/código/correção/Super/anexos = rascunho
 // Gemma/Gemini (ou rota que responder) + crítico NVIDIA Nemotron/Groq + fusão.
+export function isSimpleCodeRequest(prompt:string):boolean{ // sandbox-multi-design-rapido-v411
+  const t=(prompt||'').toLowerCase();
+  return t.length<=220 && /\b(snake|cobra|joguinho|mini[- ]?jogo|jogo simples|script simples|função simples|calculadora|contador|temporizador)\b/.test(t)
+    && !/\b(complex|avançad|multiplayer|online|base de dados|login|pagamento|segurança|arquitetura|otimiz|refator|debug|erro)\b/.test(t);
+}
 export function shouldDualCollaborate(input:{prompt:string;reasoningMode:ReasoningMode;correctionRequest?:boolean;hasAttachments?:boolean;hasSources?:boolean}):boolean{
   if(input.reasoningMode==='super'||input.correctionRequest||input.hasAttachments) return true;
+  if(isSimpleCodeRequest(input.prompt)) return false; // v411 Snake simples: 1 modelo + sandbox, sem Dual lento
   const d=classifyDualAiRoute({...input,saveGemma:true});
   return d.tier==='complex';
 }
+export function validateFastSnakeV411():boolean{return isSimpleCodeRequest('faz um jogo da cobra simples')&&!shouldDualCollaborate({prompt:'faz um jogo da cobra simples',reasoningMode:'medium'})&&shouldDualCollaborate({prompt:'faz um jogo da cobra simples',reasoningMode:'super'});}
 export const DUAL_COLLABORATION_LABEL='Dual: rascunho + crítico/fusão';
 export function gemmaRoute(settings: AppSettings, modelOverride?: string): {url:string;key:string;model:string;label:string;headers?:Record<string,string>}|null {
   if (!settings.geminiKey?.trim()) return null;
@@ -1175,7 +1183,7 @@ export async function sendChatMessage(params: {
   const quotedCode = extractCodeBlocks(prompt).length>0 ? prompt : '';
   const previousAnswer = previousCodeMessage?.content || quotedCode;
   const correctionRequest = isCodeCorrectionRequest(prompt, Boolean(previousAnswer));
-  const touchRequired = correctionRequest && needsTouchControls(prompt, previousAnswer);
+  const touchRequired = (correctionRequest && needsTouchControls(prompt, previousAnswer)) || /\b(snake|cobra|joguinho|mini[- ]?jogo|jogo simples)\b/i.test(prompt); // v411
   const compacted = compactHistory(cleanedHistory, profile.history, reasoningMode==='super'?2600:reasoningMode==='medium'?1800:1200); // v259 menos tokens
   const olderSummary = compacted.olderCount ? `\n\n[RESUMO PERSISTENTE DE ${compacted.olderCount} MENSAGENS ANTIGAS — usa se o tema voltar]\n${compacted.summary}` : '';
   const formattedHistory = compacted.recent;
@@ -1207,8 +1215,9 @@ export async function sendChatMessage(params: {
     : '';
   const videoRefContext = [...previews.filter((p) => p.kind === 'youtube').map((p) => videoReferenceContext({ title: p.title, transcript: p.transcript, frameCount: p.frameUrls?.length || 0 })), ...attachments.filter((a) => a.kind === 'video').map((a) => videoReferenceContext({ title: a.name, transcript: a.transcriptText, frameCount: a.videoFrames?.length || 0, local: true }))].join('\n\n');
   const shotContext = isScreenshotErrorRequest(prompt, attachments.some((a) => a.kind === 'image' && !!a.dataUrl)) ? screenshotErrorContext(prompt) : '';
+  const designContract = /c[óo]digo|html|css|javascript|site|p[áa]gina|landing|design|jogo|snake|cobra|app/i.test(prompt) ? `\n\n[DESIGN ANTI-IA + CSS COMPLETO v411]\n${DESIGN_ANTI_AI_RULES_V411.map((r,i)=>`${i+1}. ${r}`).join('\n')}\nEntrega à primeira: um único bloco completo quando for página/jogo, CSS todo incluído (nada de «adiciona o teu CSS»), sem bibliotecas externas, testável em sandbox. Para Snake/jogo simples: canvas responsivo, pontuação, reiniciar, pausa, botões táteis ≥52px + swipe + setas, sem sobreposição.` : '';
   const htmlMiniGameContract = /\b(snake|cobra|joguinho|mini[- ]?jogo|jogo simples|html|css|javascript)\b/i.test(prompt) && /\b(jogo|snake|cobra|html|css|javascript)\b/i.test(prompt) ? '\n\n[MINI-JOGO HTML v402] Se pedirem um jogo simples (ex.: cobra/snake), programa-o AQUI no chat: um único bloco ```html completo e jogável no telemóvel (canvas, botões táteis grandes + setas/swipe, pontuação, reiniciar), sem bibliotecas externas. Não digas que jogos saíram da app — o que saiu foi o estúdio 3D antigo; código HTML simples é conversa/código normal e a pré-visualização abre no cartão.' : '';
-  const finalUserText = `${quotedBlock}${prompt}${htmlMiniGameContract}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
+  const finalUserText = `${quotedBlock}${prompt}${designContract}${htmlMiniGameContract}${correctionContract}${noveltyContract}${attachmentContext}${videoRefContext ? `\n\n${videoRefContext}` : ''}${shotContext ? `\n\n${shotContext}` : ''}`.trim(); // v247
   const failureReasons: string[] = [];
   const startedAt = sendStartedAt;
   const TOTAL_DEADLINE_MS = profile.deadlineMs + ((/c[óo]digo|html|javascript|jogo|programa/i.test(prompt) || reasoningMode==='super') ? 30000 : 0);
@@ -1320,7 +1329,7 @@ export async function sendChatMessage(params: {
       // 1) Sandbox silencioso com interação teclado/toque + reparação (máx. 2 voltas)
       let checks = await verifyAnswerCode(content, verifyOpts);
       let errors = codeErrors(checks);
-      for (let attempt = 0; errors.length > 0 && attempt < 2; attempt++) {
+      for (let attempt = 0; errors.length > 0 && attempt < (isSimpleCodeRequest(prompt) ? 1 : 2); attempt++) {
         onStatus?.('A testar o código em sandbox e a corrigir…');
         const fixed = await callVerifierModel(settings, label,
           'És um verificador de código. Recebes uma resposta com código que falhou num teste real em sandbox. Devolve a resposta COMPLETA corrigida e diferente da anterior, no mesmo formato (explicação curta, bloco ```linguagem, passos), sem comentar o erro. Português de Portugal.',
@@ -1343,7 +1352,7 @@ export async function sendChatMessage(params: {
       }
       if (checks.length > 0) {
         sandboxState = errors.length ? 'error' : checks.some((c)=>c.status==='static-ok') ? 'static' : 'ok';
-        if (errors.length === 0) notes.push(touchRequired ? '🧪 Código testado em sandbox com setas, botões e toque: sem erros e diferente da versão anterior.' : checks.some((c)=>c.status==='static-ok') ? '🧪 Código verificado (estrutura; linguagem não executável no browser).' : '🧪 Código testado em sandbox: executou sem erros.');
+        if (errors.length === 0) notes.push(`🧪 Sandbox v411: ${checks.map((c)=>`${c.language}: ${c.detail}`).join(' · ')}${isSimpleCodeRequest(prompt)&&forceDual!==true?' · caminho rápido sem Dual (sandbox passou)':''}`);
         else notes.push(`⚠️ Código testado em sandbox e ainda com erro: ${errors[0].detail} — usa o botão Testar no cartão.`);
       }
       // 2) Colaboração dual v100: só complexo/código/correção/Super/anexos.
