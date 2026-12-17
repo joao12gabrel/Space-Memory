@@ -314,3 +314,14 @@ body.kb-open .sm-continue, body.kb-open .sm-app-nav, body.kb-open .kb-nav { disp
 
 /* ux-telemovel-ecra-pequeno-v349: pre-visualizacao sem navegacao inferior a tapar */
 body:has([data-preview]) .sm-app-nav { display: none !important; }
+
+/* galeria-estudio-v390: referencias galeria/estudio mobile — grelha de
+   imagens primeiro, um so scroll, espacamento 16/24, alvos >=48px,
+   compositor limpo depois da grelha, nada sobreposto. */
+.sm-gallery-v390 > * { flex-shrink: 0; min-width: 0; }
+.sm-gallery-v390 .sm-gallery-toolbar { flex-wrap: nowrap !important; overflow: visible !important; }
+.sm-gallery-v390 .sm-gallery-toolbar > button, .sm-gallery-v390 .sm-gallery-toolbar > label { flex: none !important; min-height: 48px !important; }
+@media (max-width: 767px) {
+  .sm-gallery-v390 .sm-gallery-search { grid-template-columns: repeat(3, minmax(0,1fr)) !important; }
+  .sm-gallery-v390 .sm-gallery-search button { min-height: 56px !important; }
+}

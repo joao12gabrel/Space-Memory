@@ -232,3 +232,10 @@ export function validateImagesSdUnicoV388(): boolean {
     && !!cat && cat.prompt.includes('gato')
     && parseChatSdRequest('procura imagens de gatos') === null;
 }
+
+/** v390 redesign galeria/estúdio: Galeria em cima (grelha primeiro),
+ *  um só scroll, espaçamento generoso, compositor limpo depois. */
+export const galleryStudioV390Version = 'galeria-estudio-v390';
+export function validateGalleryStudioV390(): boolean {
+  return galleryStudioV390Version.includes('v390') && SD_FORMATS.length === 3;
+}

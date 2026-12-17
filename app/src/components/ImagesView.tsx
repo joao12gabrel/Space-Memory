@@ -115,7 +115,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [renameText, setRenameText] = useState('');
   const [renameItemId, setRenameItemId] = useState<string | null>(null);
   const [renameItemText, setRenameItemText] = useState('');
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(true); // v390 galeria primeiro
   const [sdSubmitSignal, setSdSubmitSignal] = useState(0); // v388 Enter do compositor único SD
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const [ideasOpen, setIdeasOpen] = useState(false);
@@ -305,8 +305,9 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const sdMode = !webOpen && !searchOpen;
 
   return (
-    <div className="sm-gallery flex flex-col h-full min-h-0 w-full max-w-6xl mx-auto overflow-x-hidden min-w-0"> {/* galeria-overflow-v208 */}
-      <div className="sm-gallery-toolbar px-3 pt-2 pb-1 grid grid-cols-2 gap-1.5 min-w-0 overflow-x-hidden"> {/* imagens-layout-limpo-v387 */}
+    <div className="sm-gallery sm-gallery-v390 flex flex-col gap-4 h-full min-h-0 w-full max-w-6xl mx-auto overflow-y-auto overflow-x-hidden min-w-0 pb-6"> {/* galeria-estudio-v390 galeria-overflow-v208 um so scroll, sem sobreposicao */}
+      <header className="sm-gallery-toolbar order-1 px-4 pt-4 grid grid-cols-[1fr_auto_auto] items-center gap-2 min-w-0">
+        <div className="min-w-0"><h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2><p className="text-xs text-zinc-400">{gallery.length} imagem(ns) · {activeProject.name}</p></div>
         {/* galeria-sem-est-overflow-v210: sem título espremido ("Est") no topo */}
         <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 sm:px-4 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold shrink-0">🎨 Desenhar</button>
         {moreOpen && <label className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-fuchsia-500/15 border border-fuchsia-400/40 text-fuchsia-100 text-xs font-bold shrink-0 flex items-center cursor-pointer" title="Importar personagem .glb aqui nas Imagens e mandar para o Game Studio">
@@ -327,27 +328,27 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           }} />
         </label>}
         {moreOpen && <button type="button" onClick={() => { setReviewOpen(true); setReviewedIds([]); setDragX(0); }} className="min-h-[48px] px-2.5 sm:px-3 rounded-full bg-white/6 border border-white/12 text-zinc-100 text-xs font-bold shrink-0">👆 Rever</button>}
-        <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[48px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">··· Mais ferramentas</button>
-      </div>
+        <button type="button" onClick={() => setMoreOpen(v=>!v)} aria-expanded={moreOpen} aria-label="Mais ferramentas do estúdio" className="min-h-[48px] rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">··· Mais</button>
+      </header>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
       {/* v388 modos separados: gerar SD (compositor único) vs referências vs galeria — nunca os dois ao mesmo tempo */}
-      <div className="sm-gallery-search px-3 pb-1.5 grid grid-cols-3 gap-1.5" role="tablist" aria-label="Modo das Imagens">
-        <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`min-w-0 min-h-[52px] px-1 py-1.5 rounded-2xl flex flex-col items-center justify-center leading-tight active:scale-[0.99] ${sdMode ? 'bg-fuchsia-400 text-zinc-950 shadow-lg shadow-fuchsia-500/20' : 'bg-white/6 border border-fuchsia-400/30 text-zinc-100'}`}>
+      <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
+        <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-fuchsia-400 text-zinc-950 shadow-lg shadow-fuchsia-500/20' : 'bg-white/6 border border-fuchsia-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
           <span className="text-[10px] font-bold opacity-80 text-center">SD open source</span>
         </button>
-        <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`min-w-0 min-h-[52px] px-1 py-1.5 rounded-2xl flex flex-col items-center justify-center leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
+        <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>
           <span className="text-[10px] font-bold opacity-80 text-center">pesquisar fora</span>
         </button>
-        <button type="button" role="tab" aria-selected={searchOpen} onClick={() => { setSearchOpen(true); setWebOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }} aria-expanded={searchOpen} className={`min-w-0 min-h-[52px] px-1 py-1.5 rounded-2xl flex flex-col items-center justify-center leading-tight active:scale-[0.99] ${searchOpen ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
+        <button type="button" role="tab" aria-selected={searchOpen} onClick={() => { setSearchOpen(true); setWebOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }} aria-expanded={searchOpen} className={`order-1 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${searchOpen ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🔍 Minha galeria</span>
           <span className="text-[10px] font-bold opacity-80 text-center">procurar dentro</span>
         </button>
       </div>
-      <div id="criar-imagem-sd" aria-label="Criar imagem">
-      <div className={`px-3 pt-1.5 pb-2 ${sdMode ? '' : 'hidden'}`}>
-        <div className="max-w-4xl mx-auto space-y-2">
+      <div id="criar-imagem-sd" aria-label="Criar imagem" className="order-6 px-4">
+      <div className={sdMode ? '' : 'hidden'}>
+        <div className="max-w-4xl mx-auto space-y-3">
           {isGenerating && !sdMode && (
             <div className="px-3.5 py-2.5 rounded-2xl bg-[#0e1512]/95 border border-emerald-500/30 text-xs text-emerald-200 flex items-center justify-between gap-2">
               <span className="truncate">{progressText || (settings.imageGenerationEnabled ? 'A gerar imagem…' : 'A pesquisar referências…')}</span>
@@ -406,7 +407,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
 
           {prompt.trim() && <details className="rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-1"><summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-black text-zinc-300">Comparar variantes do prompt (opcional)</summary><div className="max-h-[46dvh] overflow-y-auto"><HarnessPanel kind="imagem" prompt={prompt} onUse={setPrompt} /></div></details>}
-          <div className="p-2 rounded-[24px] bg-[#0e1512]/95 backdrop-blur-md border border-white/12 shadow-2xl shadow-black/70 space-y-2">
+          <div className="p-3 sm:p-4 rounded-[28px] bg-[#0e1512]/95 border border-white/12 shadow-2xl shadow-black/70 space-y-3">
             <div className="flex items-end gap-1.5">
               <input ref={fileRef} type="file" accept="image/*" onChange={handleAttachRef} className="hidden" />
               <button
@@ -428,7 +429,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   }
                 }}
                 rows={1}
-                placeholder="Descreve a imagem em português… Enter cria o pedido SD (anexa foto para recriar/mudar)"
+                placeholder="Descreve a imagem em português… Enter cria o pedido SD"
                 className="flex-1 min-h-[44px] max-h-24 py-2.5 px-2 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none"
               />
 
@@ -449,7 +450,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       </div>
       {moreOpen && (
-        <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
+        <div className="order-7 px-4 flex gap-2 overflow-x-auto no-scrollbar" aria-label="Ferramentas secundárias">
           <button type="button" onClick={() => { const n=!projectIdeasOpen; setProjectIdeasOpen(n); if(n){setSearchOpen(false);setTemplatesOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-gradient-to-r from-emerald-500/25 to-violet-500/25 border border-emerald-400/30 text-emerald-100 text-xs font-bold whitespace-nowrap shrink-0">✨ Ideias dos projetos</button>
           <button type="button" onClick={() => { const n=!templatesOpen; setTemplatesOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setIdeasOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">🧩 Templates</button>
           <button type="button" onClick={() => { const n=!ideasOpen; setIdeasOpen(n); if(n){setSearchOpen(false);setProjectIdeasOpen(false);setTemplatesOpen(false);setDatasetOpen(false);setWebOpen(false);} }} className="min-h-[40px] px-3 rounded-full bg-white/5 border border-white/10 text-zinc-200 text-xs font-semibold whitespace-nowrap shrink-0">💡 Ideias 200</button>
@@ -457,8 +458,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </div>
       )}
       {/* v387: álbuns+pastas recolhidos — criar e ver imagens primeiro */}
-      <details className="mx-3 mb-1.5 rounded-2xl border border-white/10 bg-white/[0.03]">
-        <summary className="min-h-[48px] px-3 flex items-center justify-between cursor-pointer text-xs font-black text-zinc-200">
+      <details className="order-3 mx-4 rounded-3xl border border-white/10 bg-white/[0.03]">
+        <summary className="min-h-[52px] px-4 flex items-center justify-between cursor-pointer text-sm font-black text-zinc-200">
           <span>📁 Pastas e álbuns · {activeProject.name}</span><span className="text-zinc-400">{ordered.length} imagem(ns) ▾</span>
         </summary>
       <div className="px-3 pb-1.5 flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Álbuns automáticos">
@@ -515,7 +516,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             onRenameProject(activeProject.id, renameText.trim());
             setRenameOpen(false);
           }}
-          className="px-3 py-2 flex items-center gap-2 border-b border-white/6 bg-[#0a0f0d]"
+          className="order-4 mx-4 p-3 flex items-center gap-2 rounded-2xl border border-white/10 bg-[#0a0f0d]"
         >
           <input
             type="text"
@@ -544,7 +545,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             setNewProjName('');
             setNewProjOpen(false);
           }}
-          className="px-3 py-2 flex items-center gap-2 border-b border-white/6 bg-[#0a0f0d]"
+          className="order-4 mx-4 p-3 flex items-center gap-2 rounded-2xl border border-white/10 bg-[#0a0f0d]"
         >
           <input
             type="text"
@@ -565,7 +566,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
       {/* Pesquisa + Importar: só quando pedidos (ícone na barra de projetos) */}
       {searchOpen && (
-      <div className="px-3 pt-2 pb-2 flex items-center gap-2 border-b border-white/6">
+      <div className="order-4 px-4 flex items-center gap-2">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -574,7 +575,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Nome, projeto, tag, objeto… (todos os espaços)"
             aria-label="Procurar dentro da minha galeria, em todos os projetos"
-            className="w-full min-h-[40px] pl-9 pr-3 rounded-xl bg-[#0c120f] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400"
+            className="w-full min-h-[52px] pl-10 pr-3 rounded-2xl bg-[#0c120f] border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-sky-400"
           />
         </div>
         {searchQuery.trim() && <button type="button" onClick={() => setSearchQuery('')} className="min-h-[40px] px-2.5 rounded-xl bg-white/6 text-zinc-300 text-xs font-bold shrink-0">Limpar</button>}
@@ -602,7 +603,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       )}
 
       {projectIdeasOpen && (
-        <section aria-label="Ideias a partir dos teus projetos" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/30 bg-gradient-to-b from-emerald-500/10 to-violet-500/10 p-3">
+        <section aria-label="Ideias a partir dos teus projetos" className="order-8 mx-4 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/30 bg-gradient-to-b from-emerald-500/10 to-violet-500/10 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-bold text-emerald-100">✨ Ideias dos teus projetos</p><button type="button" onClick={() => setProjectIdeasOpen(false)} aria-label="Fechar ideias dos projetos" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] text-zinc-400">Nascem do que já fizeste: aprovadas, pastas, estilos aprendidos e erros a evitar. Toca e o prompt vai pronto.</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
@@ -618,7 +619,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {templatesOpen && (
-        <section aria-label="Templates de prompt" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+        <section aria-label="Templates de prompt" className="order-8 mx-4 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🧩 Templates</p><button type="button" onClick={() => setTemplatesOpen(false)} aria-label="Fechar templates" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] text-zinc-400">Escolhe, preenche as variáveis e o prompt vai pronto para o compositor. Podes guardar o teu prompt atual como template teu.</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -644,7 +645,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {webOpen && (
-        <section ref={webPanelRef} aria-label="Pesquisar imagens licenciadas na web" className="mx-3 mt-2 mb-2 flex-1 min-h-0 overflow-y-auto overscroll-contain scroll-pt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+        <section ref={webPanelRef} aria-label="Pesquisar imagens licenciadas na web" className="order-8 mx-4 mb-2 shrink-0 max-h-[70dvh] overflow-y-auto overscroll-contain scroll-pt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Fontes licenciadas (Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash com chave grátis). Escreve em português: <b className="text-zinc-200">carro, casa, cão, praia…</b> Seleciona e importa para a galeria.</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
@@ -698,7 +699,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {datasetOpen && (
-        <section aria-label="Datasets gratuitos de imagem" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
+        <section aria-label="Datasets gratuitos de imagem" className="order-8 mx-4 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-emerald-400/25 bg-emerald-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-emerald-100">🗂️ Datasets para aprender</p><button type="button" onClick={() => setDatasetOpen(false)} aria-label="Fechar datasets" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Importa 4 imagens Openverse CC por conceito, com autor/licença/atribuição guardados; depois a visão aprende objetos/tags/prompt para galeria e Kaggle. Sem raspar Google/Bing.</p>
           <div className="mt-2 flex gap-2"><input value={datasetQuery} onChange={(e)=>setDatasetQuery(e.target.value)} placeholder="Conceito, ex.: cat, car, Lisbon" className="flex-1 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /><button type="button" disabled={datasetBusy || !datasetQuery.trim()} onClick={async()=>{setDatasetBusy(true);setDatasetNotice('A procurar no Openverse…');try{const found=await searchOpenverseFreeImages(datasetQuery,4);const items:GalleryItem[]=found.map((x,i)=>({id:`img_dataset_${Date.now()}_${i}`,projectId:activeProject.id,prompt:x.title,name:displayGalleryTitle(x.title,'Openverse'),mode:'real',provider:`Openverse · ${x.license}`,imageUrl:x.imageUrl,createdAt:Date.now(),width:512,height:512,sourceKind:'imported',tags:x.tags,description:x.attribution,context:`Dataset livre: ${x.attribution}`,sourceUrl:x.sourceUrl,creator:x.creator,license:x.license,attribution:x.attribution,learningStatus:'pending'}));onImportGalleryItems?.(items);setDatasetNotice(items.length?`${items.length} imagem(ns) importada(s) com atribuição; a visão vai aprender.`:'Sem resultados CC para esse conceito.');}catch(e){setDatasetNotice(e instanceof Error?e.message:'Falha Openverse.');}finally{setDatasetBusy(false);}}} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold disabled:opacity-40">{datasetBusy?'A importar…':'Importar 4'}</button></div>
@@ -707,7 +708,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {ideasOpen && (
-        <section aria-label="Pack de 200 ideias de prompts" className="mx-3 mt-2 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-violet-400/25 bg-violet-500/8 p-3">
+        <section aria-label="Pack de 200 ideias de prompts" className="order-8 mx-4 shrink-0 max-h-[58dvh] overflow-y-auto overscroll-contain rounded-2xl border border-violet-400/25 bg-violet-500/8 p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-semibold text-violet-100">💡 200 ideias para Meta AI / imagem externa</p>
             <button type="button" onClick={() => setIdeasOpen(false)} aria-label="Fechar ideias" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button>
@@ -737,12 +738,12 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       )}
 
       {(settings.metaImageEnabled || getMetaImageBudget().count > 0) && (() => { const b=getMetaImageBudget(); return (
-        <div role="status" className={`mx-3 mt-2 rounded-2xl border p-3 text-xs leading-relaxed ${b.exhausted ? 'border-red-400/40 bg-red-500/10 text-red-100' : b.warning ? 'border-amber-400/40 bg-amber-500/10 text-amber-100' : 'border-sky-400/25 bg-sky-500/10 text-sky-100'}`}>
+        <div role="status" className={`order-8 mx-4 rounded-3xl border p-4 text-xs leading-relaxed ${b.exhausted ? 'border-red-400/40 bg-red-500/10 text-red-100' : b.warning ? 'border-amber-400/40 bg-amber-500/10 text-amber-100' : 'border-sky-400/25 bg-sky-500/10 text-sky-100'}`}>
           <b>Meta Muse Image {settings.metaImageEnabled ? 'ligada' : 'desligada'}:</b> {metaImageBudgetLabel(b)}.
           {b.warning ? <span> {b.warning}</span> : <span> Teto duro 200/€2; grátis primeiro{settings.metaImageMode==='meta-first' ? ' (modo Meta primeiro ativo)' : ''}.</span>}
         </div>); })()}
 
-      <div className={`flex-1 min-h-0 overflow-y-auto px-3 pt-2 pb-3 ${webOpen ? 'hidden' : ''}`}>
+      <section aria-label="Galeria de imagens" className={`order-5 px-4 ${webOpen ? 'hidden' : ''}`}>
         {emptyFolderFallback && !searchQuery.trim() && (
           <p role="status" className="mb-2 rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-[11px] text-sky-100">
             📁 A pasta “{activeProject.name}” está vazia — a mostrar <b>todas as {gallery.length} imagens</b> para não parecer que a galeria perdeu tudo. Toca numa pasta acima para filtrar.
@@ -760,7 +761,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar na internet (fora da app)</button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
             {ordered.map((item) => {
               const isHighlighted = item.id === highlightedId;
               return (
@@ -769,7 +770,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                   draggable
                   onDragStart={(e) => { setDragItemId(item.id); e.dataTransfer.setData('text/plain', item.id); e.dataTransfer.effectAllowed = 'move'; }}
                   onDragEnd={() => { setDragItemId(null); setDropFolderId(null); }}
-                  className={`rounded-2xl overflow-hidden bg-gradient-to-b from-[#101a15] to-[#0a0f0d] border flex flex-col shadow-lg shadow-black/40 transition-transform duration-200 hover:-translate-y-0.5 hover:border-emerald-400/40 ${
+                  className={`rounded-3xl overflow-hidden bg-gradient-to-b from-[#101a15] to-[#0a0f0d] border flex flex-col shadow-lg shadow-black/40 transition-transform duration-200 hover:-translate-y-0.5 hover:border-emerald-400/40 ${
                     isHighlighted
                       ? 'border-emerald-400/70 ring-1 ring-emerald-400/30'
                       : 'border-white/10'
@@ -796,7 +797,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="p-2.5 flex flex-col gap-2 flex-1 justify-between">
+                  <div className="p-3 flex flex-col gap-3 flex-1 justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-1">
                         <p className="text-xs font-medium text-zinc-100 line-clamp-2 leading-snug" title={item.name || item.visionTitle || item.prompt}>
@@ -984,7 +985,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {studio && (
         <DrawingStudio settings={settings} initialTraceUrl={studio.traceUrl} initialPrompt={studio.prompt} onFeedback={onDrawingFeedback} onClose={() => setStudio(null)} onSave={(p) => { onSaveDrawing?.(p); setStudio(null); setSearchQuery(''); setFolderNotice('✅ Desenho final guardado e verificado — está no topo da galeria, exatamente como editaste.'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} /> // desenho-guardar-final-v153
