@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { SD_FORMATS, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_FORMATS, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -8,8 +8,10 @@ interface InboxImage { id: string; request_id?: string; title?: string; prompt?:
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
  *  Gera no Kaggle/Colab do Joao e volta pelo recetor para a Galeria. */
-export function ImageStudioSd({ inbox, projectId, onImport, prompt }: {
+export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChange, onImprove }: {
   inbox?: VideoInboxConfig; projectId: string; prompt: string;
+  onPromptChange?: (p: string) => void;
+  onImprove?: (pt: string) => Promise<{ text: string; label: string } | null>;
   onImport?: (items: GalleryItem[]) => void;
 }) {
   const [negative, setNegative] = useState(SD_NEGATIVE_DEFAULT);
@@ -19,6 +21,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt }: {
   const [requests, setRequests] = useState<SdImageRequest[]>(() => loadSdRequests());
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [improving, setImproving] = useState(false);
   const busyRef = useRef(false);
   const ready = !!inbox && videoInboxConfigured(inbox);
   const persist = (r: SdImageRequest[]) => { setRequests(r); saveSdRequests(r); };
@@ -77,8 +80,9 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt }: {
       </summary>
         <div className="mt-2 space-y-2">
           <p className="text-[11px] leading-relaxed text-zinc-400">Prompt em <b className="text-zinc-200">inglês</b> (sujeito, estilo, luz). Gera na tua GPU aberta Kaggle/Colab e volta pelo recetor — não é instantâneo no telemóvel. Licença {SD_MODEL.licence}; {SD_MODEL.library}.</p>
-          <p className="text-[11px] text-zinc-400">Usa o prompt do compositor acima (inglês funciona melhor): <b className="text-zinc-200">{prompt.trim() || "escreve primeiro no compositor"}</b></p>
-          <label className="block text-[11px] font-bold text-zinc-300">Negativo (evitar)
+          <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-violet-400 text-zinc-950 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
+          <p className="text-[11px] text-zinc-400">Escreve em português natural no compositor acima; a IA passa para inglês: <b className="text-zinc-200">{prompt.trim() || "escreve primeiro no compositor"}</b></p>
+          <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Formato">
             {SD_FORMATS.map((f) => (

@@ -22,3 +22,6 @@ Pedido do Joao (2026-12-17): analisar https://stablediffusion.fr/webui e adaptar
 ## Honesto
 - Lá volta em segundos porque a GPU é deles; aqui gera na GPU aberta do Joao (Kaggle/Colab, minutos com download do modelo na 1ª vez) e volta pelo recetor. Não é geração instantânea no telemóvel nem modelo próprio treinado.
 - Servidor Render precisa do deploy deste código para `/image/inbox` existir (push dispara; confirmar /health version 385).
+
+## v386 — português natural
+- Pessoa escreve português natural no chat principal ou no compositor de Imagens existente; um toque **✨ traduzir/melhorar** e a IA devolve prompt EN melhorado + **negative prompt automático à medida do pedido**, ambos editáveis. Sem modelo, negativo automático local por tipo de pedido e prompt fica como escrito (dito honestamente). Simples para inexperientes, sem área nova.

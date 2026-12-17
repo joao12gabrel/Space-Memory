@@ -66,6 +66,7 @@ interface ImagesViewProps {
   onNaturalEdit?: (item: GalleryItem, editedUrl: string, prompt: string, actions: string[]) => void;
   onEditFeedback?: (item: GalleryItem, ok: boolean, note: string) => void;
   onOpenGameStudio?: () => void;
+  onImproveSdPrompt?: (pt: string) => Promise<{ text: string; label: string } | null>; // sd-prompt-pt-en-v386
   openDrawingSignal?: number; // v331 // ai-sandbox-compilar-testar-v198
 }
 
@@ -100,6 +101,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onDeleteProject,
   onOpenGameStudio,
   openDrawingSignal,
+  onImproveSdPrompt,
   onMoveItemToProject,
   onNaturalEdit,
   onEditFeedback,
@@ -977,7 +979,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />
               </button>
             </div>
-            <ImageStudioSd prompt={prompt} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
+            <ImageStudioSd prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
           </div>
         </div>
       </div>

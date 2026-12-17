@@ -6,7 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
-import { createSdRequest, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply } from './services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v364 sem resíduos de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
@@ -1376,7 +1376,9 @@ export default function App() {
     // v385: pedido SD explícito no chat cria pedido no Estúdio SD
     const chatSd = localCmdsEnabled ? parseChatSdRequest(text) : null;
     if (chatSd) {
-      const req = createSdRequest(chatSd);
+      const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
+      const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
+      const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
       saveSdRequests([req, ...loadSdRequests()]);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
@@ -3527,7 +3529,7 @@ export default function App() {
             onDismissProjectSuggestion={handleDismissProjectSuggestion}
           />
         ) : (
-          <ImagesView openDrawingSignal={openDrawingSignal}
+          <ImagesView openDrawingSignal={openDrawingSignal} onImproveSdPrompt={async (pt) => { const r = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: pt }).catch(() => null); return r?.text?.trim() ? { text: r.text, label: r.label } : null; }}
             projects={projects}
             activeProject={activeProject}
             gallery={gallery}

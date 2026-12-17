@@ -32,7 +32,7 @@ export function saveSdRequests(r: SdImageRequest[]): boolean {
 }
 export function createSdRequest(p: { prompt: string; negative?: string; format?: string; cfg?: number; seed?: number }): SdImageRequest {
   return { id: `img_sd_${Date.now()}`, prompt: p.prompt.trim().slice(0, 500),
-    negative: (p.negative ?? SD_NEGATIVE_DEFAULT).slice(0, 300), format: sdFormat(p.format || 'quadrado').id,
+    negative: (p.negative ?? autoNegativeFor(p.prompt)).slice(0, 300), format: sdFormat(p.format || 'quadrado').id,
     cfg: clampCfg(p.cfg ?? 5), seed: normalizeSeed(p.seed ?? -1), status: 'fila', createdAt: Date.now() };
 }
 /** Notebook próprio (Kaggle/Colab): SD1.5 via diffusers, Euler a, 20
@@ -99,7 +99,8 @@ export function parseChatSdRequest(text: string): { prompt: string; format: SdFo
 export function sdChatReply(req: SdImageRequest): string {
   return [`🎨 **Pedido SD criado** nas Imagens/Galeria existentes (sem área nova).`,
     `${sdFormat(req.format).label} · CFG ${req.cfg} · seed ${req.seed} · SD1.5 · 20 passos · Euler a`,
-    `Prompt (inglês funciona melhor): “${req.prompt}”`,
+    `Prompt EN: “${req.prompt}”`,
+    `Negativo automático (editável nas Imagens): “${req.negative}”`,
     `⏳ **Ainda não gerado** — aqui não há GPU deles: gera na tua GPU aberta (Kaggle/Colab) com o notebook pronto e volta pelo recetor para a Galeria.`].join('\n');
 }
 export function validateImageStudioSd(): boolean {
@@ -115,4 +116,36 @@ export function validateImageStudioSd(): boolean {
     && parseChatSdRequest('o que é stable diffusion?') === null
     && parseChatSdRequest('procura imagens de gatos') === null
     && sdChatReply(req).includes('Ainda não gerado') && SD_MODEL.licence.includes('OpenRAIL');
+}
+
+/** v386 português natural → EN: a pessoa escreve como fala; a IA
+ *  traduz/melhorar e cria o negativo automático editável por pedido.
+ *  Simples para inexperientes: um toque, tudo editável depois. */
+export const sdPromptPtVersion = 'sd-prompt-pt-en-v386';
+export const SD_IMPROVE_SYSTEM = 'Transformas pedidos de imagem em português natural num prompt Stable Diffusion em inglês. Mantém exatamente o sujeito/ideia da pessoa, sem inventar outra cena. Acrescenta só o que falta: estilo, luz, composição, qualidade. Cria também um negative prompt em inglês à medida deste pedido (o que evitar nesta imagem). Responde SÓ JSON válido: {"prompt":"...","negative":"..."} sem explicações.';
+export function autoNegativeFor(promptPt: string): string {
+  const t = promptPt.toLowerCase();
+  const parts = ['blurry', 'low quality', 'distorted', 'watermark', 'text', 'logo'];
+  if (/pessoa|homem|mulher|criança|crianca|rosto|mão|mao|retrato|gente/.test(t)) parts.push('deformed hands', 'extra fingers', 'bad anatomy', 'deformed face');
+  if (/animal|gato|cão|cao|cavalo|pássaro|passaro/.test(t)) parts.push('extra legs', 'deformed paws', 'bad anatomy');
+  if (/carro|mota|comboio|elétrico|eletrico|avião|aviao/.test(t)) parts.push('deformed wheels', 'warped vehicle', 'extra wheels');
+  if (/casa|edifício|edificio|cidade|rua|ponte/.test(t)) parts.push('warped architecture', 'crooked lines', 'deformed building');
+  return Array.from(new Set(parts)).join(', ');
+}
+export function parseSdImproved(raw: string, originalPt: string): { prompt: string; negative: string } {
+  const fallback = { prompt: originalPt.trim().slice(0, 500), negative: autoNegativeFor(originalPt) };
+  try {
+    const m = raw.match(/\{[\s\S]*\}/); if (!m) return fallback;
+    const j = JSON.parse(m[0]) as { prompt?: unknown; negative?: unknown };
+    const prompt = String(j.prompt || '').trim().slice(0, 500);
+    const negative = String(j.negative || '').trim().slice(0, 300);
+    return prompt ? { prompt, negative: negative || fallback.negative } : fallback;
+  } catch { return fallback; }
+}
+export function validateSdPromptPt(): boolean {
+  const a = parseSdImproved('{"prompt":"a cat astronaut on the moon, golden light, photorealistic","negative":"blurry, extra legs, watermark"}', 'um gato astronauta na lua');
+  const b = parseSdImproved('lixo', 'uma mulher a sorrir na rua');
+  return sdPromptPtVersion.includes('v386') && a.prompt.includes('cat astronaut') && a.negative.includes('extra legs')
+    && b.negative.includes('deformed hands') && autoNegativeFor('um carro vermelho').includes('deformed wheels')
+    && SD_IMPROVE_SYSTEM.includes('português natural') && SD_IMPROVE_SYSTEM.includes('JSON');
 }
