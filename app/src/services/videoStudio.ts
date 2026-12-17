@@ -2,7 +2,36 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374';
+
+/** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
+ *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
+ *  GPU Kaggle/Colab, recetor Render devolve, Biblioteca/player mostra e
+ *  Fixe/Não fixe ensina. Honesto: não é modelo próprio treinado nem
+ *  geração instantânea no telemóvel. */
+export const SPACE_MEMORY_VIDEO = {
+  nome: 'Space Memory Video',
+  titulo: '🎬 Space Memory Video — o nosso gerador',
+  promessa: 'A nossa AI melhora a ideia, o modelo aberto gera na GPU grátis, o clipe volta sozinho à Biblioteca e o teu Fixe ensina a próxima.',
+  honesto: 'Não é um modelo próprio já treinado nem gera instantâneo no telemóvel: gerar demora minutos no Kaggle/Colab, dentro da quota grátis.',
+  pipeline: [
+    { id:'ideia', label:'💡 Ideia', detalhe:'Texto ou foto tua' },
+    { id:'nossa-ai', label:'🧠 Nossa AI', detalhe:'Melhora prompt + variantes' },
+    { id:'gpu', label:'⚙️ GPU aberta', detalhe:'Wan/CogVideoX/LTX no Kaggle/Colab' },
+    { id:'recetor', label:'📥 Recetor', detalhe:'Render devolve o clipe' },
+    { id:'player', label:'▶️ Biblioteca', detalhe:'Player, sequência e Fixe/Não fixe' },
+  ],
+} as const;
+export function validateSpaceMemoryVideo(): boolean {
+  const req: VideoRequest = { id:'smv', modelId:'cogvideox-2b', mode:'texto', prompt:'gato a dançar', seconds:6, resolution:'480p', status:'fila', createdAt:0 };
+  const pkg = JSON.parse(videoRequestPackage(req));
+  const nb = videoRequestNotebook(req, 'https://space-memory-api.onrender.com');
+  return SPACE_MEMORY_VIDEO.pipeline.length === 5
+    && SPACE_MEMORY_VIDEO.honesto.includes('Não é um modelo próprio')
+    && pkg.gerador === 'Space Memory Video' && pkg.pipeline.length === 5
+    && nb.includes('Space Memory Video') && nb.includes('o nosso gerador')
+    && nb.includes('/video/inbox?') && !/api[_-]?key|sk-/i.test(nb);
+}
 
 export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
 export interface VideoModel {
@@ -97,7 +126,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', versao: 362, modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 374, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
@@ -149,7 +178,7 @@ export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string
   const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
   const frames=Math.max(17,Math.round(secs*m.fps));
   const code=[
-    '# Space Memory — pedido de vídeo (v362)','import json, torch',
+    '# 🎬 Space Memory Video — o nosso gerador (v374)','import json, torch','print("🎬 Space Memory Video — a gerar na GPU aberta; no fim o clipe volta à Biblioteca da app.")',
     `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,fps:m.fps,referencia:req.referenceName||null,modo:videoModeOf(req)}))})`,
     'print(PEDIDO)','print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa GPU grátis nas definições do notebook")',
   ].join('\n');
@@ -186,7 +215,7 @@ export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string
   const gen = (isImage ? embedPhoto : '') + (isImage ? genImage : genText);
   const cell=(type:string,src:string)=>({cell_type:type,metadata:{},source:src.split('\n').map(l=>l+'\n'),...(type==='code'?{execution_count:null,outputs:[]}:{})});
   return JSON.stringify({cells:[
-    cell('markdown',`# ${m.name} (${isImage ? 'Imagem → Vídeo' : 'Texto → Vídeo'}) — ${req.prompt}\n${isImage ? 'Antes de gerar: carrega a tua foto nesta sessão com o nome **referencia.jpg**.\n' : ''}Licença: ${m.license}\nLimites: ${m.limits}\nCorre as células com GPU grátis ligada. No fim descarrega **clipe.mp4** e traz para a app (Vídeos → Trazer o clipe) para validar Fixe/Não fixe.`),
+    cell('markdown',`# 🎬 Space Memory Video — o nosso gerador\n## ${m.name} (${isImage ? 'Imagem → Vídeo' : 'Texto → Vídeo'}) — ${req.prompt}\nA nossa AI preparou este pedido; o modelo aberto gera aqui na GPU grátis (minutos, não instantâneo). No fim a última célula envia o clipe para a Biblioteca da app.\n${isImage ? 'Antes de gerar: carrega a tua foto nesta sessão com o nome **referencia.jpg**.\n' : ''}Licença: ${m.license}\nLimites: ${m.limits}\nCorre as células com GPU grátis ligada. No fim descarrega **clipe.mp4** e traz para a app (Vídeos → Trazer o clipe) para validar Fixe/Não fixe.`),
     cell('code','!pip -q install -U diffusers transformers accelerate imageio imageio-ffmpeg'),
     cell('code',code), cell('code',gen),
     cell('code', videoInboxUploadCell(req, inboxServerUrl)),

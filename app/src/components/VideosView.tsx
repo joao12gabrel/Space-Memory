@@ -10,7 +10,7 @@ import {
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
-  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState,
+  loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
@@ -274,10 +274,18 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     <div className="h-full overflow-y-auto px-3 py-3 pb-24">
       <div className="max-w-[880px] mx-auto flex flex-col gap-4">
         <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
-          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> Estúdio de Vídeo</h2>
+          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo}</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-            Escreve, anexa uma foto e cria. A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa.
+            {SPACE_MEMORY_VIDEO.promessa} A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa. {SPACE_MEMORY_VIDEO.honesto}
           </p>
+          <ol className="grid grid-cols-5 gap-1 mt-3" aria-label="Como o nosso gerador funciona">
+            {SPACE_MEMORY_VIDEO.pipeline.map((step) => (
+              <li key={step.id} title={step.detalhe} className="min-h-[52px] rounded-xl bg-black/35 border border-white/10 px-1 py-1.5 text-center">
+                <span className="block text-[10px] font-black leading-tight">{step.label}</span>
+                <span className="hidden sm:block text-[9px] text-zinc-400 leading-tight mt-0.5">{step.detalhe}</span>
+              </li>
+            ))}
+          </ol>
           <div className="flex flex-wrap gap-2 mt-3" aria-label="Resumo">
             {[`${stats.pedidos} pedido(s)`, `${stats.porGerar} por gerar`, `${stats.clipes} clipe(s) na Biblioteca`, `👍 ${stats.fixe} Fixe`, `👎 ${stats.naoFixe} Não fixe`, `${stats.porValidar} por validar`].map((t) => (
               <span key={t} className="min-h-[32px] px-3 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{t}</span>
@@ -347,7 +355,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             ) : (
               <div className="px-6 text-center">
                 <Clapperboard className="mx-auto w-10 h-10 text-violet-300" />
-                <p className="mt-2 text-sm font-black">O teu palco de vídeo</p>
+                <p className="mt-2 text-sm font-black">▶️ Player Space Memory Video</p>
                 <p className="text-xs text-zinc-400 mt-1 break-words">{stage.kind === 'ideia' ? prompt.trim() : stage.kind === 'pedido' && requests[0] ? requests[0].prompt : 'Escreve uma ideia abaixo ou escolhe uma foto — o clipe gerado aparece aqui e fica na Biblioteca.'}</p>
               </div>
             )}
