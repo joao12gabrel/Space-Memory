@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -106,6 +106,27 @@ export function validateVideoMobilePresets(): boolean {
     && VIDEO_MOBILE_ADVANTAGE.includes('sem créditos') && VIDEO_MOBILE_ADVANTAGE.includes('não é instantâneo');
 }
 
+/** v378 correcção Joao 2026-12-17 02:00: zoom/parallax sobre foto foi
+ *  rejeitado — NÃO é geração e sai da frente. Caminho único: geração
+ *  real híbrida ideia -> nossa AI -> GPU aberta Kaggle/Colab -> recetor
+ *  -> Biblioteca. Cena nova (ex. gato a andar na rua) não nasce só do
+ *  CPU do telemóvel hoje; o telemóvel comanda, a GPU cria a cena. */
+export const VIDEO_REAL_GENERATION = {
+  titulo: '🎬 Gerar vídeo real — cena nova',
+  exemplo: 'Um gato a andar na rua, câmara a segui-lo de lado, luz de fim de tarde',
+  cta: '▶ Criar vídeo real',
+  honesto: 'Isto cria uma cena nova com IA (não é zoom numa foto). A cena nasce na GPU aberta Kaggle/Colab e volta sozinha à Biblioteca pelo recetor; só com o CPU do telemóvel ainda não dá para inventar a cena.',
+  estados: ['1 Ideia escrita', '2 Nossa AI prepara', '3 GPU aberta gera a cena', '4 Recetor devolve', '5 Biblioteca: valida Fixe/Não fixe'],
+} as const;
+export function validateVideoRealGeneration(): boolean {
+  const req: VideoRequest = { id:'gato', modelId:'ecto-wan', mode:'texto', prompt:VIDEO_REAL_GENERATION.exemplo, seconds:5, resolution:'480p', preset:'equilibrado', status:'fila', createdAt:0 };
+  const pkg = JSON.parse(videoRequestPackage(req));
+  return VIDEO_REAL_GENERATION.exemplo.includes('gato a andar na rua')
+    && VIDEO_REAL_GENERATION.honesto.includes('não é zoom')
+    && VIDEO_REAL_GENERATION.estados.length === 5
+    && pkg.prompt === VIDEO_REAL_GENERATION.exemplo && pkg.versao === 378;
+}
+
 export type VideoRequestStatus = 'fila' | 'enviado' | 'pronto' | 'falhou';
 /** v362 modos claros do estúdio (Joao: texto→vídeo ou imagem→vídeo). */
 export type VideoMode = 'texto' | 'imagem';
@@ -164,7 +185,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 377, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 378, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
@@ -437,6 +458,7 @@ export function validateVideoModeStudio(): boolean {
 
 /** v365 estúdio tipo chat/criação: ideias rápidas, palco e percurso visível. */
 export const VIDEO_STUDIO_IDEAS = [
+  'Um gato a andar na rua, câmara a segui-lo de lado, luz de fim de tarde',
   'Um cão a andar na rua e um gato a dançar no meio da rua, luz de fim de tarde',
   'Ela sorri e acena na praia ao pôr do sol, câmara lenta',
   'Um barco pequeno a atravessar o rio com neblina da manhã',

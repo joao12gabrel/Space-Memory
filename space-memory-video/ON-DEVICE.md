@@ -1,3 +1,5 @@
+> ⚠️ v378: Joao rejeitou zoom/parallax como gerador — removido da UI. Geração real é híbrida GPU; este ficheiro fica só investigação.
+
 # Vídeo on-device — investigação e caminho (2026-12-17)
 
 Problema: gerar vídeo só no telemóvel, sem cloud, leve e rápido.
