@@ -314,7 +314,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
             {SPACE_MEMORY_VIDEO.promessa} A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa. {SPACE_MEMORY_VIDEO.honesto} Módulo próprio: <b>space-memory-video/</b> (datasets 602 vídeo + 240 imagem).
           </p>
-          <ol className="grid grid-cols-5 gap-1 mt-3" aria-label="Como o nosso gerador funciona">
+          <ol className="sm-videos-pipeline grid grid-cols-5 gap-1 mt-3" aria-label="Como o nosso gerador funciona">
             {SPACE_MEMORY_VIDEO.pipeline.map((step) => (
               <li key={step.id} title={step.detalhe} className="min-h-[52px] rounded-xl bg-black/35 border border-white/10 px-1 py-1.5 text-center">
                 <span className="block text-[10px] font-black leading-tight">{step.label}</span>

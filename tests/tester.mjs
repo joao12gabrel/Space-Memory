@@ -301,6 +301,8 @@ c('Design system profissional v419',has('design-system-profissional-v419','valid
 c('Falhas browser v420',has('fila-honesta-config-v420','queueHonestNote','validateImageQueueV420','chat-retry-v420','truncados-v420','sessão Kaggle')&&!read('app/src/index.css').includes('.sm-composer > div:last-child { flex-wrap: nowrap')&&read('app/src/index.css').includes('flex-wrap: wrap !important')&&read('docs/V420-FALHAS-BROWSER.md').includes('Enviar'));
 c('Composer landscape menus v421',has('composer-landscape-menus-v421','validateResponsiveV421','sm-composer-bar','sm-gallery-grid','orientationchange')&&read('app/src/index.css').includes('body.kb-open .sm-app-nav')&&read('docs/V421-COMPOSER-LANDSCAPE-MENUS.md').includes('landscape'));
 c('Composer lateral pequeno v422',has('composer-lateral-pequeno-v422','validateComposerLateralV422')&&read('docs/V422-COMPOSER-LATERAL.md').includes('780px'));
+c('Portrait galeria videos desenho continuar v423',has('portrait-galeria-videos-desenho-continuar-v423','validatePortraitV423','sm-videos-pipeline','sm-drawing-root')&&read('docs/V423-PORTRAIT-GALERIA-VIDEOS-DESENHO.md').includes('Composer'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
+
 
 

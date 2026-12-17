@@ -140,3 +140,6 @@ export function validateResponsiveV421(): boolean {
 
 export const composerLateralV422 = 'composer-lateral-pequeno-v422';
 export function validateComposerLateralV422(): boolean { return composerLateralV422.includes('v422'); }
+
+export const portraitV423 = 'portrait-galeria-videos-desenho-continuar-v423';
+export function validatePortraitV423(): boolean { return portraitV423.includes('v423') && TOUCH_TARGET_DP >= 48; }
