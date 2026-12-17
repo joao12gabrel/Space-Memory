@@ -441,3 +441,14 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
 @media (orientation: landscape) and (min-width: 900px) and (max-height: 700px) {
   .sm-gallery-grid { grid-template-columns: repeat(5, minmax(0,1fr)) !important; }
 }
+
+/* composer-lateral-pequeno-v422: landscape composer mais pequeno,
+   botoes e abas sempre visiveis sem comer o ecra. */
+@media (orientation: landscape) and (min-width: 600px) and (max-height: 700px) {
+  .sm-composer { max-width: 780px !important; margin-inline: auto; padding: .35rem !important; border-radius: 1.25rem !important; }
+  .sm-composer-input { min-height: 36px !important; max-height: 48px !important; padding-block: .3rem !important; font-size: 14px !important; }
+  .sm-composer-bar > button { min-height: 40px !important; }
+  .sm-composer-bar > button[aria-label] { min-width: 40px !important; }
+  .sm-composer-bar > button:not([aria-label]) { font-size: 10px; padding-inline: .45rem; }
+  .sm-app-nav button { min-height: 48px !important; visibility: visible !important; opacity: 1 !important; }
+}

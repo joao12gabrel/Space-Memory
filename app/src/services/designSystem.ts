@@ -137,3 +137,6 @@ export const responsiveV421 = 'composer-landscape-menus-v421';
 export function validateResponsiveV421(): boolean {
   return responsiveV421.includes('v421') && keyboardOpenFor(false, 412, 412, 412) === false;
 }
+
+export const composerLateralV422 = 'composer-lateral-pequeno-v422';
+export function validateComposerLateralV422(): boolean { return composerLateralV422.includes('v422'); }
