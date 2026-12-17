@@ -266,3 +266,36 @@ export function validateLcmRapidoV391(): boolean {
 export const diretaV392Version = 'imagem-direta-aberta-v392';
 export const DIRECT_IMAGE_ROUTE = { model:'stable-diffusion-xl-base-v10', licence:'SDXL CreativeML OpenRAIL++-M', fallback:'AI Horde anónimo (modelos abertos)', kaggleDefault:false } as const;
 export function validateDiretaV392(): boolean { return diretaV392Version.includes('v392') && DIRECT_IMAGE_ROUTE.kaggleDefault===false && DIRECT_IMAGE_ROUTE.model.includes('sdxl')===false; }
+
+/** v393: prompt gato gerou/mostrou cão. Valida sujeito PT->EN antes de
+ *  enviar: se a tradução perdeu/trocou o sujeito, reconstrói prompt
+ *  determinístico com o sujeito certo à frente. Sem segunda melhoria. */
+export const diretaV393Version = 'imagem-direta-prompt-validado-v393';
+const SUBJECTS: Array<{pt:RegExp; en:string; notEn?:RegExp}> = [
+  {pt:/\bgato\b/i, en:'a cute domestic cat', notEn:/\bdog\b/i},
+  {pt:/\bc[ãa]o\b/i, en:'a cute domestic dog', notEn:/\bcat\b/i},
+  {pt:/\bcavalo\b/i, en:'a horse'}, {pt:/\bp[áa]ssaro\b/i, en:'a bird'},
+  {pt:/\bpeixe\b/i, en:'a fish'}, {pt:/\bcarro\b/i, en:'a car'},
+  {pt:/\bel[ée]trico\b/i, en:'a Lisbon tram'}, {pt:/\bbarco\b/i, en:'a boat'},
+  {pt:/\bcasa\b/i, en:'a house'}, {pt:/\bmulher\b/i, en:'a woman'},
+  {pt:/\bhomem\b/i, en:'a man'}, {pt:/\bcrian[çc]a\b/i, en:'a child'},
+];
+export function validateDirectPrompt(original: string, improved: string): { prompt: string; corrected: boolean } {
+  const orig = original.trim(); const imp = improved.trim();
+  const subj = SUBJECTS.find((x) => x.pt.test(orig)) || SUBJECTS.find((x) => new RegExp('\\b'+x.en.split(' ').pop()+'\\b','i').test(orig));
+  if (!subj) return { prompt: imp || orig, corrected: false };
+  const enWord = subj.en.split(' ').pop()!;
+  const hasSubject = new RegExp('\\b'+enWord+'\\b','i').test(imp);
+  const hasWrong = subj.notEn ? subj.notEn.test(imp) : false;
+  if (hasSubject && !hasWrong) return { prompt: imp, corrected: false };
+  // Tradução trocou/perdeu o sujeito: sujeito certo à frente, resto limpo do errado.
+  const cleaned = imp.replace(subj.notEn || /$^/, '').replace(/\s{2,}/g,' ').trim();
+  return { prompt: `${subj.en}, ${cleaned && cleaned.length>15 ? cleaned : 'close-up portrait, soft natural light, photorealistic, highly detailed'}`, corrected: true };
+}
+export function validateDiretaV393(): boolean {
+  const cat = validateDirectPrompt('um gato sentado', 'a cute domestic dog sitting gracefully, close-up portrait');
+  const ok = validateDirectPrompt('um gato sentado', 'a cute domestic cat sitting gracefully, close-up portrait');
+  const dog = validateDirectPrompt('um cão a correr', 'a dog running in a park');
+  return diretaV393Version.includes('v393') && cat.corrected && /\bcat\b/i.test(cat.prompt) && !/\bdog\b/i.test(cat.prompt)
+    && !ok.corrected && !dog.corrected;
+}

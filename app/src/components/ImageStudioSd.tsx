@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { AppSettings, GalleryItem } from '../types/spaceMemory';
 import { generateRealImageFree } from '../services/aiRouter'; // v392 rota direta aberta sem Kaggle/token
-import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_FORMATS, SD_MODELS, sdModel, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, validateDirectPrompt, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -9,7 +9,7 @@ interface InboxImage { id: string; request_id?: string; title?: string; prompt?:
 /** v385 SD integrado nas Imagens/Galeria existentes (sem área nova): ideia adaptada (prompt EN, negativo,
  *  formatos, CFG, seed, SD1.5 20 passos Euler a) sem copiar o site.
  *  Gera no Kaggle/Colab do Joao e volta pelo recetor para a Galeria. */
-export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference, submitSignal = 0, onCreated }: {
+export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, onPromptChange, onImprove, reference, onClearReference, submitSignal = 0, onCreated, onSendToChat }: {
   settings: AppSettings; inbox?: VideoInboxConfig; projectId: string; prompt: string;
   reference?: { name: string; dataUrl: string } | null; onClearReference?: () => void;
   onPromptChange?: (p: string) => void;
@@ -17,6 +17,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   onImport?: (items: GalleryItem[]) => void;
   /** v388: Enter/seta do compositor único cria o pedido SD. */
   submitSignal?: number; onCreated?: () => void;
+  onSendToChat?: (item: GalleryItem) => void; // v393 enviar imagem para o chat
 }) {
   const [negative, setNegative] = useState(SD_NEGATIVE_DEFAULT);
   const [format, setFormat] = useState<SdFormatId>('quadrado');
@@ -28,6 +29,10 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const [improving, setImproving] = useState(false);
   const [strength, setStrength] = useState(0.55);
   const [lastResult, setLastResult] = useState<GalleryItem | null>(null); // v387 resultado direto para ver
+  const lastPromptRef = useRef('');
+  useEffect(() => { // v393: imagem antiga nunca fica sob prompt novo
+    if (lastResult && prompt.trim() && prompt.trim() !== lastPromptRef.current) setLastResult(null);
+  }, [prompt]); // eslint-disable-line
   const busyRef = useRef(false);
   const ready = !!inbox && videoInboxConfigured(inbox);
   const persist = (r: SdImageRequest[]) => { setRequests(r); saveSdRequests(r); };
@@ -71,23 +76,39 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
     return () => clearInterval(t); }, [ready]); // eslint-disable-line
 
   const [directBusy, setDirectBusy] = useState(false);
-  const generateDirect = async () => {
-    if (!prompt.trim() || directBusy) return;
-    if (reference) { create(); return; } // imagem->imagem continua notebook opcional
-    setDirectBusy(true); setMsg('🎨 A gerar já — modelo aberto SDXL direto da internet, sem Kaggle nem token…');
+  const queueRef = useRef<string[]>([]); const [queueCount, setQueueCount] = useState(0); // v393 fila várias imagens
+  const processQueue = async () => {
+    if (directBusyRef.current) return;
+    const asked = queueRef.current.shift(); setQueueCount(queueRef.current.length);
+    if (!asked) return;
+    directBusyRef.current = true; setDirectBusy(true); setLastResult(null);
+    setMsg(`🎨 A gerar já (${queueRef.current.length} em espera) — modelo aberto SDXL direto, sem Kaggle nem token…`);
     try {
-      const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null;
-      const out = parseSdImproved(ai?.text || '', prompt.trim());
-      const res = await generateRealImageFree(`${out.prompt}. Avoid: ${negative || out.negative}`, settings, (st) => setMsg(st));
-      const item: GalleryItem = { id: `img_direta_${Date.now()}`, projectId, prompt: out.prompt, name: prompt.trim().slice(0, 60),
+      const ai = onImprove ? await onImprove(asked).catch(() => null) : null;
+      const out = parseSdImproved(ai?.text || '', asked);
+      const checked = validateDirectPrompt(asked, out.prompt); // v393 sujeito validado
+      const finalPrompt = checked.prompt;
+      lastPromptRef.current = asked;
+      setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}`);
+      const res = await generateRealImageFree(finalPrompt, settings, (st) => setMsg(st), undefined, undefined, { skipEnhance: true });
+      const item: GalleryItem = { id: `img_direta_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, projectId, prompt: res.promptUsed || finalPrompt, name: asked.slice(0, 60),
         mode: 'real', provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-        sourceKind: 'generated', tags: ['direta-v392','sdxl-aberto'], description: `Gerada direto: ${res.provider} · sem Kaggle/token`,
+        sourceKind: 'generated', tags: ['direta-v393','sdxl-aberto'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
         license: 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' };
       setLastResult(item); onImport?.([item]);
-      setMsg('✅ Imagem gerada e guardada na Galeria. Valida Fixe/Não fixe no cartão.');
-      onCreated?.();
-    } catch (e) { setMsg(`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — tenta outra vez (rota grátis tem limite por minuto).`); }
-    finally { setDirectBusy(false); }
+      setMsg(queueRef.current.length ? `✅ Imagem na Galeria. A gerar a próxima da fila (${queueRef.current.length})…` : '✅ Imagem nova gerada e guardada na Galeria. Podes pedir outra já.');
+    } catch (e) { setMsg(`❌ Não gerou: ${e instanceof Error ? e.message : 'erro'} — a fila continua para a próxima.`); }
+    finally { directBusyRef.current = false; setDirectBusy(false); if (queueRef.current.length) void processQueue(); }
+  };
+  const directBusyRef = useRef(false);
+  const generateDirect = () => {
+    const asked = prompt.trim();
+    if (!asked) return;
+    if (reference) { create(); return; } // imagem->imagem continua notebook opcional
+    queueRef.current.push(asked); setQueueCount(queueRef.current.length);
+    onCreated?.(); // limpa compositor já: podes escrever a próxima imagem
+    setMsg(queueRef.current.length > 1 || directBusyRef.current ? `⏳ Na fila (${queueRef.current.length}) — gera uma a uma, sem bloquear. Escreve já a próxima.` : '🎨 Pedido aceite — a gerar…');
+    void processQueue();
   };
   const create = () => {
     if (!prompt.trim()) return;
@@ -102,7 +123,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   };
 
   const submitRef = useRef(0);
-  useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; void generateDirect(); } }, [submitSignal]); // v388 Enter cria pedido SD
+  useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; generateDirect(); } }, [submitSignal]); // v388 Enter cria pedido SD
 
   const pending = requests.filter((r) => r.status !== 'pronto');
   const downloadBatch = () => {
@@ -120,15 +141,17 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   };
   return (
     <section aria-label="SD open source nas Imagens" className="sm-sd-v391 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
-      <div className="min-h-[48px] flex items-center justify-between gap-2">
-        <span className="text-base font-black text-zinc-50">🎨 Criar imagem</span>
-        <span className="text-[11px] font-bold text-emerald-300 text-right">⚡ Direto · SDXL aberto · sem token</span>
+      <div className="min-h-[48px] flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <span className="text-base font-black text-zinc-50 whitespace-nowrap">🎨 Criar imagem</span>
+        <span className="text-[11px] font-bold text-emerald-300">⚡ Direto · SDXL aberto · sem token</span>
       </div>
         <div className="mt-3 space-y-3">
           {lastResult && <figure className="rounded-2xl overflow-hidden border border-emerald-400/40 bg-black/50">
-            <img src={lastResult.imageUrl} alt={lastResult.prompt} className="w-full max-h-[52dvh] object-contain" />
-            <figcaption className="px-3 py-2 text-xs font-bold text-emerald-200">✅ Imagem nova — já está na Galeria, em destaque. Valida Fixe/Não fixe no cartão.</figcaption>
+            <img src={lastResult.imageUrl} alt={lastResult.prompt} className="w-full aspect-square object-cover" />
+            <figcaption className="px-3 py-2 text-xs text-emerald-200"><b>✅ Imagem nova</b> — já está na Galeria, em destaque.<br /><span className="text-zinc-300">Prompt usado: “{lastResult.prompt.slice(0, 140)}”</span></figcaption>
+            {onSendToChat && <button type="button" onClick={() => onSendToChat(lastResult)} className="w-full min-h-[52px] bg-emerald-400 text-zinc-950 text-sm font-black">💬 Enviar para o chat</button>}
           </figure>}
+          {directBusy && !lastResult && <div className="rounded-2xl border border-white/10 bg-black/40 aspect-square flex items-center justify-center text-sm font-bold text-zinc-300 animate-pulse">🎨 A gerar imagem nova…</div>}
           {reference && <div className="flex items-center gap-2 rounded-xl bg-black/40 border border-white/12 p-2">
             <img src={reference.dataUrl} alt={reference.name} className="w-14 h-14 rounded-lg object-cover shrink-0" />
             <div className="flex-1 min-w-0"><p className="text-xs font-black text-fuchsia-100">Imagem → imagem: recriar igual ou mudar</p>
@@ -155,7 +178,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <input type="number" value={seed} onChange={(e) => setSeed(normalizeSeed(Number(e.target.value)))} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <button type="button" disabled={!prompt.trim() || directBusy} onClick={() => void generateDirect()} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? 'A gerar…' : '▶ Gerar imagem já (direto)'}</button>
+            <button type="button" disabled={!prompt.trim()} onClick={generateDirect} className="min-h-[52px] rounded-xl bg-emerald-400 text-zinc-950 text-sm font-black disabled:opacity-40">{directBusy ? `▶ Pedir outra (fila ${queueCount})` : '▶ Gerar imagem já (direto)'}</button>
             <button type="button" disabled={!ready || busy} onClick={() => void checkInbox(true)} className="min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-40">{busy ? 'A procurar…' : 'Procurar imagens novas'}</button>
           </div>
           {!ready && <p className="text-[11px] text-amber-200">Recetor por configurar (Definições → Recetor): sem ele, importa imagem.png à mão na Galeria.</p>}

@@ -67,6 +67,7 @@ interface ImagesViewProps {
   onEditFeedback?: (item: GalleryItem, ok: boolean, note: string) => void;
   onOpenGameStudio?: () => void;
   onImproveSdPrompt?: (pt: string) => Promise<{ text: string; label: string } | null>; // sd-prompt-pt-en-v386
+  onSendImageToChat?: (item: GalleryItem) => void; // v393
   openDrawingSignal?: number; // v331 // ai-sandbox-compilar-testar-v198
 }
 
@@ -102,6 +103,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onOpenGameStudio,
   openDrawingSignal,
   onImproveSdPrompt,
+  onSendImageToChat,
   onMoveItemToProject,
   onNaturalEdit,
   onEditFeedback,
@@ -443,7 +445,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />
               </button>
             </div>
-            <ImageStudioSd settings={settings} prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} submitSignal={sdSubmitSignal} onCreated={() => { setPrompt(''); setReferenceImage(null); }} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} />
+            <ImageStudioSd settings={settings} prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} submitSignal={sdSubmitSignal} onCreated={() => { setPrompt(''); setReferenceImage(null); }} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} onSendToChat={onSendImageToChat} />
           </div>
         </div>
       </div>

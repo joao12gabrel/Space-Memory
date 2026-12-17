@@ -6,7 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
-import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply } from './services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
@@ -1384,15 +1384,16 @@ export default function App() {
       if (!chatSd.fromImage) {
         // v392: gera JÁ direto (SDXL aberto/AI Horde), sem Kaggle/token, cai na Galeria.
         try {
-          const res = await generateRealImageFree(`${improved.prompt}. Avoid: ${improved.negative}`, settings, (st) => setThinkingStatus(st));
-          const item = { id: `img_direta_${Date.now()}`, projectId, prompt: improved.prompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
+          const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
+          const res = await generateRealImageFree(checkedChat.prompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
+          const item = { id: `img_direta_${Date.now()}`, projectId, prompt: res.promptUsed || checkedChat.prompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
             provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-            sourceKind: 'generated' as const, tags: ['direta-v392','sdxl-aberto'], description: `Gerada direto no chat: ${res.provider}`,
+            sourceKind: 'generated' as const, tags: ['direta-v393','sdxl-aberto'], description: `Gerada direto no chat: ${res.provider}`,
             license: 'SDXL CreativeML OpenRAIL++-M (modelo aberto)', learningStatus: 'pending' as const };
           void handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-            providerLabel: 'Imagem gerada · direto', content: `✅ Imagem gerada já (${res.provider}) e guardada na **Galeria** — abre **Imagens** para veres em destaque. Prompt: “${improved.prompt}”`,
+            providerLabel: 'Imagem gerada · direto', content: `✅ Imagem gerada já (${res.provider}) e guardada na **Galeria** — abre **Imagens** para veres em destaque. Prompt usado: “${res.promptUsed || checkedChat.prompt}”`,
             suggestions: ['abre a aba Imagens', 'cria uma imagem de um elétrico em Lisboa, paisagem'],
           }]);
         } catch (e) {
@@ -3198,7 +3199,9 @@ export default function App() {
   };
 
   const handleImportGalleryItems = async (items: GalleryItem[]) => {
-    if (imageBusyRef.current) { setImageProgress('Já há uma imagem a gerar/aprender — espera ou cancela.'); return; }
+    if (imageBusyRef.current) { // v393: nunca perder imagem nova por aprendizagem anterior
+      setGallery((prev) => capGalleryItems([...items, ...prev])); setHighlightedImageId(items[0]?.id || null); return;
+    }
     imageBusyRef.current = true;
     const imageRun = ++imageRunRef.current;
     if (!items.length) return;
@@ -3568,6 +3571,15 @@ export default function App() {
             onRenameItem={(id, name) => { setGallery((prev) => prev.map((g) => g.id === id ? { ...g, name } : g)); addLessonSilently({ category: 'style', sentiment: 'positive', summary: `João deu o nome “${name}” a uma imagem da galeria (pesquisável por esse nome).`, context: `Nome da imagem: ${name}` }); }}
             onImportFiles={(files) => void handleImportFilesToGallery(files)}
           onImportGalleryItems={(items) => void handleImportGalleryItems(items)}
+            onSendImageToChat={(item) => { // v393 imagem da Galeria -> conversa ativa
+              mutateProjectConversation(activeProject.id, activeConversation.id, (msgs) => [...msgs, {
+                id: `msg_${Date.now()}_img`, role: 'assistant' as const, createdAt: Date.now(),
+                providerLabel: 'Imagem gerada · Galeria',
+                content: `🖼️ Aqui está a imagem que geraste: “${item.name || item.prompt.slice(0, 80)}” (também está na **Galeria**).`,
+                generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real', projectId: item.projectId || activeProject.id },
+              }]);
+              setActiveTab('chat');
+            }}
             onOpenGameStudio={() => setActiveTab('chat')} // ai-sandbox-compilar-testar-v198: GLB imagens->jogo
             onGenerate={handleGenerateImage}
             onCancelGenerate={handleCancelImageGeneration}

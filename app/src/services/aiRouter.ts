@@ -75,6 +75,7 @@ export interface RealImageResult {
   width: number;
   height: number;
   warning?: string;
+  promptUsed?: string; // v393 prompt exato enviado ao modelo
   attribution?: string; sourceUrl?: string; licensedFallback?: boolean; // v273
 }
 
@@ -1763,13 +1764,15 @@ async function generateRealImageFreeOnly(
   rawPrompt: string,
   settings: AppSettings,
   onProgress?: (status: string) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  skipEnhance = false // v393: prompt já validado não é re-melhorado (sujeito não muda)
 ): Promise<RealImageResult> {
   const errors: string[] = [];
   // v326: API de texto melhora o prompt (curto, opcional); sem modelo ou
   // falha, o prompt original segue intacto — nunca bloqueia a geração.
   let prompt = rawPrompt;
   try {
+    if (skipEnhance) throw new Error('skip');
     const { IMAGE_ENHANCE_SYSTEM } = await import('./imageAssist');
     const enhanced = await Promise.race([
       callStructuredModel(settings, { system: IMAGE_ENHANCE_SYSTEM, user: rawPrompt.slice(0, 500), timeoutMs: 8000, prefer: 'gemini' }),
@@ -1792,7 +1795,10 @@ async function generateRealImageFreeOnly(
 
   // v272 fila de imagem: sem espera duplicada Kavel+Render (mesmo servidor),
   // progresso com tempo decorrido e prazos por motor — nunca silêncio longo.
-  const engines = settings.imagePriority.filter((e, i, all) => !(e === 'render' && all.includes('kavel')) && all.indexOf(e) === i);
+  let engines = settings.imagePriority.filter((e, i, all) => !(e === 'render' && all.includes('kavel')) && all.indexOf(e) === i);
+  if (skipEnhance) { // v393 rota direta: OVH primeiro, AI Horde reserva sempre presente
+    engines = ['ovh', ...engines.filter((e) => e !== 'ovh' && e !== 'aihorde'), 'aihorde'];
+  }
   const queueStarted = Date.now();
   const queueNote = (label: string) => onProgress?.(`${label} · há ${Math.round((Date.now() - queueStarted) / 1000)}s na fila grátis (podes cancelar; se falhar digo o erro, sem desenho programado)`);
   for (const engine of engines) {
@@ -1803,20 +1809,35 @@ async function generateRealImageFreeOnly(
     if (engine === 'ovh') {
       // OVH SDXL grátis sem chave, direto do telemóvel (quota por IP do Joao).
       queueNote('A gerar imagem real grátis via OVH (1ª rota, até ~75s)');
-      try {
-        const res = await fetchWithTimeout('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: 'stable-diffusion-xl-base-v10', prompt, n: 1, size: '1024x1024', response_format: 'b64_json' }),
-        }, 75000, signal);
-        const data = await res.json().catch(() => ({} as any)) as any;
-        if (!res.ok) throw new Error(`OVH HTTP ${res.status} ${String(data?.message || data?.error?.message || '').slice(0,120)}`);
-        const item = data?.data?.[0] || {};
-        const imageUrl = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
-        if (!imageUrl) throw new Error('OVH sem imagem na resposta');
-        return imageDone({ imageUrl, provider: 'SDXL aberto via OVH grátis (direto, sem token)', width: 1024, height: 1024 });
-      } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
-        errors.push(err instanceof Error ? err.message : 'OVH indisponível');
+      // v393: limite anónimo 2/min — 429 espera e repete (não bloqueia à 2ª imagem)
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetchWithTimeout('https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/images/generations', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: 'stable-diffusion-xl-base-v10', prompt, n: 1, size: '1024x1024', response_format: 'b64_json' }),
+          }, 75000, signal);
+          const data = await res.json().catch(() => ({} as any)) as any;
+          if (res.status === 429 && attempt < 2) {
+            const waitS = attempt === 0 ? 32 : 62;
+            for (let left = waitS; left > 0; left -= 8) {
+              if (signal?.aborted) throw new DOMException('Geração cancelada.', 'AbortError');
+              onProgress?.(`⏳ Limite grátis por minuto — a esperar ${left}s e repito sozinho (não precisas fazer nada)…`);
+              await new Promise((r) => setTimeout(r, Math.min(8000, left * 1000)));
+            }
+            continue;
+          }
+          if (!res.ok) throw new Error(`OVH HTTP ${res.status} ${String(data?.message || data?.error?.message || '').slice(0,120)}`);
+          const item = data?.data?.[0] || {};
+          const imageUrl = item.b64_json ? `data:image/png;base64,${item.b64_json}` : item.url;
+          if (!imageUrl) throw new Error('OVH sem imagem na resposta');
+          return imageDone({ imageUrl, provider: 'SDXL aberto via OVH grátis (direto, sem token)', width: 1024, height: 1024, promptUsed: prompt });
+        } catch (err) {
+          if (err instanceof DOMException && err.name === 'AbortError' && signal?.aborted) throw err;
+          if (attempt === 2 || !(err instanceof Error) || !/429/.test(err.message)) {
+            errors.push(err instanceof Error ? err.message : 'OVH indisponível');
+            break;
+          }
+        }
       }
     }
 
@@ -2100,7 +2121,8 @@ async function generateMetaImagePaid(
   settings: AppSettings,
   onProgress?: (status: string) => void,
   signal?: AbortSignal,
-  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>
+  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>,
+  options?: { skipEnhance?: boolean } // v393
 ): Promise<RealImageResult> {
   if (!settings.metaImageEnabled) throw new Error('Meta Muse Image desligada nas Definições (opcional/paga).');
   if (!settings.metaImageKey.trim()) throw new Error('Meta Muse Image sem chave guardada; nada foi gasto.');
@@ -2172,7 +2194,8 @@ export async function generateRealImageFree(
   settings: AppSettings,
   onProgress?: (status: string) => void,
   signal?: AbortSignal,
-  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>
+  onConfirmPaid?: (info: PaidImageConfirmation) => boolean | Promise<boolean>,
+  options?: { skipEnhance?: boolean } // v393
 ): Promise<RealImageResult> {
   const metaReady = settings.metaImageEnabled && settings.metaImageKey.trim();
   if (metaReady && settings.metaImageMode === 'meta-first') {
@@ -2185,7 +2208,7 @@ export async function generateRealImageFree(
     }
   }
   try {
-    return await generateRealImageFreeOnly(prompt, settings, onProgress, signal);
+    return await generateRealImageFreeOnly(prompt, settings, onProgress, signal, !!options?.skipEnhance);
   } catch (freeErr) {
     if (!metaReady) throw freeErr;
     const freeDetails = freeErr instanceof RealImageError ? freeErr.details : [freeErr instanceof Error ? freeErr.message : 'rotas grátis falharam'];
