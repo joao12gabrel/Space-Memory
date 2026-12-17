@@ -9,6 +9,7 @@ import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, isPromptOnlyRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { getChatImageEngine, resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
 import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
+import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
@@ -1435,6 +1436,34 @@ export default function App() {
     }
 
     // v385: pedido SD explícito no chat cria pedido no Estúdio SD
+    // feedback-video-chat-v429: vídeo anexado -> feedback bom/mau/dicas/
+    // prompt melhorado, com frames + visão + transcrição se existir.
+    const videoAtt = attachments.find((a) => a.kind === 'video');
+    if (localCmdsEnabled && videoAtt && isVideoFeedbackRequest(text, true)) {
+      const frames = videoAtt.videoFrames?.length || (videoAtt.dataUrl ? 1 : 0);
+      setIsThinking(true); setThinkingStatus(`🎬 A ver ${frames} fotograma(s)${videoAtt.transcriptText ? ' e a ouvir a transcrição' : ''} do vídeo…`);
+      try {
+        const res = await sendChatMessage({
+          prompt: buildVideoFeedbackPrompt(text, { name: videoAtt.name, durationSec: videoAtt.durationSec, frames, transcript: videoAtt.transcriptText }),
+          history: priorHistory.slice(-6), attachments, rules: [], lessons: [],
+          settings: { ...settings, webSearchEnabled: false },
+          onStatus: (st) => setThinkingStatus(st),
+        });
+        const basis = `\n\n— Base honesta: ${frames} fotograma(s) extraído(s) no browser${videoAtt.transcriptText ? ' + transcrição Whisper do áudio' : ' · sem transcrição de áudio (sem chave Groq, vídeo grande ou sem fala detetada) — não avaliei som'}.`;
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: `Feedback vídeo · ${res.providerLabel || 'visão'}`,
+          content: `${res.content}${basis}`,
+          suggestions: ['melhora este prompt para vídeo', 'cria um vídeo a partir deste prompt'],
+        }]);
+      } catch (e) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Feedback vídeo · erro',
+          content: `❌ Não consegui analisar o vídeo agora (${e instanceof Error ? e.message : 'erro'}). Os fotogramas ficaram anexados — tenta outra vez; não vou fingir feedback sem ver.`,
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
     // chat-imagem-obrigatoria-v428: só prompt/dica — modelo real responde
     // com prompt copiável, SEM gerar imagem/vídeo.
     if (localCmdsEnabled && isPromptOnlyRequest(text)) {
