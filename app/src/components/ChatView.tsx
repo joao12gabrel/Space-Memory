@@ -212,6 +212,32 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 1 && cells.every((c) => /^:?-{3,}:?$/.test(c));
 }
 
+// copiar-prompt-chat-v428: tocar no bloco do prompt copia; botão
+// Copiar prompt; selecionar só parte do texto continua a funcionar
+// (clique só copia se não houver seleção ativa).
+export async function copyText428(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } catch { return false; }
+  }
+}
+const PromptCopyBlock: React.FC<{ prompt: string }> = ({ prompt }) => {
+  const [copied, setCopied] = React.useState(false);
+  const copy = async () => { if (await copyText428(prompt)) { setCopied(true); window.setTimeout(() => setCopied(false), 1800); } };
+  return (
+    <div data-copy-prompt="copiar-prompt-chat-v428" role="button" tabIndex={0} aria-label="Prompt — toca para copiar"
+      onClick={() => { if (!window.getSelection()?.toString()) void copy(); }}
+      onKeyDown={(e) => { if (e.key === 'Enter') void copy(); }}
+      className="my-2 rounded-2xl border border-emerald-400/25 bg-emerald-500/8 px-3.5 py-3 cursor-pointer select-text">
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="text-[11px] font-black uppercase tracking-wide text-emerald-300">Prompt</span>
+        <button type="button" onClick={(e) => { e.stopPropagation(); void copy(); }} className="min-h-[40px] px-3 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-black select-none">{copied ? '✓ Copiado' : '📋 Copiar prompt'}</button>
+      </div>
+      <p className="text-[14px] leading-relaxed text-emerald-100 font-mono break-words select-text">{prompt}</p>
+      <p className="mt-1 text-[10px] text-zinc-500 select-none">{copied ? '✓ Copiado para a área de transferência' : 'Toca no bloco para copiar · pressiona para selecionar só parte'}</p>
+    </div>
+  );
+};
+
 const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
   const lines = text.split(/\r?\n/);
   const nodes: React.ReactNode[] = [];
@@ -274,6 +300,15 @@ const RichMarkdownBlock: React.FC<{ text: string }> = ({ text }) => {
     }
     if (/^(---+|___+|\*\*\*+)$/.test(line)) { flushList(`hr_${idx}`); nodes.push(<hr key={`hr_${idx}`} className="my-2 border-white/10" />); continue; }
 
+    if (/^\*{0,2}prompt usado:?\*{0,2}\s*(.*)$/i.test(line)) {
+      flushList(`prompt_${idx}`);
+      const first = line.replace(/^\*{0,2}prompt usado:?\*{0,2}\s*/i, '').replace(/^`+|`+$/g, '').trim();
+      const parts = first ? [first] : [];
+      while (idx + 1 < lines.length && lines[idx + 1].trim()) { idx++; parts.push(lines[idx].trim().replace(/^`+|`+$/g, '')); }
+      const promptText = parts.join(' ').replace(/\s{2,}/g, ' ').trim();
+      if (promptText) nodes.push(<PromptCopyBlock key={`prompt_${idx}`} prompt={promptText} />);
+      continue;
+    }
     const headingMatch = line.match(/^(#{1,6})\s+(.+)$/); // v240
     if (headingMatch) {
       flushList(`h_${idx}`);
@@ -569,9 +604,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
   return (
     <div data-message-id={msg.id} data-search-hit={searchActive ? 'active' : undefined} className={`flex ${isUser ? 'justify-end' : 'justify-start'} ${searchActive ? 'rounded-2xl ring-2 ring-amber-300/70 bg-amber-300/5 px-2 py-1 -mx-2' : ''}`}>
       <div
-        className={isUser
-          ? 'max-w-[88%] sm:max-w-[75%] rounded-[22px] px-4 py-2.5 bg-white/10 text-zinc-50'
-          : 'w-full min-w-0 text-zinc-100'}
+        className={`${isUser ? 'max-w-[88%] sm:max-w-[75%] rounded-[22px] px-4 py-2.5 bg-white/10 text-zinc-50' : 'w-full min-w-0 text-zinc-100'} select-text sm-chat-message`}
       >
         {msg.quote && (
           <div className="mb-2 px-2.5 py-1.5 rounded-lg bg-black/40 border-l-2 border-sky-400 text-[11px] text-zinc-400 line-clamp-2">
@@ -701,7 +734,7 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           return (
           <div className="mt-3 w-full max-w-[420px] rounded-2xl overflow-hidden bg-black/50 border border-white/10" aria-label="Imagem gerada no chat" aria-busy={gi.state==='gerando'}>
             {gi.state==='gerando' || !gi.url ? (
-              <div className="aspect-square w-full bg-zinc-800/80 animate-pulse flex flex-col items-center justify-center gap-2 px-4 text-center" role="status"><span className="text-3xl" aria-hidden>🎨</span><span className="text-sm font-black text-zinc-100">A criar imagem…</span><span className="text-xs text-zinc-400 line-clamp-2">“{gi.prompt}”</span></div>
+              <div className="aspect-square w-full bg-zinc-800/80 animate-pulse flex flex-col items-center justify-center gap-2 px-4 text-center" role="status"><span className="text-3xl" aria-hidden>🎨</span><span className="text-sm font-black text-zinc-100">{gi.queueRequestId ? '🎓 SDXL na fila Kaggle…' : 'A criar imagem…'}</span>{gi.queueRequestId && <span className="text-[11px] text-zinc-400">Aparece aqui no chat quando chegar</span>}<span className="text-xs text-zinc-400 line-clamp-2">“{gi.prompt}”</span></div>
             ) : gi.originalUrl ? (
               <div className="p-2.5 pb-0"><BeforeAfterCompare beforeUrl={gi.originalUrl} afterUrl={gi.url} name={gi.prompt} download /></div>
             ) : cands.length > 1 ? (
@@ -722,10 +755,12 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
             ) : (
               <img src={gi.url} alt={gi.prompt} referrerPolicy="no-referrer" loading="lazy" decoding="async" className="w-full aspect-square max-h-[52dvh] object-cover bg-zinc-800" />
             )}
+            <div className="px-2.5 pt-2 bg-[#0a0f0d] select-text"><p className="text-[10px] font-black uppercase tracking-wide text-emerald-300">Prompt usado</p><p className="text-[12px] leading-snug text-zinc-300 font-mono break-words select-text">{gi.prompt}</p></div>
             <div className="p-2.5 flex flex-wrap items-center gap-1.5 bg-[#0a0f0d]">
               <span className="text-[11px] text-emerald-300 font-medium mr-auto">
-                {gi.state==='gerando' ? '⏳ A gerar · miniatura a caminho' : gi.state==='erro' ? '❌ Não gerou · toca Gerar outra' : cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}{cands.find((c) => c.best)?.tags?.length ? ` · 🏷️ ${cands.find((c) => c.best)!.tags!.join(', ')}` : ''}{cands.find((c) => c.best)?.validation ? ` · ${cands.find((c) => c.best)!.validation!.status === 'matches' ? '✅ condiz com o pedido' : cands.find((c) => c.best)!.validation!.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}
+                {gi.state==='gerando' ? (gi.queueRequestId ? '⏳ SDXL pendente · aparece aqui + Galeria' : '⏳ A gerar · miniatura a caminho') : gi.state==='erro' ? '❌ Não gerou · toca Gerar outra' : cands.some((c) => c.saved) ? `📁 Guardada na Galeria · ${gi.folderName || 'Galeria'}` : '🖼️ No chat · escolhe guardar na Galeria'}{cands.find((c) => c.best)?.tags?.length ? ` · 🏷️ ${cands.find((c) => c.best)!.tags!.join(', ')}` : ''}{cands.find((c) => c.best)?.validation ? ` · ${cands.find((c) => c.best)!.validation!.status === 'matches' ? '✅ condiz com o pedido' : cands.find((c) => c.best)!.validation!.status === 'mismatch' ? '⚠️ não condiz bem' : '◐ por validar'}` : ''}
               </span>
+              <button type="button" data-copy-prompt="copiar-prompt-chat-v428" onClick={(e) => { const b = e.currentTarget; void copyText428(gi.prompt).then((ok) => { if (ok) { b.textContent = '✓ Copiado'; window.setTimeout(() => { b.textContent = '📋 Copiar prompt'; }, 1800); } }); }} className="min-h-[48px] px-3 rounded-xl bg-white/10 text-zinc-100 text-xs font-semibold select-none">📋 Copiar prompt</button>
               {gi.state!=='gerando' && gi.url && !gi.originalUrl && <ExactDownloadButtons url={gi.url} name={gi.prompt} compact />}
               {cands.length === 1 && gi.state!=='gerando' && gi.url && !gi.originalUrl && (
                 <>

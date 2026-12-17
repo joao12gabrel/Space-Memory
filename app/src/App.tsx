@@ -6,9 +6,10 @@ import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v1
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
 import { loadVideoClips } from './services/videoStudio';
-import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
-import { resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
+import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, isPromptOnlyRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
+import { getChatImageEngine, resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
 import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
+import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
 import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
@@ -619,6 +620,59 @@ export default function App() {
       })
     );
   };
+
+  // chat-imagem-obrigatoria-v428: SDXL pendente no chat — importa a
+  // inbox mesmo estando na Conversa e preenche a bolha quando chega
+  // (antes só entrava na Galeria e o chat ficava só com texto).
+  const chatInboxBusyRef = useRef(false);
+  const projectsRef428 = useRef(projects); projectsRef428.current = projects;
+  const galleryRef428 = useRef(gallery); galleryRef428.current = gallery;
+  const settingsRef428 = useRef(settings); settingsRef428.current = settings;
+  useEffect(() => {
+    const tick = async () => {
+      if (document.hidden || chatInboxBusyRef.current) return;
+      const pending = projectsRef428.current.some((pr) => (pr.conversations || []).some((c) => c.messages.some((m) => m.generatedImage?.queueRequestId && m.generatedImage.state === 'gerando')));
+      if (!pending) return;
+      const st = settingsRef428.current;
+      if (!st.renderApiUrl?.trim() || !st.renderToken?.trim()) return;
+      chatInboxBusyRef.current = true;
+      try {
+        const items = await importImageInbox({ serverUrl: st.renderApiUrl, token: st.renderToken }, activeProjectId, galleryRef428.current.map((g) => g.id));
+        if (items.length) setGallery((prev) => capGalleryItems([...items.filter((i) => !prev.some((g) => g.id === i.id)), ...prev]));
+      } catch { /* recetor a acordar: tenta no próximo ciclo */ }
+      finally { chatInboxBusyRef.current = false; }
+    };
+    void tick();
+    const iv = window.setInterval(() => { void tick(); }, 12000);
+    return () => window.clearInterval(iv);
+  }, [activeProjectId]);
+  useEffect(() => {
+    // Chegou à Galeria com tag fila:<requestId> -> mesma imagem na bolha.
+    const byQueue = new Map(gallery.flatMap((g) => (g.tags || []).filter((t) => t.startsWith('fila:')).map((t) => [t.slice(5), g] as const)));
+    if (!byQueue.size) return;
+    setProjects((prev) => {
+      let changed = false;
+      const next = prev.map((pr) => {
+        const convs = (pr.conversations || []).map((c) => {
+          const msgs = c.messages.map((m) => {
+            const gi = m.generatedImage;
+            if (!gi?.queueRequestId || gi.state !== 'gerando') return m;
+            const item = byQueue.get(gi.queueRequestId);
+            if (!item) return m;
+            changed = true;
+            return { ...m, providerLabel: 'Imagem gerada · SDXL no chat',
+              content: `✅ **SDXL chegou** — imagem aqui no chat e guardada na **Galeria** (${item.provider}). Diz **Fixe** ou **Não fixe** para aprender.`,
+              generatedImage: { ...gi, id: item.id, url: item.imageUrl, prompt: item.prompt, saved: true, state: 'pronta' as const, provider: item.provider, width: item.width, height: item.height } };
+          });
+          return msgs.some((m, i) => m !== c.messages[i]) ? { ...c, messages: msgs } : c;
+        });
+        if (!convs.some((c, i) => c !== (pr.conversations || [])[i])) return pr;
+        const active = convs.find((c) => c.id === pr.activeConversationId) ?? convs[0];
+        return { ...pr, conversations: convs, messages: active?.messages || pr.messages };
+      });
+      return changed ? next : prev;
+    });
+  }, [gallery]);
 
   const handleCreateProject = (name: string) => {
     const id = `proj_${Date.now()}`;
@@ -1381,8 +1435,25 @@ export default function App() {
     }
 
     // v385: pedido SD explícito no chat cria pedido no Estúdio SD
+    // chat-imagem-obrigatoria-v428: só prompt/dica — modelo real responde
+    // com prompt copiável, SEM gerar imagem/vídeo.
+    if (localCmdsEnabled && isPromptOnlyRequest(text)) {
+      setIsThinking(true); setThinkingStatus('✍️ A melhorar o prompt (sem gerar imagem)…');
+      try {
+        const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 20000,
+          system: 'És especialista em prompts para imagem, vídeo e conteúdo. Responde em português europeu, curto e prático: 2-4 dicas rápidas e depois EXATAMENTE o formato:\nPrompt usado:\n<prompt final pronto a copiar, numa linha ou parágrafo>\nNão digas que geraste imagem/vídeo; isto é só o prompt.',
+          user: text }).catch(() => null);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Prompt · sem gerar',
+          content: ai?.text?.trim() ? ai.text.trim() : '❌ Não consegui melhorar o prompt agora (modelos ocupados). Tenta outra vez daqui a pouco — não gerei nenhuma imagem.',
+          suggestions: ['cria uma imagem de um gato', 'dá-me um prompt para vídeo de um gato a correr'],
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
     const sdImgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
-    const chatSd = localCmdsEnabled ? parseChatSdRequest(text, { hasImageAttachment: !!sdImgAtt }) : null; // imagens-layout-limpo-v387
+    const imageContext428 = /(cria|crie|gera|gere|imagem|foto|animal selvagem|melhoria sdxl|gerar imagem)/i.test(`${activeConversation.title} ${priorHistory.slice(-6).map((m) => m.content).join(' ')}`); // chat-imagem-obrigatoria-v428 «homem» em contexto
+    const chatSd = localCmdsEnabled ? parseChatSdRequest(text, { hasImageAttachment: !!sdImgAtt, contextImage: imageContext428 || getChatImageEngine() !== 'flux' }) : null; // imagens-layout-limpo-v387
     if (chatSd) {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
@@ -1396,7 +1467,7 @@ export default function App() {
       // SDXL mesmo com foto anexada / última da Galeria; original intacta.
       const sdxlImprove = /(melhor\w*|corrige|empurr\w*)/i.test(text) && /(sdxl|a nossa|kaggle)/i.test(text);
       const imgEngine = sdxlImprove ? 'kaggle' : chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
-      let queueNote = '';
+      let queueNote = ''; let sdxlQueuedId = ''; // chat-imagem-obrigatoria-v428
       if (imgEngine === 'kaggle' || imgEngine === 'ambas') {
         const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
         saveSdRequests([req, ...loadSdRequests()]);
@@ -1412,6 +1483,7 @@ export default function App() {
                 ? { ...buildSdxlImproveRequest({ id: 'chat-anexo', prompt: improved.prompt, name: chatSd.prompt }), sourceId: undefined, sourceTitle: chatSd.prompt }
                 : { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, model: 'sdxl', title: chatSd.prompt });
         } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
+        sdxlQueuedId = queued?.id || '';
         queueNote = queueHonestNote(queued ? 'queued' : queueError ? 'error' : 'not-configured', queueError);
         if (imgEngine === 'kaggle') {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
@@ -1419,6 +1491,7 @@ export default function App() {
             providerLabel: 'Imagem · a nossa (Kaggle SDXL)',
             content: sdxlImprove ? `🎓 **Melhorar com SDXL** (Kaggle, sem gastar FLUX): nova geração a partir do prompt/metadados, original intacta e resultado ligado a ela na Galeria. Honesto: ainda não é edição img2img dos mesmos píxeis.\n\n${queueNote}` : `🎨 Só **a nossa** (SDXL no Kaggle), sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
             suggestions: ['abre a aba Imagens', 'cria um gato com as duas'],
+            generatedImage: { id: queued?.id || `sdxl_${Date.now()}`, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: queued ? 'gerando' as const : 'erro' as const, queueRequestId: queued?.id, engine: 'kaggle' as const, provider: 'SDXL · Kaggle (aluno)' },
           }]);
           return;
         }
@@ -1443,17 +1516,25 @@ export default function App() {
             sourceKind: 'generated' as const, tags: ['chat-v406','cloudflare','workers-ai'], description: `Gerada no chat principal: ${res.provider}`,
             license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
-          mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
+          mutateProjectConversation(projectId, convId, (msgs) => [...msgs.map((m) => m.id !== pendingId ? m : {
             ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.${queueNote ? `\n\n${queueNote}` : ''}`,
             generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real' as const, projectId, saved: true, state: 'pronta' as const, provider: res.provider, width: res.width, height: res.height },
             suggestions: ['cria um gato astronauta na lua', 'cria uma imagem de um elétrico em Lisboa'],
-          }));
+          }), ...(imgEngine === 'ambas' ? [{
+            id: `msg_${Date.now()}_sdxl`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Imagem · SDXL pendente',
+            content: sdxlQueuedId ? '🎓 **SDXL (a nossa)** está na fila Kaggle — quando chegar, a imagem aparece **aqui nesta bolha** e na Galeria, para comparares com o FLUX acima.' : `🎓 **SDXL (a nossa)** ainda não foi para a fila. ${queueNote}`,
+            generatedImage: { id: sdxlQueuedId || `sdxl_${Date.now()}`, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: sdxlQueuedId ? 'gerando' as const : 'erro' as const, queueRequestId: sdxlQueuedId || undefined, engine: 'kaggle' as const, provider: 'SDXL · Kaggle (aluno)' },
+          }] : [])]);
         } catch (e) {
-          mutateProjectConversation(projectId, convId, (msgs) => msgs.map((m) => m.id !== pendingId ? m : {
+          mutateProjectConversation(projectId, convId, (msgs) => [...msgs.map((m) => m.id !== pendingId ? m : {
             ...m, providerLabel: 'Imagem · erro', content: `❌ Não gerou agora: ${e instanceof Error ? e.message : 'erro'} — toca **Gerar outra** para repetir o mesmo prompt.`,
             generatedImage: { id: pendingId, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: 'erro' as const },
             suggestions: [`cria uma imagem de ${chatSd.prompt}`],
-          }));
+          }), ...(imgEngine === 'ambas' && sdxlQueuedId ? [{
+            id: `msg_${Date.now()}_sdxl`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Imagem · SDXL pendente',
+            content: '🎓 O FLUX falhou, mas o **SDXL (a nossa)** está na fila Kaggle — quando chegar aparece **aqui** e na Galeria.',
+            generatedImage: { id: sdxlQueuedId, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: 'gerando' as const, queueRequestId: sdxlQueuedId, engine: 'kaggle' as const, provider: 'SDXL · Kaggle (aluno)' },
+          }] : [])]);
         }
         return;
       }

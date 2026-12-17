@@ -149,7 +149,7 @@ export function validateSdBatchNotebook(): boolean {
  *  de…» vai para o SD; com foto anexada, «recria esta imagem / muda o
  *  fundo…» vai imagem→imagem. Pesquisa de referências («procura
  *  imagens de…») e perguntas continuam fora. */
-export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: boolean }): { prompt: string; format: SdFormatId; fromImage?: boolean } | null {
+export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: boolean; contextImage?: boolean }): { prompt: string; format: SdFormatId; fromImage?: boolean } | null {
   const t = text.trim();
   if (/^(o que|como|porqu[eê]|quando|qual|procura|pesquisa|busca|mostra-me imagens|quero ver imagens)/i.test(t)) return null;
   const format: SdFormatId = /retrato|vertical|9:16/i.test(t) ? 'retrato' : /paisagem|horizontal|16:9/i.test(t) ? 'paisagem' : 'quadrado';
@@ -166,17 +166,30 @@ export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: b
       .replace(/\b(com|pelo|no|na)\s+(o\s+|a\s+)?(sdxl|nossa|kaggle)\b/gi, ''));
     return { prompt: rest && rest.length > 3 ? rest : 'melhora esta imagem', format, fromImage: !!opts?.hasImageAttachment };
   }
-  const explicit = /(stable diffusion|\bSD1\.5\b|est[úu]dio (de )?imagem|gera(r)? (uma )?imagem (no|com|pelo) (SD|stable))/i.test(t);
-  const natural = /^(por favor[, ]*)?(cria|criar|gera|gerar|faz|fazer|desenha|desenhar|quero|queria)\s+(uma\s+|um\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\b/i.test(t)
-    || /^(por favor[, ]*)?(cria|gera|faz)\s+.{3,}\b(imagem|foto)\b/i.test(t)
+  // chat-imagem-obrigatoria-v428: «crie um homem» (formal), «imagem de
+  // um homem», «com o FLUX/SDXL» e sujeito curto em contexto de imagem
+  // («homem» depois de «Crie um animal selvagem») são pedidos de imagem
+  // — nunca caem no chat de texto a fingir que gerou.
+  const VERB = '(?:cria|crie|criar|gera|gere|gerar|faz|fa[çc]a|fazer|desenha|desenhe|desenhar|mostra|mostre)(?:-me|-nos)?';
+  const explicit = /(stable diffusion|\bSD1\.5\b|est[úu]dio (de )?imagem|gera(r)? (uma )?imagem (no|com|pelo) (SD|stable))/i.test(t)
+    || new RegExp(`\\b(com|no|na|pelo|pela|só com|so com)\\s+(o\\s+|a\\s+)?(flux|sdxl|kaggle|nossa)\\b`, 'i').test(t) && new RegExp(`^${VERB}\\b|\\b(imagem|foto)\\b`, 'i').test(t);
+  const natural = new RegExp(`^(por favor[, ]*)?${VERB}\\s+(uma\\s+|um\\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\\b`, 'i').test(t)
+    || new RegExp(`^(por favor[, ]*)?${VERB}\\s+.{3,}\\b(imagem|foto)\\b`, 'i').test(t)
+    || /^(imagem|foto|ilustra[çc][ãa]o|desenho)\s+(de|do|da|com|:)\s+.{2,}/i.test(t)
+    || (/^(por favor[, ]*)?(quero|queria)\s+(ver\s+)?(uma\s+|um\s+)(imagem|foto)\b/i.test(t))
     // v397 escrever normalmente no chat principal: «cria um gato»,
     // «faz um elétrico em Lisboa» também é imagem (nunca jogo/vídeo/texto).
-    || (/^(por favor[, ]*)?(cria|gera|faz|desenha)\s+(um|uma|o|a)\s+.{2,}/i.test(t)
-      && !/\b(jogo|v[íi]deo|texto|hist[óo]ria|poema|m[úu]sica|site|app|aplica[çc][ãa]o|projeto|conversa|lista|plano|mapa|c[óo]digo|programa)\b/i.test(t));
-  if (!explicit && !natural) return null;
-  const prompt = clean(t.replace(/^(por favor[, ]*)?(cria|criar|faz|fazer|gera|gerar|desenha|desenhar|quero|queria)\s+/i, '')
+    || (new RegExp(`^(por favor[, ]*)?${VERB}\\s+(um|uma|o|a)\\s+.{2,}`, 'i').test(t)
+      && !/\b(jogo|v[íi]deo|texto|hist[óo]ria|poema|m[úu]sica|site|app|aplica[çc][ãa]o|projeto|conversa|lista|plano|mapa|c[óo]digo|programa|explica[çc][ãa]o|resumo|pergunta|prompt|dica)\b/i.test(t));
+  const contextSubject = !!opts?.contextImage && t.split(/\s+/).length <= 10 && !/[?!.]$/.test(t)
+    && !/^(ol[áa]|oi|bom dia|boa tarde|boa noite|obrigad\w*|ok|sim|n[ãa]o|fixe|n[ãa]o fixe|continua|explica|porqu[eê]|como|o que|qual|quando|onde|quem)\b/i.test(t);
+  if (!explicit && !natural && !contextSubject) return null;
+  const prompt = clean(t.replace(new RegExp(`^(por favor[, ]*)?${VERB}\\s+`, 'i'), '')
+    .replace(/^(quero|queria)\s+(ver\s+)?/i, '')
     .replace(/^(uma\s+|um\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\s+(no|com|pelo|em|de|do|da|:)?\s*/i, '')
-    .replace(/^(stable diffusion|SD1\.5|SD|est[úu]dio( de imagem)?)\s*(de|com|:)?\s*/i, ''));
+    .replace(/^(stable diffusion|SD1\.5|SD|est[úu]dio( de imagem)?)\s*(de|com|:)?\s*/i, '')
+    .replace(/\b(só\s+|so\s+)?(com|no|na|pelo|pela)\s+(o\s+|a\s+)?(flux|sdxl|kaggle|nossa)\b/gi, '')
+    .replace(/\b(com\s+)?(as duas|ambas|ambos)\b/gi, ''));
   return prompt ? { prompt, format } : null;
 }
 export function sdChatReply(req: SdImageRequest): string {
@@ -326,4 +339,37 @@ export function validateChatImageV397(): boolean {
 export const imageFixesV398Version = 'imagem-falhas-teste-v398';
 export function validateImageFixesV398(): boolean {
   return imageFixesV398Version.includes('v398') && validateChatImageV397();
+}
+
+/** chat-imagem-obrigatoria-v428: pedido de imagem no chat gera e mostra
+ *  no chat (FLUX já, SDXL pendente→chegada, Ambas os dois) — nunca só
+ *  texto do modelo a fingir, nunca markdown quebrado. */
+export const chatImageV428Version = 'chat-imagem-obrigatoria-v428';
+export function validateChatImageV428(): boolean {
+  return chatImageV428Version.includes('v428')
+    && parseChatSdRequest('Crie uma imagem simples de um homem')?.prompt.includes('homem') === true
+    && parseChatSdRequest('crie-me uma foto de um gato')?.prompt.includes('gato') === true
+    && parseChatSdRequest('crie um homem')?.prompt.includes('homem') === true
+    && parseChatSdRequest('Crie um animal selvagem')?.prompt.includes('animal selvagem') === true
+    && parseChatSdRequest('imagem de um homem simples')?.prompt.includes('homem') === true
+    && parseChatSdRequest('cria um gato com o FLUX')?.prompt.includes('gato') === true
+    && parseChatSdRequest('gera uma imagem com SDXL de uma banana')?.prompt.includes('banana') === true
+    && parseChatSdRequest('homem', { contextImage: true })?.prompt === 'homem'
+    && parseChatSdRequest('homem') === null
+    && parseChatSdRequest('obrigado', { contextImage: true }) === null
+    && parseChatSdRequest('crie um jogo de tiros') === null
+    && parseChatSdRequest('o que é um homem?') === null
+    && parseChatSdRequest('cria um prompt para uma imagem de gato') === null
+    && isPromptOnlyRequest('melhora este prompt para vídeo: gato a correr')
+    && isPromptOnlyRequest('dá-me uma dica de prompt para conteúdo')
+    && !isPromptOnlyRequest('cria uma imagem de um gato');
+}
+
+/** chat-imagem-obrigatoria-v428: só prompt/dica NÃO gera imagem. */
+export function isPromptOnlyRequest(text: string): boolean {
+  const t = text.trim();
+  if (/\b(gera|gere|cria|crie|faz|fa[çc]a)\b[^.]*\b(imagem|foto|v[íi]deo)\b/i.test(t) && !/\b(só|so|apenas)\b[^.]*\b(prompt|dica)\b/i.test(t)) return false;
+  return /(melhor\w*|cria|crie|escreve|d[áa](-me)?|sugere|sugest[ãa]o|dica|ajuda)[^.]{0,60}\b(prompt|dica)\b/i.test(t)
+    || /\b(prompt|dica)\b[^.]{0,40}\b(para|de)\b[^.]{0,40}\b(imagem|foto|v[íi]deo|conte[úu]do|post|reel)\b/i.test(t)
+    || /^só (o )?prompt\b/i.test(t);
 }

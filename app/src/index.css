@@ -502,3 +502,7 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .sm-continue { max-width: 880px; }
   .sm-continue button { min-height: 52px !important; }
 }
+
+/* copiar-prompt-chat-v428: selecionar só o texto desejado nas mensagens */
+.sm-chat-message, .sm-chat-message p, .sm-chat-message li, .sm-chat-message code { -webkit-user-select: text; user-select: text; }
+.sm-chat-message button { -webkit-user-select: none; user-select: none; }

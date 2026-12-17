@@ -16,8 +16,20 @@ export function extractToolSearchQuery(text: string): string | null {
   try { return JSON.parse(`"${m[1]}"`); } catch { return m[1]; }
 }
 
+export function stripBrokenImageMarkdown(text: string): string {
+  // chat-imagem-obrigatoria-v428: modelo a fingir imagem devolvia
+  // «!Homem simples» / ![alt] sem URL — nunca mostrar markdown quebrado.
+  return (text || '')
+    .replace(/!\[[^\]]*\]\(\s*\)/g, ' ')
+    .replace(/!\[([^\]]*)\](?!\()/g, ' ')
+    .replace(/^![A-ZÀ-Ú][^\n.!?]{0,80}$/gm, ' ');
+}
+export function validateStripBrokenImageMarkdownV428(): boolean {
+  const out = stripBrokenImageMarkdown('Aqui está.\n!Homem simples\n![gato]\n![ok](https://x/y.png)');
+  return !out.includes('!Homem') && !out.includes('![gato]') && out.includes('![ok](https://x/y.png)');
+}
 export function stripToolCallLeaks(text: string): string {
-  return redactSecrets(text || '')
+  return stripBrokenImageMarkdown(redactSecrets(text || ''))
     .replace(/```(?:json)?\s*\{\s*"(?:tool|function|name)"[\s\S]*?```/gi, ' ')
     .replace(TOOL_JSON_RE, ' ')
     .replace(/\n{3,}/g, '\n\n')

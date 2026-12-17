@@ -135,6 +135,7 @@ export interface ChatMessage {
     // v339 imagem no chat: candidatas reais e escolha da pessoa.
     provider?: string; width?: number; height?: number;
     licensedFallback?: boolean; saved?: boolean; state?: 'gerando'|'pronta'|'erro'; // v398 estado bolha chat
+    queueRequestId?: string; engine?: 'flux'|'kaggle'|'ambas'; // chat-imagem-obrigatoria-v428 SDXL pendente no chat
     candidates?: Array<{ id: string; url: string; prompt: string; provider: string; width: number; height: number; licensedFallback?: boolean; saved?: boolean; best?: boolean; reason?: string; tags?: string[]; validation?: { status: 'matches' | 'mismatch' | 'unverified'; score?: number; missing: string[]; note: string; at: number } }>; // v340
   };
   projectAction?: {
