@@ -13,6 +13,7 @@ import {
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
+import { ON_DEVICE_EFFECTS, ON_DEVICE_NOTE, ON_DEVICE_SECONDS, onDeviceCaps, onDeviceSupported, renderOnDeviceClip, type OnDeviceEffect } from '../services/videoOnDevice'; // video-on-device-leve-v377
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
@@ -62,6 +63,9 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [ownPhoto, setOwnPhoto] = useState<{ name: string; url: string } | null>(
     draft0.ownPhotoUrl ? { name: draft0.ownPhotoName || 'Foto minha', url: draft0.ownPhotoUrl } : null);
   const [preset, setPreset] = useState<VideoPresetId>(draft0.preset || 'equilibrado'); // v376 presets mobile 1 toque
+  const [odEffect, setOdEffect] = useState<OnDeviceEffect>('zoom-in'); // v377 modo leve no telemóvel
+  const [odSeconds, setOdSeconds] = useState(5);
+  const [odBusy, setOdBusy] = useState(0); // 0 parado, 1..100 progresso
   const [guideReq, setGuideReq] = useState<VideoRequest | null>(null);
   const [guideWhere, setGuideWhere] = useState<'kaggle' | 'colab'>('kaggle');
   const photoRef = useRef<HTMLInputElement>(null);
@@ -152,6 +156,23 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     persistReq([req, ...requests]);
     setPrompt(''); setNegative(''); setPromptBefore(''); // v371 limpa o composer
     setMsg(`⏳ Pedido guardado — AINDA NÃO ESTÁ A GERAR (${mode === 'imagem' ? 'Imagem → Vídeo' : 'Texto → Vídeo'}, ${model.name}, ${req.seconds}s). Toca em «▶ Gerar no Kaggle/Colab» no pedido abaixo.`);
+  };
+  const renderLocal = async () => {
+    if (!refUrl) { setMsg('📱 Modo leve precisa de uma foto: escolhe Foto minha ou da Galeria em Imagem → Vídeo.'); setMode('imagem'); return; }
+    if (!onDeviceSupported()) { setMsg('⚠️ Este browser não grava vídeo local — usa o Kaggle/Colab.'); return; }
+    setOdBusy(1);
+    try {
+      const { blob } = await renderOnDeviceClip(refUrl, odEffect, odSeconds, (pct) => setOdBusy(Math.max(1, pct)));
+      const url = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result || '')); r.onerror = () => reject(new Error('ler clipe')); r.readAsDataURL(blob); });
+      const clip: VideoClip = { id: `clip_${Date.now()}`, title: `📱 Leve no telemóvel — ${refName || 'foto'}`, modelId, mode: 'imagem',
+        prompt: prompt.trim() || `Movimento ${odEffect} sobre a foto (modo leve, sem difusão IA)`, url, seconds: odSeconds,
+        createdAt: Date.now(), referenceId: reference?.id, referenceName: refName, referenceThumb: refThumb, sizeBytes: blob.size };
+      const next = [clip, ...clips];
+      if (planRetention(next, retention.keep).length && retention.auto) askPrune(next, retention.keep, () => persistClips(next)); else persistClips(next);
+      setArea('biblioteca');
+      setMsg(`✅ Clipe leve gerado no telemóvel (${odSeconds}s, sem som, sem cloud) e guardado na Biblioteca. Valida Fixe/Não fixe.`);
+    } catch (err) { setMsg(`⚠️ Modo leve falhou: ${err instanceof Error ? err.message : 'erro'}`); }
+    finally { setOdBusy(0); }
   };
   const downloadPackage = (req: VideoRequest) => {
     const blob = new Blob([videoRequestPackage(req)], { type: 'application/json' });
@@ -422,6 +443,27 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           ))}
           </div>
           <p className="text-[11px] text-zinc-400">{videoPreset(preset).hint} · estimativa honesta: {videoPreset(preset).estimativa} (quota grátis, sem créditos/marca de água).</p>
+        </section>
+        <section aria-label="Modo leve no telemóvel" className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-3 flex flex-col gap-2">
+          <h3 className="text-sm font-black">📱 Modo leve — só processador do telemóvel</h3>
+          <p className="text-[11px] text-zinc-300 leading-relaxed">{ON_DEVICE_NOTE}</p>
+          <div className="grid grid-cols-4 gap-2" role="group" aria-label="Efeito de movimento local">
+            {ON_DEVICE_EFFECTS.map((x) => (
+              <button key={x.id} type="button" aria-pressed={odEffect === x.id} title={x.hint} onClick={() => setOdEffect(x.id)}
+                className={`min-h-[52px] rounded-2xl border px-1 text-[11px] font-black ${odEffect === x.id ? 'border-emerald-300/70 bg-emerald-500 text-zinc-950' : 'border-white/10 bg-white/5'}`}>{x.label}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Segundos do clipe leve">
+            {ON_DEVICE_SECONDS.map((x) => (
+              <button key={x} type="button" aria-pressed={odSeconds === x} onClick={() => setOdSeconds(x)}
+                className={`min-h-[48px] rounded-2xl border text-xs font-black ${odSeconds === x ? 'border-emerald-300/70 bg-emerald-500 text-zinc-950' : 'border-white/10 bg-white/5'}`}>{x}s · sem som</button>
+            ))}
+          </div>
+          <button type="button" disabled={odBusy > 0} onClick={() => void renderLocal()}
+            className={`${btn} bg-emerald-500 text-zinc-950 disabled:opacity-50`}>
+            {odBusy > 0 ? `⏳ A renderizar no telemóvel… ${odBusy}%` : '▶ Gerar aqui no telemóvel (sem cloud)'}
+          </button>
+          <p className="text-[11px] text-zinc-400">Precisa de foto (Imagem → Vídeo). Capacidade deste aparelho: gravação local {onDeviceCaps().mediaRecorder ? '✅' : '❌'} · WebGPU {onDeviceCaps().webgpu ? '✅' : '—'} · WASM {onDeviceCaps().wasm ? '✅' : '—'}.</p>
         </section>
         <section aria-label="Modelo" className="flex flex-col gap-2">
           <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Escolher modelo">

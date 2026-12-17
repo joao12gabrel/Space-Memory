@@ -2,7 +2,7 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376';
+export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -164,7 +164,7 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 376, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 377, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '',
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
