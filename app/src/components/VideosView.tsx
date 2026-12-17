@@ -7,7 +7,7 @@ import {
   VIDEO_CONNECTION, VIDEO_KEEP_OPTIONS, VIDEO_STUDIO_IDEAS, videoStudioStages, VIDEO_LIBRARY_FILTERS, VIDEO_MODES, VIDEO_MODELS, VIDEO_QUEUE_STEPS, VIDEO_STATUS_META, applyRetention, filterVideoClips, validateVideoMode, videoModeOf, videoTrainingSummary,
   clampSeconds, formatBytes, loadVideoClips, loadVideoRequests, loadVideoRetention,
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
-  saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook,
+  saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook, videoBatchNotebook,
   videoRequestPackage, videoStats, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_MOBILE_LAYOUT_V382, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
@@ -173,6 +173,16 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     URL.revokeObjectURL(a.href);
     persistReq(requests.map((r) => r.id === req.id ? { ...r, status: 'enviado' } : r));
     setMsg('📓 Notebook pronto: abre no Kaggle/Colab com o teu login, liga a GPU grátis, corre as células e traz o clipe.mp4 de volta.');
+  };
+  // v389 lote: todos os pedidos por gerar numa sessão, token uma vez
+  const downloadBatch = () => {
+    const pend = requests.filter((r) => r.status === 'fila' || r.status === 'enviado');
+    if (!pend.length) return;
+    const blob = new Blob([videoBatchNotebook(pend, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `videos-lote-${pend.length}-pedidos.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    persistReq(requests.map((r) => pend.some((x) => x.id === r.id) ? { ...r, status: 'enviado' as const } : r));
+    setMsg(`📓 Lote de ${pend.length} vídeo(s) descarregado: importa no Kaggle/Colab, GPU on, Run All. O token é um só — colas uma vez no início e serve para todos (ou guarda nos Kaggle Secrets SPACE_MEMORY_TOKEN e nunca mais colas).`);
   };
   // v371: Gerar abre folha de passos com escolha Kaggle/Colab (não abre
   // site genérico sem instruções).
@@ -637,6 +647,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
 
         <section aria-label="Rascunhos e fila de pedidos" className="flex flex-col gap-2">
           <h3 className="text-sm font-black">Rascunhos / fila ({requests.length})</h3>
+          <p className="text-[11px] leading-relaxed text-zinc-400">🔑 O token é <b className="text-zinc-200">um só para todos os pedidos</b> — não é um por vídeo. Colas uma vez por sessão do Kaggle/Colab, ou guardas nos <b className="text-zinc-200">Kaggle Secrets (SPACE_MEMORY_TOKEN)</b> e nunca mais colas.</p>
+          {pendingReqs.length > 1 && <button type="button" onClick={downloadBatch} className="w-full min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black">▶ Gerar todos ({pendingReqs.length}) numa sessão — token uma vez</button>}
           {requests.length === 0 && <p className="text-xs text-zinc-500">Sem pedidos ainda. Cria o primeiro acima.</p>}
           {requests.map((r) => (
             <article key={r.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">

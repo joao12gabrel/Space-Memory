@@ -2,7 +2,8 @@
 // jogos NÃO removidos nesta versão). Modelos abertos correm fora do
 // telemóvel (Kaggle/Colab, GPU grátis com limites) — a app prepara o
 // pedido, guarda a fila e os clipes validados, nunca finge geração local.
-export const videoStudioVersion = 'videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378 video-on-device-roadmap-v379 video-webgpu-prototipo-v380 videos-estudio-limpo-v381 aprendizagem-destilacao-v381 placa-fraca-v381';
+import { receiverTokenPythonLines, receiverTokenCell } from './receiverToken';
+export const videoStudioVersion = 'token-uma-vez-lote-v389 videos-estudio-texto-imagem-v362 videos-estudio-composer-v367 videos-fila-honesta-v368 videos-melhorar-prompt-v369 videos-fluxo-corrigido-v371 video-recetor-automatico-v372 space-memory-video-v374 space-memory-video-modulo-v375 video-mobile-presets-v376 video-on-device-leve-v377 video-geracao-real-v378 video-on-device-roadmap-v379 video-webgpu-prototipo-v380 videos-estudio-limpo-v381 aprendizagem-destilacao-v381 placa-fraca-v381';
 
 /** v374 Space Memory Video — o nosso gerador (Joao 2026-12-17 01:15):
  *  a nossa AI prepara/melhor prompt e variantes, modelo aberto gera na
@@ -263,14 +264,18 @@ export function videoStats(requests:VideoRequest[],clips:VideoClip[]){
 }
 /** Notebook .ipynb pronto a correr no Kaggle/Colab (GPU grátis).
  *  Sem chaves: o pedido vai embutido; saída clipe.mp4 para trazer à app. */
-export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string{
-  const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds); const steps=videoPreset(req.preset).steps;
-  const frames=Math.max(17,Math.round(secs*m.fps));
+function videoPedidoCode(req:VideoRequest):string{
+  const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
   const code=[
     '# 🎬 Space Memory Video — o nosso gerador (v374)','import json, torch','print("🎬 Space Memory Video — a gerar na GPU aberta; no fim o clipe volta à Biblioteca da app.")',
     `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,fps:m.fps,referencia:req.referenceName||null,modo:videoModeOf(req)}))})`,
     'print(PEDIDO)','print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa GPU grátis nas definições do notebook")',
   ].join('\n');
+  return code;
+}
+function videoGenCode(req:VideoRequest, outFile='clipe.mp4'):string{
+  const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds); const steps=videoPreset(req.preset).steps;
+  const frames=Math.max(17,Math.round(secs*m.fps));
   const isImage = videoModeOf(req)==='imagem';
   const genImage = req.modelId==='ltx-video'
     ? ['from diffusers import LTXImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
@@ -278,30 +283,35 @@ export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula',
        'img = load_image("referencia.jpg")',
        `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
-       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
+       `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
        'pipe = WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula (modelo pesado: pode pedir GPU forte)',
        'img = load_image("referencia.jpg")',
        `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
-       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
+       `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n');
   const genText = req.modelId==='cogvideox-2b'
     ? ['from diffusers import CogVideoXPipeline','from diffusers.utils import export_to_video',
        'pipe = CogVideoXPipeline.from_pretrained("THUDM/CogVideoX-2b", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=${steps}, num_frames=${frames}, guidance_scale=6).frames[0]`,
-       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
+       `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n')
     : req.modelId==='ltx-video'
     ? ['from diffusers import LTXPipeline','from diffusers.utils import export_to_video',
        'pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
        `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
-       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n')
+       `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanPipeline','from diffusers.utils import export_to_video',
        'pipe = WanPipeline.from_pretrained("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
-       `export_to_video(frames, "clipe.mp4", fps=${m.fps})`].join('\n');
+       `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n');
   const thumbB64 = isImage && req.referenceThumb?.startsWith('data:') ? req.referenceThumb.split(',')[1] : '';
   const embedPhoto = thumbB64 ? ['import base64',`open("referencia.jpg","wb").write(base64.b64decode("${thumbB64}"))`,'print("referencia.jpg pronta (foto do pedido embutida)")'].join('\n')+'\n' : '';
   const gen = (isImage ? embedPhoto : '') + (isImage ? genImage : genText);
+  return gen + '\nimport gc; gc.collect()\ntry:\n    torch.cuda.empty_cache()\nexcept Exception:\n    pass';
+}
+export function videoRequestNotebook(req:VideoRequest, inboxServerUrl=''):string{
+  const m=videoModel(req.modelId); const isImage = videoModeOf(req)==='imagem';
+  const code = videoPedidoCode(req); const gen = videoGenCode(req);
   const cell=(type:string,src:string)=>({cell_type:type,metadata:{},source:src.split('\n').map(l=>l+'\n'),...(type==='code'?{execution_count:null,outputs:[]}:{})});
   return JSON.stringify({cells:[
     cell('markdown',`# 🎬 Space Memory Video — o nosso gerador\n## ${m.name} (${isImage ? 'Imagem → Vídeo' : 'Texto → Vídeo'}) — ${req.prompt}\nA nossa AI preparou este pedido; o modelo aberto gera aqui na GPU grátis (minutos, não instantâneo). No fim a última célula envia o clipe para a Biblioteca da app.\n${isImage ? 'Antes de gerar: carrega a tua foto nesta sessão com o nome **referencia.jpg**.\n' : ''}Licença: ${m.license}\nLimites: ${m.limits}\nCorre as células com GPU grátis ligada. No fim descarrega **clipe.mp4** e traz para a app (Vídeos → Trazer o clipe) para validar Fixe/Não fixe.`),
@@ -748,22 +758,23 @@ export function validateVideoFlowFixes(): boolean {
  *  servidor do Joao (Render grátis) com o token pedido em getpass —
  *  o token NUNCA vai dentro do notebook. Sem servidor/token, explica
  *  e não falha a geração (fallback manual continua). */
-export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = ''): string {
+export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = '', outFile = 'clipe.mp4', includeTokenDef = true): string {
   const server = /^https:\/\//.test(inboxServerUrl.trim()) ? inboxServerUrl.trim().replace(/\/$/, '') : '';
   const qs = new URLSearchParams({ requestId: req.id, title: req.prompt.slice(0, 80),
     prompt: req.prompt.slice(0, 400), model: req.modelId, seconds: String(clampSeconds(req.modelId, req.seconds)) });
   return [
-    '# v372 enviar o clipe para a app (caixa do teu servidor Render, grátis)',
-    'import getpass, urllib.request, urllib.error, os',
+    '# v372/v389 enviar o clipe para a app — token UM SÓ, uma vez por sessão',
+    'import urllib.request, urllib.error, os',
+    ...(includeTokenDef ? receiverTokenPythonLines() : []),
     `SERVIDOR = ${JSON.stringify(server)}  # URL do servidor (não é segredo); vazio = ainda não configurado`,
     `PEDIDO_QS = ${JSON.stringify(qs.toString())}`,
-    'if not os.path.exists("clipe.mp4"):',
-    '    print("Sem clipe.mp4 — a geração falhou antes; nada a enviar.")',
+    `if not os.path.exists(${JSON.stringify(outFile)}):`,
+    `    print("Sem ${outFile} — a geração falhou antes; nada a enviar.")`,
     'elif not SERVIDOR:',
     '    print("Recetor não configurado: na app, Definições → Recetor de Vídeo / Render (URL + token); depois descarrega um notebook novo. Por agora descarrega clipe.mp4 e importa à mão na Biblioteca.")',
     'else:',
-    '    token = getpass.getpass("Token do recetor (o mesmo das Definições da app; fica escondido): ").strip()  # v383 tira espaços/quebras da colagem',
-    '    dados = open("clipe.mp4","rb").read()',
+    '    token = obter_token_recetor()  # v389 Secrets ou colado uma vez; reutiliza em todos os pedidos',
+    `    dados = open(${JSON.stringify(outFile)},"rb").read()`,
     '    pedido = urllib.request.Request(SERVIDOR + "/video/inbox?" + PEDIDO_QS, data=dados, method="POST",',
     '        headers={"X-Space-Token": token, "Content-Type": "video/mp4"})',
     '    try:',
@@ -771,7 +782,7 @@ export function videoInboxUploadCell(req: VideoRequest, inboxServerUrl = ''): st
     '            print("ENVIADO para a caixa do servidor:", r.status, "— abre a app (Vídeos) e o clipe entra na Biblioteca.")',
     '    except urllib.error.HTTPError as e:',
     '        detalhe = e.read().decode()[:300]',
-    '        print("TOKEN RECUSADO (401): token colado não é igual ao SPACE_MEMORY_TOKEN do Render — copia outra vez, sem espaços, e corre só esta célula." if e.code == 401 else f"Servidor recusou: {e.code} {detalhe} — descarrega clipe.mp4 e importa à mão.")',
+    '        print("TOKEN RECUSADO (401): token colado não é igual ao SPACE_MEMORY_TOKEN do Render — copia outra vez, sem espaços, e corre só esta célula (apaga _SM_TOKEN se colaste errado)." if e.code == 401 else f"Servidor recusou: {e.code} {detalhe} — descarrega clipe.mp4 e importa à mão.")',
     '    except Exception as e:',
     '        print("Não consegui enviar (servidor a dormir?):", e, "— espera 1 min e corre só esta célula outra vez, ou importa à mão.")',
   ].join('\n');
@@ -784,4 +795,38 @@ export function validateVideoInboxNotebook(): boolean {
     && nb.includes('requestId=vid_9') && !/smp_[a-z0-9]/i.test(nb)
     && semServidor.includes('Recetor não configurado')
     && JSON.parse(nb).cells.length === 6;
+}
+
+/** v389 lote: vários pedidos de vídeo numa só sessão Kaggle/Colab,
+ *  token colado UMA vez no início (ou vindo dos Secrets) e reutilizado
+ *  em todos os envios. Gera um a um (GPU grátis), cada clipe volta
+ *  sozinho à Biblioteca ligado ao seu pedido. */
+export function videoBatchNotebook(reqs: VideoRequest[], inboxServerUrl = ''): string {
+  const cell = (type: string, src: string) => ({ cell_type: type, metadata: {}, source: src.split('\n').map((l) => l + '\n'), ...(type === 'code' ? { execution_count: null, outputs: [] } : {}) });
+  const cells: ReturnType<typeof cell>[] = [
+    cell('markdown', `# 🎬 Space Memory Video — lote de ${reqs.length} pedido(s), token uma vez\nCorre **Run All** com GPU grátis + Internet on. O token é **um só para todos**: cola uma vez no início (ou guarda-o nos Kaggle Secrets como **SPACE_MEMORY_TOKEN** e nunca mais colas). Gera um vídeo de cada vez; cada clipe volta sozinho à Biblioteca da app.`),
+    cell('code', '!pip -q install -U diffusers transformers accelerate imageio imageio-ffmpeg'),
+    cell('code', receiverTokenCell()),
+  ];
+  reqs.forEach((req, i) => {
+    const out = `clipe_${req.id}.mp4`;
+    cells.push(cell('markdown', `## ${i + 1}/${reqs.length} — ${req.prompt}`));
+    cells.push(cell('code', videoPedidoCode(req)));
+    cells.push(cell('code', videoGenCode(req, out)));
+    cells.push(cell('code', videoInboxUploadCell(req, inboxServerUrl, out, false)));
+  });
+  cells.push(cell('markdown', 'Pronto: abre a app (Vídeos) — os clipes entram sozinhos na Biblioteca. Para a sessão para poupar quota.'));
+  return JSON.stringify({ cells, metadata: { kernelspec: { display_name: 'Python 3', language: 'python', name: 'python3' } }, nbformat: 4, nbformat_minor: 5 }, null, 2);
+}
+export function validateVideoBatchNotebook(): boolean {
+  const a: VideoRequest = { id: 'vid_a', modelId: 'cogvideox-2b', mode: 'texto', prompt: 'gato na rua', seconds: 3, resolution: '480p', status: 'fila', createdAt: 0 };
+  const b: VideoRequest = { id: 'vid_b', modelId: 'cogvideox-2b', mode: 'texto', prompt: 'barco no rio', seconds: 6, resolution: '480p', status: 'fila', createdAt: 0 };
+  const nb = videoBatchNotebook([a, b], 'https://space-memory-api.onrender.com');
+  const parsed = JSON.parse(nb);
+  return parsed.cells.length === 3 + 2 * 4 + 1
+    && nb.includes('requestId=vid_a') && nb.includes('requestId=vid_b')
+    && nb.includes('clipe_vid_a.mp4') && nb.includes('clipe_vid_b.mp4')
+    && (nb.match(/getpass\.getpass/g) || []).length === 1  // só na célula inicial do token; cache _SM_TOKEN serve todos
+    && nb.includes('_SM_TOKEN') && nb.includes('SPACE_MEMORY_TOKEN')
+    && !/smp_[a-z0-9]/i.test(nb);
 }

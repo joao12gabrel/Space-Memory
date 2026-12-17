@@ -6,7 +6,8 @@
 // Render para a Biblioteca/Galeria. Licenças: SD1.5 = CreativeML OpenRAIL-M
 // (uso livre com restrições de uso responsável; saídas podem ser usadas,
 // mas não é Apache/MIT), diffusers = Apache-2.0, o nosso código = nosso.
-export const imageStudioSdVersion = 'estudio-imagem-sd-v385';
+import { receiverTokenPythonLines, receiverTokenCell } from './receiverToken';
+export const imageStudioSdVersion = 'estudio-imagem-sd-v385 token-uma-vez-lote-v389';
 export const imagesLayoutVersion = 'imagens-layout-limpo-v387';
 /** Auxiliares open source usados à volta do SD (licenças verificadas):
  *  nada de site/código copiado; cada um entra só onde ajuda. */
@@ -51,7 +52,7 @@ export function createSdRequest(p: { prompt: string; negative?: string; format?:
 /** Notebook próprio (Kaggle/Colab): SD1.5 via diffusers, Euler a, 20
  *  passos, seed reproduzível, envia PNG raw para /image/inbox com token
  *  getpass (nunca dentro do notebook). */
-export function sdImageNotebook(req: SdImageRequest, serverUrl = ''): string {
+function sdNotebookCells(req: SdImageRequest, serverUrl = '', outFile = 'imagem.png', includeTokenDef = true): string[] {
   const f = sdFormat(req.format);
   const server = /^https:\/\//.test(serverUrl.trim()) ? serverUrl.trim().replace(/\/$/, '') : '';
   const qs = new URLSearchParams({ requestId: req.id, title: req.prompt.slice(0, 80), prompt: req.prompt.slice(0, 400),
@@ -84,26 +85,53 @@ export function sdImageNotebook(req: SdImageRequest, serverUrl = ''): string {
      'print("GERAÇÃO segundos:", round(time.time() - inicio, 1))',
      'img.save("imagem.png")',
      'print("imagem.png pronta")'].join('\n'),
-    ['# Enviar para a app (caixa do servidor Render, grátis) — token escondido',
-     'import getpass, urllib.request, urllib.error, os',
+    ['# Enviar para a app — token UM SÓ, uma vez por sessão (v389)',
+     'import urllib.request, urllib.error, os',
+     ...(includeTokenDef ? receiverTokenPythonLines() : []),
      `SERVIDOR = ${JSON.stringify(server)}`,
      `PEDIDO_QS = ${JSON.stringify(qs.toString())}`,
-     'if not os.path.exists("imagem.png"):',
-     '    print("Sem imagem.png — a geração falhou antes.")',
+     `if not os.path.exists(${JSON.stringify(outFile)}):`,
+     `    print("Sem ${outFile} — a geração falhou antes.")`,
      'elif not SERVIDOR:',
-     '    print("Recetor não configurado: descarrega imagem.png e importa na Galeria.")',
+     `    print("Recetor não configurado: descarrega ${outFile} e importa na Galeria.")`,
      'else:',
-     '    token = getpass.getpass("Token do recetor (o mesmo das Definições; escondido): ").strip()',
-     '    dados = open("imagem.png","rb").read()',
+     '    token = obter_token_recetor()  # Secrets ou colado uma vez; reutiliza em todos',
+     `    dados = open(${JSON.stringify(outFile)},"rb").read()`,
      '    pedido = urllib.request.Request(SERVIDOR + "/image/inbox?" + PEDIDO_QS, data=dados, method="POST", headers={"X-Space-Token": token, "Content-Type": "image/png"})',
      '    try:',
      '        with urllib.request.urlopen(pedido, timeout=120) as r:',
      '            print("ENVIADO para a caixa do servidor:", r.status, "— abre Imagens e a imagem entra na Galeria.")',
      '    except urllib.error.HTTPError as e:',
-     '        print("TOKEN RECUSADO (401): copia outra vez sem espaços e corre só esta célula." if e.code == 401 else f"Servidor recusou: {e.code} — importa imagem.png à mão.")'].join('\n'),
+     '        print("TOKEN RECUSADO (401): copia outra vez sem espaços, apaga _SM_TOKEN e corre só esta célula." if e.code == 401 else f"Servidor recusou: {e.code} — importa ${outFile} à mão.")'].join('\n'),
   ];
-  return JSON.stringify({ cells: cells.map((s) => ({ cell_type: 'code', execution_count: null, metadata: {}, outputs: [], source: s.split('\n').map((l) => l + '\n') })),
+  return cells;
+}
+const sdNbJson = (cells: string[]) => JSON.stringify({ cells: cells.map((s) => ({ cell_type: 'code', execution_count: null, metadata: {}, outputs: [], source: s.split('\n').map((l) => l + '\n') })),
     metadata: { kernelspec: { display_name: 'Python 3', language: 'python', name: 'python3' } }, nbformat: 4, nbformat_minor: 5 }, null, 1);
+export function sdImageNotebook(req: SdImageRequest, serverUrl = ''): string {
+  return sdNbJson(sdNotebookCells(req, serverUrl));
+}
+/** v389 lote de imagens: vários pedidos numa sessão, token uma vez. */
+export function sdBatchNotebook(reqs: SdImageRequest[], serverUrl = ''): string {
+  const cells = [
+    `# 🎨 Space Memory SD — lote de ${reqs.length} imagem(ns), token uma vez\n# Run All com GPU grátis + Internet on. Token UM SÓ para todos: cola uma vez no início ou guarda nos Kaggle Secrets como SPACE_MEMORY_TOKEN e nunca mais colas.`,
+    '!pip -q install -U diffusers transformers accelerate pillow',
+    receiverTokenCell(),
+  ];
+  reqs.forEach((req, i) => {
+    const parts = sdNotebookCells(req, serverUrl, `imagem_${req.id}.png`, false);
+    cells.push(`# ${i + 1}/${reqs.length} — ${req.prompt}`, parts[2], parts[3], parts[4]);
+  });
+  return sdNbJson(cells);
+}
+export function validateSdBatchNotebook(): boolean {
+  const a = createSdRequest({ prompt: 'a cat astronaut' }); const b = createSdRequest({ prompt: 'a red tram' });
+  const nb = sdBatchNotebook([a, b], 'https://space-memory-api.onrender.com');
+  return JSON.parse(nb).cells.length === 3 + 2 * 4
+    && nb.includes(`requestId=${a.id}`) && nb.includes(`requestId=${b.id}`)
+    && nb.includes(`imagem_${a.id}.png`) && nb.includes('_SM_TOKEN')
+    && (nb.match(/getpass\.getpass/g) || []).length === 1
+    && !/smp_[a-z0-9]/i.test(nb);
 }
 /** Chat v387: português natural cria imagem — «cria/gera/faz uma imagem
  *  de…» vai para o SD; com foto anexada, «recria esta imagem / muda o
@@ -134,7 +162,7 @@ export function sdChatReply(req: SdImageRequest): string {
     `${sdFormat(req.format).label} · CFG ${req.cfg} · seed ${req.seed} · SD1.5 · 20 passos · Euler a`,
     `Prompt EN: “${req.prompt}”`,
     `Negativo automático (editável nas Imagens): “${req.negative}”`,
-    `⏳ **Ainda não gerado** — o telemóvel não tem GPU para isto: em **Imagens → 🎨 Criar imagem SD** toca **▶ Gerar no Kaggle/Colab** (notebook pronto${req.reference ? ', com a tua foto lá dentro para recriar/mudar' : ''}), corre Run All e cola o token no fim. A imagem volta pelo recetor e aparece **direto na Galeria** para veres, sem procurares.`].join('\n');
+    `⏳ **Ainda não gerado** — o telemóvel não tem GPU para isto: em **Imagens → 🎨 Criar imagem SD** toca **▶ Gerar no Kaggle/Colab** (notebook pronto${req.reference ? ', com a tua foto lá dentro para recriar/mudar' : ''}), corre Run All — o token é um só para todos os pedidos: colas uma vez por sessão (ou guarda nos Kaggle Secrets SPACE_MEMORY_TOKEN e nunca mais colas). A imagem volta pelo recetor e aparece **direto na Galeria** para veres, sem procurares.`].join('\n');
 }
 export function validateImageStudioSd(): boolean {
   const req = createSdRequest({ prompt: 'a red tram in Lisbon, golden light', format: 'retrato', cfg: 5, seed: -1 });

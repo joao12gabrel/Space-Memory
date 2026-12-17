@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { GalleryItem } from '../types/spaceMemory';
-import { SD_FORMATS, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
+import { SD_FORMATS, SD_AUXILIARIES, autoNegativeFor, parseSdImproved, SD_MODEL, SD_NEGATIVE_DEFAULT, clampCfg, clampStrength, createSdRequest, loadSdRequests, normalizeSeed, saveSdRequests, sdFormat, sdImageNotebook, sdBatchNotebook, type SdFormatId, type SdImageRequest } from '../services/imageStudioSd'; // estudio-imagem-sd-v385
 import { blobToDataUrl, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox';
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; format?: string; seed?: string; size?: number; created_at?: number }
@@ -77,13 +77,22 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = `imagem-sd-${req.id}.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     persist([{ ...req, status: 'enviado' }, ...requests]);
-    setMsg('⏳ Pedido de imagem criado e notebook descarregado. Importa no Kaggle/Colab (GPU + Internet on), Run All, cola o token no fim — a imagem volta sozinha para a Galeria.');
+    setMsg('⏳ Pedido criado e notebook descarregado. Kaggle/Colab (GPU + Internet on), Run All — token um só para todos: colas uma vez por sessão (ou Secrets) e a imagem volta sozinha para a Galeria.');
     onCreated?.();
   };
 
   const submitRef = useRef(0);
   useEffect(() => { if (submitSignal && submitSignal !== submitRef.current) { submitRef.current = submitSignal; create(); } }, [submitSignal]); // v388 Enter cria pedido SD
 
+  const pending = requests.filter((r) => r.status !== 'pronto');
+  const downloadBatch = () => {
+    if (!pending.length) return;
+    const blob = new Blob([sdBatchNotebook(pending, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `imagens-sd-lote-${pending.length}-pedidos.ipynb`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    persist(requests.map((r) => r.status !== 'pronto' ? { ...r, status: 'enviado' as const } : r));
+    setMsg(`📓 Lote de ${pending.length} imagem(ns) descarregado: Kaggle/Colab, GPU on, Run All. Token um só — colas uma vez e serve para todas (ou Kaggle Secrets SPACE_MEMORY_TOKEN e nunca mais colas).`);
+  };
   const downloadNotebook = (req: SdImageRequest) => {
     const blob = new Blob([sdImageNotebook(req, inbox?.serverUrl || '')], { type: 'application/x-ipynb+json' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -131,6 +140,7 @@ export function ImageStudioSd({ inbox, projectId, onImport, prompt, onPromptChan
           </div>
           {!ready && <p className="text-[11px] text-amber-200">Recetor por configurar (Definições → Recetor): sem ele, importa imagem.png à mão na Galeria.</p>}
           {msg && <p role="status" className="text-xs text-emerald-200">{msg}</p>}
+          {pending.length > 1 && <button type="button" onClick={downloadBatch} className="w-full min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black">▶ Gerar todas ({pending.length}) numa sessão — token uma vez</button>}
           {!!requests.length && <ul className="space-y-1">{requests.slice(0, 5).map((r) => (
             <li key={r.id} className="rounded-lg bg-black/35 border border-white/8 px-2.5 py-2 text-[11px] text-zinc-300">
               {r.status === 'pronto' ? '✅ Na Galeria' : r.status === 'enviado' ? '🎬 Notebook descarregado — gera no Kaggle/Colab' : '⏳ Na fila'}{r.reference ? ' · imagem→imagem' : ''} · {sdFormat(r.format).label} · CFG {r.cfg} · seed {r.seed}<br /><span className="text-zinc-100">{r.prompt}</span>
