@@ -1,9 +1,9 @@
-// imagem-leve-telemovel-v395 — modelo leve reutilizável no telemóvel.
+// imagem-leve-telemovel-v396 — modelo leve reutilizável no telemóvel.
 // NanoDiffuser (SDXS-512 DreamShaper quantizado Q4/Q8, 1 passo, ~382MiB,
 // OpenRAIL++) via ONNX Runtime Web WebGPU (MIT) + Transformers.js (Apache-2.0).
 // Qualidade modesta assumida: objetivo é gerar muitas, reutilizar e aprender
 // com Fixe/Não fixe — não é imagem XPTO nem API com limite.
-export const localLightImageVersion = 'imagem-leve-telemovel-v395';
+export const localLightImageVersion = 'imagem-leve-telemovel-v396';
 export const localLightImageVersionV394 = 'imagem-leve-telemovel-v394'; // histórico/tester
 export const LOCAL_LIGHT_MODEL = {
   name: 'NanoDiffuser · SDXS-512 DreamShaper Q4/Q8',
@@ -183,10 +183,33 @@ export function validateLocalLightV394(): boolean {
 export function validateLocalLightV395(): boolean {
   const fakeOrt = { Tensor: class { type: string; data: unknown; dims: number[]; constructor(type: string, data: unknown, dims: number[]) { this.type = type; this.data = data; this.dims = dims; } } };
   const timestep = makeNanoTimestepTensor(fakeOrt);
-  return localLightImageVersion.includes('v395') && timestep.type === 'float' && timestep.data instanceof Float32Array
+  return localLightImageVersion.includes('v396') && timestep.type === 'float' && timestep.data instanceof Float32Array
     && validateNanoFeedTypes({ sample: { type: 'float16', data: new Uint16Array(4) }, timestep, encoder_hidden_states: { type: 'float16', data: new Uint16Array(4) } })
     && !validateNanoFeedTypes({ timestep: { type: 'float16', data: new Uint16Array([1]) } })
     && MODEL_COMPRESSION_ROADMAP_V395.length === 4 && validateLocalLightV394();
+}
+
+// v396 catálogo compressão: melhor p/ telemóvel continua NanoDiffuser
+// (destilado 1 passo + Q4/INT8 + TAESD). Diffusers.js/Bonsai são bons mas
+// vários GB; TinySD/LCM mais passos/peso. Gate escolhe sem prometer XPTO.
+export const COMPRESSION_CATALOG_V396 = [
+ {tool:'ONNX Runtime Web',licence:'MIT',role:'runtime WebGPU/WASM, MatMulNBits Q4/INT8',verdict:'usar'},
+ {tool:'Transformers.js',licence:'Apache-2.0',role:'tokenizer/modelos ONNX no browser',verdict:'usar'},
+ {tool:'Diffusers.js',licence:'Apache-2.0 (modelos variam)',role:'GGUF/MLX/NF4 WebGPU; Bonsai ~3.9GB',verdict:'reserva computador, pesado telemóvel'},
+ {tool:'NanoDiffuser SDXS-512',licence:'OpenRAIL++',role:'destilado 1 passo, Q4+INT8, ~382MiB',verdict:'melhor telemóvel'},
+ {tool:'TinySD WebGPU',licence:'OpenRAIL-M',role:'pruning+destilação, ~500MB, 4-8 passos',verdict:'reserva qualidade'},
+ {tool:'LCM DreamShaper',licence:'OpenRAIL-M base',role:'destilação 4 passos, ~1-2GB ONNX',verdict:'pesado telemóvel'},
+ {tool:'Quantização/pruning/destilação',licence:'ferramentas abertas variam',role:'Q4/Q8/INT8, remover canais, professor→aluno',verdict:'pipeline nosso futuro'},
+] as const;
+export function compressionGateV396(caps:LocalCaps):{perfil:string;acao:string}{
+ if(!caps.webgpu) return {perfil:'sem-webgpu',acao:'rota direta reserva; não descarregar modelo'};
+ if(caps.freeGb!==undefined&&caps.freeGb<0.6&&!caps.cached) return {perfil:'sem-espaco',acao:'libertar espaço ou rota direta; modelo precisa ~0.4GB'};
+ if(!caps.shaderF16) return {perfil:'webgpu-limitado',acao:'tentar NanoDiffuser com fallback direto automático'};
+ return {perfil:caps.cached?'leve-cache':'leve-download',acao:caps.cached?'gerar local reutilizável sem limite':'descarregar uma vez ~382MiB e reutilizar'};
+}
+export function validateCompressionV396():boolean{
+ return COMPRESSION_CATALOG_V396.length===7&&compressionGateV396({webgpu:true,shaderF16:true,cached:true,resumo:''}).perfil==='leve-cache'
+ &&compressionGateV396({webgpu:false,shaderF16:false,cached:false,resumo:''}).perfil==='sem-webgpu'&&validateLocalLightV395();
 }
 
 // Sistema próprio Space Memory Image: open source por baixo (NanoDiffuser),
