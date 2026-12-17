@@ -14,6 +14,7 @@ import {
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { WEBGPU_PROTOTYPE, probeWebGpuCaps, runWebGpuPrototype, type WebGpuCaps } from '../services/videoWebGpuPrototype'; // video-webgpu-prototipo-v380
+import { VIDEO_NOTIFICATIONS, estimateVideoMinutes, notifyVideo, requestVideoNotifyPermission, videoNotifyPermission, videoStateLabel, type VideoNotifyPermission } from '../services/videoNotifications'; // video-notificacoes-v384
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
@@ -78,6 +79,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [gpuBusy, setGpuBusy] = useState('');
   const [promptBefore, setPromptBefore] = useState('');
   const [ideaIdx, setIdeaIdx] = useState(0); // v382 ideias navegáveis
+  const [notifyPerm, setNotifyPerm] = useState<VideoNotifyPermission>(() => videoNotifyPermission()); // v384
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(t);},[]);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
@@ -155,7 +157,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     };
     persistReq([req, ...requests]);
     setPrompt(''); setNegative(''); setPromptBefore(''); // v371 limpa o composer
-    setGuideReq(req); setGuideWhere('kaggle'); setMsg(`🎬 Cena real a caminho: escolhe Kaggle ou Colab na folha — a GPU gera, o recetor devolve à Biblioteca. Ainda não está a gerar até correres o notebook.`);
+    setGuideReq(req); setGuideWhere('kaggle'); void notifyVideo('⏳ Vídeo na fila', `${req.prompt.slice(0,80)} — ${estimateVideoMinutes(req.modelId, req.seconds, req.resolution).label}. Toca Gerar no Kaggle/Colab.`, req.id); setMsg(`🎬 Cena real a caminho: escolhe Kaggle ou Colab na folha — a GPU gera, o recetor devolve à Biblioteca. Ainda não está a gerar até correres o notebook.`);
   };
   const downloadPackage = (req: VideoRequest) => {
     const blob = new Blob([videoRequestPackage(req)], { type: 'application/json' });
@@ -178,7 +180,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const startGenerate = (req: VideoRequest, where: 'kaggle' | 'colab') => {
     downloadNotebook(req);
     window.open(where === 'kaggle' ? VIDEO_CONNECTION.kaggle : VIDEO_CONNECTION.colab, '_blank', 'noreferrer');
-    setMsg(`▶ Notebook ${videoNotebookName(req)} descarregado. Segue os passos da folha: upload, GPU, Run All, descarregar clipe.mp4, importar na Biblioteca e parar a sessão.`);
+    void notifyVideo('🎬 Gerando no ' + (where==='kaggle'?'Kaggle':'Colab'), `${req.prompt.slice(0,80)} — ${estimateVideoMinutes(req.modelId, req.seconds, req.resolution).label}. Avisamos quando chegar à Biblioteca.`, req.id); setMsg(`▶ Notebook ${videoNotebookName(req)} descarregado. Segue os passos da folha: upload, GPU, Run All, descarregar clipe.mp4, importar na Biblioteca e parar a sessão.`);
   };
   const stats = videoStats(requests, clips);
   const pendingReqs = requests.filter((r) => r.status === 'fila' || r.status === 'enviado');
@@ -205,7 +207,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
         const kept = retention.auto ? applyRetention(nextClips, retention.keep) : nextClips;
         persistClips(kept); persistReq(nextReqs); setArea('biblioteca');
         for (const item of plan.importar) await deleteVideoInboxClip(inbox, item.id).catch(() => {});
-        setInboxMsg(`📥 ${imported} clipe(s) chegou(aram) sozinho(s) à Biblioteca. Valida Fixe/Não fixe.`);
+        void notifyVideo('✅ Vídeo pronto na Biblioteca', `${imported} clipe(s) chegou(aram) — abre Vídeos → Biblioteca e valida Fixe/Não fixe.`, 'biblioteca'); setInboxMsg(`📥 ${imported} clipe(s) chegou(aram) sozinho(s) à Biblioteca. Valida Fixe/Não fixe.`);
         setMsg(`📥 ${imported} vídeo(s) novo(s) na Biblioteca — chegou pela caixa do servidor.`);
       } else if (plan.grandes.length) {
         setInboxMsg(`⚠️ ${plan.grandes.length} clipe(s) na caixa grande(s) demais para guardar no telemóvel (>6MB) — fica(m) na caixa até 7 dias; descarrega do Kaggle e importa por link.`);
@@ -231,7 +233,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
       referenceId: mode === 'imagem' ? reference?.id : undefined, referenceName: mode === 'imagem' ? refName : undefined,
       referenceThumb: mode === 'imagem' ? refThumb : undefined, sizeBytes, preset,
     };
-    const next = [clip, ...clips]; setArea('biblioteca');
+    const next = [clip, ...clips]; setArea('biblioteca'); void notifyVideo('✅ Vídeo importado na Biblioteca', `${clip.title.slice(0,80)} — valida Fixe/Não fixe.`, clip.id);
     if (retention.auto && planRetention(next, retention.keep).length) {
       askPrune(next, retention.keep, () => persistClips(next));
     } else {
@@ -366,6 +368,23 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           </>)}
           {inboxMsg && <p className="text-xs text-emerald-200" role="status">{inboxMsg}</p>}
           <p className="text-[11px] text-zinc-500 leading-relaxed">{VIDEO_INBOX_NOTE}</p>
+        </section>
+
+        <section aria-label="Notificações de vídeo" className="rounded-2xl border border-amber-400/30 bg-amber-500/5 p-3 flex flex-col gap-2">
+          <h3 className="text-sm font-black">{VIDEO_NOTIFICATIONS.titulo}</h3>
+          <p className="text-[11px] text-zinc-300 leading-relaxed">{VIDEO_NOTIFICATIONS.detalhe}</p>
+          <ol className="flex flex-wrap gap-1.5" aria-label="Estados do vídeo">{VIDEO_NOTIFICATIONS.estados.map((e)=><li key={e} className="min-h-[32px] px-2.5 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{e}</li>)}</ol>
+          {notifyPerm === 'granted' ? (<>
+            <p className="text-xs text-emerald-200" role="status">✅ Notificações ligadas — avisamos quando o clipe chegar à Biblioteca.</p>
+            <button type="button" onClick={() => void notifyVideo('🔔 Teste Space Memory', 'É assim que vais ser avisado quando o vídeo ficar pronto.', 'teste')} className={`${btn} bg-white/10`}>Testar aviso</button>
+          </>) : notifyPerm === 'denied' ? (
+            <p className="text-xs text-amber-200" role="status">⚠️ Notificações bloqueadas neste browser — ativa nas definições do site/telemóvel para seres avisado.</p>
+          ) : notifyPerm === 'unsupported' ? (
+            <p className="text-xs text-amber-200" role="status">Este browser não suporta notificações — o estado continua visível aqui nos Rascunhos/Biblioteca.</p>
+          ) : (
+            <button type="button" onClick={() => void requestVideoNotifyPermission().then((perm) => { setNotifyPerm(perm); if (perm === 'granted') void notifyVideo('🔔 Notificações ligadas', 'Avisamos quando o teu vídeo chegar à Biblioteca.', 'teste'); })} className={`${btn} bg-amber-400 text-zinc-950`}>🔔 Ativar notificações</button>
+          )}
+          <p className="text-[11px] text-zinc-500 leading-relaxed">{VIDEO_NOTIFICATIONS.honesto}</p>
         </section>
 
         <section aria-label="Palco do estúdio" className="rounded-3xl border border-white/10 bg-black/60 overflow-hidden">
@@ -633,8 +652,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
                 <div className="min-w-0">
               <p className="text-sm font-bold">{r.prompt}</p>
               <p className="text-[11px] text-zinc-400 mt-0.5">{videoModeOf(r) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
-              <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{VIDEO_STATUS_META[r.status].label}</span>
-              <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint} · criado {videoWaitLabel(r.createdAt, now)}{r.status!=='pronto' ? ' · não está a gerar sozinho' : ''}</span></p>
+              <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{videoStateLabel(r.status)}</span>
+              <span className="text-[11px] text-zinc-500 ml-2">{VIDEO_STATUS_META[r.status].hint} · criado {videoWaitLabel(r.createdAt, now)}{r.status!=='pronto' ? ' · não está a gerar sozinho' : ''} · {estimateVideoMinutes(r.modelId, r.seconds, r.resolution).label}</span></p>
                 </div>
               </div>
               <div className="flex flex-wrap gap-2 mt-2">

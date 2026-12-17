@@ -33,3 +33,6 @@ self.addEventListener('fetch', (e) => {
     }))
   );
 });
+
+// v384 tocar na notificação abre/foca a app (Vídeos/Biblioteca).
+self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ('focus' in c) return c.focus(); } return clients.openWindow('./?v=384'); })); });
