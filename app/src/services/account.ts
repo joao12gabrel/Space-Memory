@@ -1,6 +1,6 @@
 // contas-opcionais-feedback-coletivo-v432: conta opcional + modo convidado.
-// Dormente: sem URL+anon key configurados nas Definições, zero pedidos de
-// rede e a app comporta-se exatamente como a v431. Convidado nunca é
+// v434: backend real embutido (Frankfurt) — login funciona sem colar nada;
+// override avançado continua possível nas Definições. Convidado nunca é
 // degradado nem bloqueado — conta só acrescenta continuidade (sync privado
 // de lições/preferências/gallery_meta, histórico, backup) e, com
 // consentimento separado, feedback coletivo. Login NUNCA é consentimento.
@@ -10,6 +10,13 @@
 import { APP_VERSION } from './appVersion';
 
 export const ACCOUNT_MARKER = 'contas-opcionais-feedback-coletivo-v432';
+export const BACKEND_V434_MARKER = 'backend-real-visitas-admin-v434';
+// Config pública do projeto do Joao (Frankfurt). Publishable key é pública
+// por desenho; quem protege os dados é o RLS. Secreta nunca entra aqui.
+export const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
+  url: 'https://odywzhoctqeeiyjdlsjo.supabase.co',
+  anonKey: 'sb_publishable_gCD-g4c5Cq9JXrDJJB6kUw_aRJNfT1X',
+};
 
 const CONFIG_KEY = 'sm_account_config_v432';
 const SESSION_KEY = 'sm_account_session_v432';
@@ -57,8 +64,9 @@ export function validateAnonKey(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const key = raw.trim();
   if (key.length < 20 || key.length > 600 || /\s/.test(key)) return '';
-  if (/service[_-]?role/i.test(key)) return '';
-  if (key.startsWith('sb_publishable_')) return key;
+  if (/service[_-]?role/i.test(key) || key.startsWith('sb_secret_')) return '';
+  if (/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(key)) return key;
+  if (key.startsWith('sb_')) return '';
   const parts = key.split('.');
   if (parts.length !== 3) return '';
   try {
@@ -67,19 +75,21 @@ export function validateAnonKey(raw: unknown): string {
   } catch { return ''; }
 }
 
-export function loadAccountConfig(): AccountConfig | null {
+export function loadAccountConfig(): AccountConfig {
   const cfg = parseJson<AccountConfig>(lsGet(CONFIG_KEY));
-  if (!cfg) return null;
-  const url = validateSupabaseUrl(cfg.url);
-  const anonKey = validateAnonKey(cfg.anonKey);
-  return url && anonKey ? { url, anonKey } : null;
+  if (cfg) {
+    const url = validateSupabaseUrl(cfg.url);
+    const anonKey = validateAnonKey(cfg.anonKey);
+    if (url && anonKey) return { url, anonKey };
+  }
+  return DEFAULT_ACCOUNT_CONFIG;
 }
 
 /** Guarda config validada; valores inválidos apagam a config (dormente). */
 export function saveAccountConfig(url: string, anonKey: string): AccountConfig | null {
   const cleanUrl = validateSupabaseUrl(url);
   const cleanKey = validateAnonKey(anonKey);
-  if (!cleanUrl || !cleanKey) { lsDel(CONFIG_KEY); return null; }
+  if (!cleanUrl || !cleanKey) { lsDel(CONFIG_KEY); return null; } // volta ao embutido v434
   const cfg = { url: cleanUrl, anonKey: cleanKey };
   lsSet(CONFIG_KEY, JSON.stringify(cfg));
   return cfg;
@@ -140,7 +150,6 @@ async function authFetch(cfg: AccountConfig, path: string, init: RequestInit, ac
 /** Link mágico por email (sem password). Só com config válida. */
 export async function requestMagicLink(email: string): Promise<{ ok: boolean; message: string }> {
   const cfg = loadAccountConfig();
-  if (!cfg) return { ok: false, message: 'Conta ainda não configurada: falta URL do projeto e chave anon nas Definições.' };
   const clean = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return { ok: false, message: 'Email inválido.' };
   try {
@@ -150,8 +159,8 @@ export async function requestMagicLink(email: string): Promise<{ ok: boolean; me
       body: JSON.stringify({ email: clean, create_user: true }),
     });
     return res.ok
-      ? { ok: true, message: 'Link enviado. Abre o email neste telemóvel e toca no link para entrar.' }
-      : { ok: false, message: `O servidor recusou o pedido (${res.status}). Confirma URL/chave e o projeto Supabase.` };
+      ? { ok: true, message: 'Se o email for válido, enviámos um link para entrar.' }
+      : { ok: false, message: res.status === 429 ? 'Demasiadas tentativas. Espera um pouco e tenta outra vez.' : 'Não foi possível enviar o link. Tenta outra vez.' };
   } catch {
     return { ok: false, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' };
   }
@@ -332,10 +341,8 @@ export function clearAccountLocal(): void {
 }
 
 export function accountStatusLabel(): string {
-  const cfg = loadAccountConfig();
   const session = loadSession();
-  if (!cfg) return 'Convidado · conta não configurada (a app funciona toda local)';
-  if (!session) return 'Convidado · servidor configurado, sem sessão';
+  if (!session) return 'Convidado · servidor ligado, sem sessão';
   return `Conta ${session.email || session.userId.slice(0, 8)}`;
 }
 
@@ -387,25 +394,30 @@ function cleanEmail(email: string): string {
   const clean = email.trim().toLowerCase();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) ? clean : '';
 }
-const NOT_CONFIGURED = 'Servidor de contas ainda não configurado. Entra como convidado — nada fica bloqueado.';
 
+// Anti-enumeração: nunca revelar se o email existe ou se está confirmado.
+const GENERIC_LOGIN_ERROR = 'Email ou senha errados, ou email ainda por confirmar.';
+const GENERIC_SIGNUP_NOTICE = 'Se o registo for válido, recebe um email de confirmação. Depois entra com email e senha.';
 function authErrorMessage(status: number, body: string): string {
   const b = body.toLowerCase();
-  if (b.includes('invalid login credentials')) return 'Email ou senha errados.';
-  if (b.includes('email not confirmed')) return 'Email por confirmar: abre a caixa de entrada e toca no link de confirmação.';
-  if (b.includes('user already registered')) return 'Esta conta já existe. Usa Entrar.';
+  if (b.includes('invalid login credentials') || b.includes('email not confirmed') || b.includes('user already registered') || b.includes('already been registered')) return GENERIC_LOGIN_ERROR;
   if (b.includes('password') && (b.includes('weak') || b.includes('short') || b.includes('at least'))) return 'Senha demasiado fraca: usa pelo menos 8 caracteres.';
   if (status === 429) return 'Demasiadas tentativas. Espera um pouco e tenta outra vez.';
-  return `O servidor recusou o pedido (${status}).`;
+  return 'Não foi possível concluir. Tenta outra vez.';
 }
 
-async function sessionFromAuthResponse(res: Response): Promise<{ session: AccountSession | null; message: string }> {
+async function sessionFromAuthResponse(res: Response, kind: 'login' | 'signup' = 'login'): Promise<{ session: AccountSession | null; message: string }> {
   const text = await res.text().catch(() => '');
-  if (!res.ok) return { session: null, message: authErrorMessage(res.status, text) };
+  if (!res.ok) {
+    if (kind === 'signup' && res.status !== 429 && !text.toLowerCase().includes('password')) {
+      return { session: null, message: GENERIC_SIGNUP_NOTICE };
+    }
+    return { session: null, message: authErrorMessage(res.status, text) };
+  }
   let data: { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string } } = {};
   try { data = JSON.parse(text); } catch { /* resposta vazia */ }
   if (!data.access_token || !data.user?.id) {
-    return { session: null, message: 'Conta criada. Confirma o email na caixa de entrada e depois entra.' };
+    return { session: null, message: GENERIC_SIGNUP_NOTICE };
   }
   const session: AccountSession = {
     accessToken: data.access_token,
@@ -422,7 +434,6 @@ async function sessionFromAuthResponse(res: Response): Promise<{ session: Accoun
 
 export async function signInWithPassword(email: string, password: string): Promise<{ session: AccountSession | null; message: string }> {
   const cfg = loadAccountConfig();
-  if (!cfg) return { session: null, message: NOT_CONFIGURED };
   const clean = cleanEmail(email);
   if (!clean) return { session: null, message: 'Email inválido.' };
   if (!password) return { session: null, message: 'Escreve a senha.' };
@@ -436,7 +447,6 @@ export async function signInWithPassword(email: string, password: string): Promi
 
 export async function signUpWithPassword(email: string, password: string): Promise<{ session: AccountSession | null; message: string }> {
   const cfg = loadAccountConfig();
-  if (!cfg) return { session: null, message: NOT_CONFIGURED };
   const clean = cleanEmail(email);
   if (!clean) return { session: null, message: 'Email inválido.' };
   if (password.length < 8) return { session: null, message: 'Senha demasiado fraca: usa pelo menos 8 caracteres.' };
@@ -445,13 +455,12 @@ export async function signUpWithPassword(email: string, password: string): Promi
     const res = await authFetch(cfg, `/auth/v1/signup?redirect_to=${encodeURIComponent(redirect)}`, {
       method: 'POST', body: JSON.stringify({ email: clean, password }),
     });
-    return sessionFromAuthResponse(res);
+    return sessionFromAuthResponse(res, 'signup');
   } catch { return { session: null, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
 }
 
 export async function requestPasswordReset(email: string): Promise<{ ok: boolean; message: string }> {
   const cfg = loadAccountConfig();
-  if (!cfg) return { ok: false, message: NOT_CONFIGURED };
   const clean = cleanEmail(email);
   if (!clean) return { ok: false, message: 'Escreve o teu email primeiro.' };
   try {
@@ -473,10 +482,80 @@ export function validateLoginGateV433(): { ok: boolean; detail: string } {
     !shouldShowLoginGate(null, 'account'),
     !shouldShowLoginGate(session, null),
     LOGIN_MARKER.includes('v433'),
-    authErrorMessage(400, 'Invalid login credentials') === 'Email ou senha errados.',
-    authErrorMessage(400, 'Email not confirmed').includes('confirmar'),
+    authErrorMessage(400, 'Invalid login credentials') === GENERIC_LOGIN_ERROR,
+    authErrorMessage(400, 'Email not confirmed') === GENERIC_LOGIN_ERROR,
     cleanEmail(' A@B.pt ') === 'a@b.pt',
     cleanEmail('nao-e-email') === '',
   ];
   return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} gate login/convidado v433` };
+}
+
+// backend-real-visitas-admin-v434: contador de visitas privado.
+// Uma vez por sessão do browser, agregado por dia/página/tipo, sem IP,
+// sem fingerprint, sem dados pessoais. Leitura só admin (RLS no servidor);
+// utilizador normal recebe vazio e a UI nem mostra o painel.
+export type VisitPath = '/' | '/login' | '/chat' | '/images' | '/videos';
+export type VisitEntry = 'guest' | 'account' | 'unknown';
+export interface VisitRow { day: string; path: string; entry_type: string; visits: number }
+const VISIT_GUARD_KEY = 'sm_visit_counted_v434';
+const VISIT_PATHS: VisitPath[] = ['/', '/login', '/chat', '/images', '/videos'];
+
+export function visitPathForTab(tab: string, gateVisible: boolean): VisitPath {
+  if (gateVisible) return '/login';
+  if (tab === 'images') return '/images';
+  if (tab === 'videos') return '/videos';
+  if (tab === 'chat') return '/chat';
+  return '/';
+}
+
+export function recordVisitOnce(path: VisitPath, entry: VisitEntry): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (sessionStorage.getItem(VISIT_GUARD_KEY)) return;
+    sessionStorage.setItem(VISIT_GUARD_KEY, '1');
+  } catch { return; }
+  if (!VISIT_PATHS.includes(path)) return;
+  const cfg = loadAccountConfig();
+  const session = loadSession();
+  const safeEntry: VisitEntry = entry === 'guest' || entry === 'account' ? entry : 'unknown';
+  void fetch(`${cfg.url}/rest/v1/rpc/increment_visit`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${session?.accessToken || cfg.anonKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ p_path: path, p_entry: safeEntry }),
+    keepalive: true,
+  }).catch(() => { /* contador nunca bloqueia nem mostra erro */ });
+}
+
+/** Só devolve linhas para admin; para os outros, null (sem painel). */
+export async function fetchVisitStats(): Promise<VisitRow[] | null> {
+  const cfg = loadAccountConfig();
+  const session = await getValidSession();
+  if (!session) return null;
+  try {
+    const res = await authFetch(cfg, '/rest/v1/visit_days?select=day,path,entry_type,visits&order=day.desc&limit=120', { method: 'GET' }, session.accessToken);
+    if (!res.ok) return null;
+    const rows = await res.json() as VisitRow[];
+    return Array.isArray(rows) && rows.length ? rows : null;
+  } catch { return null; }
+}
+
+export function validateBackendV434(): { ok: boolean; detail: string } {
+  const checks = [
+    BACKEND_V434_MARKER.includes('v434'),
+    validateSupabaseUrl(DEFAULT_ACCOUNT_CONFIG.url) === DEFAULT_ACCOUNT_CONFIG.url,
+    validateAnonKey(DEFAULT_ACCOUNT_CONFIG.anonKey) === DEFAULT_ACCOUNT_CONFIG.anonKey,
+    validateAnonKey('sb_secret_1234567890abcdef') === '',
+    loadAccountConfig().url.endsWith('.supabase.co'),
+    visitPathForTab('chat', true) === '/login',
+    visitPathForTab('images', false) === '/images',
+    visitPathForTab('videos', false) === '/videos',
+    visitPathForTab('outra', false) === '/',
+    authErrorMessage(400, 'User already registered') === GENERIC_LOGIN_ERROR,
+    !GENERIC_LOGIN_ERROR.toLowerCase().includes('existe'),
+  ];
+  return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} backend embutido/visitas/erros genéricos v434` };
 }

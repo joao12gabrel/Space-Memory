@@ -45,7 +45,7 @@ import { validateFeedbackRouting } from '../services/feedbackRouting'; // v284
 import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
 import { validateSecurityAudit, validateSecurityV431 } from '../services/securityAudit';
-import { accountStatusLabel, clearAccountLocal, clearEntryChoice, loadAccountConfig, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, saveAccountConfig, saveConsents, syncProfileConsents, validateAccountV432, validateLoginGateV433, type AccountConsents } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
+import { accountStatusLabel, clearAccountLocal, clearEntryChoice, loadAccountConfig, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, fetchVisitStats, saveAccountConfig, saveConsents, syncProfileConsents, validateAccountV432, validateBackendV434, validateLoginGateV433, type AccountConsents, type VisitRow } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow';
 import { validateImageCompareV407 } from '../services/imageCompare';
 import { validateChatAbV409 } from '../services/chatAb';
@@ -255,6 +255,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [accountNotice, setAccountNotice] = useState('');
   const [accountConsents, setAccountConsents] = useState<AccountConsents>(() => loadConsents());
   const [accountSession, setAccountSession] = useState(() => loadSession());
+  const [visitStats, setVisitStats] = useState<VisitRow[] | null>(null); // v434 só admin recebe linhas
+  useEffect(() => { if (open && expanded === 'account') { void fetchVisitStats().then(setVisitStats); } }, [open, expanded]);
 
   const draftRef = useRef(draft);
   useEffect(() => { draftRef.current = draft; }, [draft]);
@@ -665,6 +667,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('contas-opcionais-feedback-coletivo-v432','Contas opcionais dormentes + consentimentos v432',()=>validateAccountV432());
     runCheck('pagina-login-entrada-v433','Página de login à entrada + convidado lembrado v433',()=>validateLoginGateV433());
+    runCheck('backend-real-visitas-admin-v434','Backend real embutido + visitas admin + erros genéricos v434',()=>validateBackendV434());
     runCheck('seguranca-csp-cache-export-v431','Segurança CSP/cache/export sem segredos v431',()=>validateSecurityV431());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
@@ -779,15 +782,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {expanded === 'account' && (
               <div className="px-4 pb-4 pt-3 border-t border-sky-400/25 space-y-3">
                 <p className="text-xs leading-relaxed text-zinc-200">Sem conta, a app funciona toda neste telemóvel — <b>nada fica bloqueado</b>. Com conta, ganhas continuidade: <b>galeria (metadados), lições e histórico do que fizeste em qualquer telemóvel</b>, e backup das tuas coisas. As tuas chaves API nunca saem daqui, com ou sem conta.</p>
-                <p className="text-[11px] leading-relaxed text-amber-200">Honesto: isto só liga quando o servidor de contas (Supabase) estiver criado e configurado abaixo. Até lá, é modo convidado e zero pedidos de rede novos.</p>
+                <p className="text-[11px] leading-relaxed text-emerald-200">Servidor de contas ligado (Frankfurt): login funciona sem colares nada. Configuração abaixo é só avançado/override.</p>
                 <details className="rounded-xl bg-black/35 border border-white/10 p-3">
-                  <summary className="text-xs font-black text-zinc-200 min-h-[44px] flex items-center cursor-pointer">Avançado · servidor de contas (temporário)</summary>
+                  <summary className="text-xs font-black text-zinc-200 min-h-[44px] flex items-center cursor-pointer">Avançado · servidor de contas (override opcional)</summary>
                 <div className="space-y-1.5 pt-2">
                   <label className="text-xs font-bold text-sky-200">URL do projeto Supabase</label>
                   <input type="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountUrl} onChange={(e)=>setAccountUrl(e.target.value)} placeholder="https://o-teu-projeto.supabase.co" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm font-mono text-zinc-100" />
                   <label className="text-xs font-bold text-sky-200">Chave anon (pública — nunca a secreta/service role)</label>
                   <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountAnonKey} onChange={(e)=>setAccountAnonKey(e.target.value)} placeholder="Cola a chave anon do projeto" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm font-mono text-zinc-100" />
-                  <button type="button" onClick={()=>{const cfg=saveAccountConfig(accountUrl,accountAnonKey);setAccountNotice(cfg?'Servidor de contas guardado neste telemóvel. Agora pede o link mágico.':'URL ou chave inválidos — nada foi guardado e a app continua convidado. Chave secreta é recusada sempre.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Guardar servidor de contas</button>
+                  <button type="button" onClick={()=>{const cfg=saveAccountConfig(accountUrl,accountAnonKey);setAccountNotice(cfg?'Servidor de contas guardado neste telemóvel.':'URL ou chave inválidos — voltou ao servidor embutido. Chave secreta é recusada sempre.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Guardar servidor de contas</button>
                 </div>
                 </details>
                 {accountSession ? (
@@ -822,7 +825,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-xs font-black text-zinc-100">🗂️ Os meus dados</p>
                   <p className="text-[11px] leading-relaxed text-zinc-300">Estado: <b>{accountStatusLabel()}</b>. Consentimentos agora: sincronização {accountConsents.syncPrivate?'ligada':'desligada'} · feedback coletivo {accountConsents.consentFeedback?'ligado':'desligado'} · exemplos {accountConsents.consentExamples?'ligados':'desligados'} · maior de idade {accountConsents.isAdult?'declarado':'não declarado'}. Chaves API ficam só neste telemóvel e fora de qualquer backup.</p>
                   <button type="button" onClick={handleDownloadBackup} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Exportar os meus dados (backup sem chaves)</button>
-                  <button type="button" onClick={()=>{clearAccountLocal();window.dispatchEvent(new Event('sm-entry-reset'));setAccountSession(null);setAccountUrl('');setAccountAnonKey('');setAccountConsents(loadConsents());setAccountNotice('Sessão, servidor e consentimentos apagados deste telemóvel. Dados já sincronizados no servidor não são apagados por este botão.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs font-bold text-red-200">Apagar sessão e config de conta deste telemóvel</button>
+                  {visitStats && (
+                    <div className="rounded-xl bg-black/35 border border-emerald-400/25 p-3 space-y-1.5" data-visits-panel="visitas-admin-v434">
+                      <p className="text-xs font-black text-emerald-200">📈 Visitas (só admin)</p>
+                      <p className="text-[11px] text-zinc-300">Total registado: <b>{visitStats.reduce((a,r)=>a+Number(r.visits||0),0)}</b> · hoje: <b>{visitStats.filter((r)=>r.day===new Date().toISOString().slice(0,10)).reduce((a,r)=>a+Number(r.visits||0),0)}</b></p>
+                      {visitStats.slice(0,14).map((r,i)=>(<p key={i} className="text-[11px] text-zinc-400">{r.day} · {r.path} · {r.entry_type}: {r.visits}</p>))}
+                      <p className="text-[10px] text-zinc-500">Contador indicativo (pode ser inflado por bots), sem IP nem dados pessoais. Só a conta admin vê isto.</p>
+                    </div>
+                  )}
+                  <button type="button" onClick={()=>{clearAccountLocal();window.dispatchEvent(new Event('sm-entry-reset'));setAccountSession(null);setAccountUrl('');setAccountAnonKey('');setAccountConsents(loadConsents());setAccountNotice('Sessão e consentimentos apagados deste telemóvel; servidor volta ao embutido. Dados já sincronizados não são apagados por este botão.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs font-bold text-red-200">Apagar sessão e config de conta deste telemóvel</button>
                 </div>
                 {accountNotice && <p className="text-xs leading-relaxed text-zinc-200">{accountNotice}</p>}
               </div>

@@ -71,7 +71,7 @@ import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-s
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
-import { captureSessionFromUrl, loadEntryChoice, loadSession, sendCollectiveFeedback, shouldShowLoginGate, type AccountSession, type EntryChoice } from './services/account'; // contas-opcionais-feedback-coletivo-v432 // pagina-login-entrada-v433
+import { captureSessionFromUrl, loadEntryChoice, loadSession, recordVisitOnce, sendCollectiveFeedback, shouldShowLoginGate, visitPathForTab, type AccountSession, type EntryChoice } from './services/account'; // contas-opcionais-feedback-coletivo-v432 // pagina-login-entrada-v433 // backend-real-visitas-admin-v434
 import { LoginPage } from './components/LoginPage'; // pagina-login-entrada-v433
 import {
   classifyDualAiRoute,
@@ -409,6 +409,7 @@ export default function App() {
   const [accountSession, setAccountSession] = useState<AccountSession | null>(() => loadSession());
   useEffect(() => { void captureSessionFromUrl().then((sess) => { if (sess) { setAccountSession(sess); setEntryChoice('account'); } }); }, []); // v432/v433 link mágico
   useEffect(() => { const onReset = () => { setAccountSession(null); setEntryChoice(null); }; window.addEventListener('sm-entry-reset', onReset); return () => window.removeEventListener('sm-entry-reset', onReset); }, []); // v433 logout volta ao login
+  useEffect(() => { recordVisitOnce(visitPathForTab(activeTab, shouldShowLoginGate(accountSession, entryChoice)), accountSession ? 'account' : entryChoice === 'guest' ? 'guest' : 'unknown'); }, []); // v434 contador visitas 1x/sessão, sem dados pessoais
   useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
