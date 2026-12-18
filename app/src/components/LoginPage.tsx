@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Mascot } from './Mascot';
 import {
-  requestMagicLink, requestPasswordReset, resendConfirmation, updatePasswordAfterRecovery,
+  requestPasswordReset, resendConfirmation, updatePasswordAfterRecovery,
   saveGuestEntry, signInWithPassword, signUpWithPassword,
   type AccountSession,
 } from '../services/account';
@@ -21,6 +21,7 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [needsConfirm, setNeedsConfirm] = useState(false); // v439 reenviar só após criar conta/email por confirmar
 
   const submit = async () => {
     if (busy) return;
@@ -31,7 +32,7 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
     setPassword('');
     setBusy(false);
     if (r.session) onLoggedIn(r.session);
-    else setNotice(r.message);
+    else { setNotice(r.message); if (mode === 'criar' || /confirmar/.test(r.message)) setNeedsConfirm(true); }
   };
 
   return (
@@ -97,15 +98,16 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
           </button>
         </form>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-
-          <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await requestMagicLink(email); setNotice(r.message); }}>
-            Entrar com link mágico
-          </button>
-          <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await resendConfirmation(email); setNotice(r.message); }}>
+        <button type="button" data-recovery-button="recuperar-conta-nova-senha-v437 login-simples-v439"
+          className="w-full min-h-[48px] rounded-2xl bg-sky-500/15 border border-sky-400/40 text-sky-200 text-sm font-black"
+          onClick={async () => { const r = await requestPasswordReset(email); setNotice(r.message); }}>
+          Esqueci a senha / Recuperar conta
+        </button>
+        {needsConfirm && (
+          <button type="button" className="w-full min-h-[48px] rounded-2xl bg-white/5 border border-white/15 text-zinc-200 text-sm font-black" onClick={async () => { const r = await resendConfirmation(email); setNotice(r.message); }}>
             Reenviar confirmação
           </button>
-        </div>
+        )}
 
         {notice && <p role="status" className="text-sm leading-relaxed text-zinc-100 rounded-2xl border border-white/15 bg-white/5 p-3">{notice}</p>}
 
