@@ -45,7 +45,7 @@ import { validateFeedbackRouting } from '../services/feedbackRouting'; // v284
 import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
 import { validateSecurityAudit, validateSecurityV431 } from '../services/securityAudit';
-import { accountStatusLabel, clearAccountLocal, clearEntryChoice, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, fetchVisitStats, saveConsents, syncProfileConsents, validateAccountV432, validateBackendV434, validateHeaderLoginV435, validateLoginGateV433, type AccountConsents, type VisitRow } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
+import { accountStatusLabel, clearAccountLocal, clearEntryChoice, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, fetchVisitStats, saveConsents, syncProfileConsents, validateAccountV432, validateBackendV434, validateEmailAntiAbuseV436, validateHeaderLoginV435, validateLoginGateV433, type AccountConsents, type VisitRow } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow';
 import { validateImageCompareV407 } from '../services/imageCompare';
 import { validateChatAbV409 } from '../services/chatAb';
@@ -666,6 +666,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('contas-opcionais-feedback-coletivo-v432','Contas opcionais dormentes + consentimentos v432',()=>validateAccountV432());
     runCheck('pagina-login-entrada-v433','Página de login à entrada + convidado lembrado v433',()=>validateLoginGateV433());
     runCheck('botao-entrar-topo-v435','Botão Entrar no topo + sem campos técnicos v435',()=>validateHeaderLoginV435());
+    runCheck('email-antiabuso-v436','Email verificado + anti-abuso v436',()=>validateEmailAntiAbuseV436());
     runCheck('backend-real-visitas-admin-v434','Backend real embutido + visitas admin + erros genéricos v434',()=>validateBackendV434());
     runCheck('seguranca-csp-cache-export-v431','Segurança CSP/cache/export sem segredos v431',()=>validateSecurityV431());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());

@@ -12,6 +12,7 @@ import { APP_VERSION } from './appVersion';
 export const ACCOUNT_MARKER = 'contas-opcionais-feedback-coletivo-v432';
 export const BACKEND_V434_MARKER = 'backend-real-visitas-admin-v434';
 export const HEADER_LOGIN_V435_MARKER = 'botao-entrar-topo-sem-campos-tecnicos-v435';
+export const EMAIL_ANTIABUSE_V436_MARKER = 'entrar-topo-email-verificado-antiabuso-v436';
 // Config pública do projeto do Joao (Frankfurt). Publishable key é pública
 // por desenho; quem protege os dados é o RLS. Secreta nunca entra aqui.
 export const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
@@ -24,7 +25,7 @@ const SESSION_KEY = 'sm_account_session_v432';
 const CONSENTS_KEY = 'sm_account_consents_v432';
 
 export interface AccountConfig { url: string; anonKey: string }
-export interface AccountSession { accessToken: string; refreshToken: string; expiresAt: number; userId: string; email: string }
+export interface AccountSession { accessToken: string; refreshToken: string; expiresAt: number; userId: string; email: string; emailConfirmed?: boolean }
 export interface AccountConsents { syncPrivate: boolean; consentFeedback: boolean; consentExamples: boolean; isAdult: boolean }
 export const DEFAULT_CONSENTS: AccountConsents = { syncPrivate: false, consentFeedback: false, consentExamples: false, isAdult: false };
 
@@ -119,13 +120,13 @@ export function clearSession(): void { lsDel(SESSION_KEY); }
 /** Portas de envio: tudo desligado por defeito; sem config+sessão+
  * consentimento+maioridade, nada sai do telemóvel. */
 export function canSendFeedback(cfg: AccountConfig | null, session: AccountSession | null, consents: AccountConsents): boolean {
-  return Boolean(cfg && session && consents.consentFeedback && consents.isAdult);
+  return Boolean(cfg && session && session.emailConfirmed === true && consents.consentFeedback && consents.isAdult);
 }
 export function canShareExample(cfg: AccountConfig | null, session: AccountSession | null, consents: AccountConsents): boolean {
-  return Boolean(cfg && session && consents.consentExamples && consents.isAdult);
+  return Boolean(cfg && session && session.emailConfirmed === true && consents.consentExamples && consents.isAdult);
 }
 export function canSyncPrivate(cfg: AccountConfig | null, session: AccountSession | null, consents: AccountConsents): boolean {
-  return Boolean(cfg && session && consents.syncPrivate);
+  return Boolean(cfg && session && session.emailConfirmed === true && consents.syncPrivate);
 }
 
 async function authFetch(cfg: AccountConfig, path: string, init: RequestInit, accessToken?: string): Promise<Response> {
@@ -140,11 +141,57 @@ async function authFetch(cfg: AccountConfig, path: string, init: RequestInit, ac
   });
 }
 
+
+// v436: email verificado + anti-abuso proporcional (sem fingerprint/IP).
+const DISPOSABLE_DOMAINS = new Set(['mailinator.com','tempmail.com','temp-mail.org','10minutemail.com','guerrillamail.com','yopmail.com','throwaway.email','getnada.com','maildrop.cc','sharklasers.com','trashmail.com','fakeinbox.com','dispostable.com','mintemail.com','mohmal.com','emailondeck.com','tempinbox.com','burnermail.io','inboxkitten.com','mailnesia.com']);
+export function isDisposableEmail(email: string): boolean {
+  const domain = email.trim().toLowerCase().split('@')[1] || '';
+  return DISPOSABLE_DOMAINS.has(domain);
+}
+const ATTEMPTS_KEY = 'sm_auth_attempts_v436';
+const AUTH_LIMITS: Record<string, { max: number; windowMs: number }> = {
+  login: { max: 5, windowMs: 10 * 60_000 },
+  signup: { max: 3, windowMs: 30 * 60_000 },
+  resend: { max: 3, windowMs: 30 * 60_000 },
+  magic: { max: 3, windowMs: 30 * 60_000 },
+  reset: { max: 3, windowMs: 30 * 60_000 },
+};
+/** Cooldown local: devolve segundos a esperar (0 = pode tentar). */
+export function authCooldownSeconds(action: string, now = Date.now()): number {
+  const limit = AUTH_LIMITS[action]; if (!limit) return 0;
+  const all = parseJson<Record<string, number[]>>(lsGet(ATTEMPTS_KEY)) || {};
+  const recent = (all[action] || []).filter((t) => now - t < limit.windowMs);
+  if (recent.length < limit.max) return 0;
+  return Math.max(1, Math.ceil((limit.windowMs - (now - recent[0])) / 1000));
+}
+export function recordAuthAttempt(action: string, now = Date.now()): void {
+  const limit = AUTH_LIMITS[action]; if (!limit) return;
+  const all = parseJson<Record<string, number[]>>(lsGet(ATTEMPTS_KEY)) || {};
+  all[action] = [...(all[action] || []).filter((t) => now - t < limit.windowMs), now];
+  lsSet(ATTEMPTS_KEY, JSON.stringify(all));
+}
+function cooldownMessage(action: string): string {
+  const wait = authCooldownSeconds(action);
+  return wait > 0 ? `Demasiadas tentativas. Espera ${Math.ceil(wait / 60)} min e tenta outra vez.` : '';
+}
+const DISPOSABLE_MSG = 'Usa um email permanente teu — emails descartáveis não servem para criar conta.';
+/** Hook CAPTCHA: quando o Joao ativar Turnstile/hCaptcha no dashboard
+ * Supabase e houver site key, o token entra aqui sem mudar o resto. */
+export function captchaBody(token?: string): Record<string, unknown> {
+  return token ? { gotrue_meta_security: { captcha_token: token } } : {};
+}
+function userEmailConfirmed(user?: { email_confirmed_at?: string | null; confirmed_at?: string | null }): boolean {
+  return Boolean(user?.email_confirmed_at || user?.confirmed_at);
+}
+
 /** Link mágico por email (sem password). Só com config válida. */
 export async function requestMagicLink(email: string): Promise<{ ok: boolean; message: string }> {
   const cfg = loadAccountConfig();
   const clean = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return { ok: false, message: 'Email inválido.' };
+  if (isDisposableEmail(clean)) return { ok: false, message: DISPOSABLE_MSG };
+  const cd = cooldownMessage('magic'); if (cd) return { ok: false, message: cd };
+  recordAuthAttempt('magic');
   try {
     const redirect = `${window.location.origin}${window.location.pathname}`;
     const res = await authFetch(cfg, `/auth/v1/otp?redirect_to=${encodeURIComponent(redirect)}`, {
@@ -175,7 +222,7 @@ export async function captureSessionFromUrl(): Promise<AccountSession | null> {
   try {
     const res = await authFetch(cfg, '/auth/v1/user', { method: 'GET' }, accessToken);
     if (!res.ok) return loadSession();
-    const user = await res.json() as { id?: string; email?: string };
+    const user = await res.json() as { id?: string; email?: string; email_confirmed_at?: string | null; confirmed_at?: string | null };
     if (!user.id) return loadSession();
     const session: AccountSession = {
       accessToken,
@@ -183,6 +230,7 @@ export async function captureSessionFromUrl(): Promise<AccountSession | null> {
       expiresAt: Date.now() + Math.max(60, expiresIn) * 1000,
       userId: user.id,
       email: user.email || '',
+      emailConfirmed: userEmailConfirmed(user),
     };
     storeSession(session); saveAccountEntry();
     void syncProfileConsents();
@@ -203,7 +251,7 @@ export async function getValidSession(): Promise<AccountSession | null> {
       body: JSON.stringify({ refresh_token: session.refreshToken }),
     });
     if (!res.ok) { clearSession(); return null; }
-    const data = await res.json() as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string } };
+    const data = await res.json() as { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string; email_confirmed_at?: string | null; confirmed_at?: string | null } };
     if (!data.access_token) { clearSession(); return null; }
     const next: AccountSession = {
       accessToken: data.access_token,
@@ -211,6 +259,7 @@ export async function getValidSession(): Promise<AccountSession | null> {
       expiresAt: Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000,
       userId: data.user?.id || session.userId,
       email: data.user?.email || session.email,
+      emailConfirmed: data.user ? userEmailConfirmed(data.user) : session.emailConfirmed,
     };
     storeSession(next);
     return next;
@@ -343,7 +392,7 @@ export function validateAccountV432(): { ok: boolean; detail: string } {
   const fakeAnon = `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ role: 'anon' }))}.assinatura-falsa`;
   const fakeService = `eyJhbGciOiJIUzI1NiJ9.${btoa(JSON.stringify({ role: 'service_role' }))}.assinatura-falsa`;
   const cfg: AccountConfig = { url: 'https://exemplo.supabase.co', anonKey: fakeAnon };
-  const session: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'a@b.pt' };
+  const session: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'a@b.pt', emailConfirmed: true };
   const checks = [
     validateSupabaseUrl('https://abc123.supabase.co') === 'https://abc123.supabase.co',
     validateSupabaseUrl('http://abc123.supabase.co') === '',
@@ -390,7 +439,7 @@ function cleanEmail(email: string): string {
 
 // Anti-enumeração: nunca revelar se o email existe ou se está confirmado.
 const GENERIC_LOGIN_ERROR = 'Email ou senha errados, ou email ainda por confirmar.';
-const GENERIC_SIGNUP_NOTICE = 'Se o registo for válido, recebe um email de confirmação. Depois entra com email e senha.';
+const GENERIC_SIGNUP_NOTICE = 'Verifica o teu email: se o registo for válido, enviámos um link de confirmação. Confirma e depois entra com email e senha.';
 function authErrorMessage(status: number, body: string): string {
   const b = body.toLowerCase();
   if (b.includes('invalid login credentials') || b.includes('email not confirmed') || b.includes('user already registered') || b.includes('already been registered')) return GENERIC_LOGIN_ERROR;
@@ -407,7 +456,7 @@ async function sessionFromAuthResponse(res: Response, kind: 'login' | 'signup' =
     }
     return { session: null, message: authErrorMessage(res.status, text) };
   }
-  let data: { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string } } = {};
+  let data: { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string; email_confirmed_at?: string | null; confirmed_at?: string | null } } = {};
   try { data = JSON.parse(text); } catch { /* resposta vazia */ }
   if (!data.access_token || !data.user?.id) {
     return { session: null, message: GENERIC_SIGNUP_NOTICE };
@@ -418,6 +467,7 @@ async function sessionFromAuthResponse(res: Response, kind: 'login' | 'signup' =
     expiresAt: Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000,
     userId: data.user.id,
     email: data.user.email || '',
+    emailConfirmed: userEmailConfirmed(data.user),
   };
   storeSession(session);
   saveAccountEntry();
@@ -425,28 +475,33 @@ async function sessionFromAuthResponse(res: Response, kind: 'login' | 'signup' =
   return { session, message: 'Sessão iniciada.' };
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<{ session: AccountSession | null; message: string }> {
+export async function signInWithPassword(email: string, password: string, captchaToken?: string): Promise<{ session: AccountSession | null; message: string }> {
   const cfg = loadAccountConfig();
   const clean = cleanEmail(email);
   if (!clean) return { session: null, message: 'Email inválido.' };
   if (!password) return { session: null, message: 'Escreve a senha.' };
+  const cd = cooldownMessage('login'); if (cd) return { session: null, message: cd };
+  recordAuthAttempt('login');
   try {
     const res = await authFetch(cfg, '/auth/v1/token?grant_type=password', {
-      method: 'POST', body: JSON.stringify({ email: clean, password }),
+      method: 'POST', body: JSON.stringify({ email: clean, password, ...captchaBody(captchaToken) }),
     });
     return sessionFromAuthResponse(res);
   } catch { return { session: null, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
 }
 
-export async function signUpWithPassword(email: string, password: string): Promise<{ session: AccountSession | null; message: string }> {
+export async function signUpWithPassword(email: string, password: string, captchaToken?: string): Promise<{ session: AccountSession | null; message: string }> {
   const cfg = loadAccountConfig();
   const clean = cleanEmail(email);
   if (!clean) return { session: null, message: 'Email inválido.' };
   if (password.length < 8) return { session: null, message: 'Senha demasiado fraca: usa pelo menos 8 caracteres.' };
+  if (isDisposableEmail(clean)) return { session: null, message: DISPOSABLE_MSG };
+  const cd = cooldownMessage('signup'); if (cd) return { session: null, message: cd };
+  recordAuthAttempt('signup');
   try {
     const redirect = `${window.location.origin}${window.location.pathname}`;
     const res = await authFetch(cfg, `/auth/v1/signup?redirect_to=${encodeURIComponent(redirect)}`, {
-      method: 'POST', body: JSON.stringify({ email: clean, password }),
+      method: 'POST', body: JSON.stringify({ email: clean, password, ...captchaBody(captchaToken) }),
     });
     return sessionFromAuthResponse(res, 'signup');
   } catch { return { session: null, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
@@ -456,6 +511,8 @@ export async function requestPasswordReset(email: string): Promise<{ ok: boolean
   const cfg = loadAccountConfig();
   const clean = cleanEmail(email);
   if (!clean) return { ok: false, message: 'Escreve o teu email primeiro.' };
+  const cd = cooldownMessage('reset'); if (cd) return { ok: false, message: cd };
+  recordAuthAttempt('reset');
   try {
     const redirect = `${window.location.origin}${window.location.pathname}`;
     const res = await authFetch(cfg, `/auth/v1/recover?redirect_to=${encodeURIComponent(redirect)}`, {
@@ -468,7 +525,7 @@ export async function requestPasswordReset(email: string): Promise<{ ok: boolean
 }
 
 export function validateLoginGateV433(): { ok: boolean; detail: string } {
-  const session: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'a@b.pt' };
+  const session: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'a@b.pt', emailConfirmed: true };
   const checks = [
     shouldShowLoginGate(null, null),
     !shouldShowLoginGate(null, 'guest'),
@@ -561,7 +618,7 @@ export function accountHeaderState(session: AccountSession | null): { loggedIn: 
 }
 export function validateHeaderLoginV435(): { ok: boolean; detail: string } {
   const guest = accountHeaderState(null);
-  const sess: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'joao@exemplo.pt' };
+  const sess: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'joao@exemplo.pt', emailConfirmed: true };
   const acc = accountHeaderState(sess);
   const checks = [
     HEADER_LOGIN_V435_MARKER.includes('v435'),
@@ -571,4 +628,41 @@ export function validateHeaderLoginV435(): { ok: boolean; detail: string } {
     saveAccountConfig('https://evil.supabase.co', 'sb_publishable_1234567890').url === DEFAULT_ACCOUNT_CONFIG.url,
   ];
   return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} botão Entrar topo + config invisível v435` };
+}
+
+/** Reenviar confirmação — mensagem genérica (anti-enumeração). */
+export async function resendConfirmation(email: string): Promise<{ ok: boolean; message: string }> {
+  const cfg = loadAccountConfig();
+  const clean = cleanEmail(email);
+  if (!clean) return { ok: false, message: 'Escreve o teu email primeiro.' };
+  const cd = cooldownMessage('resend'); if (cd) return { ok: false, message: cd };
+  recordAuthAttempt('resend');
+  try {
+    const redirect = `${window.location.origin}${window.location.pathname}`;
+    const res = await authFetch(cfg, '/auth/v1/resend', {
+      method: 'POST',
+      body: JSON.stringify({ type: 'signup', email: clean, options: { emailRedirectTo: redirect } }),
+    });
+    return res.status === 429
+      ? { ok: false, message: 'Demasiadas tentativas. Espera um pouco e tenta outra vez.' }
+      : { ok: true, message: 'Verifica o teu email: se houver uma conta por confirmar, reenviámos o link.' };
+  } catch { return { ok: false, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
+}
+
+export function validateEmailAntiAbuseV436(): { ok: boolean; detail: string } {
+  const cfg = DEFAULT_ACCOUNT_CONFIG;
+  const confirmed: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'a@b.pt', emailConfirmed: true };
+  const unconfirmed: AccountSession = { ...confirmed, emailConfirmed: false };
+  const full: AccountConsents = { syncPrivate: true, consentFeedback: true, consentExamples: true, isAdult: true };
+  const checks = [
+    EMAIL_ANTIABUSE_V436_MARKER.includes('v436'),
+    canSendFeedback(cfg, confirmed, full) && !canSendFeedback(cfg, unconfirmed, full),
+    canShareExample(cfg, confirmed, full) && !canShareExample(cfg, unconfirmed, full),
+    canSyncPrivate(cfg, confirmed, full) && !canSyncPrivate(cfg, unconfirmed, full),
+    isDisposableEmail('x@mailinator.com') && !isDisposableEmail('x@gmail.com'),
+    GENERIC_SIGNUP_NOTICE.includes('Verifica o teu email'),
+    Object.keys(captchaBody()).length === 0 && 'gotrue_meta_security' in captchaBody('tok'),
+    authCooldownSeconds('login', 0) >= 0,
+  ];
+  return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} email verificado/anti-abuso v436` };
 }

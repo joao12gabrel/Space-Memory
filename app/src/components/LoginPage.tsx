@@ -4,7 +4,7 @@
 import { useState } from 'react';
 import { Mascot } from './Mascot';
 import {
-  requestMagicLink, requestPasswordReset,
+  requestMagicLink, requestPasswordReset, resendConfirmation,
   saveGuestEntry, signInWithPassword, signUpWithPassword,
   type AccountSession,
 } from '../services/account';
@@ -77,12 +77,15 @@ export function LoginPage({ onGuest, onLoggedIn }: {
           </button>
         </form>
 
-        <div className="flex items-center justify-between gap-2 text-xs font-bold">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
           <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await requestPasswordReset(email); setNotice(r.message); }}>
             Esqueci a senha
           </button>
           <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await requestMagicLink(email); setNotice(r.message); }}>
             Entrar com link mágico
+          </button>
+          <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await resendConfirmation(email); setNotice(r.message); }}>
+            Reenviar confirmação
           </button>
         </div>
 
