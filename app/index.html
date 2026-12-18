@@ -7,10 +7,11 @@
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <meta name="referrer" content="no-referrer" />
-    <!-- v243 CSP fechada: sem eval, scripts so app/blob/jsdelivr; APIs,
-         imagens, audio, iframes e endpoints sao escolhidos pela pessoa,
-         por isso https/http/ws continuam possiveis nesses tipos. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: http: data: blob:; media-src 'self' https: http: data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https: http: ws: wss: data: blob:; worker-src 'self' blob: https://cdn.jsdelivr.net; frame-src 'self' https: blob: data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'" />
+    <!-- v431 CSP apertada: script-src sem unsafe-inline (update-check.js
+         externo); connect-src com lista explicita de dominios usados.
+         img/media https: ficam (referencias licenciadas de qualquer origem);
+         style unsafe-inline fica (estilos inline React). Ver docs/V431. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' https: data: blob:; media-src 'self' https: data: blob:; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' data: blob: https://api.groq.com https://openrouter.ai https://generativelanguage.googleapis.com https://api.sambanova.ai https://api.cohere.ai https://zro.moonmath.ai https://*.onrender.com https://*.workers.dev https://api.openverse.org https://commons.wikimedia.org https://upload.wikimedia.org https://pt.wikipedia.org https://en.wikipedia.org https://query.wikidata.org https://api.pexels.com https://api.unsplash.com https://pixabay.com https://serpapi.com https://api.github.com https://raw.githubusercontent.com https://www.kaggle.com https://huggingface.co https://*.huggingface.co https://cdn.jsdelivr.net https://fonts.googleapis.com https://fonts.gstatic.com https://api.allorigins.win https://r.jina.ai https://api.stackexchange.com https://noembed.com https://www.youtube.com https://api.rawg.io https://www.giantbomb.com https://www.freetogame.com https://api.polyhaven.com https://cdn.polyhaven.com https://api.sketchfab.com https://api.poly.pizza https://static.poly.pizza https://api.poof.bg https://storage.googleapis.com http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob: https://cdn.jsdelivr.net; frame-src 'self' blob: data: https://www.youtube.com https://www.youtube-nocookie.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" />
     <meta name="theme-color" content="#050706" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
@@ -37,31 +38,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-  <script>
-      // v133: nunca ficar preso numa versão antiga em cache (ex.: v79).
-      (function(){var CURRENT=424;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
-      if(q&&q<CURRENT){u.searchParams.set('v',String(CURRENT));location.replace(u.toString());return;}
-      fetch('./version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
-        if(d&&d.version>CURRENT&&sessionStorage.getItem('sm-update-'+d.version)!=='1'){
-          sessionStorage.setItem('sm-update-'+d.version,'1');
-          var done=function(){var n=new URL(location.href);n.searchParams.set('v',String(d.version));location.replace(n.toString());};
-          var jobs=[];if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));
-          if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.update()}))}));
-          Promise.allSettled(jobs).then(done);
-        }}).catch(function(){});
-      // v153: separador aberto ha muito tempo nao fica preso na versao antiga:
-      // avisa com botao (nunca recarrega sozinho a meio de um desenho).
-      setInterval(function(){fetch('./version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
-        var old=document.getElementById('sm-update-banner');if(old&&(!d||d.version<=CURRENT))old.remove();
-        if(d&&d.version>CURRENT&&localStorage.getItem('sm-update-dismissed-'+d.version)!=='1'&&!document.getElementById('sm-update-banner')){
-          var b=document.createElement('button');b.id='sm-update-banner';b.type='button';
-          b.textContent='Nova versao v'+d.version+' pronta — toca para atualizar';
-          b.style.cssText='position:fixed;left:12px;right:12px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:9999;min-height:52px;border-radius:16px;border:0;background:#10b981;color:#052e22;font-weight:800;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.5)';
-          b.onclick=function(){var n=new URL(location.href);n.searchParams.set('v',String(d.version));n.searchParams.set('r',String(Date.now()));var go=function(){location.replace(n.toString())};var jobs=[];if(window.caches)jobs.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}));if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations)jobs.push(navigator.serviceWorker.getRegistrations().then(function(rs){return Promise.all(rs.map(function(r){return r.unregister()}))}));Promise.allSettled(jobs).then(go);};
-          document.body.appendChild(b);
-        }}).catch(function(){});},60000);
-      }catch(e){}})();
-    </script>
+    <script src="./update-check.js"></script>
   </head>
   <body class="bg-[#050706] text-zinc-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-100">
     <div id="root"></div>

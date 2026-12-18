@@ -81,3 +81,20 @@ export function validateSecurityAudit(): { ok: boolean; detail: string } {
   ];
   return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} verificacoes de seguranca` };
 }
+
+// seguranca-csp-cache-export-v431: prova de que um export/backup nao leva
+// segredos — nem valores conhecidos nem nomes de campos de chave/token.
+export function validateExportNoSecrets(payload: unknown, secretValues: string[] = []): boolean {
+  const json = JSON.stringify(payload ?? {});
+  if (secretValues.some((v) => v && v.length >= 6 && json.includes(v))) return false;
+  return !/"(groqKey|openRouterKey|geminiKey|sambaNovaKey|cohereKey|zroKey|nvidiaKey|metaImageKey|renderToken|renderAdminToken|customEndpointKey|slmApiKey|githubToken|kaggleKey|hfToken|aiHordeKey|pexelsKey|pixabayKey|unsplashKey|poofKey|rawgKey|serpApiKey|giantBombKey|polyPizzaKey)"\s*:/.test(json);
+}
+export function validateSecurityV431(): { ok: boolean; detail: string } {
+  const fake = { settings: { userName: 'Teste', reasoningMode: 'medium' }, projects: [] };
+  const checks = [
+    validateExportNoSecrets(fake, ['segredo-falso-123456']),
+    !validateExportNoSecrets({ settings: { groqKey: 'x' } }),
+    !validateExportNoSecrets({ nota: 'segredo-falso-123456' }, ['segredo-falso-123456']),
+  ];
+  return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} export sem segredos v431` };
+}

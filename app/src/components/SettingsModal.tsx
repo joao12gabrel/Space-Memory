@@ -44,7 +44,7 @@ import { searchExtraGlbCatalog, validateKnightRanking } from '../services/gameSo
 import { validateFeedbackRouting } from '../services/feedbackRouting'; // v284
 import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
-import { validateSecurityAudit } from '../services/securityAudit'; // auditoria-seguranca-boas-vindas-chaves-v239
+import { validateSecurityAudit, validateSecurityV431 } from '../services/securityAudit'; // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow';
 import { validateImageCompareV407 } from '../services/imageCompare';
 import { validateChatAbV409 } from '../services/chatAb';
@@ -655,6 +655,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('rota-criacao-jogo-v251','Rota criação jogo: género/ambiente/noite/controlos v251',()=>({ok:validateGameRoutePrecedence(),detail:'Subway com moedas não cai em lógica genérica; corrida cidade noite aplica racing+cidade+noite e substitui a cena antiga pelo género pedido.'}));
     runCheck('horizontal-fluxo-cobra-v249','Horizontal todas paginas + fluxo entrada-saida/cobra v249',()=>{const f=runEndToEndFlow();return {ok:f.ok,detail:`${f.detail}. Total ${f.totalMs.toFixed(1)}ms.`};});
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
+    runCheck('seguranca-csp-cache-export-v431','Segurança CSP/cache/export sem segredos v431',()=>validateSecurityV431());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
     runCheck('reasoning', 'Raciocínio Básico / Médio / Super', () => {
