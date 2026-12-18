@@ -45,7 +45,7 @@ import { validateFeedbackRouting } from '../services/feedbackRouting'; // v284
 import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
 import { validateSecurityAudit, validateSecurityV431 } from '../services/securityAudit';
-import { accountStatusLabel, clearAccountLocal, loadAccountConfig, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, saveAccountConfig, saveConsents, syncProfileConsents, validateAccountV432, type AccountConsents } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
+import { accountStatusLabel, clearAccountLocal, clearEntryChoice, loadAccountConfig, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, saveAccountConfig, saveConsents, syncProfileConsents, validateAccountV432, validateLoginGateV433, type AccountConsents } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow';
 import { validateImageCompareV407 } from '../services/imageCompare';
 import { validateChatAbV409 } from '../services/chatAb';
@@ -664,6 +664,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('horizontal-fluxo-cobra-v249','Horizontal todas paginas + fluxo entrada-saida/cobra v249',()=>{const f=runEndToEndFlow();return {ok:f.ok,detail:`${f.detail}. Total ${f.totalMs.toFixed(1)}ms.`};});
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
     runCheck('contas-opcionais-feedback-coletivo-v432','Contas opcionais dormentes + consentimentos v432',()=>validateAccountV432());
+    runCheck('pagina-login-entrada-v433','Página de login à entrada + convidado lembrado v433',()=>validateLoginGateV433());
     runCheck('seguranca-csp-cache-export-v431','Segurança CSP/cache/export sem segredos v431',()=>validateSecurityV431());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
@@ -779,21 +780,25 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="px-4 pb-4 pt-3 border-t border-sky-400/25 space-y-3">
                 <p className="text-xs leading-relaxed text-zinc-200">Sem conta, a app funciona toda neste telemóvel — <b>nada fica bloqueado</b>. Com conta, ganhas continuidade: <b>galeria (metadados), lições e histórico do que fizeste em qualquer telemóvel</b>, e backup das tuas coisas. As tuas chaves API nunca saem daqui, com ou sem conta.</p>
                 <p className="text-[11px] leading-relaxed text-amber-200">Honesto: isto só liga quando o servidor de contas (Supabase) estiver criado e configurado abaixo. Até lá, é modo convidado e zero pedidos de rede novos.</p>
-                <div className="space-y-1.5">
+                <details className="rounded-xl bg-black/35 border border-white/10 p-3">
+                  <summary className="text-xs font-black text-zinc-200 min-h-[44px] flex items-center cursor-pointer">Avançado · servidor de contas (temporário)</summary>
+                <div className="space-y-1.5 pt-2">
                   <label className="text-xs font-bold text-sky-200">URL do projeto Supabase</label>
                   <input type="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountUrl} onChange={(e)=>setAccountUrl(e.target.value)} placeholder="https://o-teu-projeto.supabase.co" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm font-mono text-zinc-100" />
                   <label className="text-xs font-bold text-sky-200">Chave anon (pública — nunca a secreta/service role)</label>
                   <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountAnonKey} onChange={(e)=>setAccountAnonKey(e.target.value)} placeholder="Cola a chave anon do projeto" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm font-mono text-zinc-100" />
                   <button type="button" onClick={()=>{const cfg=saveAccountConfig(accountUrl,accountAnonKey);setAccountNotice(cfg?'Servidor de contas guardado neste telemóvel. Agora pede o link mágico.':'URL ou chave inválidos — nada foi guardado e a app continua convidado. Chave secreta é recusada sempre.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Guardar servidor de contas</button>
                 </div>
+                </details>
                 {accountSession ? (
                   <div className="space-y-2">
                     <p className="text-xs text-emerald-300">✓ Sessão ativa: {accountSession.email || accountSession.userId.slice(0,8)}</p>
-                    <button type="button" onClick={async()=>{await logoutAccount();setAccountSession(null);setAccountNotice('Sessão terminada. Continuas em modo convidado, sem perder nada local.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Terminar sessão</button>
+                    <button type="button" onClick={async()=>{await logoutAccount();setAccountSession(null);window.dispatchEvent(new Event('sm-entry-reset'));setAccountNotice('Sessão terminada. A página de login volta a aparecer; nada local se perde.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Terminar sessão</button>
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-sky-200">Email para link mágico (sem password)</label>
+                    <button type="button" onClick={()=>{clearEntryChoice();window.dispatchEvent(new Event('sm-entry-reset'));onClose();}} className="w-full min-h-[52px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black">Abrir página de login (email + senha)</button>
+                    <label className="text-xs font-bold text-sky-200">Ou email para link mágico (sem password)</label>
                     <input type="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountEmail} onChange={(e)=>setAccountEmail(e.target.value)} placeholder="o-teu@email.pt" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm text-zinc-100" />
                     <button type="button" onClick={async()=>{const r=await requestMagicLink(accountEmail);setAccountNotice(r.message);}} className="w-full min-h-[52px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-sm font-black">Enviar link mágico</button>
                   </div>
@@ -817,7 +822,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="text-xs font-black text-zinc-100">🗂️ Os meus dados</p>
                   <p className="text-[11px] leading-relaxed text-zinc-300">Estado: <b>{accountStatusLabel()}</b>. Consentimentos agora: sincronização {accountConsents.syncPrivate?'ligada':'desligada'} · feedback coletivo {accountConsents.consentFeedback?'ligado':'desligado'} · exemplos {accountConsents.consentExamples?'ligados':'desligados'} · maior de idade {accountConsents.isAdult?'declarado':'não declarado'}. Chaves API ficam só neste telemóvel e fora de qualquer backup.</p>
                   <button type="button" onClick={handleDownloadBackup} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Exportar os meus dados (backup sem chaves)</button>
-                  <button type="button" onClick={()=>{clearAccountLocal();setAccountSession(null);setAccountUrl('');setAccountAnonKey('');setAccountConsents(loadConsents());setAccountNotice('Sessão, servidor e consentimentos apagados deste telemóvel. Dados já sincronizados no servidor não são apagados por este botão.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs font-bold text-red-200">Apagar sessão e config de conta deste telemóvel</button>
+                  <button type="button" onClick={()=>{clearAccountLocal();window.dispatchEvent(new Event('sm-entry-reset'));setAccountSession(null);setAccountUrl('');setAccountAnonKey('');setAccountConsents(loadConsents());setAccountNotice('Sessão, servidor e consentimentos apagados deste telemóvel. Dados já sincronizados no servidor não são apagados por este botão.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs font-bold text-red-200">Apagar sessão e config de conta deste telemóvel</button>
                 </div>
                 {accountNotice && <p className="text-xs leading-relaxed text-zinc-200">{accountNotice}</p>}
               </div>

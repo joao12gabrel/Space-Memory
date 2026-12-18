@@ -182,7 +182,7 @@ export async function captureSessionFromUrl(): Promise<AccountSession | null> {
       userId: user.id,
       email: user.email || '',
     };
-    storeSession(session);
+    storeSession(session); saveAccountEntry();
     void syncProfileConsents();
     return session;
   } catch { return loadSession(); }
@@ -218,7 +218,7 @@ export async function getValidSession(): Promise<AccountSession | null> {
 export async function logoutAccount(): Promise<void> {
   const cfg = loadAccountConfig();
   const session = loadSession();
-  clearSession();
+  clearSession(); clearEntryChoice(); // v433: logout volta à página de login
   if (cfg && session) {
     try { await authFetch(cfg, '/auth/v1/logout', { method: 'POST' }, session.accessToken); } catch { /* sessão local já apagada */ }
   }
@@ -328,7 +328,7 @@ export async function pullPrivateItems(kind: PrivateItem['kind']): Promise<Priva
 /** Apaga sessão, config e consentimentos LOCAIS. Não apaga a conta no
  * servidor nem dados já sincronizados — isso é pedido ao admin/RGPD. */
 export function clearAccountLocal(): void {
-  lsDel(SESSION_KEY); lsDel(CONFIG_KEY); lsDel(CONSENTS_KEY);
+  lsDel(SESSION_KEY); lsDel(CONFIG_KEY); lsDel(CONSENTS_KEY); lsDel(ENTRY_KEY);
 }
 
 export function accountStatusLabel(): string {
@@ -360,4 +360,123 @@ export function validateAccountV432(): { ok: boolean; detail: string } {
     ACCOUNT_MARKER.includes('v432'),
   ];
   return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} contas dormentes/consentimentos v432` };
+}
+
+// pagina-login-entrada-v433: página principal de login à entrada.
+// Escolha lembrada: convidado não vê a página a cada abertura; logout
+// apaga a escolha e a página volta. Senha NUNCA é guardada localmente,
+// em logs nem em export — vai só no pedido HTTPS ao Supabase Auth.
+export const LOGIN_MARKER = 'pagina-login-entrada-v433';
+const ENTRY_KEY = 'sm_entry_choice_v433';
+export type EntryChoice = 'guest' | 'account';
+
+export function loadEntryChoice(): EntryChoice | null {
+  const v = lsGet(ENTRY_KEY);
+  return v === 'guest' || v === 'account' ? v : null;
+}
+export function saveGuestEntry(): void { lsSet(ENTRY_KEY, 'guest'); }
+export function saveAccountEntry(): void { lsSet(ENTRY_KEY, 'account'); }
+export function clearEntryChoice(): void { lsDel(ENTRY_KEY); }
+
+/** Gate: página de login só sem sessão e sem escolha lembrada. */
+export function shouldShowLoginGate(session: AccountSession | null, choice: EntryChoice | null): boolean {
+  return !session && !choice;
+}
+
+function cleanEmail(email: string): string {
+  const clean = email.trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean) ? clean : '';
+}
+const NOT_CONFIGURED = 'Servidor de contas ainda não configurado. Entra como convidado — nada fica bloqueado.';
+
+function authErrorMessage(status: number, body: string): string {
+  const b = body.toLowerCase();
+  if (b.includes('invalid login credentials')) return 'Email ou senha errados.';
+  if (b.includes('email not confirmed')) return 'Email por confirmar: abre a caixa de entrada e toca no link de confirmação.';
+  if (b.includes('user already registered')) return 'Esta conta já existe. Usa Entrar.';
+  if (b.includes('password') && (b.includes('weak') || b.includes('short') || b.includes('at least'))) return 'Senha demasiado fraca: usa pelo menos 8 caracteres.';
+  if (status === 429) return 'Demasiadas tentativas. Espera um pouco e tenta outra vez.';
+  return `O servidor recusou o pedido (${status}).`;
+}
+
+async function sessionFromAuthResponse(res: Response): Promise<{ session: AccountSession | null; message: string }> {
+  const text = await res.text().catch(() => '');
+  if (!res.ok) return { session: null, message: authErrorMessage(res.status, text) };
+  let data: { access_token?: string; refresh_token?: string; expires_in?: number; user?: { id?: string; email?: string } } = {};
+  try { data = JSON.parse(text); } catch { /* resposta vazia */ }
+  if (!data.access_token || !data.user?.id) {
+    return { session: null, message: 'Conta criada. Confirma o email na caixa de entrada e depois entra.' };
+  }
+  const session: AccountSession = {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token || '',
+    expiresAt: Date.now() + Math.max(60, Number(data.expires_in || 3600)) * 1000,
+    userId: data.user.id,
+    email: data.user.email || '',
+  };
+  storeSession(session);
+  saveAccountEntry();
+  void syncProfileConsents();
+  return { session, message: 'Sessão iniciada.' };
+}
+
+export async function signInWithPassword(email: string, password: string): Promise<{ session: AccountSession | null; message: string }> {
+  const cfg = loadAccountConfig();
+  if (!cfg) return { session: null, message: NOT_CONFIGURED };
+  const clean = cleanEmail(email);
+  if (!clean) return { session: null, message: 'Email inválido.' };
+  if (!password) return { session: null, message: 'Escreve a senha.' };
+  try {
+    const res = await authFetch(cfg, '/auth/v1/token?grant_type=password', {
+      method: 'POST', body: JSON.stringify({ email: clean, password }),
+    });
+    return sessionFromAuthResponse(res);
+  } catch { return { session: null, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
+}
+
+export async function signUpWithPassword(email: string, password: string): Promise<{ session: AccountSession | null; message: string }> {
+  const cfg = loadAccountConfig();
+  if (!cfg) return { session: null, message: NOT_CONFIGURED };
+  const clean = cleanEmail(email);
+  if (!clean) return { session: null, message: 'Email inválido.' };
+  if (password.length < 8) return { session: null, message: 'Senha demasiado fraca: usa pelo menos 8 caracteres.' };
+  try {
+    const redirect = `${window.location.origin}${window.location.pathname}`;
+    const res = await authFetch(cfg, `/auth/v1/signup?redirect_to=${encodeURIComponent(redirect)}`, {
+      method: 'POST', body: JSON.stringify({ email: clean, password }),
+    });
+    return sessionFromAuthResponse(res);
+  } catch { return { session: null, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
+}
+
+export async function requestPasswordReset(email: string): Promise<{ ok: boolean; message: string }> {
+  const cfg = loadAccountConfig();
+  if (!cfg) return { ok: false, message: NOT_CONFIGURED };
+  const clean = cleanEmail(email);
+  if (!clean) return { ok: false, message: 'Escreve o teu email primeiro.' };
+  try {
+    const redirect = `${window.location.origin}${window.location.pathname}`;
+    const res = await authFetch(cfg, `/auth/v1/recover?redirect_to=${encodeURIComponent(redirect)}`, {
+      method: 'POST', body: JSON.stringify({ email: clean }),
+    });
+    return res.ok
+      ? { ok: true, message: 'Se a conta existir, enviámos um email para repor a senha.' }
+      : { ok: false, message: authErrorMessage(res.status, await res.text().catch(() => '')) };
+  } catch { return { ok: false, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
+}
+
+export function validateLoginGateV433(): { ok: boolean; detail: string } {
+  const session: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'a@b.pt' };
+  const checks = [
+    shouldShowLoginGate(null, null),
+    !shouldShowLoginGate(null, 'guest'),
+    !shouldShowLoginGate(null, 'account'),
+    !shouldShowLoginGate(session, null),
+    LOGIN_MARKER.includes('v433'),
+    authErrorMessage(400, 'Invalid login credentials') === 'Email ou senha errados.',
+    authErrorMessage(400, 'Email not confirmed').includes('confirmar'),
+    cleanEmail(' A@B.pt ') === 'a@b.pt',
+    cleanEmail('nao-e-email') === '',
+  ];
+  return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} gate login/convidado v433` };
 }

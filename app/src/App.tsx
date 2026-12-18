@@ -71,7 +71,8 @@ import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-s
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
-import { captureSessionFromUrl, sendCollectiveFeedback } from './services/account'; // contas-opcionais-feedback-coletivo-v432
+import { captureSessionFromUrl, loadEntryChoice, loadSession, sendCollectiveFeedback, shouldShowLoginGate, type AccountSession, type EntryChoice } from './services/account'; // contas-opcionais-feedback-coletivo-v432 // pagina-login-entrada-v433
+import { LoginPage } from './components/LoginPage'; // pagina-login-entrada-v433
 import {
   classifyDualAiRoute,
   generateRealImageFree,
@@ -404,7 +405,10 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
   const [openDrawingSignal, setOpenDrawingSignal] = useState(0); // v331 chat -> desenho manual
-  useEffect(() => { void captureSessionFromUrl(); }, []); // v432 link mágico: captura sessão e limpa tokens do URL; sem config = convidado, zero rede
+  const [entryChoice, setEntryChoice] = useState<EntryChoice | null>(() => loadEntryChoice()); // v433 gate login
+  const [accountSession, setAccountSession] = useState<AccountSession | null>(() => loadSession());
+  useEffect(() => { void captureSessionFromUrl().then((sess) => { if (sess) { setAccountSession(sess); setEntryChoice('account'); } }); }, []); // v432/v433 link mágico
+  useEffect(() => { const onReset = () => { setAccountSession(null); setEntryChoice(null); }; window.addEventListener('sm-entry-reset', onReset); return () => window.removeEventListener('sm-entry-reset', onReset); }, []); // v433 logout volta ao login
   useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -3682,6 +3686,10 @@ export default function App() {
     : isGeneratingImage
       ? 'A gerar'
       : 'Pronto';
+
+  if (shouldShowLoginGate(accountSession, entryChoice)) {
+    return <LoginPage onGuest={() => setEntryChoice('guest')} onLoggedIn={(sess) => { setAccountSession(sess); setEntryChoice('account'); }} />;
+  }
 
   return (
     <div data-design="design-system-profissional-v419" className="sm-app-root no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
