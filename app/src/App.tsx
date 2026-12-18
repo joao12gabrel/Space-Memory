@@ -71,7 +71,7 @@ import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-s
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
-import { captureSessionFromUrl, loadEntryChoice, loadSession, recordVisitOnce, sendCollectiveFeedback, shouldShowLoginGate, visitPathForTab, type AccountSession, type EntryChoice } from './services/account'; // contas-opcionais-feedback-coletivo-v432 // pagina-login-entrada-v433 // backend-real-visitas-admin-v434
+import { accountHeaderState, captureSessionFromUrl, clearEntryChoice, loadEntryChoice, loadSession, recordVisitOnce, sendCollectiveFeedback, shouldShowLoginGate, visitPathForTab, type AccountSession, type EntryChoice } from './services/account'; // contas-opcionais-feedback-coletivo-v432 // pagina-login-entrada-v433 // backend-real-visitas-admin-v434
 import { LoginPage } from './components/LoginPage'; // pagina-login-entrada-v433
 import {
   classifyDualAiRoute,
@@ -3717,6 +3717,12 @@ export default function App() {
           <button type="button" role="tab" aria-selected={activeTab === 'images'} onClick={() => setActiveTab('images')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'images' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><ImageIcon className="w-4 h-4" /> Imagens</button>
           <button type="button" role="tab" aria-selected={activeTab === 'videos'} onClick={() => setActiveTab('videos')} className={`min-h-[48px] px-4 rounded-full text-xs font-semibold flex items-center gap-1.5 ${activeTab === 'videos' ? 'bg-white/12 text-zinc-50' : 'text-zinc-400 hover:text-zinc-100'}`}><Clapperboard className="w-4 h-4" /> Vídeos</button>
         </div>
+        {(()=>{const hs=accountHeaderState(accountSession);return (
+        <button type="button" data-account-header="botao-entrar-topo-v435" aria-label={hs.ariaLabel}
+          onClick={()=>{ if(hs.loggedIn){ setSettingsSection('account'); setSettingsOpen(true); } else { clearEntryChoice(); setEntryChoice(null); } }}
+          className={hs.loggedIn ? "min-h-[40px] min-w-[40px] px-2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-sm font-black flex items-center justify-center shrink-0" : "min-h-[40px] px-3.5 rounded-full bg-emerald-500 text-zinc-950 text-xs font-black flex items-center justify-center shrink-0"}>
+          {hs.label}
+        </button>);})()}
         <button
           type="button"
           onClick={() => {

@@ -11,6 +11,7 @@ import { APP_VERSION } from './appVersion';
 
 export const ACCOUNT_MARKER = 'contas-opcionais-feedback-coletivo-v432';
 export const BACKEND_V434_MARKER = 'backend-real-visitas-admin-v434';
+export const HEADER_LOGIN_V435_MARKER = 'botao-entrar-topo-sem-campos-tecnicos-v435';
 // Config pública do projeto do Joao (Frankfurt). Publishable key é pública
 // por desenho; quem protege os dados é o RLS. Secreta nunca entra aqui.
 export const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
@@ -76,23 +77,15 @@ export function validateAnonKey(raw: unknown): string {
 }
 
 export function loadAccountConfig(): AccountConfig {
-  const cfg = parseJson<AccountConfig>(lsGet(CONFIG_KEY));
-  if (cfg) {
-    const url = validateSupabaseUrl(cfg.url);
-    const anonKey = validateAnonKey(cfg.anonKey);
-    if (url && anonKey) return { url, anonKey };
-  }
+  // v435: config embutida manda; override antigo guardado é limpo/ignorado
+  // para nunca partir o login nem expor campos técnicos na UI.
+  lsDel(CONFIG_KEY);
   return DEFAULT_ACCOUNT_CONFIG;
 }
 
-/** Guarda config validada; valores inválidos apagam a config (dormente). */
-export function saveAccountConfig(url: string, anonKey: string): AccountConfig | null {
-  const cleanUrl = validateSupabaseUrl(url);
-  const cleanKey = validateAnonKey(anonKey);
-  if (!cleanUrl || !cleanKey) { lsDel(CONFIG_KEY); return null; } // volta ao embutido v434
-  const cfg = { url: cleanUrl, anonKey: cleanKey };
-  lsSet(CONFIG_KEY, JSON.stringify(cfg));
-  return cfg;
+export function saveAccountConfig(_url: string, _anonKey: string): AccountConfig {
+  lsDel(CONFIG_KEY);
+  return DEFAULT_ACCOUNT_CONFIG;
 }
 
 export function loadConsents(): AccountConsents {
@@ -558,4 +551,24 @@ export function validateBackendV434(): { ok: boolean; detail: string } {
     !GENERIC_LOGIN_ERROR.toLowerCase().includes('existe'),
   ];
   return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} backend embutido/visitas/erros genéricos v434` };
+}
+
+// botao-entrar-topo-sem-campos-tecnicos-v435
+export function accountHeaderState(session: AccountSession | null): { loggedIn: boolean; label: string; ariaLabel: string } {
+  if (!session) return { loggedIn: false, label: 'Entrar', ariaLabel: 'Entrar ou criar conta' };
+  const initial = (session.email || 'C').trim().charAt(0).toUpperCase() || 'C';
+  return { loggedIn: true, label: initial, ariaLabel: `Conta ${session.email || ''} — abrir conta`.trim() };
+}
+export function validateHeaderLoginV435(): { ok: boolean; detail: string } {
+  const guest = accountHeaderState(null);
+  const sess: AccountSession = { accessToken: 'x', refreshToken: 'y', expiresAt: Date.now() + 60000, userId: 'u1', email: 'joao@exemplo.pt' };
+  const acc = accountHeaderState(sess);
+  const checks = [
+    HEADER_LOGIN_V435_MARKER.includes('v435'),
+    !guest.loggedIn && guest.label === 'Entrar',
+    acc.loggedIn && acc.label === 'J',
+    loadAccountConfig().url === DEFAULT_ACCOUNT_CONFIG.url,
+    saveAccountConfig('https://evil.supabase.co', 'sb_publishable_1234567890').url === DEFAULT_ACCOUNT_CONFIG.url,
+  ];
+  return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} botão Entrar topo + config invisível v435` };
 }
