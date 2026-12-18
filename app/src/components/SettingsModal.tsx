@@ -44,7 +44,8 @@ import { searchExtraGlbCatalog, validateKnightRanking } from '../services/gameSo
 import { validateFeedbackRouting } from '../services/feedbackRouting'; // v284
 import { maskSecret, validateKeyVault } from '../services/keyVault'; // xss-csp-cofre-chaves-token-pessoa-v242
 import { listRenderPersonTokens, mintRenderPersonToken, revokeRenderPersonToken, validateRenderAuth, type RenderPersonToken } from '../services/renderAuth';
-import { validateSecurityAudit, validateSecurityV431 } from '../services/securityAudit'; // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
+import { validateSecurityAudit, validateSecurityV431 } from '../services/securityAudit';
+import { accountStatusLabel, clearAccountLocal, loadAccountConfig, loadConsents, loadSession, logoutAccount, pushPrivateItems, requestMagicLink, saveAccountConfig, saveConsents, syncProfileConsents, validateAccountV432, type AccountConsents } from '../services/account'; // contas-opcionais-feedback-coletivo-v432 // seguranca-csp-cache-export-v431 // auditoria-seguranca-boas-vindas-chaves-v239
 import { validateGalleryIntegrity, validateMessageFlow } from '../services/messageFlow';
 import { validateImageCompareV407 } from '../services/imageCompare';
 import { validateChatAbV409 } from '../services/chatAb';
@@ -164,6 +165,7 @@ import {
 } from '../types/spaceMemory';
 
 export type SettingsSectionId =
+  | 'account'
   | 'videoReceiver'
   | 'usage'
   | 'slm'
@@ -247,6 +249,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [newTokenLabel, setNewTokenLabel] = useState('');
   const [mintedToken, setMintedToken] = useState('');
   const [tokenNotice, setTokenNotice] = useState('');
+  const [accountUrl, setAccountUrl] = useState(() => loadAccountConfig()?.url || '');
+  const [accountAnonKey, setAccountAnonKey] = useState(() => loadAccountConfig()?.anonKey || '');
+  const [accountEmail, setAccountEmail] = useState('');
+  const [accountNotice, setAccountNotice] = useState('');
+  const [accountConsents, setAccountConsents] = useState<AccountConsents>(() => loadConsents());
+  const [accountSession, setAccountSession] = useState(() => loadSession());
 
   const draftRef = useRef(draft);
   useEffect(() => { draftRef.current = draft; }, [draft]);
@@ -655,6 +663,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('rota-criacao-jogo-v251','Rota criação jogo: género/ambiente/noite/controlos v251',()=>({ok:validateGameRoutePrecedence(),detail:'Subway com moedas não cai em lógica genérica; corrida cidade noite aplica racing+cidade+noite e substitui a cena antiga pelo género pedido.'}));
     runCheck('horizontal-fluxo-cobra-v249','Horizontal todas paginas + fluxo entrada-saida/cobra v249',()=>{const f=runEndToEndFlow();return {ok:f.ok,detail:`${f.detail}. Total ${f.totalMs.toFixed(1)}ms.`};});
     runCheck('security-v239','Auditoria seguranca + boas-vindas chaves proprias v239',()=>validateSecurityAudit());
+    runCheck('contas-opcionais-feedback-coletivo-v432','Contas opcionais dormentes + consentimentos v432',()=>validateAccountV432());
     runCheck('seguranca-csp-cache-export-v431','Segurança CSP/cache/export sem segredos v431',()=>validateSecurityV431());
     runCheck('learning-loop-v241','Aprendizagem feedback/distilacao/Kaggle v241',()=>validateLearningLoop());
     runCheck('message-flow-v240','Fluxo mensagem + formatacao + galeria sem fugas v240',()=>{const f=validateMessageFlow();const g=validateGalleryIntegrity(gallery);return {ok:f.ok&&g.ok,detail:`${f.detail}. Galeria: ${g.detail}.`};});
@@ -763,6 +772,58 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
         <div className="max-w-xl mx-auto space-y-2.5 pb-10">
+          {/* v432: conta opcional — convidado nunca degradado nem bloqueado */}
+          <section className="rounded-2xl border border-sky-400/35 bg-sky-500/[.06] overflow-hidden" data-account-settings="contas-opcionais-feedback-coletivo-v432">
+            {renderHeader('account','👤 Conta (opcional)', accountStatusLabel())}
+            {expanded === 'account' && (
+              <div className="px-4 pb-4 pt-3 border-t border-sky-400/25 space-y-3">
+                <p className="text-xs leading-relaxed text-zinc-200">Sem conta, a app funciona toda neste telemóvel — <b>nada fica bloqueado</b>. Com conta, ganhas continuidade: <b>galeria (metadados), lições e histórico do que fizeste em qualquer telemóvel</b>, e backup das tuas coisas. As tuas chaves API nunca saem daqui, com ou sem conta.</p>
+                <p className="text-[11px] leading-relaxed text-amber-200">Honesto: isto só liga quando o servidor de contas (Supabase) estiver criado e configurado abaixo. Até lá, é modo convidado e zero pedidos de rede novos.</p>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-bold text-sky-200">URL do projeto Supabase</label>
+                  <input type="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountUrl} onChange={(e)=>setAccountUrl(e.target.value)} placeholder="https://o-teu-projeto.supabase.co" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm font-mono text-zinc-100" />
+                  <label className="text-xs font-bold text-sky-200">Chave anon (pública — nunca a secreta/service role)</label>
+                  <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountAnonKey} onChange={(e)=>setAccountAnonKey(e.target.value)} placeholder="Cola a chave anon do projeto" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm font-mono text-zinc-100" />
+                  <button type="button" onClick={()=>{const cfg=saveAccountConfig(accountUrl,accountAnonKey);setAccountNotice(cfg?'Servidor de contas guardado neste telemóvel. Agora pede o link mágico.':'URL ou chave inválidos — nada foi guardado e a app continua convidado. Chave secreta é recusada sempre.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Guardar servidor de contas</button>
+                </div>
+                {accountSession ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-emerald-300">✓ Sessão ativa: {accountSession.email || accountSession.userId.slice(0,8)}</p>
+                    <button type="button" onClick={async()=>{await logoutAccount();setAccountSession(null);setAccountNotice('Sessão terminada. Continuas em modo convidado, sem perder nada local.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Terminar sessão</button>
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-sky-200">Email para link mágico (sem password)</label>
+                    <input type="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={accountEmail} onChange={(e)=>setAccountEmail(e.target.value)} placeholder="o-teu@email.pt" className="w-full min-h-[52px] px-3 rounded-xl bg-black/60 border border-sky-400/35 text-sm text-zinc-100" />
+                    <button type="button" onClick={async()=>{const r=await requestMagicLink(accountEmail);setAccountNotice(r.message);}} className="w-full min-h-[52px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-sm font-black">Enviar link mágico</button>
+                  </div>
+                )}
+                <div className="rounded-xl bg-black/35 border border-sky-400/25 p-3 space-y-2.5">
+                  <p className="text-xs font-black text-sky-200">Interruptores separados — login não é consentimento</p>
+                  {([
+                    ['syncPrivate','Sincronizar as minhas coisas (lições, preferências, metadados da galeria — só eu vejo)'],
+                    ['consentFeedback','Ajudar a melhorar: enviar só Fixe/Mais ou menos/Não fixe, sem conteúdo'],
+                    ['consentExamples','Permitir partilhar exemplos para treino (item a item, fase seguinte)'],
+                    ['isAdult','Declaro que sou maior de idade'],
+                  ] as Array<[keyof AccountConsents,string]>).map(([key,label])=>(
+                    <label key={key} className="flex items-start gap-2.5 text-xs leading-relaxed text-zinc-200 min-h-[44px]">
+                      <input type="checkbox" checked={accountConsents[key]} onChange={(e)=>{const next=saveConsents({...accountConsents,[key]:e.target.checked});setAccountConsents(next);void syncProfileConsents();}} className="mt-0.5 w-5 h-5 shrink-0 accent-emerald-400" />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                  <button type="button" onClick={async()=>{const items=[...lessons.slice(0,120).map((l)=>({kind:'lesson' as const,itemKey:l.id,payload:{category:l.category,sentiment:l.sentiment,summary:l.summary,context:l.context,createdAt:l.createdAt}})),{kind:'preference' as const,itemKey:'app-preferences',payload:{userName:draft.userName,reasoningMode:draft.reasoningMode}},...gallery.slice(0,100).map((g)=>({kind:'gallery_meta' as const,itemKey:g.id,payload:{name:g.name||'',prompt:(g.prompt||'').slice(0,500),feedback:g.feedback||null,createdAt:g.createdAt}}))];const ok=await pushPrivateItems(items);setAccountNotice(ok?`Sincronizado: ${items.length} itens privados (lições, preferências, metadados da galeria). Originais de imagem ficam neste telemóvel.`:'Nada sincronizado: precisa de conta com sessão e interruptor de sincronização ligado.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Sincronizar agora as minhas coisas</button>
+                </div>
+                <div className="rounded-xl bg-black/35 border border-white/10 p-3 space-y-2" data-my-data-panel="os-meus-dados-v432">
+                  <p className="text-xs font-black text-zinc-100">🗂️ Os meus dados</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-300">Estado: <b>{accountStatusLabel()}</b>. Consentimentos agora: sincronização {accountConsents.syncPrivate?'ligada':'desligada'} · feedback coletivo {accountConsents.consentFeedback?'ligado':'desligado'} · exemplos {accountConsents.consentExamples?'ligados':'desligados'} · maior de idade {accountConsents.isAdult?'declarado':'não declarado'}. Chaves API ficam só neste telemóvel e fora de qualquer backup.</p>
+                  <button type="button" onClick={handleDownloadBackup} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Exportar os meus dados (backup sem chaves)</button>
+                  <button type="button" onClick={()=>{clearAccountLocal();setAccountSession(null);setAccountUrl('');setAccountAnonKey('');setAccountConsents(loadConsents());setAccountNotice('Sessão, servidor e consentimentos apagados deste telemóvel. Dados já sincronizados no servidor não são apagados por este botão.');}} className="w-full min-h-[48px] px-3 rounded-xl bg-red-500/15 border border-red-400/35 text-xs font-bold text-red-200">Apagar sessão e config de conta deste telemóvel</button>
+                </div>
+                {accountNotice && <p className="text-xs leading-relaxed text-zinc-200">{accountNotice}</p>}
+              </div>
+            )}
+          </section>
+
           {/* v373: recetor visível no topo — Joao não encontrava o token enterrado nas chaves */}
           <section className="rounded-2xl border border-emerald-400/40 bg-emerald-500/[.07] overflow-hidden" data-video-receiver-settings="recetor-video-render-v373">
             {renderHeader('videoReceiver','📥 Recetor de Vídeo / Render', draft.renderApiUrl?.trim() && draft.renderToken?.trim() ? '✓ URL e token guardados neste telemóvel' : 'Cola aqui o token para o vídeo voltar sozinho à Biblioteca')}

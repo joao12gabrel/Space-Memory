@@ -71,6 +71,7 @@ import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-s
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
+import { captureSessionFromUrl, sendCollectiveFeedback } from './services/account'; // contas-opcionais-feedback-coletivo-v432
 import {
   classifyDualAiRoute,
   generateRealImageFree,
@@ -403,6 +404,7 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<AppTab>('chat');
   const [openDrawingSignal, setOpenDrawingSignal] = useState(0); // v331 chat -> desenho manual
+  useEffect(() => { void captureSessionFromUrl(); }, []); // v432 link mágico: captura sessão e limpa tokens do URL; sem config = convidado, zero rede
   useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -3153,7 +3155,8 @@ export default function App() {
     if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); recordGameDatabaseExample(vote, g, note); } // v302+v319+v323 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
     if (targetMsg?.generatedImage && vote !== 'mid') { applyImageFeedback(targetMsg.generatedImage.id, vote, note); addLessonSilently({ category: 'feedback', sentiment: vote === 'up' ? 'positive' : 'negative', summary: `${vote === 'up' ? 'Fixe' : 'Não fixe'} em imagem do chat: «${targetMsg.generatedImage.prompt.slice(0, 120)}»${note ? ` — ${note}` : ''}`, context: `Memória de imagens v340: ${vote === 'up' ? 'referência validada reutilizável (só lógica)' : 'não reutilizar como referência'}.` }); } // v340
     if (vote !== 'mid' && targetMsg) { const prevUser = [...activeConversation.messages].slice(0, activeConversation.messages.findIndex((m) => m.id === messageId)).reverse().find((m) => m.role === 'user'); recordProjectPreference({ prompt: prevUser?.content || note || '', content: targetMsg.content, signal: vote === 'up' ? 'fixe' : 'nao-fixe', note, id: `feedback:${messageId}:${vote}` }); } // v412 Fixe/Não fixe treina estilo por tipo
-        recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
+        sendCollectiveFeedback({ task: targetMsg?.generatedImage ? 'image' : 'chat', mode: targetMsg?.generatedImage ? 'chat-image' : 'chat', verdict: vote === 'up' ? 'fixe' : vote === 'mid' ? 'mais_ou_menos' : 'nao_fixe' }); // v432 só com conta+consentimento, sem conteúdo
+    recordLearningEvent(note || `Feedback ${vote}`, targetMsg?.content.slice(0, 140) || 'feedback', vote === 'up' ? 'positive' : vote === 'mid' ? 'neutral' : 'negative');
     setLessons((prev) => [{ id: `lesson_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, createdAt: Date.now(), category: 'feedback' as const,
       sentiment: vote === 'up' ? 'positive' as const : vote === 'mid' ? 'neutral' as const : 'negative' as const,
       summary: note || (vote === 'up' ? 'Resposta aprovada pelo utilizador.' : vote === 'mid' ? 'Resposta mais ou menos: parte certa, parte a melhorar — não treinar como boa nem má.' : 'Resposta marcada para melhoria.'),
@@ -3755,7 +3758,7 @@ export default function App() {
             }).catch(() => null);
             const text = r?.text?.trim().replace(/^["“]|["”]$/g, '');
             return r && text ? { text, label: r.label } : null;
-          }} onFeedback={(clip, vote) => addLessonSilently({ category: 'feedback', sentiment: vote === 'fixe' ? 'positive' : 'negative', summary: `Clipe de vídeo ${vote === 'fixe' ? 'APROVADO (Fixe)' : 'REJEITADO (Não fixe)'}: ${clip.title}`, context: `Modelo: ${clip.modelId} | Prompt: ${clip.prompt.slice(0, 320)} | ${clip.seconds}s. Feedback v357 aba Vídeos para destilação/aprendizagem.` })} />
+          }} onFeedback={(clip, vote) => { sendCollectiveFeedback({ task: 'video', mode: String(clip.modelId || 'video').slice(0,40), verdict: vote === 'fixe' ? 'fixe' : 'nao_fixe' }); addLessonSilently({ category: 'feedback', sentiment: vote === 'fixe' ? 'positive' : 'negative', summary: `Clipe de vídeo ${vote === 'fixe' ? 'APROVADO (Fixe)' : 'REJEITADO (Não fixe)'}: ${clip.title}`, context: `Modelo: ${clip.modelId} | Prompt: ${clip.prompt.slice(0, 320)} | ${clip.seconds}s. Feedback v357 aba Vídeos para destilação/aprendizagem.` }); }} />
         ) : activeTab === 'chat' ? (
           <ChatView
             userName={settings.userName || 'amigo'}
@@ -3905,7 +3908,7 @@ export default function App() {
               setGallery((prev) => prev.map((g) => (g.id === item.id ? { ...g, feedback: ok ? 'ok' as const : 'nok' as const, feedbackNote: note } : g)));
               addLessonSilently({ category: 'feedback', sentiment: ok ? 'positive' : 'negative', summary: ok ? `Antes/depois APROVADO: ${note}. Imagem: ${(item.description || item.prompt).slice(0, 140)}` : `Antes/depois REJEITADO: ${note}. Imagem: ${(item.description || item.prompt).slice(0, 140)}`, context: `Prompt: ${(item.recreationPrompt || item.prompt).slice(0, 280)} | Feedback de edição v121: repetir o que ele aprova, evitar o que rejeita.` });
             }}
-            onSwipeFeedback={(item, ok, why) => {
+            onSwipeFeedback={(item, ok, why) => { sendCollectiveFeedback({ task: 'image', mode: String(item.mode || 'gallery').slice(0,40), verdict: ok ? 'fixe' : 'nao_fixe' }); // v432
               setGallery((prev) => prev.map((g) => g.id === item.id ? { ...g, feedback: ok ? 'ok' as const : 'nok' as const, feedbackNote: ok ? g.feedbackNote : why, swipeReviewedAt: Date.now() } : g));
               addLessonSilently({ category: 'feedback', sentiment: ok ? 'positive' : 'negative', summary: ok ? `Swipe BOM: imagem aprovada para aprendizagem: ${(item.description || item.prompt).slice(0, 180)}` : `Swipe MAU: imagem rejeitada. Porquê: ${why}. Imagem: ${(item.description || item.prompt).slice(0, 160)}`, context: `Prompt: ${(item.recreationPrompt || item.prompt).slice(0, 320)} | Estilo: ${item.style || 'não analisado'} | Tags: ${(item.tags || []).join(', ')} | Rever swipe v119: feedback guardado para não repetir o erro.` });
             }}

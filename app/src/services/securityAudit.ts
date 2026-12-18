@@ -87,7 +87,7 @@ export function validateSecurityAudit(): { ok: boolean; detail: string } {
 export function validateExportNoSecrets(payload: unknown, secretValues: string[] = []): boolean {
   const json = JSON.stringify(payload ?? {});
   if (secretValues.some((v) => v && v.length >= 6 && json.includes(v))) return false;
-  return !/"(groqKey|openRouterKey|geminiKey|sambaNovaKey|cohereKey|zroKey|nvidiaKey|metaImageKey|renderToken|renderAdminToken|customEndpointKey|slmApiKey|githubToken|kaggleKey|hfToken|aiHordeKey|pexelsKey|pixabayKey|unsplashKey|poofKey|rawgKey|serpApiKey|giantBombKey|polyPizzaKey)"\s*:/.test(json);
+  return !/"(groqKey|openRouterKey|geminiKey|sambaNovaKey|cohereKey|zroKey|nvidiaKey|metaImageKey|renderToken|renderAdminToken|customEndpointKey|slmApiKey|githubToken|kaggleKey|hfToken|aiHordeKey|pexelsKey|pixabayKey|unsplashKey|poofKey|rawgKey|serpApiKey|giantBombKey|polyPizzaKey|supabaseAnonKey|accountAnonKey|accessToken|refreshToken|accountConfig|accountSession)"\s*:/.test(json);
 }
 export function validateSecurityV431(): { ok: boolean; detail: string } {
   const fake = { settings: { userName: 'Teste', reasoningMode: 'medium' }, projects: [] };
