@@ -4,15 +4,16 @@
 import { useState } from 'react';
 import { Mascot } from './Mascot';
 import {
-  requestMagicLink, requestPasswordReset, resendConfirmation,
+  requestMagicLink, requestPasswordReset, resendConfirmation, updatePasswordAfterRecovery,
   saveGuestEntry, signInWithPassword, signUpWithPassword,
   type AccountSession,
 } from '../services/account';
 import { APP_VERSION_LABEL } from '../services/appVersion';
 
-export function LoginPage({ onGuest, onLoggedIn }: {
+export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
   onGuest: () => void;
   onLoggedIn: (session: AccountSession) => void;
+  recovery?: boolean;
 }) {
   const [mode, setMode] = useState<'entrar' | 'criar'>('entrar');
   const [email, setEmail] = useState('');
@@ -41,6 +42,25 @@ export function LoginPage({ onGuest, onLoggedIn }: {
           <h1 className="font-display text-3xl font-black">Space Memory</h1>
           <p className="text-sm text-zinc-400">Conversa, imagens e vídeos — com a tua galeria e o teu histórico em qualquer telemóvel.</p>
         </div>
+
+        {recovery && (
+          <form className="space-y-3" data-recovery="recuperar-conta-nova-senha-v437" onSubmit={async (e) => { e.preventDefault(); if (busy) return; setBusy(true); const r = await updatePasswordAfterRecovery(password); setPassword(''); setBusy(false); setNotice(r.message); if (r.ok) onGuest(); }}>
+            <p className="text-sm text-zinc-300">Voltaste do link de recuperação. Define a nova senha para restaurares a sessão — os dados da conta ficam intactos.</p>
+            <label htmlFor="sm-new-password" className="text-xs font-bold text-zinc-300">Nova senha (mínimo 8 caracteres)</label>
+            <input id="sm-new-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="A tua nova senha"
+              className="w-full min-h-[56px] px-4 rounded-2xl bg-black/60 border border-emerald-400/35 text-base text-zinc-100" />
+            <button type="submit" disabled={busy} className="w-full min-h-[56px] rounded-2xl bg-emerald-500 text-zinc-950 text-base font-black disabled:opacity-60">
+              {busy ? 'Aguarda…' : 'Guardar nova senha e entrar'}
+            </button>
+            <button type="button" data-recovery-button="recuperar-conta-nova-senha-v437"
+          className="w-full min-h-[52px] rounded-2xl bg-sky-500/15 border border-sky-400/40 text-sky-200 text-sm font-black"
+          onClick={async () => { const r = await requestPasswordReset(email); setNotice(r.message); }}>
+          Esqueci a senha / Recuperar conta
+        </button>
+
+        {notice && <p role="status" className="text-sm leading-relaxed text-zinc-100 rounded-2xl border border-white/15 bg-white/5 p-3">{notice}</p>}
+          </form>
+        )}
 
         <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white/5 border border-white/10" role="tablist" aria-label="Entrar ou criar conta">
           {(['entrar', 'criar'] as const).map((m) => (
@@ -78,9 +98,7 @@ export function LoginPage({ onGuest, onLoggedIn }: {
         </form>
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-          <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await requestPasswordReset(email); setNotice(r.message); }}>
-            Esqueci a senha
-          </button>
+
           <button type="button" className="min-h-[44px] px-2 text-sky-300" onClick={async () => { const r = await requestMagicLink(email); setNotice(r.message); }}>
             Entrar com link mágico
           </button>

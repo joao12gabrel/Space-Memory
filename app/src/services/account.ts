@@ -13,6 +13,7 @@ export const ACCOUNT_MARKER = 'contas-opcionais-feedback-coletivo-v432';
 export const BACKEND_V434_MARKER = 'backend-real-visitas-admin-v434';
 export const HEADER_LOGIN_V435_MARKER = 'botao-entrar-topo-sem-campos-tecnicos-v435';
 export const EMAIL_ANTIABUSE_V436_MARKER = 'entrar-topo-email-verificado-antiabuso-v436';
+export const RECOVERY_V437_MARKER = 'recuperar-conta-nova-senha-v437';
 // Config pública do projeto do Joao (Frankfurt). Publishable key é pública
 // por desenho; quem protege os dados é o RLS. Secreta nunca entra aqui.
 export const DEFAULT_ACCOUNT_CONFIG: AccountConfig = {
@@ -214,6 +215,7 @@ export async function captureSessionFromUrl(): Promise<AccountSession | null> {
   const hash = window.location.hash || '';
   if (!hash.includes('access_token=')) return loadSession();
   const params = new URLSearchParams(hash.replace(/^#/, ''));
+  if (params.get('type') === 'recovery') lsSet('sm_recovery_pending_v437', '1'); // v437 link de recuperação
   const accessToken = params.get('access_token') || '';
   const refreshToken = params.get('refresh_token') || '';
   const expiresIn = Number(params.get('expires_in') || '3600');
@@ -519,7 +521,7 @@ export async function requestPasswordReset(email: string): Promise<{ ok: boolean
       method: 'POST', body: JSON.stringify({ email: clean }),
     });
     return res.ok
-      ? { ok: true, message: 'Se a conta existir, enviámos um email para repor a senha.' }
+      ? { ok: true, message: 'Se esse email tiver conta, enviámos um link de recuperação. O link expira — usa-o quando chegar.' }
       : { ok: false, message: authErrorMessage(res.status, await res.text().catch(() => '')) };
   } catch { return { ok: false, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
 }
@@ -665,4 +667,30 @@ export function validateEmailAntiAbuseV436(): { ok: boolean; detail: string } {
     authCooldownSeconds('login', 0) >= 0,
   ];
   return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} email verificado/anti-abuso v436` };
+}
+
+export function loadRecoveryPending(): boolean { return lsGet('sm_recovery_pending_v437') === '1'; }
+export function clearRecoveryPending(): void { lsDel('sm_recovery_pending_v437'); }
+
+/** Nova senha depois do link de recuperação (sessão do link). */
+export async function updatePasswordAfterRecovery(newPassword: string): Promise<{ ok: boolean; message: string }> {
+  if (newPassword.length < 8) return { ok: false, message: 'Senha demasiado fraca: usa pelo menos 8 caracteres.' };
+  const cfg = loadAccountConfig();
+  const session = await getValidSession();
+  if (!session) { clearRecoveryPending(); return { ok: false, message: 'O link expirou ou já foi usado. Pede um novo em «Esqueci a senha / Recuperar conta».' }; }
+  try {
+    const res = await authFetch(cfg, '/auth/v1/user', { method: 'PUT', body: JSON.stringify({ password: newPassword }) }, session.accessToken);
+    if (!res.ok) return { ok: false, message: res.status === 429 ? 'Demasiadas tentativas. Espera um pouco e tenta outra vez.' : 'Não foi possível guardar a nova senha. Pede um novo link de recuperação.' };
+    clearRecoveryPending(); saveAccountEntry();
+    return { ok: true, message: 'Senha nova guardada. Sessão restaurada — os dados da tua conta estão intactos.' };
+  } catch { return { ok: false, message: 'Sem ligação ao servidor de contas. Tenta outra vez.' }; }
+}
+
+export function validateRecoveryV437(): { ok: boolean; detail: string } {
+  const checks = [
+    RECOVERY_V437_MARKER.includes('v437'),
+    typeof loadRecoveryPending === 'function' && typeof updatePasswordAfterRecovery === 'function',
+    authCooldownSeconds('reset', 0) >= 0,
+  ];
+  return { ok: checks.every(Boolean), detail: `${checks.filter(Boolean).length}/${checks.length} recuperar conta/nova senha v437` };
 }

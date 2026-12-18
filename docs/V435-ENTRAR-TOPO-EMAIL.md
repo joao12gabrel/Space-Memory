@@ -37,3 +37,12 @@ v436 completa o pedido do Joao (14:12, 2026-12-18):
 - Se «Confirm email» estiver desligado no dashboard, o Supabase pode
   criar sessão sem confirmação — a app continua a exigir
   `emailConfirmed` para sync/feedback/exemplos.
+
+## v437 — Recuperar conta
+Botão bem visível «Esqueci a senha / Recuperar conta» na página de
+login (o botão Entrar do topo abre essa página). Email → link
+Supabase (expira, uso único) → volta à app com ecrã de nova senha →
+sessão restaurada, dados intactos. Resposta neutra anti-enumeração e
+cooldown 3/30min. Depende dos Redirect URLs no dashboard (passo 2
+acima) incluírem o endereço da app; sem isso o link volta para o
+Site URL configurado.
