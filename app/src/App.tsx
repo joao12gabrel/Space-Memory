@@ -3695,17 +3695,17 @@ export default function App() {
 
   return (
     <div data-design="design-system-profissional-v419" className="sm-app-root no-swipe-paginas-v210 w-full bg-[#050706] text-zinc-100 flex flex-col overflow-hidden" style={{ height: 'calc(100dvh - var(--kb, 0px))' }}>
-      <header className="sm-app-header h-[48px] px-2 bg-[#070b09]/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0 pt-safe z-30">
+      <header className="sm-app-header min-h-[52px] px-1.5 py-1 bg-[#070b09]/95 backdrop-blur-md flex items-center gap-1 shrink-0 pt-safe z-30">
         <button
           type="button"
           onClick={() => setMenuOpen(true)}
           aria-label="Abrir menu"
-          className="min-h-[48px] min-w-[48px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
+          className="h-[44px] w-[44px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
         >
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <Mascot size={24} className="shrink-0" />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
             Space Memory · {APP_VERSION_LABEL}
@@ -3721,7 +3721,7 @@ export default function App() {
         {(()=>{const hs=accountHeaderState(accountSession);return (
         <button type="button" data-account-header="botao-entrar-topo-v435" aria-label={hs.ariaLabel}
           onClick={()=>{ if(hs.loggedIn){ setSettingsSection('account'); setSettingsOpen(true); } else { clearEntryChoice(); setEntryChoice(null); } }}
-          className={hs.loggedIn ? "min-h-[40px] min-w-[40px] px-2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-sm font-black flex items-center justify-center shrink-0" : "min-h-[40px] px-3.5 rounded-full bg-emerald-500 text-zinc-950 text-xs font-black flex items-center justify-center shrink-0"}>
+          className={hs.loggedIn ? "h-[36px] min-w-[36px] px-2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-sm font-black flex items-center justify-center shrink-0 self-center" : "h-[36px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-[13px] leading-none font-black flex items-center justify-center shrink-0 self-center"}>
           {hs.label}
         </button>);})()}
         <button
@@ -3731,7 +3731,7 @@ export default function App() {
             setSettingsOpen(true);
           }}
           aria-label="Abrir definições"
-          className="min-h-[48px] min-w-[48px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
+          className="h-[44px] w-[44px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
         >
           <Settings className="w-5 h-5" />
         </button>
