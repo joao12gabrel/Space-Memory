@@ -58,6 +58,7 @@ import { SHARE_OFFLINE_EXPLANATION, decodeSharedGameHash, encodeSharedGameLink, 
 import { normalizeWorld3D } from './services/terrain3d'; // v238 mapa
 import { appearanceFromImage } from './services/gameView'; // v235 imagem->personagem
 import { applyAppearanceToObject } from './services/studio3d';
+import { parseTextDesignRequest, composeTextDesign } from './services/textDesign'; // texto-design-v440 ortografia composta
 import { MODELING_HELP, MODELING_PRESETS, applyModelingToProject, parseModelingChatCommand } from './services/codeModeling'; // modelacao-codigo-sculta-v209
 import { ASSETS_HELP, applyTextureToObject, assetSearchQuery, licensedAssetToGalleryItem, parseAssetChatCommand, rankAssetResults, textureSourceFromGallery } from './services/assets3d'; // assets-texturas-licenciados-v192
 import { addSpriteAsset, buildJs3DCode, licensedSpriteToGalleryItem, loadSpriteAssets, loadSpriteProjects, parseSpriteChatCommand, rankSpriteResults, saveSpriteAssets, saveSpriteProjects, spriteSearchQuery, upsertSpriteProject, SPRITE_HELP } from './services/spriteStudio'; // sprites-licenciados-pintar-js3d-v185
@@ -1525,6 +1526,7 @@ export default function App() {
       // diz-se honestamente — nunca «pedido criado» a fingir.
       // sdxl-galeria-melhorar-v427: «melhora esta imagem com SDXL» enfileira
       // SDXL mesmo com foto anexada / última da Galeria; original intacta.
+      const textDesign = parseTextDesignRequest(text); // texto-design-v440
       const sdxlImprove = /(melhor\w*|corrige|empurr\w*)/i.test(text) && /(sdxl|a nossa|kaggle)/i.test(text);
       const imgEngine = sdxlImprove ? 'kaggle' : chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
       let queueNote = ''; let sdxlQueuedId = ''; // chat-imagem-obrigatoria-v428
@@ -1567,13 +1569,14 @@ export default function App() {
         }]);
         try {
           const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
-          const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix;
+          const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix + (textDesign ? textDesign.cleanPromptSuffix : '');
           // ponte-cloudflare-v406: chat imagem só Cloudflare.
           setThinkingStatus('🎨 A criar imagem Cloudflare aqui no chat…');
           const res: any = await generateRealImageFree(finalPrompt, settings, (st) => setThinkingStatus(st), undefined, undefined, { skipEnhance: true });
-          const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: chatSd.prompt.slice(0, 60), mode: 'real' as const,
-            provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-            sourceKind: 'generated' as const, tags: ['chat-v406','cloudflare','workers-ai'], description: `Gerada no chat principal: ${res.provider}`,
+          const composedUrl = textDesign ? await composeTextDesign(res.imageUrl, textDesign).catch(() => res.imageUrl) : res.imageUrl; // texto-design-v440
+          const item = { id: `img_chat_${Date.now()}`, projectId, prompt: res.promptUsed || finalPrompt, name: (textDesign ? textDesign.title : chatSd.prompt).slice(0, 60), mode: 'real' as const,
+            provider: textDesign ? `${res.provider} + design de texto` : res.provider, imageUrl: composedUrl, createdAt: Date.now(), width: res.width, height: res.height,
+            sourceKind: 'generated' as const, tags: textDesign ? ['chat-v406','cloudflare','workers-ai','texto-design-v440'] : ['chat-v406','cloudflare','workers-ai'], description: `Gerada no chat principal: ${res.provider}`,
             license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs.map((m) => m.id !== pendingId ? m : {
