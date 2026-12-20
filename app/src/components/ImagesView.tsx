@@ -818,9 +818,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
             </p>
             {album !== 'todas' && gallery.length > 0 && <p role="status" className="mt-1 text-xs leading-relaxed text-sky-200 max-w-sm">{emptyAlbumNote(GALLERY_ALBUMS.find((a) => a.id === album)?.label || album, gallery.length)}</p>}
             <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm">
-              Gera uma <span className="text-emerald-400">imagem real</span>, pesquisa na internet, desenha à mão ou importa uma imagem externa/Meta AI: a visão aprende contexto, estilo, tags e descrição para a galeria e Kaggle.
+              A tua galeria começa aqui: descreve uma <span className="text-emerald-400">imagem real</span> em português e ela fica guardada neste telemóvel. Marca <b>Fixe/Não fixe</b> para a nossa IA aprender o teu gosto — ou pesquisa referências licenciadas, desenha à mão ou importa uma imagem.
             </p>
-            <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar na internet (fora da app)</button>
+            <div className="mt-3 flex flex-wrap justify-center gap-2" data-estado-vazio="galeria-v442">
+              <button type="button" onClick={() => { document.getElementById('criar-imagem-sd')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); document.querySelector<HTMLTextAreaElement>('#criar-imagem-sd textarea')?.focus(); }} className="min-h-[48px] px-4 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black">🎨 Criar a primeira imagem</button>
+              <button type="button" onClick={() => { setPrompt('Um gato laranja a dormir numa janela com luz do pôr do sol, fotografia realista'); document.getElementById('criar-imagem-sd')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="min-h-[48px] px-4 rounded-2xl bg-white/10 border border-white/15 text-zinc-100 text-sm font-bold">Usar um exemplo</button>
+              <button type="button" onClick={() => { if (!webOpen) toggleWebSearch(); }} className="min-h-[48px] px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 text-sm font-black">🌐 Pesquisar na internet (fora da app)</button>
+            </div>
           </div>
         ) : (
           <div className="sm-gallery-grid grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">

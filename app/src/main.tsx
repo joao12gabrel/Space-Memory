@@ -2,6 +2,9 @@ import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import './index.css';
+import { applyA11yPrefs, loadA11yPrefs } from './services/settingsUxV442'; // v442 acessibilidade guardada
+
+applyA11yPrefs(loadA11yPrefs());
 
 createRoot(document.getElementById('root')!).render(<ErrorBoundary label="A app"><App /></ErrorBoundary>);
 

@@ -462,7 +462,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
 
         </>}
         {area === 'rascunhos' && <>
-        <section aria-label="Novo pedido" className="rounded-3xl border border-violet-400/25 bg-gradient-to-b from-white/10 to-white/5 p-3 flex flex-col gap-3 shadow-[0_18px_50px_-20px_rgba(139,92,246,0.55)]">
+        <section id="videos-compositor" aria-label="Novo pedido" className="rounded-3xl border border-violet-400/25 bg-gradient-to-b from-white/10 to-white/5 p-3 flex flex-col gap-3 shadow-[0_18px_50px_-20px_rgba(139,92,246,0.55)]">
           <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/45 border border-white/10 p-1" role="group" aria-label="Modo de geração">
             {VIDEO_MODES.map((m) => (
               <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}
@@ -650,7 +650,13 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           <h3 className="text-sm font-black">Rascunhos / fila ({requests.length})</h3>
           <p className="text-[11px] leading-relaxed text-zinc-400">🔑 O token é <b className="text-zinc-200">um só para todos os pedidos</b> — não é um por vídeo. Colas uma vez por sessão do Kaggle/Colab, ou guardas nos <b className="text-zinc-200">Kaggle Secrets (RENDER_TOKEN)</b> e nunca mais colas.</p>
           {pendingReqs.length > 1 && <button type="button" onClick={downloadBatch} className="w-full min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black">▶ Gerar todos ({pendingReqs.length}) numa sessão — token uma vez</button>}
-          {requests.length === 0 && <p className="text-xs text-zinc-500">Sem pedidos ainda. Cria o primeiro acima.</p>}
+          {requests.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-5 text-center" data-estado-vazio="videos-pedidos-v442">
+              <p className="text-sm font-bold text-zinc-100">🎬 O teu primeiro vídeo começa aqui</p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm mx-auto">Escreve a cena (ou anexa uma foto), guarda o pedido e gera grátis no Kaggle/Colab — o clipe volta sozinho à Biblioteca pelo recetor. Nada gera sozinho nem gasta quota sem tocares.</p>
+              <button type="button" onClick={() => document.getElementById('videos-compositor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-violet-500 text-white text-sm font-black">Criar o primeiro pedido</button>
+            </div>
+          )}
           {requests.map((r) => (
             <article key={r.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
               <div className="flex gap-3">
@@ -717,8 +723,19 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
               <button type="button" onClick={() => setSelected([])} className={`${chip} bg-white/10`}>Limpar</button>
             </div>
           )}
-          {clips.length === 0 && <p className="text-xs text-zinc-500">Biblioteca vazia. Gera no Kaggle/Colab e traz o resultado para validar.</p>}
-          {clips.length > 0 && shownClips.length === 0 && <p className="text-xs text-zinc-500">Nenhum clipe neste filtro.</p>}
+          {clips.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-5 text-center" data-estado-vazio="videos-biblioteca-v442">
+              <p className="text-sm font-bold text-zinc-100">📚 Biblioteca vazia — por enquanto</p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-400 max-w-sm mx-auto">Os clipes gerados aparecem aqui para validares Fixe/Não fixe. Os Fixe ficam protegidos e nunca são apagados automaticamente.</p>
+              <button type="button" onClick={() => setArea('rascunhos')} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black">Criar o primeiro pedido</button>
+            </div>
+          )}
+          {clips.length > 0 && shownClips.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-4 text-center" data-estado-vazio="videos-filtro-v442">
+              <p className="text-xs text-zinc-300">Nenhum clipe neste filtro — os teus {clips.length} clipe(s) continuam guardados.</p>
+              <button type="button" onClick={() => setLibFilter('todos')} className="mt-2 min-h-[44px] px-4 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Ver todos os clipes</button>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             {shownClips.map((c) => (
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>

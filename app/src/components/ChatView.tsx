@@ -1937,7 +1937,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         {activeConversation.messages.some((m) => m.pinned) && (
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" aria-label="Mensagens fixadas">
             {activeConversation.messages.filter((m) => m.pinned).map((m) => (
-              <button key={m.id} type="button" onClick={() => document.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="shrink-0 min-h-[40px] max-w-[220px] px-3 rounded-full bg-amber-400/12 border border-amber-400/35 text-[11px] font-semibold text-amber-100 truncate">📌 {m.content.replace(/\s+/g, ' ').slice(0, 60)}</button>
+              <button key={m.id} type="button" onClick={() => document.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })} className="shrink-0 min-h-[44px] max-w-[220px] px-3 rounded-full bg-amber-400/12 border border-amber-400/35 text-[11px] font-semibold text-amber-100 truncate">📌 {m.content.replace(/\s+/g, ' ').slice(0, 60)}</button>
             ))}
           </div>
         )}
@@ -2009,7 +2009,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                     key={item.label}
                     type="button"
                     onClick={() => onSendMessage(item.prompt, [])}
-                    className="min-h-[40px] px-3 rounded-full bg-black/35 border border-white/15 hover:border-emerald-400/50 text-[11px] font-semibold text-zinc-100 transition-colors"
+                    className="min-h-[44px] px-3 rounded-full bg-black/35 border border-white/15 hover:border-emerald-400/50 text-[11px] font-semibold text-zinc-100 transition-colors"
                   >
                     {item.label}
                   </button>
@@ -2023,7 +2023,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   key={item.label}
                   type="button"
                   onClick={() => onSendMessage(item.prompt, [])}
-                  className="min-h-[36px] px-3 rounded-full bg-white/4 border border-white/8 hover:border-sky-400/40 text-[11px] font-medium text-zinc-300 whitespace-nowrap shrink-0 transition-colors"
+                  className="min-h-[44px] px-3 rounded-full bg-white/4 border border-white/8 hover:border-sky-400/40 text-[11px] font-medium text-zinc-300 whitespace-nowrap shrink-0 transition-colors"
                 >
                   {item.label}
                 </button>

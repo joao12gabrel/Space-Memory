@@ -113,7 +113,8 @@ import { validateMapBlueprint } from '../services/mapBlueprint'; // v266
 import { validateGalleryTitle } from '../services/galleryTitle'; // v253
 import { validateCustomEffects } from '../services/customEffects'; // v254
 import { parseChatGalleryTask, validateCombinedGameImage, validateImageRoutePrecedence } from '../services/chatGalleryTasks'; // v255/v263
-import { validateAppVersion } from '../services/appVersion'; // v263
+import { APP_VERSION_LABEL, validateAppVersion } from '../services/appVersion'; // v263
+import { SETTINGS_GROUPS, settingsAnchorId, loadA11yPrefs, saveA11yPrefs, validateSettingsUxV442, type A11yPrefs } from '../services/settingsUxV442'; // definicoes-por-intencao-v442
 import { validateGalleryMergeStorage, validateGalleryStorageCompaction } from '../services/storage'; // v260
 import { validateLicensedImageRanking } from '../services/imageWebSearch'; // v260
 import { validateGameCamera } from '../services/gameCamera'; // v256
@@ -176,6 +177,9 @@ export type SettingsSectionId =
   | 'study'
   | 'memory'
   | 'tools'
+  | 'privacy'
+  | 'appearance'
+  | 'about'
   | 'tester';
 
 interface SettingsModalProps {
@@ -254,6 +258,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [accountConsents, setAccountConsents] = useState<AccountConsents>(() => loadConsents());
   const [accountSession, setAccountSession] = useState(() => loadSession());
   const [visitStats, setVisitStats] = useState<VisitRow[] | null>(null); // v434 só admin recebe linhas
+  const [a11y, setA11y] = useState<A11yPrefs>(() => loadA11yPrefs()); // v442 acessibilidade neste telemóvel
   useEffect(() => { if (open && expanded === 'account') { void fetchVisitStats().then(setVisitStats); } }, [open, expanded]);
 
   const draftRef = useRef(draft);
@@ -697,6 +702,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     runCheck('zro-v92','Zro DeepSeek reserva free diário v92',()=>({ok:RESERVE_KINDS.includes('zro' as never),detail:'Slot opcional Zro/MoonMath: base https://zro.moonmath.ai/v1, modelo deepseek-v4.1-flash, CORS * verificado, free diário oficial (quantidade não publicada). Aviso: free pode reter pedidos/logs, sem dados confidenciais. Entra na cadeia depois de Cohere, antes do Render.'}));
     runCheck('correction-loop-v80','Correção sem repetição + toque mobile v80',()=>{const old='```html\n<html><body><canvas></canvas><script>addEventListener("keydown",e=>e.key)</script></body></html>\n```';const patched=injectMobileTouchControls(old);return {ok:isRepeatedAnswer(old,old,true)&&hasTouchControls(patched)&&!isRepeatedAnswer(old,patched,true),detail:'Resposta igual é rejeitada; citação leva código completo; jogo de teclado ganha botões táteis+swipe e sandbox simula setas/botões/toque.'};});
         runCheck('preferencias-projeto-v412','Preferências prompt/design por tipo de projeto v412',()=>({ok:validateProjectPrefsV412(),detail:'Reconhece site/landing/loja/dashboard/portfólio/jogo/app/script, aplica as regrinhas do tipo e aprende o estilo das escolhas (pedido, Fixe/Não fixe, A/B): tema/cores/layout por tipo, sem misturar tipos; na próxima vez entra por defeito no prompt e o pedido atual manda por cima. Aprendidas agora: '+projectPrefsSummary().replace(/\n/g,' · ')}));
+        runCheck('definicoes-por-intencao-v442','Definições por intenção + acessibilidade v442',()=>({ok:validateSettingsUxV442(),detail:'Índice Conta/Personalização/Modelos e chaves/Criação/Privacidade e dados/Aparência e acessibilidade/Ajuda e sobre com âncoras e estado visível; secção RENDER_TOKEN intacta; texto maior/sem animações/contraste guardados no telemóvel.'}));
         runCheck('render-token-v414','Token RENDER_TOKEN igual em todo o lado v414',()=>({ok:validateReceiverToken(),detail:'RENDER_TOKEN é o nome igual no Render (Environment), na app, no Kaggle e no Colab, com o mesmo valor/código. A API aceita RENDER_TOKEN e o nome antigo SPACE_MEMORY_TOKEN como reserva.'}));
         runCheck('galeria-selecionar-autoimport-v415','Galeria selecionar/apagar + Kaggle automático v415',()=>({ok:validateImageInboxAutoImportV415(),detail:'Galeria: botão Selecionar, Selecionar tudo, apagar selecionadas com confirmação. Imagens Kaggle da caixa Render (/image/inbox) entram sozinhas ao abrir Imagens, a cada 30s e ao voltar ao separador — sem botão manual da comparação.'}));
         runCheck('tres-modos-imagem-v417','Três modos + fila Kaggle + sem botões a mais v417',()=>({ok:validateChatImageEngineV417()&&validateImageQueueV417()&&validateChatAbV418(),detail:'🎨 FLUX só, 🎨 A nossa só (sem gastar quota) ou 🎨 Ambas a comparar. A nossa/Ambas enfileiram no servidor (/image/requests); com a sessão Kaggle ligada o aluno gera e entra sozinho na Galeria. PDF e A/B sem botões: só quando pedes no chat («cria um PDF…», «segunda opinião: …», «compara duas respostas»).'}));
@@ -728,12 +734,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setIsTesting(false);
   };
 
+  // v442: índice por intenção — abre a secção e faz scroll até à âncora.
+  const goToSection = (id: SettingsSectionId) => {
+    setExpanded(id);
+    requestAnimationFrame(() => {
+      document.getElementById(settingsAnchorId(id))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
+
   const renderHeader = (id: SettingsSectionId, title: string, meta: string) => {
     const isOpen = expanded === id;
     return (
       <button
         type="button"
         onClick={() => toggleSection(id)}
+        aria-expanded={isOpen}
+        aria-controls={settingsAnchorId(id) + '-conteudo'}
         className="w-full min-h-[54px] px-4 flex items-center justify-between gap-3 text-left hover:bg-white/4 transition-colors"
       >
         <div className="min-w-0">
@@ -760,7 +776,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#050706] flex flex-col pt-safe pb-safe">
       <header className="h-14 px-4 border-b border-white/10 bg-[#0a0f0d] flex items-center justify-between shrink-0">
-        <h2 className="font-display text-base font-semibold text-zinc-100">Definições</h2>
+        <h2 className="font-display text-base font-semibold text-zinc-100">Definições <span className="text-xs font-bold text-emerald-300">{APP_VERSION_LABEL}</span></h2>
         <button
           type="button"
           onClick={() => {
@@ -776,8 +792,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
       <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
         <div className="max-w-xl mx-auto space-y-2.5 pb-10">
+          {/* definicoes-por-intencao-v442: índice por intenção, estado visível */}
+          <nav aria-label="Índice das Definições" className="rounded-2xl border border-white/10 bg-[#0b100e] p-3 space-y-2">
+            <p className="text-xs font-black text-zinc-100">O que queres ajustar?</p>
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+              {SETTINGS_GROUPS.map((g) => (
+                <button key={g.id} type="button" onClick={() => goToSection(g.target as SettingsSectionId)}
+                  className="min-h-[52px] px-3 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-emerald-400/40 text-left">
+                  <span className="block text-[13px] font-bold text-zinc-100">{g.label}</span>
+                  <span className="block text-[11px] leading-snug text-zinc-400">{g.hint}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-zinc-500">Estado agora: conta {accountSession ? 'com sessão ativa' : 'convidado (tudo funciona)'} · recetor {draft.renderApiUrl?.trim() && draft.renderToken?.trim() ? '✓ URL e token guardados' : 'por ligar'} · versão {APP_VERSION_LABEL}. Chaves ficam só neste telemóvel.</p>
+          </nav>
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Conta</h3>
           {/* v432: conta opcional — convidado nunca degradado nem bloqueado */}
-          <section className="rounded-2xl border border-sky-400/35 bg-sky-500/[.06] overflow-hidden" data-account-settings="contas-opcionais-feedback-coletivo-v432">
+          <section id={settingsAnchorId('account')} className="scroll-mt-3 rounded-2xl border border-sky-400/35 bg-sky-500/[.06] overflow-hidden" data-account-settings="contas-opcionais-feedback-coletivo-v432">
             {renderHeader('account','👤 Conta (opcional)', accountStatusLabel())}
             {expanded === 'account' && (
               <div className="px-4 pb-4 pt-3 border-t border-sky-400/25 space-y-3">
@@ -829,8 +860,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Criação</h3>
           {/* v373: recetor visível no topo — Joao não encontrava o token enterrado nas chaves */}
-          <section className="rounded-2xl border border-emerald-400/40 bg-emerald-500/[.07] overflow-hidden" data-video-receiver-settings="recetor-video-render-v373">
+          <section id={settingsAnchorId('videoReceiver')} className="scroll-mt-3 rounded-2xl border border-emerald-400/40 bg-emerald-500/[.07] overflow-hidden" data-video-receiver-settings="recetor-video-render-v373">
             {renderHeader('videoReceiver','📥 Recetor de Vídeo / Render', draft.renderApiUrl?.trim() && draft.renderToken?.trim() ? '✓ URL e token guardados neste telemóvel' : 'Cola aqui o token para o vídeo voltar sozinho à Biblioteca')}
             {expanded === 'videoReceiver' && (
               <div className="px-4 pb-4 pt-3 border-t border-emerald-400/25 space-y-3">
@@ -857,8 +889,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Modelos e chaves</h3>
           {/* 0. Uso hoje — contadores locais honestos */}
-          <section className="rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('usage')} className="scroll-mt-3 rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
             {renderHeader('usage','📊 Uso hoje — Gemini · Gemma · OpenRouter · Groq',`${USAGE_KINDS.reduce((n,k)=>n+usageToday[k].requests,0)} pedidos hoje nesta app · contagem local, não é a quota oficial`)}
             {expanded === 'usage' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
@@ -917,7 +950,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* SLM v189: secção própria visível no topo — não enterrado nas chaves */}
-          <section className="rounded-2xl border border-violet-300/35 bg-violet-400/[.06] overflow-hidden" data-slm-section="slm-api-v189">
+          <section id={settingsAnchorId('slm')} className="scroll-mt-3 rounded-2xl border border-violet-300/35 bg-violet-400/[.06] overflow-hidden" data-slm-section="slm-api-v189">
             {renderHeader('slm','⚡ SLM local/API (opcional)', draft.slmEnabled && draft.slmEndpointUrl?.trim() ? '✓ ligado · pedidos simples vão primeiro ao SLM' : 'Opcional — só para servidor próprio. Só telemóvel? Ignora, funciona sem isto.')}
             {expanded === 'slm' && (
               <div className="px-4 pb-4 pt-2 border-t border-violet-300/20 space-y-2">
@@ -942,7 +975,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* 1. Chaves API e Ligações (inclui Kaggle) */}
-          <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('connections')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
               'connections',
               'Chaves API e Ligações',
@@ -1272,7 +1305,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* 2. Modelos e Imagem */}
-          <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('models')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
               'models',
               'Modelos e Motores Gratuitos',
@@ -1368,8 +1401,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Personalização</h3>
           {/* 3. Instruções e Regras */}
-          <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('rules')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
               'rules',
               'Instruções e Regras',
@@ -1445,7 +1479,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* Skills adaptativas + personalizadas */}
-          <section className="rounded-2xl border border-violet-400/25 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('skills')} className="scroll-mt-3 rounded-2xl border border-violet-400/25 bg-[#0b100e] overflow-hidden">
             {renderHeader('skills','🧩 Skills',`${skills.filter((x) => x.active).length} ativas · auto adaptam-se à conversa · desenho assiste, não faz tudo`)}
             {expanded === 'skills' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
@@ -1473,7 +1507,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* Estudo e treino automático */}
-          <section className="rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('study')} className="scroll-mt-3 rounded-2xl border border-emerald-500/25 bg-[#0b100e] overflow-hidden">
             {renderHeader('study','📚 Estudo e treino automático',`${draft.autoLearnEnabled?'LIGADO':'DESLIGADO'} · ${lessonsCountOf(lessons)} lições · memória ${memoryScore}%`)}
             {expanded === 'study' && (
               <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-3">
@@ -1536,7 +1570,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* 4. Memória Persistente, Lições e Treino */}
-          <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('memory')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
               'memory',
               'Memória da IA, Lições e Treino',
@@ -1785,8 +1819,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Criação · ferramentas</h3>
           {/* 5. Ferramentas e Conectores */}
-          <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('tools')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
               'tools',
               'Ferramentas e Conectores',
@@ -1837,8 +1872,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
           </section>
 
+          {/* v442: privacidade separada da conta (padrão concorrentes) */}
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Privacidade e dados</h3>
+          <section id={settingsAnchorId('privacy')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+            {renderHeader('privacy','🔒 Privacidade e dados',`Sincronização ${accountConsents.syncPrivate?'ligada':'desligada'} · feedback coletivo ${accountConsents.consentFeedback?'ligado':'desligado'} · exemplos ${accountConsents.consentExamples?'ligados':'desligados'}`)}
+            {expanded === 'privacy' && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
+                <p className="text-xs leading-relaxed text-zinc-300">Login <b>não</b> é consentimento: cada interruptor é separado e podes desligar quando quiseres. As tuas <b>chaves API nunca saem deste telemóvel</b> e ficam fora de qualquer backup.</p>
+                <p className="text-[11px] leading-relaxed text-zinc-400">Estado agora: conta {accountSession ? 'com sessão ativa' : 'convidado'} · sincronização {accountConsents.syncPrivate?'ligada':'desligada'} · feedback coletivo {accountConsents.consentFeedback?'ligado':'desligado'} · exemplos para treino {accountConsents.consentExamples?'ligados':'desligados'} · maior de idade {accountConsents.isAdult?'declarado':'não declarado'}.</p>
+                <button type="button" onClick={() => goToSection('account')} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Gerir consentimentos e sessão (Conta)</button>
+                <button type="button" onClick={handleDownloadBackup} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Exportar os meus dados (backup sem chaves)</button>
+                <button type="button" onClick={() => goToSection('memory')} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Ver e apagar o que a IA lembra (Memória)</button>
+              </div>
+            )}
+          </section>
+
+          {/* v442: aparência e acessibilidade reais, guardadas no telemóvel */}
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Aparência e acessibilidade</h3>
+          <section id={settingsAnchorId('appearance')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+            {renderHeader('appearance','♿ Aparência e acessibilidade', [a11y.textoGrande?'texto maior':null,a11y.semAnimacao?'sem animações':null,a11y.contraste?'contraste reforçado':null].filter(Boolean).join(' · ') || 'Tudo no padrão — toca para ajustar ao teu telemóvel')}
+            {expanded === 'appearance' && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-1">
+                {([
+                  ['textoGrande','Texto maior','Letras e botões maiores em toda a app'],
+                  ['semAnimacao','Reduzir animações','Menos movimento; também respeita o sistema do telemóvel'],
+                  ['contraste','Contraste reforçado','Texto secundário e bordas mais visíveis'],
+                ] as Array<[keyof A11yPrefs,string,string]>).map(([key,label,hint])=>(
+                  <label key={key} className="flex items-center gap-3 min-h-[52px] py-1 cursor-pointer">
+                    <input type="checkbox" checked={a11y[key]} onChange={(e)=>setA11y(saveA11yPrefs({...a11y,[key]:e.target.checked}))} className="w-6 h-6 shrink-0 accent-emerald-400" />
+                    <span className="min-w-0"><span className="block text-[13px] font-bold text-zinc-100">{label}</span><span className="block text-[11px] text-zinc-400">{hint}</span></span>
+                  </label>
+                ))}
+                <p className="text-[11px] leading-relaxed text-zinc-500">Guardado só neste telemóvel, sem conta. Alvos de toque ≥44px e foco visível já são padrão da app.</p>
+              </div>
+            )}
+          </section>
+
+          {/* v442: ajuda e sobre com versão visível e limites honestos */}
+          <section id={settingsAnchorId('about')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+            {renderHeader('about','ℹ️ Ajuda e sobre',`Space Memory ${APP_VERSION_LABEL} · Conversa · Imagens · Vídeos num só sítio`)}
+            {expanded === 'about' && (
+              <div className="px-4 pb-4 pt-2 border-t border-white/8 space-y-2.5">
+                <p className="text-xs leading-relaxed text-zinc-300"><b>Space Memory {APP_VERSION_LABEL}</b> — conversa, imagens, vídeos, galeria e editor, feitos para o telemóvel. A imagem usa o professor FLUX (Cloudflare) e a nossa SDXL no Kaggle aprende com o teu Fixe/Não fixe; o texto nas imagens é composto por código, com ortografia exata.</p>
+                <p className="text-[11px] leading-relaxed text-zinc-400">Limites honestos: vídeo gera no Kaggle/Colab (não no telemóvel) e volta pelo recetor; sem chaves ligadas, algumas rotas de chat ficam indisponíveis e a app diz isso em vez de inventar respostas. Nada é publicado ou partilhado sem tocares tu.</p>
+                <button type="button" onClick={() => goToSection('tester')} className="w-full min-h-[48px] px-3 rounded-xl bg-white/10 text-xs font-bold text-zinc-100">Testar a app neste telemóvel</button>
+              </div>
+            )}
+          </section>
+
+          <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Ajuda e sobre · testes</h3>
           {/* 6. Testador Automático Mobile */}
-          <section className="rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
+          <section id={settingsAnchorId('tester')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(
               'tester',
               'Testador Automático (Telemóvel)',

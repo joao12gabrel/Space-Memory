@@ -512,3 +512,18 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
 .sm-a11y-contrast .sm-chat-message { color: #ffffff !important; }
 .sm-a11y-contrast .sm-chat-message p, .sm-a11y-contrast .sm-chat-message li, .sm-a11y-contrast .sm-chat-message span { color: #f4f4f5 !important; }
 .sm-a11y-contrast .sm-chat-message a { color: #7dd3fc !important; text-decoration: underline; }
+
+/* definicoes-por-intencao-v442: acessibilidade real + foco/toque padrão.
+   Alvos ≥44px já vêm da base; aqui o foco fica impossível de perder e as
+   preferências das Definições (texto maior / sem animações / contraste)
+   aplicam-se a toda a app. */
+@layer base {
+  :focus-visible { outline: 3px solid var(--accent-sky); outline-offset: 2px; border-radius: 6px; }
+  html.sm-texto-grande { font-size: 112.5%; }
+  html.sm-sem-animacao *, html.sm-sem-animacao *::before, html.sm-sem-animacao *::after {
+    animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+  html.sm-contraste { --border-hairline: rgba(255,255,255,.28); }
+  html.sm-contraste .text-zinc-400, html.sm-contraste .text-zinc-500 { color: #d4d4d8 !important; }
+  [id^="definicoes-"] { scroll-margin-top: 12px; }
+}
