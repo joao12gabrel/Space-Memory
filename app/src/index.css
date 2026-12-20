@@ -1247,3 +1247,29 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   }
   body.kb-open .sm-images-composer button { min-height: 42px !important; min-width: 42px !important; }
 }
+
+/* escala-adaptativa-v454: reforco do Joao — cada ecra e diferente, a
+   app tem de adaptar o tamanho de cada coisa a cada ecra. Em
+   paisagem baixa o fator deixa de ser fixo (0.70 da v453): o JS
+   (App.tsx) calcula --sm-escala-js pela altura real disponivel sem
+   teclado, entre 0.60 (ecras ~320px) e 0.85 (~560px), 0.70 nos
+   ~412px do telemovel dele. Texto grande soma +0.08. Sem JS cai
+   para 0.70. Retrato e desktop intactos, sem cortes: largura e
+   altura compensam pelo mesmo fator. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-app-root, body.kb-open .sm-app-root {
+    --sm-escala-paisagem: var(--sm-escala-js, .70);
+  }
+  html.sm-texto-grande .sm-app-root {
+    --sm-escala-paisagem: calc(var(--sm-escala-js, .70) + .08);
+  }
+  [data-login-page] {
+    --sm-escala-login: var(--sm-escala-js, .70);
+    width: calc(100% / var(--sm-escala-login)) !important;
+    height: calc(var(--sm-vvh, 100dvh) / var(--sm-escala-login)) !important;
+    transform: translateY(var(--sm-vv-top, 0px)) scale(var(--sm-escala-login));
+  }
+  html.sm-texto-grande [data-login-page] {
+    --sm-escala-login: calc(var(--sm-escala-js, .70) + .08);
+  }
+}

@@ -3708,7 +3708,20 @@ export default function App() {
       // paisagem-forte-v450: deteccao explicita de orientacao — telemovel
       // virado deitado (paisagem baixa) recebe a escala compacta do CSS;
       // a media query faz o mesmo sem JS, a classe reforca e documenta.
-      document.body.classList.toggle('sm-paisagem-baixa', window.matchMedia('(orientation: landscape) and (max-height: 560px) and (min-width: 600px)').matches);
+      const paisagemBaixa = window.matchMedia('(orientation: landscape) and (max-height: 560px) and (min-width: 600px)').matches;
+      document.body.classList.toggle('sm-paisagem-baixa', paisagemBaixa);
+      // escala-adaptativa-v454: cada ecra e diferente — o fator em
+      // paisagem calcula-se pela altura real disponivel (baseline sem
+      // teclado), nao um 0.75 fixo: ~0.60 em ecras baixos (~320px),
+      // 0.70 nos ~412px, ate 0.85 nos ~560px. Telemoveis diferentes
+      // cabem proporcionalmente, sem cortes.
+      if (paisagemBaixa) {
+        const altura = baseline > 0 ? baseline : Math.min(window.screen.width, window.screen.height);
+        const fator = Math.min(0.85, Math.max(0.60, 0.70 + (altura - 412) * 0.00102));
+        document.documentElement.style.setProperty('--sm-escala-js', fator.toFixed(3));
+      } else {
+        document.documentElement.style.removeProperty('--sm-escala-js');
+      }
     };
     const onFocusIn = (e: FocusEvent) => {
       if ((e.target as HTMLElement)?.matches?.('textarea, input')) {
