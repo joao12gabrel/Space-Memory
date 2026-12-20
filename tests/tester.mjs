@@ -335,6 +335,7 @@ c('Escala paisagem v449',has('escala-paisagem-v449','font-size: 14px','sm-videos
 c('Paisagem forte v450',has('paisagem-forte-v450','font-size: 12.5px','sm-images-composer','data-compare] figure','height: 36dvh','min-height: 28px')&&read('docs/V450-PAISAGEM-FORTE.md').includes('gigantes'));
 c('Paisagem uniforme v451',has('paisagem-uniforme-v451','--sm-zoom-paisagem: .75','zoom: var(--sm-zoom-paisagem)','calc(100% / var(--sm-zoom-paisagem))','data-login-page')&&read('docs/V451-PAISAGEM-UNIFORME.md').includes('igual para igual'));
 c('Encaixe paisagem v452',has('encaixe-paisagem-v452','transform: scale(var(--sm-escala-paisagem))','transform-origin: top left','--sm-escala-paisagem: .75','zoom: 1')&&read('docs/V452-ENCAIXE-PAISAGEM.md').includes('133%'));
+c('Teclado paisagem v453',has('teclado-paisagem-v453','--sm-vvh','--sm-vv-top','body.kb-open .sm-app-header','sm-chat-header','--sm-escala-paisagem: .70','sm-images-composer')&&read('docs/V453-TECLADO-PAISAGEM.md').includes('gigantes'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 

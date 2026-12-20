@@ -3698,6 +3698,12 @@ export default function App() {
       const open = keyboardOpenFor(editableFocused(), window.innerHeight, visual, baseline);
       const kb = open && !editableFocused() ? Math.max(0, window.innerHeight - visual) : 0;
       document.documentElement.style.setProperty('--kb', `${kb > 120 ? kb : 0}px`);
+      // teclado-paisagem-v453: altura VISIVEL real (acima do teclado) e
+      // pan do browser — a raiz escalada em paisagem dimensiona-se por
+      // aqui, senao fica com a altura total atras do teclado e o browser
+      // desloca a vista para mostrar o campo (cabecalho/chips cortados).
+      document.documentElement.style.setProperty('--sm-vvh', `${vv ? vv.height : window.innerHeight}px`);
+      document.documentElement.style.setProperty('--sm-vv-top', `${vv ? vv.offsetTop : 0}px`);
       document.body.classList.toggle('kb-open', open);
       // paisagem-forte-v450: deteccao explicita de orientacao — telemovel
       // virado deitado (paisagem baixa) recebe a escala compacta do CSS;

@@ -1803,7 +1803,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
     <div className="flex flex-col h-full min-h-0 w-full">
       {/* chat-limpo-projeto-automatico-v208: cabeçalho profissional sem
           chips/duplicados — projeto ativo, nova conversa, pesquisa. */}
-      <div className="w-full max-w-[880px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
+      <div className="sm-chat-header w-full max-w-[880px] mx-auto px-3 pt-1.5 pb-1 flex items-center gap-1.5 min-w-0">
         {/* v337: conversa primeiro, projeto identificado — nunca «Jogo 3D» solto no topo */}
         <button type="button" onClick={() => { if (!isDefaultProject(activeProject)) { setRenameOpen((v) => !v); setRenameText(activeProject.name); } }}
           aria-label={isDefaultProject(activeProject) ? 'Conversa atual' : 'Renomear projeto atual'} title={isDefaultProject(activeProject) ? undefined : 'Toca para renomear o projeto'}
