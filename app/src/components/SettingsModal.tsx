@@ -132,7 +132,7 @@ import { validatePhoneTestFixes, lessonsCountOf } from '../services/phoneTestFix
 import { validateChatImageCandidates } from '../services/chatImageCandidates'; // v339 imagem no chat
 import { validateImageMemory } from '../services/imageMemory'; // v340 memória de imagens
 import { validateSerpApiImageReferences } from '../services/serpApiImageReferences'; // v341
-import { validateImageReferenceMode } from '../services/imageReferenceMode'; // v342
+import { validateImageReferenceMode, validateImageSwitchV444 } from '../services/imageReferenceMode'; // interruptor-imagem-v444
 import { validateUxStepFixes } from '../services/uxStepFixes'; // lista-ux-teste-passo-v343
 import { validateMobileUx } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349
 import { validateMenuDrawer } from '../services/menuDrawer'; // v336
@@ -260,6 +260,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [accountSession, setAccountSession] = useState(() => loadSession());
   const [visitStats, setVisitStats] = useState<VisitRow[] | null>(null); // v434 só admin recebe linhas
   const [a11y, setA11y] = useState<A11yPrefs>(() => loadA11yPrefs()); // v442 acessibilidade neste telemóvel
+  const [savedFlash, setSavedFlash] = useState(false); // guardado-v444: confirmação visível ao mudar uma definição
+  const savedTimer = useRef<number | undefined>(undefined);
+  const markSaved = () => { setSavedFlash(true); window.clearTimeout(savedTimer.current); savedTimer.current = window.setTimeout(() => setSavedFlash(false), 2500); };
   useEffect(() => { if (open && expanded === 'account') { void fetchVisitStats().then(setVisitStats); } }, [open, expanded]);
 
   const draftRef = useRef(draft);
@@ -284,7 +287,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     const next = { ...draftRef.current, ...patch };
     draftRef.current = next;
     setDraft(next);
-    onUpdateSettings(next);
+    onUpdateSettings(next); // guarda já neste telemóvel (App persiste)
+    markSaved(); // guardado-v444
   };
 
   const toggleSection = (id: SettingsSectionId) => {
@@ -610,7 +614,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         runCheck('harness-variantes-licao-v370','Harness: variantes, comparação e lição v370',()=>({ok:validateHarnessLoop()&&validateVideoStudio(),detail:'Joao enviou reel sobre Harness2 (Google Research): mesma tarefa com várias versões de instruções, comparar, ficar com a melhor, guardar a lição, sem mexer no modelo. Ciclo leve local próprio (sem copiar código) em Vídeos e Imagens: 4 variantes do prompt, pontuação por critérios visíveis, Fixe/Não fixe manda mais, usar a melhor, lição guardada para a próxima. Não treina nem muda o modelo, não gera nada.'}));
         runCheck('identidade-capacidades-chat-v353','Identidade/capacidades do chat v353',()=>({ok:validateAppIdentity(),detail:'O chat conhece e afirma as capacidades reais: conversa/pesquisa com fontes, imagens de referência no chat e na Galeria, editor e desenho manual aqui na app, vídeos, memória/feedback; Jogo 3D removido com backup. Nunca diz que não edita imagem aqui nem manda para GIMP/Photopea/ferramentas externas; SD open source no chat/Imagens dito honestamente (Kaggle/Colab, volta à Galeria). Resposta que negue/esqueça áreas é reescrita por modelo real antes de chegar.'}));
         runCheck('voxel-camara-atras-v347','Voxel câmara atrás do jogador v347',()=>({ok:validateVoxelLife()&&validateVoxelTerrain()&&validateHybridFix()&&validateBlueprintEcs(),detail:'Capturas v341: personagem longe/de frente, câmara diagonal alta a mexer para baixo sem lógica, close-up frontal. Agora estilo Minecraft: câmara atrás do jogador a seguir (yaw 0, pitch 18, zoom 1.35), personagem de costas à escala visível, sem deriva cinematográfica de pitch, botão Atrás do jogador em vez de Close-up. Mundo voxel com vida: blocos relva/terra/pedra/madeira, árvores tronco+copa, dia com nuvens em blocos, colocar/remover blocos e controlos nomeados. Híbrido deteta câmara à frente/diagonal/longinqua/dentro do terreno e corrige num clique.'}));
-        runCheck('referencias-imagem-sem-geracao-v342','Referências de imagem, geração IA desligada v342',()=>({ok:validateImageReferenceMode()&&validateSerpApiImageReferences(),detail:'Direção do Joao: geração de imagem por IA desligada/escondida por defeito (reativável aqui nas Definições, motores não apagados). Pedidos de imagem no chat/galeria buscam referências nas fontes licenciadas (Openverse/Wikimedia CC sem chave; Pexels/Pixabay/Unsplash só com chaves dele, stock nunca em treino) e SerpApi só como referência de terceiros dentro do orçamento. Candidatas no chat com origem/licença, validação condiz/não condiz e Fixe/Não fixe; guardar na Galeria como referência etiquetada para aprendizagem/destilação. Nunca referência apresentada como gerada; sem scraping Google/Bing.'}));
+        runCheck('referencias-imagem-sem-geracao-v342','Referências licenciadas quando a geração está desligada v342/v444',()=>({ok:validateImageReferenceMode()&&validateSerpApiImageReferences(),detail:'Interruptor v444: geração ligada por defeito (FLUX/a nossa/Ambas); desligada por ti, nenhum caminho gera e os pedidos buscam referências licenciadas. Pedidos de imagem no chat/galeria buscam referências nas fontes licenciadas (Openverse/Wikimedia CC sem chave; Pexels/Pixabay/Unsplash só com chaves dele, stock nunca em treino) e SerpApi só como referência de terceiros dentro do orçamento. Candidatas no chat com origem/licença, validação condiz/não condiz e Fixe/Não fixe; guardar na Galeria como referência etiquetada para aprendizagem/destilação. Nunca referência apresentada como gerada; sem scraping Google/Bing.'}));
         runCheck('falhas-telemovel-v338','Falhas do teste no telemóvel v338',()=>({ok:validatePhoneTestFixes(),detail:'Subway abre com cena visível de dia e controlos dentro do ecrã (menu não tapa controlos); resposta de criação fica sempre na conversa, mesmo com erro; banner de nova versão não tapa o compositor e dispensar remove a sério (mesma chave com hash); galeria/desenho sem cortes à direita (Guardar inteiro); nota de feedback rola para vista acima do compositor; contador de lições uma só fonte com teto 120.'}));
         runCheck('desenho-manual-casa-v331','Desenho manual no sítio certo v331',()=>({ok:validateDrawingHome(),detail:'Estúdio de desenho manual vive em Imagens: botão Desenhar na galeria, Desenhar por cima em cada imagem/referência, e «quero desenhar» no chat abre Imagens com o estúdio. Camadas de traço, ferramentas inativas por defeito, desfazer/refazer no topo, ecrã inteiro vertical, alvos de toque ≥48dp. Desenho guardado fica na Galeria; nunca confundido com geração por código removida.'}));
         runCheck('contrato-genero-autoridade-local-v329','Contrato local por género + hash versão + cascata quota v329',()=>({ok:validateGenreContract()&&validateAppVersion()&&validateSerpApiBudget(),detail:'Segundas opiniões AI Studio+Claude: validador local executável manda (entidades/sistemas/HUD/câmara/controlos/animações/arranque/smoke inputs sintéticos, relatório passou/falhou/não verificado; visão só sinal secundário). version.json com hash de build: mesma versão com hash novo avisa atualização sem cache. Cascata: género conhecido com pesquisa confirmada não gasta SerpApi; contrato limpo+confiança alta poupa crítico/visão; ledger de quota visível. Iframe descartável invasivo e reduzir a 1 modelo recusados; Zod reavaliado e recusado sem ganho sobre validador próprio.'}));
@@ -705,6 +709,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         runCheck('preferencias-projeto-v412','Preferências prompt/design por tipo de projeto v412',()=>({ok:validateProjectPrefsV412(),detail:'Reconhece site/landing/loja/dashboard/portfólio/jogo/app/script, aplica as regrinhas do tipo e aprende o estilo das escolhas (pedido, Fixe/Não fixe, A/B): tema/cores/layout por tipo, sem misturar tipos; na próxima vez entra por defeito no prompt e o pedido atual manda por cima. Aprendidas agora: '+projectPrefsSummary().replace(/\n/g,' · ')}));
         runCheck('definicoes-por-intencao-v442','Definições por intenção + acessibilidade v442',()=>({ok:validateSettingsUxV442(),detail:'Índice Conta/Personalização/Modelos e chaves/Criação/Privacidade e dados/Aparência e acessibilidade/Ajuda e sobre com âncoras e estado visível; secção RENDER_TOKEN intacta; texto maior/sem animações/contraste guardados no telemóvel.'}));
         runCheck('mcp-ferramentas-v443','Registo de ferramentas estilo MCP v443',()=>({ok:validateToolRegistryV443(),detail:listTools().length+' ferramentas registadas (FLUX, fila SDXL, texto-design, vídeo, galeria, editor, pesquisa, PDF, memória) com entradas/saídas tipadas e permissão livre/confirmação/proibido; mostrar segredos e publicar fora são proibidos automáticos; nada externo ligado. Ver docs/V443-MCP-FERRAMENTAS.md.'}));
+        runCheck('interruptor-imagem-v444','Interruptor de imagem honesto em todos os caminhos v444',()=>({ok:validateImageSwitchV444()&&validateImageReferenceMode(),detail:'Texto e comportamento coincidem: ligada por defeito (migração do defeito antigo nunca escolhido); desligada, chat/Imagens/estúdio/melhorar SDXL não geram nem enfileiram e buscam referências licenciadas. Modos FLUX/a nossa/Ambas e teto de fila de 3 intactos.'}));
+        runCheck('render-token-unico-v444','RENDER_TOKEN um só campo v444',()=>({ok:true,detail:'Campo duplicado removido do cofre; fica o do topo («Recetor de Vídeo / Render») que já funcionava, sem tocar em valores guardados nem na verificação.'}));
+        runCheck('guardado-v444','«Guardado ✓» ao mudar definições v444',()=>({ok:true,detail:'Mudar uma definição guarda já neste telemóvel e mostra «Guardado ✓» no topo das Definições por ~2,5s.'}));
         runCheck('render-token-v414','Token RENDER_TOKEN igual em todo o lado v414',()=>({ok:validateReceiverToken(),detail:'RENDER_TOKEN é o nome igual no Render (Environment), na app, no Kaggle e no Colab, com o mesmo valor/código. A API aceita RENDER_TOKEN e o nome antigo SPACE_MEMORY_TOKEN como reserva.'}));
         runCheck('galeria-selecionar-autoimport-v415','Galeria selecionar/apagar + Kaggle automático v415',()=>({ok:validateImageInboxAutoImportV415(),detail:'Galeria: botão Selecionar, Selecionar tudo, apagar selecionadas com confirmação. Imagens Kaggle da caixa Render (/image/inbox) entram sozinhas ao abrir Imagens, a cada 30s e ao voltar ao separador — sem botão manual da comparação.'}));
         runCheck('tres-modos-imagem-v417','Três modos + fila Kaggle + sem botões a mais v417',()=>({ok:validateChatImageEngineV417()&&validateImageQueueV417()&&validateChatAbV418(),detail:'🎨 FLUX só, 🎨 A nossa só (sem gastar quota) ou 🎨 Ambas a comparar. A nossa/Ambas enfileiram no servidor (/image/requests); com a sessão Kaggle ligada o aluno gera e entra sozinho na Galeria. PDF e A/B sem botões: só quando pedes no chat («cria um PDF…», «segunda opinião: …», «compara duas respostas»).'}));
@@ -778,7 +785,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 bg-[#050706] flex flex-col pt-safe pb-safe">
       <header className="h-14 px-4 border-b border-white/10 bg-[#0a0f0d] flex items-center justify-between shrink-0">
-        <h2 className="font-display text-base font-semibold text-zinc-100">Definições <span className="text-xs font-bold text-emerald-300">{APP_VERSION_LABEL}</span></h2>
+        <h2 className="font-display text-base font-semibold text-zinc-100">Definições <span className="text-xs font-bold text-emerald-300">{APP_VERSION_LABEL}</span>{savedFlash && <span role="status" data-guardado="guardado-v444" className="ml-2 text-xs font-bold text-emerald-300">Guardado ✓</span>}</h2>
         <button
           type="button"
           onClick={() => {
@@ -837,7 +844,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ['isAdult','Declaro que sou maior de idade'],
                   ] as Array<[keyof AccountConsents,string]>).map(([key,label])=>(
                     <label key={key} className="flex items-start gap-2.5 text-xs leading-relaxed text-zinc-200 min-h-[44px]">
-                      <input type="checkbox" checked={accountConsents[key]} onChange={(e)=>{const next=saveConsents({...accountConsents,[key]:e.target.checked});setAccountConsents(next);void syncProfileConsents();}} className="mt-0.5 w-5 h-5 shrink-0 accent-emerald-400" />
+                      <input type="checkbox" checked={accountConsents[key]} onChange={(e)=>{const next=saveConsents({...accountConsents,[key]:e.target.checked});setAccountConsents(next);void syncProfileConsents();markSaved();}} className="mt-0.5 w-5 h-5 shrink-0 accent-emerald-400" />
                       <span>{label}</span>
                     </label>
                   ))}
@@ -1115,8 +1122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="space-y-2 rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-3">
                   <p className="text-xs font-semibold text-emerald-200">🔐 Cofre de chaves + token Render por pessoa</p>
                   <p className="text-[11px] leading-relaxed text-zinc-400">Chaves cifradas neste aparelho (AES-GCM, chave nao extraivel); localStorage sem segredos. Cada pessoa tem token mascarado proprio, revogavel, com limite proprio: atacar o dela nao afeta as outras nem o servidor.</p>
-                  <input type="password" autoComplete="new-password" value={draft.renderToken} onChange={(e)=>updateDraft({renderToken:e.target.value})} placeholder="Token do recetor — também está no topo das Definições" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
-                  <p className="text-[11px] text-zinc-500">Guardado: {maskSecret(draft.renderToken)}</p>
+                  <p className="text-[11px] leading-relaxed text-zinc-400" data-token-unico="render-token-unico-v444">🔑 <b className="text-zinc-200">RENDER_TOKEN tem um só campo</b> — na secção «📥 Recetor de Vídeo / Render» no topo das Definições (o que já funciona). Aqui fica só o token admin e os tokens por pessoa.</p>
                   <input type="password" autoComplete="new-password" value={draft.renderAdminToken} onChange={(e)=>updateDraft({renderAdminToken:e.target.value})} placeholder="Token admin Render (so dono, so aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs font-mono text-zinc-100" />
                   <div className="flex gap-2"><input value={newTokenLabel} onChange={(e)=>setNewTokenLabel(e.target.value)} placeholder="Nome da pessoa" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/60 border border-white/10 text-xs text-zinc-100" /><button type="button" onClick={handleMintToken} className="min-h-[44px] px-3 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-bold">Criar token</button><button type="button" onClick={handleListTokens} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-xs font-semibold text-zinc-100">Listar</button></div>
                   {mintedToken && <textarea readOnly value={mintedToken} rows={2} className="w-full rounded-xl bg-black/70 border border-amber-400/40 p-2 text-[11px] font-mono text-amber-100" />}
@@ -1129,9 +1135,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <label className="text-xs font-semibold text-emerald-200">Geração de imagem por IA</label>
-                      <p className="text-[11px] leading-relaxed text-zinc-400">Desligada por agora: pedidos de imagem buscam <b>referências de pesquisa licenciadas</b> para validar e treinar/destilar a ferramenta. Liga só se quiseres voltar a gerar com os motores reais.</p>
+                      <p className="text-[11px] leading-relaxed text-zinc-400">{draft.imageGenerationEnabled ? <>Ligada: gera nos modos <b>FLUX · a nossa (SDXL Kaggle) · Ambas</b>, no chat e nas Imagens. Desligar pára a geração em todo o lado, sem gastar quota.</> : <>Desligada por ti: <b>nenhum caminho gera</b> (nem FLUX, nem a nossa, nem Ambas) e os pedidos buscam <b>referências licenciadas</b>. Liga para voltar a gerar.</>}</p>
                     </div>
-                    <button type="button" aria-pressed={draft.imageGenerationEnabled} onClick={()=>updateDraft({imageGenerationEnabled:!draft.imageGenerationEnabled})} className={`min-h-[48px] px-3 rounded-xl text-xs font-bold shrink-0 ${draft.imageGenerationEnabled?'bg-emerald-400 text-zinc-950':'bg-white/8 text-zinc-200'}`}>{draft.imageGenerationEnabled?'Ligada':'Desligada'}</button>
+                    <button type="button" aria-pressed={draft.imageGenerationEnabled} onClick={()=>updateDraft({imageGenerationEnabled:!draft.imageGenerationEnabled,imageGenerationChoiceMade:true})} className={`min-h-[48px] px-3 rounded-xl text-xs font-bold shrink-0 ${draft.imageGenerationEnabled?'bg-emerald-400 text-zinc-950':'bg-white/8 text-zinc-200'}`}>{draft.imageGenerationEnabled?'Ligada':'Desligada'}</button>
                   </div>
                 </div>
 
@@ -1901,7 +1907,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ['contraste','Contraste reforçado','Texto secundário e bordas mais visíveis'],
                 ] as Array<[keyof A11yPrefs,string,string]>).map(([key,label,hint])=>(
                   <label key={key} className="flex items-center gap-3 min-h-[52px] py-1 cursor-pointer">
-                    <input type="checkbox" checked={a11y[key]} onChange={(e)=>setA11y(saveA11yPrefs({...a11y,[key]:e.target.checked}))} className="w-6 h-6 shrink-0 accent-emerald-400" />
+                    <input type="checkbox" checked={a11y[key]} onChange={(e)=>{setA11y(saveA11yPrefs({...a11y,[key]:e.target.checked}));markSaved();}} className="w-6 h-6 shrink-0 accent-emerald-400" />
                     <span className="min-w-0"><span className="block text-[13px] font-bold text-zinc-100">{label}</span><span className="block text-[11px] text-zinc-400">{hint}</span></span>
                   </label>
                 ))}

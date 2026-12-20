@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-18T14:17:14.546Z",
-  "version": "v437",
-  "pass": 267,
+  "at": "2026-12-20T18:14:31.554Z",
+  "version": "v444",
+  "pass": 268,
   "fail": 0,
   "results": [
     {
@@ -322,7 +322,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v437"
+      "detail": "v444"
     },
     {
       "name": "Blueprint manda cena v253",
@@ -525,7 +525,7 @@
       "detail": ""
     },
     {
-      "name": "Lição diária jogos mobile seed-merge v103",
+      "name": "Seeds atuais sem resíduo jogo seed-merge v441",
       "ok": true,
       "detail": ""
     },
@@ -661,6 +661,11 @@
     },
     {
       "name": "Ajustar com prompt linguagem natural v121",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Texto design campo Imagens + teto fila v441",
       "ok": true,
       "detail": ""
     },

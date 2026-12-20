@@ -41,7 +41,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   nvidiaModel: 'auto',
   metaImageKey: '',
   metaImageEnabled: false,
-  imageGenerationEnabled: false, // v342
+  imageGenerationEnabled: true, imageGenerationChoiceMade: false, // interruptor-imagem-v444: geração ligada por defeito, como já funcionava na prática
   metaImageMode: 'after-free',
   metaImageConfirmEach: true,
   renderApiUrl: '', // v239: servidor pessoal nao vem ligado para outra pessoa
@@ -845,7 +845,7 @@ export function sanitizeSettings(input: unknown): AppSettings {
     geminiKey: str('geminiKey'), gemmaModel: str('gemmaModel', 120) || DEFAULT_SETTINGS.gemmaModel,
     sambaNovaKey: str('sambaNovaKey'), cohereKey: str('cohereKey'), zroKey: str('zroKey'),
     nvidiaKey: str('nvidiaKey'), nvidiaModel: str('nvidiaModel', 200) || 'auto',
-    metaImageKey: str('metaImageKey'), metaImageEnabled: p.metaImageEnabled === true, imageGenerationEnabled: p.imageGenerationEnabled === true,
+    metaImageKey: str('metaImageKey'), metaImageEnabled: p.metaImageEnabled === true, imageGenerationChoiceMade: p.imageGenerationChoiceMade === true, imageGenerationEnabled: p.imageGenerationChoiceMade === true ? p.imageGenerationEnabled === true : true, // interruptor-imagem-v444 migração: o «false» antigo era defeito nunca escolhido e os caminhos principais geravam FLUX na mesma; só um desligar explícito (v444+) é respeitado
     metaImageMode: p.metaImageMode === 'meta-first' ? 'meta-first' : 'after-free',
     metaImageConfirmEach: p.metaImageConfirmEach !== false,
     renderApiUrl: safeEndpoint(p.renderApiUrl, ''), renderToken: str('renderToken'), renderAdminToken: str('renderAdminToken'),

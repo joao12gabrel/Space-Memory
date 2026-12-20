@@ -33,6 +33,7 @@ import { GALLERY_ALBUMS, inAlbum, type GalleryAlbum } from '../services/designSy
 import { ImageStudioSd } from './ImageStudioSd'; // estudio-imagem-sd-v385
 import { importImageInbox } from '../services/imageInbox'; // galeria-selecionar-autoimport-v415
 import { buildSdxlImproveRequest, enqueueImageRequest, isSdxlGalleryItem, queueHonestNote } from '../services/imageQueue'; // sdxl-galeria-melhorar-v427
+import { imageGenerationOn, IMAGE_GENERATION_OFF_NOTE } from '../services/imageReferenceMode'; // interruptor-imagem-v444
 import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
@@ -210,6 +211,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   // sdxl-galeria-melhorar-v427: empurrão intermédio — nova geração SDXL a
   // partir do prompt/metadados; original intacta, resultado ligado a ela.
   const improveWithSdxl = async (item: GalleryItem) => {
+    if (!imageGenerationOn(settings)) { setFolderNotice(IMAGE_GENERATION_OFF_NOTE); return; } // interruptor-imagem-v444
     if (sdxlBusyId) return;
     setSdxlBusyId(item.id);
     try {

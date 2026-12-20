@@ -326,7 +326,8 @@ export interface AppSettings {
   nvidiaModel: string;
   metaImageKey: string;
   metaImageEnabled: boolean;
-  imageGenerationEnabled: boolean; // v342 geração IA desligada por defeito; referências primeiro
+  imageGenerationEnabled: boolean; // interruptor-imagem-v444: ligado por defeito (FLUX/a nossa/Ambas); desligado = só referências licenciadas, em todos os caminhos
+  imageGenerationChoiceMade?: boolean; // v444: true só quando a pessoa mexeu no interruptor (migração do defeito antigo)
   metaImageMode: 'after-free' | 'meta-first';
   metaImageConfirmEach: boolean;
   renderApiUrl: string;

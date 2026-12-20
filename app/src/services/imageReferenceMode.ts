@@ -1,10 +1,12 @@
-// v342 direção do Joao: esquecer geração de imagem por IA por agora.
-// O sistema de imagem busca REFERÊNCIAS de pesquisa para validar e
-// treinar/destilar a ferramenta. Fontes licenciadas (Openverse/Wikimedia
-// CC sem chave; Pexels/Pixabay/Unsplash só com chaves dele, stock nunca
-// em treino) + SerpApi como referência de terceiros (nunca guardável
-// como própria). Geração fica desligada por defeito, reativável nas
-// Definições — motores não são apagados. Sem scraping Google/Bing.
+// interruptor-imagem-v444: a geração de imagem (FLUX professor, a nossa
+// SDXL no Kaggle, Ambas) está LIGADA por defeito — era o comportamento
+// real dos caminhos principais, mas o texto antigo do interruptor dizia
+// «só referências» e vários caminhos ignoravam-no. Agora texto e
+// comportamento coincidem: desligar nas Definições desliga a geração em
+// TODOS os caminhos (chat, Imagens/estúdio, melhorar SDXL) e os pedidos
+// passam a buscar REFERÊNCIAS licenciadas (Openverse/Wikimedia CC sem
+// chave; Pexels/Pixabay/Unsplash só com chaves dele, stock nunca em
+// treino; SerpApi só referência de terceiros). Sem scraping Google/Bing.
 import type { AppSettings } from '../types/spaceMemory';
 import type { ChatImageCandidate } from './chatImageCandidates';
 import { searchLicensedImages, STOCK_IMAGE_SOURCES, type LicensedImageResult, type LicensedImageSource } from './imageWebSearch';
@@ -12,6 +14,9 @@ import { searchLicensedImages, STOCK_IMAGE_SOURCES, type LicensedImageResult, ty
 export function imageGenerationOn(settings: Pick<AppSettings, 'imageGenerationEnabled'>): boolean {
   return settings.imageGenerationEnabled === true;
 }
+
+/** interruptor-imagem-v444: aviso único quando a geração está desligada. */
+export const IMAGE_GENERATION_OFF_NOTE = '🔎 Geração de imagem desligada nas Definições — não gerei nada nem gastei quota FLUX. Liga «Geração de imagem por IA» nas Definições para voltar a gerar (FLUX · a nossa · Ambas); desligada, os pedidos buscam referências licenciadas.';
 
 export function referenceSourcesFor(settings: AppSettings): LicensedImageSource[] {
   const sources: LicensedImageSource[] = ['Openverse', 'Wikimedia Commons'];
@@ -77,5 +82,13 @@ export function validateImageReferenceMode(): boolean {
     && imageGenerationOn({ imageGenerationEnabled: true })
     && cc.licensedFallback === true && /não gerada/.test(cc.provider)
     && cc.trainingExcluded === false && cc.license === 'CC BY' && !!cc.sourceUrl
-    && stock.trainingExcluded === true;
+    && stock.trainingExcluded === true
+    && /Definições/.test(IMAGE_GENERATION_OFF_NOTE) && /referências licenciadas/.test(IMAGE_GENERATION_OFF_NOTE);
+}
+
+/** interruptor-imagem-v444: o interruptor manda em todos os caminhos. */
+export function validateImageSwitchV444(): boolean {
+  return imageGenerationOn({ imageGenerationEnabled: true })
+    && !imageGenerationOn({ imageGenerationEnabled: false })
+    && /não gerei nada/.test(IMAGE_GENERATION_OFF_NOTE);
 }

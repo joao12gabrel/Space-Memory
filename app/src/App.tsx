@@ -143,7 +143,7 @@ import { GALLERY_EFFECTS, applyEffectToDataUrl, galleryEffectById } from './serv
 import { markBestCandidate, bestCandidate, MAX_CHAT_IMAGE_CANDIDATES, type ChatImageCandidate } from './services/chatImageCandidates'; // v339 imagem no chat
 import { recordChatImage, updateImageMemory, applyImageFeedback, referenceHintForPrompt, similarValidatedReferences, tagsFromPrompt, validationLabel } from './services/imageMemory'; // v340 memória de imagens
 import { searchSerpApiImageReferences, imageReferencesNote } from './services/serpApiImageReferences'; // v341 referências SerpApi
-import { imageGenerationOn, searchImageReferenceCandidates } from './services/imageReferenceMode'; // v342 referências primeiro, geração desligada por defeito
+import { imageGenerationOn, searchImageReferenceCandidates, IMAGE_GENERATION_OFF_NOTE } from './services/imageReferenceMode'; // interruptor-imagem-v444
 import { parseImageQa, imageQaPrompt } from './services/imageAssist'; // v326/v340 validação visão
 import { favoritePreferenceSummary, findFavoriteStyle, loadFavoriteStyles, recordFavoriteUse, saveFavoriteStyles, upsertFavoriteStyle } from './services/favoriteStyles'; // estilos-favoritos-v181
 import { applyNaturalEdit, parseNaturalEdit } from './services/naturalEdit';
@@ -1289,6 +1289,10 @@ export default function App() {
   // pode demorar minutos) chega depois em mensagem própria — nunca fica
   // sem resposta à espera da imagem, em nenhuma rota de criação.
   const runCombinedGameImage = async (combined: ImageGenerationIntent, projectId: string, convId: string) => {
+    if (!imageGenerationOn(settings)) { // interruptor-imagem-v444
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, { id: `msg_${Date.now()}_imgoff`, role: 'assistant' as const, content: IMAGE_GENERATION_OFF_NOTE, createdAt: Date.now(), providerLabel: 'Imagem · geração desligada' }]);
+      return;
+    }
     setThinkingStatus('🖼️ Jogo pronto — a gerar a imagem/capa pedida…');
     try {
       const realResult = await generateRealImageFree(combined.prompt, settings, (status) => setThinkingStatus(status), undefined, confirmPaidMetaImage);
@@ -1515,6 +1519,31 @@ export default function App() {
     const sdImgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
     const imageContext428 = /(cria|crie|gera|gere|imagem|foto|animal selvagem|melhoria sdxl|gerar imagem)/i.test(`${activeConversation.title} ${priorHistory.slice(-6).map((m) => m.content).join(' ')}`); // chat-imagem-obrigatoria-v428 «homem» em contexto
     const chatSd = localCmdsEnabled ? parseChatSdRequest(text, { hasImageAttachment: !!sdImgAtt, contextImage: imageContext428 || getChatImageEngine() !== 'flux' }) : null; // imagens-layout-limpo-v387
+    if (chatSd && !imageGenerationOn(settings)) {
+      // interruptor-imagem-v444: desligado manda também neste caminho
+      // (antes gerava FLUX/enfileirava SDXL ignorando o interruptor).
+      setIsThinking(true); setThinkingStatus('🔎 Geração desligada — a buscar referências licenciadas…');
+      try {
+        const found = await searchImageReferenceCandidates(chatSd.prompt, settings, 4, { onProgress: (s) => setThinkingStatus(s) });
+        if (!found.candidates.length) throw new Error(found.errors[0] || 'nenhuma referência licenciada encontrada');
+        const items: GalleryItem[] = found.candidates.map((c) => ({ id: c.id, projectId, prompt: chatSd.prompt, mode: 'real' as const, provider: c.provider, imageUrl: c.url, createdAt: Date.now(), width: c.width, height: c.height, tags: tagsFromPrompt(chatSd.prompt), sourceKind: 'external' as const, attribution: c.attribution, trainingExcluded: c.trainingExcluded ?? true }));
+        items.forEach((it) => recordChatImage({ id: it.id, prompt: chatSd.prompt, provider: it.provider, origin: 'licensed', attribution: it.attribution, sourceUrl: found.candidates.find((c) => c.id === it.id)?.sourceUrl }));
+        setGallery((prev) => capGalleryItems([...items, ...prev.filter((g) => !items.some((it) => it.id === g.id))]));
+        setHighlightedImageId(items[0].id);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Referências licenciadas · geração desligada',
+          content: `${IMAGE_GENERATION_OFF_NOTE}\n\nEncontrei **${items.length} referência(s) licenciada(s)** (não geradas por IA) e guardei na **Galeria** — a primeira está aqui. Valida com Fixe/Não fixe.`,
+          generatedImage: { id: items[0].id, url: items[0].imageUrl, prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: true, state: 'pronta' as const, provider: items[0].provider, width: items[0].width, height: items[0].height },
+          suggestions: ['abre a aba Imagens', 'cria uma imagem de um elétrico em Lisboa'],
+        }]);
+      } catch (e) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(), providerLabel: 'Referências · geração desligada',
+          content: `${IMAGE_GENERATION_OFF_NOTE}\n\nTambém não encontrei referências licenciadas agora (${e instanceof Error ? e.message : 'erro'}). Tenta outras palavras.`,
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
     if (chatSd) {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
@@ -2615,6 +2644,8 @@ export default function App() {
             setActiveTab('chat');
             content = `🎨 “${galleryItemLabel(found)}” entrou como sprite/personagem na cena 3D e na pasta “${folderName}”.`;
           }
+        } else if (spriteCmd.kind === 'draw' && spriteCmd.query && !imageGenerationOn(settings)) {
+          content = IMAGE_GENERATION_OFF_NOTE; // interruptor-imagem-v444
         } else if (spriteCmd.kind === 'draw' && spriteCmd.query) {
           // v200: sprite desenhado por geração de imagem real (não programado).
           setIsThinking(true);

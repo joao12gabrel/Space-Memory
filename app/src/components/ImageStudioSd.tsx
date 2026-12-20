@@ -10,6 +10,7 @@ import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '..
 import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-aluno-flux-v426
 import { inboxMetaToGalleryItem, type InboxImageMeta } from '../services/imageInbox';
 import { composeTextDesign, type TextDesignStyle } from '../services/textDesign'; // texto-design-v441 campo dedicado Imagens
+import { imageGenerationOn, IMAGE_GENERATION_OFF_NOTE } from '../services/imageReferenceMode'; // interruptor-imagem-v444
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; model?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
@@ -62,7 +63,9 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const processQueue = async () => {
     if (directBusyRef.current) return;
     const job = queueRef.current.shift(); setQueueCount(queueRef.current.length);
-    if (!job) return; const asked=job.prompt; const jobRoute=job.route; cancelRef.current=false;
+    if (!job) return;
+    if (!imageGenerationOn(settings)) { setMsg(IMAGE_GENERATION_OFF_NOTE); return; } // interruptor-imagem-v444: fila antiga não gera com o interruptor desligado
+    const asked=job.prompt; const jobRoute=job.route; cancelRef.current=false;
     directBusyRef.current = true; setDirectBusy(true); setLastResult(null);
     setMsg('🎨 A gerar já — ponte ☁️ Cloudflare Workers AI…');
     try {
@@ -109,6 +112,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const generateDirect = (retryPrompt?: string) => {
     const asked = (retryPrompt ?? prompt).trim();
     if (!asked) return;
+    if (!imageGenerationOn(settings)) { setMsg(IMAGE_GENERATION_OFF_NOTE); return; } // interruptor-imagem-v444
     // v398 sem loop/duplicados: mesmo prompt+rota já em espera não entra outra vez.
     if (queueRef.current.some((j)=>j.prompt===asked&&j.mode===mode)) { setMsg('⏳ Esse prompt já está na fila — não dupliquei.'); return; }
     if (queueRef.current.length >= 3) { setMsg('⏳ Fila cheia (máx. 3 pedidos) — espera que termine um. Teto duro para não gastar quota sem perceberes.'); return; } // loop-cap-v441 Google: teto duro visível
@@ -188,6 +192,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
               <input type="range" min={0.3} max={0.9} step={0.05} value={strength} onChange={(e) => setStrength(Number(e.target.value))} className="w-full min-h-[44px]" /></label></div>
             <button type="button" onClick={onClearReference} aria-label="Tirar foto de referência" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 text-zinc-200 font-black shrink-0">✕</button>
           </div>}
+          {!imageGenerationOn(settings) && <p role="status" className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-3 text-xs leading-relaxed text-amber-100" data-geracao-desligada="interruptor-imagem-v444">{IMAGE_GENERATION_OFF_NOTE}</p>}
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Quem faz a imagem" data-modos="tres-modos-imagem-v417">
             {([['flux','🎨 FLUX','só professor · rápido'],['kaggle','🎨 A nossa','SDXL · sem quota FLUX'],['ambas','🎨 Ambas','FLUX vs SDXL']] as Array<[ChatImageEngine,string,string]>).map(([m,label,sub]) => (
               <button key={m} type="button" aria-pressed={mode===m} onClick={() => { setMode(m); setChatImageEngine(m); }}

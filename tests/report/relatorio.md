@@ -1,6 +1,6 @@
 # Teste Space Memory v166
 
-✅ 216 · ❌ 0
+✅ 217 · ❌ 0
 
 - ✅ Videos estudio composer v367
 - ✅ Imagens layout limpo v387
@@ -106,7 +106,7 @@
 - ✅ Memória fotográfica objetos v96
 - ✅ Gemma teste curto fallback chat v99
 - ✅ NVIDIA mesma chave modelos v99
-- ✅ Lição diária jogos mobile seed-merge v103
+- ✅ Seeds atuais sem resíduo jogo seed-merge v441
 - ✅ Dual colaboração v100/v103
 - ✅ Cobra correção tátil anti-repetição
 - ✅ API Render Kaggle sync
@@ -134,6 +134,7 @@
 - ✅ Pastas capa/contagem/drag/mover/apagar v121
 - ✅ Antes/depois por imagem + feedback edicao v121
 - ✅ Ajustar com prompt linguagem natural v121
+- ✅ Texto design campo Imagens + teto fila v441
 - ✅ Sugestoes desenho suaves sem chatear v121
 - ✅ Paineis scroll nao preso mobile v122
 - ✅ Galeria viva stats/badges v122
