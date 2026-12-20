@@ -333,6 +333,7 @@ c('Cabecalho safe-area v447',has('cabecalho-safe-area-v447','safe-area-inset-top
 c('Paisagem rail fixa v448',has('paisagem-rail-fixa-v448','position: fixed','padding-left: calc(64px','data-account-header')&&read('docs/V448-PAISAGEM-RAIL-FIXA.md').includes('por baixo da rail'));
 c('Escala paisagem v449',has('escala-paisagem-v449','font-size: 14px','sm-videos-intro [aria-label="Resumo"] span','min-height: 42px')&&read('docs/V449-ESCALA-PAISAGEM.md').includes('muito grande'));
 c('Paisagem forte v450',has('paisagem-forte-v450','font-size: 12.5px','sm-images-composer','data-compare] figure','height: 36dvh','min-height: 28px')&&read('docs/V450-PAISAGEM-FORTE.md').includes('gigantes'));
+c('Paisagem uniforme v451',has('paisagem-uniforme-v451','--sm-zoom-paisagem: .75','zoom: var(--sm-zoom-paisagem)','calc(100% / var(--sm-zoom-paisagem))','data-login-page')&&read('docs/V451-PAISAGEM-UNIFORME.md').includes('igual para igual'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 
