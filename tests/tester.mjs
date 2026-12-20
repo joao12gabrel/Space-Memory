@@ -339,6 +339,7 @@ c('Teclado paisagem v453',has('teclado-paisagem-v453','--sm-vvh','--sm-vv-top','
 c('Escala adaptativa v454',has('escala-adaptativa-v454','--sm-escala-js','Math.min(0.85, Math.max(0.60','altura - 412')&&read('docs/V454-ESCALA-ADAPTATIVA.md').includes('cada ecra e diferente'));
 c('Correcoes v455',has('correcoes-v455','menu-compositor-v455','sm-web-refs','sm-web-grid','object-fit: contain','font-size: 16.5px','sm-composer-menu-item')&&read('docs/V455-CORRECOES.md').includes('galeria inteira'));
 c('Microfone junto enviar v456',has('microfone-junto-enviar-v456','sm-composer-mic','sm-composer-send','margin-left: auto !important','sm-menu-drawer')&&read('docs/V456-MICROFONE-ENVIAR.md').includes('imediatamente antes do enviar'));
+c('Botoes galeria juntos v457',has('botoes-galeria-juntos-centrados-v457','sm-gallery-actions','max-width: 880px','margin-inline: auto')&&read('docs/V457-BOTOES-GALERIA.md').includes('centrados'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 

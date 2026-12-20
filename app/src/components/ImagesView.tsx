@@ -376,7 +376,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <h2 className="text-xl font-black text-zinc-50 leading-tight">🖼️ Galeria</h2>
           <p className="text-xs text-zinc-400 break-words"> {/* truncados-v420 */}{ordered.length} a mostrar · {gallery.length} no total · 📁 {activeProject.name} ({folderItems.length})</p>
         </div>
-        <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 gap-2 w-full">
+        <div className={`sm-gallery-actions mt-2 grid gap-2 w-full ${gallery.length > 0 ? 'grid-cols-3' : 'grid-cols-2'}`}>
           {gallery.length > 0 && <button type="button" aria-pressed={selectMode} onClick={() => selectMode ? exitSelect() : setSelectMode(true)} className={`min-h-[48px] px-3 rounded-full text-xs font-bold border ${selectMode ? 'bg-sky-400 text-zinc-950 border-sky-300' : 'bg-white/6 border-white/12 text-zinc-100'}`}>☑️ Selecionar</button>}
           <button type="button" onClick={() => setStudio({})} className="min-h-[48px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-xs font-bold">🎨 Desenhar</button>
           <button type="button" onClick={() => { const n=!moreOpen; setMoreOpen(n); }} aria-expanded={moreOpen} className="min-h-[48px] px-3 rounded-full bg-white/6 border border-white/12 text-zinc-200 text-xs font-bold">⚙️ Ferramentas</button>
@@ -384,7 +384,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
       </header>
       {/* v134: FORA (internet) vs DENTRO (minha galeria) — curto, sem texto cortado */}
       {/* v388 modos separados: gerar SD (compositor único) vs referências vs galeria — nunca os dois ao mesmo tempo */}
-      <div className="sm-gallery-search order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
+      <div className="sm-gallery-search sm-gallery-actions order-2 px-4 grid grid-cols-3 gap-2" role="tablist" aria-label="Modo das Imagens">
         <button type="button" role="tab" aria-selected={sdMode} onClick={() => { setWebOpen(false); setSearchOpen(false); onClearError(); }} className={`order-2 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${sdMode ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
           <span className="text-[10px] font-bold opacity-80 text-center">FLUX · a nossa · Ambas</span>

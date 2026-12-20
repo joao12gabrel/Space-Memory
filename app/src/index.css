@@ -1356,3 +1356,33 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   body.kb-open .sm-menu-drawer { padding-top: .35rem !important; }
   body.kb-open .sm-menu-nav { padding-top: .35rem !important; }
 }
+
+/* botoes-galeria-juntos-centrados-v457: fotos v456 do Joao.
+   Retrato: Desenhar/Ferramentas (2 colunas) e Minha galeria/Gerar
+   imagem/Referencias (3) com larguras desencontradas. Paisagem:
+   sm:grid-cols-3 punha Desenhar/Ferramentas so a esquerda com vazio
+   a direita, enquanto a linha de baixo e o compositor estavam
+   centrados. Agora as duas linhas vivem na mesma largura contida e
+   centrada (max 880px, igual ao compositor), grelhas simetricas,
+   botoes com a mesma altura/raio, titulo centrado — tudo junto no
+   meio, nas duas posicoes. Estado ativo verde mantido. */
+.sm-gallery-toolbar, .sm-gallery-search {
+  width: 100%; max-width: 880px; margin-inline: auto;
+}
+.sm-gallery-toolbar > div:first-child { text-align: center; }
+.sm-gallery-actions { align-items: stretch; }
+.sm-gallery-actions > button {
+  width: 100%; min-height: 52px !important; height: 100%;
+  border-radius: 1rem !important; justify-content: center;
+  text-align: center;
+}
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-gallery-actions > button { min-height: 46px !important; }
+  /* menu lateral com teclado: gaveta dentro da altura visivel
+     escalada, nav rolavel — nunca so o topo visivel sem scroll */
+  .sm-menu-drawer {
+    height: calc(var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .70)) !important;
+    max-height: calc(var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .70)) !important;
+  }
+  body.kb-open .sm-menu-nav { flex: 1 1 auto; min-height: 0; }
+}
