@@ -792,3 +792,148 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .editor-header button, .editor-zoom button, .editor-nav button { min-height: 40px !important; }
   .sm-app-main section button, .sm-app-main form button { min-height: 42px; }
 }
+
+/* paisagem-forte-v450: screenshots v449 do Joao (Android paisagem)
+   — vertical excelente, horizontal objetos gigantes. A v449 so
+   encolheu a fonte raiz (14px) e quase nada mudou: botoes de area
+   min-h-[56px], compositor p-3/rounded-[28px], paineis de
+   comparacao aspect-square e Entrar grande sao tamanhos FIXOS em
+   px que nao seguem o rem. Reducao forte e global so em paisagem
+   baixa (altura <=560px): raiz 12.5px + tetos sistematicos de
+   altura/padding/raio/fonte em toda a app, para caber ~1.5-2x
+   mais conteudo visivel. Principais >=36-40px tocaveis, texto
+   11.5-13px legivel. Retrato e desktop intactos. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  html { font-size: 12.5px; }
+  html.sm-texto-grande { font-size: 14px; }
+  .sm-app-main { font-size: 12px; line-height: 1.35; }
+  .sm-app-main h1, .sm-app-main h2 { font-size: 15px !important; line-height: 1.2; }
+  .sm-app-main h3 { font-size: 13px !important; line-height: 1.25; }
+  .sm-app-main p { font-size: 11.5px !important; line-height: 1.35 !important; }
+  .sm-app-main label { font-size: 11px !important; }
+  .sm-chat-message p, .sm-chat-message li { font-size: 12.5px !important; line-height: 1.4 !important; }
+
+  /* tetos globais: nenhum botao/campo gigante em paisagem baixa */
+  .sm-app-main button { min-height: 36px !important; font-size: 12px !important; }
+  .sm-app-main button svg { width: 15px; height: 15px; }
+  .sm-app-main input, .sm-app-main select {
+    min-height: 38px !important; font-size: 13px !important; padding-block: .25rem !important;
+  }
+  .sm-app-main textarea { font-size: 13px !important; }
+  .sm-app-main summary { min-height: 36px !important; font-size: 11.5px !important; }
+  .sm-app-main section, .sm-app-main article { border-radius: .85rem !important; }
+
+  /* rail 48px + conteudo deslocado em sincronia */
+  .sm-app-root, body.kb-open .sm-app-root {
+    padding-left: calc(48px + env(safe-area-inset-left, 0px)) !important;
+  }
+  .sm-app-nav, body.kb-open .sm-app-nav {
+    width: calc(48px + env(safe-area-inset-left, 0px)) !important; gap: .15rem;
+  }
+  .sm-app-nav button { min-height: 42px !important; font-size: 8px; padding: .15rem .05rem; border-radius: .65rem; }
+  .sm-app-nav button svg { width: 16px; height: 16px; }
+
+  /* cabecalho 36px, Entrar 28px */
+  .sm-app-header {
+    min-height: 36px !important; height: auto !important;
+    padding-top: max(env(safe-area-inset-top, 0px), 2px) !important;
+    padding-bottom: 2px !important; padding-inline: .35rem;
+  }
+  .sm-app-header button { min-height: 34px !important; min-width: 34px !important; height: 34px !important; }
+  .sm-app-header [data-account-header] {
+    height: 28px !important; min-height: 28px !important;
+    padding-inline: .55rem !important; font-size: 11.5px !important;
+  }
+  .sm-app-header .font-display { font-size: 11.5px !important; }
+  .sm-app-header svg { width: 16px; height: 16px; }
+
+  /* Imagens: areas numa linha baixa, compositor fino, Criar imagem
+     compacto — os ecras dos screenshots v449 */
+  .sm-gallery { gap: .35rem !important; padding-bottom: .75rem !important; }
+  .sm-gallery-toolbar { padding: .35rem .5rem 0 !important; }
+  .sm-gallery-toolbar h2 { font-size: 14px !important; }
+  .sm-gallery-toolbar > div:last-child { margin-top: .3rem !important; gap: .35rem !important; }
+  .sm-gallery-search { padding-inline: .5rem !important; gap: .35rem !important; }
+  .sm-gallery-search button {
+    min-height: 38px !important; height: 38px; padding: .2rem .4rem !important;
+    flex-direction: row !important; gap: .35rem !important; border-radius: .7rem !important;
+  }
+  .sm-gallery-search button span:first-child { font-size: 11.5px !important; white-space: nowrap; }
+  .sm-gallery-search button span:last-child { font-size: 9.5px !important; white-space: nowrap; }
+  #criar-imagem-sd { padding-inline: .5rem !important; }
+  #criar-imagem-sd .max-w-4xl { max-width: none !important; }
+  #criar-imagem-sd .max-w-4xl > * + * { margin-top: .45rem !important; }
+  .sm-images-composer { padding: .4rem !important; border-radius: 1rem !important; }
+  .sm-images-composer > * + * { margin-top: .45rem !important; }
+  .sm-images-composer textarea {
+    min-height: 38px !important; max-height: 56px !important;
+    padding: .35rem .4rem !important; font-size: 13px !important; line-height: 1.3;
+  }
+  .sm-images-composer button { min-height: 38px !important; min-width: 38px !important; }
+  .sm-sd-v391 { padding: .55rem .65rem !important; border-radius: 1rem !important; }
+  .sm-sd-v391 > div:first-child { min-height: 0 !important; flex-direction: row !important; align-items: center !important; justify-content: space-between; gap: .5rem; }
+  .sm-sd-v391 > div:first-child span:first-child { font-size: 14px !important; }
+  .sm-sd-v391 > div:nth-child(2) { margin-top: .4rem !important; }
+  .sm-sd-v391 .space-y-3 > * + * { margin-top: .45rem !important; }
+  .sm-sd-v391 [data-modos] { gap: .35rem !important; }
+  .sm-sd-v391 [data-modos] button { min-height: 38px !important; border-radius: .7rem !important; line-height: 1.15; }
+  .sm-sd-v391 [data-flux-quota-card] { padding: .45rem .6rem !important; border-radius: .8rem !important; }
+  .sm-sd-v391 [data-flux-quota-card] p { font-size: 10.5px !important; line-height: 1.35 !important; }
+  .sm-sd-v391 [data-texto-design] { padding: .45rem .6rem !important; border-radius: .8rem !important; }
+  /* comparacao: paineis com altura limitada, nunca quadrados gigantes */
+  .sm-sd-v391 [data-compare] { padding: .45rem !important; border-radius: .8rem !important; }
+  .sm-sd-v391 [data-compare] figure > div,
+  .sm-sd-v391 [data-compare] figure > img {
+    aspect-ratio: auto !important; height: 36dvh !important; max-height: 36dvh;
+    width: 100%; object-fit: cover;
+  }
+  .sm-sd-v391 figure > img.aspect-square {
+    aspect-ratio: auto !important; height: 44dvh !important; object-fit: contain; background: #000;
+  }
+
+  /* Galeria: grelha densa, cartoes baixos */
+  .sm-gallery-grid { grid-template-columns: repeat(5, minmax(0,1fr)) !important; gap: .4rem !important; padding-inline: .5rem; }
+  .sm-gallery-grid article > div:first-child { aspect-ratio: 16/10 !important; max-height: 26dvh; }
+  .sm-gallery-card-body { padding: .35rem !important; gap: .25rem !important; }
+  .sm-gallery-folders button { min-height: 36px !important; }
+
+  /* Conversa: compositor 40px, home compacta */
+  .sm-composer { padding: .2rem !important; border-radius: .9rem !important; max-width: 780px !important; margin-inline: auto; }
+  .sm-composer-input {
+    min-height: 32px !important; max-height: 40px !important;
+    padding: .25rem .4rem !important; font-size: 13px !important; line-height: 1.3;
+  }
+  .sm-composer-bar > button { min-height: 36px !important; font-size: 9.5px !important; padding-inline: .35rem !important; }
+  .sm-composer-bar > button[aria-label] { min-width: 36px !important; }
+  .sm-chat-home { padding-top: .35rem !important; max-width: none !important; }
+  .sm-chat-home h1, .sm-chat-home h2 { font-size: 15px !important; }
+  .sm-chat-scroll { padding-top: .35rem !important; padding-bottom: .5rem !important; }
+
+  /* Videos: tudo uma escala abaixo da v449 */
+  .sm-videos { padding: .4rem .5rem 1rem !important; }
+  .sm-videos > div { gap: .45rem !important; }
+  .sm-videos-intro { padding: .45rem .6rem !important; border-radius: .85rem !important; }
+  .sm-videos-intro h2 { font-size: 14px !important; }
+  .sm-videos-intro p { font-size: 10.5px !important; margin-top: .15rem !important; }
+  .sm-videos-intro [aria-label="Resumo"] { gap: .3rem !important; margin-top: .35rem !important; }
+  .sm-videos-intro [aria-label="Resumo"] span { min-height: 22px !important; padding-inline: .45rem !important; font-size: 9.5px !important; }
+  .sm-videos section { padding: .45rem .55rem !important; gap: .35rem !important; border-radius: .85rem !important; }
+  .sm-videos button, .sm-videos a, .sm-videos summary { min-height: 36px !important; font-size: 11.5px !important; }
+  .sm-videos-areas { gap: .35rem !important; }
+  .sm-videos-areas button, .sm-videos-composer [role="group"] button { min-height: 38px !important; }
+  .sm-videos-composer { padding: .45rem .55rem !important; gap: .4rem !important; }
+  .sm-videos textarea { min-height: 38px !important; max-height: 60px; padding: .35rem .5rem !important; }
+  .sm-videos input, .sm-videos select { min-height: 38px !important; }
+  .sm-videos [aria-label="Palco do estúdio"] .aspect-video { max-height: 34dvh !important; }
+
+  /* conteudo centrado com largura proporcional: objetos nao esticam
+     de ponta a ponta do ecra deitado (pedido do Joao v450) */
+  .sm-gallery-search, #criar-imagem-sd, .sm-videos > div, .sm-chat-scroll {
+    width: min(880px, 100%); margin-inline: auto;
+  }
+
+  /* Editor/definicoes/modais: barras finas, linhas compactas */
+  .editor-shell { grid-template-columns: minmax(0,1fr) 260px !important; }
+  .editor-header button, .editor-zoom button, .editor-nav button { min-height: 36px !important; }
+  .sm-app-main form button, .sm-app-main section button { min-height: 38px !important; }
+}

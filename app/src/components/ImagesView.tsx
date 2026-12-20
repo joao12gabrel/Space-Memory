@@ -459,7 +459,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
 
           {prompt.trim() && <details className="rounded-2xl border border-white/10 bg-white/[0.03] px-2 py-1"><summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-black text-zinc-300">Comparar variantes do prompt (opcional)</summary><div className="max-h-[46dvh] overflow-y-auto"><HarnessPanel kind="imagem" prompt={prompt} onUse={setPrompt} /></div></details>}
-          <div className="p-3 sm:p-4 rounded-[28px] bg-[#0e1512]/95 border border-white/12 shadow-2xl shadow-black/70 space-y-3">
+          <div className="sm-images-composer p-3 sm:p-4 rounded-[28px] bg-[#0e1512]/95 border border-white/12 shadow-2xl shadow-black/70 space-y-3">
             <div className="flex items-end gap-1.5">
               <input ref={fileRef} type="file" accept="image/*" onChange={handleAttachRef} className="hidden" />
               <button

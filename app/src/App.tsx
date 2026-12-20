@@ -3699,6 +3699,10 @@ export default function App() {
       const kb = open && !editableFocused() ? Math.max(0, window.innerHeight - visual) : 0;
       document.documentElement.style.setProperty('--kb', `${kb > 120 ? kb : 0}px`);
       document.body.classList.toggle('kb-open', open);
+      // paisagem-forte-v450: deteccao explicita de orientacao — telemovel
+      // virado deitado (paisagem baixa) recebe a escala compacta do CSS;
+      // a media query faz o mesmo sem JS, a classe reforca e documenta.
+      document.body.classList.toggle('sm-paisagem-baixa', window.matchMedia('(orientation: landscape) and (max-height: 560px) and (min-width: 600px)').matches);
     };
     const onFocusIn = (e: FocusEvent) => {
       if ((e.target as HTMLElement)?.matches?.('textarea, input')) {
@@ -3709,12 +3713,13 @@ export default function App() {
     const onFocusOut = () => setTimeout(update, 150);
     const onRotate = () => { document.documentElement.style.setProperty('--kb','0px'); document.body.classList.remove('kb-open'); setTimeout(() => { baseline = window.innerHeight; update(); }, 120); setTimeout(() => { baseline = window.innerHeight; update(); }, 450); }; // v448 baseline depois da rotacao assentar, senao kb-open fica preso em paisagem
     window.addEventListener('orientationchange', onRotate);
+    window.addEventListener('resize', update);
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
     update();
-    return () => { window.removeEventListener('orientationchange', onRotate); vv?.removeEventListener('resize', update); vv?.removeEventListener('scroll', update); document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
+    return () => { window.removeEventListener('orientationchange', onRotate); window.removeEventListener('resize', update); vv?.removeEventListener('resize', update); vv?.removeEventListener('scroll', update); document.removeEventListener('focusin', onFocusIn); document.removeEventListener('focusout', onFocusOut); };
   }, []);
 
   const statusText = isThinking
