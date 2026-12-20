@@ -328,6 +328,7 @@ c('RENDER_TOKEN unico v444',(read('app/src/components/SettingsModal.tsx').match(
 c('Guardado visivel v444',has('guardado-v444','Guardado ✓','markSaved'));
 c('Sem residuos Z-Image SDfr nas Definicoes v444',!read('app/src/services/learningInbox.ts').includes('Z-Image')&&!read('app/src/services/learningInbox.ts').includes('StableDiffusion.fr'));
 c('Correcao visual mobile v445',has('correcao-visual-mobile-v445','sm-card-secondary','sm-videos-composer','sm-welcome-actions','sm-login-guest','v445 gerar primeiro')&&!read('app/src/components/ImagesView.tsx').includes('praia…" autoFocus')&&read('docs/V445-CORRECAO-VISUAL-MOBILE.md').includes('Navegação única'));
+c('Paisagem telemovel v446',has('paisagem-telemovel-v446','max-height: 500px','sm-app-header [role="tablist"]','grid-template-rows: 42px auto')&&read('docs/V446-PAISAGEM-TELEMOVEL.md').includes('sobrepostos'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 

@@ -1,7 +1,7 @@
 // Space Memory service worker: só assets estáticos versionados same-origin.
 // HTML/version.json e tudo o resto (cross-origin, APIs, imagens remotas)
 // nunca entram em cache — sem servir app antiga nem guardar respostas.
-const C = 'sm-static-v445';
+const C = 'sm-static-v446';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys()
@@ -35,4 +35,4 @@ self.addEventListener('fetch', (e) => {
 });
 
 // v384 tocar na notificação abre/foca a app (Vídeos/Biblioteca).
-self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ('focus' in c) return c.focus(); } return clients.openWindow('./?v=445'); })); });
+self.addEventListener('notificationclick', (e) => { e.notification.close(); e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => { for (const c of cs) { if ('focus' in c) return c.focus(); } return clients.openWindow('./?v=446'); })); });
