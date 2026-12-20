@@ -1089,3 +1089,67 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
     height: calc(100dvh / .84) !important;
   }
 }
+
+/* encaixe-paisagem-v452: screenshots v451 do Joao (Android paisagem)
+   — a escala 0.75 partiu o encaixe: cabecalho cortado a esquerda
+   (sem hamburguer/logo/Entrar), conteudo a transbordar a direita
+   (cartao Videos e botao seguinte cortados), Desenhar por baixo da
+   rail, titulo Galeria cortado. Causa: zoom CSS + largura/altura
+   compensadas (calc(100%/.75)) — no Chrome Android a percentagem
+   ja conta a escala, por isso a app ficou ~133% da largura do
+   ecra. Correcao robusta mantendo a escala uniforme ~0.75 que ele
+   pediu (aplicacao inteira diminuida, tudo igual): transform
+   scale com matematica definida em qualquer browser — raiz a
+   133.33% de largura/altura escalada a 0.75 a partir do canto
+   superior esquerdo enche exatamente o ecra, sem cortes esquerda/
+   direita, sem scroll horizontal. A rail fixa dentro da raiz
+   escalada fica relativa a raiz: largura 64px internos = 48px
+   visiveis, igual ao padding-left do conteudo — nada passa por
+   baixo dela. Alturas dvh internas voltam ao valor simples (a
+   escala trata do resto). Retrato aprovado e desktop intactos. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  html, body { overflow: hidden; }
+  .sm-app-root, body.kb-open .sm-app-root {
+    --sm-escala-paisagem: .75;
+    zoom: 1;
+    width: calc(100% / var(--sm-escala-paisagem)) !important;
+    max-width: none !important;
+    height: calc((100dvh - var(--kb, 0px)) / var(--sm-escala-paisagem)) !important;
+    margin: 0 !important;
+    transform: scale(var(--sm-escala-paisagem));
+    transform-origin: top left;
+    overflow: hidden;
+  }
+  html.sm-texto-grande .sm-app-root { --sm-escala-paisagem: .84; }
+  /* rail: altura da raiz escalada (fixed dentro de transform e
+     relativo a raiz), largura igual ao padding-left do conteudo */
+  .sm-app-nav, body.kb-open .sm-app-nav {
+    width: calc(64px + env(safe-area-inset-left, 0px)) !important;
+    height: 100% !important;
+  }
+  .sm-app-main { min-width: 0; overflow: hidden; }
+  /* dvh simples: a escala global ja reduz, sem dupla compensacao */
+  .sm-gallery-grid article > div:first-child { max-height: 26dvh; }
+  .sm-sd-v391 [data-compare] figure > div,
+  .sm-sd-v391 [data-compare] figure > img {
+    height: 36dvh !important; max-height: 36dvh;
+  }
+  .sm-sd-v391 figure > img.aspect-square { height: 44dvh !important; }
+  .sm-videos [aria-label="Palco do estúdio"] .aspect-video {
+    max-height: 34dvh !important;
+  }
+  /* login na mesma escala e encaixe */
+  [data-login-page] {
+    zoom: 1;
+    width: calc(100% / .75) !important;
+    height: calc(100dvh / .75) !important;
+    margin: 0 !important;
+    transform: scale(.75);
+    transform-origin: top left;
+  }
+  html.sm-texto-grande [data-login-page] {
+    width: calc(100% / .84) !important;
+    height: calc(100dvh / .84) !important;
+    transform: scale(.84);
+  }
+}

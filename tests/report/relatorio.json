@@ -1,6 +1,6 @@
 {
-  "at": "2026-12-20T20:30:03.143Z",
-  "version": "v451",
+  "at": "2026-12-20T20:55:34.580Z",
+  "version": "v452",
   "pass": 268,
   "fail": 0,
   "results": [
@@ -322,7 +322,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v451"
+      "detail": "v452"
     },
     {
       "name": "Blueprint manda cena v253",
