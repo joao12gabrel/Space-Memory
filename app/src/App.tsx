@@ -3985,7 +3985,7 @@ export default function App() {
           type="button"
           onClick={() => setActiveTab('images')}
           className={`flex items-center justify-center gap-2 text-xs font-semibold transition-colors ${
-            activeTab === 'images' ? 'text-sky-400' : 'text-zinc-400 hover:text-zinc-200'
+            activeTab === 'images' ? 'text-emerald-400' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <ImageIcon className="w-4 h-4" />
@@ -3996,7 +3996,7 @@ export default function App() {
           type="button"
           onClick={() => setActiveTab('videos')}
           className={`min-h-[48px] flex items-center justify-center gap-1.5 text-xs font-semibold transition-colors ${
-            activeTab === 'videos' ? 'text-violet-300' : 'text-zinc-400 hover:text-zinc-200'
+            activeTab === 'videos' ? 'text-emerald-400' : 'text-zinc-400 hover:text-zinc-200'
           }`}
         >
           <Clapperboard className="w-4 h-4" />

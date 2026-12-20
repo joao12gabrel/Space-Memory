@@ -1,6 +1,6 @@
-// v444: verificacao de atualizacao fora do HTML (CSP sem unsafe-inline em script-src).
+// v445: verificacao de atualizacao fora do HTML (CSP sem unsafe-inline em script-src).
 // v133: nunca ficar preso numa versão antiga em cache (ex.: v79).
-(function(){var CURRENT=444;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
+(function(){var CURRENT=445;try{var u=new URL(location.href);var q=parseInt(u.searchParams.get('v')||'0',10);
 if(q&&q<CURRENT){u.searchParams.set('v',String(CURRENT));location.replace(u.toString());return;}
 fetch('./version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){
   if(d&&d.version>CURRENT&&sessionStorage.getItem('sm-update-'+d.version)!=='1'){
@@ -22,4 +22,4 @@ setInterval(function(){fetch('./version.json?t='+Date.now(),{cache:'no-store'}).
     document.body.appendChild(b);
   }}).catch(function(){});},60000);
 }catch(e){}})();
-// registo v444: novo run Pages 2026-12-20.
+// registo v445: novo run Pages 2026-12-20.

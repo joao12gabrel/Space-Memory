@@ -309,7 +309,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   return (
     <div className="sm-videos h-full overflow-y-auto px-3 py-3 pb-24">
       <div className="max-w-[880px] mx-auto flex flex-col gap-4">
-        <header className="rounded-3xl border border-violet-400/25 bg-gradient-to-br from-violet-600/25 via-fuchsia-500/10 to-emerald-500/10 p-4">
+        <header className="sm-videos-intro rounded-3xl border border-emerald-400/25 bg-emerald-500/10 p-4">
           <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo}</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
             {SPACE_MEMORY_VIDEO.promessa} A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa. {SPACE_MEMORY_VIDEO.honesto} Módulo próprio: <b>space-memory-video/</b> (datasets 602 vídeo + 240 imagem).
@@ -350,9 +350,9 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             <button type="button" aria-label="Fechar aviso" onClick={() => setMsg('')} className="min-h-[48px] min-w-[48px] -my-2 rounded-full bg-white/10 shrink-0">✕</button>
           </p>
         )}
-        <nav aria-label="Áreas de vídeo" className="grid grid-cols-2 gap-2">
+        <nav aria-label="Áreas de vídeo" className="sm-videos-areas grid grid-cols-2 gap-2">
           <button type="button" aria-pressed={area === 'rascunhos'} onClick={() => setArea('rascunhos')}
-            className={`${btn} ${area === 'rascunhos' ? 'bg-violet-500 text-white' : 'bg-white/10'}`}>
+            className={`${btn} ${area === 'rascunhos' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>
             <PenLine className="w-4 h-4" /> Rascunhos ({requests.length})
           </button>
           <button type="button" aria-pressed={area === 'biblioteca'} onClick={() => setArea('biblioteca')}
@@ -462,11 +462,11 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
 
         </>}
         {area === 'rascunhos' && <>
-        <section id="videos-compositor" aria-label="Novo pedido" className="rounded-3xl border border-violet-400/25 bg-gradient-to-b from-white/10 to-white/5 p-3 flex flex-col gap-3 shadow-[0_18px_50px_-20px_rgba(139,92,246,0.55)]">
+        <section id="videos-compositor" aria-label="Novo pedido" className="sm-videos-composer rounded-3xl border border-emerald-400/25 bg-white/5 p-3 flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/45 border border-white/10 p-1" role="group" aria-label="Modo de geração">
             {VIDEO_MODES.map((m) => (
               <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}
-                className={`min-h-[52px] rounded-xl px-2 text-sm font-black flex items-center justify-center gap-1.5 ${mode === m.id ? 'bg-violet-500 text-white shadow' : 'text-zinc-300'}`}>
+                className={`min-h-[52px] rounded-xl px-2 text-sm font-black flex items-center justify-center gap-1.5 ${mode === m.id ? 'bg-emerald-500 text-zinc-950 shadow' : 'text-zinc-300'}`}>
                 {m.id === 'texto' ? <Type className="w-4 h-4" /> : <ImagePlus className="w-4 h-4" />}{m.label.replace(/^\S+\s/, '')}
               </button>
             ))}

@@ -37,7 +37,7 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
 
   return (
     <div data-login-page="pagina-login-entrada-v433 backend-real-visitas-admin-v434" className="w-full bg-[#050706] text-zinc-100 flex flex-col overflow-y-auto" style={{ height: '100dvh' }}>
-      <main className="flex-1 w-full max-w-md mx-auto px-5 py-8 flex flex-col justify-center gap-5">
+      <main className="sm-login-main flex-1 w-full max-w-md mx-auto px-5 py-8 flex flex-col justify-center gap-5">
         <div className="text-center space-y-2">
           <div className="flex justify-center"><Mascot size={64} /></div>
           <h1 className="font-display text-3xl font-black">Space Memory</h1>
@@ -115,7 +115,7 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
           <span className="flex-1 h-px bg-white/10" />OU<span className="flex-1 h-px bg-white/10" />
         </div>
         <button type="button" onClick={() => { saveGuestEntry(); onGuest(); }}
-          className="w-full min-h-[56px] rounded-2xl bg-white/10 border border-white/15 text-base font-black text-zinc-50">
+          className="sm-login-guest w-full min-h-[56px] rounded-2xl bg-white/10 border border-white/15 text-base font-black text-zinc-50">
           Continuar como convidado
         </button>
         <p className="text-center text-[11px] leading-relaxed text-zinc-500">

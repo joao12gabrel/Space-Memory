@@ -527,3 +527,36 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   html.sm-contraste .text-zinc-400, html.sm-contraste .text-zinc-500 { color: #d4d4d8 !important; }
   [id^="definicoes-"] { scroll-margin-top: 12px; }
 }
+
+/* correcao-visual-mobile-v445: auditoria telemovel 540x1170.
+   Uma navegacao (barra inferior), uma cor primaria (verde), desativado
+   visivel, cartoes compactos, compositor Videos cedo, sem truncar. */
+.sm-app-root button:disabled, .sm-welcome button:disabled {
+  opacity: .38 !important; filter: grayscale(.7) saturate(.3);
+  cursor: not-allowed !important; box-shadow: none !important;
+}
+@media (max-width: 767px) {
+  /* Continuar duplicava a barra inferior: sai no telemovel, fica desktop */
+  .sm-continue { display: none !important; }
+  /* Galeria: secundarias so com Mais opcoes aberto */
+  .sm-gallery-grid article:not(:has(details[open])) .sm-card-secondary { display: none !important; }
+  .sm-gallery-card-body { padding: .55rem !important; gap: .45rem !important; }
+  .sm-gallery-grid article > div:first-child { aspect-ratio: 4/3 !important; }
+  /* Videos: intro curta, compositor logo a seguir, resto depois */
+  .sm-videos > div > * { order: 4; }
+  .sm-videos-intro { order: 1 !important; padding: .8rem !important; }
+  .sm-videos-intro .sm-videos-pipeline, .sm-videos-intro > div:last-child { display: none !important; }
+  .sm-videos > div > [role="alert"], .sm-videos > div > [role="status"] { order: 2 !important; }
+  .sm-videos-composer { order: 3 !important; }
+  /* Boas-vindas/login: acao sempre alcancavel */
+  .sm-welcome { padding: 1rem !important; }
+  .sm-welcome-actions { position: sticky; bottom: -1rem; padding: .6rem 0 1rem; background: #08100c; }
+  .sm-login-main { padding-block: 1rem !important; gap: .8rem !important; justify-content: flex-start !important; }
+  .sm-login-guest { position: sticky; bottom: .75rem; box-shadow: 0 12px 32px rgba(0,0,0,.6); }
+  /* truncamentos: chips e placeholders dobram/encolhem sem cortar */
+  .sm-composer-bar > button { white-space: normal !important; line-height: 1.05; }
+  input::placeholder, textarea::placeholder { font-size: 13px; }
+}
+@media (orientation: landscape) and (max-width: 767px) {
+  .sm-continue { display: none !important; }
+}

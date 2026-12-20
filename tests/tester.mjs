@@ -327,6 +327,7 @@ c('Interruptor imagem honesto v444',has('interruptor-imagem-v444','validateImage
 c('RENDER_TOKEN unico v444',(read('app/src/components/SettingsModal.tsx').match(/value=\{draft\.renderToken\}/g)||[]).length===1&&has('render-token-unico-v444','Testar servidor + token','nome igual e valor/código exatamente o mesmo'));
 c('Guardado visivel v444',has('guardado-v444','Guardado ✓','markSaved'));
 c('Sem residuos Z-Image SDfr nas Definicoes v444',!read('app/src/services/learningInbox.ts').includes('Z-Image')&&!read('app/src/services/learningInbox.ts').includes('StableDiffusion.fr'));
+c('Correcao visual mobile v445',has('correcao-visual-mobile-v445','sm-card-secondary','sm-videos-composer','sm-welcome-actions','sm-login-guest','v445 gerar primeiro')&&!read('app/src/components/ImagesView.tsx').includes('praia…" autoFocus')&&read('docs/V445-CORRECAO-VISUAL-MOBILE.md').includes('Navegação única'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 

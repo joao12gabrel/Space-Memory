@@ -20,7 +20,7 @@ export const WelcomeKeysModal: React.FC<WelcomeKeysModalProps> = ({ open, onConf
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Boas-vindas: usa as tuas próprias chaves">
-      <section className="w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl border border-emerald-400/25 bg-[#08100c] p-5 shadow-2xl space-y-4">
+      <section className="sm-welcome w-full max-w-lg max-h-[92dvh] overflow-y-auto rounded-3xl border border-emerald-400/25 bg-[#08100c] p-5 shadow-2xl space-y-4">
         <div className="flex items-start gap-3">
           <span className="w-11 h-11 rounded-2xl bg-emerald-500/15 text-emerald-300 grid place-items-center shrink-0"><ShieldCheck className="w-6 h-6" /></span>
           <div className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ export const WelcomeKeysModal: React.FC<WelcomeKeysModalProps> = ({ open, onConf
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div className="sm-welcome-actions grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button type="button" onClick={onConfigureKeys} className="min-h-[52px] rounded-2xl bg-emerald-500 text-zinc-950 font-black flex items-center justify-center gap-2"><KeyRound className="w-5 h-5" /> Colar as minhas chaves</button>
           <button type="button" onClick={onContinueWithoutKeys} className="min-h-[52px] rounded-2xl bg-white/8 text-zinc-100 font-bold flex items-center justify-center gap-2"><Sparkles className="w-5 h-5" /> Continuar sem chaves</button>
         </div>

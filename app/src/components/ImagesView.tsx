@@ -122,7 +122,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   const [renameText, setRenameText] = useState('');
   const [renameItemId, setRenameItemId] = useState<string | null>(null);
   const [renameItemText, setRenameItemText] = useState('');
-  const [searchOpen, setSearchOpen] = useState(true); // v390 galeria primeiro
+  const [searchOpen, setSearchOpen] = useState(false); // v445 gerar primeiro, galeria a um toque
   const [sdSubmitSignal, setSdSubmitSignal] = useState(0); // v388 Enter do compositor único SD
   const [referenceImage, setReferenceImage] = useState<{ name: string; dataUrl: string } | null>(null);
   const [ideasOpen, setIdeasOpen] = useState(false);
@@ -389,11 +389,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <span className="text-[12px] font-black text-center">🎨 Gerar imagem</span>
           <span className="text-[10px] font-bold opacity-80 text-center">FLUX · a nossa · Ambas</span>
         </button>
-        <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-gradient-to-r from-sky-400 to-emerald-400 text-zinc-950 shadow-lg shadow-emerald-500/20' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
+        <button type="button" role="tab" aria-selected={webOpen} onClick={() => { if (!webOpen) toggleWebSearch(); }} aria-expanded={webOpen} className={`order-3 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${webOpen ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🌐 Referências</span>
           <span className="text-[10px] font-bold opacity-80 text-center">pesquisar fora</span>
         </button>
-        <button type="button" role="tab" aria-selected={searchOpen} onClick={() => { setSearchOpen(true); setWebOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }} aria-expanded={searchOpen} className={`order-1 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${searchOpen ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 border border-sky-400/30 text-zinc-100'}`}>
+        <button type="button" role="tab" aria-selected={searchOpen} onClick={() => { setSearchOpen(true); setWebOpen(false); setProjectIdeasOpen(false); setTemplatesOpen(false); setIdeasOpen(false); setDatasetOpen(false); }} aria-expanded={searchOpen} className={`order-1 min-w-0 min-h-[56px] px-2 py-2 rounded-2xl flex flex-col items-center justify-center gap-0.5 leading-tight active:scale-[0.99] ${searchOpen ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>
           <span className="text-[12px] font-black text-center">🔍 Minha galeria</span>
           <span className="text-[10px] font-bold opacity-80 text-center">procurar dentro</span>
         </button>
@@ -701,7 +701,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Fontes licenciadas (Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash com chave grátis). Escreve em português: <b className="text-zinc-200">carro, casa, cão, praia…</b> Seleciona e importa para a galeria.</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
-            <input value={webQuery} onChange={(e) => { setWebQuery(e.target.value); setWebResults([]); setWebSelected([]); setWebNotice(''); }} placeholder="Escreve em português: carro, casa, cão, praia…" autoFocus aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
+            <input value={webQuery} onChange={(e) => { setWebQuery(e.target.value); setWebResults([]); setWebSelected([]); setWebNotice(''); }} placeholder="Escreve em português: carro, casa, cão, praia…" aria-label="Termo de pesquisa de imagens" className="flex-1 min-w-0 min-h-[44px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" />
             <button type="submit" disabled={webBusy || !webQuery.trim()} className="min-h-[44px] px-3 rounded-xl bg-sky-400 text-zinc-950 text-xs font-bold disabled:opacity-40 shrink-0">{webBusy ? 'A pesquisar…' : '🔍 Pesquisar'}</button>
           </form>
           <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Fontes licenciadas">
@@ -869,7 +869,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="p-3 flex flex-col gap-3 flex-1 justify-between">
+                  <div className="sm-gallery-card-body p-3 flex flex-col gap-3 flex-1 justify-between">
                     <div>
                       <div className="flex items-center justify-between gap-1">
                         <p className="text-xs font-medium text-zinc-100 line-clamp-2 leading-snug" title={item.name || item.visionTitle || item.prompt}>
@@ -980,11 +980,11 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
 
                       <button type="button" disabled={sdxlBusyId === item.id} onClick={() => void improveWithSdxl(item)}
                         title="Nova geração SDXL no Kaggle a partir do prompt desta imagem; original intacta"
-                        className="w-full min-h-[48px] rounded-xl bg-violet-500/20 border border-violet-400/40 text-violet-100 text-xs font-black disabled:opacity-50">
+                        className="sm-card-secondary w-full min-h-[48px] rounded-xl bg-white/5 border border-white/12 text-zinc-100 text-xs font-black disabled:opacity-50">
                         {sdxlBusyId === item.id ? '🎓 A enfileirar SDXL…' : '🎓 Melhorar com SDXL'}
                       </button>
                       {projects.length > 1 && (
-                        <div>
+                        <div className="sm-card-secondary">
                           <button type="button" aria-label="Mover imagem para pasta" aria-expanded={moveMenuFor === item.id}
                             onClick={() => setMoveMenuFor((v) => (v === item.id ? null : item.id))}
                             className="w-full min-h-[44px] px-2.5 rounded-xl bg-white/5 border border-white/10 text-zinc-200 text-[11px] font-bold flex items-center justify-between gap-2">
@@ -1017,7 +1017,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           Editar
                         </button>
 
-                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="min-h-[48px] px-2 rounded-xl bg-pink-500/15 hover:bg-pink-500/25 text-pink-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Desenhar por cima</button>
+                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="sm-card-secondary min-h-[48px] px-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Desenhar por cima</button>
                         {!item.svgCode && onLearnItem && (
                           <button
                             type="button"
@@ -1030,7 +1030,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                               );
                             }}
                             title="Visão descreve contexto, estilo, tags e prompt; guarda par imagem+prompt para Kaggle"
-                            className="min-h-[44px] px-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-[11px] font-semibold flex items-center justify-center gap-1 disabled:opacity-60"
+                            className="sm-card-secondary min-h-[44px] px-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-[11px] font-semibold flex items-center justify-center gap-1 disabled:opacity-60"
                           >
                             {learningIds.includes(item.id) ? '⏳ A aprender…' : item.learningStatus === 'learned' ? '📚 Reaprender' : '📚 Aprender'}
                           </button>
@@ -1050,7 +1050,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           type="button"
                           onClick={() => setPendingDelete({ kind: 'item', id: item.id, name: item.name || item.visionTitle || item.prompt || 'esta imagem' })}
                           aria-label="Apagar imagem"
-                          className="min-h-[44px] min-w-[44px] rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-300 flex items-center justify-center"
+                          className="sm-card-secondary min-h-[44px] min-w-[44px] rounded-xl bg-white/5 hover:bg-red-500/20 text-zinc-400 hover:text-red-300 flex items-center justify-center"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
