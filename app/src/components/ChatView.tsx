@@ -1246,6 +1246,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const [liveSteps, setLiveSteps] = useState<TimedStep[]>([]); const liveStepsRef = useRef<TimedStep[]>([]); // v193+v246
   const [thinkingSeconds, setThinkingSeconds] = useState(0); // fluxo-mensagem-formatacao-sem-fugas-v240
   const [ideaOpen, setIdeaOpen] = useState(false);
+  const [composerMenuOpen, setComposerMenuOpen] = useState(false); // menu-compositor-v455: um so botao com dropdown
   const [imageEngine, setImageEngine] = useState<ChatImageEngine>(() => getChatImageEngine()); // chat-motor-imagem-v416
   const [fluxLeft, setFluxLeft] = useState(() => getFluxQuota().remainingImages); // contador-flux-restantes-v425
   useEffect(() => { const h = () => setFluxLeft(getFluxQuota().remainingImages); window.addEventListener(FLUX_QUOTA_EVENT, h); return () => window.removeEventListener(FLUX_QUOTA_EVENT, h); }, []);
@@ -2323,46 +2324,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
               className="sm-composer-input w-full max-h-36 min-h-[48px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="sm-composer-bar flex items-center gap-1 max-w-full">
+            {/* menu-compositor-v455: Internet/ideias/raciocinio/imagens/foto
+                juntos num unico botao com menu dropdown, nas duas
+                orientacoes, para libertar espaco no compositor. */}
+            <div className="relative shrink-0">
+              <button type="button" onClick={() => setComposerMenuOpen((v) => !v)} aria-haspopup="menu" aria-expanded={composerMenuOpen} aria-label="Opções do compositor: anexar, câmara, internet, ideias, raciocínio e imagens" className={`min-h-[48px] px-3.5 rounded-full flex items-center gap-1.5 text-[12px] font-black border transition-colors ${composerMenuOpen ? 'bg-emerald-500 text-zinc-950 border-emerald-300' : 'bg-white/6 text-zinc-100 border-white/12'}`}>☰ Opções</button>
+              {composerMenuOpen && (
+                <div role="menu" aria-label="Opções do compositor" className="sm-composer-menu absolute bottom-[calc(100%+8px)] left-0 z-50 w-[280px] max-w-[86vw] rounded-2xl border border-white/14 bg-[#121a16] shadow-2xl shadow-black/70 p-1.5">
+                  <button type="button" role="menuitem" className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); setComposerNotice('📎 Anexos: imagem, vídeo, PDF, áudio ou ficheiro (máx. 4). Também podes colar/arrastar.'); fileInputRef.current?.click(); }}><span>📎 Anexar ficheiro</span><span className="sm-composer-menu-state">imagem · vídeo · PDF</span></button>
+                  <button type="button" role="menuitem" className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); cameraInputRef.current?.click(); }}><span>📷 Tirar foto</span><span className="sm-composer-menu-state">câmara</span></button>
+                  <button type="button" role="menuitem" aria-pressed={webSearchEnabled} aria-label={internetButtonLabel(webSearchEnabled)} className="sm-composer-menu-item" onClick={() => { onToggleWebSearch(); setComposerNotice(webSearchEnabled ? '🌐 Internet desligada: respostas sem pesquisa web.' : '🌐 Internet ligada: pesquisa web automática com fontes.'); }}><span>🌐 Internet</span><span className="sm-composer-menu-state">{webSearchEnabled ? 'ligada ✓' : 'desligada'}</span></button>
+                  <button type="button" role="menuitem" aria-pressed={ideaOpen} className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); setIdeaOpen((v) => !v); }}><span>💡 Ideias e melhorar pedido</span><span className="sm-composer-menu-state">{ideaOpen ? 'aberto ✓' : 'abrir'}</span></button>
+                  <button type="button" role="menuitem" aria-label="Modo de raciocínio" className="sm-composer-menu-item" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }}><span>🧠 Raciocínio</span><span className="sm-composer-menu-state">{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]} ›</span></button>
+                  <button type="button" role="menuitem" data-image-engine="tres-modos-imagem-v417" aria-label="Quem faz as imagens: FLUX, a nossa Kaggle ou Ambas" className="sm-composer-menu-item" onClick={() => { const next = nextChatImageEngine(imageEngine); setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? `🎨 Imagens: só FLUX (professor, rápido). Restam ${getFluxQuota().remainingImages}/57 hoje nesta app.` : next === 'kaggle' ? '🎨 Imagens: só a nossa (SDXL no Kaggle, aluno, sem gastar FLUX).' : `🎨 Imagens: Ambas — FLUX já (restam ${getFluxQuota().remainingImages}/57 hoje) + SDXL na fila Kaggle.`); }}><span>🎨 Quem faz as imagens</span><span className="sm-composer-menu-state">{CHAT_IMAGE_ENGINE_LABEL[imageEngine]} ›</span></button>
+                </div>
+              )}
+            </div>
             <button
-              type="button"
-              onClick={() => { setComposerNotice('📎 Anexos: imagem, vídeo, PDF, áudio ou ficheiro (máx. 4). Também podes colar/arrastar.'); fileInputRef.current?.click(); }}
-              aria-label="Anexar imagem, vídeo ou ficheiro"
-              className="min-h-[48px] min-w-[48px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors"
-            >
-              <Plus className="w-5 h-5" />
-            </button>
-            <button type="button" onClick={() => cameraInputRef.current?.click()} aria-label="Tirar foto com a câmara" title="Câmara" className="min-h-[48px] min-w-[48px] rounded-full bg-white/6 hover:bg-white/12 text-zinc-200 flex items-center justify-center shrink-0 transition-colors text-base">📷</button>
-
-            <button
-              type="button"
-              onClick={() => { onToggleWebSearch(); setComposerNotice(webSearchEnabled ? '🌐 Internet desligada: respostas sem pesquisa web.' : '🌐 Internet ligada: pesquisa web automática com fontes.'); }}
-              aria-label={internetButtonLabel(webSearchEnabled)}
-              aria-pressed={webSearchEnabled}
-              title={internetButtonLabel(webSearchEnabled)}
-              className={`min-h-[48px] px-2.5 rounded-full flex items-center justify-center gap-1 shrink-0 transition-colors text-[11px] font-bold ${
-                webSearchEnabled
-                  ? 'bg-sky-500 text-zinc-950 border border-sky-300'
-                  : 'bg-white/4 text-zinc-500 border border-white/10 line-through decoration-zinc-500/70'
-              }`}
-            >
-              <Globe className="w-4 h-4" /><span className="hidden min-[430px]:inline">{webSearchEnabled ? 'Internet' : 'Sem internet'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIdeaOpen((v) => !v)}
-              aria-label="Ideias e melhorar o meu pedido"
-              aria-pressed={ideaOpen}
-              title="💡 Sugestões conforme o tema"
-              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${ideaOpen ? 'bg-amber-400 text-zinc-950' : 'bg-amber-400/12 text-amber-300 border border-amber-400/30'}`}
-            >
-              <Lightbulb className="w-4 h-4" />
-            </button>
-
-
-              <button type="button" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }} aria-label="Modo de raciocínio" aria-pressed={reasoningMode !== 'basic'} title={`Raciocínio: ${{basic:'Básico',medium:'Médio',super:'Super'}[reasoningMode]} · memória ${memoryFactsCount} factos · ${lessonsCount} lições · janela ${{basic:12,medium:24,super:36}[reasoningMode]}/${activeConversation.messages.length}`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${reasoningMode === 'super' ? 'bg-violet-500 text-white border-violet-300' : reasoningMode === 'medium' ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/40' : 'bg-white/6 text-zinc-300 border-white/10'}`}>{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]}</button>
-              <button type="button" data-image-engine="tres-modos-imagem-v417" onClick={() => { const next = nextChatImageEngine(imageEngine); setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? `🎨 Imagens: só FLUX (professor, rápido). Restam ${getFluxQuota().remainingImages}/57 hoje nesta app. «cria um gato» aparece aqui + Galeria.` : next === 'kaggle' ? '🎨 Imagens: só a nossa (SDXL no Kaggle, aluno, sem gastar FLUX). Vai para a fila e volta sozinha para a Galeria quando a sessão Kaggle estiver ligada.' : `🎨 Imagens: Ambas — FLUX já (restam ${getFluxQuota().remainingImages}/57 hoje) + SDXL na fila Kaggle, mesmo prompt, para comparar.`); }} aria-label="Quem faz as imagens: FLUX, a nossa Kaggle ou Ambas" title={`Toca para mudar: FLUX só · A nossa só · Ambas — FLUX restantes hoje nesta app: ${fluxLeft}/57`} className={`min-h-[48px] px-2.5 rounded-full text-[11px] font-bold shrink-0 border ${imageEngine === 'kaggle' ? 'bg-amber-400 text-zinc-950 border-amber-200' : imageEngine === 'ambas' ? 'bg-violet-400 text-zinc-950 border-violet-200' : 'bg-sky-500/20 text-sky-100 border-sky-400/40'}`}>{CHAT_IMAGE_ENGINE_LABEL[imageEngine]}</button>
-              <button
               type="button"
               onClick={() => void handleVoiceToggle()}
               disabled={transcribing}

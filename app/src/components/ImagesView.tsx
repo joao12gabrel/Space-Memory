@@ -535,7 +535,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData('text/plain') || dragItemId; setDropFolderId(null); setDragItemId(null); if (id) { onMoveItemToProject?.(id, proj.id); setFolderNotice(`Imagem movida para a pasta “${proj.name}”.`); } }}
                 className={`relative shrink-0 w-[92px] rounded-xl border overflow-hidden ${dropFolderId === proj.id ? 'border-emerald-400 ring-2 ring-emerald-400/50' : active ? 'border-sky-400 ring-1 ring-sky-400/40' : 'border-white/12'}`}>
                 <button type="button" onClick={() => { setShowAllProjects(false); onSelectProject(proj.id); }} aria-current={active ? 'true' : undefined} className="block w-full text-left">
-                  <span className="block h-[24px] bg-black/60">{cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={(e)=>{e.currentTarget.style.display='none';}} className="w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-base">📁</span>}</span>
+                  <span className="block h-[24px] bg-black/60">{cover ? <img src={cover} alt="" loading="lazy" decoding="async" onError={(e)=>{e.currentTarget.style.display='none';}} className="sm-web-img w-full h-full object-cover" /> : <span className="flex h-full items-center justify-center text-base">📁</span>}</span>
                   <span className={`block px-2 py-1 ${active ? 'bg-sky-400 text-zinc-950' : 'bg-[#0f1613] text-zinc-200'}`}>
                     <span className="block text-[11px] font-bold leading-tight line-clamp-2 break-words">📁 {proj.name}</span>
                     <span className="block text-[10px] opacity-80">{items.length} imagem(ns){active ? ' · aberta' : ''}</span>
@@ -697,7 +697,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
         </section>
       )}
       {webOpen && (
-        <section ref={webPanelRef} aria-label="Pesquisar imagens licenciadas na web" className="order-8 mx-4 mb-2 shrink-0 max-h-[70dvh] overflow-y-auto overscroll-contain scroll-pt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
+        <section ref={webPanelRef} aria-label="Pesquisar imagens licenciadas na web" className="sm-web-refs order-8 mx-4 mb-2 shrink-0 max-h-[70dvh] overflow-y-auto overscroll-contain scroll-pt-2 rounded-2xl border border-sky-400/25 bg-sky-500/8 p-3">
           <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold text-sky-100">🌐 Pesquisar imagens na web</p><button type="button" onClick={() => setWebOpen(false)} aria-label="Fechar pesquisa de imagens web" className="min-h-[36px] min-w-[36px] rounded-lg bg-white/5 text-zinc-300 flex items-center justify-center"><X className="w-4 h-4" /></button></div>
           <p className="mt-1 text-[11px] leading-relaxed text-zinc-400">Fontes licenciadas (Openverse/Wikimedia sem chave; Pexels/Pixabay/Unsplash com chave grátis). Escreve em português: <b className="text-zinc-200">carro, casa, cão, praia…</b> Seleciona e importa para a galeria.</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void runWebSearch(); }}>
@@ -720,13 +720,13 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                 <button type="button" onClick={() => setWebSelected(webResults.map((r) => r.id))} className="min-h-[44px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">Selecionar todas</button>
                 <button type="button" onClick={() => setWebSelected([])} className="min-h-[44px] px-3 rounded-xl bg-white/5 text-zinc-300 text-xs font-bold">Limpar seleção</button>
               </div>
-              <div className="mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+              <div className="sm-web-grid mt-2 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                 {webResults.map((r) => {
                   const selected = webSelected.includes(r.id);
                   const already = gallery.some((g) => g.sourceUrl && g.sourceUrl === r.sourceUrl);
                   return (
                     <article key={r.id} className={`rounded-xl overflow-hidden bg-black/40 border flex flex-col ${selected ? 'border-emerald-400 ring-1 ring-emerald-400/50' : 'border-white/10'}`}>
-                      <button type="button" aria-pressed={selected} aria-label={`${selected ? 'Desselecionar' : 'Selecionar'} ${r.title}`} onClick={() => setWebSelected((prev) => selected ? prev.filter((x) => x !== r.id) : [...prev, r.id])} className="relative block aspect-square bg-black/60">
+                      <button type="button" aria-pressed={selected} aria-label={`${selected ? 'Desselecionar' : 'Selecionar'} ${r.title}`} onClick={() => setWebSelected((prev) => selected ? prev.filter((x) => x !== r.id) : [...prev, r.id])} className="sm-web-thumb relative block aspect-square bg-black/60">
                         <img src={r.thumbUrl} alt={r.title} loading="lazy" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                         <span className={`absolute top-1.5 left-1.5 min-h-[28px] min-w-[28px] rounded-lg text-sm font-black flex items-center justify-center ${selected ? 'bg-emerald-500 text-zinc-950' : 'bg-black/70 text-zinc-200'}`}>{selected ? '✓' : '+'}</span>
                         <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/75 px-1.5 py-0.5 text-[10px] font-bold text-emerald-200">{r.license}</span>
