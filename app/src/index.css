@@ -1329,3 +1329,30 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   body.kb-open .sm-composer-bar > div > button,
   body.kb-open .sm-composer-bar > button { min-height: 42px !important; }
 }
+
+/* microfone-junto-enviar-v456: foto v455 do Joao (retrato). Com o
+   botao unico Opcoes a esquerda, o microfone ficou no meio do
+   compositor, longe do enviar: havia DUAS margens automaticas
+   (ml-auto no microfone + margin-left:auto antiga no ultimo botao
+   em retrato) e o espaco livre dividia-se entre as duas. Agora so
+   o microfone empurra: Opcoes a esquerda, microfone imediatamente
+   antes do enviar a direita, sem vao estranho — nas duas
+   orientacoes. Menu lateral em paisagem com teclado (foto v455):
+   gaveta compacta e rolavel acima do teclado, sem corte. */
+.sm-composer-bar { justify-content: flex-start !important; }
+.sm-composer-bar > .sm-composer-mic { margin-left: auto !important; }
+.sm-composer-bar > .sm-composer-send { margin-left: 0 !important; }
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-menu-drawer {
+    max-height: 100% !important; min-height: 0 !important;
+    padding-top: .5rem !important; padding-bottom: .5rem !important;
+  }
+  .sm-menu-nav {
+    min-height: 0 !important; overflow-y: auto !important;
+    overscroll-behavior: contain; padding-top: .5rem !important;
+    padding-bottom: .75rem !important;
+  }
+  .sm-menu-nav > * + * { margin-top: .75rem !important; }
+  body.kb-open .sm-menu-drawer { padding-top: .35rem !important; }
+  body.kb-open .sm-menu-nav { padding-top: .35rem !important; }
+}

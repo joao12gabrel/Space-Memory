@@ -2345,7 +2345,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               onClick={() => void handleVoiceToggle()}
               disabled={transcribing}
               aria-label={listening ? 'Parar ditado' : 'Ditar por voz'}
-              className={`ml-auto min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              className={`sm-composer-mic ml-auto min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
                 listening
                   ? 'bg-red-500 text-white'
                   : transcribing
@@ -2370,7 +2370,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               disabled={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) !== 'ready'}
               aria-label={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'busy' ? 'A responder…' : 'Enviar mensagem'}
               title={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'disabled' ? 'Escreve ou anexa algo para enviar' : 'Enviar mensagem'}
-              className={`min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'ready' ? 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950' : 'bg-white/8 text-zinc-600 cursor-not-allowed'}`}
+              className={`sm-composer-send min-h-[48px] min-w-[48px] rounded-full flex items-center justify-center shrink-0 transition-colors ${sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'ready' ? 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950' : 'bg-white/8 text-zinc-600 cursor-not-allowed'}`}
             >
               <ArrowUp className="w-5 h-5 stroke-[2.5]" />
             </button>

@@ -194,7 +194,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
         aria-hidden="true"
       />
 
-      <aside className="relative z-10 w-[86vw] max-w-[340px] h-full bg-[#090d0b] border-r border-white/10 flex flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-emerald-400/70">
+      <aside className="sm-menu-drawer relative z-10 w-[86vw] max-w-[340px] h-full bg-[#090d0b] border-r border-white/10 flex flex-col px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl [&_button]:focus-visible:outline-none [&_button]:focus-visible:ring-2 [&_button]:focus-visible:ring-emerald-400/70">
         <div className="flex items-center justify-between pb-3 border-b border-white/8">
           <div className="min-w-0"><p className="font-display text-base font-semibold text-zinc-100 leading-tight">Menu</p>{!isDefaultProject(activeProject) && <p className="text-[11px] text-zinc-500 truncate mt-0.5">{activeProject.icon || '📁'} {activeProject.name}</p>}</div>
           <button
@@ -207,7 +207,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
           </button>
         </div>
 
-        <nav aria-label="Menu principal" className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 pb-6 space-y-6 pr-0.5">
+        <nav aria-label="Menu principal" className="sm-menu-nav flex-1 min-h-0 overflow-y-auto overscroll-contain py-4 pb-6 space-y-6 pr-0.5">
           <div className="space-y-2">
             <label className="flex items-center gap-2 min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 focus-within:border-emerald-400/60">
               <Search className="w-4 h-4 text-zinc-500 shrink-0" />
