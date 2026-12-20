@@ -22,3 +22,4 @@ setInterval(function(){fetch('./version.json?t='+Date.now(),{cache:'no-store'}).
     document.body.appendChild(b);
   }}).catch(function(){});},60000);
 }catch(e){}})();
+// registo v444: novo run Pages 2026-12-20.
