@@ -9,6 +9,7 @@ import { loadComparisons, saveComparison, updateComparison, comparisonDatasetJso
 import { getChatImageEngine, setChatImageEngine, type ChatImageEngine } from '../services/chatImageEngine'; // tres-modos-imagem-v417
 import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-aluno-flux-v426
 import { inboxMetaToGalleryItem, type InboxImageMeta } from '../services/imageInbox';
+import { composeTextDesign, type TextDesignStyle } from '../services/textDesign'; // texto-design-v441 campo dedicado Imagens
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; model?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
@@ -51,12 +52,13 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
   const [mode, setMode] = useState<ChatImageEngine>(() => getChatImageEngine());
   const [fluxQuota, setFluxQuota] = useState<FluxQuota>(() => getFluxQuota()); // contador-flux-restantes-v425
   useEffect(() => { const h = () => setFluxQuota(getFluxQuota()); window.addEventListener(FLUX_QUOTA_EVENT, h); const t = setInterval(h, 60000); return () => { window.removeEventListener(FLUX_QUOTA_EVENT, h); clearInterval(t); }; }, []); // tres-modos-imagem-v417 FLUX só / a nossa só / Ambas
+  const [textTitle, setTextTitle] = useState(''); const [textStyle, setTextStyle] = useState<TextDesignStyle>('editorial'); // texto-design-v441
   const [comparisons, setComparisons] = useState<ImageComparison[]>(() => loadComparisons());
   const [kaggleItem, setKaggleItem] = useState<GalleryItem | null>(null);
   const [compareNote, setCompareNote] = useState('');
   const activeCmp = comparisons[0] || null;
   const activeCmpRef = useRef<ImageComparison | null>(null); activeCmpRef.current = activeCmp;
-  const queueRef = useRef<Array<{prompt:string;route:'cloudflare';seed:number;mode:ChatImageEngine}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
+  const queueRef = useRef<Array<{prompt:string;route:'cloudflare';seed:number;mode:ChatImageEngine;textTitle?:string;textStyle?:TextDesignStyle}>>([]); const [queueCount, setQueueCount] = useState(0); const [failedPrompt,setFailedPrompt]=useState(''); const cancelRef=useRef(false); // v398 fila sem loop, rota capturada no Enter
   const processQueue = async () => {
     if (directBusyRef.current) return;
     const job = queueRef.current.shift(); setQueueCount(queueRef.current.length);
@@ -67,7 +69,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const ai = onImprove ? await onImprove(asked).catch(() => null) : null;
       const out = parseSdImproved(ai?.text || '', asked);
       const checked = validateDirectPrompt(asked, out.prompt); // v393 sujeito validado
-      const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix; // sistema próprio aprende certo/errado
+      const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix + (job.textTitle ? ', clean composition with calm empty space in the lower third for typography, absolutely no text, no letters, no words, no watermark, no logo' : ''); // texto-design-v441 // sistema próprio aprende certo/errado
       lastPromptRef.current = asked;
       // fila-kaggle-v417: a nossa/Ambas enfileira DE VERDADE no Render
       let queueNote = '';
@@ -92,8 +94,8 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
       const res: any = await generateCloudflareImage(finalPrompt, settings.cloudflareWorkerUrl, (st) => setMsg(st)); const usedRoute='cloudflare' as const;
       if (cancelRef.current) throw new Error('Cancelado por ti');
       const item: GalleryItem = { id: `img_direta_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, projectId, prompt: res.promptUsed || finalPrompt, name: asked.slice(0, 60),
-        mode: 'real', provider: res.provider, imageUrl: res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
-        sourceKind: 'generated', tags: ['cloudflare-v406','workers-ai','apache-2.0'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
+        mode: 'real', provider: job.textTitle ? `${res.provider} + design de texto` : res.provider, imageUrl: job.textTitle ? await composeTextDesign(res.imageUrl, { title: job.textTitle, style: job.textStyle || 'editorial', cleanPromptSuffix: '' }).catch(() => res.imageUrl) : res.imageUrl, createdAt: Date.now(), width: res.width, height: res.height,
+        sourceKind: 'generated', tags: job.textTitle ? ['cloudflare-v406','workers-ai','apache-2.0','texto-design-v441'] : ['cloudflare-v406','workers-ai','apache-2.0'], description: `Gerada direto: ${res.provider} · prompt: ${res.promptUsed || finalPrompt}`,
         license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' };
       setFailedPrompt(''); setLastResult(item); onImport?.([item]);
       if (job.mode === 'ambas' && activeCmpRef.current) {
@@ -109,8 +111,9 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
     if (!asked) return;
     // v398 sem loop/duplicados: mesmo prompt+rota já em espera não entra outra vez.
     if (queueRef.current.some((j)=>j.prompt===asked&&j.mode===mode)) { setMsg('⏳ Esse prompt já está na fila — não dupliquei.'); return; }
+    if (queueRef.current.length >= 3) { setMsg('⏳ Fila cheia (máx. 3 pedidos) — espera que termine um. Teto duro para não gastar quota sem perceberes.'); return; } // loop-cap-v441 Google: teto duro visível
     if (reference) setMsg('Foto de referência guardada p/ aprender; Cloudflare gera do texto (img2img ainda não).');
-    queueRef.current.push({prompt:asked,route,seed,mode}); setQueueCount(queueRef.current.length); setFailedPrompt('');
+    queueRef.current.push({prompt:asked,route,seed,mode,textTitle:textTitle.trim().slice(0,90)||undefined,textStyle}); setQueueCount(queueRef.current.length); setFailedPrompt('');
     onCreated?.(); // limpa compositor já: podes escrever a próxima imagem
     setMsg(queueRef.current.length > 1 || directBusyRef.current ? `⏳ Na fila (${queueRef.current.length}) — gera uma a uma, sem bloquear. Escreve já a próxima.` : '🎨 Pedido aceite — a gerar…');
     void processQueue();
@@ -214,6 +217,15 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <button type="button" onClick={() => { const b = new Blob([comparisonDatasetJsonl()], { type: 'application/jsonl' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'comparacao-flux-kaggle.jsonl'; a.click(); }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-xs font-black">⬇ Dataset comparação p/ Kaggle ({comparisons.filter((c) => c.winner).length})</button>
           </div>}
           <p className="text-xs leading-relaxed text-zinc-400">Português + <b className="text-zinc-200">Enter gera</b>. Imagem só ponte ☁️ Cloudflare Workers AI (FLUX.1 schnell Apache 2.0, {CLOUDFLARE_IMAGE_V406.quotaNote}). URL do Worker em Definições. Cai na Galeria; ensina Fixe/Não fixe ({lessons.filter(l=>l.verdict==='fixe').length} Fixe / {lessons.filter(l=>l.verdict==='nao-fixe').length} Não fixe).</p>
+          <div className="rounded-2xl border border-amber-400/25 bg-amber-500/8 p-3 space-y-2" data-texto-design="texto-design-v441">
+            <label className="block text-[11px] font-black text-amber-100">✍️ Texto na imagem (opcional) — ortografia garantida por código
+              <input value={textTitle} onChange={(e)=>setTextTitle(e.target.value)} maxLength={90} placeholder="Ex.: Lisboa ao entardecer" aria-label="Texto exato a compor na imagem" className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100 placeholder:text-zinc-500" /></label>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Estilo do texto">
+              {([['editorial','Editorial'],['elegante','Elegante'],['moderno','Moderno']] as Array<[TextDesignStyle,string]>).map(([st,label])=>(
+                <button key={st} type="button" aria-pressed={textStyle===st} onClick={()=>setTextStyle(st)} className={`min-h-[44px] rounded-xl text-[11px] font-black ${textStyle===st?'bg-amber-300 text-zinc-950':'bg-white/6 border border-white/10 text-zinc-200'}`}>{label}</button>))}
+            </div>
+            <p className="text-[11px] leading-relaxed text-zinc-400">O modelo gera a imagem limpa sem letras e a ferramenta escreve o teu texto por cima. Na rota «A nossa» (SDXL) o texto ainda não é composto à chegada — usa FLUX ou Ambas.</p>
+          </div>
           <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
             <summary className="min-h-[48px] flex items-center cursor-pointer text-xs font-black text-zinc-300">⚙️ Avançado (melhorar prompt, negativo, formato, CFG, seed)</summary>
             <div className="space-y-3 pb-2">

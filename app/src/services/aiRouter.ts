@@ -495,20 +495,10 @@ export function selectLessonsForPrompt(
     text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const promptText = normalize(prompt);
   const terms = Array.from(new Set(promptText.match(/[a-z0-9]{4,}/g) || []));
-  const mobileGameRequest =
-    /(jogo|game|cobra|snake|canvas|html|javascript|telemovel|mobile|android|touch|tatil|controlos|botoes)/.test(
-      promptText
-    );
   return lessons
     .map((lesson, index) => {
       const lessonText = normalize(`${lesson.summary} ${lesson.context || ''}`);
       let score = terms.reduce((total, term) => total + (lessonText.includes(term) ? 1 : 0), 0);
-      if (
-        mobileGameRequest &&
-        lesson.id === 'seed_daily_2026_12_14_mobile_games'
-      ) {
-        score += 100;
-      }
       if (
         /(remover fundo|tirar fundo|fundo transparente|contorno|franja|mascara|recorte|background)/.test(promptText) &&
         lesson.id === 'seed_daily_2026_12_15_remover_fundo_contorno'

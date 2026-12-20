@@ -5,24 +5,28 @@ import { LearnedLesson } from '../types/spaceMemory';
 // as lições que o utilizador já tem.
 export const SEEDED_LESSONS: LearnedLesson[] = [
   {
-    id: 'seed_daily_2026_12_14_mobile_games',
+    id: 'seed_v441_flux_professor_sdxl_aluno',
     category: 'style',
-    summary:
-      'Jogos/apps HTML mobile-first: usar Pointer Events (pointerdown/move/up/cancel + setPointerCapture), tratar pointercancel como levantar o dedo e manter botões táteis visíveis ≥44×44px além de setas/WASD; touch-action:none na área de jogo/canvas, manipulation nos botões/menus, overscroll-behavior:none e user-select:none na superfície de jogo, sem confiar em user-scalable=no; canvas com tamanho CSS do viewport visível, buffer CSS×devicePixelRatio com teto 2, ctx.setTransform(dpr,0,0,dpr,0,0), só redimensionar o buffer quando o tamanho muda, relayout em resize/orientação (ResizeObserver quando possível) e nunca esticar sprites/hitboxes (letterbox ou layout responsivo); na sandbox simular toque nos botões e confirmar mudança de estado, dizendo honestamente se não confirmar.',
-    context:
-      'Lição diária 2026-12-14. Fontes: vibestackweekly.com/touch-controls-for-html5-games; frontrow.games/guides/make-your-browser-game-work-on-a-phone; html5gamesstudio.com/guides/html5-game-scaling; web.dev/articles/canvas-hidipi.',
+    summary: 'Space Memory imagens (atual): FLUX.1 schnell via ponte Cloudflare é o professor (≈57 imagens grátis/dia, repõe 00:00 UTC, contador local nas Imagens); SDXL no Kaggle é o aluno («A nossa», fila Render com RENDER_TOKEN, só gera com a sessão Kaggle ligada); modos FLUX só / A nossa só / Ambas. Sem Pollinations, Puter, OVH ou Leve — removidos, não re-adicionar. Chat pede imagem → gera no chat e guarda na Galeria; prompt-only não gera.',
+    context: 'Atualização v441 (2026-12-20): lições antigas de jogo removidas das seeds; estado FLUX/SDXL confirmado no código v440.',
     sentiment: 'positive',
-    // 2026-12-14T17:52:00Z — momento da execução diária que criou a lição.
-    createdAt: 1797270720000,
+    createdAt: 1797780000000,
   },
   {
-    id: 'seed_v229_skins_veiculos_fontes_glb',
+    id: 'seed_v441_texto_design_ortografia',
     category: 'style',
-    summary:
-      'Space Memory Jogo 3D v229: skins vestem o herói articulado que anda (ninja/polícia/futebolista/pirata/astronauta/cavaleiro/motoqueiro/praia/robô/rei/explorador) com acessórios (boné/chapéu/capacete/coroa/óculos/mochila/capa/escudo/auscultadores); armas com pega real na mão (duas mãos espingarda/arco), sem atravessar o corpo; veículos conduzíveis carro/polícia/helicóptero/barco/mota/bicicleta/camião (Y entra/sai); barra de vida estilo GTA segmentada 0..100% com fantasma de dano; fontes GLB licenciadas Khronos Sample Assets + three.js examples (licença por modelo) além de Poly Haven/ambientCG/Gobkit/Sketchfab/Openverse/Kenney/Quaternius/OpenGameArt/Poly Pizza; GLB importado é NPC/inimigo/prop, nunca jogador. Chat executa skins/acessórios/veículos/barra de vida.',
-    context: 'Atualização v229 pedida pelo Joao (2026-12-15): menu de skins, acessórios, armas, transportes, barra GTA e mais fontes GLB licenciadas; skill+dataset atualizados.',
+    summary: 'Texto em imagem com ortografia garantida: o modelo gera imagem limpa com espaço calmo e zero letras; a ferramenta compõe o texto exato por código em canvas (3 estilos: editorial, elegante, moderno). Nunca confiar no modelo para escrever letras em português. Chat: «cria uma imagem de Lisboa com o texto «Lisboa ao entardecer»»; Imagens: campo dedicado «Texto na imagem». Rota SDXL/Kaggle ainda não compõe à chegada.',
+    context: 'v440 texto-design + v441 campo dedicado nas Imagens (2026-12-20).',
     sentiment: 'positive',
-    createdAt: 1797323100000,
+    createdAt: 1797780001000,
+  },
+  {
+    id: 'seed_v441_conta_entrada_convidado',
+    category: 'style',
+    summary: 'Conta Space Memory: página de entrada real (Entrar/Criar conta, email+senha, recuperar conta neutro, convidado visível e completo, escolha lembrada, sair volta ao login sem apagar dados locais). Email verificado é preciso para sincronizar/feedback/exemplos; link mágico só em Definições → Conta; sem campos técnicos visíveis. Login não é consentimento de treino — feedback/exemplos coletivos são opt-in separados.',
+    context: 'v433–v439 login/contas (2026-12-18), seed registada em v441.',
+    sentiment: 'positive',
+    createdAt: 1797780002000,
   },
   {
     id: 'seed_daily_2026_12_15_remover_fundo_contorno',
