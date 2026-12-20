@@ -331,6 +331,7 @@ c('Correcao visual mobile v445',has('correcao-visual-mobile-v445','sm-card-secon
 c('Paisagem telemovel v446',has('paisagem-telemovel-v446','max-height: 500px','sm-app-header [role="tablist"]','grid-template-rows: 42px auto')&&read('docs/V446-PAISAGEM-TELEMOVEL.md').includes('sobrepostos'));
 c('Cabecalho safe-area v447',has('cabecalho-safe-area-v447','safe-area-inset-top','min-height: 44px')&&read('docs/V447-CABECALHO-SAFE-AREA.md').includes('cortados'));
 c('Paisagem rail fixa v448',has('paisagem-rail-fixa-v448','position: fixed','padding-left: calc(64px','data-account-header')&&read('docs/V448-PAISAGEM-RAIL-FIXA.md').includes('por baixo da rail'));
+c('Escala paisagem v449',has('escala-paisagem-v449','font-size: 14px','sm-videos-intro [aria-label="Resumo"] span','min-height: 42px')&&read('docs/V449-ESCALA-PAISAGEM.md').includes('muito grande'));
 console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
 
 
