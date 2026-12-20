@@ -3707,7 +3707,7 @@ export default function App() {
       }
     };
     const onFocusOut = () => setTimeout(update, 150);
-    const onRotate = () => { baseline = window.innerHeight; document.documentElement.style.setProperty('--kb','0px'); setTimeout(update, 120); setTimeout(update, 450); };
+    const onRotate = () => { document.documentElement.style.setProperty('--kb','0px'); document.body.classList.remove('kb-open'); setTimeout(() => { baseline = window.innerHeight; update(); }, 120); setTimeout(() => { baseline = window.innerHeight; update(); }, 450); }; // v448 baseline depois da rotacao assentar, senao kb-open fica preso em paisagem
     window.addEventListener('orientationchange', onRotate);
     vv?.addEventListener('resize', update);
     vv?.addEventListener('scroll', update);

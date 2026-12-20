@@ -310,7 +310,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     <div className="sm-videos h-full overflow-y-auto px-3 py-3 pb-24">
       <div className="max-w-[880px] mx-auto flex flex-col gap-4">
         <header className="sm-videos-intro rounded-3xl border border-emerald-400/25 bg-emerald-500/10 p-4">
-          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo}</h2>
+          <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo.replace('🎬 ','')}</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
             {SPACE_MEMORY_VIDEO.promessa} A geração corre <b>fora do telemóvel</b> (Kaggle/Colab) — sem geração falsa. {SPACE_MEMORY_VIDEO.honesto} Módulo próprio: <b>space-memory-video/</b> (datasets 602 vídeo + 240 imagem).
           </p>
