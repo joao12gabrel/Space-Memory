@@ -341,7 +341,13 @@ c('Correcoes v455',has('correcoes-v455','menu-compositor-v455','sm-web-refs','sm
 c('Microfone junto enviar v456',has('microfone-junto-enviar-v456','sm-composer-mic','sm-composer-send','margin-left: auto !important','sm-menu-drawer')&&read('docs/V456-MICROFONE-ENVIAR.md').includes('imediatamente antes do enviar'));
 c('Botoes galeria juntos v457',has('botoes-galeria-juntos-centrados-v457','sm-gallery-actions','max-width: 880px','margin-inline: auto')&&read('docs/V457-BOTOES-GALERIA.md').includes('centrados'));
 c('Filtro conteudo imagens v458',has('filtro-conteudo-v458','validateContentSafetyV458','assertImagePromptAllowed','menor-sexualizado','sexual-explicito','Denunciar imagem','reportGalleryImage','recordBlockedAttempt','chatRefusalIfBlocked','validateChatSafetyV458','ilegal')&&read('docs/V458-FILTRO-CONTEUDO.md').includes('classificador')&&read('api/app.py').includes('_content_blocked'));
-console.log(fail?'\n⚠️ '+fail+' falha(s)':'\n🎉 Tudo a funcionar');process.exit(fail?1:0);
+// Contagem e relatorios SO no fim: checks acrescentados depois das linhas
+// antigas de relatorio tambem contam (antes um ❌ tardio saia com exit 0).
+const passFinal=R.filter(x=>x.ok).length,failFinal=R.length-passFinal;
+fs.writeFileSync(path.join(out,'relatorio.json'),JSON.stringify({at:new Date().toISOString(),version:'v'+APPV,pass:passFinal,fail:failFinal,results:R},null,2));
+fs.writeFileSync(path.join(out,'relatorio.md'),'# Teste Space Memory v'+APPV+'\n\n✅ '+passFinal+' · ❌ '+failFinal+'\n\n'+R.map(x=>'- '+(x.ok?'✅':'❌')+' '+x.name).join('\n')+'\n');
+console.log('\n'+passFinal+' pass · '+failFinal+' fail ('+R.length+' checks)');
+console.log(failFinal?'⚠️ '+failFinal+' falha(s)':'🎉 Tudo a funcionar');process.exit(failFinal?1:0);
 
 
 
