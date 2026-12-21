@@ -9,6 +9,7 @@ import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, isPromptOnlyRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { getChatImageEngine, resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
 import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
+import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -1376,6 +1377,16 @@ export default function App() {
     const projectId = currentProject.id;
     const convId = activeConversation.id;
     const priorHistory = priorHistoryOverride ?? activeConversation.messages; // chat-melhorias-v430 editar/regenerar
+    // filtro-conteudo-v458: guarda do chat antes de qualquer modelo/quota —
+    // histórias 18+ explícitas e instruções ilegais recusadas aqui.
+    const chatRefusal = chatRefusalIfBlocked(text);
+    if (chatRefusal) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Segurança · filtro local v458', content: chatRefusal,
+      }]);
+      return;
+    }
     // Pergunta informativa sobre um comando não o executa ("como crio um
     // projeto?" explica, não cria). Slash/imperativos continuam a executar;
     // consulta de créditos/orçamento é a exceção informativa intencional.

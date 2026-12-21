@@ -29,6 +29,16 @@ sem limitação total. Imagens normais continuam a funcionar.
   fecho de conta em uso público (limiar 5) — agora uso pessoal: só aviso.
 - Botão «🚩 Denunciar imagem» em Galeria → Mais opções, guardado localmente.
 
+## Chat de texto (mesma v458)
+- Guarda antes de chamar o modelo (sem gastar quota): recusa histórias
+  18+ com atos sexuais e instruções para crimes (como/ensina/passo a
+  passo + tema ilegal), com a mesma normalização anti-contorno e registo
+  de tentativas.
+- Passa: romance não explícito, ficção policial/crime como história (sem
+  instruções reais), perguntas informativas e conversa normal.
+- Honesto: o modelo por trás também tem os filtros dele; o nosso é a
+  primeira camada e não apanha tudo (descrições indiretas escapam).
+
 ## O que falta (honesto)
 - Classificador de imagem pós-geração ainda NÃO existe: o filtro lê o
   prompt, não vê a imagem gerada. Um prompt disfarçado que passe pode
