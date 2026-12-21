@@ -34,6 +34,7 @@ import { ImageStudioSd } from './ImageStudioSd'; // estudio-imagem-sd-v385
 import { importImageInbox } from '../services/imageInbox'; // galeria-selecionar-autoimport-v415
 import { buildSdxlImproveRequest, enqueueImageRequest, isSdxlGalleryItem, queueHonestNote } from '../services/imageQueue'; // sdxl-galeria-melhorar-v427
 import { imageGenerationOn, IMAGE_GENERATION_OFF_NOTE } from '../services/imageReferenceMode'; // interruptor-imagem-v444
+import { getImageReports, reportGalleryImage } from '../services/contentSafetyV458'; // filtro-conteudo-v458 denuncia
 import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
@@ -233,6 +234,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
     | null
   >(null);
   const [editPrompt, setEditPrompt] = useState<Record<string, string>>({});
+  const [reportedIds, setReportedIds] = useState<string[]>(() => getImageReports().map((r) => r.imageId)); // filtro-conteudo-v458
   const [album, setAlbum] = useState<GalleryAlbum>('todas'); // v330
   const [editBusy, setEditBusy] = useState<string | null>(null);
   const [editNotice, setEditNotice] = useState<Record<string, string>>({});
@@ -895,6 +897,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                       </p>
                       <details className="mt-1.5 rounded-xl border border-white/8 bg-black/25 px-2 py-1">
                         <summary className="min-h-[44px] flex items-center cursor-pointer text-[11px] font-black text-zinc-300">··· Mais opções (nome, ajustar, aprender, descarregar)</summary>
+                      <button type="button" disabled={reportedIds.includes(item.id)} onClick={() => { reportGalleryImage(item.id); setReportedIds(getImageReports().map((r) => r.imageId)); }} className="mt-1 min-h-[44px] px-2.5 rounded-lg bg-red-500/10 border border-red-400/30 text-red-200 text-[11px] font-bold disabled:opacity-60">{reportedIds.includes(item.id) ? '✓ Denunciada (guardado neste telemóvel)' : '🚩 Denunciar imagem'}</button>
                       {renameItemId === item.id ? (
                         <form className="mt-1.5 flex gap-1" onSubmit={(e) => { e.preventDefault(); const n = renameItemText.trim(); if (n) onRenameItem?.(item.id, n); setRenameItemId(null); }}>
                           <input value={renameItemText} onChange={(e) => setRenameItemText(e.target.value)} autoFocus placeholder="Nome desta imagem…" aria-label="Novo nome da imagem" className="flex-1 min-w-0 min-h-[40px] px-2 rounded-lg bg-black/50 border border-sky-400/40 text-xs text-zinc-100" />

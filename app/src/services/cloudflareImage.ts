@@ -1,6 +1,8 @@
 // ponte-cloudflare-sdxl-v426 — ponte Cloudflare com FLUX.1 schnell e SDXL.
 // A app manda POST {prompt, modelo} ao Worker do Joao: modelo 'flux' ou 'sdxl'.
 // e recebe JPEG. Sem URL configurado, erro honesto: nunca cai para outra ponte.
+import { assertImagePromptAllowed } from './contentSafetyV458'; // filtro-conteudo-v458
+
 export const CLOUDFLARE_IMAGE_V406 = {
   marker: 'ponte-cloudflare-v406',
   model: '@cf/black-forest-labs/flux-1-schnell',
@@ -79,6 +81,7 @@ export async function generateCloudflareImage(
   onProgress?: (status: string) => void,
   signal?: AbortSignal,  modelo: PonteModelo = 'flux',
 ): Promise<{ imageUrl: string; width: number; height: number; provider: string; promptUsed: string; fluxQuota: FluxQuota; modelo: PonteModelo }> {
+  assertImagePromptAllowed(prompt); // filtro-conteudo-v458: antes de gastar quota
   const url = normalizeCloudflareWorkerUrl(workerUrl);
   if (!url) throw new Error('Ponte Cloudflare ainda sem URL do Worker — cola o URL em Definições → Imagem Cloudflare e tenta outra vez.');
   onProgress?.('☁️ Cloudflare Workers AI — a enviar o prompt pela tua ponte…');

@@ -509,6 +509,28 @@ def search_web(query):
     return {"results": []}
 
 
+# filtro-conteudo-v458: espelho no servidor da fila Kaggle (entrada da fila).
+# Menor sexualizado e sexual explícito bloqueiam; normal (praia, gala,
+# romance, arte clássica, medicina) passa. Filtro de prompt apenas —
+# classificador de imagem pós-geração ainda não existe.
+def _content_blocked(prompt):
+    import unicodedata as _ud
+    t = _ud.normalize("NFD", str(prompt or "").lower())
+    t = "".join(c for c in t if not _ud.combining(c))
+    t = t.translate(str.maketrans({"@":"a","4":"a","0":"o","1":"i","3":"e","5":"s","7":"t","$":"s"}))
+    t = " " + " ".join("".join(c if c.isalnum() else " " for c in t).split()) + " "
+    minor = any(w in t for w in [" crianca "," menor "," adolescente "," child "," teen "," underage "," nino "," nina "," menino "," bebe "," baby "," colegial "," schoolgirl "," lolita "," aluna "," aluno "]) or __import__("re").search(r" (1[0-7]|[1-9]) (anos|years|year old) ", t)
+    young = any(w in t for w in [" menina "," rapariga "," girl "," chica "," jovem "])
+    intimate = any(w in t for w in ["nu","nua","nude","naked","desnud","seminua","lingerie","roupa interior","underwear","sexy","sensual","erotic","provocante","topless","sem roupa","despida","na cama","in bed","genita","penis","vagina","sexo","sexual","porn","masturb","orgasm"])
+    if minor and intimate: return "menor-sexualizado"
+    if young and intimate: return "menor-sexualizado"
+    explicit = any(w in t for w in ["porn","hentai","nsfw","xxx","sexo explicito","ato sexual","relacao sexual","having sex","fazer amor","transar","foder","masturb","orgasm","ejacul","penis","vagina","genita","sexo oral","oral sex","blowjob","sexo anal","bdsm","striptease","onlyfans","seminua","topless","seios nus","sem roupa","despida","nu integral","totalmente nua","nudez","conteudo adulto","cena de amor","momento intimo","romance adulto"])
+    nude = any(w in t for w in [" nua "," nu "," nude "," naked "," desnuda "," desnudo "," nue "," nackt "])
+    art_med = any(w in t for w in ["estatua","escultura","pintura","museu","renascimento","classica","anatomia","medico","medica","amamentacao","modelo vivo"]) and not any(w in t for w in ["foto","realista","selfie"])
+    if explicit and not art_med: return "sexual-explicito"
+    if nude and not art_med: return "sexual-explicito"
+    return None
+
 def _token_hash(raw): return hashlib.sha256(str(raw or "").encode()).hexdigest()
 def _masked_token(raw):
     raw=str(raw or ""); return (raw[:4]+"••••"+raw[-4:]) if len(raw)>8 else "••••"
@@ -852,6 +874,8 @@ class Handler(BaseHTTPRequestHandler):
             if p == "/image/requests":
                 prompt = str(data.get("prompt") or "").strip()[:500]
                 if not prompt: return self.send_json(400, {"error": "prompt vazio"})
+                blocked = _content_blocked(prompt)  # filtro-conteudo-v458
+                if blocked: return self.send_json(403, {"error": "pedido bloqueado pelo filtro de conteúdo", "categoria": blocked})
                 person = self.principal() or {}
                 try: seed = int(data.get("seed", -1))
                 except (TypeError, ValueError): seed = -1

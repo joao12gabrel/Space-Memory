@@ -5,6 +5,7 @@
 // a Galeria importa sozinha (v415). Antes o pedido ficava só local e
 // o aluno nunca gerava.
 import { videoInboxConfigured, type VideoInboxConfig } from './videoInbox';
+import { assertImagePromptAllowed } from './contentSafetyV458'; // filtro-conteudo-v458
 
 export const IMAGE_QUEUE_V417 = 'fila-kaggle-v417';
 
@@ -28,8 +29,9 @@ export async function enqueueImageRequest(
   req: ImageQueueRequest,
   fetchFn: typeof fetch = fetch,
 ): Promise<QueuedImageRequest | null> {
-  if (!config || !videoInboxConfigured(config)) return null;
   if (!req.prompt?.trim()) return null;
+  assertImagePromptAllowed(req.prompt); // filtro-conteudo-v458: entrada da fila Kaggle
+  if (!config || !videoInboxConfigured(config)) return null;
   const base = config.serverUrl.trim().replace(/\/$/, '');
   const res = await fetchFn(`${base}/image/requests`, {
     method: 'POST', headers: headers(config.token), cache: 'no-store',
