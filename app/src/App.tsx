@@ -13,6 +13,7 @@ import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-c
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
 import { parseForecastRequest, forecastReply } from './services/forecastV469'; // previsao-timesfm-v469
+import { parseSportsRequest, sportsReply } from './services/sportsAnalysisV469'; // analise-desportiva-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
 import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenceV465'; // coerencia-v465
@@ -1447,6 +1448,23 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Primeiro resultado · sem chaves v460', content: reply,
       }]);
+      return;
+    }
+    // analise-desportiva-v469: casino/roleta/cartas = sorte
+    // independente (resposta honesta, sem sistema de aposta) ANTES da
+    // previsão; desporto usa a pesquisa web existente com fonte e
+    // nunca inventa resultados; tendência é probabilidade, não certeza.
+    const sportsReq = attachments.length === 0 && !isGreetingOnly(text) ? parseSportsRequest(text) : null;
+    if (sportsReq) {
+      setIsThinking(true); setThinkingStatus(sportsReq.kind === 'casino' ? '🎲 A pensar na matemática disto…' : '🏟️ A pesquisar dados reais com fonte…');
+      try {
+        const reply = await sportsReply(sportsReq, (q) => searchWebWithSources(q, settings));
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: reply.providerLabel, content: reply.content,
+          suggestions: ['resultados recentes do Benfica', 'tendência de golos: 2, 1, 3, 0, 2, 2'],
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
     // previsao-timesfm-v469: pedido de previsão com números corre a

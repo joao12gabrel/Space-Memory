@@ -5,7 +5,7 @@ export const APP_VERSION = 469;
 // v329 hash de build (segundas opiniões): version.json traz o mesmo hash;
 // mesma versão com hash diferente = redeploy novo e o banner avisa na
 // mesma — ataca o anunciado≠servido do Pages/cache.
-export const APP_BUILD_HASH = 'c469f469b469';
+export const APP_BUILD_HASH = 'd469f469b469';
 export const APP_VERSION_LABEL = `v${APP_VERSION}`;
 export interface LatestVersion { version: number; hash: string }
 export async function fetchLatestVersion(): Promise<LatestVersion | null> {

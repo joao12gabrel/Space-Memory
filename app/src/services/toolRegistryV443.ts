@@ -149,6 +149,15 @@ export const TOOL_REGISTRY: ToolContract[] = [
               f('fonte', 'texto', true, 'timesfm ou estimativa local rotulada')],
   },
   {
+    name: 'dados.analisar_dados', title: 'Analisar dados desportivos (com fonte)',
+    description: 'Resultados e estatísticas de equipas/jogos só a partir de fontes reais da pesquisa web, com link e data — nunca inventa resultados. Tendência de forma/golos é probabilidade, nunca certeza. Casino/roleta/cartas: sorte independente, não prevê nem cria sistemas de aposta.',
+    source: 'services/sportsAnalysisV469.ts', permission: 'confirmacao', network: true, reversible: true,
+    inputs: [f('pedido', 'texto', true, 'Equipa/competição/pergunta', { maxLength: 300 }),
+             f('serie', 'lista-numero', false, 'Série com padrão (ex.: golos nos últimos jogos)')],
+    outputs: [f('analise', 'texto', true, 'Análise só com o que as fontes dizem'),
+              f('fontes', 'lista-texto', true, 'URLs das fontes usadas')],
+  },
+  {
     name: 'segredos.expor', title: 'Mostrar chaves/tokens',
     description: 'PROIBIDO: nenhuma ferramenta mostra, envia ou regista o valor de chaves, senhas ou tokens (incl. RENDER_TOKEN). Só o nome pode aparecer.',
     source: 'services/keyVault.ts', permission: 'proibido', network: false, reversible: false,

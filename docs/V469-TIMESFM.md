@@ -57,3 +57,36 @@ X-Space-Token: <RENDER_TOKEN>
 - Previsão é estimativa com intervalo, não certeza; acontecimentos
   novos (promoções, feriados, mudanças) não estão no histórico.
 - Séries muito curtas (3–5 pontos) dão intervalos largos — honesto.
+
+## Análise desportiva (analise-desportiva-v469)
+Ferramenta `dados.analisar_dados` no registo MCP (confirmação, porque
+pesquisa na rede): resultados/estatísticas de equipas e jogos usam a
+pesquisa web que a app já tem (Render /search, SerpApi com a chave da
+pessoa se existir, Wikipedia) e a resposta só afirma o que está nas
+fontes, com link e data. **Sem fonte, não inventa resultado** — pede
+equipa/competição/data. Séries com padrão (forma, golos nos últimos
+jogos) recebem tendência/probabilidade com intervalo, **nunca certeza**.
+
+Regra honesta obrigatória: casino/roleta/cartas/slots são **sorte
+independente** — cada jogada não depende das anteriores, não dá para
+prever e a app não cria sistemas de aposta. Futebol tem padrão
+parcial (forma, plantel, casa/fora), por isso probabilidade faz
+sentido; certeza, nunca.
+
+### Fontes gratuitas possíveis (verificar licença/termos antes de ligar)
+Nenhuma conta nem chave nova foi ligada; isto é só o mapa:
+- Pesquisa web existente da app (já ligada): Render /search,
+  Wikipedia/Wikidata (CC), SerpApi com chave da pessoa (250/mês).
+- football-data.org: plano grátis permanente, 12 competições
+  (incl. Primeira Liga), resultados com atraso, 10 pedidos/min;
+  precisa de registo/chave e os termos limitam uso comercial.
+- API-Football (API-Sports): grátis 100 pedidos/dia, todas as
+  competições; precisa de registo/chave; verificar termos.
+- TheSportsDB: API grátis com consultas limitadas (30/min), dados
+  comunitários (podem vir incompletos/atrasados; não serve para
+  apostas/liquidação); livescores só no plano pago.
+- openfootball (GitHub): datasets abertos de calendários/resultados,
+  licença por repositório — confirmar antes de usar/treinar.
+Antes de ligar qualquer uma: confirmar licença, limites e se o uso
+(comercial futuro incluído) é permitido; chave só nas Definições da
+pessoa, nunca no código/chat.
