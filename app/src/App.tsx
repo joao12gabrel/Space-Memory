@@ -12,6 +12,7 @@ import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from '.
 import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
+import { parseForecastRequest, forecastReply } from './services/forecastV469'; // previsao-timesfm-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
 import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenceV465'; // coerencia-v465
@@ -1446,6 +1447,23 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Primeiro resultado · sem chaves v460', content: reply,
       }]);
+      return;
+    }
+    // previsao-timesfm-v469: pedido de previsão com números corre a
+    // ferramenta dados.prever_serie (TimesFM no servidor ou estimativa
+    // local rotulada); sem números pede o histórico, nunca inventa.
+    // Saudação/conversa sem intenção de previsão não dispara.
+    const forecastReq = attachments.length === 0 && !isGreetingOnly(text) ? parseForecastRequest(text) : null;
+    if (forecastReq && (!forecastReq.needsData || !isInformationalQuestion(text))) {
+      setIsThinking(true); setThinkingStatus('📈 A prever a partir do teu histórico…');
+      try {
+        const reply = await forecastReply(settings, forecastReq);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: reply.providerLabel, content: reply.content,
+          suggestions: ['prevê os próximos 3 meses: 120, 135, 128, 150, 162, 158'],
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
     // Pergunta informativa sobre um comando não o executa ("como crio um

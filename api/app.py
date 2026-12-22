@@ -18,6 +18,7 @@ Endpoints:
   POST /image/inbox recebe PNG/JPEG do notebook SD (token, scope image) v385
   GET  /image/inbox lista; GET /image/inbox/<id>; POST /image/inbox/delete
   POST /image/requests fila do aluno Kaggle v417 (app enfileira, notebook ouve)
+  POST /forecast    {series:[...],horizon:n} TimesFM 2.5 v469 (503 honesto se nao instalado)
   GET  /image/requests pedidos pendentes; POST /image/requests/done fecha
 
 Chaves SÓ por variáveis de ambiente (nunca no código/Git):
@@ -513,6 +514,26 @@ def search_web(query):
 # Menor sexualizado e sexual explícito bloqueiam; normal (praia, gala,
 # romance, arte clássica, medicina) passa. Filtro de prompt apenas —
 # classificador de imagem pós-geração ainda não existe.
+# previsao-timesfm-v469: TimesFM 2.5 (pesos Apache-2.0) carregado uma vez,
+# so se o pacote estiver instalado no servidor. Sem pacote/RAM devolve
+# 503 honesto e a app usa a estimativa local rotulada — nunca finge.
+_TIMESFM_MODEL=None
+_TIMESFM_LOCK=threading.Lock()
+def forecast_timesfm(series,horizon):
+    global _TIMESFM_MODEL
+    try:
+        import numpy as np, timesfm
+    except Exception:
+        return None
+    with _TIMESFM_LOCK:
+        if _TIMESFM_MODEL is None:
+            m=timesfm.TimesFM_2p5_200M_torch.from_pretrained("google/timesfm-2.5-200m-pytorch")
+            m.compile(timesfm.ForecastConfig(max_context=1024,max_horizon=256,normalize_inputs=True,use_continuous_quantile_head=True,force_flip_invariance=True,infer_is_positive=False,fix_quantile_crossing=True))
+            _TIMESFM_MODEL=m
+        point,quantiles=_TIMESFM_MODEL.forecast(horizon=horizon,inputs=[np.array(series,dtype=float)])
+    return {"ok":True,"model":"timesfm-2.5-200m","forecast":[float(x) for x in point[0]],
+            "low":[float(x) for x in quantiles[0,:,1]],"high":[float(x) for x in quantiles[0,:,9]]}
+
 def _content_blocked(prompt):
     import unicodedata as _ud
     t = _ud.normalize("NFD", str(prompt or "").lower())
@@ -704,7 +725,7 @@ class Handler(BaseHTTPRequestHandler):
         if p in ("/", "/health"):
             return self.send_json(200, {"ok": True, "service": "Space Memory API", "version": 417, "tokenEnv": "RENDER_TOKEN", "imageInbox": _auth_configured(), "imageQueue": _auth_configured(), "videoInbox": _auth_configured(), "authConfigured": _auth_configured(),
                 "providers": {n: bool(k) or n == "llm7" for n, _, k, _, _ in PROVIDERS},
-                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete", "/image/inbox", "/image/inbox/delete", "/image/requests", "/image/requests/done"]})
+                "endpoints": ["/health", "/chat", "/nvidia/chat", "/meta-image", "/image", "/references", "/learn", "/export", "/search", "/kaggle/sync", "/tokens", "/tokens/revoke", "/video/inbox", "/video/inbox/delete", "/image/inbox", "/image/inbox/delete", "/image/requests", "/image/requests/done", "/forecast"]})
         if p == "/tokens":
             if not self.admin_authorized(): return self.send_json(401, {"error": "token admin invalido"})
             return self.send_json(200, {"tokens": [_public_token(x) for x in _all_person_tokens()]})
@@ -764,7 +785,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._origin_allowed(): return self.send_json(403, {"error": "origem nao permitida"})
         if not _rate_ok(self.client_address[0], p, 30 if p in ("/chat","/image","/nvidia/chat","/meta-image") else 60):
             return self.send_json(429, {"error": "demasiados pedidos; espera um minuto"})
-        scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video","/image/inbox":"image","/image/inbox/delete":"image","/image/requests":"image","/image/requests/done":"image"}.get(p,"chat")
+        scope={"/chat":"chat","/nvidia/chat":"chat","/image":"image","/meta-image":"image","/references":"learn","/learn":"learn","/kaggle/sync":"learn","/video/inbox":"video","/video/inbox/delete":"video","/image/inbox":"image","/image/inbox/delete":"image","/image/requests":"image","/image/requests/done":"image","/forecast":"chat"}.get(p,"chat")
         if p in ("/video/inbox","/video/inbox/delete","/image/inbox","/image/inbox/delete","/image/requests","/image/requests/done") and not _auth_configured():
             return self.send_json(503, {"error": "recetor sem token no servidor: define RENDER_TOKEN (ou token por pessoa) no Render"})
         if p not in ("/tokens","/tokens/revoke") and not self.authorized(scope): return self.send_json(401, {"error": "token invalido ou sem permissao"})
@@ -831,6 +852,16 @@ class Handler(BaseHTTPRequestHandler):
         try: data = self.body_json(5_000_000 if p in ("/kaggle/sync", "/nvidia/chat") else 200_000)
         except Exception: return self.send_json(400, {"error": "JSON inválido ou demasiado grande"})
         try:
+            if p == "/forecast":
+                series=data.get("series"); horizon=data.get("horizon",3)
+                if not isinstance(series,list) or not (3 <= len(series) <= 1024) or not all(isinstance(x,(int,float)) and x==x and abs(x)!=float("inf") for x in series):
+                    return self.send_json(400, {"error": "series precisa de 3 a 1024 números finitos"})
+                try: horizon=max(1,min(256,int(horizon)))
+                except Exception: return self.send_json(400, {"error": "horizon inválido"})
+                out=forecast_timesfm([float(x) for x in series],horizon)
+                if out is None:
+                    return self.send_json(503, {"error": "TimesFM ainda não ligado neste servidor (pip install timesfm[torch])", "code": "timesfm_not_installed"})
+                return self.send_json(200, out)
             if p in ("/tokens", "/tokens/revoke"):
                 if not self.admin_authorized(): return self.send_json(401, {"error": "token admin invalido"})
                 with LOCK:

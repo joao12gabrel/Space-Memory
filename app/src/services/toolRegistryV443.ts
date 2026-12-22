@@ -12,7 +12,7 @@
 export const TOOL_REGISTRY_V443 = 'mcp-ferramentas-v443';
 
 export type ToolPermission = 'livre' | 'confirmacao' | 'proibido';
-export type ToolFieldType = 'texto' | 'numero' | 'booleano' | 'lista-texto' | 'imagem' | 'ficheiro';
+export type ToolFieldType = 'texto' | 'numero' | 'booleano' | 'lista-texto' | 'lista-numero' | 'imagem' | 'ficheiro';
 
 export interface ToolField {
   name: string;
@@ -140,6 +140,15 @@ export const TOOL_REGISTRY: ToolContract[] = [
     outputs: [f('guardado', 'booleano', true, 'Se ficou guardado')],
   },
   {
+    name: 'dados.prever_serie', title: 'Prever série (TimesFM)',
+    description: 'Prevê os próximos valores de uma série numérica (vendas, notas, gastos, quota) com TimesFM no servidor quando ligado; sem servidor, estimativa simples local claramente rotulada. Sem histórico pede dados, nunca inventa.',
+    source: 'services/forecastV469.ts', permission: 'livre', network: false, credentialName: 'RENDER_TOKEN', reversible: true,
+    inputs: [f('serie', 'lista-numero', true, 'Histórico por ordem, do mais antigo para o mais recente (mín. 3)'),
+             f('horizonte', 'numero', false, 'Quantos pontos prever (1–24)')],
+    outputs: [f('previsao', 'lista-texto', true, 'Valores previstos com intervalo provável'),
+              f('fonte', 'texto', true, 'timesfm ou estimativa local rotulada')],
+  },
+  {
     name: 'segredos.expor', title: 'Mostrar chaves/tokens',
     description: 'PROIBIDO: nenhuma ferramenta mostra, envia ou regista o valor de chaves, senhas ou tokens (incl. RENDER_TOKEN). Só o nome pode aparecer.',
     source: 'services/keyVault.ts', permission: 'proibido', network: false, reversible: false,
@@ -184,6 +193,8 @@ export function validateToolInput(name: string, input: Record<string, unknown>):
     else if (field.type === 'booleano' && typeof v !== 'boolean') errors.push(`${field.name} tem de ser sim/não`);
     else if (field.type === 'lista-texto' && !(Array.isArray(v) && v.every((x) => typeof x === 'string')))
       errors.push(`${field.name} tem de ser lista de texto`);
+    else if (field.type === 'lista-numero' && !(Array.isArray(v) && v.length >= 3 && v.every((x) => typeof x === 'number' && Number.isFinite(x))))
+      errors.push(`${field.name} tem de ser lista de pelo menos 3 números`);
   }
   return { ok: errors.length === 0, errors };
 }
