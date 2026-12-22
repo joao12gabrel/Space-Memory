@@ -44,8 +44,9 @@ import { loadLessons, loadSettings, saveLessons } from '../services/storage';
 import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imagem-multiplas-v154
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
-import { inpaintPixels, type CleanMode } from '../services/cleanInpaint'; // limpar-textura-real-v169
-import { clampEraseBrush, eraseCoverageVerdict, eraseStatusFor, ERASE_BRUSH_DEFAULT, ERASE_DONE_NOTE, ERASE_LIMIT_NOTE } from '../services/eraseObjectV471'; // apagar-objeto-v471
+import { inpaintPixels, type CleanMode, type InpaintQuality } from '../services/cleanInpaint'; // limpar-textura-real-v169
+import { clampEraseBrush, eraseCoverageVerdict, eraseStatusFor, ERASE_BRUSH_DEFAULT, ERASE_LIMIT_NOTE } from '../services/eraseObjectV471'; // apagar-objeto-v471
+import { ERASE_QUALITY_DEFAULT, ERASE_QUALITY_LABELS, ERASE_SHARP_NOTE, eraseDoneNoteV474, type EraseQuality } from '../services/eraseObjectV474'; // apagar-nitido-v474
 import BeforeAfterCompare from './BeforeAfterCompare'; // apagar-objeto-v471 antes/depois
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
 import { BACKGROUND_PRESETS, FRAME_PRESETS, coverSize, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
@@ -190,6 +191,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [eraseBrushSize, setEraseBrushSize] = useState(ERASE_BRUSH_DEFAULT);
   const [eraseHasMask, setEraseHasMask] = useState(false);
   const [eraseBusy, setEraseBusy] = useState(false);
+  const [eraseQuality, setEraseQuality] = useState<EraseQuality>(ERASE_QUALITY_DEFAULT); // apagar-nitido-v474
   const [eraseCompare, setEraseCompare] = useState<{ before: string; after: string } | null>(null);
   const [cleanBrushSize, setCleanBrushSize] = useState(14);
   const [cleanQuality, setCleanQuality] = useState<CleanMode>('texture'); // limpar-textura-real-v169: textura real sem blur (predefinido) vs fundo liso
@@ -1102,8 +1104,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
    */
   const computeInpaintedLayers = async (
     sourceLayers: EditorLayer[],
-    maskCanvas: HTMLCanvasElement
-  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage?: number }> => {
+    maskCanvas: HTMLCanvasElement,
+    opts?: { mode?: CleanMode; quality?: InpaintQuality }
+  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage?: number; complex?: boolean; diffusionFilled?: number }> => {
     // limpar-textura-real-v169 + geometria: inpaint no espaço local da
     // camada selecionada; a máscara (espaço da tela) é transformada para lá.
     const target = getTargetImageLayerIn(sourceLayers);
@@ -1117,12 +1120,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     let maskedCount = 0;
     for (let i = 0; i < w * h; i++) if (maskData[i * 4 + 3] > 20) { mask[i] = 1; maskedCount++; }
     if (maskedCount === 0) return { nextLayers: sourceLayers, changed: false };
-    const stats = await inpaintPixels(imgData.data, w, h, mask, cleanQuality);
+    const stats = await inpaintPixels(imgData.data, w, h, mask, opts?.mode ?? cleanQuality, { quality: opts?.quality }); // apagar-nitido-v474
     wctx.putImageData(imgData, 0, 0);
     const mctx = maskCanvas.getContext('2d');
     if (mctx) mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
     const nextLayers = sourceLayers.map((l) => (l.id === target.id ? { ...l, dataUrl: work.toDataURL('image/png') } : l));
-    return { nextLayers, changed: stats.filled > 0, coverage: stats.coverage };
+    return { nextLayers, changed: stats.filled > 0, coverage: stats.coverage, complex: stats.complex, diffusionFilled: stats.diffusionFilled };
   };
 
   /**
@@ -1175,14 +1178,16 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     setObjectStatus('A apagar o objeto no aparelho e a preencher com a textura envolvente…');
     await yieldToPaint();
     try {
-      const { nextLayers, changed } = await computeInpaintedLayers(layers, maskCanvas);
+      // apagar-nitido-v474: apagar usa SEMPRE textura real (nunca herda o
+      // «fundo liso»/difusão de Texto/logo, que desfocava pele/mãos).
+      const { nextLayers, changed, complex, diffusionFilled } = await computeInpaintedLayers(layers, maskCanvas, { mode: 'texture', quality: eraseQuality });
       if (!changed) { setObjectStatus('Nada apagado — marca o objeto todo a rosa e tenta outra vez.'); return; }
       const after = nextLayers.find((l) => l.id === targetBefore?.id)?.dataUrl;
       setLayers(nextLayers);
       pushHistory(nextLayers, adjustments, 'Apagar objeto');
       setEraseHasMask(false);
       if (targetBefore?.dataUrl && after) setEraseCompare({ before: targetBefore.dataUrl, after });
-      setObjectStatus(verdict === 'grande' ? `${ERASE_DONE_NOTE} Zona grande: se vires textura repetida, desfaz e apaga por partes.` : ERASE_DONE_NOTE);
+      setObjectStatus(eraseDoneNoteV474(!!complex || verdict === 'grande', diffusionFilled ?? 0));
     } catch (err) { failStatus('Apagar objeto falhou', err); } finally { setEraseBusy(false); }
   };
 
@@ -3161,6 +3166,12 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             {cleanMode === 'erase' ? (
               <div className="space-y-2" aria-label="Apagar objeto">
                 <p className="text-[11px] text-zinc-300">Passa o dedo <strong className="text-rose-200">por cima do objeto todo</strong> (fica rosa). Podes fazer várias passagens; só apaga quando tocares no botão.</p>
+                <div className="grid grid-cols-2 gap-1.5" aria-label="Qualidade do apagar objeto">
+                  {(['sharp', 'fast'] as EraseQuality[]).map((q) => (
+                    <button key={q} type="button" aria-pressed={eraseQuality === q} onClick={() => setEraseQuality(q)} className={`min-h-[48px] px-2 rounded-xl text-xs font-black ${eraseQuality === q ? 'bg-rose-500 text-white' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>{ERASE_QUALITY_LABELS[q]}</button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-zinc-400">{ERASE_SHARP_NOTE}</p>
                 <label className="flex items-center gap-3 text-xs text-zinc-300">
                   <span>Pincel</span>
                   <input type="range" min={12} max={140} value={eraseBrushSize} onChange={(e) => setEraseBrushSize(clampEraseBrush(Number(e.target.value)))} className="flex-1 accent-rose-500" aria-label="Tamanho do pincel de apagar objeto" />

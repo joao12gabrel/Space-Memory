@@ -1447,7 +1447,7 @@ export default function App() {
     if (attachments.length === 0 && isGreetingOnly(text) && !hasAnyChatKeyV465(settings)) {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-        providerLabel: 'Space Memory · local grátis v473',
+        providerLabel: 'Space Memory · local grátis v474',
         content: 'Olá! Tudo bem por aqui, obrigado. E contigo? Diz-me o que queres fazer — posso pesquisar com fonte, criar uma imagem ou ajudar com contas, mesmo sem chave.',
       }]);
       return;
