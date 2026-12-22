@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-22T22:53:26.093Z",
-  "version": "v471",
-  "pass": 389,
+  "at": "2026-12-22T23:08:44.241Z",
+  "version": "v472",
+  "pass": 391,
   "fail": 0,
   "results": [
     {
@@ -367,7 +367,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v471"
+      "detail": "v472"
     },
     {
       "name": "Blueprint manda cena v253",
@@ -1946,6 +1946,16 @@
     },
     {
       "name": "Apagar objeto limite honesto v471",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contador FLUX real v472",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contador FLUX decrementa repoe v472",
       "ok": true,
       "detail": ""
     }

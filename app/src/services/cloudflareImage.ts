@@ -34,8 +34,8 @@ export function validateCloudflareImageV406(): boolean {
 // Honesto: uso fora desta app/browser não entra; a conta Cloudflare é a fonte oficial.
 export const FLUX_QUOTA_KEY = 'sm_flux_quota_v425';
 export const FLUX_QUOTA_EVENT = 'sm-flux-quota-v425';
-export interface FluxQuota { day: string; usedImages: number; totalImages: number; remainingImages: number; usedNeurons: number; remainingNeurons: number; costUsdPerImage: number; costLabel: string; remainingLabel: string }
-export function fluxQuotaFromUsed(usedImages: number, day = new Date().toISOString().slice(0,10)): FluxQuota {
+export interface FluxQuota { day: string; usedImages: number; totalImages: number; remainingImages: number; usedNeurons: number; remainingNeurons: number; costUsdPerImage: number; costLabel: string; remainingLabel: string; source: 'ponte'|'local'; sourceLabel: string } // contador-flux-real-v472
+export function fluxQuotaFromUsed(usedImages: number, day = new Date().toISOString().slice(0,10), source: 'ponte'|'local' = 'local'): FluxQuota { // contador-flux-real-v472
   const totalImages = Math.floor(CLOUDFLARE_IMAGE_V406.freeNeuronsPerDay / CLOUDFLARE_IMAGE_V406.neuronsPerImage); // 57
   const used = Math.max(0, Math.floor(usedImages) || 0);
   const remainingImages = Math.max(0, totalImages - used);
@@ -45,19 +45,63 @@ export function fluxQuotaFromUsed(usedImages: number, day = new Date().toISOStri
     remainingNeurons: Math.max(0, Math.round(CLOUDFLARE_IMAGE_V406.freeNeuronsPerDay - used * CLOUDFLARE_IMAGE_V406.neuronsPerImage)),
     costUsdPerImage,
     costLabel: `a pagar ≈ US$${costUsdPerImage.toFixed(4).replace('.',',')}/imagem (≈0,19 cêntimos; 100 ≈ US$0,19; 1.000 ≈ US$1,90)`,
-    remainingLabel: `FLUX hoje: ${remainingImages}/${totalImages} restantes` };
+    remainingLabel: `FLUX hoje: ${remainingImages}/${totalImages} restantes`, source, sourceLabel: source === 'ponte' ? 'dado real da ponte' : 'estimativa local (só gerações nesta app/browser; uso fora não entra)' };
+}
+export function parseBridgeQuotaHeaders(headers: { get(name: string): string | null }): number | null { // contador-flux-real-v472
+  for (const h of ['x-flux-remaining','x-quota-remaining','x-ratelimit-remaining','ratelimit-remaining']) {
+    const v = Number(headers.get(h)); if (headers.get(h) !== null && Number.isFinite(v) && v >= 0) return Math.floor(v);
+  }
+  const neurons = Number(headers.get('x-neurons-remaining'));
+  if (headers.get('x-neurons-remaining') !== null && Number.isFinite(neurons) && neurons >= 0) return Math.floor(neurons / CLOUDFLARE_IMAGE_V406.neuronsPerImage);
+  return null;
 }
 export function getFluxQuota(): FluxQuota {
   const today = new Date().toISOString().slice(0,10);
   try { const raw = JSON.parse(localStorage.getItem(FLUX_QUOTA_KEY) || '{}');
+    if (raw?.day === today && Number.isFinite(Number(raw.serverRemaining))) return fluxQuotaFromUsed(57 - Math.max(0, Math.min(57, Number(raw.serverRemaining))), today, 'ponte');
     return fluxQuotaFromUsed(raw?.day === today ? Number(raw.usedImages) || 0 : 0, today);
   } catch { return fluxQuotaFromUsed(0, today); }
 }
-export function recordFluxImageGenerated(): FluxQuota {
-  const q = getFluxQuota(); const next = fluxQuotaFromUsed(q.usedImages + 1, q.day);
-  try { localStorage.setItem(FLUX_QUOTA_KEY, JSON.stringify({ day: next.day, usedImages: next.usedImages })); } catch {}
+export function recordFluxImageGenerated(serverRemaining?: number | null): FluxQuota {
+  const q = getFluxQuota();
+  const next = serverRemaining !== null && serverRemaining !== undefined && Number.isFinite(serverRemaining)
+    ? fluxQuotaFromUsed(57 - Math.max(0, Math.min(57, Math.floor(serverRemaining))), q.day, 'ponte')
+    : fluxQuotaFromUsed(q.usedImages + 1, q.day);
+  try { localStorage.setItem(FLUX_QUOTA_KEY, JSON.stringify({ day: next.day, usedImages: next.usedImages, ...(next.source === 'ponte' ? { serverRemaining: next.remainingImages, serverAt: Date.now() } : {}) })); } catch {}
   try { window.dispatchEvent(new CustomEvent(FLUX_QUOTA_EVENT, { detail: next })); } catch {}
   return next;
+}
+export async function fetchBridgeQuota(workerUrl: string): Promise<FluxQuota | null> { // contador-flux-real-v472 fonte certa: a ponte
+  const url = normalizeCloudflareWorkerUrl(workerUrl); if (!url) return null;
+  for (const target of [`${url}/quota`, `${url}?quota=1`]) {
+    try {
+      const res = await fetch(target, { method: 'GET', cache: 'no-store' });
+      let remaining = parseBridgeQuotaHeaders(res.headers);
+      if (remaining === null && res.ok) {
+        const data: any = await res.clone().json().catch(() => null);
+        const v = Number(data?.remainingImages ?? data?.remaining ?? data?.fluxRemaining);
+        if (Number.isFinite(v) && v >= 0) remaining = Math.floor(v);
+        else { const n = Number(data?.remainingNeurons ?? data?.neuronsRemaining); if (Number.isFinite(n) && n >= 0) remaining = Math.floor(n / CLOUDFLARE_IMAGE_V406.neuronsPerImage); }
+      }
+      if (remaining !== null) {
+        const today = new Date().toISOString().slice(0,10);
+        const q = fluxQuotaFromUsed(57 - Math.max(0, Math.min(57, remaining)), today, 'ponte');
+        try { localStorage.setItem(FLUX_QUOTA_KEY, JSON.stringify({ day: today, usedImages: q.usedImages, serverRemaining: q.remainingImages, serverAt: Date.now() })); } catch {}
+        try { window.dispatchEvent(new CustomEvent(FLUX_QUOTA_EVENT, { detail: q })); } catch {}
+        return q;
+      }
+    } catch { /* ponte sem endpoint de quota: reserva local rotulada */ }
+  }
+  return null;
+}
+export function validateFluxQuotaV472(): boolean { // contador-flux-real-v472 gerar decrementa, novo dia repõe, reload mantém (persistência local), fonte rotulada
+  const antes = fluxQuotaFromUsed(3, '2026-12-22'); const depois = fluxQuotaFromUsed(antes.usedImages + 1, '2026-12-22');
+  const novoDia = fluxQuotaFromUsed(0, '2026-12-23'); const ponte = fluxQuotaFromUsed(57 - 41, '2026-12-22', 'ponte');
+  const headers = { get: (n: string) => n === 'x-flux-remaining' ? '41' : null };
+  return antes.remainingImages === 54 && depois.remainingImages === 53 && novoDia.remainingImages === 57
+    && ponte.remainingImages === 41 && ponte.sourceLabel.includes('dado real da ponte')
+    && antes.sourceLabel.includes('estimativa local') && parseBridgeQuotaHeaders(headers) === 41
+    && parseBridgeQuotaHeaders({ get: () => null }) === null;
 }
 export function validateFluxQuotaV425(): boolean {
   const a = fluxQuotaFromUsed(0), b = fluxQuotaFromUsed(57), c = fluxQuotaFromUsed(10);
@@ -104,7 +148,7 @@ export async function generateCloudflareImage(
     }
     const blob = await response.blob();
     if (!blob.type.startsWith('image/') || blob.size < 1024) throw new Error('Cloudflare respondeu sem imagem utilizável.');
-    const modeloPonte = (response.headers.get('x-space-modelo') || '').toLowerCase(); if (modelo === 'sdxl' && modeloPonte !== 'sdxl') throw new Error('A ponte Cloudflare ainda não tem SDXL (respondeu sem confirmar o modelo) — atualiza o Worker space-memory-ponte com cloudflare/ponte.js v426 e tenta outra vez.'); const quota = modelo === 'sdxl' ? getFluxQuota() : recordFluxImageGenerated();
+    const modeloPonte = (response.headers.get('x-space-modelo') || '').toLowerCase(); if (modelo === 'sdxl' && modeloPonte !== 'sdxl') throw new Error('A ponte Cloudflare ainda não tem SDXL (respondeu sem confirmar o modelo) — atualiza o Worker space-memory-ponte com cloudflare/ponte.js v426 e tenta outra vez.'); const quota = modelo === 'sdxl' ? getFluxQuota() : recordFluxImageGenerated(parseBridgeQuotaHeaders(response.headers)); // contador-flux-real-v472
     return {
       imageUrl: await blobToDataUrl(blob),
       width: 1024,
