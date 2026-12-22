@@ -31,3 +31,17 @@ A fila Kaggle/SDXL ainda ia com o prompt cru, sem validação.
 - cartaz: `a cozy coffee poster scene with a steaming cup of coffee on a wooden table, warm morning light, coffee beans beside the cup, highly detailed, clear composition` + texto composto «BOM DIA» amarelo
 - anime: `a girl holding a red umbrella, main subject clearly visible in the center, in the rain, wet ground with soft reflections, anime style, cel shading, detailed illustration`
 - gato: `an orange cat, main subject clearly visible in the center, on the beach, at sunset, warm golden light, highly detailed, clear composition`
+
+## Botão visível + EN vs PT (pedido Joao 02:43)
+Opções do compositor → «✨ Melhorar/traduzir prompt» (imagem PT→EN):
+traduz o pedido atual para prompt EN sujeito-primeiro, visível e
+editável antes de enviar. Sem clutter novo no compositor.
+
+Comparação nos 4 casos: EN fica melhor nos 4 — sujeito nomeado
+primeiro em inglês (lighthouse/girl+red umbrella/orange cat/coffee
+cup), atributos colados ao nome certo, zero PT misturado. Em PT o
+FLUX perdeu/trocou o sujeito em 3 dos 4 testes reais v466 (farol
+tapado, café ausente, ave em vez de rapariga); o gato só acertou
+depois da reposição de atributos v465. Evidência: prompts EN acima,
+validados por código (validatePromptSubjectV467) sem gastar FLUX;
+prova visual final é gerar no telemóvel do Joao.
