@@ -1386,3 +1386,26 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   }
   body.kb-open .sm-menu-nav { flex: 1 1 auto; min-height: 0; }
 }
+
+/* boneco-estados-v461 + loading-simples-v461: leve, so transform/opacity;
+   respeita reduzir animacoes (html.sm-sem-animacao e prefers-reduced-motion
+   ja anulam duracoes globalmente). */
+.sm-mascot { transform-origin: 50% 85%; }
+.sm-mascot-working { animation: sm-mascot-work 1.1s ease-in-out infinite; }
+.sm-mascot-done { animation: sm-mascot-done .9s ease-in-out 2; }
+.sm-mascot-wave { transform-origin: 35px 30px; animation: sm-mascot-wave .45s ease-in-out infinite alternate; }
+.sm-mascot-key { animation: sm-mascot-key .5s ease-in-out infinite alternate; }
+.sm-mascot-key-b { animation-delay: .15s; } .sm-mascot-key-c { animation-delay: .3s; }
+@keyframes sm-mascot-work { 0%,100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-1.5px) rotate(1.5deg); } }
+@keyframes sm-mascot-done { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-3px) scale(1.06); } }
+@keyframes sm-mascot-wave { from { transform: rotate(-14deg); } to { transform: rotate(16deg); } }
+@keyframes sm-mascot-key { from { opacity: .35; } to { opacity: 1; } }
+.sm-loading-dots::after { content: ''; animation: sm-loading-dots 1.2s steps(4) infinite; }
+@keyframes sm-loading-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+/* boneco-vida-v461: idle com vida — olha lados, pisca, respira; leve */
+.sm-mascot-idle { animation: sm-mascot-idle 4.5s ease-in-out infinite; }
+.sm-mascot-eye { transform-box: fill-box; transform-origin: center; animation: sm-mascot-eyes 4.5s ease-in-out infinite; }
+.sm-mascot-working .sm-mascot-eye { animation: sm-mascot-eyes-work 1.1s ease-in-out infinite; }
+@keyframes sm-mascot-idle { 0%,100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-.8px) rotate(-2deg); } 65% { transform: translateY(0) rotate(2deg); } }
+@keyframes sm-mascot-eyes { 0%,18%,100% { transform: translateX(0) scaleY(1); } 24%,42% { transform: translateX(-1.1px) scaleY(1); } 48%,50% { transform: translateX(0) scaleY(.12); } 56%,78% { transform: translateX(1.1px) scaleY(1); } 84%,86% { transform: translateX(0) scaleY(.12); } }
+@keyframes sm-mascot-eyes-work { 0%,100% { transform: translate(0,.5px) scaleY(1); } 50% { transform: translate(.7px,.8px) scaleY(1); } }

@@ -12,6 +12,7 @@ import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from '.
 import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
+import { savePendingChat, clearPendingChat, loadPendingChat } from './services/pendingChatV461'; // pedido-pendente-v461
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -425,6 +426,16 @@ export default function App() {
   const [pendingSharedGame, setPendingSharedGame] = useState<{ name: string; scene: unknown; world?: unknown } | null>(null);
 
   const [isThinking, setIsThinking] = useState(false);
+  const [mascotDone, setMascotDone] = useState(false); // boneco-estados-v461
+  const wasThinkingRef = useRef(false);
+  useEffect(() => {
+    if (wasThinkingRef.current && !isThinking) {
+      setMascotDone(true);
+      const t = setTimeout(() => setMascotDone(false), 2000);
+      return () => clearTimeout(t);
+    }
+    wasThinkingRef.current = isThinking;
+  }, [isThinking]);
   const [thinkingStatus, setThinkingStatus] = useState('');
   const [streamingMessage, setStreamingMessage] = useState<{
     content: string;
@@ -1353,10 +1364,13 @@ export default function App() {
     }
     chatBusyRef.current = true;
     const runId = ++chatRunRef.current;
+    // pedido-pendente-v461: sobrevive a sair/voltar durante o carregamento
+    if (text.trim() && attachments.length === 0) savePendingChat({ projectId: activeProject.id, convId: activeConversation.id, text, ts: Date.now() });
     try {
       await handleSendMessageInner(text, attachments, quote, priorHistoryOverride);
     } finally {
       if (chatRunRef.current === runId) {
+        clearPendingChat();
         chatBusyRef.current = false;
         setIsThinking(false);
         setThinkingStatus('');
@@ -1364,6 +1378,33 @@ export default function App() {
       }
     }
   };
+
+  // pedido-pendente-v461: ao voltar, retoma o pedido que ficou a meio
+  const resumeTriedRef = useRef(false);
+  useEffect(() => {
+    if (resumeTriedRef.current) return;
+    resumeTriedRef.current = true;
+    const pending = loadPendingChat();
+    if (!pending) return;
+    const t = setTimeout(() => {
+      clearPendingChat();
+      setActiveProjectId(pending.projectId);
+      setProjects((prev) => prev.map((pr) => pr.id !== pending.projectId ? pr : {
+        ...pr,
+        activeConversationId: pending.convId,
+        conversations: (pr.conversations || []).map((c) => {
+          if (c.id !== pending.convId) return c;
+          const msgs = [...c.messages];
+          // remove a bolha do utilizador ja guardada para nao duplicar
+          if (msgs.length && msgs[msgs.length - 1].role === 'user' && msgs[msgs.length - 1].content === pending.text) msgs.pop();
+          return { ...c, messages: msgs };
+        }),
+      }));
+      setTimeout(() => { void handleSendMessage(pending.text, []); }, 350);
+    }, 900);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSendMessageInner = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[]) => {
     const userMessage: ChatMessage = {
@@ -3792,7 +3833,7 @@ export default function App() {
         </button>
 
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <Mascot size={24} className="shrink-0" />
+          <Mascot size={28} className="shrink-0" state={isThinking || isGeneratingImage ? 'working' : mascotDone ? 'done' : 'idle'} />
           <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
             Space Memory · {APP_VERSION_LABEL}
           </span>

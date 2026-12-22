@@ -2104,7 +2104,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               </div>
               <div className="pt-2 border-t border-white/8 flex items-center justify-between gap-2">
                 <span className="text-[11px] text-emerald-300">
-                  {streamingMessage.providerLabel} · {/Dual|crítico|sandbox|verificar|fundir|repetid|variar/i.test(thinkingStatus || '') ? thinkingStatus : 'a escrever ao vivo…'}
+                  'a escrever…'
                 </span>
                 <button
                   type="button"
@@ -2118,36 +2118,13 @@ export const ChatView: React.FC<ChatViewProps> = ({
           </div>
         ) : (
           isThinking && (
-            <div className="flex items-start">
-              <div className="rounded-2xl px-4 py-3 bg-[#0c120f] border border-emerald-400/25 w-[92%] sm:w-96 max-w-full space-y-2" data-task-steps="passos-vivos-chat-v193 fluxo-mensagem-formatacao-sem-fugas-v240">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-black text-emerald-200">⚙️ A trabalhar por passos</p>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={onStopThinking}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-white/8 hover:bg-red-500/20 text-zinc-300 hover:text-red-200 text-[11px] font-semibold"
-                    >
-                      Parar
-                    </button>
-                  </div>
-                </div>
-                <div className="grid grid-cols-5 gap-1" aria-label="Fase atual da mensagem">
-                  {MESSAGE_PHASES.map((phase, i) => { const current = phaseIndex(phaseForStatus(thinkingStatus || '')); return <div key={phase.id} className="min-w-0"><div className={`h-1 rounded-full ${i < current ? 'bg-emerald-400' : i === current ? 'bg-sky-400 animate-pulse' : 'bg-white/10'}`} /><p className={`mt-1 truncate text-[9px] font-semibold ${i === current ? 'text-sky-200' : 'text-zinc-500'}`}>{phase.label}</p></div>; })}
-                </div>
-                <p className="text-[11px] text-zinc-400">⏱️ Tempo total: {formatTaskSeconds(thinkingSeconds)} · tempo em cada passo abaixo · podes parar quando quiseres</p>
-                <ol className="space-y-1.5" aria-live="polite" aria-label="Passos da tarefa">
-                  {(liveSteps.length ? liveSteps : [{ label: 'A perceber o pedido', tool: 'Memória', startedAt: Date.now() }]).map((step, i, arr) => (
-                    <li key={`${step.label}-${i}`} className={`flex items-start gap-2 text-[12px] leading-snug ${i === arr.length - 1 ? 'text-zinc-50' : 'text-zinc-400'}`}>
-                      <span className={`mt-0.5 shrink-0 w-5 h-5 rounded-full grid place-items-center text-[10px] font-black ${i === arr.length - 1 ? 'bg-emerald-400 text-emerald-950 animate-pulse' : 'bg-emerald-400/20 text-emerald-200'}`}>{i === arr.length - 1 ? '…' : '✓'}</span>
-                      <span className="flex-1"><b>Passo {i + 1}:</b> {step.label} <span className="text-sky-300 font-semibold">· {step.tool}</span> <span className="text-amber-200 font-bold">⏱️ {formatTaskSeconds(stepSeconds(step))}</span></span>
-                    </li>
-                  ))}
-                </ol>
-                <div className="h-1 w-full rounded-full bg-white/8 overflow-hidden">
-                  <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 animate-thinking-bar" />
-                </div>
+            <div className="flex items-center gap-2.5 px-1 py-2" data-loading="loading-simples-v461" aria-live="polite" aria-label="A preparar a resposta">
+              <Mascot size={48} state="working" />
+              <div className="rounded-2xl rounded-bl-md bg-white/6 border border-white/8 px-3.5 py-2.5">
+                <p className="text-sm text-zinc-200">a pensar<span className="sm-loading-dots" /></p>
+                <div className="mt-1.5 h-1 w-28 rounded-full bg-white/8 overflow-hidden"><div className="h-full w-1/2 rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 animate-thinking-bar" /></div>
               </div>
+              <button type="button" onClick={onStopThinking} className="min-h-[36px] px-3 rounded-full bg-white/8 text-zinc-300 text-[11px] font-semibold">Parar</button>
             </div>
           )
         )}

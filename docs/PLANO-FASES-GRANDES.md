@@ -13,6 +13,11 @@ conversacional verdadeiramente sem chaves nesta app; não fingir geração.
 **Feito quando:** sem chaves, 1 toque num exemplo devolve resultado real
 com fonte/licença em segundos, tester verde, prova no Android do Joao.
 
+## Correções v461 (pedidas pelo Joao das fotos v459)
+Loading simples com boneco animado por estado (parado/a trabalhar/gesto ao
+entregar), sem cartão de passos/jargão/tempos; pedido em curso sobrevive a
+sair/voltar. Respeita «reduzir animações».
+
 ## Fase 2 — Variantes com escolha
 Gerar 2–4 variantes (quota visível antes), a pessoa escolhe, o gosto fica
 guardado e alimenta gerações seguintes.
