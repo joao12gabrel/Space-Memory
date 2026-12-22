@@ -1436,8 +1436,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
   const applySuggestion = (text: string, append = false) => {
     setInput((prev) => {
       if (!append) return text;
+      // v468: o chip junta uma frase natural, com pontuação certa.
       const clean = text.replace(/^…/, '').trim();
-      return `${prev.trim()} ${clean}`.trim();
+      const base = prev.trim();
+      if (!base) return clean;
+      return `${base}${/[.!?…]$/.test(base) ? ' ' : '. '}${clean}`;
     });
     setIdeaOpen(false);
     requestAnimationFrame(() => textareaRef.current?.focus());
@@ -2256,24 +2259,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </div>
           )}
           {ideaOpen && (
-            <div className="p-3 rounded-2xl bg-[#0e1512]/95 border border-amber-400/30 space-y-2" aria-label="Sugestões para o teu pedido">
-              <p className="text-[11px] font-semibold text-amber-300">💡 Melhorar o meu pedido</p>
-              <button type="button" onClick={() => applySuggestion(promptSuggestions.improved)} className="w-full text-left min-h-[44px] px-3 py-2 rounded-xl bg-amber-400/10 border border-amber-400/25 text-xs leading-relaxed text-zinc-100">
+            <div className="p-3 rounded-2xl bg-[#101613]/97 border border-white/12 space-y-2" aria-label="Sugestões para o teu pedido" data-sugestoes="sugestoes-chips-v468">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Melhorar o meu pedido</p>
+              <button type="button" onClick={() => applySuggestion(promptSuggestions.improved)} className="w-full text-left min-h-[44px] px-3 py-2 rounded-xl bg-white/[0.04] border border-white/10 text-[13px] leading-relaxed text-zinc-100">
                 {promptSuggestions.improved}
               </button>
-              <p className="text-[11px] font-semibold text-zinc-400">Próximos pedidos neste tema</p>
-              <div className="flex flex-wrap gap-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Próximos pedidos neste tema</p>
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
                 {promptSuggestions.nextPrompts.map((t) => (
-                  <button key={t} type="button" onClick={() => applySuggestion(t)} className="min-h-[44px] px-3 py-1.5 rounded-full bg-white/6 border border-white/10 text-[11px] text-zinc-200 text-left">{t}</button>
+                  <button key={t} type="button" title={t} onClick={() => applySuggestion(t)} className="h-9 shrink-0 max-w-[240px] truncate px-3 rounded-full bg-white/[0.04] border border-white/12 text-[12.5px] text-zinc-300 text-left">{t}</button>
                 ))}
               </div>
             </div>
           )}
 
-          {!ideaOpen && input.trim().length >= 3 && promptSuggestions.completions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 px-0.5 max-w-full" aria-label="Completar o que estás a escrever">
-              {promptSuggestions.completions.map((t) => (
-                <button key={t} type="button" onClick={() => applySuggestion(t, true)} className="min-h-[48px] px-3 py-1.5 rounded-2xl bg-amber-400/10 border border-amber-400/25 text-[11px] leading-snug text-amber-200 text-left max-w-full">{t}</button>
+          {!ideaOpen && !mentionTail && !showGalleryCommands && promptSuggestions.completions.length > 0 && (
+            <div className="flex flex-nowrap gap-1.5 px-0.5 max-w-full overflow-x-auto no-scrollbar" aria-label="Completar o que estás a escrever" data-sugestoes="sugestoes-chips-v468">
+              {promptSuggestions.completions.map((chip) => (
+                <button key={chip.label} type="button" onClick={() => applySuggestion(chip.append, true)} className="h-9 shrink-0 whitespace-nowrap px-3 rounded-full bg-white/[0.04] border border-white/12 text-[12.5px] font-medium text-zinc-300 active:bg-white/10">{chip.label}</button>
               ))}
             </div>
           )}

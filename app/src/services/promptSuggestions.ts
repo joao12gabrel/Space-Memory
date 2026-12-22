@@ -6,10 +6,14 @@ import type { ChatMessage } from '../types/spaceMemory';
 
 export type PromptIntent = 'code' | 'image' | 'research' | 'plan' | 'fix' | 'general';
 
+// v468 sugestoes-chips-v468: chip curto e discreto (rótulo) + frase natural
+// que entra no rascunho ao tocar. Nada de caixas amarelas empilhadas.
+export interface CompletionChip { label: string; append: string }
+
 export interface PromptSuggestionSet {
   intent: PromptIntent;
   improved: string;
-  completions: string[];
+  completions: CompletionChip[];
   nextPrompts: string[];
 }
 
@@ -67,16 +71,32 @@ export function buildPromptSuggestions(input: {
   const intent = detectPromptIntent(draft);
   const tema = topics[0] || input.projectName || 'este tema';
 
-  const completions: string[] = [];
+  // v468: só quando faz sentido — rascunho já com uma ideia (≥3 palavras),
+  // frase ainda aberta. «Como posso» sozinho não mostra nada: os fragmentos
+  // antigos não completavam a frase e roubavam o ecrã (foto do Joao).
+  const completions: CompletionChip[] = [];
   const d = draft.trim();
-  if (d.length >= 3) {
-    if (intent === 'code') completions.push('…para telemóvel, com botões grandes e teste em sandbox', '…sem repetir a versão anterior');
-    else if (intent === 'image') completions.push('…em formato vertical, estilo realista e luz natural', '…e guarda na galeria para editar por camadas');
-    else if (intent === 'research') completions.push('…com fontes citadas e data de consulta', '…e separa factos de suposições');
-    else if (intent === 'plan') completions.push('…em passos numerados com checklist', '…com o próximo passo para hoje');
-    else if (intent === 'fix') completions.push('…sem repetir o erro anterior, explica a causa', '…e confirma o teste no telemóvel');
-    else completions.push(`…tendo em conta o que falámos sobre ${tema}`, '…responde direto, sem repetir a pergunta');
-    if (!/[.!?…]$/.test(d)) completions.push('…passo a passo, de forma simples');
+  const words = d.split(/\s+/).filter(Boolean).length;
+  if (words >= 3 && d.length >= 12 && !/[.!?…]$/.test(d)) {
+    if (intent === 'code') completions.push(
+      { label: 'Para telemóvel', append: 'Funciona no telemóvel, com botões grandes, e testa em sandbox antes de mostrar.' },
+      { label: 'Sem repetir o anterior', append: 'Não repitas a versão anterior.' });
+    else if (intent === 'image') completions.push(
+      { label: 'Vertical · realista', append: 'Formato vertical, estilo realista e luz natural.' },
+      { label: 'Guardar na galeria', append: 'Guarda na galeria para eu editar depois.' });
+    else if (intent === 'research') completions.push(
+      { label: 'Com fontes', append: 'Cita as fontes com data de consulta.' },
+      { label: 'Factos vs suposições', append: 'Separa factos de suposições.' });
+    else if (intent === 'plan') completions.push(
+      { label: 'Passos numerados', append: 'Entrega em passos numerados com checklist.' },
+      { label: 'Próximo passo hoje', append: 'Diz o próximo passo concreto para hoje.' });
+    else if (intent === 'fix') completions.push(
+      { label: 'Explica a causa', append: 'Explica a causa exata e não repitas o erro anterior.' },
+      { label: 'Confirma o teste', append: 'Confirma como testaste a correção no telemóvel.' });
+    else completions.push(
+      { label: 'Passo a passo', append: 'Responde passo a passo, de forma simples.' },
+      { label: 'Resposta direta', append: 'Responde direto, sem repetir a pergunta.' },
+      { label: 'Com um exemplo', append: 'Dá um exemplo prático que eu possa usar já.' });
   }
 
   const lastAssistant = [...input.messages].reverse().find((m) => m.role === 'assistant');
@@ -91,8 +111,22 @@ export function buildPromptSuggestions(input: {
   return {
     intent,
     improved: improvePrompt(draft, input.projectName || '', topics),
-    completions: Array.from(new Set(completions)).slice(0, 3),
+    completions: completions.filter((c, i) => completions.findIndex((x) => x.label === c.label) === i).slice(0, 3),
     nextPrompts,
   };
 }
 export const PROMPT_SUGGESTIONS_MARKER = 'prompt-suggestions-v109 lâmpada contextual';
+
+// v468: prova por código — rascunho curto não mostra chips; ideia completa
+// mostra chips curtos sem reticências nem fragmentos a meio da frase.
+export function validatePromptSuggestionsV468(): boolean {
+  const curto = buildPromptSuggestions({ draft: 'Como posso', messages: [] });
+  const ideia = buildPromptSuggestions({ draft: 'como posso organizar as minhas notas', messages: [] });
+  const imagem = buildPromptSuggestions({ draft: 'cria um gato', messages: [] });
+  const fechada = buildPromptSuggestions({ draft: 'Explica-me isto por favor.', messages: [] });
+  return curto.completions.length === 0
+    && fechada.completions.length === 0
+    && ideia.completions.length >= 2
+    && ideia.completions.every((c) => c.label.length <= 24 && !c.label.includes('…') && /[.!?]$/.test(c.append))
+    && imagem.completions.some((c) => c.label.includes('Vertical'));
+}
