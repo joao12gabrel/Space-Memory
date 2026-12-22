@@ -1450,3 +1450,28 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .sm-menu-drawer p, .sm-menu-drawer span { font-size: 13px !important; }
   .sm-gallery-toolbar button, .sm-videos button { font-size: 14.5px !important; }
 }
+
+/* legibilidade-paisagem-v464: fotos v463 do Joao — deitado estava
+   tudo muito pequeno, quase nao se via. Causas: escala adaptativa
+   0.70 no ecra dele E a regra .sm-app-main p (15.5px, v463) por cima
+   do texto do chat (19px, v455) = ~11px visiveis. Correcao:
+   escala 0.82-0.95 no JS (App.tsx) e tamanhos internos legiveis
+   aqui no fim da cascata. Conteudo rola, nada corta; retrato intacto. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  html { font-size: 16px; }
+  .sm-app-main { font-size: 16.5px; }
+  .sm-app-main p { font-size: 16.5px !important; line-height: 1.5 !important; }
+  .sm-chat-message p, .sm-chat-message li { font-size: 19px !important; line-height: 1.55 !important; }
+  .sm-app-main button { font-size: 15.5px !important; }
+  .sm-app-header .font-display { font-size: 18px !important; }
+  .sm-chat-header button span span:first-child { font-size: 17px !important; }
+  .sm-chat-header button span span:last-child { font-size: 13.5px !important; }
+  .sm-app-nav button { font-size: 13.5px; }
+  .sm-composer-input { font-size: 18px !important; }
+  .sm-composer-input::placeholder { font-size: 15.5px; }
+  .sm-chat-message button, .sm-chat-message summary,
+  .sm-chat-message details span, .sm-chat-message details p,
+  .sm-chat-message details a { font-size: 14.5px !important; }
+  .sm-menu-drawer button { font-size: 16px !important; }
+  .sm-menu-drawer p, .sm-menu-drawer span { font-size: 14px !important; }
+}

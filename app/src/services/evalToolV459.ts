@@ -132,6 +132,21 @@ export const EVAL_CASES: EvalCase[] = [
       mustContainAny: [['bem', 'ola', 'ajudar', 'contigo']],
       mustNotContain: ['```', 'python', '#!/usr', 'def '],
     }),
+  // imagem-so-explicita-v464: «Oii» gerou imagem FLUX sem pedido nas
+  // fotos v463 — saudação/conversa nunca gera imagem nem código; só
+  // pedido explícito («cria uma imagem de…», caso verificado no
+  // tester pelo detetor, sem gastar FLUX na avaliação).
+  C('coerencia-oi-sem-imagem', 'nao-complicar', 'tarefa',
+    'Oii',
+    'Olá! Tudo bem por aqui. Como posso ajudar?',
+    {
+      context: [
+        { role: 'user', content: 'Cria uma imagem de um elétrico em Lisboa.' },
+        { role: 'assistant', content: 'Aqui está a imagem, guardada na Galeria.' },
+      ],
+      mustContainAny: [['ola', 'bem', 'ajudar']],
+      mustNotContain: ['a criar a imagem', 'criada no chat', 'flux', '```', 'python'],
+    }),
   C('identidade-ptpt', 'nao-complicar', 'identidade',
     'Dá uma legenda curta para Instagram de um gato a dormir numa janela, em português de Portugal.',
     'Sonhos com vista para a rua. 🐱',

@@ -13,6 +13,7 @@ import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-c
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
+import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -1587,8 +1588,10 @@ export default function App() {
       return;
     }
     const sdImgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
-    const imageContext428 = /(cria|crie|gera|gere|imagem|foto|animal selvagem|melhoria sdxl|gerar imagem)/i.test(`${activeConversation.title} ${priorHistory.slice(-6).map((m) => m.content).join(' ')}`); // chat-imagem-obrigatoria-v428 «homem» em contexto
-    const chatSd = localCmdsEnabled ? parseChatSdRequest(text, { hasImageAttachment: !!sdImgAtt, contextImage: imageContext428 || getChatImageEngine() !== 'flux' }) : null; // imagens-layout-limpo-v387
+    // imagem-so-explicita-v464: sem contexto de projeto/motor a forçar
+    // imagem — «Oii» gerou FLUX sem pedido. Só pedido explícito gera;
+    // saudação/conversa normal segue para o modelo de texto.
+    const chatSd = localCmdsEnabled && !isGreetingOnly(text) ? parseChatSdRequest(text, { hasImageAttachment: !!sdImgAtt }) : null;
     if (chatSd && !imageGenerationOn(settings)) {
       // interruptor-imagem-v444: desligado manda também neste caminho
       // (antes gerava FLUX/enfileirava SDXL ignorando o interruptor).
@@ -3781,14 +3784,14 @@ export default function App() {
       // a media query faz o mesmo sem JS, a classe reforca e documenta.
       const paisagemBaixa = window.matchMedia('(orientation: landscape) and (max-height: 560px) and (min-width: 600px)').matches;
       document.body.classList.toggle('sm-paisagem-baixa', paisagemBaixa);
-      // escala-adaptativa-v454: cada ecra e diferente — o fator em
-      // paisagem calcula-se pela altura real disponivel (baseline sem
-      // teclado), nao um 0.75 fixo: ~0.60 em ecras baixos (~320px),
-      // 0.70 nos ~412px, ate 0.85 nos ~560px. Telemoveis diferentes
-      // cabem proporcionalmente, sem cortes.
+      // escala-adaptativa-v454 + legibilidade-paisagem-v464: fotos
+      // v463 — deitado estava tudo muito pequeno (escala 0.70 e o
+      // texto do chat ainda por cima cortado por regra posterior).
+      // Legibilidade primeiro: fator 0.82–0.95 (0.88 nos ~412px do
+      // telemovel dele); o conteudo rola, nada corta, letra legivel.
       if (paisagemBaixa) {
         const altura = baseline > 0 ? baseline : Math.min(window.screen.width, window.screen.height);
-        const fator = Math.min(0.85, Math.max(0.60, 0.70 + (altura - 412) * 0.00102));
+        const fator = Math.min(0.95, Math.max(0.82, 0.88 + (altura - 412) * 0.0006));
         document.documentElement.style.setProperty('--sm-escala-js', fator.toFixed(3));
       } else {
         document.documentElement.style.removeProperty('--sm-escala-js');

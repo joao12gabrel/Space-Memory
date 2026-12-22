@@ -181,9 +181,16 @@ export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: b
     // «faz um elétrico em Lisboa» também é imagem (nunca jogo/vídeo/texto).
     || (new RegExp(`^(por favor[, ]*)?${VERB}\\s+(um|uma|o|a)\\s+.{2,}`, 'i').test(t)
       && !/\b(jogo|v[íi]deo|texto|hist[óo]ria|poema|m[úu]sica|site|app|aplica[çc][ãa]o|projeto|conversa|lista|plano|mapa|c[óo]digo|programa|explica[çc][ãa]o|resumo|pergunta|prompt|dica)\b/i.test(t));
-  const contextSubject = !!opts?.contextImage && t.split(/\s+/).length <= 10 && !/[?!.]$/.test(t)
-    && !/^(ol[áa]|oi|bom dia|boa tarde|boa noite|obrigad\w*|ok|sim|n[ãa]o|fixe|n[ãa]o fixe|continua|explica|porqu[eê]|como|o que|qual|quando|onde|quem)\b/i.test(t);
-  if (!explicit && !natural && !contextSubject) return null;
+  // imagem-so-explicita-v464: fotos Joao v463 — disse «Oii» num projeto
+  // «Imagens IA» e a app gerou imagem FLUX sem pedido (gastou quota).
+  // Causa: o «sujeito curto em contexto de imagem» (v428) tratava
+  // qualquer mensagem curta como prompt, e «Oii» escapava à lista de
+  // saudações (oi+\b não casa). Regra nova, na raiz: imagem no chat
+  // SÓ com pedido explícito (cria/gera/faz uma imagem de… / imagem
+  // de… / edição com foto anexada). Conversa normal e saudação nunca
+  // geram imagem nem código — contexto de projeto/motor não manda.
+  void opts?.contextImage;
+  if (!explicit && !natural) return null;
   const prompt = clean(t.replace(new RegExp(`^(por favor[, ]*)?${VERB}\\s+`, 'i'), '')
     .replace(/^(quero|queria)\s+(ver\s+)?/i, '')
     .replace(/^(uma\s+|um\s+)?(imagem|foto|ilustra[çc][ãa]o|desenho)\s+(no|com|pelo|em|de|do|da|:)?\s*/i, '')
@@ -354,7 +361,10 @@ export function validateChatImageV428(): boolean {
     && parseChatSdRequest('imagem de um homem simples')?.prompt.includes('homem') === true
     && parseChatSdRequest('cria um gato com o FLUX')?.prompt.includes('gato') === true
     && parseChatSdRequest('gera uma imagem com SDXL de uma banana')?.prompt.includes('banana') === true
-    && parseChatSdRequest('homem', { contextImage: true })?.prompt === 'homem'
+    && parseChatSdRequest('homem', { contextImage: true }) === null // imagem-so-explicita-v464
+    && parseChatSdRequest('Oii', { contextImage: true }) === null
+    && parseChatSdRequest('oi', { contextImage: true }) === null
+    && parseChatSdRequest('cria uma imagem de um gato')?.prompt.includes('gato') === true
     && parseChatSdRequest('homem') === null
     && parseChatSdRequest('obrigado', { contextImage: true }) === null
     && parseChatSdRequest('crie um jogo de tiros') === null
