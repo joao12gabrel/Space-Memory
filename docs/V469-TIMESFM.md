@@ -146,3 +146,32 @@ com checklist local claramente rotulada — nunca finge três IAs.
    motivos por segmento e variantes A/B para o Joao escolher.
 4. Registo de validações: ideia, críticas, decisão do Joao e
    resultado depois — para aprender que conselhos acertaram.
+
+## Memória por janela/projeto (memoria-janela-v469)
+Visão do Joao: cada conversa/projeto X/Y guarda contexto,
+preferências e estado do trabalho; ao voltar ao projeto a IA lembra
+sem perguntar outra vez — respostas mais rápidas e certas. O Modo
+Validar ajuda anti-alucinação/raciocínio só nos complexos, sem tornar
+o chat lento.
+
+Desenho implementado (leve, local, sem custo):
+- Por janela (projeto+conversa), neste telemóvel: preferências e
+  decisões detetadas nas frases da pessoa («prefiro…», «nunca…»,
+  «decidimos…»), temas recentes, último pedido e nº de pedidos.
+  Nunca guarda segredos (filtro existente).
+- Resumo automático curto injetado como contexto só dessa janela
+  nas respostas do chat — a frase nova da pessoa manda sobre o
+  resumo. Conversa simples não chama modelo extra: não abranda.
+- «O que lembras deste projeto?» mostra a memória da janela.
+- Separação: memória da janela ≠ memória geral da pessoa ≠ diário
+  exato de projeto (v238) — cada uma com o seu âmbito.
+
+### Fases seguintes
+1. Resumo por modelo (grátis) ao fechar conversa longa: estado,
+   pendentes e próximo passo, editável/apagável pela pessoa.
+2. Preferências por projeto visíveis nas Definições (ver, corrigir,
+   apagar por janela) e exportação no backup.
+3. Recuperação semântica só dentro do projeto (embeddings locais)
+   para projetos grandes, com fontes/datas do que foi dito.
+4. Modo Validar a usar a memória da janela como prova: criticar
+   contra decisões/preferências guardadas, assinalando contradições.

@@ -16,6 +16,7 @@ import { parseForecastRequest, forecastReply } from './services/forecastV469'; /
 import { parseSportsRequest, sportsReply } from './services/sportsAnalysisV469'; // analise-desportiva-v469
 import { parseFocusedRequest, focusedQuery, formatFocusedReply } from './services/focusedResearchV469'; // pesquisa-focada-v469
 import { parseCouncilRequest, formatCouncilReply, simulateProfiles, LOCAL_CHECKLIST } from './services/councilV469'; // modo-validar-v469
+import { updateWindowMemory, getWindowMemory, windowMemoryContext, parseWindowRecall, windowRecallReply } from './services/windowMemoryV469'; // memoria-janela-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
 import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenceV465'; // coerencia-v465
@@ -1435,6 +1436,18 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Segurança · filtro local v458', content: chatRefusal,
+      }]);
+      return;
+    }
+    // memoria-janela-v469: cada janela/projeto guarda contexto,
+    // preferências e estado neste telemóvel; ao voltar, lembra sem
+    // perguntar outra vez. Leve e local — chat simples não abranda.
+    updateWindowMemory(projectId, convId, currentProject.name || 'Projeto', text);
+    if (parseWindowRecall(text)) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Memória da janela · local v469',
+        content: windowRecallReply(getWindowMemory(projectId, convId), currentProject.name || 'Projeto'),
       }]);
       return;
     }
@@ -3082,13 +3095,17 @@ export default function App() {
     setThinkingStatus(settings.reasoningMode === 'super' ? 'Passo 1 · Super raciocínio: a analisar o pedido (Memória + Gemini/Gemma)…' : settings.reasoningMode === 'basic' ? 'Passo 1 · A perceber o pedido (Memória)…' : 'Passo 1 · A perceber o pedido e o contexto (Memória)…'); // passos-vivos-chat-v193
     setStreamingMessage(null);
 
-    const scopedRules = updatedRules.filter(
+    const windowCtx = windowMemoryContext(getWindowMemory(projectId, convId)); // memoria-janela-v469
+    const scopedRulesBase = updatedRules.filter(
       (r) =>
         r.active &&
         (r.scope === 'general' ||
           (r.scope === 'project' && r.projectId === projectId) ||
           (r.scope === 'chat' && r.chatId === convId))
     );
+    const scopedRules = windowCtx
+      ? [...scopedRulesBase, { id: 'memoria-janela-v469', text: windowCtx, scope: 'project' as const, projectId, active: true, source: 'auto' as const, createdAt: Date.now() }]
+      : scopedRulesBase;
 
     pendingLocalRef.current = {
       projectId,

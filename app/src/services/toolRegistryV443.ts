@@ -176,6 +176,13 @@ export const TOOL_REGISTRY: ToolContract[] = [
               f('termometro', 'texto', false, 'Interesse estimado com motivos, rotulado')],
   },
   {
+    name: 'memoria.janela', title: 'Memória desta janela/projeto',
+    description: 'Contexto, preferências, decisões e estado guardados localmente por conversa/projeto; ao voltar, a IA lembra sem perguntar outra vez. Só neste telemóvel, nunca segredos.',
+    source: 'services/windowMemoryV469.ts', permission: 'livre', network: false, reversible: true,
+    inputs: [f('projetoId', 'texto', true, 'Projeto/janela')],
+    outputs: [f('resumo', 'texto', true, 'Resumo curto da memória da janela')],
+  },
+  {
     name: 'segredos.expor', title: 'Mostrar chaves/tokens',
     description: 'PROIBIDO: nenhuma ferramenta mostra, envia ou regista o valor de chaves, senhas ou tokens (incl. RENDER_TOKEN). Só o nome pode aparecer.',
     source: 'services/keyVault.ts', permission: 'proibido', network: false, reversible: false,
