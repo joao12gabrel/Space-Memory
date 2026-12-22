@@ -158,6 +158,15 @@ export const TOOL_REGISTRY: ToolContract[] = [
               f('fontes', 'lista-texto', true, 'URLs das fontes usadas')],
   },
   {
+    name: 'dados.pesquisa_focada', title: 'Pesquisa focada por assunto',
+    description: 'Identifica o assunto (futebol, produto/preço em Portugal, comida, tecnologia, viagem; foto anexada entra na identificação) e pesquisa focada nesse domínio com fontes visíveis. Nunca inventa preços nem resultados.',
+    source: 'services/focusedResearchV469.ts', permission: 'confirmacao', network: true, reversible: true,
+    inputs: [f('pedido', 'texto', true, 'O que pesquisar', { maxLength: 300 }),
+             f('foto', 'imagem', false, 'Foto do produto/assunto a identificar')],
+    outputs: [f('resposta', 'texto', true, 'Resposta só com o que as fontes dizem'),
+              f('fontes', 'lista-texto', true, 'URLs das fontes usadas')],
+  },
+  {
     name: 'segredos.expor', title: 'Mostrar chaves/tokens',
     description: 'PROIBIDO: nenhuma ferramenta mostra, envia ou regista o valor de chaves, senhas ou tokens (incl. RENDER_TOKEN). Só o nome pode aparecer.',
     source: 'services/keyVault.ts', permission: 'proibido', network: false, reversible: false,

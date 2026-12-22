@@ -14,6 +14,7 @@ import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nos
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
 import { parseForecastRequest, forecastReply } from './services/forecastV469'; // previsao-timesfm-v469
 import { parseSportsRequest, sportsReply } from './services/sportsAnalysisV469'; // analise-desportiva-v469
+import { parseFocusedRequest, focusedQuery, formatFocusedReply } from './services/focusedResearchV469'; // pesquisa-focada-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
 import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenceV465'; // coerencia-v465
@@ -1463,6 +1464,40 @@ export default function App() {
           id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
           providerLabel: reply.providerLabel, content: reply.content,
           suggestions: ['resultados recentes do Benfica', 'tendência de golos: 2, 1, 3, 0, 2, 2'],
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+    // pesquisa-focada-v469: assunto identificado (futebol, produto/
+    // preço PT, comida, tecnologia, viagem) -> pesquisa focada com
+    // fontes visíveis. Foto anexada: visão identifica primeiro (chave
+    // da pessoa); sem identificação não inventa produto nem preço.
+    const focusedImg = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+    const focusedReq = !isGreetingOnly(text) ? parseFocusedRequest(text, !!focusedImg) : null;
+    if (focusedReq) {
+      setIsThinking(true); setThinkingStatus('🔎 A identificar o assunto e pesquisar focado…');
+      try {
+        let identified: string | undefined;
+        if (focusedReq.needsIdentification && focusedImg?.dataUrl) {
+          const vis = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 16000,
+            system: 'Identifica o produto/assunto principal da foto em português, numa linha curta com marca/modelo só se estiverem visíveis. Se não tiveres a certeza, diz «não tenho a certeza» e descreve genericamente. Nunca inventes marca, modelo nem preço.',
+            user: text, imageDataUrl: focusedImg.dataUrl }).catch(() => null);
+          identified = vis?.text?.trim().split('\n')[0].slice(0, 120) || undefined;
+          if (!identified) {
+            mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+              id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+              providerLabel: 'Pesquisa focada · foto v469',
+              content: '📷 Recebi a foto, mas sem modelo de visão disponível agora (chave Google nas Definições) não consigo identificar o produto — e não vou inventar. Diz-me o nome do produto e pesquiso o preço em Portugal com fontes.',
+            }]);
+            return;
+          }
+        }
+        const found = await searchWebWithSources(focusedQuery(focusedReq, identified), settings);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Pesquisa focada · com fonte v469',
+          content: formatFocusedReply(focusedReq, found.sources, identified, found.note),
+          suggestions: ['quanto custa isto em Portugal?', 'pesquisa receita de bacalhau'],
         }]);
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;

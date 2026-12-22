@@ -90,3 +90,36 @@ Nenhuma conta nem chave nova foi ligada; isto é só o mapa:
 Antes de ligar qualquer uma: confirmar licença, limites e se o uso
 (comercial futuro incluído) é permitido; chave só nas Definições da
 pessoa, nunca no código/chat.
+
+## Bibliotecas de pesquisa por assunto (pesquisa-focada-v469)
+Classificador simples de assunto no chat: futebol/resultados,
+produto/preço em Portugal, comida/receita, tecnologia, viagem.
+Pedido de pesquisa/preço/receita (ou foto + «o que é isto/quanto
+custa») dispara pesquisa focada nesse domínio (query com termos do
+domínio, ex.: «preço Portugal comprar loja €») usando a pesquisa web
+existente, com fontes visíveis (título, excerto, link, data). Foto
+anexada: a visão (chave Google da pessoa) identifica produto/assunto
+primeiro; sem visão disponível diz isso e pede o nome — nunca inventa
+marca, modelo, preço nem resultado. Preço só vale o que a fonte
+mostra, na data dela.
+
+Casino (roleta, bacará, fantan, cartas, slots): estudar sim —
+probabilidades, margem da casa e porque é que estratégias conhecidas
+não mudam a média; prometer previsão nunca: sorte independente,
+nada garantido, sem sistemas de aposta, demo sem dinheiro real.
+
+### Fases seguintes (documentado, não ligado)
+1. Bibliotecas por domínio com fontes próprias verificadas:
+   desporto (football-data.org/API-Football/TheSportsDB, licença e
+   limites confirmados), preços PT (comparadores com termos claros),
+   comida (datasets de receitas com licença), tecnologia (fichas
+   técnicas), viagem (horários oficiais). Chave só da pessoa, nas
+   Definições; nada de contas novas criadas pela app.
+2. Identificação por foto mais forte: OCR de etiquetas/códigos de
+   barras no aparelho + visão, com confirmação da pessoa antes de
+   pesquisar preço.
+3. Séries guardadas por assunto (forma da equipa, preço do produto
+   ao longo do tempo) a alimentar a previsão TimesFM/local com
+   histórico real recolhido com fonte e data.
+4. Alertas honestos (preço baixou, jogo amanhã) só com dados de
+   fonte e consentimento; nunca promessas de ganho.

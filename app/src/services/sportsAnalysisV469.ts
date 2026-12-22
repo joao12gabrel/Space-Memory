@@ -16,7 +16,7 @@ export interface SportsRequest {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const CASINO = /\b(roleta|blackjack|bacara|baccarat|slot|slots|casino|betano|aposta|apostas|apostar)\b|sistema\s+de\s+aposta|prever\s+(a\s+)?(roleta|cartas)|cartas?\s+(do\s+)?casino/;
+const CASINO = /\b(roleta|blackjack|bacara|baccarat|fantan|fan tan|slot|slots|casino|betano|aposta|apostas|apostar)\b|sistema\s+de\s+aposta|prever\s+(a\s+)?(roleta|cartas)|cartas?\s+(do\s+)?casino/;
 const SPORTS = /\b(resultado|resultados|estatistica|estatisticas|classificacao|forma\s+recente|ultimos\s+jogos|golos|futebol|equipa|equipas|jogo|jogos|confronto|quem\s+ganha|probabilidade)\b/;
 
 export function parseSportsRequest(text: string): SportsRequest | null {
@@ -47,11 +47,15 @@ export function formatSportsReply(req: SportsRequest, sources: WebSource[], note
   return `🏟️ **Dados reais com fonte** (só afirmo o que está nas fontes):\n\n${lines.join('\n\n')}${trend}\n\nSe alguma fonte estiver desatualizada, abre o link e confirma a data antes de confiar.`;
 }
 
+export const CASINO_STUDY_REPLY =
+  '🎲 Estudar sim, prometer previsão não. Roleta, bacará, fantan, cartas e slots são **sorte independente**: cada jogada não depende das anteriores e a casa tem sempre uma pequena vantagem matemática (margem da casa).\n\nEstratégias conhecidas (dobrar após perder, apostar sempre no mesmo, seguir padrões da foto/histórico) mudam o ritmo e o tamanho das oscilações, mas **não mudam a média** — a longo prazo a margem da casa ganha. Nada garantido, nunca.\n\nSe quiseres, analiso contigo as probabilidades exatas de cada aposta e simulo em modo demo (sem dinheiro real) para veres a matemática a funcionar.';
+
 export type SportsSearchFn = (query: string) => Promise<{ sources: WebSource[]; note?: string }>;
 
 export async function sportsReply(req: SportsRequest, search: SportsSearchFn): Promise<{ content: string; providerLabel: string }> {
   if (req.kind === 'casino') {
-    return { content: CASINO_HONEST_REPLY, providerLabel: 'Análise · sorte independente v469' };
+    const study = /estrategia|estudar|como funciona|probabilidade|vantagem|margem/i.test(req.query);
+    return { content: study ? CASINO_STUDY_REPLY : CASINO_HONEST_REPLY, providerLabel: 'Análise · sorte independente v469' };
   }
   const { sources, note } = await search(`${req.query} resultados recentes estatísticas`);
   return {
@@ -79,6 +83,8 @@ export function validateSportsV469(): boolean {
     && CASINO_HONEST_REPLY.includes('Não crio sistemas de aposta')
     // Sem fonte: proibido afirmar resultado — só pede dados.
     && semFonte.includes('não invento resultados')
+    && parseSportsRequest('estratégia de fantan, como funciona?')?.kind === 'casino'
+    && CASINO_STUDY_REPLY.includes('Nada garantido')
     && !/\b\d+\s*[-–x]\s*\d+\b/.test(semFonte)
     && comFonte.includes('https://example.com/jogo')
     && comFonte.includes('nunca certeza');
