@@ -176,6 +176,13 @@ export const TOOL_REGISTRY: ToolContract[] = [
               f('termometro', 'texto', false, 'Interesse estimado com motivos, rotulado')],
   },
   {
+    name: 'dados.probabilidades', title: 'Probabilidades e matemática (exata)',
+    description: 'Calculadora local exata sem modelo: odds decimais ↔ probabilidade implícita, margem da casa (overround), probabilidade justa, valor esperado EV, Kelly fracionado com aviso de risco, combinadas, binomial/Poisson, percentagens/médias/desvio — contas passo a passo em pt-PT. Análise ao vivo só com fonte+hora; sem dados fiáveis diz honestamente. Garantia de ganho nunca.',
+    source: 'services/probabilityV470.ts', permission: 'livre', network: false, reversible: true,
+    inputs: [f('pedido', 'texto', true, 'Odds/números a calcular (ex.: odds 1.90 e 1.90)', { maxLength: 300 })],
+    outputs: [f('calculo', 'texto', true, 'Contas passo a passo com resultado exato')],
+  },
+  {
     name: 'memoria.janela', title: 'Memória desta janela/projeto',
     description: 'Contexto, preferências, decisões e estado guardados localmente por conversa/projeto; ao voltar, a IA lembra sem perguntar outra vez. Só neste telemóvel, nunca segredos.',
     source: 'services/windowMemoryV469.ts', permission: 'livre', network: false, reversible: true,

@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-20T21:21:13.280Z",
-  "version": "v456",
-  "pass": 268,
+  "at": "2026-12-22T14:34:02.480Z",
+  "version": "v470",
+  "pass": 386,
   "fail": 0,
   "results": [
     {
@@ -260,6 +260,51 @@
       "detail": ""
     },
     {
+      "name": "Primeiro resultado sem chaves v460",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Coerencia saudacao topo boneco v462",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Topo menu legibilidade v463",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagem so explicita + legibilidade paisagem v464",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Coerencia convidado sem chaves + atributos v465",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Guarda sem chaves ollama defeito scroll imagem v466",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sujeito primeiro EN texto so pedido v467",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sugestoes chips discretos v468",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Loading simples boneco pedido pendente v461",
+      "ok": true,
+      "detail": ""
+    },
+    {
       "name": "Refinamento cena sem heranca confianca v314",
       "ok": true,
       "detail": ""
@@ -322,7 +367,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v456"
+      "detail": "v470"
     },
     {
       "name": "Blueprint manda cena v253",
@@ -1341,6 +1386,551 @@
     },
     {
       "name": "Horizontal todas paginas fluxo cobra v249",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "XSS CSP cofre token pessoa v243",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Horizontal cheats projetos remix v245",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Gerar mapa vida texturas sem placeholder v301",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Velocidade viva deslizar natural vida aberta voxel chunks v303",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa SerpApi IA HUD essencial aprende v302",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Referencias visuais genero comparacao cena v306",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SerpApi pesquisa fontes v289",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Etiquetas contagens perguntas Minecraft futebol v290",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Híbrido Minecraft futebol cena controlos fontes v291",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Rotulos ambiente real sobrevivencia ondas sem perguntas v295",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "IA Super confianca verificada v296",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Snapshot rollback hibrido v294",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Arena FPS mapa genero hibrido v293",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Híbrido triplo Minecraft futebol shooter v292",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Minecraft futebol negacoes v288",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Hibrido visual codigo sugestoes um clique v287",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Kart plataformas futebol camara HUD v286",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesca cabecalho/fontes v285",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Blueprint sem heranca + feedback + Knight ranking v284",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Texturas objeto personagem genero v320",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SerpApi usar mais orcamento estudo v322",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Dessincronia chat estudio correcao projeto v321",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Regras categoria aprendizagem permanente v319",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Painel Studio essencial sem duplicados v307",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho app inteira v330",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Terror/esconde visual v332",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Voxel/Minecraft câmara+cenário v333",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fluxos menus correção v351",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cena limpa género v352",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Enquadramento HUD placas v355",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Aba Videos modelos abertos v357",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos design notebook v359",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos miniatura retencao v360",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem Jogo foco video v358",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fluidez FPS adaptativa v356",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Orcamento cena telemovel v354",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Identidade capacidades chat v353",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Menus pesquisa botoes chat v335",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Responsivo Android v334",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho manual casa v331",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contrato genero autoridade local hash cascata v329",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Completar contorno fundo v328",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Falhas visuais vista escala placas camara v327",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Imagens chat texto v326",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Fontes dados jogos auditadas v324",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Base dados jogos referencias vida assets v323",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Coerencia chat datasets v408",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat A/B Dual preferencia v409",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "PDF pesquisa fontes v410",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sandbox multi design rapido v411",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Preferencias projeto v412",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RENDER_TOKEN igual v414",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria selecionar autoimport v415",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat motor imagem sem botao PDF v416",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Tres modos fila Kaggle limpo v417",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Segunda opiniao AB automatico v418",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Design system profissional v419",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Falhas browser v420",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Composer landscape menus v421",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Composer lateral pequeno v422",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Portrait galeria videos desenho continuar v423",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat retry rotas ocupados v424",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SDXL aluno junto FLUX v426",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contador FLUX restantes custo v425",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "SDXL Galeria melhorar v427",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat imagem obrigatoria v428",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Feedback video chat v429",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat melhorias v430",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Seguranca CSP cache export v431",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Contas opcionais feedback coletivo v432",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pagina login entrada v433",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Backend real visitas admin v434",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Botao Entrar topo sem campos tecnicos v435",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Entrar topo email verificado antiabuso v436",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Recuperar conta nova senha v437",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Texto design ortografia v440",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Definicoes por intencao + acessibilidade v442",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estados vazios ensinam + acao v442",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "MCP registo ferramentas v443",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RENDER_TOKEN intacto v443",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RENDER_TOKEN intacto v442",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Interruptor imagem honesto v444",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "RENDER_TOKEN unico v444",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Guardado visivel v444",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Sem residuos Z-Image SDfr nas Definicoes v444",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Correcao visual mobile v445",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paisagem telemovel v446",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cabecalho safe-area v447",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paisagem rail fixa v448",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Escala paisagem v449",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paisagem forte v450",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Paisagem uniforme v451",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Encaixe paisagem v452",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Teclado paisagem v453",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Escala adaptativa v454",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Correcoes v455",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Microfone junto enviar v456",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Botoes galeria juntos v457",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Filtro conteudo imagens v458",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Avaliacao nossa v459",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Previsao TimesFM v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Previsao sem dados nao inventa v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Analise desportiva com fonte v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Casino sorte independente v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pesquisa focada por assunto v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Casino estudar sem prometer v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Modo Validar conselho v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Memoria por janela v469",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Probabilidades matematica exata v470",
       "ok": true,
       "detail": ""
     }

@@ -16,6 +16,7 @@ import { parseForecastRequest, forecastReply } from './services/forecastV469'; /
 import { parseSportsRequest, sportsReply } from './services/sportsAnalysisV469'; // analise-desportiva-v469
 import { parseFocusedRequest, focusedQuery, formatFocusedReply } from './services/focusedResearchV469'; // pesquisa-focada-v469
 import { parseCouncilRequest, formatCouncilReply, simulateProfiles, LOCAL_CHECKLIST } from './services/councilV469'; // modo-validar-v469
+import { parseProbabilityRequest, probabilityChatReply } from './services/probabilityV470'; // probabilidades-v470
 import { updateWindowMemory, getWindowMemory, windowMemoryContext, parseWindowRecall, windowRecallReply } from './services/windowMemoryV469'; // memoria-janela-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
@@ -1487,6 +1488,23 @@ export default function App() {
           providerLabel: voices.length ? 'Modo Validar · conselho v469' : 'Modo Validar · checklist local v469',
           content: formatCouncilReply(councilReq.idea, voices.length ? voices : LOCAL_CHECKLIST, simulation),
           suggestions: ['valida isto: ', 'simula 30 perfis para testar o preço: '],
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
+      return;
+    }
+    // probabilidades-v470: matemática exata local (odds, margem, EV,
+    // Kelly, binomial/Poisson) ANTES da análise desportiva; ao vivo só
+    // com fonte+hora, sem dados fiáveis diz honestamente; garantia de
+    // ganho recusada sem moralizar. Saudação não dispara.
+    const probReq = attachments.length === 0 && !isGreetingOnly(text) ? parseProbabilityRequest(text) : null;
+    if (probReq) {
+      setIsThinking(true); setThinkingStatus(probReq.kind === 'ao-vivo' ? '📡 A procurar dados ao vivo com fonte…' : '🧮 A fazer as contas passo a passo…');
+      try {
+        const reply = await probabilityChatReply(probReq, (q) => searchWebWithSources(q, settings));
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: reply.providerLabel, content: reply.content,
+          suggestions: ['odds 1.90 e 1.90, qual é a margem da casa?', 'probabilidade 60%, odd 1.90, banca 100'],
         }]);
       } finally { setIsThinking(false); setThinkingStatus(''); }
       return;

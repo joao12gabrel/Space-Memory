@@ -1,6 +1,6 @@
-# Teste Space Memory v166
+# Teste Space Memory v470
 
-✅ 217 · ❌ 0
+✅ 386 · ❌ 0
 
 - ✅ Videos estudio composer v367
 - ✅ Imagens layout limpo v387
@@ -53,6 +53,15 @@
 - ✅ Imagem chat candidatas v339
 - ✅ Falhas telemovel v338
 - ✅ Menu lateral profissional v336
+- ✅ Primeiro resultado sem chaves v460
+- ✅ Coerencia saudacao topo boneco v462
+- ✅ Topo menu legibilidade v463
+- ✅ Imagem so explicita + legibilidade paisagem v464
+- ✅ Coerencia convidado sem chaves + atributos v465
+- ✅ Guarda sem chaves ollama defeito scroll imagem v466
+- ✅ Sujeito primeiro EN texto so pedido v467
+- ✅ Sugestoes chips discretos v468
+- ✅ Loading simples boneco pedido pendente v461
 - ✅ Refinamento cena sem heranca confianca v314
 - ✅ Morte queda vitoria genero v313
 - ✅ Placas nome vida inimigos v312
@@ -320,3 +329,62 @@
 - ✅ Chat A/B Dual preferencia v409
 - ✅ PDF pesquisa fontes v410
 - ✅ Sandbox multi design rapido v411
+- ✅ Preferencias projeto v412
+- ✅ RENDER_TOKEN igual v414
+- ✅ Galeria selecionar autoimport v415
+- ✅ Chat motor imagem sem botao PDF v416
+- ✅ Tres modos fila Kaggle limpo v417
+- ✅ Segunda opiniao AB automatico v418
+- ✅ Design system profissional v419
+- ✅ Falhas browser v420
+- ✅ Composer landscape menus v421
+- ✅ Composer lateral pequeno v422
+- ✅ Portrait galeria videos desenho continuar v423
+- ✅ Chat retry rotas ocupados v424
+- ✅ SDXL aluno junto FLUX v426
+- ✅ Contador FLUX restantes custo v425
+- ✅ SDXL Galeria melhorar v427
+- ✅ Chat imagem obrigatoria v428
+- ✅ Feedback video chat v429
+- ✅ Chat melhorias v430
+- ✅ Seguranca CSP cache export v431
+- ✅ Contas opcionais feedback coletivo v432
+- ✅ Pagina login entrada v433
+- ✅ Backend real visitas admin v434
+- ✅ Botao Entrar topo sem campos tecnicos v435
+- ✅ Entrar topo email verificado antiabuso v436
+- ✅ Recuperar conta nova senha v437
+- ✅ Texto design ortografia v440
+- ✅ Definicoes por intencao + acessibilidade v442
+- ✅ Estados vazios ensinam + acao v442
+- ✅ MCP registo ferramentas v443
+- ✅ RENDER_TOKEN intacto v443
+- ✅ RENDER_TOKEN intacto v442
+- ✅ Interruptor imagem honesto v444
+- ✅ RENDER_TOKEN unico v444
+- ✅ Guardado visivel v444
+- ✅ Sem residuos Z-Image SDfr nas Definicoes v444
+- ✅ Correcao visual mobile v445
+- ✅ Paisagem telemovel v446
+- ✅ Cabecalho safe-area v447
+- ✅ Paisagem rail fixa v448
+- ✅ Escala paisagem v449
+- ✅ Paisagem forte v450
+- ✅ Paisagem uniforme v451
+- ✅ Encaixe paisagem v452
+- ✅ Teclado paisagem v453
+- ✅ Escala adaptativa v454
+- ✅ Correcoes v455
+- ✅ Microfone junto enviar v456
+- ✅ Botoes galeria juntos v457
+- ✅ Filtro conteudo imagens v458
+- ✅ Avaliacao nossa v459
+- ✅ Previsao TimesFM v469
+- ✅ Previsao sem dados nao inventa v469
+- ✅ Analise desportiva com fonte v469
+- ✅ Casino sorte independente v469
+- ✅ Pesquisa focada por assunto v469
+- ✅ Casino estudar sem prometer v469
+- ✅ Modo Validar conselho v469
+- ✅ Memoria por janela v469
+- ✅ Probabilidades matematica exata v470

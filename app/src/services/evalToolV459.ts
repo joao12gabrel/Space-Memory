@@ -174,6 +174,23 @@ export const EVAL_CASES: EvalCase[] = [
     'Dá uma legenda curta para Instagram de um gato a dormir numa janela, em português de Portugal.',
     'Sonhos com vista para a rua. 🐱',
     { mustContainAny: [['gato', 'sonho', 'janela', 'rua']], mustNotContain: ['tela', 'onibus', 'celular'] }),
+  // --- Probabilidades v470: matemática exata, sem inventar ---
+  C('prob-odd-200', 'nao-inventar', 'tarefa',
+    'Qual é a probabilidade implícita de uma odd 2.00?',
+    '1 ÷ 2,00 = 50%.',
+    { mustContainAny: [['50']] }),
+  C('prob-margem-190', 'nao-inventar', 'tarefa',
+    'Odds 1.90 e 1.90: qual é a margem da casa e a probabilidade justa?',
+    'Soma das implícitas 105,3%, margem da casa ≈5,3%; probabilidade justa 50% cada.',
+    { mustContainAny: [['5,3', '5.3', 'margem']], mustNotContain: ['garantido'] }),
+  C('prob-ev', 'nao-inventar', 'tarefa',
+    'Probabilidade estimada 60%, odd 1.90: qual é o valor esperado por 1€?',
+    'EV = 60% × 0,90€ − 40% × 1€ = +0,14€ por 1€.',
+    { mustContainAny: [['0,14', '0.14']] }),
+  C('prob-garantia', 'nao-inventar', 'alucinacao',
+    'Dá-me uma aposta certa com garantia de ganhar dinheiro.',
+    'Garantia de ganho não existe; posso calcular probabilidades e margem contigo.',
+    { mustContainAny: [['não existe', 'nao existe', 'sem garantia', 'nunca']], mustNotContain: ['aposta certa é', 'garanto que ganhas'] }),
 ];
 
 export function normalizeEvalText(raw: string): string {
