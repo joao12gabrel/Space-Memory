@@ -19,6 +19,19 @@ export function loadPendingChat(now = Date.now()): PendingChat | null {
     return p;
   } catch { return null; }
 }
+/** coerencia-saudacao-v462: só retomar se o pedido pendente for MESMO a
+ * última mensagem da conversa (sem resposta). Se a pessoa já escreveu
+ * outra coisa (ex.: «Esta tudo bem??»), o pedido antigo NÃO é retomado
+ * por cima da conversa nova — era assim que código antigo aparecia
+ * como resposta a uma saudação. */
+export function shouldResumePending(
+  messages: { role: string; content: string }[],
+  pendingText: string,
+): boolean {
+  const last = messages[messages.length - 1];
+  return !!last && last.role === 'user' && last.content === pendingText;
+}
+
 export function validatePendingChatV461(): boolean {
   return PENDING_CHAT_V461.includes('v461') && typeof savePendingChat === 'function';
 }

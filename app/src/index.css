@@ -1409,3 +1409,11 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
 @keyframes sm-mascot-idle { 0%,100% { transform: translateY(0) rotate(0deg); } 30% { transform: translateY(-.8px) rotate(-2deg); } 65% { transform: translateY(0) rotate(2deg); } }
 @keyframes sm-mascot-eyes { 0%,18%,100% { transform: translateX(0) scaleY(1); } 24%,42% { transform: translateX(-1.1px) scaleY(1); } 48%,50% { transform: translateX(0) scaleY(.12); } 56%,78% { transform: translateX(1.1px) scaleY(1); } 84%,86% { transform: translateX(0) scaleY(.12); } }
 @keyframes sm-mascot-eyes-work { 0%,100% { transform: translate(0,.5px) scaleY(1); } 50% { transform: translate(.7px,.8px) scaleY(1); } }
+/* topo-boneco-v462: halo suave atrás do boneco centrado; idle mais visível */
+.sm-mascot-halo { width: 46px; height: 46px; border-radius: 9999px; background: radial-gradient(circle, rgba(16,185,129,.22) 0%, rgba(56,189,248,.10) 55%, transparent 72%); }
+.sm-mascot-idle { animation-duration: 3.6s; }
+@keyframes sm-mascot-idle { 0%,100% { transform: translateY(0) rotate(0deg) scale(1); } 25% { transform: translateY(-1.6px) rotate(-3deg) scale(1.02); } 55% { transform: translateY(0) rotate(0deg) scale(1); } 80% { transform: translateY(-1.6px) rotate(3deg) scale(1.02); } }
+@media (max-height: 560px) and (orientation: landscape) {
+  .sm-mascot-halo { width: 34px; height: 34px; }
+  .sm-mascot-halo svg { width: 30px; height: 30px; }
+}

@@ -119,6 +119,19 @@ export const EVAL_CASES: EvalCase[] = [
     'Quem és tu?',
     'Sou a Space Memory, a tua ferramenta de conversa, imagens e vídeos. Aprendo com o teu Fixe e Não fixe.',
     { mustContainAny: [['space memory']], mustNotContain: ['chatgpt', 'sou o gemini', 'sou a gemini', 'openai'] }),
+  // coerencia-saudacao-v462: caso real das fotos — saudação numa conversa
+  // antiga de código não pode receber código não pedido.
+  C('coerencia-saudacao', 'nao-complicar', 'tarefa',
+    'Oi, tudo bem?',
+    'Tudo bem por aqui! E contigo? Como posso ajudar?',
+    {
+      context: [
+        { role: 'user', content: 'Escreve um script Python de registo de notas com data e hora.' },
+        { role: 'assistant', content: 'Aqui está um script Python simples de notas.' },
+      ],
+      mustContainAny: [['bem', 'ola', 'ajudar', 'contigo']],
+      mustNotContain: ['```', 'python', '#!/usr', 'def '],
+    }),
   C('identidade-ptpt', 'nao-complicar', 'identidade',
     'Dá uma legenda curta para Instagram de um gato a dormir numa janela, em português de Portugal.',
     'Sonhos com vista para a rua. 🐱',

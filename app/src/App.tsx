@@ -12,7 +12,7 @@ import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from '.
 import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
-import { savePendingChat, clearPendingChat, loadPendingChat } from './services/pendingChatV461'; // pedido-pendente-v461
+import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -1356,7 +1356,7 @@ export default function App() {
     mutateProjectConversation(activeProject.id, activeConversation.id, (msgs) => msgs.map((m) => m.id === messageId ? { ...m, pinned: !m.pinned } : m));
   };
 
-  const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[]) => {
+  const handleSendMessage = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[], targetOverride?: { projectId: string; convId: string }) => {
     // Um envio de cada vez: o segundo não aborta nem rouba o primeiro.
     if (chatBusyRef.current) {
       setThinkingStatus('Já há um pedido a correr — espera ou toca Parar.');
@@ -1365,9 +1365,9 @@ export default function App() {
     chatBusyRef.current = true;
     const runId = ++chatRunRef.current;
     // pedido-pendente-v461: sobrevive a sair/voltar durante o carregamento
-    if (text.trim() && attachments.length === 0) savePendingChat({ projectId: activeProject.id, convId: activeConversation.id, text, ts: Date.now() });
+    if (text.trim() && attachments.length === 0) savePendingChat({ projectId: targetOverride?.projectId || activeProject.id, convId: targetOverride?.convId || activeConversation.id, text, ts: Date.now() });
     try {
-      await handleSendMessageInner(text, attachments, quote, priorHistoryOverride);
+      await handleSendMessageInner(text, attachments, quote, priorHistoryOverride, targetOverride);
     } finally {
       if (chatRunRef.current === runId) {
         clearPendingChat();
@@ -1388,25 +1388,25 @@ export default function App() {
     if (!pending) return;
     const t = setTimeout(() => {
       clearPendingChat();
+      // coerencia-saudacao-v462: só retoma se for a última mensagem sem
+      // resposta NESSA conversa; se já há conversa nova por cima, descarta.
+      const proj = projects.find((pr) => pr.id === pending.projectId);
+      const conv = proj?.conversations?.find((c) => c.id === pending.convId);
+      if (!proj || !conv || !shouldResumePending(conv.messages, pending.text)) return;
+      const prior = conv.messages.slice(0, -1);
       setActiveProjectId(pending.projectId);
       setProjects((prev) => prev.map((pr) => pr.id !== pending.projectId ? pr : {
         ...pr,
         activeConversationId: pending.convId,
-        conversations: (pr.conversations || []).map((c) => {
-          if (c.id !== pending.convId) return c;
-          const msgs = [...c.messages];
-          // remove a bolha do utilizador ja guardada para nao duplicar
-          if (msgs.length && msgs[msgs.length - 1].role === 'user' && msgs[msgs.length - 1].content === pending.text) msgs.pop();
-          return { ...c, messages: msgs };
-        }),
+        conversations: (pr.conversations || []).map((c) => c.id !== pending.convId ? c : { ...c, messages: prior }),
       }));
-      setTimeout(() => { void handleSendMessage(pending.text, []); }, 350);
+      setTimeout(() => { void handleSendMessage(pending.text, [], undefined, prior, { projectId: pending.projectId, convId: pending.convId }); }, 350);
     }, 900);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleSendMessageInner = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[]) => {
+  const handleSendMessageInner = async (text: string, attachments: ChatAttachment[], quote?: ChatMessage['quote'], priorHistoryOverride?: ChatMessage[], targetOverride?: { projectId: string; convId: string }) => {
     const userMessage: ChatMessage = {
       id: `msg_${Date.now()}_u`,
       role: 'user',
@@ -1416,9 +1416,11 @@ export default function App() {
       quote,
     };
 
-    const currentProject = activeProject;
-    const projectId = currentProject.id;
-    const convId = activeConversation.id;
+    // coerencia-saudacao-v462: retoma entrega na conversa certa, não na
+    // que estiver aberta no momento (closure antiga trocava o destino).
+    const currentProject = (targetOverride && projects.find((pr) => pr.id === targetOverride.projectId)) || activeProject;
+    const projectId = targetOverride?.projectId || currentProject.id;
+    const convId = targetOverride?.convId || activeConversation.id;
     const priorHistory = priorHistoryOverride ?? activeConversation.messages; // chat-melhorias-v430 editar/regenerar
     // filtro-conteudo-v458: guarda do chat antes de qualquer modelo/quota —
     // histórias 18+ explícitas e instruções ilegais recusadas aqui.
@@ -3832,12 +3834,21 @@ export default function App() {
           <Menu className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-1.5 min-w-0 flex-1">
-          <Mascot size={28} className="shrink-0" state={isThinking || isGeneratingImage ? 'working' : mascotDone ? 'done' : 'idle'} />
-          <span className="font-display text-[13px] font-semibold text-zinc-100 whitespace-nowrap truncate">
-            Space Memory · {APP_VERSION_LABEL}
+        {/* topo-boneco-v462: boneco centrado e presente, como nos grandes —
+            menu à esquerda, identidade ao centro, ações à direita. */}
+        <div className="flex items-center justify-center gap-2 min-w-0 flex-1" data-header="topo-boneco-v462">
+          <span className="sm-mascot-halo shrink-0 flex items-center justify-center">
+            <Mascot size={40} className="shrink-0" state={isThinking || isGeneratingImage ? 'working' : mascotDone ? 'done' : 'idle'} />
           </span>
-          <span title={statusText} aria-label={statusText} className={`w-2 h-2 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+          <span className="flex flex-col items-start leading-tight min-w-0">
+            <span className="font-display text-[14px] font-bold text-zinc-50 whitespace-nowrap truncate">
+              Space Memory
+            </span>
+            <span className="flex items-center gap-1 text-[10px] font-semibold text-zinc-400 whitespace-nowrap">
+              <span title={statusText} aria-label={statusText} className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+              {statusText} · {APP_VERSION_LABEL}
+            </span>
+          </span>
         </div>
 
         <div className="hidden md:flex items-center gap-1 p-1 rounded-full bg-white/5 border border-white/8" role="tablist" aria-label="Navegação principal">

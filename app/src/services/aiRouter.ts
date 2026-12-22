@@ -33,6 +33,7 @@ import { generateCloudflareImage, type PonteModelo } from './cloudflareImage'; /
 import { DESIGN_ANTI_AI_RULES_V411 } from './designSystem'; // design-anti-ia-css-completo-v411
 import { buildProjectPreferenceBlock } from './projectPrefs'; // preferencias-projeto-v412
 import { hasTouchControls, injectMobileTouchControls, isCodeCorrectionRequest, isRepeatedAnswer, needsTouchControls, noveltyIssues, restyleAnswer } from './correctionLoop';
+import { isGreetingOnly } from './coherenceV462'; // coerencia-saudacao-v462
 
 
 export interface ChatResponseResult {
@@ -1135,7 +1136,11 @@ export async function sendChatMessage(params: {
   let hasVisionAttachments = visionUrlsAll.length > 0; // v247 pode ganhar fotogramas YouTube apos leitura
   const knownSecrets = [settings.groqKey, settings.openRouterKey, settings.geminiKey, settings.sambaNovaKey, settings.cohereKey, settings.zroKey, settings.nvidiaKey, settings.metaImageKey, settings.customEndpointKey, settings.slmApiKey, settings.githubToken, settings.kaggleKey, settings.hfToken].filter(Boolean);
 
-  const cleanedHistory = history
+  // coerencia-saudacao-v462: saudação pura não arrasta o tema antigo da
+  // conversa (script/código de pedidos anteriores) — histórico vazio,
+  // sem pesquisa, resposta conversacional curta do modelo real.
+  const greetingOnly = isGreetingOnly(prompt) && attachments.length === 0 && !quotedContext;
+  const cleanedHistory = (greetingOnly ? [] : history)
     .filter((m) => !isChatErrorContent(m.content, m.providerLabel))
     .map((m) => ({ role: m.role, content: cleanHistoryContent(m.content).slice(0, 6000) }))
     .filter((m) => m.content.trim().length > 0)
@@ -1148,7 +1153,7 @@ export async function sendChatMessage(params: {
   const explicitResearch = /(pesquisa|procura|busca|internet|fontes|refer[êe]ncias|verifica|confirma)/i.test(prompt);
   if (!settings.webSearchEnabled) {
     if (hasExplicitUrls || explicitResearch) searchNote = 'Pesquisa web desligada nas Definições: não pesquisei nem li links desta vez.';
-  } else if (hasExplicitUrls || explicitResearch || shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24)) {
+  } else if (!greetingOnly && (hasExplicitUrls || explicitResearch || shouldRunWebSearch(prompt) || (reasoningMode === 'super' && prompt.trim().length >= 24))) {
     onStatus?.(
       hasExplicitUrls
         ? 'A ler o conteúdo completo do link / vídeo…'
@@ -1177,7 +1182,7 @@ export async function sendChatMessage(params: {
   for (const p of previews) if (p.kind === 'youtube' && p.frameUrls?.length) visionUrlsAll.push(...p.frameUrls.slice(0, 3)); // v247 fotogramas publicos leves
   hasVisionAttachments = visionUrlsAll.length > 0;
 
-  const memoryBlock = [
+  const memoryBlock = greetingOnly ? '' : [
     memoryProfile && activeProject
       ? buildMemoryPromptBlock(memoryProfile, activeProject, allProjects)
       : '',
@@ -1196,6 +1201,9 @@ export async function sendChatMessage(params: {
     skills,
     settings.imageGenerationEnabled === true
   );
+  if (greetingOnly) {
+    systemPrompt += '\nSAUDAÇÃO (coerencia-saudacao-v462): a pessoa só cumprimentou/perguntou se está tudo bem. Responde como conversa normal, curto e caloroso em pt-PT, e pergunta como podes ajudar. NUNCA código, NUNCA retomar temas/pedidos antigos, NUNCA listas técnicas.';
+  }
   if (!settings.webSearchEnabled && !visionJsonOnly && !visionRawOnly) {
     systemPrompt += '\nPESQUISA DESLIGADA: o utilizador desligou a pesquisa web. Não afirmes que pesquisaste nem que leste links; responde só com o contexto da conversa e assinala limites.';
   }
