@@ -1993,6 +1993,24 @@ export const ChatView: React.FC<ChatViewProps> = ({
               })}
             </div>
 
+            {/* primeiro-resultado-sem-chaves-v460: resultado real em <1 min,
+                sem chaves nem contas — pesquisa com fonte e referências CC. */}
+            <section className="mt-2 w-full rounded-2xl border border-emerald-400/30 bg-emerald-500/10 p-3.5 text-left" aria-label="Primeiro resultado sem chaves">
+              <h2 className="text-[15px] font-bold leading-tight text-zinc-50">⚡ Primeiro resultado sem chaves</h2>
+              <p className="mt-1 text-[12px] leading-relaxed text-zinc-300">Sem contas nem chaves: toca e recebe já pesquisa real com fonte ou referências de imagens licenciadas. Para conversar e gerar com IA, cola uma chave grátis em ⚙️ Definições.</p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {[
+                  { label: '🔎 Pesquisar um tema (com fonte)', prompt: 'Pesquisa sem chaves: Ponte Vasco da Gama' },
+                  { label: '🖼️ Referências de imagens CC', prompt: 'Referências sem chaves: farol ao pôr do sol' },
+                  { label: '🌋 Pesquisar ciência', prompt: 'Pesquisa sem chaves: como se forma um vulcão' },
+                ].map((item) => (
+                  <button key={item.label} type="button" onClick={() => onSendMessage(item.prompt, [])} className="min-h-[44px] px-3 rounded-full bg-black/35 border border-emerald-400/40 text-[11px] font-semibold text-zinc-100">
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {/* banner-chat-galeria-v179 */}
             <section className="mt-2 w-full rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-emerald-500/15 via-sky-500/10 to-violet-500/15 p-3.5 text-left">
               <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300">Novidade</p>

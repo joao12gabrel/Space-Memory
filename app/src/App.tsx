@@ -11,6 +11,7 @@ import { getChatImageEngine, resolveChatImageEngine } from './services/chatImage
 import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
 import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
+import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -1385,6 +1386,20 @@ export default function App() {
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Segurança · filtro local v458', content: chatRefusal,
+      }]);
+      return;
+    }
+    // primeiro-resultado-sem-chaves-v460: pesquisa/referências reais sem
+    // chave nem quota, antes de qualquer modelo. Nunca finge geração IA.
+    const firstResult = parseFirstResultRequest(text);
+    if (firstResult && attachments.length === 0) {
+      setIsThinking(true); setThinkingStatus('🔎 A pesquisar sem chaves (fonte real)…');
+      let reply: string;
+      try { reply = await firstResultReply(firstResult); }
+      catch { reply = 'A pesquisa sem chaves falhou agora (rede/serviço). Não inventei uma resposta — tenta outra vez daqui a pouco.'; }
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Primeiro resultado · sem chaves v460', content: reply,
       }]);
       return;
     }

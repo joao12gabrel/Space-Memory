@@ -52,7 +52,7 @@ export const WelcomeKeysModal: React.FC<WelcomeKeysModalProps> = ({ open, onConf
           <button type="button" onClick={onConfigureKeys} className="min-h-[52px] rounded-2xl bg-emerald-500 text-zinc-950 font-black flex items-center justify-center gap-2"><KeyRound className="w-5 h-5" /> Colar as minhas chaves</button>
           <button type="button" onClick={onContinueWithoutKeys} className="min-h-[52px] rounded-2xl bg-white/8 text-zinc-100 font-bold flex items-center justify-center gap-2"><Sparkles className="w-5 h-5" /> Continuar sem chaves</button>
         </div>
-        <p className="text-[11px] leading-relaxed text-zinc-500">Sem chaves, algumas rotas grátis sem conta podem responder, mas com limites e menos qualidade. Podes colar chaves depois em ⚙️ Definições.</p>
+        <p className="text-[11px] leading-relaxed text-zinc-500">Sem chaves já consegues um primeiro resultado real no chat: pesquisa com fonte e referências de imagens licenciadas (botões ⚡). Conversar e gerar com IA precisa da tua chave grátis — cola depois em ⚙️ Definições.</p>
       </section>
     </div>
   );
