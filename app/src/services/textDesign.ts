@@ -2,7 +2,7 @@
 // modelo, texto composto por código (canvas) com design tipo Canva.
 // O modelo nunca escreve letras; quem escreve é a ferramenta.
 export type TextDesignStyle = 'editorial' | 'elegante' | 'moderno';
-export interface TextDesignRequest { title: string; subtitle?: string; style: TextDesignStyle; cleanPromptSuffix: string }
+export interface TextDesignRequest { title: string; subtitle?: string; style: TextDesignStyle; cleanPromptSuffix: string; color?: string } // texto-so-pedido-v467
 
 const QUOTED = /[«“"']([^«»“”"']{2,90})[»”"']/;
 export function parseTextDesignRequest(text: string): TextDesignRequest | null {
@@ -16,11 +16,27 @@ export function parseTextDesignRequest(text: string): TextDesignRequest | null {
     const m = t.match(/(?:texto|frase|t[íi]tulo)\s*[:\-]?\s+(.+)$/i);
     if (m) title = m[1].replace(/[.!?]+$/, '').trim();
   }
+  // texto-so-pedido-v467: «BOM DIA em letras amarelas» — o texto
+  // composto é só «BOM DIA»; cor/estilo das letras é instrução de
+  // design, nunca texto visível a mais (teste real v466).
+  const colorMatch = t.match(/\b(?:letras?|texto)\s+(amarel[oa]s?|vermelh[oa]s?|azuis|azul|verdes?|branc[oa]s?|pret[oa]s?|dourad[oa]s?|rosa|rox[oa]s?|laranja)\b/i)
+    || t.match(/\bem\s+(amarel[oa]|vermelh[oa]|azul|verde|branc[oa]|pret[oa]|dourad[oa]|rosa|rox[oa]|laranja)\b/i);
+  const colorWord = (colorMatch?.[1] || '').toLowerCase();
+  const color = /amarel/.test(colorWord) ? '#facc15' : /vermelh/.test(colorWord) ? '#ef4444'
+    : /azul|azuis/.test(colorWord) ? '#38bdf8' : /verde/.test(colorWord) ? '#4ade80'
+    : /pret/.test(colorWord) ? '#111111' : /dourad/.test(colorWord) ? '#e8c476'
+    : /rosa/.test(colorWord) ? '#f9a8d4' : /rox/.test(colorWord) ? '#c084fc'
+    : /laranja/.test(colorWord) ? '#fb923c' : undefined;
+  title = title
+    .replace(/\s+em\s+letras?\s+\w+.*$/i, '')
+    .replace(/\s+com\s+letras?\s+\w+.*$/i, '')
+    .replace(/\s+em\s+(amarel[oa]|vermelh[oa]|azul|verde|branc[oa]|pret[oa]|dourad[oa]|rosa|rox[oa]|laranja)\b.*$/i, '')
+    .replace(/[.!?]+$/, '').trim();
   if (!title || title.length < 2) return null;
   const parts = title.split(/\s*[|—-]\s+/);
   const style: TextDesignStyle = /(elegante|cl[áa]ssico|serif)/i.test(t) ? 'elegante'
     : /(moderno|minimal|negrito)/i.test(t) ? 'moderno' : 'editorial';
-  return { title: parts[0].slice(0, 90), subtitle: parts[1]?.slice(0, 90), style,
+  return { title: parts[0].slice(0, 90), subtitle: parts[1]?.slice(0, 90), style, color,
     cleanPromptSuffix: ', clean composition with calm empty space in the lower third for typography, absolutely no text, no letters, no words, no watermark, no logo' };
 }
 
@@ -44,7 +60,7 @@ export async function composeTextDesign(imageUrl: string, req: TextDesignRequest
   // moldura fina
   ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = Math.max(2, W * 0.003);
   const m = W * 0.035; ctx.strokeRect(m, m, W - 2 * m, H - 2 * m);
-  ctx.textAlign = 'center'; ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center'; ctx.fillStyle = req.color || '#fff'; // texto-so-pedido-v467 cor pedida
   ctx.shadowColor = 'rgba(0,0,0,0.55)'; ctx.shadowBlur = W * 0.012;
   const font = req.style === 'elegante' ? `italic 600 ${W * 0.062}px Georgia, 'Times New Roman', serif`
     : req.style === 'moderno' ? `800 ${W * 0.058}px system-ui, sans-serif`
@@ -68,5 +84,7 @@ export async function composeTextDesign(imageUrl: string, req: TextDesignRequest
 export function validateTextDesignV440(): boolean {
   const a = parseTextDesignRequest('cria uma imagem de Lisboa com o texto «Lisboa ao entardecer»');
   const b = parseTextDesignRequest('cria um gato');
-  return !!a && a.title === 'Lisboa ao entardecer' && b === null;
+  const c = parseTextDesignRequest('cria uma imagem de um cartaz de café com o texto BOM DIA em letras amarelas');
+  return !!a && a.title === 'Lisboa ao entardecer' && b === null
+    && !!c && c.title === 'BOM DIA' && c.color === '#facc15'; // texto-so-pedido-v467
 }

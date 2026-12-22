@@ -1621,6 +1621,10 @@ export default function App() {
     if (chatSd) {
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
+      // sujeito-primeiro-en-v467: FLUX e Kaggle/SDXL usam o mesmo
+      // prompt validado (sujeito primeiro em inglês); antes a fila
+      // Kaggle ia com o prompt cru em português misturado.
+      const checkedChat = chatSd.fromImage ? { prompt: improved.prompt, corrected: false } : validateDirectPrompt(chatSd.prompt, improved.prompt);
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
       // tres-modos-imagem-v417 + fila-kaggle-v417: FLUX só, a nossa só
       // ou Ambas. A nossa/Ambas enfileiram DE VERDADE no Render
@@ -1634,7 +1638,7 @@ export default function App() {
       const imgEngine = sdxlImprove ? 'kaggle' : chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
       let queueNote = ''; let sdxlQueuedId = ''; // chat-imagem-obrigatoria-v428
       if (imgEngine === 'kaggle' || imgEngine === 'ambas') {
-        const req = createSdRequest({ ...chatSd, prompt: improved.prompt, negative: improved.negative });
+        const req = createSdRequest({ ...chatSd, prompt: checkedChat.prompt, negative: improved.negative }); // sujeito-primeiro-en-v467
         saveSdRequests([req, ...loadSdRequests()]);
         let queued: Awaited<ReturnType<typeof enqueueImageRequest>> = null;
         let queueError = '';
@@ -1645,8 +1649,8 @@ export default function App() {
             sdxlImprove && !sdImgAtt && latestGallery
               ? buildSdxlImproveRequest(latestGallery)
               : sdxlImprove
-                ? { ...buildSdxlImproveRequest({ id: 'chat-anexo', prompt: improved.prompt, name: chatSd.prompt }), sourceId: undefined, sourceTitle: chatSd.prompt }
-                : { prompt: improved.prompt, negative: improved.negative, format: chatSd.format, model: 'sdxl', title: chatSd.prompt });
+                ? { ...buildSdxlImproveRequest({ id: 'chat-anexo', prompt: checkedChat.prompt, name: chatSd.prompt }), sourceId: undefined, sourceTitle: chatSd.prompt }
+                : { prompt: checkedChat.prompt, negative: improved.negative, format: chatSd.format, model: 'sdxl', title: chatSd.prompt }); // sujeito-primeiro-en-v467
         } catch (e) { queueError = e instanceof Error ? e.message : 'erro'; }
         sdxlQueuedId = queued?.id || '';
         queueNote = queueHonestNote(queued ? 'queued' : queueError ? 'error' : 'not-configured', queueError);
@@ -1671,7 +1675,6 @@ export default function App() {
           generatedImage: { id: pendingId, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: 'gerando' as const },
         }]);
         try {
-          const checkedChat = validateDirectPrompt(chatSd.prompt, improved.prompt); // v393 sujeito validado, sem 2ª melhoria
           const finalPrompt = checkedChat.prompt + learnedPromptRules().suffix + (textDesign ? textDesign.cleanPromptSuffix : '');
           // ponte-cloudflare-v406: chat imagem só Cloudflare.
           setThinkingStatus('🎨 A criar imagem Cloudflare aqui no chat…');

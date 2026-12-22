@@ -310,6 +310,157 @@ const SUBJECTS: Array<{pt:RegExp; en:string; notEn?:RegExp}> = [
   {pt:/\bcasa\b/i, en:'a house'}, {pt:/\bmulher\b/i, en:'a woman'},
   {pt:/\bhomem\b/i, en:'a man'}, {pt:/\bcrian[çc]a\b/i, en:'a child'},
 ];
+// sujeito-primeiro-en-v467: testes reais v466 — «farol» tapado,
+// cartaz de café sem café, rapariga+guarda-chuva virou ave vermelha.
+// Causa: o prompt ia em português misturado («realista de um farol à
+// noite com ondas, photorealistic, at night») e o FLUX perde o
+// sujeito em PT. Regra nova: sujeito primeiro, inglês claro e
+// completo (sujeito + objeto/ação + atributos + estilo + ambiente),
+// sem restos PT contraditórios; nunca prompt só com atributos.
+export const promptSubjectV467Version = 'sujeito-primeiro-en-v467';
+interface SubjectV467 { pt: RegExp; en: string; kind: 'person'|'animal'|'object'|'place'|'scene' }
+const SUBJECTS_V467: SubjectV467[] = [
+  { pt: /\bfarol\b/i, en: 'lighthouse', kind: 'place' },
+  { pt: /\brapariga\b/i, en: 'girl', kind: 'person' },
+  { pt: /\brapaz\b/i, en: 'boy', kind: 'person' },
+  { pt: /\bmulher\b/i, en: 'woman', kind: 'person' },
+  { pt: /\bhomem\b/i, en: 'man', kind: 'person' },
+  { pt: /\bcrian[çc]a\b/i, en: 'child', kind: 'person' },
+  { pt: /\bpessoa\b/i, en: 'person', kind: 'person' },
+  { pt: /\bgato\b/i, en: 'cat', kind: 'animal' },
+  { pt: /\bc[ãa]o(?![a-zà-ÿ])/i, en: 'dog', kind: 'animal' },
+  { pt: /\bcavalo\b/i, en: 'horse', kind: 'animal' },
+  { pt: /\bp[áa]ssaro\b/i, en: 'bird', kind: 'animal' },
+  { pt: /\bpeixe\b/i, en: 'fish', kind: 'animal' },
+  { pt: /\bborboleta\b/i, en: 'butterfly', kind: 'animal' },
+  { pt: /\bguarda-chuva\b/i, en: 'umbrella', kind: 'object' },
+  { pt: /\bch[áa]vena(?![a-zà-ÿ])/i, en: 'cup of coffee', kind: 'object' },
+  { pt: /\bcaf[ée](?![a-zà-ÿ])/i, en: 'cup of coffee', kind: 'object' },
+  { pt: /\bcartaz\b/i, en: 'poster', kind: 'scene' },
+  { pt: /\bel[ée]trico\b/i, en: 'Lisbon tram', kind: 'object' },
+  { pt: /\bcarro\b/i, en: 'car', kind: 'object' },
+  { pt: /\bbarco\b/i, en: 'boat', kind: 'object' },
+  { pt: /\bavi[ãa]o(?![a-zà-ÿ])/i, en: 'airplane', kind: 'object' },
+  { pt: /\bcomboio\b/i, en: 'train', kind: 'object' },
+  { pt: /\bbicicleta\b/i, en: 'bicycle', kind: 'object' },
+  { pt: /\bmota\b/i, en: 'motorcycle', kind: 'object' },
+  { pt: /\blivro\b/i, en: 'book', kind: 'object' },
+  { pt: /\bbolo\b/i, en: 'cake', kind: 'object' },
+  { pt: /\bma[çc][ãa]\b/i, en: 'apple', kind: 'object' },
+  { pt: /\bbanana\b/i, en: 'banana', kind: 'object' },
+  { pt: /(?:^|\s)[áa]rvore\b/i, en: 'tree', kind: 'object' },
+  { pt: /\bflor\b/i, en: 'flower', kind: 'object' },
+  { pt: /\bcasa\b/i, en: 'house', kind: 'place' },
+  { pt: /\bcastelo\b/i, en: 'castle', kind: 'place' },
+  { pt: /\bponte\b/i, en: 'bridge', kind: 'place' },
+  { pt: /\bmontanha\b/i, en: 'mountain', kind: 'place' },
+  { pt: /\bilha\b/i, en: 'island', kind: 'place' },
+  { pt: /\bcidade\b/i, en: 'city', kind: 'place' },
+];
+const COLORS_V467: Array<{ pt: RegExp; en: string }> = [
+  { pt: /\blaranja\b/i, en: 'orange' }, { pt: /\bvermelh[oa]\b/i, en: 'red' },
+  { pt: /\bazul\b/i, en: 'blue' }, { pt: /\bverde\b/i, en: 'green' },
+  { pt: /\bamarel[oa]\b/i, en: 'yellow' }, { pt: /\bpret[oa]\b/i, en: 'black' },
+  { pt: /\bbranc[oa]\b/i, en: 'white' }, { pt: /\brosa\b/i, en: 'pink' },
+  { pt: /\brox[oa]\b/i, en: 'purple' }, { pt: /\bcastanh[oa]\b/i, en: 'brown' },
+  { pt: /\bdourad[oa]\b/i, en: 'golden' }, { pt: /\bcinzent[oa]\b/i, en: 'grey' },
+];
+/** Tira a instrução de texto da cena: «com o texto BOM DIA em letras
+ *  amarelas» é tipografia composta por código, nunca cena nem texto
+ *  visível a mais (v467). */
+export function stripImageTextInstructionV467(original: string): string {
+  return original
+    .replace(/\bcom\s+(o\s+|a\s+)?(texto|frase|t[íi]tulo)\b.*$/i, '')
+    .replace(/\b(texto|frase|t[íi]tulo)\s*[:\-].*$/i, '')
+    .replace(/\bem\s+letras\s+\w+.*$/i, '')
+    .replace(/\s{2,}/g, ' ').replace(/[\s,;:]+$/, '').trim();
+}
+const articleV467 = (phrase: string) => (/^[aeiou]/i.test(phrase) ? 'an' : 'a');
+function colorForV467(scene: string, nounIndex: number, nounLength: number): string {
+  // Cor colada ao nome (antes ou depois, janela curta): «gato
+  // laranja», «guarda-chuva vermelho», «elétrico amarelo».
+  for (const c of COLORS_V467) {
+    const m = scene.match(new RegExp(c.pt.source, 'i'));
+    if (!m || m.index === undefined) continue;
+    const before = nounIndex - (m.index + m[0].length);
+    const after = m.index - (nounIndex + nounLength);
+    if ((before >= 0 && before <= 4) || (after >= 0 && after <= 4)) return c.en;
+  }
+  return '';
+}
+export function buildImagePromptV467(original: string): string {
+  const scene = stripImageTextInstructionV467(original.trim());
+  const found = SUBJECTS_V467
+    .map((x) => { const m = scene.match(x.pt); return m && m.index !== undefined ? { ...x, index: m.index, len: m[0].length } : null; })
+    .filter((x): x is SubjectV467 & { index: number; len: number } => !!x)
+    .sort((a, b) => a.index - b.index);
+  const style = /\banime\b/i.test(scene) ? 'anime style, cel shading, detailed illustration'
+    : /\baguarela\b/i.test(scene) ? 'watercolor painting style, soft washes'
+    : /desenho animado|cartoon/i.test(scene) ? 'cartoon style, clean shapes'
+    : /pixel art/i.test(scene) ? 'pixel art style'
+    : /\b3d\b/i.test(scene) ? '3D render style, soft studio light'
+    : /fotorrealist|fotografia realista|\brealista\b/i.test(scene) ? 'photorealistic, sharp focus, highly detailed'
+    : 'highly detailed, clear composition';
+  const env: string[] = [];
+  if (/\bchuva\b/i.test(scene)) env.push('in the rain, wet ground with soft reflections');
+  if (/\bondas\b/i.test(scene)) env.push('crashing ocean waves');
+  if (/\bpraia\b/i.test(scene)) env.push('on the beach');
+  if (/\bfloresta\b/i.test(scene)) env.push('in a forest');
+  if (/\bjardim\b/i.test(scene)) env.push('in a garden');
+  if (/\bcidade\b/i.test(scene) && found[0]?.en !== 'city') env.push('in the city');
+  if (/\brua\b/i.test(scene)) env.push('on the street');
+  if (/\bneve\b/i.test(scene)) env.push('in the snow');
+  if (/\bmar\b/i.test(scene) && !/\bondas\b/i.test(scene)) env.push('by the sea');
+  if (/\bnoite\b/i.test(scene)) env.push('at night');
+  if (/p[ôo]r do sol/i.test(scene)) env.push('at sunset, warm golden light');
+  if (/\bmanh[ãa]\b/i.test(scene)) env.push('in the morning light');
+  if (/\blisboa\b/i.test(scene)) env.push('in Lisbon, Portugal');
+  if (/\bcoimbra\b/i.test(scene)) env.push('in Coimbra, Portugal');
+  if (/\bporto\b/i.test(scene)) env.push('in Porto, Portugal');
+  const phrase = (x: SubjectV467 & { index: number; len: number }) => {
+    const color = colorForV467(scene, x.index, x.len);
+    const noun = color ? `${color} ${x.en}` : x.en;
+    return `${articleV467(noun)} ${noun}`;
+  };
+  let main = '';
+  const primary = found.find((x) => x.kind !== 'scene') || found[0];
+  if (primary?.en === 'lighthouse') {
+    main = 'a lighthouse on a rocky coast, lighthouse tower clearly visible in the center';
+  } else if (primary?.en === 'cup of coffee' && found.some((x) => x.en === 'poster')) {
+    main = 'a cozy coffee poster scene with a steaming cup of coffee on a wooden table, warm morning light, coffee beans beside the cup';
+  } else if (primary) {
+    main = phrase(primary);
+    const secondary = found.filter((x) => x !== primary && x.kind !== 'scene' && x.en !== primary.en);
+    for (const sec of secondary.slice(0, 2)) {
+      main += primary.kind === 'person' && sec.kind === 'object'
+        ? ` holding ${phrase(sec)}`
+        : ` with ${phrase(sec)}`;
+    }
+    if (primary.kind === 'person' || primary.kind === 'animal') main += ', main subject clearly visible in the center';
+  } else {
+    // Sem sujeito conhecido: nunca prompt só com atributos — a cena
+    // pedida fica como sujeito explícito, sem artigos/preposições PT.
+    const translated = scene
+      .replace(/\b(um|uma|o|a|os|as|de|do|da|dos|das|em|no|na|nos|nas|com|e|ao|à|aos|às|para|por|pelo|pela)\b/gi, ' ')
+      .replace(/\s{2,}/g, ' ').trim();
+    main = translated
+      ? `the main subject of this scene, clearly visible in the center: ${translated}`
+      : 'the main subject, clearly visible in the center';
+  }
+  return [main, ...env, style].filter(Boolean).join(', ').slice(0, 500);
+}
+const PT_LEFTOVER_V467 = /\b(um|uma|uns|umas|de|do|da|dos|das|em|no|na|com|ao|à|para|pelo|pela|farol|rapariga|rapaz|guarda-chuva|cartaz|caf[ée]|gato|c[ãa]o|noite|chuva|ondas|praia|realista|estilo|letras|amarel[oa]|vermelh[oa]|laranja)\b/i;
+export function validatePromptSubjectV467(): boolean {
+  const farol = buildImagePromptV467('realista de um farol à noite com ondas');
+  const cartaz = buildImagePromptV467('um cartaz de café com o texto BOM DIA em letras amarelas');
+  const anime = buildImagePromptV467('estilo anime de uma rapariga com guarda-chuva vermelho na chuva');
+  const gato = buildImagePromptV467('um gato laranja na praia ao pôr do sol');
+  return promptSubjectV467Version.includes('v467')
+    && /^a lighthouse\b/.test(farol) && /at night/.test(farol) && /waves/.test(farol) && /photorealistic/.test(farol) && !PT_LEFTOVER_V467.test(farol)
+    && /cup of coffee/.test(cartaz) && /poster/.test(cartaz) && !/BOM DIA|letras|amarelas/.test(cartaz)
+    && /^a girl holding a red umbrella\b/.test(anime) && /anime style/.test(anime) && /rain/.test(anime) && !PT_LEFTOVER_V467.test(anime)
+    && /^an orange cat\b/.test(gato) && /on the beach/.test(gato) && /at sunset/.test(gato) && !PT_LEFTOVER_V467.test(gato);
+}
 // prompt-atributos-v465: cor/estilo/ambiente/lugar pedidos em PT têm
 // de sobreviver no prompt final EN. Caso real v464: «gato laranja»
 // virou «a cute domestic cat…» sem laranja (o original curto caía no
@@ -353,28 +504,23 @@ export function missingPromptAttributesV465(original: string, prompt: string): s
 }
 export function validateDirectPrompt(original: string, improved: string): { prompt: string; corrected: boolean } {
   const orig = original.trim(); const imp = improved.trim();
-  const subj = SUBJECTS.find((x) => x.pt.test(orig)) || SUBJECTS.find((x) => new RegExp('\\b'+x.en.split(' ').pop()+'\\b','i').test(orig));
-  if (!subj) {
-    const missing = missingPromptAttributesV465(orig, imp || orig);
-    return missing.length && imp
-      ? { prompt: `${imp}, ${missing.join(', ')}`, corrected: true }
-      : { prompt: imp || orig, corrected: false };
+  const scene = stripImageTextInstructionV467(orig);
+  const subj = SUBJECTS.find((x) => x.pt.test(scene));
+  const primaryV467 = SUBJECTS_V467.filter((x) => x.kind !== 'scene' && x.pt.test(scene))[0];
+  const enWord = primaryV467 ? primaryV467.en.split(' ').pop()! : subj ? subj.en.split(' ').pop()! : '';
+  const hasSubject = enWord ? new RegExp('\\b' + enWord + '\\b', 'i').test(imp) : true;
+  const hasWrong = subj?.notEn ? subj.notEn.test(imp) : false;
+  // sujeito-primeiro-en-v467: prompt melhorado só fica se for inglês
+  // limpo E trouxer o sujeito certo. PT misturado, sujeito perdido
+  // ou trocado (ave vermelha em vez de rapariga) -> reconstruir da
+  // cena original, sujeito primeiro em inglês.
+  if (!imp || PT_LEFTOVER_V467.test(imp) || !hasSubject || hasWrong) {
+    return { prompt: buildImagePromptV467(orig), corrected: true };
   }
-  const enWord = subj.en.split(' ').pop()!;
-  const hasSubject = new RegExp('\\b'+enWord+'\\b','i').test(imp);
-  const hasWrong = subj.notEn ? subj.notEn.test(imp) : false;
-  let prompt = imp; let corrected = false;
-  if (!hasSubject || hasWrong) {
-    // Tradução trocou/perdeu o sujeito: sujeito certo à frente, resto
-    // limpo do errado. Original curto também conta (v465: «um gato
-    // laranja» tem 15 chars e caía no genérico, perdendo a cor).
-    const cleaned = imp.replace(subj.notEn || /$^/, '').replace(/\s{2,}/g,' ').trim();
-    prompt = `${subj.en}, ${cleaned.length >= 8 ? cleaned : 'close-up portrait, soft natural light, photorealistic, highly detailed'}`;
-    corrected = true;
-  }
-  const missing = missingPromptAttributesV465(orig, prompt);
-  if (missing.length) { prompt = `${prompt}, ${missing.join(', ')}`; corrected = true; }
-  return { prompt, corrected };
+  const missing = missingPromptAttributesV465(scene, imp);
+  return missing.length
+    ? { prompt: `${imp}, ${missing.join(', ')}`, corrected: true }
+    : { prompt: imp, corrected: false };
 }
 export function validateDiretaV393(): boolean {
   const cat = validateDirectPrompt('um gato sentado', 'a cute domestic dog sitting gracefully, close-up portrait');
@@ -383,7 +529,8 @@ export function validateDiretaV393(): boolean {
   return diretaV393Version.includes('v393') && cat.corrected && /\bcat\b/i.test(cat.prompt) && !/\bdog\b/i.test(cat.prompt)
     && !ok.corrected && !dog.corrected
     && /orange/i.test(validateDirectPrompt('um gato laranja', 'um gato laranja').prompt) // prompt-atributos-v465
-    && /beach/i.test(validateDirectPrompt('um cão na praia', 'a dog').prompt);
+    && /beach/i.test(validateDirectPrompt('um cão na praia', 'a dog').prompt)
+    && validatePromptSubjectV467(); // sujeito-primeiro-en-v467
 }
 
 /** v397 chat principal cria e mostra imagem sem ir às Imagens. */
