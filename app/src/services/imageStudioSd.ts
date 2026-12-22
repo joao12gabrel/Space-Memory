@@ -310,24 +310,80 @@ const SUBJECTS: Array<{pt:RegExp; en:string; notEn?:RegExp}> = [
   {pt:/\bcasa\b/i, en:'a house'}, {pt:/\bmulher\b/i, en:'a woman'},
   {pt:/\bhomem\b/i, en:'a man'}, {pt:/\bcrian[çc]a\b/i, en:'a child'},
 ];
+// prompt-atributos-v465: cor/estilo/ambiente/lugar pedidos em PT têm
+// de sobreviver no prompt final EN. Caso real v464: «gato laranja»
+// virou «a cute domestic cat…» sem laranja (o original curto caía no
+// ramo genérico). Agora os atributos em falta são repostos por código.
+const PROMPT_ATTRIBUTES_V465: Array<{ pt: RegExp; en: string; present: RegExp }> = [
+  { pt: /\blaranja\b/i, en: 'orange', present: /\borange\b/i },
+  { pt: /\bvermelh[oa]\b/i, en: 'red', present: /\bred\b/i },
+  { pt: /\bazul\b/i, en: 'blue', present: /\bblue\b/i },
+  { pt: /\bverde\b/i, en: 'green', present: /\bgreen\b/i },
+  { pt: /\bamarel[oa]\b/i, en: 'yellow', present: /\byellow\b/i },
+  { pt: /\bpret[oa]\b/i, en: 'black', present: /\bblack\b/i },
+  { pt: /\bbranc[oa]\b/i, en: 'white', present: /\bwhite\b/i },
+  { pt: /\brosa\b/i, en: 'pink', present: /\bpink\b/i },
+  { pt: /\brox[oa]\b/i, en: 'purple', present: /\bpurple\b/i },
+  { pt: /\bcastanh[oa]\b/i, en: 'brown', present: /\bbrown\b/i },
+  { pt: /\bdourad[oa]\b/i, en: 'golden', present: /\bgolden\b/i },
+  { pt: /\banime\b/i, en: 'anime style', present: /\banime\b/i },
+  { pt: /\baguarela\b/i, en: 'watercolor painting style', present: /watercolor/i },
+  { pt: /fotorrealist|fotografia realista|realista/i, en: 'photorealistic', present: /photorealistic/i },
+  { pt: /desenho animado|cartoon/i, en: 'cartoon style', present: /cartoon/i },
+  { pt: /pixel art/i, en: 'pixel art style', present: /pixel art/i },
+  { pt: /\b3d\b/i, en: '3D render style', present: /\b3d\b/i },
+  { pt: /\bpraia\b/i, en: 'on the beach', present: /\bbeach\b/i },
+  { pt: /\bfloresta\b/i, en: 'in a forest', present: /\bforest\b/i },
+  { pt: /\bjardim\b/i, en: 'in a garden', present: /\bgarden\b/i },
+  { pt: /\bcidade\b/i, en: 'in the city', present: /\bcity\b/i },
+  { pt: /\brua\b/i, en: 'on the street', present: /\bstreet\b/i },
+  { pt: /\bmontanha\b/i, en: 'in the mountains', present: /mountain/i },
+  { pt: /\bneve\b/i, en: 'in the snow', present: /\bsnow\b/i },
+  { pt: /\bmar\b/i, en: 'by the sea', present: /\bsea\b|ocean/i },
+  { pt: /\bnoite\b/i, en: 'at night', present: /\bnight\b/i },
+  { pt: /p[ôo]r do sol/i, en: 'at sunset', present: /sunset/i },
+  { pt: /\blisboa\b/i, en: 'in Lisbon, Portugal', present: /lisbon/i },
+  { pt: /\bcoimbra\b/i, en: 'in Coimbra, Portugal', present: /coimbra/i },
+  { pt: /\bporto\b/i, en: 'in Porto, Portugal', present: /\bporto\b/i },
+];
+export function missingPromptAttributesV465(original: string, prompt: string): string[] {
+  return PROMPT_ATTRIBUTES_V465
+    .filter((a) => a.pt.test(original) && !a.present.test(prompt))
+    .map((a) => a.en);
+}
 export function validateDirectPrompt(original: string, improved: string): { prompt: string; corrected: boolean } {
   const orig = original.trim(); const imp = improved.trim();
   const subj = SUBJECTS.find((x) => x.pt.test(orig)) || SUBJECTS.find((x) => new RegExp('\\b'+x.en.split(' ').pop()+'\\b','i').test(orig));
-  if (!subj) return { prompt: imp || orig, corrected: false };
+  if (!subj) {
+    const missing = missingPromptAttributesV465(orig, imp || orig);
+    return missing.length && imp
+      ? { prompt: `${imp}, ${missing.join(', ')}`, corrected: true }
+      : { prompt: imp || orig, corrected: false };
+  }
   const enWord = subj.en.split(' ').pop()!;
   const hasSubject = new RegExp('\\b'+enWord+'\\b','i').test(imp);
   const hasWrong = subj.notEn ? subj.notEn.test(imp) : false;
-  if (hasSubject && !hasWrong) return { prompt: imp, corrected: false };
-  // Tradução trocou/perdeu o sujeito: sujeito certo à frente, resto limpo do errado.
-  const cleaned = imp.replace(subj.notEn || /$^/, '').replace(/\s{2,}/g,' ').trim();
-  return { prompt: `${subj.en}, ${cleaned && cleaned.length>15 ? cleaned : 'close-up portrait, soft natural light, photorealistic, highly detailed'}`, corrected: true };
+  let prompt = imp; let corrected = false;
+  if (!hasSubject || hasWrong) {
+    // Tradução trocou/perdeu o sujeito: sujeito certo à frente, resto
+    // limpo do errado. Original curto também conta (v465: «um gato
+    // laranja» tem 15 chars e caía no genérico, perdendo a cor).
+    const cleaned = imp.replace(subj.notEn || /$^/, '').replace(/\s{2,}/g,' ').trim();
+    prompt = `${subj.en}, ${cleaned.length >= 8 ? cleaned : 'close-up portrait, soft natural light, photorealistic, highly detailed'}`;
+    corrected = true;
+  }
+  const missing = missingPromptAttributesV465(orig, prompt);
+  if (missing.length) { prompt = `${prompt}, ${missing.join(', ')}`; corrected = true; }
+  return { prompt, corrected };
 }
 export function validateDiretaV393(): boolean {
   const cat = validateDirectPrompt('um gato sentado', 'a cute domestic dog sitting gracefully, close-up portrait');
   const ok = validateDirectPrompt('um gato sentado', 'a cute domestic cat sitting gracefully, close-up portrait');
   const dog = validateDirectPrompt('um cão a correr', 'a dog running in a park');
   return diretaV393Version.includes('v393') && cat.corrected && /\bcat\b/i.test(cat.prompt) && !/\bdog\b/i.test(cat.prompt)
-    && !ok.corrected && !dog.corrected;
+    && !ok.corrected && !dog.corrected
+    && /orange/i.test(validateDirectPrompt('um gato laranja', 'um gato laranja').prompt) // prompt-atributos-v465
+    && /beach/i.test(validateDirectPrompt('um cão na praia', 'a dog').prompt);
 }
 
 /** v397 chat principal cria e mostra imagem sem ir às Imagens. */

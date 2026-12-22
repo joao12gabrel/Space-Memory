@@ -21,7 +21,8 @@ import { gemmaShareToday, recordUsage, type UsageKind } from './usageCounters';
 import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaImageReservation, reserveMetaImage, META_IMAGE_MODEL } from './metaImageBudget';
 import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { answerSimilarity, coherenceIssues, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
-import { renderHeaders } from './renderAuth'; // xss-csp-cofre-chaves-token-pessoa-v242
+import { renderHeaders } from './renderAuth';
+import { chatFailureMessageV465 } from './coherenceV465'; // coerencia-v465 convidado sem chaves // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
 import { searchSerpApiSources } from './serpApiResearch'; // v289 SerpApi opcional
@@ -1778,7 +1779,7 @@ export async function sendChatMessage(params: {
    break;
   }
   if (hasVisionAttachments) failureReasons.unshift('nenhuma rota de visão respondeu (a imagem não foi enviada a modelos só-texto)');
-  throw new Error(friendlyChatFailureV402()); // v402 nunca HTTP/429 visível ao Joao
+  throw new Error(chatFailureMessageV465(settings)); // coerencia-v465: sem chaves diz a verdade, nunca «tuas chaves ocupadas»
 }
 /**
  * Transcrição de voz de alta precisão em português usando Groq Whisper gratuito (whisper-large-v3-turbo).

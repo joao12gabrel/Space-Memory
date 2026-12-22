@@ -14,6 +14,7 @@ import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nos
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
+import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenceV465'; // coerencia-v465
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -3212,7 +3213,11 @@ export default function App() {
         const recoveryMsg: ChatMessage = {
           id: `msg_${Date.now()}_rec`,
           role: 'assistant',
-          content: `Não consegui obter resposta de um modelo real agora (${err instanceof Error ? err.message : 'erro de rede'}). Não vou inventar uma resposta local enlatada. Verifica a ligação/chaves e envia o pedido outra vez.`,
+          // coerencia-v465: sem chaves, mensagem verdadeira + caminho
+          // direto; com chaves, erro honesto sem jargão.
+          content: hasAnyChatKeyV465(settings)
+            ? `Não consegui obter resposta de um modelo real agora (${err instanceof Error ? err.message : 'erro de rede'}). Não vou inventar uma resposta local enlatada. Verifica a ligação e envia o pedido outra vez.`
+            : NO_KEY_CHAT_MESSAGE_V465,
           createdAt: Date.now(),
           providerLabel: 'Erro — tentar outra vez', suggestions: [text], // chat-retry-v420
         };

@@ -1346,16 +1346,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setLiveSteps((prev) => { const next = appendTimedStep(prev, thinkingStatus || 'A perceber o pedido'); liveStepsRef.current = next; return next; });
   }, [isThinking, thinkingStatus]);
 
+  const prevMsgCountRef = useRef(activeConversation.messages.length);
+  const lastMsg = activeConversation.messages[activeConversation.messages.length - 1];
+  const lastMsgKey = lastMsg ? `${lastMsg.id}:${lastMsg.content.length}:${lastMsg.generatedImage?.state || ''}` : '';
   useEffect(() => {
     const convChanged = prevConvRef.current !== activeConversation.id;
     prevConvRef.current = activeConversation.id;
-    // Só desce sozinho se já estavas perto do fundo (ou trocaste de conversa);
-    // a ler histórico, streaming/teclado não te arrancam do sítio.
-    if (convChanged || nearBottomRef.current) {
-      endRef.current?.scrollIntoView({ behavior: convChanged || streamingMessage ? 'auto' : 'smooth' });
+    const countChanged = prevMsgCountRef.current !== activeConversation.messages.length;
+    prevMsgCountRef.current = activeConversation.messages.length;
+    // scroll-nova-mensagem-v465: mensagem nova (tua ou resposta) desce
+    // sempre — teste v464 ficou no início após gerar imagem. Streaming
+    // e teclado só descem se já estavas perto do fundo (ler histórico
+    // não é interrompido a cada palavra).
+    if (convChanged || countChanged || nearBottomRef.current) {
+      requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: convChanged || streamingMessage ? 'auto' : 'smooth' }));
       nearBottomRef.current = true;
     }
-  }, [activeConversation.id, activeConversation.messages.length, isThinking, streamingMessage]);
+  }, [activeConversation.id, activeConversation.messages.length, lastMsgKey, isThinking, streamingMessage]);
 
   // v117: teclado abre/fecha -> manter última mensagem visível acima do compositor.
   useEffect(() => {
@@ -1753,7 +1760,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     }
   };
 
+  const lastSendAtRef = useRef(0);
   const handleSend = () => {
+    // enviar-primeiro-toque-v465: pointerdown + click não duplicam.
+    const now = Date.now();
+    if (now - lastSendAtRef.current < 600) return;
+    lastSendAtRef.current = now;
     const trimmed = input.trim();
     if ((!trimmed && attachments.length === 0) || isThinking) return;
     if (listening) stopVoiceCapture();
@@ -2315,7 +2327,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
               autoComplete="off"
               autoCapitalize="sentences"
               spellCheck={false}
-              placeholder="Escreve normalmente… ex.: cria um gato (imagem aqui no chat)"
+              placeholder="Escreve aqui…"
               className="sm-composer-input w-full max-h-36 min-h-[48px] py-2 px-2 bg-transparent text-[15px] leading-snug text-zinc-100 placeholder:text-zinc-500 resize-none focus:outline-none" aria-label="Mensagem"
             />
             <div className="sm-composer-bar flex items-center gap-1 max-w-full">
@@ -2361,6 +2373,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
             <button
               type="button"
+              onPointerDown={(e) => { e.preventDefault(); handleSend(); }}
               onClick={handleSend}
               disabled={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) !== 'ready'}
               aria-label={sendButtonState(!!input.trim() || attachments.length > 0, isThinking) === 'busy' ? 'A responder…' : 'Enviar mensagem'}
@@ -2371,7 +2384,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
             </button>
             </div>
           </div>
-          <p className="kb-hide text-center text-[10px] text-zinc-600 pt-0.5">Space Memory pode errar · {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} regras</p>
+          <p className="kb-hide text-center text-[10px] text-zinc-600 pt-0.5">Space Memory pode errar · {memoryFactsCount} factos · {lessonsCount} lições · {activeRulesCount} {activeRulesCount === 1 ? 'regra' : 'regras'}</p>
         </div>
       </div>
 
