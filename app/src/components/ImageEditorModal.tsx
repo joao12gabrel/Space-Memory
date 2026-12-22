@@ -45,6 +45,8 @@ import { filesToImageLayers } from '../services/imageLayerFile'; // camadas-imag
 import { RECOLOR_PRESETS, parseRecolorPrompt, recolorDataUrl } from '../services/layerRecolor'; // editor-recolorir-camada-v160
 import { lassoAreaRatio, lassoBounds, lassoLayerName, lassoVerdict } from '../services/contourLayers'; // contornos-camadas-v168
 import { inpaintPixels, type CleanMode } from '../services/cleanInpaint'; // limpar-textura-real-v169
+import { clampEraseBrush, eraseCoverageVerdict, eraseStatusFor, ERASE_BRUSH_DEFAULT, ERASE_DONE_NOTE, ERASE_LIMIT_NOTE } from '../services/eraseObjectV471'; // apagar-objeto-v471
+import BeforeAfterCompare from './BeforeAfterCompare'; // apagar-objeto-v471 antes/depois
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
 import { BACKGROUND_PRESETS, FRAME_PRESETS, coverSize, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
@@ -184,7 +186,11 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [panMode, setPanMode] = useState(false);
 
   // Limpeza: remover textos/logos (inpainting) & remover fundo
-  const [cleanMode, setCleanMode] = useState<'inpaint' | 'bg-auto' | 'bg-pick'>('inpaint');
+  const [cleanMode, setCleanMode] = useState<'erase' | 'inpaint' | 'bg-auto' | 'bg-pick'>('erase'); // apagar-objeto-v471
+  const [eraseBrushSize, setEraseBrushSize] = useState(ERASE_BRUSH_DEFAULT);
+  const [eraseHasMask, setEraseHasMask] = useState(false);
+  const [eraseBusy, setEraseBusy] = useState(false);
+  const [eraseCompare, setEraseCompare] = useState<{ before: string; after: string } | null>(null);
   const [cleanBrushSize, setCleanBrushSize] = useState(14);
   const [cleanQuality, setCleanQuality] = useState<CleanMode>('texture'); // limpar-textura-real-v169: textura real sem blur (predefinido) vs fundo liso
   // detetar-texto-logo-v170: candidatas a texto/logo pequeno (prévia + escolha)
@@ -807,9 +813,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       if (
         showSelectionOverlay &&
         activeTool === 'clean' &&
-        cleanMode === 'inpaint' &&
+        (cleanMode === 'inpaint' || cleanMode === 'erase') &&
         inpaintMaskRef.current &&
-        isDrawingRef.current
+        (isDrawingRef.current || (cleanMode === 'erase' && eraseHasMask))
       ) {
         ctx.save();
         ctx.globalAlpha = 0.55;
@@ -817,7 +823,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ctx.restore();
       }
     },
-    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds, cropMode, freeCrop, markFrame]
+    [activeLayerId, activeTool, adjustments, cleanMode, layers, lassoPoints, showObjectOutline, detectedMarks, selectedMarkIds, cropMode, freeCrop, markFrame, eraseHasMask]
   );
 
   // editor-render-sem-travar-v164: sliders (contraste/intensidade) disparam
@@ -1136,6 +1142,50 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     } catch (err) { failStatus('Limpar texto/logo falhou', err); }
   };
 
+  // apagar-objeto-v471: marcar com pincel (várias passagens acumulam),
+  // apagar só no botão, comparar antes/depois, desfazer pelo histórico.
+  const eraseMaskCoverage = (): number => {
+    const maskCanvas = inpaintMaskRef.current;
+    if (!maskCanvas) return 0;
+    const ctx = maskCanvas.getContext('2d');
+    if (!ctx) return 0;
+    const { data } = ctx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+    let marked = 0;
+    const step = 4 * 7; // amostra 1 em cada 7 píxeis: rápido no telemóvel
+    let sampled = 0;
+    for (let i = 3; i < data.length; i += step) { sampled++; if (data[i] > 20) marked++; }
+    return sampled ? marked / sampled : 0;
+  };
+  const clearEraseMask = () => {
+    const maskCanvas = inpaintMaskRef.current;
+    const ctx = maskCanvas?.getContext('2d');
+    if (maskCanvas && ctx) ctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+    setEraseHasMask(false);
+    setObjectStatus('Marcação limpa. Passa o dedo por cima do objeto para marcar outra vez.');
+    void renderCanvas();
+  };
+  const applyEraseObject = async () => {
+    const maskCanvas = inpaintMaskRef.current;
+    if (!maskCanvas || eraseBusy) return;
+    const coverage = eraseMaskCoverage();
+    const verdict = eraseCoverageVerdict(coverage);
+    if (verdict === 'vazio' || verdict === 'enorme') { setObjectStatus(eraseStatusFor(verdict, coverage)); return; }
+    const targetBefore = getTargetImageLayerIn(layers);
+    setEraseBusy(true);
+    setObjectStatus('A apagar o objeto no aparelho e a preencher com a textura envolvente…');
+    await yieldToPaint();
+    try {
+      const { nextLayers, changed } = await computeInpaintedLayers(layers, maskCanvas);
+      if (!changed) { setObjectStatus('Nada apagado — marca o objeto todo a rosa e tenta outra vez.'); return; }
+      const after = nextLayers.find((l) => l.id === targetBefore?.id)?.dataUrl;
+      setLayers(nextLayers);
+      pushHistory(nextLayers, adjustments, 'Apagar objeto');
+      setEraseHasMask(false);
+      if (targetBefore?.dataUrl && after) setEraseCompare({ before: targetBefore.dataUrl, after });
+      setObjectStatus(verdict === 'grande' ? `${ERASE_DONE_NOTE} Zona grande: se vires textura repetida, desfaz e apaga por partes.` : ERASE_DONE_NOTE);
+    } catch (err) { failStatus('Apagar objeto falhou', err); } finally { setEraseBusy(false); }
+  };
+
   // detetar-texto-logo-v170: detetar texto/logo pequeno (local instantâneo +
   // visão IA quando há chave) e apagar só os traços, preenchendo com a
   // textura envolvente real (inpainting v169, sem blur). Nunca apaga sem o
@@ -1329,7 +1379,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       return;
     }
 
-    if (activeTool === 'clean' && cleanMode === 'inpaint') {
+    if (activeTool === 'clean' && (cleanMode === 'inpaint' || cleanMode === 'erase')) {
       e.currentTarget.setPointerCapture(e.pointerId);
       if (!inpaintMaskRef.current || inpaintMaskRef.current.width !== canvasSize.width || inpaintMaskRef.current.height !== canvasSize.height) {
         inpaintMaskRef.current = document.createElement('canvas');
@@ -1340,9 +1390,9 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       isDrawingRef.current = true;
       dragModeRef.current = 'inpaint';
       lastPointRef.current = pt;
-      mctx.fillStyle = '#38bdf8';
+      mctx.fillStyle = cleanMode === 'erase' ? '#fb7185' : '#38bdf8'; // apagar-objeto-v471 rosa
       mctx.beginPath();
-      mctx.arc(pt.x, pt.y, cleanBrushSize / 2, 0, Math.PI * 2);
+      mctx.arc(pt.x, pt.y, (cleanMode === 'erase' ? eraseBrushSize : cleanBrushSize) / 2, 0, Math.PI * 2);
       mctx.fill();
       void renderCanvas();
       return;
@@ -1418,10 +1468,10 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     if (!isDrawingRef.current) return;
     const prevPt = lastPointRef.current || pt;
 
-    if (activeTool === 'clean' && cleanMode === 'inpaint' && inpaintMaskRef.current) {
+    if (activeTool === 'clean' && (cleanMode === 'inpaint' || cleanMode === 'erase') && inpaintMaskRef.current) {
       const mctx = inpaintMaskRef.current.getContext('2d')!;
-      mctx.strokeStyle = '#38bdf8';
-      mctx.lineWidth = cleanBrushSize;
+      mctx.strokeStyle = cleanMode === 'erase' ? '#fb7185' : '#38bdf8';
+      mctx.lineWidth = cleanMode === 'erase' ? eraseBrushSize : cleanBrushSize;
       mctx.lineCap = 'round';
       mctx.lineJoin = 'round';
       mctx.beginPath();
@@ -1479,6 +1529,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     isDrawingRef.current = false;
     dragModeRef.current = 'none';
     lastPointRef.current = null;
+    if (activeTool === 'clean' && cleanMode === 'erase') {
+      // apagar-objeto-v471: não apaga ao levantar o dedo; acumula marcação
+      setEraseHasMask(true);
+      const cov = eraseMaskCoverage();
+      setObjectStatus(eraseStatusFor(eraseCoverageVerdict(cov), cov));
+      void renderCanvas();
+      return;
+    }
     if (activeTool === 'clean' && cleanMode === 'inpaint') {
       await applyInpaintRemoval();
       return;
@@ -2733,7 +2791,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('adjust'); setNaturalText('preto e branco com mais contraste'); applyNaturalAdjustment('preto e branco com mais contraste'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">◐ Preto e branco</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('transform'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">✂️ Cortar / rodar</button>
               <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('text'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">T Adicionar texto</button>
-              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('clean'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🧹 Limpar texto/logo</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('clean'); setCleanMode('erase'); }} className="min-h-[48px] px-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-100 text-xs font-black">🗑 Apagar objeto</button>
+              <button type="button" onClick={() => { setShowIdeas(false); setActiveTool('clean'); setCleanMode('inpaint'); }} className="min-h-[48px] px-2 rounded-xl bg-white/8 border border-white/12 text-zinc-100 text-xs font-bold">🧹 Limpar texto/logo</button>
             </div>
             <div className="flex flex-wrap gap-1.5" aria-label="Prompts de ajuste sugeridos">
               {['mais luz e contraste', 'tom quente dourado', 'mais suave e delicado', 'cores vivas', 'vinheta suave'].map((chip) => (
@@ -3050,43 +3109,70 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
         {activeTool === 'clean' && (
           <div className="max-w-lg mx-auto space-y-2.5">
-            <div className="grid grid-cols-3 gap-1.5">
+            <div className="grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                aria-pressed={cleanMode === 'erase'}
+                onClick={() => { setCleanMode('erase'); setObjectStatus('Passa o dedo por cima do objeto todo para o marcar a rosa.'); }}
+                className={`min-h-[48px] px-1 rounded-xl text-[11px] font-black ${
+                  cleanMode === 'erase'
+                    ? 'bg-rose-500 text-white'
+                    : 'bg-white/6 text-zinc-200'
+                }`}
+              >
+                🗑 Apagar objeto
+              </button>
               <button
                 type="button"
                 onClick={() => setCleanMode('inpaint')}
-                className={`min-h-[38px] px-2 rounded-xl text-[11px] font-semibold ${
+                className={`min-h-[48px] px-1 rounded-xl text-[11px] font-semibold ${
                   cleanMode === 'inpaint'
                     ? 'bg-emerald-500 text-zinc-950'
                     : 'bg-white/6 text-zinc-200'
                 }`}
               >
-                Apagar texto/logo
+                Texto/logo
               </button>
               <button
                 type="button"
                 onClick={() => setCleanMode('bg-auto')}
-                className={`min-h-[38px] px-2 rounded-xl text-[11px] font-semibold ${
+                className={`min-h-[48px] px-1 rounded-xl text-[11px] font-semibold ${
                   cleanMode === 'bg-auto'
                     ? 'bg-sky-400 text-zinc-950'
                     : 'bg-white/6 text-zinc-200'
                 }`}
               >
-                Remover fundo auto
+                Fundo auto
               </button>
               <button
                 type="button"
                 onClick={() => setCleanMode('bg-pick')}
-                className={`min-h-[38px] px-2 rounded-xl text-[11px] font-semibold ${
+                className={`min-h-[48px] px-1 rounded-xl text-[11px] font-semibold ${
                   cleanMode === 'bg-pick'
                     ? 'bg-sky-400 text-zinc-950'
                     : 'bg-white/6 text-zinc-200'
                 }`}
               >
-                Tocar cor do fundo
+                Cor do fundo
               </button>
             </div>
 
-            {cleanMode === 'inpaint' ? (
+            {cleanMode === 'erase' ? (
+              <div className="space-y-2" aria-label="Apagar objeto">
+                <p className="text-[11px] text-zinc-300">Passa o dedo <strong className="text-rose-200">por cima do objeto todo</strong> (fica rosa). Podes fazer várias passagens; só apaga quando tocares no botão.</p>
+                <label className="flex items-center gap-3 text-xs text-zinc-300">
+                  <span>Pincel</span>
+                  <input type="range" min={12} max={140} value={eraseBrushSize} onChange={(e) => setEraseBrushSize(clampEraseBrush(Number(e.target.value)))} className="flex-1 accent-rose-500" aria-label="Tamanho do pincel de apagar objeto" />
+                  <span className="font-mono w-12 text-right">{eraseBrushSize}px</span>
+                </label>
+                <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                  <button type="button" disabled={eraseBusy || !eraseHasMask} onClick={() => void applyEraseObject()} className="min-h-[52px] px-2 rounded-2xl bg-rose-500 text-white text-sm font-black disabled:opacity-50">{eraseBusy ? '⏳ A apagar no aparelho…' : '🗑 Apagar objeto marcado'}</button>
+                  <button type="button" disabled={eraseBusy || !eraseHasMask} onClick={clearEraseMask} className="min-h-[52px] px-3 rounded-2xl bg-white/8 text-zinc-100 text-xs font-bold disabled:opacity-50">Limpar marcação</button>
+                </div>
+                <p className="text-[11px] text-zinc-400">{ERASE_LIMIT_NOTE} Desfazer (histórico) volta atrás; Guardar no topo fica na Galeria.</p>
+                {eraseCompare && <BeforeAfterCompare beforeUrl={eraseCompare.before} afterUrl={eraseCompare.after} name="Apagar objeto" />}
+              </div>
+            ) : cleanMode === 'inpaint' ? (
               <div className="space-y-1.5">
                 <div className="grid grid-cols-2 gap-1.5" aria-label="Qualidade da limpeza">
                   <button type="button" aria-pressed={cleanQuality === 'texture'} onClick={() => setCleanQuality('texture')} className={`min-h-[48px] px-2 rounded-xl text-xs font-black ${cleanQuality === 'texture' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/6 border border-white/12 text-zinc-100'}`}>✨ Textura real · sem blur</button>

@@ -1,6 +1,6 @@
-# Teste Space Memory v470
+# Teste Space Memory v471
 
-✅ 387 · ❌ 0
+✅ 389 · ❌ 0
 
 - ✅ Videos estudio composer v367
 - ✅ Imagens layout limpo v387
@@ -389,3 +389,5 @@
 - ✅ Memoria por janela v469
 - ✅ Probabilidades matematica exata v470
 - ✅ Identidade preservada e falhas prompt v470
+- ✅ Apagar objeto pincel local v471
+- ✅ Apagar objeto limite honesto v471
