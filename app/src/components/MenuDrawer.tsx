@@ -533,23 +533,22 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
               <ChevronRight className="w-4 h-4 text-zinc-500 ml-auto shrink-0" />
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                onOpenSettingsSection('all');
-                onClose();
-              }}
-              className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3"
-            >
-              <Settings className="w-4 h-4 text-zinc-300 shrink-0" />
-              Definições
-              <ChevronRight className="w-4 h-4 text-zinc-500 ml-auto shrink-0" />
-            </button>
             </>)}
           </section>
         </nav>
 
-        <div className="shrink-0 pt-4 mt-1 border-t border-red-500/15 space-y-2 bg-[#090d0b]">
+        {/* definicoes-no-menu-v463: sem engrenagem no topo; Definições
+            sempre visíveis no fundo do hamburger, como no Muse. */}
+        <div className="shrink-0 pt-3 mt-1 border-t border-white/10 bg-[#090d0b]">
+          <button type="button" data-menu="definicoes-no-menu-v463"
+            onClick={() => { onOpenSettingsSection('all'); onClose(); }}
+            className="w-full min-h-[52px] px-3.5 rounded-xl bg-white/6 border border-white/10 hover:bg-white/10 text-zinc-100 text-[15px] font-semibold flex items-center gap-3">
+            <Settings className="w-5 h-5 text-zinc-200 shrink-0" />
+            Definições
+            <ChevronRight className="w-5 h-5 text-zinc-500 ml-auto shrink-0" />
+          </button>
+        </div>
+        <div className="shrink-0 pt-3 mt-1 border-t border-red-500/15 space-y-2 bg-[#090d0b]">
           <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-red-300/70">Zona de perigo</p>
           <button
             type="button"

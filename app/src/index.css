@@ -1417,3 +1417,36 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .sm-mascot-halo { width: 34px; height: 34px; }
   .sm-mascot-halo svg { width: 30px; height: 30px; }
 }
+
+/* topo-menu-legibilidade-v463: fotos v462 do Joao (retrato+paisagem).
+   Sem engrenagem no topo (Definições no fundo do hamburger, sempre
+   visíveis); boneco maior e centrado, Entrar à direita sem oval
+   gigante; em paisagem a letra estava muito pequena — sobem os
+   tamanhos internos (a escala adaptativa uniforme mantém-se, o
+   conteúdo rola, nada corta). Badges quebram linha em vez de cortar. */
+.sm-app-header { min-height: 60px; }
+.sm-mascot-halo { width: 54px; height: 54px; }
+.sm-chat-message details summary { flex-wrap: wrap; row-gap: .35rem; }
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-app-header { min-height: 56px !important; padding-inline: .6rem; }
+  .sm-mascot-halo { width: 50px; height: 50px; }
+  .sm-mascot-halo svg { width: 44px; height: 44px; }
+  .sm-app-header .font-display { font-size: 17px !important; }
+  .sm-app-header [data-account-header] { height: 40px !important; min-height: 40px !important; font-size: 15px !important; padding-inline: .9rem !important; }
+  .sm-app-nav button { font-size: 13px; min-height: 56px !important; }
+  .sm-app-nav button svg { width: 22px; height: 22px; }
+  .sm-app-main { font-size: 16px; }
+  .sm-app-main p { font-size: 15.5px !important; line-height: 1.45 !important; }
+  .sm-app-main button { font-size: 15px !important; }
+  .sm-chat-header button span span:first-child { font-size: 16px !important; }
+  .sm-chat-header button span span:last-child { font-size: 12.5px !important; }
+  .sm-chat-message button, .sm-chat-message summary,
+  .sm-chat-message details span, .sm-chat-message details p,
+  .sm-chat-message details a { font-size: 13.5px !important; }
+  .sm-composer-input { font-size: 18px !important; }
+  .sm-composer-input::placeholder { font-size: 15px; }
+  .sm-composer-bar > button, .sm-composer-bar > div > button { font-size: 13.5px !important; }
+  .sm-menu-drawer button { font-size: 15px !important; }
+  .sm-menu-drawer p, .sm-menu-drawer span { font-size: 13px !important; }
+  .sm-gallery-toolbar button, .sm-videos button { font-size: 14.5px !important; }
+}

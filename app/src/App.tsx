@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Clapperboard, Image as ImageIcon, Menu, MessageSquare, Settings } from 'lucide-react';
+import { Clapperboard, Image as ImageIcon, Menu, MessageSquare } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
@@ -3836,15 +3836,15 @@ export default function App() {
 
         {/* topo-boneco-v462: boneco centrado e presente, como nos grandes —
             menu à esquerda, identidade ao centro, ações à direita. */}
-        <div className="flex items-center justify-center gap-2 min-w-0 flex-1" data-header="topo-boneco-v462">
+        <div className="flex items-center justify-center gap-2 min-w-0 flex-1" data-header="topo-boneco-v463">
           <span className="sm-mascot-halo shrink-0 flex items-center justify-center">
-            <Mascot size={40} className="shrink-0" state={isThinking || isGeneratingImage ? 'working' : mascotDone ? 'done' : 'idle'} />
+            <Mascot size={48} className="shrink-0" state={isThinking || isGeneratingImage ? 'working' : mascotDone ? 'done' : 'idle'} />
           </span>
           <span className="flex flex-col items-start leading-tight min-w-0">
-            <span className="font-display text-[14px] font-bold text-zinc-50 whitespace-nowrap truncate">
+            <span className="font-display text-[15px] font-bold text-zinc-50 whitespace-nowrap truncate">
               Space Memory
             </span>
-            <span className="flex items-center gap-1 text-[10px] font-semibold text-zinc-400 whitespace-nowrap">
+            <span className="flex items-center gap-1 text-[11px] font-semibold text-zinc-400 whitespace-nowrap">
               <span title={statusText} aria-label={statusText} className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusText === 'Pronto' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
               {statusText} · {APP_VERSION_LABEL}
             </span>
@@ -3859,20 +3859,9 @@ export default function App() {
         {(()=>{const hs=accountHeaderState(accountSession);return (
         <button type="button" data-account-header="botao-entrar-topo-v435" aria-label={hs.ariaLabel}
           onClick={()=>{ if(hs.loggedIn){ setSettingsSection('account'); setSettingsOpen(true); } else { clearEntryChoice(); setEntryChoice(null); } }}
-          className={hs.loggedIn ? "h-[36px] min-w-[36px] px-2 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-sm font-black flex items-center justify-center shrink-0 self-center" : "h-[36px] px-3 rounded-full bg-emerald-500 text-zinc-950 text-[13px] leading-none font-black flex items-center justify-center shrink-0 self-center"}>
+          className={hs.loggedIn ? "h-[40px] min-w-[40px] px-2.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-sm font-black flex items-center justify-center shrink-0 self-center" : "h-[40px] px-4 rounded-full bg-emerald-500 text-zinc-950 text-sm leading-none font-black flex items-center justify-center shrink-0 self-center"}>
           {hs.label}
         </button>);})()}
-        <button
-          type="button"
-          onClick={() => {
-            setSettingsSection(null);
-            setSettingsOpen(true);
-          }}
-          aria-label="Abrir definições"
-          className="h-[44px] w-[44px] rounded-xl hover:bg-white/6 text-zinc-200 flex items-center justify-center shrink-0"
-        >
-          <Settings className="w-5 h-5" />
-        </button>
       </header>
 
       {updateVersion && (
