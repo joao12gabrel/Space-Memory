@@ -37,13 +37,17 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
 
   return (
     <div data-login-page="pagina-login-entrada-v433 backend-real-visitas-admin-v434" className="w-full bg-[#050706] text-zinc-100 flex flex-col overflow-y-auto" style={{ height: '100dvh' }}>
-      <main className="sm-login-main flex-1 w-full max-w-md mx-auto px-5 py-8 flex flex-col justify-center gap-5">
+      <main className="sm-login-main flex-1 w-full max-w-md mx-auto px-5 pt-4 pb-8 flex flex-col justify-start gap-4" data-entrada="convidado-topo-v473">
         <div className="text-center space-y-2">
           <div className="flex justify-center"><Mascot size={64} /></div>
           <h1 className="font-display text-3xl font-black">Space Memory</h1>
-          <p className="text-sm text-zinc-400">Conversa, imagens e vídeos — com a tua galeria e o teu histórico em qualquer telemóvel.</p>
+          <p className="text-sm text-zinc-400">Conversa, imagens e vídeos.</p>
         </div>
 
+        <button type="button" onClick={() => { saveGuestEntry(); onGuest(); }}
+          className="sm-login-guest w-full min-h-[56px] rounded-2xl bg-emerald-500 text-zinc-950 text-base font-black">
+          Continuar como convidado
+        </button>
         {recovery && (
           <form className="space-y-3" data-recovery="recuperar-conta-nova-senha-v437" onSubmit={async (e) => { e.preventDefault(); if (busy) return; setBusy(true); const r = await updatePasswordAfterRecovery(password); setPassword(''); setBusy(false); setNotice(r.message); if (r.ok) onGuest(); }}>
             <p className="text-sm text-zinc-300">Voltaste do link de recuperação. Define a nova senha para restaurares a sessão — os dados da conta ficam intactos.</p>
@@ -111,15 +115,8 @@ export function LoginPage({ onGuest, onLoggedIn, recovery = false }: {
 
         {notice && <p role="status" className="text-sm leading-relaxed text-zinc-100 rounded-2xl border border-white/15 bg-white/5 p-3">{notice}</p>}
 
-        <div className="flex items-center gap-3 text-[11px] font-black text-zinc-500" aria-hidden="true">
-          <span className="flex-1 h-px bg-white/10" />OU<span className="flex-1 h-px bg-white/10" />
-        </div>
-        <button type="button" onClick={() => { saveGuestEntry(); onGuest(); }}
-          className="sm-login-guest w-full min-h-[56px] rounded-2xl bg-white/10 border border-white/15 text-base font-black text-zinc-50">
-          Continuar como convidado
-        </button>
         <p className="text-center text-[11px] leading-relaxed text-zinc-500">
-          Sem conta nada fica bloqueado. As tuas chaves API nunca saem deste telemóvel. · {APP_VERSION_LABEL}
+          As tuas chaves API nunca saem deste telemóvel. · {APP_VERSION_LABEL}
         </p>
       </main>
     </div>

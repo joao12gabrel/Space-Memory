@@ -1,6 +1,6 @@
-# Teste Space Memory v472
+# Teste Space Memory v473
 
-✅ 391 · ❌ 0
+✅ 397 · ❌ 0
 
 - ✅ Videos estudio composer v367
 - ✅ Imagens layout limpo v387
@@ -393,3 +393,9 @@
 - ✅ Apagar objeto limite honesto v471
 - ✅ Contador FLUX real v472
 - ✅ Contador FLUX decrementa repoe v472
+- ✅ Banner nova versao com fechar v473
+- ✅ Convidado no topo v473
+- ✅ Galeria imagens primeiro titulos limpos v473
+- ✅ Formato junto prompt v473
+- ✅ Editor ajuda desfazer slider v473
+- ✅ Saudacao local sugestoes limpas v473

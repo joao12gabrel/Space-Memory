@@ -199,11 +199,20 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
                 className={`min-h-[56px] rounded-2xl px-1 text-xs font-black leading-tight ${mode===m ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 border border-white/10 text-zinc-200'}`}>{label}<br/><span className="text-[10px] font-bold opacity-80">{sub}</span></button>
             ))}
           </div>
-          <div className="rounded-2xl border border-sky-400/30 bg-sky-500/10 p-3 space-y-1.5" data-flux-quota-card="contador-flux-restantes-v425">
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Formato da imagem" data-formato="formato-junto-prompt-v473">
+            {SD_FORMATS.map((f) => (
+              <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setFormat(f.id)}
+                className={`min-h-[48px] rounded-xl text-[11px] font-black px-1 ${format === f.id ? 'bg-sky-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{f.label}</button>
+            ))}
+          </div>
+          <details className="rounded-2xl border border-sky-400/30 bg-sky-500/10 px-3 py-1.5" data-flux-quota-card="contador-flux-restantes-v425 galeria-imagens-primeiro-v473">
+            <summary className="min-h-[48px] flex items-center justify-between gap-2 cursor-pointer text-xs font-black text-sky-100"><span>☁️ FLUX restantes hoje</span><span>{fluxQuota.remainingImages}/{fluxQuota.totalImages} · detalhes</span></summary>
+            <div className="space-y-1.5 pb-2">
             <div className="flex items-center justify-between gap-2 text-xs font-black text-sky-100"><span>☁️ FLUX restantes hoje</span><span>{fluxQuota.remainingImages}/{fluxQuota.totalImages}</span></div>
             <div className="h-2.5 rounded-full bg-black/50 overflow-hidden" role="progressbar" aria-valuenow={fluxQuota.remainingImages} aria-valuemin={0} aria-valuemax={fluxQuota.totalImages} aria-label="Imagens FLUX restantes hoje"><div className="h-full bg-sky-400 rounded-full" style={{width: `${Math.round(fluxQuota.remainingImages/fluxQuota.totalImages*100)}%`}} /></div>
             <p className="text-[11px] leading-relaxed text-zinc-300">Usadas nesta app hoje: <b>{fluxQuota.usedImages}</b> ({fluxQuota.usedNeurons.toLocaleString('pt-PT')} Neurons) · restam ≈{fluxQuota.remainingNeurons.toLocaleString('pt-PT')} Neurons. Grátis: 10.000 Neurons/dia, repõe 00:00 UTC. Se pagares (Workers Paid, US$5/mês): {fluxQuota.costLabel}. Fonte: {fluxQuota.sourceLabel}. Sem dado da ponte é estimativa local e uso fora desta app não entra — a conta Cloudflare manda.</p>
-          </div>
+            </div>
+          </details>
           {mode !== 'flux' && activeCmp && <div className="rounded-2xl border border-violet-400/40 bg-black/40 p-2 space-y-2" data-compare="comparacao-flux-kaggle-v407">
             <p className="text-xs font-black text-violet-200">⚖️ Comparação: “{activeCmp.promptPt.slice(0, 80)}”</p>
             <div className="grid grid-cols-2 gap-2">
@@ -232,17 +241,11 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
             <p className="text-[11px] leading-relaxed text-zinc-400">O modelo gera a imagem limpa sem letras e a ferramenta escreve o teu texto por cima. Na rota «A nossa» (SDXL) o texto ainda não é composto à chegada — usa FLUX ou Ambas.</p>
           </div>
           <details className="rounded-xl bg-black/30 border border-white/8 px-2.5 py-1.5">
-            <summary className="min-h-[48px] flex items-center cursor-pointer text-xs font-black text-zinc-300">⚙️ Avançado (melhorar prompt, negativo, formato, CFG, seed)</summary>
+            <summary className="min-h-[48px] flex items-center cursor-pointer text-xs font-black text-zinc-300">⚙️ Avançado/detalhes (melhorar prompt, negativo, CFG, seed)</summary>
             <div className="space-y-3 pb-2">
           <button type="button" disabled={!prompt.trim() || improving} onClick={async () => { setImproving(true); try { const ai = onImprove ? await onImprove(prompt.trim()).catch(() => null) : null; const out = parseSdImproved(ai?.text || '', prompt.trim()); onPromptChange?.(out.prompt); setNegative(out.negative); setMsg(ai ? `✨ Prompt traduzido/melhorado para EN por ${ai.label} + negativo automático criado. Podes editar os dois.` : '✨ Negativo automático criado; sem modelo disponível o prompt ficou como escreveste (edita à mão se quiseres EN).'); } finally { setImproving(false); } }} className="w-full min-h-[52px] rounded-xl bg-white/10 border border-white/12 text-zinc-100 text-sm font-black disabled:opacity-40">{improving ? 'A traduzir/melhorar…' : '✨ Escrevi em português — traduzir/melhorar + negativo automático'}</button>
           <label className="block text-[11px] font-bold text-zinc-300">Negativo automático — editável (evitar)
             <input value={negative} onChange={(e) => setNegative(e.target.value)} className="mt-1 w-full min-h-[48px] px-3 rounded-xl bg-black/50 border border-white/10 text-sm text-zinc-100" /></label>
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Formato">
-            {SD_FORMATS.map((f) => (
-              <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setFormat(f.id)}
-                className={`min-h-[48px] rounded-xl text-[11px] font-black px-1 ${format === f.id ? 'bg-emerald-400 text-zinc-950' : 'bg-white/6 text-zinc-200 border border-white/10'}`}>{f.label}</button>
-            ))}
-          </div>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-[11px] font-bold text-zinc-300">CFG {clampCfg(cfg)} (fidelidade ao prompt)
               <input type="range" min={1} max={15} step={0.5} value={cfg} onChange={(e) => setCfg(Number(e.target.value))} className="w-full min-h-[48px]" /></label>

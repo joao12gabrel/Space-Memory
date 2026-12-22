@@ -3,6 +3,7 @@
 // temas recentes da conversa. Não é uma resposta da IA — só ajuda a escrever
 // um pedido melhor e mais rápido. O utilizador decide sempre o que envia.
 import type { ChatMessage } from '../types/spaceMemory';
+import { isGreetingOnly } from './coherenceV462'; // sugestoes-limpas-v473
 
 export type PromptIntent = 'code' | 'image' | 'research' | 'plan' | 'fix' | 'general';
 
@@ -32,6 +33,8 @@ export function detectPromptIntent(draft: string): PromptIntent {
 export function recentTopics(messages: ChatMessage[], max = 4): string[] {
   const freq = new Map<string, number>();
   for (const m of messages.slice(-14)) {
+    // sugestoes-limpas-v473: erros/sem-chave nunca viram tema de sugestão
+    if (m.providerLabel?.startsWith('Erro') || /ainda não consigo conversar|modelos das tuas chaves estão ocupados|não consegui obter resposta/i.test(m.content || '')) continue;
     const words = (m.content || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z]{4,}/g) || [];
     for (const w of words) if (!STOP.has(w)) freq.set(w, (freq.get(w) || 0) + 1);
   }
@@ -67,6 +70,7 @@ export function buildPromptSuggestions(input: {
   messages: ChatMessage[];
 }): PromptSuggestionSet {
   const draft = input.draft || '';
+  if (isGreetingOnly(draft)) return { intent: 'general', improved: draft.trim(), completions: [], nextPrompts: [] }; // sugestoes-limpas-v473 saudação sem chips
   const topics = recentTopics(input.messages);
   const intent = detectPromptIntent(draft);
   const tema = topics[0] || input.projectName || 'este tema';
@@ -119,6 +123,13 @@ export const PROMPT_SUGGESTIONS_MARKER = 'prompt-suggestions-v109 lâmpada conte
 
 // v468: prova por código — rascunho curto não mostra chips; ideia completa
 // mostra chips curtos sem reticências nem fragmentos a meio da frase.
+export function validatePromptSuggestionsV473(): boolean {
+  const erro = [{ id: '1', role: 'assistant', content: 'Ainda não consigo conversar: neste aparelho não há nenhuma chave de IA guardada', providerLabel: 'Erro — tentar outra vez', createdAt: 1 } as unknown as ChatMessage];
+  const s = buildPromptSuggestions({ draft: 'como posso organizar as minhas notas', messages: erro });
+  const g = buildPromptSuggestions({ draft: 'Oii, tudo bem?', messages: erro });
+  return g.completions.length === 0 && g.nextPrompts.length === 0
+    && !/chave|conversar|aparelho/.test(s.nextPrompts.join(' ')) && validatePromptSuggestionsV468();
+}
 export function validatePromptSuggestionsV468(): boolean {
   const curto = buildPromptSuggestions({ draft: 'Como posso', messages: [] });
   const ideia = buildPromptSuggestions({ draft: 'como posso organizar as minhas notas', messages: [] });

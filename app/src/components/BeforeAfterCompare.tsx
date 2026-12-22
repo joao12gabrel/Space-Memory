@@ -59,12 +59,14 @@ export default function BeforeAfterCompare({ beforeUrl, afterUrl, name, download
           style={{ clipPath: `inset(0 ${100 - pct}% 0 0)` }} />
         <span className="absolute top-1.5 left-1.5 text-[10px] font-black bg-black/65 text-amber-300 px-1.5 py-0.5 rounded pointer-events-none">ANTES</span>
         <span className="absolute top-1.5 right-1.5 text-[10px] font-black bg-black/65 text-emerald-300 px-1.5 py-0.5 rounded pointer-events-none">DEPOIS</span>
-        <span aria-hidden className="absolute top-0 bottom-0 w-0.5 bg-emerald-400/90 pointer-events-none" style={{ left: `${pct}%` }} />
+        <span aria-hidden className="absolute top-0 bottom-0 w-1 bg-emerald-400 pointer-events-none" style={{ left: `calc(${pct}% - 2px)` }} />
+        <span aria-hidden className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-11 h-11 rounded-full bg-emerald-400 text-zinc-950 border-2 border-white shadow-lg flex items-center justify-center text-base font-black pointer-events-none" style={{ left: `${pct}%` }} data-slider="antes-depois-visivel-v473">⇔</span>
       </div>
       <label className="flex items-center gap-2 text-[11px] text-zinc-400">
-        <span className="shrink-0 font-bold">◐ Antes/depois</span>
+        <span className="shrink-0 font-bold text-amber-300">Antes</span>
         <input type="range" min={0} max={100} value={pct} onChange={(e) => setPct(Number(e.target.value))}
-          aria-label="Comparar antes e depois" className="flex-1 accent-emerald-400" />
+          aria-label="Comparar antes e depois" className="flex-1 min-h-[44px] accent-emerald-400 cursor-ew-resize" />
+        <span className="shrink-0 font-bold text-emerald-300">Depois</span>
       </label>
       {download && (
         <div className="flex flex-wrap items-center gap-2">

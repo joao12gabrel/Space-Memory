@@ -365,6 +365,12 @@ c('Apagar objeto pincel local v471',has('apagar-objeto-v471','clampEraseBrush','
 c('Apagar objeto limite honesto v471',has('textura repetida','sem chaves')&&read('docs/V471-APAGAR-OBJETO.md').includes('não é uma IA grande')&&!read('app/src/services/eraseObjectV471.ts').includes('fetch('));
 c('Contador FLUX real v472',has('contador-flux-real-v472','validateFluxQuotaV472','parseBridgeQuotaHeaders','dado real da ponte','estimativa local','serverRemaining')&&read('docs/V472-CONTADOR-FLUX-REAL.md').includes('57 − usadas'));
 c('Contador FLUX decrementa repoe v472',has('antes.remainingImages === 54','depois.remainingImages === 53','novoDia.remainingImages === 57')&&read('app/src/components/ImageStudioSd.tsx').includes('visibilitychange'));
+c('Banner nova versao com fechar v473',['banner-atualizacao-v473','Nova versão v','Fechar aviso de nova versão','sm-update-dismissed-','z-index:30'].every(x=>read('app/public/update-check.js').includes(x))&&!read('app/public/update-check.js').includes('Nova versao')&&read('docs/V473-CORRECOES-TELEMOVEL.md').includes('nunca tapa'));
+c('Convidado no topo v473',has('convidado-topo-v473','justify-start')&&read('app/src/components/LoginPage.tsx').indexOf('Continuar como convidado')<read('app/src/components/LoginPage.tsx').indexOf('Entrar ou criar conta'));
+c('Galeria imagens primeiro titulos limpos v473',has('galeria-imagens-primeiro-v473','Avançado/detalhes','titulos-limpos-v473','IMG_20261222_123456.jpg')&&read('app/src/components/ImageStudioSd.tsx').includes('<details'));
+c('Formato junto prompt v473',has('formato-junto-prompt-v473','Formato da imagem')&&!read('app/src/components/ImageStudioSd.tsx').includes('negativo, formato, CFG'));
+c('Editor ajuda desfazer slider v473',has('editor-ajuda-v473','🆘 Ajuda','rotulos-sem-truncar-v473','desfazer-ao-pintar-v473','antes-depois-visivel-v473')&&!read('app/src/components/ImageEditorModal.tsx').includes('🆘 Help'));
+c('Saudacao local sugestoes limpas v473',has('saudacao-local-sem-chaves-v473','local grátis v473','sugestoes-limpas-v473','validatePromptSuggestionsV473'));
 // Contagem e relatorios SO no fim: checks acrescentados depois das linhas
 // antigas de relatorio tambem contam (antes um ❌ tardio saia com exit 0).
 const passFinal=R.filter(x=>x.ok).length,failFinal=R.length-passFinal;

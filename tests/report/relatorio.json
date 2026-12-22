@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-22T23:08:44.241Z",
-  "version": "v472",
-  "pass": 391,
+  "at": "2026-12-22T23:18:57.306Z",
+  "version": "v473",
+  "pass": 397,
   "fail": 0,
   "results": [
     {
@@ -367,7 +367,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v472"
+      "detail": "v473"
     },
     {
       "name": "Blueprint manda cena v253",
@@ -1956,6 +1956,36 @@
     },
     {
       "name": "Contador FLUX decrementa repoe v472",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Banner nova versao com fechar v473",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Convidado no topo v473",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Galeria imagens primeiro titulos limpos v473",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Formato junto prompt v473",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Editor ajuda desfazer slider v473",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Saudacao local sugestoes limpas v473",
       "ok": true,
       "detail": ""
     }

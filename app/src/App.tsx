@@ -1442,6 +1442,16 @@ export default function App() {
       }]);
       return;
     }
+    // saudacao-local-sem-chaves-v473: saudação pura sem chave responde
+    // local e grátis, sem erro nem modelo — conversa normal, não código.
+    if (attachments.length === 0 && isGreetingOnly(text) && !hasAnyChatKeyV465(settings)) {
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Space Memory · local grátis v473',
+        content: 'Olá! Tudo bem por aqui, obrigado. E contigo? Diz-me o que queres fazer — posso pesquisar com fonte, criar uma imagem ou ajudar com contas, mesmo sem chave.',
+      }]);
+      return;
+    }
     // memoria-janela-v469: cada janela/projeto guarda contexto,
     // preferências e estado neste telemóvel; ao voltar, lembra sem
     // perguntar outra vez. Leve e local — chat simples não abranda.
