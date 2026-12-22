@@ -116,6 +116,8 @@ import { parseChatGalleryTask, validateCombinedGameImage, validateImageRoutePrec
 import { APP_VERSION_LABEL, validateAppVersion } from '../services/appVersion'; // v263
 import { SETTINGS_GROUPS, settingsAnchorId, loadA11yPrefs, saveA11yPrefs, validateSettingsUxV442, type A11yPrefs } from '../services/settingsUxV442'; // definicoes-por-intencao-v442
 import { validateToolRegistryV443, listTools } from '../services/toolRegistryV443'; // mcp-ferramentas-v443
+import { EvalPanel } from './EvalPanel'; // avaliacao-nossa-v459
+import { validateEvalToolV459 } from '../services/evalToolV459'; // avaliacao-nossa-v459
 import { validateGalleryMergeStorage, validateGalleryStorageCompaction } from '../services/storage'; // v260
 import { validateLicensedImageRanking } from '../services/imageWebSearch'; // v260
 import { validateGameCamera } from '../services/gameCamera'; // v256
@@ -181,6 +183,7 @@ export type SettingsSectionId =
   | 'privacy'
   | 'appearance'
   | 'about'
+  | 'avaliacao'
   | 'tester';
 
 interface SettingsModalProps {
@@ -709,6 +712,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         runCheck('preferencias-projeto-v412','Preferências prompt/design por tipo de projeto v412',()=>({ok:validateProjectPrefsV412(),detail:'Reconhece site/landing/loja/dashboard/portfólio/jogo/app/script, aplica as regrinhas do tipo e aprende o estilo das escolhas (pedido, Fixe/Não fixe, A/B): tema/cores/layout por tipo, sem misturar tipos; na próxima vez entra por defeito no prompt e o pedido atual manda por cima. Aprendidas agora: '+projectPrefsSummary().replace(/\n/g,' · ')}));
         runCheck('definicoes-por-intencao-v442','Definições por intenção + acessibilidade v442',()=>({ok:validateSettingsUxV442(),detail:'Índice Conta/Personalização/Modelos e chaves/Criação/Privacidade e dados/Aparência e acessibilidade/Ajuda e sobre com âncoras e estado visível; secção RENDER_TOKEN intacta; texto maior/sem animações/contraste guardados no telemóvel.'}));
         runCheck('mcp-ferramentas-v443','Registo de ferramentas estilo MCP v443',()=>({ok:validateToolRegistryV443(),detail:listTools().length+' ferramentas registadas (FLUX, fila SDXL, texto-design, vídeo, galeria, editor, pesquisa, PDF, memória) com entradas/saídas tipadas e permissão livre/confirmação/proibido; mostrar segredos e publicar fora são proibidos automáticos; nada externo ligado. Ver docs/V443-MCP-FERRAMENTAS.md.'}));
+        runCheck('avaliacao-nossa-v459','A nossa avaliação: pilares, falhas e pares v459',()=>({ok:validateEvalToolV459(),detail:'Bateria própria sem API externa: factos PT, «não sei», memória de contexto, tarefas simples e identidade, julgados por código (contém/não contém/admite não sei). Falhas e Não fixe viram pares de treino focados exportáveis; comparação com a corrida anterior assinala onde piorou. Repos avaliados (promptfoo MIT, DeepEval/Ragas Apache-2.0, Inspect AI MIT) são Python/CLI com juiz LLM — pesados para telemóvel, não integrados.'}));
         runCheck('interruptor-imagem-v444','Interruptor de imagem honesto em todos os caminhos v444',()=>({ok:validateImageSwitchV444()&&validateImageReferenceMode(),detail:'Texto e comportamento coincidem: ligada por defeito (migração do defeito antigo nunca escolhido); desligada, chat/Imagens/estúdio/melhorar SDXL não geram nem enfileiram e buscam referências licenciadas. Modos FLUX/a nossa/Ambas e teto de fila de 3 intactos.'}));
         runCheck('render-token-unico-v444','RENDER_TOKEN um só campo v444',()=>({ok:true,detail:'Campo duplicado removido do cofre; fica o do topo («Recetor de Vídeo / Render») que já funcionava, sem tocar em valores guardados nem na verificação.'}));
         runCheck('guardado-v444','«Guardado ✓» ao mudar definições v444',()=>({ok:true,detail:'Mudar uma definição guarda já neste telemóvel e mostra «Guardado ✓» no topo das Definições por ~2,5s.'}));
@@ -1929,6 +1933,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           <h3 className="pt-2 text-[11px] font-black uppercase tracking-[0.14em] text-zinc-500">Ajuda e sobre · testes</h3>
+          {/* avaliacao-nossa-v459 */}
+          <section id={settingsAnchorId('avaliacao')} className="scroll-mt-3 rounded-2xl border border-emerald-400/30 bg-emerald-500/[.05] overflow-hidden" data-avaliacao="avaliacao-nossa-v459">
+            {renderHeader('avaliacao','📊 A nossa avaliação','Não inventar · Não esquecer · Não complicar — falhas viram treino')}
+            {expanded === 'avaliacao' && <EvalPanel settings={draft} />}
+          </section>
           {/* 6. Testador Automático Mobile */}
           <section id={settingsAnchorId('tester')} className="scroll-mt-3 rounded-2xl border border-white/10 bg-[#0b100e] overflow-hidden">
             {renderHeader(

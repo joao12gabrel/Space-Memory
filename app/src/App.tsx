@@ -10,6 +10,7 @@ import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, pa
 import { getChatImageEngine, resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
 import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
 import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
+import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
@@ -3201,6 +3202,7 @@ export default function App() {
           : m
       )
     );
+    if (vote === 'down' && targetMsg && !already) { const prevQ = [...activeConversation.messages].slice(0, activeConversation.messages.findIndex((m) => m.id === messageId)).reverse().find((m) => m.role === 'user'); recordNaoFixeFailure(prevQ?.content || '', targetMsg.content, note); } // avaliacao-nossa-v459: Não fixe vira falha registada + par de treino
     if (already && !note) return; // voto já guardado; nota nova vira lição de correção
     if (vote !== 'mid' && note) learnFeedbackRule(vote, note, `${loadStudio3DProject().name} ${note}`, String(loadStudio3DProject().game?.controlProfile || '')); // v296 regra persistente
     if (vote !== 'mid') { const g = guessResearchGenre(`${loadStudio3DProject().game?.controlProfile || ''} ${loadStudio3DProject().name}`); applyFeedbackToResearch(vote, g, note); applyFeedbackToVisualRefs(vote, g, note); applyFeedbackToGenreRules(vote, g, note); recordGameDatabaseExample(vote, g, note); } // v302+v319+v323 + referências visuais: Fixe confirma, Não fixe força nova pesquisa
