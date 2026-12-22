@@ -35,3 +35,21 @@ também estudos/escola e outros dados.
 - Kelly/EV dependem da probabilidade estimada pela pessoa; estimativa
   errada torna o cálculo enganador — a app avisa, não valida a
   estimativa.
+
+## Identidade preservada + biblioteca de falhas (v470)
+- Foto de pessoa anexada + pedido simples («põe-me numa praia», «muda
+  a roupa») → prompt profissional automático: mesmo rosto/identidade/
+  traços/idade, mudar só o pedido, fotorrealista, sem trocar a pessoa.
+  Botão «✨ Melhorar/traduzir prompt» mostra-o editável (como v467) e a
+  resposta do chat inclui o prompt usado. Sem foto, não se inventa
+  rosto (`buildIdentityPrompt` devolve null).
+- Biblioteca de falhas comuns (`promptFailuresV470.ts`): rosto
+  trocado, mãos/dedos, texto repetido, sujeito perdido, cor no objeto
+  errado, estilo errado, artificial. A app antecipa pelo pedido
+  (foto→rosto+anatomia, cartaz→cena sem texto, realista→anti-CGI) e
+  corrige prompt+negativo antes de gerar.
+- Aprende com «Não fixe»: o motivo é classificado e registado por
+  projeto/janela neste telemóvel; os próximos prompts desse projeto
+  reforçam automaticamente essa correção, sem a pessoa escrever
+  prompts gigantes. Honesto: reforço de prompt reduz, não garante —
+  o modelo pode falhar na mesma; Fixe/Não fixe continua a mandar.

@@ -17,6 +17,8 @@ import { parseSportsRequest, sportsReply } from './services/sportsAnalysisV469';
 import { parseFocusedRequest, focusedQuery, formatFocusedReply } from './services/focusedResearchV469'; // pesquisa-focada-v469
 import { parseCouncilRequest, formatCouncilReply, simulateProfiles, LOCAL_CHECKLIST } from './services/councilV469'; // modo-validar-v469
 import { parseProbabilityRequest, probabilityChatReply } from './services/probabilityV470'; // probabilidades-v470
+import { isIdentityRequest, buildIdentityPrompt, identityPromptNote } from './services/identityPreserveV470'; // identidade-preservada-v470
+import { classifyFailure, recordPromptFailure, reinforcePrompt } from './services/promptFailuresV470'; // falhas-prompt-v470
 import { updateWindowMemory, getWindowMemory, windowMemoryContext, parseWindowRecall, windowRecallReply } from './services/windowMemoryV469'; // memoria-janela-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
@@ -1592,6 +1594,10 @@ export default function App() {
       addLessonSilently({ category: 'feedback', sentiment: fbFirst.vote === 'up' ? 'positive' : fbFirst.vote === 'mid' ? 'neutral' as never : 'negative',
         summary: `Feedback ${fbFirst.label} (chat): ${fbFirst.note.slice(0, 180) || loadStudio3DProject().name}`,
         context: `feedback-routing-v284: feedback local antes de sandbox/gamechat; meio nunca positivo. Jogo: ${loadStudio3DProject().name}. Nota: ${fbFirst.note.slice(0, 600)}` });
+      // falhas-prompt-v470: «Não fixe» com motivo regista o tipo de
+      // falha neste projeto/janela e reforça nos próximos prompts.
+      const fbFailure = fbFirst.vote === 'down' ? classifyFailure(fbFirst.note) : null;
+      if (fbFailure) recordPromptFailure(`${projectId}:${convId}`, fbFailure);
       recordLearningEvent(fbFirst.note || `Feedback ${fbFirst.label}`, loadStudio3DProject().name, fbFirst.vote === 'up' ? 'positive' : fbFirst.vote === 'mid' ? 'neutral' : 'negative');
       // v296: feedback altera comportamento — regra persistente visível,
       // aplicada nas próximas criações semelhantes; «Não fixe» valida com IA/visão.
@@ -1753,7 +1759,13 @@ export default function App() {
       // sujeito-primeiro-en-v467: FLUX e Kaggle/SDXL usam o mesmo
       // prompt validado (sujeito primeiro em inglês); antes a fila
       // Kaggle ia com o prompt cru em português misturado.
-      const checkedChat = chatSd.fromImage ? { prompt: improved.prompt, corrected: false } : validateDirectPrompt(chatSd.prompt, improved.prompt);
+      // identidade-preservada-v470: foto + pedido simples («põe-me numa
+      // praia») -> prompt profissional completo com identidade exata;
+      // sem foto nunca se inventa rosto.
+      const identityPrompt = sdImgAtt && isIdentityRequest(text) ? buildIdentityPrompt(text, true) : null;
+      const reinforced = reinforcePrompt(identityPrompt || improved.prompt, text, `${projectId}:${convId}`, { hasPhoto: !!sdImgAtt });
+      const checkedChat = identityPrompt ? { prompt: reinforced.prompt, corrected: false }
+        : chatSd.fromImage ? { prompt: reinforced.prompt, corrected: false } : validateDirectPrompt(chatSd.prompt, reinforced.prompt);
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
       // tres-modos-imagem-v417 + fila-kaggle-v417: FLUX só, a nossa só
       // ou Ambas. A nossa/Ambas enfileiram DE VERDADE no Render
@@ -1840,7 +1852,7 @@ export default function App() {
       saveSdRequests([req, ...loadSdRequests()]);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
-        providerLabel: 'Imagem SD · pedido no chat', content: sdChatReply(req),
+        providerLabel: 'Imagem SD · pedido no chat', content: sdChatReply(req) + (identityPrompt ? `\n\n${identityPromptNote(identityPrompt)}` : ''),
         suggestions: ['abre a aba Imagens', 'cria uma imagem de um elétrico em Lisboa, paisagem'],
       }]);
       return;

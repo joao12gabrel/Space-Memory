@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-22T14:34:02.480Z",
+  "at": "2026-12-22T14:37:22.728Z",
   "version": "v470",
-  "pass": 386,
+  "pass": 387,
   "fail": 0,
   "results": [
     {
@@ -1931,6 +1931,11 @@
     },
     {
       "name": "Probabilidades matematica exata v470",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Identidade preservada e falhas prompt v470",
       "ok": true,
       "detail": ""
     }

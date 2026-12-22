@@ -156,7 +156,7 @@ export function parseChatSdRequest(text: string, opts?: { hasImageAttachment?: b
   const clean = (x: string) => x.replace(/\b(stable diffusion|SD1\.5|retrato|paisagem|quadrado|vertical|horizontal)\b/gi, '')
     .replace(/\s{2,}/g, ' ').replace(/^[\s:,-]+|[\s,]+$/g, '').trim().slice(0, 500);
   if (opts?.hasImageAttachment && /(recria|refaz|reproduz|igual a esta|outra igual|muda|troca|transforma|põe|poe|coloca|tira|remove|acrescenta|adiciona)/i.test(t)
-      && /(imagem|foto|esta|isto|fundo|cor|estilo|roupa|céu|ceu|noite|dia)/i.test(t)) {
+      && /(imagem|foto|esta|isto|fundo|cor|estilo|roupa|céu|ceu|noite|dia|praia|cidade|floresta|montanha|neve|gala|parque|chapéu|chapeu|óculos|oculos|me\b|mim)/i.test(t)) {
     const change = clean(t.replace(/^(por favor[, ]*)?(recria|refaz|reproduz|muda|troca|transforma)\s+(esta\s+)?(imagem|foto)?\s*/i, ''));
     return { prompt: change && !/^igual/i.test(change) ? `recreate the attached image with this change: ${change}` : 'recreate the attached image, same subject, composition and style, higher quality', format, fromImage: true };
   }
