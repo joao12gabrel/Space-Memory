@@ -15,6 +15,7 @@ import { parseFirstResultRequest, firstResultReply } from './services/firstResul
 import { parseForecastRequest, forecastReply } from './services/forecastV469'; // previsao-timesfm-v469
 import { parseSportsRequest, sportsReply } from './services/sportsAnalysisV469'; // analise-desportiva-v469
 import { parseFocusedRequest, focusedQuery, formatFocusedReply } from './services/focusedResearchV469'; // pesquisa-focada-v469
+import { parseCouncilRequest, formatCouncilReply, simulateProfiles, LOCAL_CHECKLIST } from './services/councilV469'; // modo-validar-v469
 import { savePendingChat, clearPendingChat, loadPendingChat, shouldResumePending } from './services/pendingChatV461'; // pedido-pendente-v461 + coerencia-saudacao-v462
 import { isGreetingOnly } from './services/coherenceV462'; // imagem-so-explicita-v464
 import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenceV465'; // coerencia-v465
@@ -1449,6 +1450,32 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Primeiro resultado · sem chaves v460', content: reply,
       }]);
+      return;
+    }
+    // modo-validar-v469: conselho de 3 olhares só em «valida isto»/
+    // pedidos complexos; conversa simples nunca passa por aqui.
+    // Rotas gratuitas existentes; sem modelo, checklist local rotulada.
+    const councilReq = attachments.length === 0 && !isGreetingOnly(text) ? parseCouncilRequest(text) : null;
+    if (councilReq) {
+      setIsThinking(true); setThinkingStatus('🧭 Conselho a criticar a ideia…');
+      try {
+        const roles = [
+          { role: '🔍 Céptico', prefer: 'critic' as const, system: 'És o olhar céptico de um conselho. Em português europeu, 2-3 frases: riscos, o que pode falhar, que prova falta. Direto, sem rodeios.' },
+          { role: '🛠️ Prático', prefer: 'gemini' as const, system: 'És o olhar prático de um conselho. Em português europeu, 2-3 frases: próximo passo pequeno e barato, custo/tempo, como testar no telemóvel.' },
+          { role: '🎓 Especialista', prefer: 'judge' as const, system: 'És o olhar especialista do assunto. Em português europeu, 2-3 frases: como o mercado/área faz isto, o que está acima/abaixo do padrão, um ajuste concreto.' },
+        ];
+        const answers = await Promise.all(roles.map((r) =>
+          callStructuredModel(settings, { prefer: r.prefer, timeoutMs: 18000, system: r.system, user: councilReq.idea }).catch(() => null)));
+        const voices = answers.map((a, i) => a?.text?.trim()
+          ? { role: roles[i].role, text: a.text.trim().slice(0, 600) } : null).filter(Boolean) as { role: string; text: string }[];
+        const simulation = councilReq.simulate ? simulateProfiles(councilReq.idea, councilReq.profiles) : undefined;
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: voices.length ? 'Modo Validar · conselho v469' : 'Modo Validar · checklist local v469',
+          content: formatCouncilReply(councilReq.idea, voices.length ? voices : LOCAL_CHECKLIST, simulation),
+          suggestions: ['valida isto: ', 'simula 30 perfis para testar o preço: '],
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
     // analise-desportiva-v469: casino/roleta/cartas = sorte

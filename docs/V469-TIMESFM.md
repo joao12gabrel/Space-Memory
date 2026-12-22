@@ -123,3 +123,26 @@ nada garantido, sem sistemas de aposta, demo sem dinheiro real.
    histórico real recolhido com fonte e data.
 4. Alertas honestos (preço baixou, jogo amanhã) só com dados de
    fonte e consentimento; nunca promessas de ganho.
+
+## Modo Validar — conselho + perfis (modo-validar-v469)
+Versão leve nossa, inspirada em enxames de agentes (MiroFish):
+«valida isto: …» chama um conselho de 3 olhares — céptico, prático e
+especialista do assunto — pelas rotas gratuitas existentes (crítico,
+Gemini Flash-Lite, juiz), cada um a criticar antes de entregar.
+«simula 30 perfis para testar o preço: …» junta um termómetro de
+20–50 perfis simulados por segmentos (poupador, curioso, prático,
+céptico) com motivos legíveis. É termómetro, **não oráculo**: não é
+inquérito real e não garante vendas. Só dispara em «valida isto»/
+simulação/teste de ideia-preço-título; conversa simples continua
+rápida, sem conselho. Sem modelo disponível (sem chaves), responde
+com checklist local claramente rotulada — nunca finge três IAs.
+
+### Fases seguintes
+1. Conselho com memória do projeto (criticar contra decisões e
+   feedback Fixe/Não fixe guardados) e 5 olhares em pedidos grandes.
+2. Perfis aprendidos do público real (com consentimento): segmentos
+   a partir de comentários/feedback verdadeiros, não inventados.
+3. Simulação de vídeo/título com miniatura e primeiros 3 segundos,
+   motivos por segmento e variantes A/B para o Joao escolher.
+4. Registo de validações: ideia, críticas, decisão do Joao e
+   resultado depois — para aprender que conselhos acertaram.

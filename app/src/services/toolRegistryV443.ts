@@ -167,6 +167,15 @@ export const TOOL_REGISTRY: ToolContract[] = [
               f('fontes', 'lista-texto', true, 'URLs das fontes usadas')],
   },
   {
+    name: 'dados.validar_conselho', title: 'Modo Validar (conselho + perfis)',
+    description: 'Conselho de 3 olhares (céptico, prático, especialista) que criticam ideia/resposta antes de entregar, mais simulação leve de 20–50 perfis como termómetro com motivos — nunca oráculo. Só em pedidos complexos ou «valida isto»; conversa simples continua rápida.',
+    source: 'services/councilV469.ts', permission: 'confirmacao', network: true, reversible: true,
+    inputs: [f('ideia', 'texto', true, 'Ideia/resposta/preço/título a validar', { maxLength: 1000 }),
+             f('perfis', 'numero', false, 'Perfis a simular (20–50)')],
+    outputs: [f('criticas', 'lista-texto', true, 'Crítica de cada olhar'),
+              f('termometro', 'texto', false, 'Interesse estimado com motivos, rotulado')],
+  },
+  {
     name: 'segredos.expor', title: 'Mostrar chaves/tokens',
     description: 'PROIBIDO: nenhuma ferramenta mostra, envia ou regista o valor de chaves, senhas ou tokens (incl. RENDER_TOKEN). Só o nome pode aparecer.',
     source: 'services/keyVault.ts', permission: 'proibido', network: false, reversible: false,
