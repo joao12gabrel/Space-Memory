@@ -22,7 +22,7 @@ import { commitMetaImage, getMetaImageBudget, metaImageBudgetLabel, releaseMetaI
 import { commitCredits, releaseCredits, reserveCredits } from './creditsBudget'; // scene-document-commandbus-glb-preflight-credits-v203
 import { answerSimilarity, coherenceIssues, cleanHistoryContent, cleanQuotedPrompt, extractToolSearchQuery, isChatErrorContent, isFollowUpPrompt, isToolCallOnly, stripToolCallLeaks } from './chatSanitize';
 import { renderHeaders } from './renderAuth';
-import { chatFailureMessageV465 } from './coherenceV465'; // coerencia-v465 convidado sem chaves // xss-csp-cofre-chaves-token-pessoa-v242
+import { chatFailureMessageV465, noKeyChatGuardV466 } from './coherenceV465'; // coerencia-v465 convidado sem chaves // xss-csp-cofre-chaves-token-pessoa-v242
 import { isScreenshotErrorRequest, screenshotErrorContext, videoReferenceContext } from './videoReference'; // v247
 import { searchGameReferenceSources } from './gameReferenceSources'; // v257 fontes jogos alem Wikipedia
 import { searchSerpApiSources } from './serpApiResearch'; // v289 SerpApi opcional
@@ -1111,6 +1111,11 @@ export async function sendChatMessage(params: {
   // v136: prompt real separado do wrapper de citação; classificação,
   // pesquisa e qualidade usam só o texto do utilizador.
   const prompt = cleanQuotedPrompt(rawPrompt);
+  // guarda-sem-chaves-v466: sem rota configurada, qualquer texto
+  // (saudação/conta/pergunta) recebe já a mensagem verdadeira com
+  // caminho — sem tentar modelos nem dizer «tuas chaves ocupados».
+  const noKeyGuard = noKeyChatGuardV466(settings);
+  if (noKeyGuard) throw new Error(noKeyGuard);
   const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const reasoningMode = settings.reasoningMode || 'medium';
   // v155: JSON de visão detalhado precisa de mais tokens/tempo que o Médio

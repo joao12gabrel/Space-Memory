@@ -1346,6 +1346,19 @@ export const ChatView: React.FC<ChatViewProps> = ({
     setLiveSteps((prev) => { const next = appendTimedStep(prev, thinkingStatus || 'A perceber o pedido'); liveStepsRef.current = next; return next; });
   }, [isThinking, thinkingStatus]);
 
+  // scroll-imagem-inteira-v466 (ver efeito de scroll abaixo)
+  const scrollChatToLatestV466 = (behavior: ScrollBehavior) => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const last = activeConversation.messages[activeConversation.messages.length - 1];
+    const lastEl = last ? box.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(last.id)}"]`) : null;
+    if (lastEl && last?.generatedImage && lastEl.offsetHeight > box.clientHeight * 0.92) {
+      const top = box.scrollTop + (lastEl.getBoundingClientRect().top - box.getBoundingClientRect().top) - 8;
+      box.scrollTo({ top: Math.max(0, top), behavior });
+      return;
+    }
+    box.scrollTo({ top: box.scrollHeight - box.clientHeight, behavior });
+  };
   const prevMsgCountRef = useRef(activeConversation.messages.length);
   const lastMsg = activeConversation.messages[activeConversation.messages.length - 1];
   const lastMsgKey = lastMsg ? `${lastMsg.id}:${lastMsg.content.length}:${lastMsg.generatedImage?.state || ''}` : '';
@@ -1359,7 +1372,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
     // e teclado só descem se já estavas perto do fundo (ler histórico
     // não é interrompido a cada palavra).
     if (convChanged || countChanged || nearBottomRef.current) {
-      requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: convChanged || streamingMessage ? 'auto' : 'smooth' }));
+      // scroll-imagem-inteira-v466: scrollIntoView() alinhava o marcador
+      // final ao TOPO e cortava o topo da imagem. Agora desce exatamente
+      // ao fundo do contentor (imagem inteira acima do respiro pb-32);
+      // se a última mensagem for mais alta que o ecrã, alinha o topo
+      // dela para a imagem se ver desde o início.
+      requestAnimationFrame(() => scrollChatToLatestV466(convChanged || streamingMessage ? 'auto' : 'smooth'));
       nearBottomRef.current = true;
     }
   }, [activeConversation.id, activeConversation.messages.length, lastMsgKey, isThinking, streamingMessage]);
@@ -1368,7 +1386,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
-    const onResize = () => { if (nearBottomRef.current) requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: 'auto' })); };
+    const onResize = () => { if (nearBottomRef.current) requestAnimationFrame(() => scrollChatToLatestV466('auto')); };
     vv.addEventListener('resize', onResize);
     return () => vv.removeEventListener('resize', onResize);
   }, []);
@@ -1946,7 +1964,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
         </div>
       )}
 
-      <div ref={scrollRef} data-a11y="chat-melhorias-v430" onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className={`flex-1 min-h-0 overflow-y-auto ${a11y.largeText ? 'sm-a11y-large' : ''} ${a11y.highContrast ? 'sm-a11y-contrast' : ''}`} style={{scrollPaddingBottom:'220px'}}><div className="sm-chat-scroll w-full max-w-[880px] mx-auto px-4 sm:px-5 pt-4 pb-32 space-y-6">
+      <div ref={scrollRef} data-a11y="chat-melhorias-v430" onScroll={(e) => { const el = e.currentTarget; nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160; }} className={`flex-1 min-h-0 overflow-y-auto ${a11y.largeText ? 'sm-a11y-large' : ''} ${a11y.highContrast ? 'sm-a11y-contrast' : ''}`} style={{scrollPaddingBottom:'24px'}}><div className="sm-chat-scroll w-full max-w-[880px] mx-auto px-4 sm:px-5 pt-4 pb-32 space-y-6">
         {activeConversation.messages.some((m) => m.pinned) && (
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1" aria-label="Mensagens fixadas">
             {activeConversation.messages.filter((m) => m.pinned).map((m) => (
