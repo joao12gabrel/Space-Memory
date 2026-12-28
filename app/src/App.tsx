@@ -85,6 +85,8 @@ import { wantsManualDrawing } from './services/drawingHome'; // v331 desenho man
 import { WelcomeKeysModal } from './components/WelcomeKeysModal'; // auditoria-seguranca-boas-vindas-chaves-v239
 import { markWelcomeOwnKeysDone, shouldShowWelcomeOwnKeys, welcomeOwnKeysDone } from './services/securityAudit'; // v239
 import { MenuDrawer } from './components/MenuDrawer';
+import { CharactersPanel } from './components/CharactersPanel'; // personagens-opsis-leve-v475
+import { expandCharacterMentions, applyCharacterFragment, loadCharacterPhotos, referenceImageUrl, referenceRoleLabel, mentionOrigin } from './services/charactersV475'; // personagens-opsis-leve-v475 + biblioteca-personagens-fotos-v475
 import { SettingsModal, SettingsSectionId } from './components/SettingsModal';
 import { accountHeaderState, captureSessionFromUrl, clearEntryChoice, loadEntryChoice, loadRecoveryPending, loadSession, recordVisitOnce, sendCollectiveFeedback, shouldShowLoginGate, visitPathForTab, type AccountSession, type EntryChoice } from './services/account'; // contas-opcionais-feedback-coletivo-v432 // pagina-login-entrada-v433 // backend-real-visitas-admin-v434
 import { LoginPage } from './components/LoginPage'; // pagina-login-entrada-v433
@@ -429,6 +431,7 @@ export default function App() {
   useEffect(() => { recordTabMemory(activeTab, activeProjectId, `Aba ${activeTab} aberta neste projeto`); }, [activeTab, activeProjectId]); // v246
   const [menuOpen, setMenuOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [charactersOpen, setCharactersOpen] = useState(false); // personagens-opsis-leve-v475
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
   const [editingImage, setEditingImage] = useState<GalleryItem | null>(null);
   // v239: boas-vindas so instalacao nova sem chaves e sem trabalho anterior.
@@ -1673,14 +1676,25 @@ export default function App() {
       ? parseChatVideoRequest(text, { hasImageAttachment: attachments.some((a) => a.kind === 'image' && a.dataUrl) })
       : null;
     if (chatVideoDraft) {
+      // personagens-opsis-leve-v475: @mia/@bigodes no vídeo do chat
+      const charExpVideo = expandCharacterMentions(chatVideoDraft.prompt);
+      if (charExpVideo.mentions.length) {
+        chatVideoDraft.prompt = applyCharacterFragment(expandCharacterMentions(chatVideoDraft.prompt).sceneText, charExpVideo);
+      }
       const imgAtt = attachments.find((a) => a.kind === 'image' && a.dataUrl);
-      const thumb = chatVideoDraft.mode === 'imagem' ? await makeChatReferenceThumb(imgAtt?.dataUrl) : undefined;
+      await loadCharacterPhotos(); // biblioteca-personagens-fotos-v475
+      const charPrimary = charExpVideo.mentions.map((m) => m.references[0]).find(Boolean);
+      const charUrl = charPrimary ? referenceImageUrl(charPrimary, gallery) : undefined;
+      const thumb = chatVideoDraft.mode === 'imagem' ? await makeChatReferenceThumb(imgAtt?.dataUrl)
+        : charUrl ? await makeChatReferenceThumb(charUrl) : undefined;
       const { request, error } = createChatVideoDraft(chatVideoDraft,
-        chatVideoDraft.mode === 'imagem' && imgAtt ? { name: imgAtt.name, thumb } : undefined);
+        chatVideoDraft.mode === 'imagem' && imgAtt ? { name: imgAtt.name, thumb, characterRefs: charExpVideo.mentions.map(mentionOrigin) }
+          : charPrimary ? { name: `Personagem @${charExpVideo.mentions[0].character.handle} · ${referenceRoleLabel(charPrimary.role)}`, thumb, characterRefs: charExpVideo.mentions.map(mentionOrigin) }
+          : undefined);
       mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Vídeo · rascunho no chat',
-        content: request ? chatVideoReply(request)
+        content: request ? chatVideoReply(request) + (charExpVideo.notes.length ? `\n\n${charExpVideo.notes.join('\n')}` : '')
           : `🎬 Não criei o rascunho ainda: ${error} Anexa a foto aqui no chat ou escolhe-a em **Vídeos → Rascunhos → Imagem → Vídeo**.`,
         suggestions: ['faz um vídeo de um gato a dançar na rua', 'abre a aba Vídeos'],
       }]);
@@ -1764,6 +1778,15 @@ export default function App() {
       return;
     }
     if (chatSd) {
+      // personagens-opsis-leve-v475: @mia/@mia:praia/@bigodes expandem
+      // para traços EN sujeito-primeiro; cena segue sem o @handle.
+      const charExp = expandCharacterMentions(text);
+      if (charExp.mentions.length) chatSd.prompt = expandCharacterMentions(chatSd.prompt).sceneText;
+      const charNote = charExp.notes.length ? `\n\n${charExp.notes.join('\n')}` : '';
+      await loadCharacterPhotos(); // biblioteca-personagens-fotos-v475 fotos importadas anexam no caminho local
+      const charPrimary = charExp.mentions.map((m) => m.references[0]).find(Boolean);
+      const charRefUrl = charPrimary ? referenceImageUrl(charPrimary, gallery) : undefined;
+      const charRefItem = charRefUrl?.startsWith('data:') ? { imageUrl: charRefUrl, name: `Personagem @${charExp.mentions[0].character.handle}` } : undefined;
       const ai = await callStructuredModel(settings, { prefer: 'gemini', timeoutMs: 14000, system: SD_IMPROVE_SYSTEM, user: chatSd.prompt }).catch(() => null);
       const improved = parseSdImproved(ai?.text || '', chatSd.prompt);
       // sujeito-primeiro-en-v467: FLUX e Kaggle/SDXL usam o mesmo
@@ -1774,8 +1797,9 @@ export default function App() {
       // sem foto nunca se inventa rosto.
       const identityPrompt = sdImgAtt && isIdentityRequest(text) ? buildIdentityPrompt(text, true) : null;
       const reinforced = reinforcePrompt(identityPrompt || improved.prompt, text, `${projectId}:${convId}`, { hasPhoto: !!sdImgAtt });
-      const checkedChat = identityPrompt ? { prompt: reinforced.prompt, corrected: false }
+      const checkedBase = identityPrompt ? { prompt: reinforced.prompt, corrected: false }
         : chatSd.fromImage ? { prompt: reinforced.prompt, corrected: false } : validateDirectPrompt(chatSd.prompt, reinforced.prompt);
+      const checkedChat = { ...checkedBase, prompt: applyCharacterFragment(checkedBase.prompt, charExp) }; // personagens-opsis-leve-v475 sujeito primeiro
       const sdThumb = chatSd.fromImage && sdImgAtt ? await makeChatReferenceThumb(sdImgAtt.dataUrl) : undefined;
       // tres-modos-imagem-v417 + fila-kaggle-v417: FLUX só, a nossa só
       // ou Ambas. A nossa/Ambas enfileiram DE VERDADE no Render
@@ -1789,7 +1813,8 @@ export default function App() {
       const imgEngine = sdxlImprove ? 'kaggle' : chatSd.fromImage ? 'flux' : resolveChatImageEngine(text);
       let queueNote = ''; let sdxlQueuedId = ''; // chat-imagem-obrigatoria-v428
       if (imgEngine === 'kaggle' || imgEngine === 'ambas') {
-        const req = createSdRequest({ ...chatSd, prompt: checkedChat.prompt, negative: improved.negative }); // sujeito-primeiro-en-v467
+        const charRefThumb = charRefItem ? await makeChatReferenceThumb(charRefItem.imageUrl) : undefined;
+        const req = createSdRequest({ ...chatSd, prompt: checkedChat.prompt, negative: improved.negative, reference: charRefThumb ? { name: charRefItem!.name || 'personagem', dataUrl: charRefThumb } : undefined }); // sujeito-primeiro-en-v467 + personagens-opsis-leve-v475 foto de referência anexada
         saveSdRequests([req, ...loadSdRequests()]);
         let queued: Awaited<ReturnType<typeof enqueueImageRequest>> = null;
         let queueError = '';
@@ -1809,7 +1834,7 @@ export default function App() {
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
             id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
             providerLabel: 'Imagem · a nossa (Kaggle SDXL)',
-            content: sdxlImprove ? `🎓 **Melhorar com SDXL** (Kaggle, sem gastar FLUX): nova geração a partir do prompt/metadados, original intacta e resultado ligado a ela na Galeria. Honesto: ainda não é edição img2img dos mesmos píxeis.\n\n${queueNote}` : `🎨 Só **a nossa** (SDXL no Kaggle), sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.`,
+            content: sdxlImprove ? `🎓 **Melhorar com SDXL** (Kaggle, sem gastar FLUX): nova geração a partir do prompt/metadados, original intacta e resultado ligado a ela na Galeria. Honesto: ainda não é edição img2img dos mesmos píxeis.\n\n${queueNote}` : `🎨 Só **a nossa** (SDXL no Kaggle), sem gastar quota FLUX: «${chatSd.prompt}».\n\n${queueNote}\n\nHonesto: não é instantâneo no telemóvel — corre na GPU grátis do Kaggle. Para já e rápido, muda o seletor para **🎨 FLUX**.${charNote}`,
             suggestions: ['abre a aba Imagens', 'cria um gato com as duas'],
             generatedImage: { id: queued?.id || `sdxl_${Date.now()}`, url: '', prompt: chatSd.prompt, mode: 'real' as const, projectId, saved: false, state: queued ? 'gerando' as const : 'erro' as const, queueRequestId: queued?.id, engine: 'kaggle' as const, provider: 'SDXL · Kaggle (aluno)' },
           }]);
@@ -1837,7 +1862,7 @@ export default function App() {
             license: 'FLUX.1 schnell Apache 2.0 (via Cloudflare Workers AI)', learningStatus: 'pending' as const };
           await handleImportGalleryItems([item]);
           mutateProjectConversation(projectId, convId, (msgs) => [...msgs.map((m) => m.id !== pendingId ? m : {
-            ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.${queueNote ? `\n\n${queueNote}` : ''}`,
+            ...m, providerLabel: 'Imagem gerada · chat', content: `✅ Aqui está — criada no chat (${res.provider}) e guardada na **Galeria**. Diz **Fixe** ou **Não fixe** para aprender.${queueNote ? `\n\n${queueNote}` : ''}${charNote}`,
             generatedImage: { id: item.id, url: item.imageUrl, prompt: item.prompt, mode: 'real' as const, projectId, saved: true, state: 'pronta' as const, provider: res.provider, width: res.width, height: res.height },
             suggestions: ['cria um gato astronauta na lua', 'cria uma imagem de um elétrico em Lisboa'],
           }), ...(imgEngine === 'ambas' ? [{
@@ -4059,7 +4084,7 @@ export default function App() {
       </div>
       <main className="sm-app-main flex-1 min-h-0 overflow-hidden">
         {activeTab === 'videos' ? (
-          <VideosView gallery={gallery} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} onImprovePrompt={async (promptText, mode, imageDataUrl) => {
+          <VideosView gallery={gallery} userLabel={accountSession?.email || 'Convidado'} agnesKey={settings.agnesKey} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} onImprovePrompt={async (promptText, mode, imageDataUrl) => {
             const r = await callStructuredModel(settings, {
               prefer: 'gemini', timeoutMs: 14000, imageDataUrl,
               system: 'Melhoras prompts de vídeo curto (3-6s) para modelos abertos (Wan/CogVideoX/LTX). Mantém o sujeito e a ideia da pessoa, sem inventar outra cena. Acrescenta só o que falta: movimento concreto, câmara, luz e emoção, em português europeu, 1-3 frases. Se houver imagem, descreve o movimento a dar à foto sem mudar a pessoa/lugar. Responde SÓ com o prompt melhorado, sem aspas nem explicações.',
@@ -4289,6 +4314,7 @@ export default function App() {
           setSettingsSection(sec === 'all' ? null : sec);
           setSettingsOpen(true);
         }}
+        onOpenCharacters={() => setCharactersOpen(true)}
         onSelectProjectConversation={handleSelectProjectConversation}
           onDeleteCurrentConversation={() => handleDeleteConversation(activeConversation.id)}
       />
@@ -4334,6 +4360,7 @@ export default function App() {
           </section>
         </div>
       )}
+      <CharactersPanel open={charactersOpen} gallery={gallery} onClose={() => setCharactersOpen(false)} />
       <SettingsModal
         open={settingsOpen}
         initialSection={settingsSection}

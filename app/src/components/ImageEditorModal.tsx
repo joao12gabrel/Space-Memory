@@ -48,6 +48,7 @@ import { inpaintPixels, type CleanMode, type InpaintQuality } from '../services/
 import { clampEraseBrush, eraseCoverageVerdict, eraseStatusFor, ERASE_BRUSH_DEFAULT, ERASE_LIMIT_NOTE } from '../services/eraseObjectV471'; // apagar-objeto-v471
 import { ERASE_QUALITY_DEFAULT, ERASE_QUALITY_LABELS, ERASE_SHARP_NOTE, eraseDoneNoteV474, type EraseQuality } from '../services/eraseObjectV474'; // apagar-nitido-v474
 import BeforeAfterCompare from './BeforeAfterCompare'; // apagar-objeto-v471 antes/depois
+import { sharpenPixels, upscalePlan, UPSCALE_NOTE } from '../services/imageUpscaleV475'; // melhorar-imagem-v475
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
 import { BACKGROUND_PRESETS, FRAME_PRESETS, coverSize, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
@@ -1106,7 +1107,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     sourceLayers: EditorLayer[],
     maskCanvas: HTMLCanvasElement,
     opts?: { mode?: CleanMode; quality?: InpaintQuality }
-  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage?: number; complex?: boolean; diffusionFilled?: number }> => {
+  ): Promise<{ nextLayers: EditorLayer[]; changed: boolean; coverage?: number; complex?: boolean; diffusionFilled?: number; smoothFast?: boolean }> => {
     // limpar-textura-real-v169 + geometria: inpaint no espaço local da
     // camada selecionada; a máscara (espaço da tela) é transformada para lá.
     const target = getTargetImageLayerIn(sourceLayers);
@@ -1125,7 +1126,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     const mctx = maskCanvas.getContext('2d');
     if (mctx) mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
     const nextLayers = sourceLayers.map((l) => (l.id === target.id ? { ...l, dataUrl: work.toDataURL('image/png') } : l));
-    return { nextLayers, changed: stats.filled > 0, coverage: stats.coverage, complex: stats.complex, diffusionFilled: stats.diffusionFilled };
+    return { nextLayers, changed: stats.filled > 0, coverage: stats.coverage, complex: stats.complex, diffusionFilled: stats.diffusionFilled, smoothFast: stats.smoothFast };
   };
 
   /**
@@ -1143,6 +1144,33 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
       pushHistory(nextLayers, adjustments, 'Limpar texto/logo');
       setObjectStatus((coverage ?? 0) > 0.18 ? 'Limpo, mas a zona era grande: se vires textura repetida, desfaz e marca só as letras com pincel menor. Desfazer volta atrás.' : '✓ Limpo com textura real do fundo vizinho, sem blur. Desfazer volta atrás.');
     } catch (err) { failStatus('Limpar texto/logo falhou', err); }
+  };
+
+  // melhorar-imagem-v475: ampliar 2x local + detalhe, sem quota nem IA
+  // generativa. Honesto na nota: não inventa conteúdo novo.
+  const [upscaleBusy, setUpscaleBusy] = useState(false);
+  const handleUpscaleImage = async () => {
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl || upscaleBusy) { setNaturalStatus('Abre uma imagem primeiro.'); return; }
+    setUpscaleBusy(true); setNaturalStatus('A melhorar a imagem no aparelho…');
+    await yieldToPaint();
+    try {
+      const img = await loadImage(target.dataUrl);
+      const plan = upscalePlan(img.naturalWidth, img.naturalHeight);
+      const out = document.createElement('canvas'); out.width = plan.width; out.height = plan.height;
+      const ctx = out.getContext('2d')!;
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, plan.width, plan.height);
+      const data = ctx.getImageData(0, 0, plan.width, plan.height);
+      sharpenPixels(data.data, plan.width, plan.height, plan.alreadyBig ? 0.3 : 0.35);
+      ctx.putImageData(data, 0, 0);
+      const nextLayers = layers.map((l) => (l.id === target.id ? { ...l, dataUrl: out.toDataURL('image/png') } : l));
+      setLayers(nextLayers);
+      pushHistory(nextLayers, adjustments, plan.alreadyBig ? 'Melhorar detalhe' : 'Melhorar imagem 2×');
+      setNaturalStatus(plan.alreadyBig
+        ? `✓ Já estava grande (${plan.width}×${plan.height}): detalhe reforçado. ${UPSCALE_NOTE} Desfazer volta atrás.`
+        : `✓ Imagem melhorada: ${img.naturalWidth}×${img.naturalHeight} → ${plan.width}×${plan.height}. ${UPSCALE_NOTE} Desfazer volta atrás.`);
+    } catch (err) { failStatus('Melhorar imagem falhou', err); } finally { setUpscaleBusy(false); }
   };
 
   // apagar-objeto-v471: marcar com pincel (várias passagens acumulam),
@@ -1180,14 +1208,14 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     try {
       // apagar-nitido-v474: apagar usa SEMPRE textura real (nunca herda o
       // «fundo liso»/difusão de Texto/logo, que desfocava pele/mãos).
-      const { nextLayers, changed, complex, diffusionFilled } = await computeInpaintedLayers(layers, maskCanvas, { mode: 'texture', quality: eraseQuality });
+      const { nextLayers, changed, complex, diffusionFilled, smoothFast } = await computeInpaintedLayers(layers, maskCanvas, { mode: 'texture', quality: eraseQuality });
       if (!changed) { setObjectStatus('Nada apagado — marca o objeto todo a rosa e tenta outra vez.'); return; }
       const after = nextLayers.find((l) => l.id === targetBefore?.id)?.dataUrl;
       setLayers(nextLayers);
       pushHistory(nextLayers, adjustments, 'Apagar objeto');
       setEraseHasMask(false);
       if (targetBefore?.dataUrl && after) setEraseCompare({ before: targetBefore.dataUrl, after });
-      setObjectStatus(eraseDoneNoteV474(!!complex || verdict === 'grande', diffusionFilled ?? 0));
+      setObjectStatus(eraseDoneNoteV474(!!complex || verdict === 'grande', diffusionFilled ?? 0, smoothFast));
     } catch (err) { failStatus('Apagar objeto falhou', err); } finally { setEraseBusy(false); }
   };
 
@@ -3262,6 +3290,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
         {activeTool === 'adjust' && (
           <div className="max-w-lg mx-auto space-y-2.5">
+            <button type="button" disabled={upscaleBusy} onClick={() => void handleUpscaleImage()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-60">{upscaleBusy ? 'A melhorar…' : '✨ Melhorar imagem 2× · detalhe'}</button>
+            <p className="text-[10px] leading-tight text-zinc-400">{UPSCALE_NOTE} Sem quota, no aparelho.</p>
             <div className="space-y-1.5" aria-label="Ajuste por linguagem natural">
               <span className="text-[11px] font-bold text-zinc-200 block">✨ Diz o ajuste ou a cor da camada (ex.: “pinta o carro de vermelho”)</span>
               <div className="flex gap-1.5">

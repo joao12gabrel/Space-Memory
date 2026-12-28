@@ -11,6 +11,7 @@ import { enqueueImageRequest, queueHonestNote } from '../services/imageQueue'; /
 import { inboxMetaToGalleryItem, type InboxImageMeta } from '../services/imageInbox';
 import { composeTextDesign, type TextDesignStyle } from '../services/textDesign'; // texto-design-v441 campo dedicado Imagens
 import { imageGenerationOn, IMAGE_GENERATION_OFF_NOTE } from '../services/imageReferenceMode'; // interruptor-imagem-v444
+import { expandCharacterMentions, applyCharacterFragment, loadCharacterPhotos, referenceImageUrl } from '../services/charactersV475'; // personagens-opsis-leve-v475 + biblioteca-personagens-fotos-v475
 
 interface InboxImage { id: string; request_id?: string; title?: string; prompt?: string; model?: string; format?: string; seed?: string; size?: number; created_at?: number }
 
@@ -69,15 +70,21 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
     directBusyRef.current = true; setDirectBusy(true); setLastResult(null);
     setMsg('🎨 A gerar já — ponte ☁️ Cloudflare Workers AI…');
     try {
-      const ai = onImprove ? await onImprove(asked).catch(() => null) : null;
-      const out = parseSdImproved(ai?.text || '', asked);
-      const checked = validateDirectPrompt(asked, out.prompt); // v393 sujeito validado
+      await loadCharacterPhotos(); // biblioteca-personagens-fotos-v475
+      const charExp = expandCharacterMentions(asked); // personagens-opsis-leve-v475
+      const charPrimary = charExp.mentions.map((m) => m.references[0]).find(Boolean);
+      const charRefUrl = charPrimary ? referenceImageUrl(charPrimary, []) : undefined;
+      const sceneAsked = charExp.mentions.length ? charExp.sceneText : asked;
+      const ai = onImprove ? await onImprove(sceneAsked).catch(() => null) : null;
+      const out = parseSdImproved(ai?.text || '', sceneAsked);
+      const checkedBase = validateDirectPrompt(sceneAsked, out.prompt); // v393 sujeito validado
+      const checked = { ...checkedBase, prompt: applyCharacterFragment(checkedBase.prompt, charExp) };
       const rules = learnedPromptRules(); const finalPrompt = checked.prompt + rules.suffix + (job.textTitle ? ', clean composition with calm empty space in the lower third for typography, absolutely no text, no letters, no words, no watermark, no logo' : ''); // texto-design-v441 // sistema próprio aprende certo/errado
       lastPromptRef.current = asked;
       // fila-kaggle-v417: a nossa/Ambas enfileira DE VERDADE no Render
       let queueNote = '';
       if (job.mode === 'kaggle' || job.mode === 'ambas') {
-        const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15' }); // registo local; fila vai SDXL v426
+        const req = createSdRequest({ prompt: finalPrompt, negative, format, cfg, seed, model: 'sd15', reference: charRefUrl?.startsWith('data:') ? { name: `Personagem @${charExp.mentions[0].character.handle}`, dataUrl: charRefUrl } : undefined }); // registo local; fila vai SDXL v426 + biblioteca-personagens-fotos-v475 foto principal anexada no pedido local (fila Render sem campo de referencia)
         persist([req, ...loadSdRequests()].slice(0, 40)); setKaggleItem(null);
         let queuedId = ''; let queueError = '';
         try {
@@ -93,7 +100,7 @@ export function ImageStudioSd({ settings, inbox, projectId, onImport, prompt, on
           return;
         }
       }
-      setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}`);
+      setMsg(`🎨 A gerar: “${finalPrompt.slice(0, 110)}”${checked.corrected ? ' (sujeito corrigido na tradução)' : ''}${charExp.notes.length ? ` ${charExp.notes.join(' ')}` : ''}`); // personagens-opsis-leve-v475 prompt final visível/copiável na Galeria
       const res: any = await generateCloudflareImage(finalPrompt, settings.cloudflareWorkerUrl, (st) => setMsg(st)); const usedRoute='cloudflare' as const;
       if (cancelRef.current) throw new Error('Cancelado por ti');
       const item: GalleryItem = { id: `img_direta_${Date.now()}_${Math.random().toString(36).slice(2,8)}`, projectId, prompt: res.promptUsed || finalPrompt, name: asked.slice(0, 60),

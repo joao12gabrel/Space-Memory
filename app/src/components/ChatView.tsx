@@ -48,6 +48,7 @@ import { getChatImageEngine, setChatImageEngine, nextChatImageEngine, CHAT_IMAGE
 import { getFluxQuota, FLUX_QUOTA_EVENT } from '../services/cloudflareImage'; // contador-flux-restantes-v425
 import { buildImagePromptV467, parseChatSdRequest } from '../services/imageStudioSd'; // traduzir-prompt-v467 botão visível PT->EN
 import { buildIdentityPrompt, isIdentityRequest } from '../services/identityPreserveV470'; // identidade-preservada-v470
+import { loadCharacters, expandCharacterMentions, applyCharacterFragment, CHARACTERS_EVENT } from '../services/charactersV475'; // personagens-opsis-leve-v475
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
@@ -1421,7 +1422,12 @@ export const ChatView: React.FC<ChatViewProps> = ({
   );
   // chat-galeria-tarefas-v175: escrever @ mostra as fotos da galeria para
   // escolher com miniatura; -/* mostra os atalhos da camada de tarefa.
-  const mentionTail = input.match(/@([\p{L}\p{N}_-]*)$/u);
+  const mentionTail = input.match(/@([\p{L}\p{N}_:.-]*)$/u); // personagens-opsis-leve-v475 @mia:praia
+  const [characters, setCharacters] = useState(() => loadCharacters());
+  useEffect(() => { const sync = () => setCharacters(loadCharacters()); window.addEventListener(CHARACTERS_EVENT, sync); return () => window.removeEventListener(CHARACTERS_EVENT, sync); }, []);
+  const characterCandidates = mentionTail
+    ? characters.filter((c) => !mentionTail[1] || normText(c.handle).startsWith(normText(mentionTail[1].split(':')[0])) || normText(c.name).includes(normText(mentionTail[1])))
+    : [];
   const mentionCandidates = mentionTail
     ? gallery
         .filter((g) => !mentionTail[1] || normText(galleryItemLabel(g)).includes(normText(mentionTail[1])) ||
@@ -1429,7 +1435,11 @@ export const ChatView: React.FC<ChatViewProps> = ({
         .slice(0, 8)
     : [];
   const applyMention = (item: GalleryItem) => {
-    setInput((prev) => prev.replace(/@([\p{L}\p{N}_-]*)$/u, `@"${galleryItemLabel(item)}" `));
+    setInput((prev) => prev.replace(/@([\p{L}\p{N}_:.-]*)$/u, `@"${galleryItemLabel(item)}" `));
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+  const applyCharacterMention = (handle: string) => { // personagens-opsis-leve-v475
+    setInput((prev) => prev.replace(/@([\p{L}\p{N}_:.-]*)$/u, `@${handle} `));
     requestAnimationFrame(() => textareaRef.current?.focus());
   };
   const showGalleryCommands = /^[-*/]/.test(input.trim()) && !mentionTail; // slash-aliases-camada-v176
@@ -2284,7 +2294,23 @@ export const ChatView: React.FC<ChatViewProps> = ({
 
           {mentionTail && (
             <div className="p-2 rounded-2xl bg-[#0e1512]/95 border border-sky-400/30" aria-label="Escolher foto da galeria">
-              <p className="px-1 pb-1.5 text-[11px] font-semibold text-sky-300">📸 @foto da galeria — toca para escolher</p>
+              <p className="px-1 pb-1.5 text-[11px] font-semibold text-sky-300">🎭 Personagens e 📸 @foto da galeria — toca para escolher</p>
+              {characterCandidates.length > 0 && (
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-2" aria-label="Personagens" data-personagens="personagens-opsis-leve-v475">
+                  {characterCandidates.map((c) => (
+                    <button key={c.id} type="button" onClick={() => applyCharacterMention(c.handle)}
+                      className="shrink-0 min-h-[44px] px-3 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-[12px] font-bold text-emerald-200">
+                      🎭 @{c.handle}
+                    </button>
+                  ))}
+                  {characterCandidates.flatMap((c) => c.looks.map((l) => (
+                    <button key={l.id} type="button" onClick={() => applyCharacterMention(`${c.handle}:${l.name}`)}
+                      className="shrink-0 min-h-[44px] px-3 rounded-full bg-white/6 border border-white/14 text-[12px] font-semibold text-zinc-200">
+                      @{c.handle}:{l.name}
+                    </button>
+                  )))}
+                </div>
+              )}
               {mentionCandidates.length ? (
                 <div className="flex gap-2 overflow-x-auto no-scrollbar">
                   {mentionCandidates.map((item) => (
@@ -2295,7 +2321,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   ))}
                 </div>
               ) : (
-                <p className="px-1 text-[11px] text-zinc-400">Sem fotos com esse nome. Usa `/search {mentionTail[1] || 'gato'}` para importar das bibliotecas.</p>
+                <p className="px-1 text-[11px] text-zinc-400">{characterCandidates.length ? 'Ou escolhe uma foto da galeria com outro nome.' : 'Sem fotos com esse nome. Usa /search ' + (mentionTail[1] || 'gato') + ' para importar das bibliotecas.'}</p>
               )}
             </div>
           )}
@@ -2365,7 +2391,7 @@ export const ChatView: React.FC<ChatViewProps> = ({
                   <button type="button" role="menuitem" className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); cameraInputRef.current?.click(); }}><span>📷 Tirar foto</span><span className="sm-composer-menu-state">câmara</span></button>
                   <button type="button" role="menuitem" aria-pressed={webSearchEnabled} aria-label={internetButtonLabel(webSearchEnabled)} className="sm-composer-menu-item" onClick={() => { onToggleWebSearch(); setComposerNotice(webSearchEnabled ? '🌐 Internet desligada: respostas sem pesquisa web.' : '🌐 Internet ligada: pesquisa web automática com fontes.'); }}><span>🌐 Internet</span><span className="sm-composer-menu-state">{webSearchEnabled ? 'ligada ✓' : 'desligada'}</span></button>
                   <button type="button" role="menuitem" aria-pressed={ideaOpen} className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); setIdeaOpen((v) => !v); }}><span>💡 Ideias e melhorar pedido</span><span className="sm-composer-menu-state">{ideaOpen ? 'aberto ✓' : 'abrir'}</span></button>
-                  <button type="button" role="menuitem" data-traduzir-prompt="traduzir-prompt-v467" aria-label="Melhorar e traduzir o prompt da imagem para inglês" className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); const asked = input.trim(); if (asked.length < 3) { setComposerNotice('✨ Escreve primeiro o pedido da imagem (ex.: cria uma imagem de um farol à noite) e depois toca aqui para traduzir/melhorar.'); return; } const scene = parseChatSdRequest(asked)?.prompt || asked; const hasPhoto = attachments.some((a) => a.kind === 'image' && a.dataUrl); const en = (hasPhoto && isIdentityRequest(asked) ? buildIdentityPrompt(asked, true) : null) || buildImagePromptV467(scene); setInput(`cria uma imagem: ${en}`); setComposerNotice('✨ Prompt traduzido/melhorado para inglês (sujeito primeiro) — revê e envia quando quiseres.'); requestAnimationFrame(() => textareaRef.current?.focus()); }}><span>✨ Melhorar/traduzir prompt</span><span className="sm-composer-menu-state">imagem PT→EN</span></button>
+                  <button type="button" role="menuitem" data-traduzir-prompt="traduzir-prompt-v467" aria-label="Melhorar e traduzir o prompt da imagem para inglês" className="sm-composer-menu-item" onClick={() => { setComposerMenuOpen(false); const asked = input.trim(); if (asked.length < 3) { setComposerNotice('✨ Escreve primeiro o pedido da imagem (ex.: cria uma imagem de um farol à noite) e depois toca aqui para traduzir/melhorar.'); return; } const scene = parseChatSdRequest(asked)?.prompt || asked; const hasPhoto = attachments.some((a) => a.kind === 'image' && a.dataUrl); /* personagens-opsis-leve-v475 */ const charExp = expandCharacterMentions(asked); const en = applyCharacterFragment((hasPhoto && isIdentityRequest(asked) ? buildIdentityPrompt(asked, true) : null) || buildImagePromptV467(expandCharacterMentions(scene).sceneText), charExp); setInput(`cria uma imagem: ${en}`); setComposerNotice('✨ Prompt traduzido/melhorado para inglês (sujeito primeiro) — revê e envia quando quiseres.'); requestAnimationFrame(() => textareaRef.current?.focus()); }}><span>✨ Melhorar/traduzir prompt</span><span className="sm-composer-menu-state">imagem PT→EN</span></button>
                   <button type="button" role="menuitem" aria-label="Modo de raciocínio" className="sm-composer-menu-item" onClick={() => { const next = reasoningMode === 'basic' ? 'medium' : reasoningMode === 'medium' ? 'super' : 'basic'; onReasoningModeChange(next); setComposerNotice(`🧠 Raciocínio: ${{basic:'⚡ Básico (rápido)',medium:'🧠 Médio (Dual verifica)',super:'🔬 Super (máximo, mais lento)'}[next]}`); }}><span>🧠 Raciocínio</span><span className="sm-composer-menu-state">{{basic:'⚡ Básico',medium:'🧠 Médio',super:'🔬 Super'}[reasoningMode]} ›</span></button>
                   <button type="button" role="menuitem" data-image-engine="tres-modos-imagem-v417" aria-label="Quem faz as imagens: FLUX, a nossa Kaggle ou Ambas" className="sm-composer-menu-item" onClick={() => { const next = nextChatImageEngine(imageEngine); setImageEngine(next); setChatImageEngine(next); setComposerNotice(next === 'flux' ? `🎨 Imagens: só FLUX (professor, rápido). Restam ${getFluxQuota().remainingImages}/57 hoje (${getFluxQuota().sourceLabel}).` : next === 'kaggle' ? '🎨 Imagens: só a nossa (SDXL no Kaggle, aluno, sem gastar FLUX).' : `🎨 Imagens: Ambas — FLUX já (restam ${getFluxQuota().remainingImages}/57 hoje, ${getFluxQuota().sourceLabel}) + SDXL na fila Kaggle.`); }}><span>🎨 Quem faz as imagens</span><span className="sm-composer-menu-state">{CHAT_IMAGE_ENGINE_LABEL[imageEngine]} ›</span></button>
                 </div>
