@@ -220,6 +220,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   const [effectIntensity, setEffectIntensity] = useState(100);
   const [effectOpts, setEffectOpts] = useState<Required<Omit<EffectOptions, 'intensity'>>>({ light: 0, contrast: 0, saturation: 0, warmth: 0, split: 0.5 }); // efeitos-avancados-v174
   const [effectBusy, setEffectBusy] = useState('');
+  const [upscaleBusy, setUpscaleBusy] = useState(false); // editor-hooks-310-v480: hook no topo, nunca depois do return null
   const [aiEffectSvg, setAiEffectSvg] = useState('');
   // estilos-favoritos-v181: receitas guardadas (efeito+opções+ajustes) e
   // último efeito aplicado, para avaliar 👍/👎 e guardar como favorito.
@@ -1146,9 +1147,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
     } catch (err) { failStatus('Limpar texto/logo falhou', err); }
   };
 
-  // melhorar-imagem-v475: ampliar 2x local + detalhe, sem quota nem IA
+  // melhorar-imagem-v475 (hook upscaleBusy movido para o topo, v480): ampliar 2x local + detalhe, sem quota nem IA
   // generativa. Honesto na nota: não inventa conteúdo novo.
-  const [upscaleBusy, setUpscaleBusy] = useState(false);
   const handleUpscaleImage = async () => {
     const target = getTargetImageLayerIn(layers);
     if (!target?.dataUrl || upscaleBusy) { setNaturalStatus('Abre uma imagem primeiro.'); return; }

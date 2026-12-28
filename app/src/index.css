@@ -1544,3 +1544,25 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
     max-width: min(100%, calc((var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .85) - 175px) * 9 / 16)) !important;
   }
 }
+
+/* desenho-paisagem-folha-grande-v480: em paisagem a folha usa a
+   altura toda (barra de zoom em overlay sobre a folha, sem roubar
+   altura), ferramentas rapidas logo abaixo da folha na coluna
+   esquerda, menu lateral de 280px a direita com assistente e
+   secoes rolaveis sem sobrepor nem tapar a folha. Retrato intacto. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-drawing-body { grid-template-columns: minmax(0, 1fr) 280px !important; }
+  .sm-drawing-canvas-wrap {
+    max-width: min(100%, calc(var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .85) - 122px)) !important;
+  }
+  .sm-drawing-canvas-wrap[data-drawing-format="landscape"] { max-width: 100% !important; }
+  .sm-drawing-canvas-wrap[data-drawing-format="portrait"] {
+    max-width: min(100%, calc((var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .85) - 122px) * 9 / 16)) !important;
+  }
+  .sm-drawing-zoombar {
+    position: absolute !important; top: .35rem !important; left: .35rem !important;
+    right: .35rem !important; z-index: 26 !important; margin: 0 !important;
+    background: rgba(5, 7, 6, .82) !important; backdrop-filter: blur(6px);
+  }
+  .sm-drawing-quick { max-width: min(100%, calc(var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .85) - 122px)); margin-inline: auto; width: 100%; }
+}

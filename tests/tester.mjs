@@ -434,6 +434,9 @@ c('Biblioteca personagens papeis principal apagar v475',has('REFERENCE_ROLES','C
 c('Biblioteca personagens mencao anexa principal v475',has('orderedReferences','mentionOrigin','referenceImageUrl','loadCharacterPhotos')&&read('app/src/App.tsx').includes('charPrimary')&&read('app/src/components/ImageStudioSd.tsx').includes('charRefUrl'));
 c('Biblioteca personagens prateleira videos origem v475',read('app/src/components/VideosView.tsx').includes('data-cartao-biblioteca')&&read('app/src/components/VideosView.tsx').includes('characterRefs: charOrigin')&&read('app/src/services/videoStudio.ts').includes('characterRefs?: VideoCharacterRef[]')&&read('app/src/services/videoInbox.ts').includes('characterRefs: req?.characterRefs'));
 c('Biblioteca personagens export metadados fotos telemovel v475',has('ficam neste telemovel','Metadados das referencias')&&read('app/src/components/CharactersPanel.tsx').includes('não vão no JSON'));
+c('Editor hooks 310 upscale no topo v480',(()=>{const e=read('app/src/components/ImageEditorModal.tsx');const hook=e.indexOf('const [upscaleBusy');const ret=e.indexOf('if (!item) return null;');return hook>0&&ret>0&&hook<ret&&e.includes('editor-hooks-310-v480');})());
+c('Editor sem hooks depois return null v480',(()=>{const e=read('app/src/components/ImageEditorModal.tsx');const ret=e.indexOf('if (!item) return null;');return !/use(State|Effect|Memo|Callback|Ref|LayoutEffect)\(/.test(e.slice(ret));})());
+c('Desenho paisagem folha grande menu lateral v480',has('desenho-paisagem-folha-grande-v480','grid-template-columns: minmax(0, 1fr) 280px','position: absolute !important; top: .35rem','- 122px'));
 // Contagem e relatorios SO no fim: checks acrescentados depois das linhas
 // antigas de relatorio tambem contam (antes um ❌ tardio saia com exit 0).
 const passFinal=R.filter(x=>x.ok).length,failFinal=R.length-passFinal;
