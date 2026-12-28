@@ -12,7 +12,7 @@ export type CleanMode = 'texture' | 'smooth';
 // que desfocava máscaras grandes (pele/mãos) na v473.
 export type InpaintQuality = 'sharp' | 'fast';
 export interface InpaintOptions { quality?: InpaintQuality }
-export interface CleanStats { filled: number; total: number; coverage: number; mode: CleanMode; patches: number; dilated: number; quality: InpaintQuality; diffusionFilled: number; complex: boolean }
+export interface CleanStats { filled: number; total: number; coverage: number; mode: CleanMode; patches: number; dilated: number; quality: InpaintQuality; diffusionFilled: number; complex: boolean; smoothFast: boolean }
 
 const yieldFrame = () => new Promise<void>((r) => setTimeout(r, 0));
 
@@ -69,7 +69,7 @@ export async function inpaintPixels(
   const unknown = new Uint8Array(mask);
   const total = unknown.reduce((a, b) => a + b, 0);
   const quality: InpaintQuality = options.quality ?? 'sharp';
-  const stats: CleanStats = { filled: 0, total, coverage: total / Math.max(1, w * h), mode, patches: 0, dilated: total - originalCount, quality, diffusionFilled: 0, complex: false };
+  const stats: CleanStats = { filled: 0, total, coverage: total / Math.max(1, w * h), mode, patches: 0, dilated: total - originalCount, quality, diffusionFilled: 0, complex: false, smoothFast: false };
   if (!total) return stats;
   if (mode === 'smooth' || total > w * h * 0.55) { stats.filled = diffusionFill(px, w, h, unknown); stats.diffusionFilled = stats.filled; return stats; }
 
@@ -84,7 +84,7 @@ export async function inpaintPixels(
   const bigMask = Math.max(maxX - minX, maxY - minY) > 90;
   // Remendo maior em máscaras grandes: copia textura/grão reais em blocos
   // maiores e enche sem bater em limites que forçavam difusão (blur v473).
-  const R = quality === 'sharp' ? (bigMask ? 6 : 4) : (bigMask ? 4 : 3);
+  const R = quality === 'sharp' ? (bigMask ? 8 : 4) : (bigMask ? 4 : 3);
   const patchCap = Math.ceil(total / (quality === 'sharp' ? 5 : 8)) + 3000;
   let remaining = total;
   let seed = 123456789;
@@ -112,6 +112,27 @@ export async function inpaintPixels(
     stats.complex = stats.coverage > 0.18 || (edgeN > 0 && strong / edgeN > 0.16);
   }
 
+  // apagar-estrutura-v475: fundo mesmo liso (céu/parede, gradiente quase
+  // zero à volta) — difusão harmónica é o preenchimento CERTO e rápido;
+  // exemplar aqui só gastava segundos do telemóvel sem ganhar nada.
+  // Com textura/grão (pele, erva, tijolo) nunca entra aqui.
+  {
+    let gSum = 0, gN = 0;
+    for (let y = Math.max(0, minY - 4); y <= Math.min(h - 1, maxY + 4); y++)
+      for (let x = Math.max(0, minX - 4); x <= Math.min(w - 1, maxX + 4); x++) {
+        const i = y * w + x; if (unknown[i]) continue;
+        const near = (x > 0 && unknown[i - 1]) || (x < w - 1 && unknown[i + 1]) || (y > 0 && unknown[i - w]) || (y < h - 1 && unknown[i + w])
+          || (x > 3 && unknown[i - 4]) || (x < w - 4 && unknown[i + 4]) || (y > 3 && unknown[i - 4 * w]) || (y < h - 4 && unknown[i + 4 * w]);
+        if (near) { gSum += grad[i]; gN++; }
+      }
+    if (gN > 20 && gSum / gN < 0.012) {
+      stats.smoothFast = true;
+      stats.filled = diffusionFill(px, w, h, unknown);
+      stats.diffusionFilled = stats.filled;
+      return stats;
+    }
+  }
+
   const patchConfidence = (cx: number, cy: number) => {
     let sum = 0, n = 0;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
@@ -123,6 +144,12 @@ export async function inpaintPixels(
 
   // Fronteira mantida incrementalmente: varrer a caixa toda por remendo era
   // o custo dominante em máscaras grandes no telemóvel.
+  // apagar-estrutura-v475: coerência de deslocamento (PatchMatch): guardar
+  // de onde veio cada píxel preenchido e propor o mesmo deslocamento aos
+  // vizinhos — mantém a fase de padrões (linhas de tijolo/argamassa,
+  // tábuas, riscas) em vez de fragmentos partidos no centro da máscara.
+  const offsetX = new Int32Array(w * h); const offsetY = new Int32Array(w * h);
+  const hasOffset = new Uint8Array(w * h);
   const inFrontier = new Uint8Array(w * h);
   let frontier: number[] = [];
   const maybeFrontier = (idx: number) => {
@@ -162,7 +189,7 @@ export async function inpaintPixels(
         const sIdx = (sy + dy) * w + (sx + dx);
         const tp = tIdx * 4, sp = sIdx * 4;
         const dr = px[tp] - px[sp], dg = px[tp + 1] - px[sp + 1], db = px[tp + 2] - px[sp + 2];
-        const dgr = (grad[tIdx] - grad[sIdx]) * 90;
+        const dgr = (grad[tIdx] - grad[sIdx]) * 160; // estrutura manda: linha tem de continuar linha
         error += dr * dr + dg * dg + db * db + dgr * dgr; compared++;
         sumT[0] += px[tp]; sumT[1] += px[tp + 1]; sumT[2] += px[tp + 2];
         sumS[0] += px[sp]; sumS[1] += px[sp + 1]; sumS[2] += px[sp + 2];
@@ -174,6 +201,13 @@ export async function inpaintPixels(
         if (score < bestError) { bestError = score; bestSource = sy * w + sx; bestOffset = [0, 1, 2].map((c) => Math.max(-28, Math.min(28, (sumT[c] - sumS[c]) / compared))); }
       }
     };
+    // candidatos de coerência: mesmo deslocamento dos vizinhos já cheios
+    for (let dy = -R; dy <= R; dy += 2) for (let dx = -R; dx <= R; dx += 2) {
+      const nx = tx + dx, ny = ty + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const ni = ny * w + nx;
+      if (hasOffset[ni]) trySource(tx + offsetX[ni], ty + offsetY[ni]);
+    }
     const searchR = quality === 'sharp' ? 170 : 130;
     const step = quality === 'sharp' ? 3 : 4;
     for (let sy = Math.max(R, ty - searchR); sy <= Math.min(h - 1 - R, ty + searchR); sy += step)
@@ -191,7 +225,7 @@ export async function inpaintPixels(
       const tIdx = y * w + x; if (!unknown[tIdx]) continue;
       const sp = ((sy + dy) * w + (sx + dx)) * 4, tp = tIdx * 4;
       px[tp] = Math.max(0, Math.min(255, px[sp] + bestOffset[0])); px[tp + 1] = Math.max(0, Math.min(255, px[sp + 1] + bestOffset[1])); px[tp + 2] = Math.max(0, Math.min(255, px[sp + 2] + bestOffset[2])); px[tp + 3] = px[sp + 3];
-      unknown[tIdx] = 0; confidence[tIdx] = conf; remaining--; stats.filled++;
+      unknown[tIdx] = 0; confidence[tIdx] = conf; remaining--; stats.filled++; offsetX[tIdx] = sx - tx; offsetY[tIdx] = sy - ty; hasOffset[tIdx] = 1;
       if (x > 0) maybeFrontier(tIdx - 1); if (x < w - 1) maybeFrontier(tIdx + 1);
       if (y > 0) maybeFrontier(tIdx - w); if (y < h - 1) maybeFrontier(tIdx + w);
     }

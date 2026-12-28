@@ -63,7 +63,7 @@ export function parseChatVideoRequest(
  *  guardado ou a razão honesta de não guardar (ex.: imagem sem foto). */
 export function createChatVideoDraft(
   draft: ChatVideoDraft,
-  reference?: { name?: string; thumb?: string },
+  reference?: { name?: string; thumb?: string; characterRefs?: VideoRequest['characterRefs'] },
 ): { request?: VideoRequest; error?: string } {
   const modeError = validateVideoMode(draft.mode, draft.modelId, !!reference?.thumb || !!reference?.name);
   if (modeError) return { error: modeError };
@@ -71,8 +71,9 @@ export function createChatVideoDraft(
     id: `vid_chat_${Date.now()}`,
     modelId: draft.modelId, mode: draft.mode, prompt: draft.prompt,
     seconds: clampSeconds(draft.modelId, draft.seconds), resolution: draft.resolution,
-    referenceName: draft.mode === 'imagem' ? reference?.name : undefined,
-    referenceThumb: draft.mode === 'imagem' ? reference?.thumb : undefined,
+    referenceName: reference?.name,
+    referenceThumb: reference?.thumb,
+    characterRefs: reference?.characterRefs, // biblioteca-personagens-fotos-v475
     status: 'fila', createdAt: Date.now(),
     note: 'Pedido criado no chat principal',
   };

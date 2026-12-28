@@ -41,6 +41,7 @@ interface MenuDrawerProps {
   onUpdateProjectIcon?: (id: string, icon: string) => void;
   onDeleteProject: (id: string) => void;
   onOpenSettingsSection: (section: 'connections' | 'rules' | 'memory' | 'all') => void;
+  onOpenCharacters?: () => void; // personagens-opsis-leve-v475
   onDeleteCurrentConversation: () => void;
   onSelectProjectConversation?: (projectId: string, convId: string) => void;
   onOpenSavedGame?: (game: SavedGame) => void; // v245
@@ -64,6 +65,7 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
   onUpdateProjectIcon,
   onDeleteProject,
   onOpenSettingsSection,
+  onOpenCharacters,
   onDeleteCurrentConversation,
   onSelectProjectConversation,
   onOpenSavedGame,
@@ -269,6 +271,15 @@ export const MenuDrawer: React.FC<MenuDrawerProps> = ({
                 <span className="min-w-6 px-1.5 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/25 text-[11px] font-mono text-emerald-300 text-center">{memoryFactsCount}</span>
               )}
             </button>
+            {onOpenCharacters && (
+              <button type="button" data-personagens="personagens-opsis-leve-v475"
+                onClick={() => { onOpenCharacters(); onClose(); }}
+                className="w-full min-h-[48px] px-3.5 rounded-xl bg-[#0e1512] border border-white/8 hover:bg-white/6 text-zinc-100 text-sm font-medium flex items-center gap-3">
+                <span aria-hidden>🎭</span>
+                Personagens @mia/@bigodes
+                <ChevronRight className="w-4 h-4 text-zinc-500 ml-auto shrink-0" />
+              </button>
+            )}
             </>)}
           </section>
 

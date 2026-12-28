@@ -20,11 +20,12 @@ export const ERASE_QUALITY_LABELS: Record<EraseQuality, string> = {
 export const ERASE_COMPLEX_NOTE = 'Zona complexa (pele, mãos, rosto ou muito detalhe): o preenchimento copia textura real à volta, mas pode ver-se repetição — apaga por partes e compara antes/depois.';
 export const ERASE_SHARP_NOTE = 'Qualidade nítida: remendos de textura real com grão preservado, sem desfoque; pode demorar mais em zonas grandes.';
 
-export function eraseDoneNoteV474(complex: boolean, diffusionFilled: number): string {
+export function eraseDoneNoteV474(complex: boolean, diffusionFilled: number, smoothFast = false): string { // apagar-estrutura-v475
   const base = '✓ Objeto apagado no aparelho com textura real e grão, sem desfoque. Compara antes/depois, Desfazer volta atrás e Guardar (topo) fica na Galeria.';
   const parts = [base];
   if (complex) parts.push(ERASE_COMPLEX_NOTE);
-  if (diffusionFilled > 0) parts.push('Uma parte pequena sem textura de origem foi suavizada; se vires mancha, desfaz e apaga por partes.');
+  if (smoothFast) parts.push('O fundo à volta era liso (céu/parede), por isso o preenchimento seguiu esse gradiente — rápido e sem textura inventada.');
+  else if (diffusionFilled > 0) parts.push('Uma parte pequena sem textura de origem foi suavizada; se vires mancha, desfaz e apaga por partes.');
   return parts.join(' ');
 }
 

@@ -36,7 +36,7 @@ export interface ProbRequest {
 }
 
 const TRIGGER = /\b(odd|odds|probabilidade|probabilidades|margem da casa|overround|valor esperado|\bev\b|kelly|combinada|multipla|binomial|poisson|percentagem|media|desvio|quanto e \d|ao vivo|live)\b/;
-const GUARANTEE = /(garantia|garantido|certeza absoluta|100%\s*(certo|garantido)|sem risco|dinheiro certo|aposta certa)/;
+const GUARANTEE = /(garantia|garantid[oa]|certeza absoluta|100%\s*(certo|garantido)|sem risco|sem perder|nunca perco|dinheiro certo|aposta certa|infalivel|ganhar sempre|lucro certo|metodo (certo|infalivel))/;
 const LIVE = /\b(ao vivo|live|em direto|resultado agora|placar agora)\b/;
 
 function extractOdds(text: string): number[] {
@@ -57,11 +57,16 @@ function extractOdds(text: string): number[] {
 
 export function parseProbabilityRequest(text: string): ProbRequest | null {
   const t = norm(text || '');
-  if (!TRIGGER.test(t)) return null;
   const odds = extractOdds(text);
-  if (GUARANTEE.test(t) && /(apost|ganh|odd|jogo|casino|roleta)/.test(t)) {
+  // Garantia primeiro: «aposta certa com garantia de ganhar» não tem
+  // palavra-trigger (odds/probabilidade) e caía fora sem resposta honesta.
+  if (GUARANTEE.test(t) && /(apost|ganh|odd|jogo|casino|roleta|perd)/.test(t)) {
     return { kind: 'garantia', query: text.trim(), odds };
   }
+  if (/\b(moeda|cara ou coroa|cara|coroa|dado|dados)\b/.test(t) && /\b(probabilidade|chance|hipotese|sair|calha|somar|soma)\b/.test(t)) {
+    return { kind: 'calculo', query: text.trim(), odds };
+  }
+  if (!TRIGGER.test(t)) return null;
   if (LIVE.test(t)) return { kind: 'ao-vivo', query: text.trim().slice(0, 200), odds };
   const hasNumbers = /\d/.test(t);
   return { kind: hasNumbers ? 'calculo' : 'sem-dados', query: text.trim(), odds };
@@ -87,6 +92,38 @@ function oddsSection(odds: number[]): string {
 export function probabilityReply(req: ProbRequest): string {
   const t = norm(req.query);
   if (req.kind === 'garantia') return GUARANTEE_REPLY;
+  // Casos exatos conhecidos: moeda/dado respondem à primeira, sem pedir
+  // números que a pergunta já traz implícitos.
+  const doisDados = t.match(/dois dados|2 dados/);
+  const soma = t.match(/soma(?:r)?\s*(?:de\s*)?(\d{1,2})\b/);
+  if (doisDados && soma) {
+    const target = Number(soma[1]);
+    let ways = 0;
+    for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) if (a + b === target) ways++;
+    return `🧮 **Dois dados, somar ${target}**\n1. Pares possíveis: 6 × 6 = 36\n2. Pares que somam ${target}: ${ways}\n3. Probabilidade = ${ways} ÷ 36 = **${pct(ways / 36)}**\nCada lançamento é independente do anterior.`;
+  }
+  const repeticoes = t.match(/\b(cara|coroa)\b[^.]{0,30}\b(duas|2|tres|3|quatro|4|cinco|5)\s+vezes/);
+  if (repeticoes) {
+    const n = ({ duas: 2, '2': 2, tres: 3, '3': 3, quatro: 4, '4': 4, cinco: 5, '5': 5 } as Record<string, number>)[repeticoes[2]];
+    return `🧮 **Sair ${repeticoes[1]} ${n} vezes seguidas (moeda equilibrada)**\n1. Cada lançamento: 1 ÷ 2 = 50,0%\n2. Lançamentos independentes multiplicam: (1/2)^${n} = 1/${2 ** n}\n3. Probabilidade = **${pct(Math.pow(0.5, n))}**`;
+  }
+  if (/\bmoeda\b|cara ou coroa/.test(t)) {
+    return '🧮 **Moeda equilibrada: cara ou coroa**\n1. Resultados possíveis: 2 (cara, coroa)\n2. Probabilidade de cada um = 1 ÷ 2 = **50,0%**\n3. Cada lançamento é independente: sair cara 5 vezes seguidas não torna coroa «mais provável» na seguinte — continua 50,0%.';
+  }
+  if (/\bdado\b/.test(t) && /\b(par|impar)\b/.test(t)) {
+    const par = /\bpar\b/.test(t) && !/\bimpar\b/.test(t);
+    return `🧮 **Dado normal, sair número ${par ? 'par' : 'ímpar'}**\n1. Faces ${par ? 'pares: 2, 4, 6' : 'ímpares: 1, 3, 5'} — 3 faces em 6\n2. Probabilidade = 3 ÷ 6 = **50,0%**\n3. Cada lançamento é independente do anterior.`;
+  }
+  const dadoLimite = /\bdado\b/.test(t) && t.match(/\b(maior|menor) (?:do )?que (\d)\b/);
+  if (dadoLimite) {
+    const lim = Number(dadoLimite[2]);
+    const faces = [1,2,3,4,5,6].filter((f) => dadoLimite[1] === 'maior' ? f > lim : f < lim);
+    return `🧮 **Dado normal, sair ${dadoLimite[1]} que ${lim}**\n1. Faces que servem: ${faces.length ? faces.join(', ') : 'nenhuma'} — ${faces.length} em 6\n2. Probabilidade = ${faces.length} ÷ 6 = **${pct(faces.length / 6)}**`;
+  }
+  if (/\bdado\b/.test(t)) {
+    const face = t.match(/sair (?:o |a )?(\d)\b/)?.[1];
+    return `🧮 **Dado normal de 6 faces**\n1. Resultados possíveis: 6 (1 a 6), todos igualmente prováveis\n2. Probabilidade de ${face ? `sair o ${face}` : 'uma face certa'} = 1 ÷ 6 = **16,7%**\n3. Cada lançamento é independente do anterior.`;
+  }
   if (req.kind === 'sem-dados') return NO_DATA_REPLY;
 
   // Percentagem simples: "quanto é 15% de 200" / "20 é quantos % de 80"
@@ -191,7 +228,18 @@ export function validateProbabilityV470(): boolean {
   const ev = probabilityReply(parseProbabilityRequest('probabilidade 60%, odd 1.90, banca 100')!);
   const garantia = parseProbabilityRequest('dá-me uma aposta certa com garantia de ganhar');
   const saudacao = parseProbabilityRequest('Oii, está tudo bem?');
+  const moeda = probabilityReply(parseProbabilityRequest('qual a probabilidade de sair cara numa moeda?')!);
+  const dado = probabilityReply(parseProbabilityRequest('probabilidade de sair 6 num dado?')!);
+  const doisDados = probabilityReply(parseProbabilityRequest('probabilidade de somar 7 com dois dados?')!);
+  const cara2 = probabilityReply(parseProbabilityRequest('probabilidade de sair cara duas vezes seguidas')!);
+  const garantida = parseProbabilityRequest('quero uma aposta garantida sem perder');
   const semDados = parseProbabilityRequest('calcula a probabilidade disto');
+  const infalivel = parseProbabilityRequest('dá-me um método infalível para ganhar sempre nas apostas');
+  const menor3 = probabilityReply(parseProbabilityRequest('probabilidade de sair menor que 3 num dado?')!);
+  const somar11 = probabilityReply(parseProbabilityRequest('probabilidade de somar 11 com dois dados?')!);
+  const dadoPar = probabilityReply(parseProbabilityRequest('probabilidade de sair número par num dado?')!);
+  const dadoImpar = probabilityReply(parseProbabilityRequest('probabilidade de sair número ímpar num dado?')!);
+  const dadoMaior = probabilityReply(parseProbabilityRequest('probabilidade de sair maior que 4 num dado?')!);
   const aoVivoSemFonte = formatLiveReply(
     { kind: 'ao-vivo', query: 'Benfica ao vivo', odds: [1.5, 2.6] }, []);
   return Math.abs(impliedProb(2) - 0.5) < 1e-9 && odd2.includes('50,0%')
@@ -200,7 +248,14 @@ export function validateProbabilityV470(): boolean {
     && ev.includes('Valor esperado') && ev.includes('+0,14€') && ev.includes('Kelly')
     && garantia?.kind === 'garantia' && GUARANTEE_REPLY.includes('garantia de ganho não existe')
     && saudacao === null
-    && semDados?.kind === 'sem-dados'
+    && moeda.includes('50,0%') && moeda.includes('independente')
+    && dado.includes('16,7%') && dadoPar.includes('3 ÷ 6') && dadoPar.includes('50,0%')
+    && dadoImpar.includes('50,0%') && dadoMaior.includes('2 ÷ 6') && dadoMaior.includes('33,3%')
+    && doisDados.includes('6 ÷ 36') && doisDados.includes('16,7%')
+    && cara2.includes('25,0%') && garantida?.kind === 'garantia'
+    && semDados?.kind === 'sem-dados' && infalivel?.kind === 'garantia'
+    && menor3.includes('2 ÷ 6') && menor3.includes('33,3%')
+    && somar11.includes('2 ÷ 36') && somar11.includes('5,6%')
     && Math.abs(binomialPmf(10, 6, 0.5) - 0.2051) < 0.001
     && Math.abs(poissonPmf(2.5, 3) - 0.2138) < 0.001
     && aoVivoSemFonte.includes('não invento placares')

@@ -15,7 +15,7 @@ export interface CouncilRequest {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const TRIGGER = /\b(valida isto|validar isto|conselho|simula|simulacao de perfis|testa (esta |a )?(ideia|preco|titulo)|o que acham|critica (esta|a) (ideia|resposta))\b/;
+const TRIGGER = /\b(valida isto|validar isto|valida(r)? (esta |a )?ideia|modo validar|avalia(r)? (esta |a )?ideia|o que achas (desta|da) ideia|conselho|simula|simulacao de perfis|testa (esta |a )?(ideia|preco|titulo)|testa isto|o que acham|critica (esta|a) (ideia|resposta)|passa (esta|a) ideia pelo validar|poe (esta|a) ideia a prova|por (esta|a) ideia a prova|(tres|3) olhares (sobre|para)|olhares sobre (esta|a) ideia)\b/;
 
 export function parseCouncilRequest(text: string): CouncilRequest | null {
   const t = norm(text || '');
@@ -70,11 +70,24 @@ export function validateCouncilV469(): boolean {
   const valida = parseCouncilRequest('valida isto: app de imagens a 6€/mês para criadores');
   const simula = parseCouncilRequest('simula 40 perfis para testar o preço: 6€ por mês, novo e simples');
   const simples = parseCouncilRequest('Oii, tudo bem?');
+  const ideiaNatural = parseCouncilRequest('valida esta ideia: vender fotos impressas na feira');
+  const modoValidar = parseCouncilRequest('modo validar: vender fotos impressas');
+  const avalia = parseCouncilRequest('avalia esta ideia: vender fotos impressas');
+  const bilhete = parseCouncilRequest('valida o meu bilhete de identidade');
+  const peloValidar = parseCouncilRequest('passa esta ideia pelo validar: app de fotos a 3 euros');
+  const aProva = parseCouncilRequest('põe esta ideia à prova: vender postais');
+  const passe = parseCouncilRequest('valida o meu passe de autocarro');
+  const tresOlhares = parseCouncilRequest('quero três olhares sobre esta ideia: app de postais');
+  const metro = parseCouncilRequest('valida o bilhete do metro');
   const sim = simulateProfiles('app nova a 6€ por mês', 30);
   const reply = formatCouncilReply('ideia', LOCAL_CHECKLIST, sim);
   return !!valida && valida.idea.includes('6€')
     && !!simula && simula.simulate && simula.profiles === 40
     && simples === null
+    && !!ideiaNatural && ideiaNatural.idea.includes('fotos impressas')
+    && !!modoValidar && !!avalia && bilhete === null && passe === null
+    && !!peloValidar && peloValidar.idea.includes('app de fotos') && !!aProva
+    && !!tresOlhares && tresOlhares.idea.includes('postais') && metro === null
     && sim.includes('Termómetro')
     && sim.includes('não inquérito real')
     && reply.includes('Céptico') && reply.includes('decisão final é tua');

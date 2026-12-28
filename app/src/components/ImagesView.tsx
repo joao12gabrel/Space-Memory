@@ -35,6 +35,7 @@ import { importImageInbox } from '../services/imageInbox'; // galeria-selecionar
 import { buildSdxlImproveRequest, enqueueImageRequest, isSdxlGalleryItem, queueHonestNote } from '../services/imageQueue'; // sdxl-galeria-melhorar-v427
 import { imageGenerationOn, IMAGE_GENERATION_OFF_NOTE } from '../services/imageReferenceMode'; // interruptor-imagem-v444
 import { getImageReports, reportGalleryImage } from '../services/contentSafetyV458'; // filtro-conteudo-v458 denuncia
+import { loadCharacters, CHARACTERS_EVENT } from '../services/charactersV475'; // personagens-opsis-leve-v475
 import { emptyAlbumNote } from '../services/mobileUx'; // ux-telemovel-ecra-pequeno-v349 // v330 álbuns automáticos // bloqueio-apk-executaveis-uploads-sandbox-v244
 
 interface ImagesViewProps {
@@ -115,6 +116,8 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
   onEditFeedback,
 }) => {
   const [prompt, setPrompt] = useState('');
+  const [characters, setCharacters] = useState(() => loadCharacters()); // personagens-opsis-leve-v475
+  useEffect(() => { const sync = () => setCharacters(loadCharacters()); window.addEventListener(CHARACTERS_EVENT, sync); return () => window.removeEventListener(CHARACTERS_EVENT, sync); }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [newProjOpen, setNewProjOpen] = useState(false);
@@ -496,6 +499,16 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
               >
                 <ArrowUp className="w-5 h-5 stroke-[2.5]" />
               </button>
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar" aria-label="Personagens" data-personagens="personagens-opsis-leve-v475">
+              {characters.map((c) => (
+                <button key={c.id} type="button" onClick={() => setPrompt((cur) => `${cur.trim()} @${c.handle} `.trimStart())}
+                  className="shrink-0 min-h-[36px] px-3 rounded-full bg-emerald-500/12 border border-emerald-400/35 text-[11px] font-bold text-emerald-200">🎭 @{c.handle}</button>
+              ))}
+              {characters.flatMap((c) => c.looks.map((l) => (
+                <button key={l.id} type="button" onClick={() => setPrompt((cur) => `${cur.trim()} @${c.handle}:${l.name} `.trimStart())}
+                  className="shrink-0 min-h-[36px] px-3 rounded-full bg-white/6 border border-white/12 text-[11px] font-semibold text-zinc-200">@{c.handle}:{l.name}</button>
+              )))}
             </div>
             <ImageStudioSd settings={settings} prompt={prompt} onPromptChange={setPrompt} onImprove={onImproveSdPrompt} reference={referenceImage} onClearReference={() => setReferenceImage(null)} submitSignal={sdSubmitSignal} onCreated={() => { setPrompt(''); setReferenceImage(null); }} inbox={{ serverUrl: settings.renderApiUrl, token: settings.renderToken }} projectId={activeProject.id} onImport={onImportGalleryItems} onSendToChat={onSendImageToChat} />
           </div>

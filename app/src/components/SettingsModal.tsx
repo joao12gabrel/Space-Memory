@@ -1269,6 +1269,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <label className="text-[11px] font-medium text-zinc-400">SerpApi — chave opcional · <a href="https://serpapi.com/dashboard" target="_blank" rel="noopener noreferrer" className="text-sky-300 font-bold">ver em serpapi.com/dashboard ↗</a>{draft.serpApiKey?.trim() ? ' · ✓ guardada' : ''}</label>
                     <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.serpApiKey || ''} onChange={(e) => updateDraft({ serpApiKey: e.target.value })} placeholder="Chave SerpApi (opcional — cola só aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/25 text-xs font-mono text-zinc-100" />
                   </div>
+                  <p className="text-[11px] leading-relaxed text-zinc-500 pt-1"><b className="text-zinc-300">Vídeo na nuvem grátis (Agnes AI)</b> — motor «Agnes (nuvem, grátis)» na aba Vídeos: texto→vídeo 4–12s a 720P sem Kaggle. A chave é gratuita e criada por ti na Agnes AI (sem cartão); cola só aqui, fica no cofre deste telemóvel e fora dos backups — nunca a partilhes nem a mandes no chat. Sem chave, o motor Agnes não gera nada.</p>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-zinc-400">Chave Agnes AI — gratuita{draft.agnesKey?.trim() ? ' · ✓ guardada' : ''}</label>
+                    <input type="password" autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft.agnesKey || ''} onChange={(e) => updateDraft({ agnesKey: e.target.value })} placeholder="Chave Agnes AI (cola só aqui)" className="w-full min-h-[44px] px-3 rounded-xl bg-black/60 border border-emerald-400/25 text-xs font-mono text-zinc-100" />
+                  </div>
                   <div className="space-y-1">
                     <p className="text-[11px] leading-relaxed text-zinc-400">{serpApiBudgetNote()} {quotaLedgerNote()} Com chave, cada tema novo ou com confiança baixa faz consultas objetivas e referências visuais/YouTube; pesquisa confirmada por «Fixe» é reutilizada. Nunca passa o teto mensal sem avisar.</p>
                     <label className="text-[11px] font-medium text-zinc-400">Teto diário SerpApi nesta app (1–100)</label>

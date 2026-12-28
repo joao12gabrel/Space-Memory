@@ -23,12 +23,28 @@ const SCENES: Array<{ pt: RegExp; en: string }> = [
   { pt: /\bfloresta\b/, en: 'in a green forest' },
   { pt: /\bmontanha\b/, en: 'in the mountains' },
   { pt: /\bneve\b/, en: 'in the snow' },
-  { pt: /\bnoite\b/, en: 'at night, city lights' },
+  { pt: /\bcampo\b/, en: 'in an open green field in the countryside' },
+  { pt: /fim da tarde|entardecer/, en: 'in the late afternoon, soft warm light' },
+  { pt: /\bnoite\b/, en: 'at night' },
   { pt: /por do sol/, en: 'at sunset, warm golden light' },
   { pt: /\bgala\b/, en: 'at an elegant gala event' },
   { pt: /\bcafe\b/, en: 'in a cosy café' },
   { pt: /\bparque\b/, en: 'in a green park' },
+  { pt: /\bmanha\b/, en: 'in the morning, soft early light' },
+  { pt: /casaco vermelho/, en: 'wearing a red coat' },
+  { pt: /casaco azul/, en: 'wearing a blue coat' },
+  { pt: /casaco verde/, en: 'wearing a green coat' },
+  { pt: /casaco (preto|escuro)/, en: 'wearing a black coat' },
+  { pt: /casaco branco/, en: 'wearing a white coat' },
+  { pt: /\bcasaco\b(?! (vermelho|azul|verde|preto|escuro|branco))/, en: 'wearing a coat' },
+  { pt: /\bgorro\b/, en: 'wearing a winter beanie hat' },
+  { pt: /\bcachecol\b/, en: 'wearing a scarf' },
+  { pt: /\bluvas\b/, en: 'wearing gloves' },
+  { pt: /fato (escuro|preto)/, en: 'wearing a dark suit' },
+  { pt: /\bfato\b(?! (escuro|preto))/, en: 'wearing a suit' },
   { pt: /\broupa\b/, en: 'wearing a new stylish outfit' },
+  { pt: /camisa branca/, en: 'wearing a white shirt' },
+  { pt: /\bcamisa\b(?! branca)/, en: 'wearing a shirt' },
   { pt: /\bchapeu\b/, en: 'wearing a hat' },
   { pt: /\boculos\b/, en: 'wearing sunglasses' },
 ];
@@ -38,8 +54,13 @@ const SCENES: Array<{ pt: RegExp; en: string }> = [
 export function buildIdentityPrompt(request: string, hasPhoto: boolean): string | null {
   if (!hasPhoto) return null;
   const t = norm(request);
-  const scene = SCENES.find((s) => s.pt.test(t))?.en;
-  const change = scene || `with this change only: ${request.trim().slice(0, 160)}`;
+  // Todos os atributos pedidos contam: «praia ao pôr do sol» não pode
+  // perder o pôr do sol por a praia aparecer primeiro na lista.
+  const sunset = /por do sol/.test(t);
+  const scenes = SCENES.filter((s) => s.pt.test(t))
+    .map((s) => (sunset && /praia/.test(s.pt.source) ? 'on a beach, sand and sea behind' : s.en));
+  const change = scenes.length ? scenes.join(', ')
+    : `with this change only: ${request.trim().slice(0, 160)}`;
   return [
     'the exact same person from the reference photo,',
     'preserve identity exactly: same face, same facial features, same age, same skin tone, same hair, recognizable as the same individual,',
@@ -60,11 +81,23 @@ export function validateIdentityV470(): boolean {
   const praia = buildIdentityPrompt('põe-me numa praia', true);
   const roupa = buildIdentityPrompt('muda a roupa', true);
   const semFoto = buildIdentityPrompt('põe-me numa praia', false);
+  const praiaSol = buildIdentityPrompt('põe-me numa praia ao pôr do sol', true);
+  const neve = buildIdentityPrompt('coloca-me na neve de manhã com casaco vermelho', true);
+  const fato = buildIdentityPrompt('põe-me numa praia ao pôr do sol com fato escuro', true);
+  const campo = buildIdentityPrompt('põe-me no campo à noite com camisa branca', true);
+  const montanha = buildIdentityPrompt('põe-me na montanha com neve ao fim da tarde', true);
+  const neveAzul = buildIdentityPrompt('põe-me na neve de manhã com casaco azul e gorro', true);
   return isIdentityRequest('põe-me numa praia') && isIdentityRequest('muda a roupa')
     && !isIdentityRequest('cria uma imagem de um farol')
     && !!praia && praia.includes('same face') && praia.includes('preserve identity exactly')
     && praia.includes('beach') && praia.includes('photorealistic')
     && praia.includes('do not swap')
     && !!roupa && roupa.includes('outfit')
+    && !!praiaSol && praiaSol.includes('beach') && praiaSol.includes('sunset') && !praiaSol.includes('sunny')
+    && !!neve && neve.includes('snow') && neve.includes('morning') && neve.includes('red coat')
+    && !!fato && fato.includes('dark suit') && fato.includes('sunset')
+    && !!campo && campo.includes('field') && campo.includes('at night') && campo.includes('white shirt') && !campo.includes('city')
+    && !!montanha && montanha.includes('mountains') && montanha.includes('snow') && montanha.includes('late afternoon')
+    && !!neveAzul && neveAzul.includes('snow') && neveAzul.includes('morning') && neveAzul.includes('blue coat') && neveAzul.includes('beanie')
     && semFoto === null;
 }

@@ -547,7 +547,7 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .sm-videos-intro { order: 1 !important; padding: .8rem !important; }
   .sm-videos-intro .sm-videos-pipeline, .sm-videos-intro > div:last-child { display: none !important; }
   .sm-videos > div > [role="alert"], .sm-videos > div > [role="status"] { order: 2 !important; }
-  .sm-videos-composer { order: 3 !important; }
+  .sm-videos-composer { order: -9999 !important; } /* videos-flow-topo-sino-v475 estudio no topo, pagina inteira como mockup */
   /* Boas-vindas/login: acao sempre alcancavel */
   .sm-welcome { padding: 1rem !important; }
   .sm-welcome-actions { position: sticky; bottom: -1rem; padding: .6rem 0 1rem; background: #08100c; }

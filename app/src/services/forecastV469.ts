@@ -15,7 +15,7 @@ export interface ForecastResult { points: ForecastPoint[]; source: 'timesfm' | '
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const INTENT = /\b(preve|prever|previsao|previsoes|tendencia|forecast|projecao|projecta|projeta)\b|proxim[oa]s?\s+(mes|meses|semana|semanas|dia|dias|ano|anos)\b|vai\s+(subir|descer|aumentar|diminuir|vender)\b/;
+const INTENT = /\b(preve|prever|previsao|previsoes|tendencia|forecast|projecao|projecta|projeta)\b|proxim[oa]s?\s+(mes|meses|semana|semanas|dia|dias|ano|anos|valores|pontos|passos)\b|estima(r)?\s+(os\s+)?proxim|(estima(r)?|preve|projeta)\s+mais\s+\d{1,2}\s+(valores|pontos|passos|dias|semanas|meses)\b|vai\s+(subir|descer|aumentar|diminuir|vender)\b/;
 
 /** Extrai números pt-PT: «10, 12, 14» lista; «1.234,56» decimal;
  *  «12,5» decimal quando isolado por espaços. */
@@ -40,10 +40,18 @@ export function parseForecastRequest(text: string): ForecastRequest | null {
   if (!INTENT.test(t)) return null;
   let horizon = 3;
   let masked = text;
-  const hm = t.match(/proxim[oa]s?\s+(\d{1,2})\s+(dias|semanas|meses|anos|pontos|valores)/);
+  const hm = t.match(/proxim[oa]s?\s+(\d{1,2})(?:\s+(dias|semanas|meses|anos|pontos|valores|passos))?\s*[:\-]/) || t.match(/proxim[oa]s?\s+(\d{1,2})\s+(dias|semanas|meses|anos|pontos|valores|passos)/);
+  const mais = !hm && t.match(/\bmais\s+(\d{1,2})\s+(valores|pontos|passos|dias|semanas|meses)\b/);
+  const passos = !hm && !mais && t.match(/\b(\d{1,2})\s+passos\b/);
   if (hm) {
     horizon = Math.max(1, Math.min(24, Number(hm[1])));
-    masked = text.replace(new RegExp(`(próxim[oa]s?|proxim[oa]s?)\\s+${hm[1]}\\s+\\w+`, 'i'), ' ');
+    masked = text.replace(new RegExp(`(próxim[oa]s?|proxim[oa]s?)\\s+${hm[1]}(\\s+\\w+)?`, 'i'), ' ');
+  } else if (mais) {
+    horizon = Math.max(1, Math.min(24, Number(mais[1])));
+    masked = text.replace(new RegExp(`\\bmais\\s+${mais[1]}\\s+\\w+`, 'i'), ' ');
+  } else if (passos) {
+    horizon = Math.max(1, Math.min(24, Number(passos[1])));
+    masked = text.replace(new RegExp(`\\b${passos[1]}\\s+passos\\b`, 'i'), ' ');
   } else if (/proxim[oa]\s+(mes|semana|dia|ano)\b/.test(t)) horizon = 1;
   const series = extractSeries(masked).slice(-512);
   const unit = /€|euros?\b/.test(t) ? ' €' : /%|por cento/.test(t) ? '%' : '';
@@ -65,7 +73,9 @@ export function localForecast(series: number[], horizon: number): ForecastPoint[
   return Array.from({ length: horizon }, (_, k) => {
     const i = n + k;
     const value = 0.6 * (intercept + slope * i) + 0.4 * (ma + slope * (k + 1));
-    const band = 1.28 * resid * Math.sqrt(k + 1);
+    // Intervalo nunca zero: serie perfeita no passado nao e certeza
+    // no futuro — piso heuristico de 3% do valor, rotulado estimativa.
+    const band = Math.max(1.28 * resid, Math.abs(value) * 0.03) * Math.sqrt(k + 1);
     return { value, low: value - band, high: value + band };
   });
 }
@@ -130,9 +140,19 @@ export function validateForecastV469(): boolean {
   const semDados = parseForecastRequest('faz uma previsão das minhas vendas');
   const saudacao = parseForecastRequest('Oii, está tudo bem?');
   const conversa = parseForecastRequest('tenho 27 anos e 2 telemóveis');
+  const negativos = parseForecastRequest('prevê os próximos 2: -5, -3, -4');
+  const estima = parseForecastRequest('estima os próximos 4 valores: 10, 20, 30, 40');
+  const passos = parseForecastRequest('prevê 2 passos: 5; 7; 9');
+  const mais = parseForecastRequest('estima mais 2 valores: 4; 6; 8');
+  const perfeita = localForecast([10, 20, 30, 40], 2);
   const local = localForecast([10, 12, 14, 16, 18], 3);
   return !!vendas && !vendas.needsData && vendas.horizon === 3
     && JSON.stringify(vendas.series) === JSON.stringify([120, 135, 128, 150, 162, 158])
+    && !!negativos && negativos.horizon === 2 && JSON.stringify(negativos.series) === JSON.stringify([-5, -3, -4])
+    && !!estima && estima.horizon === 4 && JSON.stringify(estima.series) === JSON.stringify([10, 20, 30, 40])
+    && !!passos && passos.horizon === 2 && JSON.stringify(passos.series) === JSON.stringify([5, 7, 9])
+    && !!mais && mais.horizon === 2 && JSON.stringify(mais.series) === JSON.stringify([4, 6, 8])
+    && perfeita.every((p) => (p.high ?? 0) > (p.low ?? 0))
     && !!semDados && semDados.needsData
     && saudacao === null && conversa === null
     && local.length === 3 && local[0].value > 18 && local[2].value > local[0].value

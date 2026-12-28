@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Camera, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, ImagePlus, Library, ListVideo, PenLine, Plus, Sparkles, Square, CheckSquare, ThumbsDown, ThumbsUp, Trash2, Type, Upload, Wand2 } from 'lucide-react';
+import { Bell, BookOpen, Camera, CheckCircle2, Clapperboard, Copy, Download, ExternalLink, Film, HardDrive, ImageOff, ImagePlus, Library, ListVideo, PenLine, Plus, Sparkles, Square, CheckSquare, ThumbsDown, ThumbsUp, Trash2, Type, Upload, Wand2 } from 'lucide-react';
 import { ConfirmDialog } from './ConfirmDialog';
+import { Mascot } from './Mascot'; // videos-flow-topo-sino-v475 logótipo nosso
+import { APP_VERSION } from '../services/appVersion'; // videos-flow-topo-sino-v475 aviso de atualização real
 import { HarnessPanel } from './HarnessPanel'; // harness-variantes-licao-v370
 import type { GalleryItem } from '../types/spaceMemory';
 import {
@@ -9,16 +11,18 @@ import {
   loadVideoSequence, planRetention, referenceThumbFor, saveVideoClips, saveVideoRequests,
   saveVideoRetention, saveVideoSequence, sequenceTotalSeconds, videoModel, videoRequestNotebook, videoBatchNotebook,
   videoRequestPackage, videoStats, deriveVideoRequestState, reconcileVideoRequests, videoStorageUsage, videoWaitLabel, VIDEO_NOT_GENERATING,
-  VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal,
+  VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal, aprimorarPromptLocalEn,
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_MOBILE_LAYOUT_V382, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
 } from '../services/videoStudio';
 import { WEBGPU_PROTOTYPE, probeWebGpuCaps, runWebGpuPrototype, type WebGpuCaps } from '../services/videoWebGpuPrototype'; // video-webgpu-prototipo-v380
 import { VIDEO_NOTIFICATIONS, estimateVideoMinutes, notifyVideo, requestVideoNotifyPermission, videoNotifyPermission, videoStateLabel, type VideoNotifyPermission } from '../services/videoNotifications'; // video-notificacoes-v384
+import { loadCharacters, saveCharacters, expandCharacterMentions, applyCharacterFragment, CHARACTERS_EVENT, CHARACTERS_PHOTOS_EVENT, loadCharacterPhotos, primaryReference, referenceImageUrl, referenceRoleLabel, mentionOrigin, toggleMentionInPrompt, promptHasMention, handleFromName, addNamedPhotoCharacter, importCharacterPhoto } from '../services/charactersV475'; // personagens-opsis-leve-v475 + biblioteca-personagens-fotos-v475 + videos-flow-biblioteca-v475
+import { AGNES_ASPECTS, AGNES_DEFAULT_ASPECT, clampAgnesSeconds, generateAgnesVideo, type AgnesAspect } from '../services/agnesVideo'; // agnes-video-nuvem-v475
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
-const chip = 'min-h-[48px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5';
+const chip = 'min-h-[44px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5';
 
 /** v360 miniatura leve da referência (máx. 160px, JPEG) para a fila não
  *  guardar a imagem inteira nem carregar a memória. Link http fica link. */
@@ -45,8 +49,12 @@ function makeReferenceThumb(url?: string): Promise<string | undefined> {
 
 /** v357 aba Vídeos: modelos abertos fora do telemóvel (Kaggle/Colab),
  *  fila de pedidos, clipes validados Fixe/Não fixe e sequência. */
-export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
+export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesKey, userLabel }: {
+  /** videos-flow-topo-sino-v475 pessoa logada (email) ou convidado, p/ avatar. */
+  userLabel?: string;
   gallery: GalleryItem[];
+  /** agnes-video-nuvem-v475 chave gratuita Agnes das Definições (cofre). */
+  agnesKey?: string;
   onFeedback?: (clip: VideoClip, vote: 'fixe' | 'nao-fixe') => void;
   /** v369 modelo real melhora o prompt; null = sem rota (fallback local honesto). */
   onImprovePrompt?: (prompt: string, mode: VideoMode, imageDataUrl?: string) => Promise<{ text: string; label: string } | null>;
@@ -56,6 +64,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [draft0] = useState(loadVideoDraft); // v371 formulário persistente
   const [modelId, setModelId] = useState<VideoModelId>(draft0.modelId);
   const [prompt, setPrompt] = useState(draft0.prompt);
+  const [characters, setCharacters] = useState(() => loadCharacters()); // personagens-opsis-leve-v475
+  const [charPhotosTick, setCharPhotosTick] = useState(0);
+  useEffect(() => { const sync = () => setCharacters(loadCharacters()); window.addEventListener(CHARACTERS_EVENT, sync); void loadCharacterPhotos().then(() => setCharPhotosTick((t) => t + 1)); const hp = () => setCharPhotosTick((t) => t + 1); window.addEventListener(CHARACTERS_PHOTOS_EVENT, hp); return () => { window.removeEventListener(CHARACTERS_EVENT, sync); window.removeEventListener(CHARACTERS_PHOTOS_EVENT, hp); }; }, []);
+  void charPhotosTick;
   const [negative, setNegative] = useState(draft0.negative);
   const [seconds, setSeconds] = useState(draft0.seconds);
   const [resolution, setResolution] = useState(draft0.resolution);
@@ -69,6 +81,25 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const photoRef = useRef<HTMLInputElement>(null);
   const [requests, setRequests] = useState<VideoRequest[]>(() => reconcileVideoRequests(loadVideoRequests(), loadVideoClips())); // v400 estado antigo reconciliado
   const [clips, setClips] = useState<VideoClip[]>(() => loadVideoClips());
+  // videos-flow-topo-sino-v475 sino honesto: badge só com vídeo
+  // realmente concluído (clipe novo na Biblioteca) ou versão da app
+  // que mudou desde a última vez. Nada inventado.
+  const [notifSeen, setNotifSeen] = useState<{ clipAt: number; version: number }>(() => {
+    try { const v = JSON.parse(localStorage.getItem('sm_studio_notifs_v475') || 'null');
+      if (v && typeof v.clipAt === 'number') return { clipAt: v.clipAt, version: Number(v.version) || APP_VERSION };
+    } catch { /* primeira vez */ }
+    return { clipAt: Date.now(), version: APP_VERSION };
+  });
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifShown, setNotifShown] = useState<{ clips: VideoClip[]; update: boolean }>({ clips: [], update: false });
+  const newClips = clips.filter((c) => c.createdAt > notifSeen.clipAt);
+  const updateNotif = notifSeen.version < APP_VERSION;
+  const notifCount = newClips.length + (updateNotif ? 1 : 0);
+  const markNotifsRead = () => {
+    const next = { clipAt: Math.max(notifSeen.clipAt, ...clips.map((c) => c.createdAt), 0), version: APP_VERSION };
+    setNotifSeen(next);
+    try { localStorage.setItem('sm_studio_notifs_v475', JSON.stringify(next)); } catch { /* privado */ }
+  };
   const [sequence, setSequence] = useState<string[]>(() => loadVideoSequence());
   const [clipUrl, setClipUrl] = useState('');
   const [msg, setMsg] = useState('');
@@ -80,6 +111,78 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   const [promptBefore, setPromptBefore] = useState('');
   const [ideaIdx, setIdeaIdx] = useState(0); // v382 ideias navegáveis
   const [notifyPerm, setNotifyPerm] = useState<VideoNotifyPermission>(() => videoNotifyPermission()); // v384
+  const [agnesAspect, setAgnesAspect] = useState<AgnesAspect>(AGNES_DEFAULT_ASPECT); // agnes-video-nuvem-v475
+  const [agnesBusy, setAgnesBusy] = useState(false);
+  const [agnesStatus, setAgnesStatus] = useState('');
+  const agnesAbortRef = useRef<AbortController | null>(null);
+  // videos-flow-biblioteca-v475: biblioteca estilo Flow no topo —
+  // cartões com foto/nome, tocar seleciona e insere o @nome.
+  const [flowAdd, setFlowAdd] = useState<{ file: File; preview: string; name: string; kind: 'imagem' | 'video' } | null>(null);
+  // videos-flow-video-referencia-v475: importar VÍDEO de referência
+  // (copiar estilo/movimento, ex. dança), com nome e pré-visualização.
+  type VideoRef = { handle: string; name: string; url: string };
+  const [videoRefs, setVideoRefs] = useState<VideoRef[]>(() => { try { const v = JSON.parse(localStorage.getItem('sm_video_refs_v475') || '[]'); return Array.isArray(v) ? v.filter((x) => x && x.handle && x.url) : []; } catch { return []; } });
+  const saveVideoRefs = (next: VideoRef[]) => { setVideoRefs(next); try { localStorage.setItem('sm_video_refs_v475', JSON.stringify(next.filter((x) => x.url.length <= 8_000_000).slice(0, 12))); } catch { /* fica nesta sessão */ } };
+  const selectedVideoRef = videoRefs.find((r) => promptHasMention(prompt, r.handle));
+  // videos-flow-frame-frame-v475 frame inicial/final (biblioteca ou importado)
+  const [frameStart, setFrameStart] = useState<{ name: string; url: string; handle?: string } | null>(null);
+  const [frameEnd, setFrameEnd] = useState<{ name: string; url: string; handle?: string } | null>(null);
+  const frameFileRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const onFramePhoto = (which: 'start' | 'end', file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { setMsg('⚠️ Escolhe uma imagem para o frame.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => (which === 'start' ? setFrameStart : setFrameEnd)({ name: file.name, url: String(reader.result || '') });
+    reader.readAsDataURL(file);
+  };
+  const frameFromCharacter = (which: 'start' | 'end', handle: string) => {
+    const c = characters.find((x) => x.handle === handle); if (!c) return;
+    const pr = primaryReference(c); const u = pr ? referenceImageUrl(pr, gallery) : undefined;
+    if (!u) { setMsg(`⚠️ @${handle} ainda não tem foto na Biblioteca — adiciona uma imagem com esse nome primeiro.`); return; }
+    (which === 'start' ? setFrameStart : setFrameEnd)({ name: `${c.name} (@${c.handle})`, url: u, handle: c.handle });
+  };
+  const [flowBusy, setFlowBusy] = useState(false);
+  const flowFileRef = useRef<HTMLInputElement>(null);
+  const toggleCharacterCard = (handle: string) => {
+    const next = toggleMentionInPrompt(prompt, handle);
+    setPrompt(next.prompt);
+    setMsg(next.selected ? `✓ @${handle} selecionado para o próximo vídeo — diz no prompt o que vai fazer.` : `@${handle} desselecionado.`);
+  };
+  const onFlowPhoto = (file?: File) => {
+    if (!file) return;
+    const kind = file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'imagem' : null;
+    if (!kind) { setMsg('⚠️ Escolhe uma imagem ou um vídeo para a Biblioteca.'); return; }
+    if (kind === 'video' && file.size > 6 * 1024 * 1024) { setMsg('⚠️ Vídeo grande demais para guardar no telemóvel (>6MB) — usa um clipe mais curto/leve.'); return; }
+    const reader = new FileReader();
+    reader.onload = () => setFlowAdd({ file, preview: String(reader.result || ''), kind, name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 40) });
+    reader.readAsDataURL(file);
+  };
+  const saveFlowPhoto = async () => {
+    if (!flowAdd || flowBusy) return;
+    if (!flowAdd.name.trim()) { setMsg('⚠️ Dá um nome à imagem primeiro — é esse nome que vais usar no prompt e no chat.'); return; }
+    setFlowBusy(true);
+    try {
+      if (flowAdd.kind === 'video') {
+        const handle = handleFromName(flowAdd.name);
+        saveVideoRefs([{ handle, name: flowAdd.name.trim(), url: flowAdd.preview }, ...videoRefs.filter((r) => r.handle !== handle)]);
+        if (!promptHasMention(prompt, handle)) setPrompt((cur) => toggleMentionInPrompt(cur, handle).prompt);
+        setFlowAdd(null);
+        setMsg(`🎬 @${handle} guardado como vídeo de referência e selecionado — pré-visualiza em baixo e diz no prompt o que copiar (estilo/movimento). Fica registado no pedido.`);
+        return;
+      }
+      const { photoId } = await importCharacterPhoto(flowAdd.file);
+      const { list, character, created } = addNamedPhotoCharacter(characters, flowAdd.name, photoId, flowAdd.file.name.replace(/\.[^.]+$/, ''));
+      setCharacters(saveCharacters(list.map((c) => ({ ...c, updatedAt: Date.now() }))));
+      setCharPhotosTick((t) => t + 1);
+      if (!promptHasMention(prompt, character.handle)) setPrompt((cur) => toggleMentionInPrompt(cur, character.handle).prompt);
+      setFlowAdd(null);
+      setMsg(created
+        ? `📚 @${character.handle} guardado na Biblioteca e selecionado. Escreve no prompt o que vai fazer — o mesmo nome funciona no chat.`
+        : `📚 Foto juntada a @${character.handle} e selecionado para o próximo vídeo.`);
+    } catch (e) {
+      setMsg(`⚠️ Não guardei a imagem: ${e instanceof Error ? e.message : 'erro'} Nada foi fingido.`);
+    } finally { setFlowBusy(false); }
+  };
   useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),30000);return ()=>clearInterval(t);},[]);
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
@@ -135,29 +238,106 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
     reader.onload = () => { setOwnPhoto({ name: file.name, url: String(reader.result || '') }); setReferenceId(''); setMode('imagem'); setMsg('🖼️ Foto tua escolhida. No Kaggle/Colab carrega a mesma foto como referencia.jpg.'); };
     reader.readAsDataURL(file);
   };
+  // videos-flow-aprimorar-prompt-v475: escreve em PT, toca aprimorar,
+  // prompt melhorado em ingles mantendo os @nomes selecionados.
   const improvePrompt = async () => {
-    if (!prompt.trim()) { setMsg('Escreve primeiro uma ideia curta — depois eu melhoro o prompt.'); return; }
+    if (!prompt.trim()) { setMsg('Escreve primeiro, em português, o que queres ver — depois toca ✨ Aprimorar prompt.'); return; }
+    const before = prompt.trim();
+    const mentions = before.match(/@[a-zA-Z][a-zA-Z0-9_-]*(?::[a-zA-Z][a-zA-Z0-9_-]*)?/g) || [];
     setPromptBefore(prompt); setImproving(true);
     try {
-      const ai = onImprovePrompt ? await onImprovePrompt(prompt.trim(), mode, mode === 'imagem' && refUrl?.startsWith('data:') ? refUrl : undefined).catch(() => null) : null;
-      if (ai?.text?.trim()) { setPrompt(ai.text.trim()); setMsg(`✨ Prompt melhorado por ${ai.label}. Revê e ajusta antes de guardar o pedido — isto não gerou vídeo.`); }
-      else { const local = improveVideoPromptLocal(prompt, mode); setPrompt(local.text); setMsg(local.added.length ? `✨ Prompt melhorado com regras locais de escrita (sem modelo disponível agora — não é IA): juntei ${local.added.join(', ')}.` : 'O prompt já tem câmara, luz e qualidade — nada a juntar localmente.'); }
+      const ai = onImprovePrompt ? await onImprovePrompt(
+        `Rewrite this video prompt in English, richer and ready for a video model (subject, action, camera, light, quality). Keep these mentions exactly as written: ${mentions.join(' ') || '(none)'}. Reply only with the improved prompt. Prompt: ${before}`,
+        mode, mode === 'imagem' && refUrl?.startsWith('data:') ? refUrl : undefined).catch(() => null) : null;
+      if (ai?.text?.trim()) {
+        let text = ai.text.trim();
+        for (const m of mentions) if (!text.includes(m)) text = `${m} ${text}`;
+        setPrompt(text);
+        setMsg(`✨ Prompt aprimorado em inglês por ${ai.label}, @nomes mantidos. Antes: «${before}» — revê e gera. Isto não gerou vídeo.`);
+      } else {
+        const local = aprimorarPromptLocalEn(before, mode);
+        setPrompt(local.text);
+        setMsg(`✨ Prompt aprimorado em inglês com regras locais (sem modelo disponível agora — não é IA): juntei ${local.added.join(', ')}. Antes: «${before}». Isto não gerou vídeo.`);
+      }
     } finally { setImproving(false); }
   };
-  const addRequest = () => {
+  const addRequest = async () => {
     if (!prompt.trim()) { setMsg('Escreve primeiro o que queres ver no vídeo.'); return; }
-    const modeError = validateVideoMode(mode, modelId, !!refUrl);
+    const modeError = validateVideoMode(mode, modelId, mode === 'frames' ? !!frameStart : !!refUrl, !!frameEnd); // videos-flow-frame-frame-v475
     if (modeError) { setMsg(`⚠️ ${modeError}`); return; }
+    // personagens-opsis-leve-v475: @mia/@bigodes expandem p/ traços EN;
+    // foto de referência da personagem entra se nenhuma foi escolhida.
+    const charExp = expandCharacterMentions(prompt.trim(), characters);
+    const finalPrompt = charExp.mentions.length
+      ? applyCharacterFragment(charExp.sceneText, charExp) : prompt.trim();
+    await loadCharacterPhotos(); // biblioteca-personagens-fotos-v475 fotos importadas
+    const charPrimary = charExp.mentions.map((m) => m.references[0]).find(Boolean);
+    const charRefUrl = charPrimary ? referenceImageUrl(charPrimary, gallery) : undefined;
+    const charRef = charPrimary?.galleryId ? gallery.find((g) => g.id === charPrimary.galleryId) : undefined;
+    const charThumb = mode !== 'imagem' && charRefUrl ? await makeReferenceThumb(charRefUrl) : undefined;
+    const charOrigin = charExp.mentions.map(mentionOrigin);
     const req: VideoRequest = {
-      id: `vid_${Date.now()}`, modelId, mode, prompt: prompt.trim(), negative: negative.trim() || undefined,
+      id: `vid_${Date.now()}`, modelId, mode, prompt: finalPrompt, negative: negative.trim() || undefined,
       seconds: clampSeconds(modelId, seconds), resolution, preset,
-      referenceName: mode === 'imagem' ? refName : undefined,
-      referenceId: mode === 'imagem' ? reference?.id : undefined, referenceThumb: mode === 'imagem' ? refThumb : undefined,
+      referenceName: mode === 'imagem' ? refName : charPrimary ? `Personagem @${charExp.mentions[0].character.handle} · ${referenceRoleLabel(charPrimary.role)}` : undefined,
+      referenceId: mode === 'imagem' ? reference?.id : charRef?.id,
+      referenceThumb: mode === 'imagem' ? refThumb : charThumb,
+      characterRefs: charOrigin.length ? charOrigin : undefined, // biblioteca-personagens-fotos-v475
+      referenceVideo: selectedVideoRef ? { name: selectedVideoRef.name, handle: selectedVideoRef.handle } : undefined, // videos-flow-video-referencia-v475
+      frameStart: mode === 'frames' && frameStart ? { name: frameStart.name, handle: frameStart.handle, thumb: await makeReferenceThumb(frameStart.url) } : undefined, // videos-flow-frame-frame-v475
+      frameEnd: mode === 'frames' && frameEnd ? { name: frameEnd.name, handle: frameEnd.handle, thumb: await makeReferenceThumb(frameEnd.url) } : undefined,
       status: 'fila', createdAt: Date.now(), statusAt: Date.now(),
     };
     persistReq([req, ...requests]);
     setPrompt(''); setNegative(''); setPromptBefore(''); // v371 limpa o composer
-    setGuideReq(req); setGuideWhere('kaggle'); void notifyVideo('⏳ Vídeo na fila', `${req.prompt.slice(0,80)} — ${estimateVideoMinutes(req.modelId, req.seconds, req.resolution).label}. Toca Gerar no Kaggle/Colab.`, req.id); setMsg(`🎬 Cena real a caminho: escolhe Kaggle ou Colab na folha — a GPU gera, o recetor devolve à Biblioteca. Ainda não está a gerar até correres o notebook.`);
+    setGuideReq(req); setGuideWhere('kaggle'); void notifyVideo('⏳ Vídeo na fila', `${req.prompt.slice(0,80)} — ${estimateVideoMinutes(req.modelId, req.seconds, req.resolution).label}. Toca Gerar no Kaggle/Colab.`, req.id); setMsg(`🎬 Cena real a caminho: escolhe Kaggle ou Colab na folha — a GPU gera, o recetor devolve à Biblioteca. Ainda não está a gerar até correres o notebook.${charExp.notes.length ? ` ${charExp.notes.join(' ')}` : ''}`); // personagens-opsis-leve-v475
+  };
+  // agnes-video-nuvem-v475 texto→vídeo na nuvem; sem chave não finge.
+  const generateAgnes = async () => {
+    if (!prompt.trim()) { setMsg('Escreve primeiro o que queres ver no vídeo.'); return; }
+    if (!agnesKey?.trim()) { setAgnesStatus('Sem chave Agnes AI — cola a tua chave gratuita em Definições (☰) → Chaves API. Nada foi gerado.'); setMsg('⚠️ Sem chave Agnes AI — cola a tua chave gratuita em Definições (☰) → Chaves API. Nada foi gerado.'); return; }
+    if (mode === 'frames' && (!frameStart || !frameEnd)) { setMsg('⚠️ Frame → Frame precisa da imagem inicial e da imagem final. Nada foi gerado.'); return; }
+    const agnesFirst = mode === 'frames' && frameStart && /^https:\/\//.test(frameStart.url) ? frameStart.url : undefined;
+    const agnesLast = mode === 'frames' && frameEnd && /^https:\/\//.test(frameEnd.url) ? frameEnd.url : undefined;
+    if (mode === 'frames' && !agnesFirst && !agnesLast) {
+      const label = 'Frame inicial/final do telemóvel ainda não vai para a Agnes: ela precisa de URL pública da imagem e a ponte é a fase seguinte. Guarda o pedido para o Kaggle ou gera em Texto→Vídeo. Nada foi gerado.';
+      setAgnesStatus(label); setMsg(`⚠️ ${label}`); return;
+    }
+    const charExp = expandCharacterMentions(prompt.trim(), characters);
+    const finalPrompt = charExp.mentions.length ? applyCharacterFragment(charExp.sceneText, charExp) : prompt.trim();
+    const secs = clampAgnesSeconds(seconds);
+    const ctrl = new AbortController(); agnesAbortRef.current = ctrl;
+    setAgnesBusy(true); setAgnesStatus('A pedir à Agnes (nuvem)…');
+    try {
+      const { url } = await generateAgnesVideo(
+        { apiKey: agnesKey, prompt: finalPrompt, seconds: secs, aspect: agnesAspect, signal: ctrl.signal, firstFrameUrl: agnesFirst, lastFrameUrl: agnesLast,
+          onProgress: (pr) => setAgnesStatus(pr.label) });
+      setAgnesStatus('Vídeo pronto — a guardar na Biblioteca…');
+      let clipUrl = url; let sizeBytes = 0;
+      try {
+        const blob = await (await fetch(url)).blob();
+        if (blob.size <= 6 * 1024 * 1024) { clipUrl = await blobToDataUrl(blob); sizeBytes = blob.size; }
+      } catch { /* fica o link da Agnes na Biblioteca */ }
+      const clip: VideoClip = {
+        id: `clip_${Date.now()}`, title: prompt.trim().slice(0, 60) || 'Vídeo Agnes',
+        modelId: 'agnes', mode, prompt: finalPrompt, url: clipUrl,
+        frameStart: mode === 'frames' && frameStart ? { name: frameStart.name, handle: frameStart.handle } : undefined, // videos-flow-frame-frame-v475
+        frameEnd: mode === 'frames' && frameEnd ? { name: frameEnd.name, handle: frameEnd.handle } : undefined,
+        seconds: secs, createdAt: Date.now(), sizeBytes,
+        characterRefs: charExp.mentions.length ? charExp.mentions.map(mentionOrigin) : undefined,
+        referenceVideo: selectedVideoRef ? { name: selectedVideoRef.name, handle: selectedVideoRef.handle } : undefined, // videos-flow-video-referencia-v475
+      };
+      const next = [clip, ...clips];
+      if (persistClips(retention.auto ? applyRetention(next, retention.keep) : next)) {
+        setArea('biblioteca');
+        setAgnesStatus('✅ Vídeo Agnes guardado na Biblioteca. Valida Fixe/Não fixe.');
+        setMsg(`✅ Vídeo Agnes pronto na Biblioteca (origem: Agnes, nuvem grátis).${charExp.notes.length ? ` ${charExp.notes.join(' ')}` : ''}`);
+        void notifyVideo('✅ Vídeo Agnes pronto', `${clip.title.slice(0, 80)} — valida Fixe/Não fixe na Biblioteca.`, clip.id);
+      } else setAgnesStatus('⚠️ Vídeo gerado mas não coube no telemóvel — apaga clipes antigos e gera outra vez.');
+    } catch (e) {
+      const label = e instanceof Error ? e.message : 'A Agnes falhou — nada foi guardado.';
+      setAgnesStatus(label); setMsg(`⚠️ ${label}`);
+    } finally { setAgnesBusy(false); agnesAbortRef.current = null; }
   };
   const downloadPackage = (req: VideoRequest) => {
     const blob = new Blob([videoRequestPackage(req)], { type: 'application/json' });
@@ -307,8 +487,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
   };
 
   return (
-    <div className="sm-videos h-full overflow-y-auto px-3 py-3 pb-24">
-      <div className="max-w-[880px] mx-auto flex flex-col gap-4">
+    <div className="sm-videos h-full overflow-y-auto px-3 py-2 pb-24 bg-[#070a12]">
+      <div className="max-w-[880px] mx-auto flex flex-col gap-3">
         <header className="sm-videos-intro rounded-3xl border border-emerald-400/25 bg-emerald-500/10 p-4">
           <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo.replace('🎬 ','')}</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
@@ -462,16 +642,134 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
 
         </>}
         {area === 'rascunhos' && <>
-        <section id="videos-compositor" aria-label="Novo pedido" className="sm-videos-composer rounded-3xl border border-emerald-400/25 bg-white/5 p-3 flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-1 rounded-2xl bg-black/45 border border-white/10 p-1" role="group" aria-label="Modo de geração">
+        <section id="videos-compositor" aria-label="Novo pedido" data-mockup-estudio="videos-mockup-joao-v475" className="sm-videos-composer order-first flex flex-col gap-2 pt-0.5">
+          <div className="flex items-center gap-2" data-topo-estudio="videos-flow-topo-sino-v475">
+            <span className="flex items-center gap-2 min-w-0 flex-1">
+              <Mascot size={34} />
+              <span className="leading-none"><span className="block text-[15px] font-black">Space</span><span className="block text-[15px] font-black text-zinc-400">Memory</span></span>
+            </span>
+            <span className="relative shrink-0">
+              <button type="button" aria-label={notifCount ? `Notificações: ${notifCount} nova(s)` : 'Notificações: nada novo'}
+                aria-expanded={notifOpen} data-sino-notificacoes="videos-flow-topo-sino-v475"
+                onClick={() => { if (!notifOpen) { setNotifShown({ clips: newClips, update: updateNotif }); markNotifsRead(); } setNotifOpen((o) => !o); }}
+                className="min-h-[44px] min-w-[44px] rounded-full border border-white/12 bg-[#101623] flex items-center justify-center">
+                <Bell className="w-5 h-5" />
+              </button>
+              {notifCount > 0 && <span aria-hidden className="absolute -right-0.5 -top-0.5 min-h-[20px] min-w-[20px] px-1 rounded-full bg-lime-400 text-zinc-950 text-[11px] font-black flex items-center justify-center">{notifCount}</span>}
+            </span>
+            <span aria-label={userLabel ? `Conta: ${userLabel}` : 'Convidado'} title={userLabel || 'Convidado'}
+              className="shrink-0 w-11 h-11 rounded-full border border-lime-400/50 bg-lime-400/10 text-lime-300 text-base font-black flex items-center justify-center">
+              {(userLabel || 'C').trim().charAt(0).toUpperCase() || 'C'}
+            </span>
+          </div>
+          {notifOpen && (
+            <div aria-label="Painel de notificações" data-painel-notificacoes="videos-flow-topo-sino-v475" className="rounded-[18px] border border-white/12 bg-[#101623] p-3 flex flex-col gap-2">
+              <p className="text-sm font-black">🔔 Notificações</p>
+              {notifShown.update && (
+                <p className="text-xs leading-relaxed text-zinc-200">🔄 <b>Nova atualização v{APP_VERSION}</b> — a Space Memory foi atualizada. O Estúdio de Vídeo tem biblioteca com nomes, vídeo de referência e caixa de chat em baixo.</p>
+              )}
+              {notifShown.clips.map((c) => (
+                <button key={c.id} type="button" onClick={() => { setNotifOpen(false); setArea('biblioteca'); }}
+                  className="min-h-[48px] text-left rounded-xl bg-white/5 px-3 py-2 text-xs font-bold leading-snug">
+                  ✅ Vídeo pronto: {c.title} <span className="text-lime-300">— abrir na Biblioteca ›</span>
+                </button>
+              ))}
+              {!notifShown.update && notifShown.clips.length === 0 && (
+                <p className="text-xs text-zinc-400 leading-relaxed">Nada novo por agora. Quando um vídeo ficar pronto ou a app atualizar, avisamos aqui — sem notificações inventadas.</p>
+              )}
+              <button type="button" onClick={() => { setNotifOpen(false); setArea('biblioteca'); }} className="min-h-[44px] rounded-xl bg-white/10 text-xs font-black">Abrir Biblioteca de clipes</button>
+            </div>
+          )}
+          <div className="flex items-start gap-2" data-estudio-video="videos-flow-biblioteca-v475">
+            <div className="flex-1 min-w-0">
+              <h3 className="text-[24px] font-black leading-none tracking-tight">Estúdio de Vídeo</h3>
+              <p className="sr-only">Crie vídeos com IA em segundos</p>
+            </div>
+            <span className="shrink-0 min-h-[32px] px-3 rounded-full border border-lime-400/60 bg-lime-400/10 text-lime-300 text-[11px] font-black flex items-center">✨ Beta</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1 rounded-[20px] bg-[#101623] border border-white/10 p-1.5" role="group" aria-label="Modo de geração" data-modos-video="videos-flow-frame-frame-v475">
             {VIDEO_MODES.map((m) => (
               <button key={m.id} type="button" aria-pressed={mode === m.id} onClick={() => setMode(m.id)}
-                className={`min-h-[52px] rounded-xl px-2 text-sm font-black flex items-center justify-center gap-1.5 ${mode === m.id ? 'bg-emerald-500 text-zinc-950 shadow' : 'text-zinc-300'}`}>
-                {m.id === 'texto' ? <Type className="w-4 h-4" /> : <ImagePlus className="w-4 h-4" />}{m.label.replace(/^\S+\s/, '')}
+                className={`min-h-[46px] rounded-2xl px-1 text-[12px] font-black flex items-center justify-center gap-1 ${mode === m.id ? 'bg-lime-400 text-zinc-950 shadow' : 'text-zinc-300'}`}>
+                {m.id === 'texto' ? <Type className="w-4 h-4 shrink-0" /> : m.id === 'frames' ? <Film className="w-4 h-4 shrink-0" /> : <ImagePlus className="w-4 h-4 shrink-0" />}<span className="leading-tight">{m.id === 'texto' ? 'Texto para Vídeo' : m.id === 'frames' ? 'Frame para Frame' : 'Imagem para Vídeo'}</span>
               </button>
             ))}
           </div>
-          <p className="text-[11px] text-zinc-400 -mt-1">{VIDEO_MODES.find((m) => m.id === mode)?.hint}</p>
+          <p className="hidden">{VIDEO_MODES.find((m) => m.id === mode)?.hint}</p>
+          <div aria-label="Biblioteca de imagens e personagens" data-flow-biblioteca="videos-flow-biblioteca-v475" className="flex flex-col gap-2">
+            <div className="flex items-center gap-2">
+              <h3 className="flex-1 text-[18px] font-black leading-none">Biblioteca</h3>
+              <span className="text-xs font-bold text-zinc-400">Ver tudo ›</span>
+            </div>
+            <p className="hidden">Coloca as tuas imagens aqui e dá um <b>nome</b> a cada pessoa. Toca num cartão para selecionar quem entra no vídeo — o <b>@nome</b> vai para o prompt, e o mesmo nome funciona no chat. Depois diz o que vão fazer.</p>
+            {characters.length === 0 && videoRefs.length === 0 && (
+              <p className="text-[11px] leading-snug text-zinc-400" data-biblioteca-vazia="videos-flow-biblioteca-v475">📚 <b className="text-zinc-200">A tua Biblioteca está vazia</b> — Adiciona a primeira imagem ou vídeo e dá-lhe um nome (ex.: <b className="text-emerald-300">@mia</b>, <b className="text-emerald-300">@danca</b>). Depois seleciona e diz o que vai fazer.</p>
+            )}
+            <div className="grid grid-cols-4 gap-2" role="group" aria-label="Cartões da Biblioteca">
+              {characters.map((c) => { const pr = primaryReference(c); const u = pr ? referenceImageUrl(pr, gallery) : undefined; const sel = promptHasMention(prompt, c.handle); return (
+                <button key={c.id} type="button" aria-pressed={sel} data-cartao-biblioteca={`@${c.handle}`}
+                  onClick={() => toggleCharacterCard(c.handle)}
+                  className={`relative min-w-0 min-h-[104px] rounded-[18px] border overflow-hidden flex flex-col text-left bg-[#101623] ${sel ? 'border-lime-400 ring-1 ring-lime-400' : 'border-white/10'}`}>
+                  <span className="relative block w-full">
+                    {u
+                      ? <img src={u} alt={c.name} referrerPolicy="no-referrer" className="w-full h-[56px] object-cover bg-black" />
+                      : <span className="w-full h-[56px] bg-black/40 flex items-center justify-center text-3xl" aria-hidden>🎭</span>}
+                    {sel && <span className="absolute right-1 top-1 min-h-[24px] min-w-[24px] px-1 rounded-full bg-lime-400 text-zinc-950 text-[11px] font-black flex items-center justify-center" aria-hidden>✓</span>}
+                  </span>
+                  <span className="block px-2.5 pt-1.5 text-[13px] font-black leading-tight truncate"><span className="text-lime-400">@</span>{c.handle}</span>
+                  <span className="block px-2.5 pb-1.5 text-[10px] font-bold text-zinc-500 leading-tight truncate">{c.name}{c.references.length ? ` · ${c.references.length}📸` : ' · sem foto'}</span>
+                </button> ); })}
+              {videoRefs.map((r) => { const sel = promptHasMention(prompt, r.handle); return (
+                <button key={r.handle} type="button" aria-pressed={sel} data-cartao-video-referencia={`@${r.handle}`}
+                  onClick={() => toggleCharacterCard(r.handle)}
+                  className={`relative min-w-0 min-h-[104px] rounded-[18px] border overflow-hidden flex flex-col text-left bg-[#101623] ${sel ? 'border-lime-400 ring-1 ring-lime-400' : 'border-white/10'}`}>
+                  <span className="relative block w-full">
+                    <video src={r.url} muted playsInline preload="metadata" className="w-full h-[56px] object-cover bg-black" />
+                    <span className="absolute left-1 top-1 min-h-[20px] px-1.5 rounded-full bg-black/70 text-[9px] font-black flex items-center" aria-hidden>▶ vídeo</span>
+                    {sel && <span className="absolute right-1 top-1 min-h-[24px] min-w-[24px] px-1 rounded-full bg-lime-400 text-zinc-950 text-[11px] font-black flex items-center justify-center" aria-hidden>✓</span>}
+                  </span>
+                  <span className="block px-2.5 pt-1.5 text-[13px] font-black leading-tight truncate"><span className="text-lime-400">@</span>{r.handle}</span>
+                  <span className="block px-2.5 pb-1.5 text-[10px] font-bold text-zinc-500 leading-tight truncate">{r.name} · referência</span>
+                </button> ); })}
+              <button type="button" data-adicionar-imagem="videos-flow-biblioteca-v475" onClick={() => flowFileRef.current?.click()}
+                className="min-w-0 min-h-[104px] rounded-[18px] border border-dashed border-zinc-600 bg-[#0b101c] p-2 flex flex-col items-center justify-center gap-1.5 text-center">
+                <span className="w-9 h-9 rounded-full border border-zinc-600 flex items-center justify-center text-lg" aria-hidden>＋</span>
+                <span className="text-[12px] font-bold leading-tight text-zinc-300">Adicionar<br/>imagem ou vídeo</span>
+              </button>
+              <input ref={flowFileRef} type="file" accept="image/*,video/*" className="hidden" aria-label="Adicionar imagem ou vídeo à Biblioteca"
+                onChange={(e) => { onFlowPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            </div>
+            {characters.some((c) => c.looks.length) && (
+              <div className="flex flex-wrap gap-1.5" aria-label="Looks das personagens">
+                {characters.flatMap((c) => c.looks.map((l) => (
+                  <button key={l.id} type="button" aria-pressed={prompt.includes(`@${c.handle}:${l.name}`)}
+                    onClick={() => setPrompt((cur) => cur.includes(`@${c.handle}:${l.name}`) ? cur.replace(`@${c.handle}:${l.name}`, `@${c.handle}`) : toggleMentionInPrompt(cur.replace(new RegExp(`@${c.handle}(?::[a-zA-Z][a-zA-Z0-9_-]*)?(?=\\s|$)`), ' ').replace(/\s{2,}/g, ' ').trim(), `${c.handle}:${l.name}`).prompt)}
+                    className={`shrink-0 min-h-[48px] px-3 rounded-full border text-[11px] font-bold ${prompt.includes(`@${c.handle}:${l.name}`) ? 'border-emerald-300 bg-emerald-500 text-zinc-950' : 'border-white/12 bg-white/5 text-zinc-200'}`}>@{c.handle}:{l.name}</button>
+                )))}
+              </div>
+            )}
+            {flowAdd && (
+              <div className="rounded-2xl border border-emerald-400/40 bg-black/40 p-3 flex flex-col gap-2" aria-label="Dar nome à imagem" data-dar-nome-imagem="videos-flow-biblioteca-v475">
+                <div className="flex items-center gap-3">
+                  {flowAdd.kind === 'video' ? <video src={flowAdd.preview} controls muted playsInline className="w-20 h-16 rounded-2xl object-cover bg-black shrink-0" /> : <img src={flowAdd.preview} alt="Imagem escolhida para a Biblioteca" className="w-16 h-16 rounded-2xl object-cover bg-black shrink-0" />}
+                  <div className="min-w-0">
+                    <p className="text-sm font-black">{flowAdd.kind === 'video' ? 'Que nome queres dar a este vídeo de referência?' : 'Que nome queres dar a esta imagem?'}</p>
+                    <p className="text-[11px] text-zinc-400 leading-relaxed">É o nome que vais usar no prompt e no chat: <b className="text-emerald-300">@{handleFromName(flowAdd.name)}</b></p>
+                  </div>
+                </div>
+                <input value={flowAdd.name} autoFocus aria-label="Nome da imagem ou pessoa"
+                  onChange={(e) => setFlowAdd({ ...flowAdd, name: e.target.value })}
+                  placeholder="Ex.: Mia, Senhor Bigodes, Dona Dolores"
+                  className="min-h-[52px] rounded-xl bg-black/50 border border-white/15 px-3 text-base" />
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" disabled={flowBusy || !flowAdd.name.trim()} onClick={() => void saveFlowPhoto()}
+                    className={`${btn} bg-emerald-500 text-zinc-950 disabled:opacity-50`}>{flowBusy ? 'A guardar…' : `Guardar como @${handleFromName(flowAdd.name)}`}</button>
+                  <button type="button" disabled={flowBusy} onClick={() => setFlowAdd(null)} className={`${btn} bg-white/10 disabled:opacity-50`}>Cancelar</button>
+                </div>
+                <p className="text-[10px] text-zinc-500 leading-relaxed">A foto fica guardada neste telemóvel, na Biblioteca de Personagens. Se o nome já existir, a foto junta-se a essa personagem.</p>
+              </div>
+            )}
+          </div>
           {mode === 'imagem' && (
             <div className="rounded-2xl border border-dashed border-violet-300/40 bg-black/30 p-3 flex flex-col gap-2">
               {refUrl ? (
@@ -497,7 +795,37 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
               {!videoModel(modelId).imageToVideo && <p role="status" className="text-xs rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ {model.name} é só texto→vídeo. Para imagem→vídeo escolhe Ecto/Wan ou LTX-Video acima.</p>}
             </div>
           )}
-          <div aria-label="Ideias rápidas" className="flex flex-col gap-1.5">
+          {mode === 'frames' && (
+            <div className="flex flex-col gap-2" aria-label="Frame inicial e frame final" data-frame-frame="videos-flow-frame-frame-v475">
+              <p className="hidden">🎞️ Frame inicial → Frame final — Coloca a imagem de onde o vídeo começa e a imagem onde acaba — da Biblioteca (pelo nome) ou importada do telemóvel. O modelo cria o movimento entre as duas.</p>
+              <div className="relative grid grid-cols-2 gap-6">
+                <span aria-hidden className="absolute left-1/2 top-[64px] z-10 -translate-x-1/2 w-9 h-9 rounded-full border border-zinc-600 bg-[#0b101c] flex items-center justify-center text-lg font-black">→</span>
+                {([['start', 'Frame inicial', frameStart, setFrameStart], ['end', 'Frame final', frameEnd, setFrameEnd]] as const).map(([which, label, frame, setFrame]) => (
+                  <div key={which} className="flex flex-col gap-2 min-w-0" data-frame-slot={which}>
+                    <p className="text-sm font-bold text-zinc-300">🖼 {label}</p>
+                    {frame
+                      ? <span className="relative block"><img src={frame.url} alt={`${label}: ${frame.name}`} referrerPolicy="no-referrer" className="w-full h-[68px] rounded-[16px] border border-white/10 object-cover bg-black" /><button type="button" aria-label={`Limpar ${label}`} onClick={() => setFrame(null)} className="absolute right-1.5 top-1.5 min-h-[32px] min-w-[32px] rounded-full bg-black/70 text-sm font-black flex items-center justify-center">✕</button></span>
+                      : <span className="w-full h-[68px] rounded-[16px] bg-[#101623] border border-dashed border-zinc-700 flex items-center justify-center text-2xl" aria-hidden>🖼️</span>}
+                    <p className="text-[10px] text-zinc-400 truncate">{frame ? frame.name : 'Ainda sem imagem'}</p>
+                    <div className="grid grid-cols-[1fr_auto] gap-1.5">
+                    <select value={frame?.handle || ''} aria-label={`${label}: escolher da Biblioteca`}
+                      onChange={(e) => { if (e.target.value) frameFromCharacter(which, e.target.value); }}
+                      className="min-w-0 w-full min-h-[44px] rounded-xl bg-black/40 border border-white/10 px-2 text-xs">
+                      <option value="">Da Biblioteca (@nome)…</option>
+                      {characters.map((c) => <option key={c.id} value={c.handle}>@{c.handle} — {c.name}{c.references.length ? '' : ' (sem foto)'}</option>)}
+                    </select>
+                    <button type="button" aria-label={`${label}: importar imagem`} onClick={() => frameFileRefs.current[which]?.click()} className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 flex items-center justify-center"><Upload className="w-4 h-4" /></button>
+                    </div>
+                    <input ref={(el) => { frameFileRefs.current[which] = el; }} type="file" accept="image/*" className="hidden"
+                      aria-label={`${label}: importar imagem`}
+                      onChange={(e) => { onFramePhoto(which, e.target.files?.[0]); e.target.value = ''; }} />
+                  </div>
+                ))}
+              </div>
+              <p className="hidden">Honesto: na Agnes, frame inicial/final precisa de URL pública da imagem (ponte é a fase seguinte) — fotos do telemóvel ficam registadas no pedido para o Kaggle, nunca fingimos que foram enviadas.</p>
+            </div>
+          )}
+          <div aria-label="Ideias rápidas" className="order-10 flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Ideia anterior" onClick={() => setIdeaIdx((i) => (i - 1 + VIDEO_STUDIO_IDEAS.length) % VIDEO_STUDIO_IDEAS.length)}
                 className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 text-base font-black shrink-0">‹</button>
@@ -508,7 +836,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             </div>
             <p className="text-[10px] text-zinc-500 text-center" aria-live="polite">Ideia {ideaIdx + 1} de {VIDEO_STUDIO_IDEAS.length} — {VIDEO_MOBILE_LAYOUT_V382.ideias}</p>
           </div>
-          <div className="rounded-2xl bg-black/45 border border-white/10 p-2 flex items-center gap-2" aria-label="Composer de vídeo">
+          <div className="order-10 rounded-2xl bg-black/45 border border-white/10 p-2 flex items-center gap-2" aria-label="Composer de vídeo">
             <button type="button" onClick={() => photoRef.current?.click()} aria-label="Anexar foto"
               className="min-h-[52px] min-w-[52px] rounded-full bg-white/10 flex items-center justify-center shrink-0"><ImagePlus className="w-5 h-5" /></button>
 {refUrl && mode === 'texto' ? (
@@ -521,19 +849,93 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             <input ref={photoRef} type="file" accept="image/*" className="hidden" aria-label="Anexar foto"
               onChange={(e) => { onOwnPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
-          <label className="text-xs font-black flex items-center gap-1.5" htmlFor="vid-prompt"><Wand2 className="w-4 h-4 text-violet-300" /> {mode === 'imagem' ? 'Que movimento queres dar à foto?' : 'O que queres ver?'}</label>
-          <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-            placeholder="Descreve o vídeo… ou anexa uma foto e diz o movimento"
-            className="min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-base" />
+          <div aria-label="Escolher modelo de vídeo" data-seletor-modelo="seletor-modelo-video-v475" className="flex flex-col gap-1.5">
+            <p className="sr-only">Modelo</p>
+            <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Qual IA gera o vídeo?">
+              {([
+                ['agnes', 'Agnes', 'nuvem, grátis · precisa chave'],
+                ['ltx-video', 'LTX-Video', 'Kaggle · sessão GPU ligada'],
+                ['ecto-wan', 'Wan 2.2', 'Kaggle · sessão GPU ligada'],
+                ['cogvideox-2b', 'CogVideoX', 'Kaggle · sessão GPU ligada'],
+              ] as const).map(([id, label, hint]) => (
+                <button key={id} type="button" aria-pressed={modelId === id}
+                  onClick={() => { setModelId(id); setSeconds((x) => clampSeconds(id, x)); const m = videoModel(id); if (!m.resolutions.includes(resolution)) setResolution(m.resolutions[0]); if (id === 'agnes' && mode === 'imagem') setMode('texto'); }}
+                  className={`min-w-0 min-h-[44px] rounded-2xl border px-2 py-1 text-center flex flex-col items-center justify-center gap-0.5 ${modelId === id ? 'border-lime-400 bg-lime-400/10 text-lime-300' : 'border-white/10 bg-[#101623] text-zinc-200'}`}>
+                  <span className="text-xs font-black flex items-center gap-1">{modelId === id && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}{label}</span>
+                  <span className="hidden min-[560px]:block text-[10px] font-bold opacity-80 leading-tight">{hint}</span>
+                </button>
+              ))}
+            </div>
+            <p role="status" className="sr-only">
+              {modelId === 'agnes'
+                ? (agnesKey?.trim() ? 'Selecionado: Agnes — gera na nuvem com a tua chave gratuita e volta sozinho à Biblioteca.' : 'Selecionado: Agnes — precisa da tua chave gratuita em Definições (☰) → Chaves API. Sem chave, nada gera.')
+                : `Selecionado: ${model.name} — gera no Kaggle/Colab com a tua sessão GPU ligada; a app guarda o pedido, não gera sozinha.`}
+            </p>
+          </div>
+          {(mode !== 'frames' && (selectedVideoRef || refUrl || clips[0])) && (
+            <div aria-label="Pré-visualização" data-previsualizacao="videos-flow-video-referencia-v475" className="flex items-center gap-3 rounded-[18px] border border-white/10 bg-[#101623] p-2">
+              {selectedVideoRef
+                ? <video key={selectedVideoRef.handle} src={selectedVideoRef.url} controls autoPlay muted loop playsInline className="w-28 h-[52px] rounded-xl object-cover bg-black shrink-0" />
+                : refUrl && mode !== 'texto'
+                  ? <img src={refUrl} alt={`Pré-visualização: ${refName || 'imagem selecionada'}`} className="w-28 h-[52px] rounded-xl object-cover bg-black shrink-0" />
+                  : clips[0]
+                    ? <video key={clips[0].id} src={clips[0].url} controls playsInline preload="metadata" className="w-28 h-[52px] rounded-xl object-cover bg-black shrink-0" />
+                    : null}
+              <div className="min-w-0">
+                <p className="text-xs font-black">▶ Pré-visualização</p>
+                <p className="text-[11px] text-zinc-400 leading-snug break-words">{selectedVideoRef
+                  ? `Vídeo de referência @${selectedVideoRef.handle} — copia estilo/movimento, registado no pedido.`
+                  : refUrl && mode !== 'texto' ? `Imagem selecionada: ${refName || 'referência'}.`
+                  : clips[0] ? `Último clipe: ${clips[0].title} — toca aqui dentro da página.` : ''}</p>
+              </div>
+            </div>
+          )}
+          <div data-caixa-chat="videos-flow-chat-fixo-v475" className="rounded-[22px] border border-white/10 bg-[#0b101c] p-2 flex flex-col gap-1.5">
+          {(characters.some((c) => promptHasMention(prompt, c.handle)) || selectedVideoRef) && (
+            <div className="flex flex-wrap items-center gap-1.5" aria-label="Selecionados da Biblioteca" data-selecionados-biblioteca="videos-flow-biblioteca-v475">
+              <span className="text-[11px] font-black text-zinc-300">No vídeo:</span>
+              {selectedVideoRef && (
+                <button type="button" aria-label={`Tirar @${selectedVideoRef.handle} do vídeo`} onClick={() => toggleCharacterCard(selectedVideoRef.handle)}
+                  className="shrink-0 min-h-[40px] pl-2 pr-2.5 rounded-full border border-lime-400/50 bg-[#101623] text-zinc-100 text-xs font-black flex items-center gap-1.5">▶ @{selectedVideoRef.handle} ✕</button>
+              )}
+              {characters.filter((c) => promptHasMention(prompt, c.handle)).map((c) => { const pr = primaryReference(c); const u = pr ? referenceImageUrl(pr, gallery) : undefined; return (
+                <button key={c.id} type="button" aria-label={`Tirar @${c.handle} do vídeo`} onClick={() => toggleCharacterCard(c.handle)}
+                  className="shrink-0 min-h-[40px] pl-1 pr-2.5 rounded-full border border-white/15 bg-[#101623] text-zinc-100 text-xs font-black flex items-center gap-1.5">
+                  {u ? <img src={u} alt="" referrerPolicy="no-referrer" className="w-7 h-7 rounded-full object-cover" /> : <span aria-hidden>🎭</span>}
+                  @{c.handle} ✕
+                </button> ); })}
+            </div>
+          )}
+          <label className="sr-only" htmlFor="vid-prompt"><Wand2 className="w-4 h-4 text-violet-300" /> {mode === 'imagem' ? 'Que movimento queres dar à foto?' : 'O que queres ver?'}</label>
+          <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2}
+            placeholder="Descreve o que acontece no vídeo..."
+            className="min-h-[46px] rounded-[16px] bg-[#101623] border border-white/10 px-3.5 py-2.5 text-base" />
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={improving} onClick={() => void improvePrompt()} className={`${chip} bg-amber-400 text-zinc-950 disabled:opacity-50`}>
-              <Sparkles className="w-4 h-4" /> {improving ? 'A melhorar…' : 'Melhorar prompt'}
+<button type="button" disabled={improving} onClick={() => void improvePrompt()} data-aprimorar-prompt="videos-flow-aprimorar-prompt-v475" className={`${chip} border border-lime-400/60 bg-lime-400/10 text-lime-300 disabled:opacity-50`}>
+              <Sparkles className="w-4 h-4" /> {improving ? 'A aprimorar…' : '✨ Aprimorar prompt'}
             </button>
             {promptBefore && promptBefore !== prompt && (
               <button type="button" onClick={() => { setPrompt(promptBefore); setPromptBefore(''); }} className={`${chip} bg-white/10`}>↩ Desfazer melhoria</button>
             )}
           </div>
-          <p className="text-[11px] text-zinc-500 -mt-1">{VIDEO_PROMPT_HELPER_NOTE}</p>
+          <p className="hidden">{VIDEO_PROMPT_HELPER_NOTE}</p>
+          <div className="flex flex-wrap gap-2" aria-label="Duração formato e qualidade" data-mockup-pills="videos-mockup-joao-v475">
+            <label className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-bold flex items-center gap-1.5">🕐
+              <select value={seconds} aria-label="Duração em segundos" onChange={(e) => setSeconds(clampSeconds(modelId, Number(e.target.value)))} className="bg-transparent text-xs font-black outline-none">
+                {[4,5,6,8,10,12].filter((n) => n <= model.maxSeconds).map((n) => <option key={n} value={n} className="bg-zinc-900">{n}s</option>)}
+              </select>
+            </label>
+            <label className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-bold flex items-center gap-1.5">▦
+              <select value={modelId === 'agnes' ? agnesAspect : resolution} aria-label="Formato" onChange={(e) => modelId === 'agnes' ? setAgnesAspect(e.target.value as AgnesAspect) : setResolution(e.target.value)} className="bg-transparent text-xs font-black outline-none">
+                {(modelId === 'agnes' ? AGNES_ASPECTS : model.resolutions).map((r) => <option key={r} value={r} className="bg-zinc-900">{r}</option>)}
+              </select>
+            </label>
+            <span className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-black flex items-center gap-1.5">⚙ {modelId === 'agnes' ? '720P HD' : resolution}</span>
+          </div>
+          <button type="button" disabled={agnesBusy} onClick={() => void (modelId === 'agnes' ? generateAgnes() : addRequest())} className="min-h-[50px] w-full px-4 rounded-[18px] bg-lime-400 text-zinc-950 text-lg font-black flex items-center justify-center gap-2 disabled:opacity-50">
+            <Sparkles className="w-5 h-5" /> {agnesBusy ? 'A gerar na Agnes…' : 'Gerar vídeo'}
+          </button>
+          </div>
           <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">⚙️ Mais opções do prompt — variantes, sugestões, segundos</summary><div className="flex flex-col gap-3 pt-1">
           <HarnessPanel kind="video" prompt={prompt} onUse={(t) => { setPromptBefore(prompt); setPrompt(t); setMsg('🔁 Variante escolhida no prompt. Revê e guarda o pedido — isto não gerou vídeo.'); }} />
           <div aria-label="Sugestões para o prompt">
@@ -556,7 +958,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
             className="min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base" />
           <div className="grid grid-cols-2 gap-2">
             <label className="text-xs font-bold">Segundos (máx. {model.maxSeconds})
-              <input type="number" min={2} max={model.maxSeconds} value={seconds}
+              <input type="number" min={modelId === 'agnes' ? 4 : 2} max={model.maxSeconds} value={seconds}
                 onChange={(e) => setSeconds(clampSeconds(modelId, Number(e.target.value)))}
                 className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base" />
             </label>
@@ -567,9 +969,23 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
               </select>
             </label>
           </div></div></details>
-          <button type="button" onClick={addRequest} className={`${btn} bg-violet-500 text-white`}>
-            <Plus className="w-4 h-4" /> {VIDEO_REAL_GENERATION.cta} — {mode === 'imagem' ? 'a foto ganha movimento real' : 'cena nova a partir do texto'}
-          </button>
+          {modelId === 'agnes' && (
+            <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-3 flex flex-col gap-2" aria-label="Motor Agnes nuvem grátis" data-agnes="agnes-video-nuvem-v475">
+              <p className="text-xs font-black">☁️ Agnes (nuvem, grátis) — texto→vídeo 4–12s · 720P</p>
+              <p className="text-[11px] text-zinc-300 leading-relaxed">Gera na nuvem da Agnes com a tua chave gratuita e volta sozinho à Biblioteca — sem Kaggle. {agnesKey?.trim() ? '✓ Chave guardada neste telemóvel.' : '⚠️ Sem chave: cola a tua chave gratuita em Definições (☰) → Chaves API. Sem chave, nada gera.'} Primeiro frame com a foto da @mia é fase 3; agora entram os traços de texto da personagem.</p>
+              <label className="text-xs font-bold">Formato
+                <select value={agnesAspect} onChange={(e) => setAgnesAspect(e.target.value as AgnesAspect)} aria-label="Formato Agnes"
+                  className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base">
+                  {AGNES_ASPECTS.map((a) => <option key={a} value={a}>{a}{a === '3:4' ? ' vertical seguro (recomendado)' : a === '9:16' ? ' vertical — defeito de rotação conhecido' : ''}</option>)}
+                </select>
+              </label>
+              {agnesAspect === '9:16' && <p role="status" className="text-[11px] rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ 9:16 na Agnes tem defeito conhecido: pode vir rodado 90°. O 3:4 é o vertical seguro.</p>}
+              {agnesStatus && <p role="status" className="text-xs text-emerald-200 leading-relaxed">{agnesStatus}</p>}
+              {agnesBusy && (
+                <button type="button" onClick={() => agnesAbortRef.current?.abort()} className={`${btn} bg-red-500/15 text-red-200`}>Cancelar pedido Agnes</button>
+              )}
+            </div>
+          )}
           <div className="rounded-2xl bg-black/30 border border-emerald-400/25 p-3 flex flex-col gap-2">
             <p className="text-xs font-black">{VIDEO_LEARNING.titulo}</p>
             <p className="text-[11px] text-zinc-400 leading-relaxed">👍 {training.bons} Fixe = exemplos bons · 👎 {training.maus} Não fixe = correções · {training.porValidar} por validar. {VIDEO_LEARNING.honesto}</p>
@@ -594,16 +1010,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
           <ol className="flex flex-wrap gap-1.5" aria-label="Estados da geração real">{VIDEO_REAL_GENERATION.estados.map((e)=><li key={e} className="min-h-[32px] px-2.5 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{e}</li>)}</ol>
           <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">{VIDEO_ON_DEVICE_ROADMAP.objetivo}</summary>
             <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_ON_DEVICE_ROADMAP.hoje}</p>
-            <ol className="grid gap-1 mt-1">{VIDEO_ON_DEVICE_ROADMAP.passos.map((x)=><li key={x} className="text-[11px] text-zinc-400 leading-relaxed">{x}</li>)}</ol>
-            <p className="text-[11px] text-zinc-500 mt-1">Fontes: {VIDEO_ON_DEVICE_ROADMAP.fontes.join(' · ')}</p>
-            <div className="mt-2 rounded-xl bg-black/30 border border-amber-400/25 p-2">
-              <p className="text-[11px] font-black">{VIDEO_WEAK_GPU.titulo}: {weakGpuPlan(gpuCaps ? { adapter: gpuCaps.adapter, deviceMemoryGb: gpuCaps.deviceMemoryGb, maxBufferMb: gpuCaps.maxBufferMb } : undefined).resolucao} · {weakGpuPlan(gpuCaps ? { adapter: gpuCaps.adapter, deviceMemoryGb: gpuCaps.deviceMemoryGb, maxBufferMb: gpuCaps.maxBufferMb } : undefined).frames} frames · {weakGpuPlan(gpuCaps ? { adapter: gpuCaps.adapter, deviceMemoryGb: gpuCaps.deviceMemoryGb, maxBufferMb: gpuCaps.maxBufferMb } : undefined).passos} passos</p>
-              <p className="text-[11px] text-zinc-400 leading-relaxed">{VIDEO_WEAK_GPU.tecnicas.join(' · ')}. {VIDEO_WEAK_GPU.estimativa} {VIDEO_WEAK_GPU.fallback}</p>
-            </div>
             <div className="mt-2 rounded-xl bg-black/30 border border-white/10 p-2 flex flex-col gap-2">
               <p className="text-[11px] font-black">{WEBGPU_PROTOTYPE.titulo}</p>
               <p className="text-[11px] text-zinc-400 leading-relaxed">{WEBGPU_PROTOTYPE.aviso} {WEBGPU_PROTOTYPE.imagem}</p>
-              {gpuCaps && <p className="text-[11px] text-zinc-300 leading-relaxed">WebGPU: {gpuCaps.adapter ? 'sim' : 'não'}{gpuCaps.deviceMemoryGb ? ` · RAM ~${gpuCaps.deviceMemoryGb}GB` : ''}{gpuCaps.storageFreeGb !== undefined ? ` · livre ~${gpuCaps.storageFreeGb}GB` : ''}{gpuCaps.maxBufferMb ? ` · buffer ${gpuCaps.maxBufferMb}MB` : ''} — {gpuCaps.resumo}</p>}
+              {gpuCaps && <p className="text-[11px] text-zinc-300 leading-relaxed">WebGPU: {gpuCaps.adapter ? 'sim' : 'não'} — {gpuCaps.resumo}</p>}
               {gpuBusy && <p className="text-[11px] text-amber-200" role="status">{gpuBusy}</p>}
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" disabled={!!gpuBusy} onClick={() => void testPhoneGpu()} className={`${btn} bg-white/10 disabled:opacity-50`}>🧪 Testar este telemóvel</button>
@@ -670,7 +1080,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
                 )}
                 <div className="min-w-0">
               <p className="text-sm font-bold">{r.prompt}</p>
-              <p className="text-[11px] text-zinc-400 mt-0.5">{videoModeOf(r) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">{videoModeOf(r) === 'frames' ? '🎞️ Frame → Frame' : videoModeOf(r) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(r.modelId).name} · {r.seconds}s · {r.resolution}{r.referenceName ? ` · ref: ${r.referenceName}` : ''}</p>
               <p className="mt-1.5"><span className={`inline-flex min-h-[28px] items-center px-2.5 rounded-full text-[11px] font-black ${r.status === 'fila' ? 'bg-amber-400/20 text-amber-200' : r.status === 'pronto' ? 'bg-emerald-400/20 text-emerald-200' : 'bg-sky-400/20 text-sky-200'}`}>{deriveVideoRequestState(r, now).label}</span>
               <span className="text-[11px] text-zinc-500 ml-2">{deriveVideoRequestState(r, now).hint} · criado {videoWaitLabel(r.createdAt, now)}{r.status!=='pronto' ? ' · não está a gerar sozinho' : ''} · {estimateVideoMinutes(r.modelId, r.seconds, r.resolution).label}</span></p>
                 </div>
@@ -741,13 +1151,13 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox }: {
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
-                <p className="text-[11px] text-zinc-400">{videoModeOf(c) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''} · {c.url.startsWith('data:') ? formatBytes(c.sizeBytes ?? 0) : 'link (sem memória)'}</p>
+                <p className="text-[11px] text-zinc-400">{videoModeOf(c) === 'frames' ? '🎞️ Frame → Frame' : videoModeOf(c) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''} · {c.url.startsWith('data:') ? formatBytes(c.sizeBytes ?? 0) : 'link (sem memória)'}</p>
                 {(c.referenceName || referenceThumbFor(c, gallery)) && (
                   <p className="flex items-center gap-2 mt-1.5 text-[11px] text-zinc-400">
                     {referenceThumbFor(c, gallery)
                       ? <img src={referenceThumbFor(c, gallery)} alt={`Referência: ${c.referenceName || c.title}`} className="w-10 h-10 rounded-lg object-cover bg-black" />
                       : <ImageOff className="w-4 h-4 text-zinc-500" />}
-                    <span>Referência: {c.referenceName || 'sem nome'}{referenceThumbFor(c, gallery) ? '' : ' (foto já não está na Galeria)'}</span>
+                    <span>Referência: {c.referenceName || 'sem nome'}{c.characterRefs?.length ? ` · 🎭 ${c.characterRefs.map((x) => `@${x.handle} (${x.roles.join(', ')})`).join(' + ')}` : ''}</span>
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2 mt-2">
