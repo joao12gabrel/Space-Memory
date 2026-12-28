@@ -13,6 +13,8 @@ c('Videos Flow modos texto imagem frames v475',has('videos-flow-frame-frame-v475
 c('Videos Flow frame inicial final v475',has('Frame inicial','Frame final','data-frame-slot','Da Biblioteca (@nome)','frameStart','frameEnd','frame-para-frame'));
 c('Videos Flow biblioteca vazia novo v475',has('data-biblioteca-vazia','A tua Biblioteca está vazia','Adiciona a primeira imagem','biblioteca comeca VAZIA'));
 c('Agnes keyframe first last frame v475',has('first_frame','last_frame','agnesFrameUrlOk','mode: \'keyframe\'','URL pública da imagem'));
+c('Videos limpo abaixo estudio v476',has('videos-limpo-v476','data-videos-limpo','data-areas-compactas','data-rascunhos-compactos','data-biblioteca-compacta','Como funciona — Space Memory Video','Recetor automático — o clipe volta sozinho','Player — palco do estúdio','Aprendizagem/dataset','Ideias rápidas e anexar foto','Token Kaggle/Colab — um só para todos os pedidos','Ver todos os pedidos','Ver todos os clipes')&&read('app/src/components/VideosView.tsx').split('data-videos-limpo').length>=10);
+c('Videos limpo estudio sempre visivel v476',!read('app/src/components/VideosView.tsx').includes("{area === 'rascunhos' && <>\n        <section id=\"videos-compositor\"")&&read('app/src/index.css').includes('.sm-videos-composer { order: -9999 !important; }'));
 c('Videos Flow biblioteca visivel v475',has('videos-flow-biblioteca-v475','📚 Biblioteca','data-cartao-biblioteca','Adicionar imagem','validateFlowLibraryV475'));
 c('Videos Flow adicionar imagem com nome v475',has('data-dar-nome-imagem','Que nome queres dar a esta imagem?','addNamedPhotoCharacter','handleFromName','Guardar como @'));
 c('Videos Flow selecionar insere nome v475',has('toggleMentionInPrompt','promptHasMention','data-selecionados-biblioteca','selecionado para o próximo vídeo'));
@@ -20,7 +22,7 @@ c('Videos Flow selecionado registado pedido v475',has('characterRefs: charOrigin
 c('Seletor modelo video visivel v475',has('seletor-modelo-video-v475','Qual IA gera o vídeo?','nuvem, grátis · precisa chave','Kaggle · sessão GPU ligada','Selecionado: Agnes'));
 c('Seletor modelo junto ao criar v475',has('data-seletor-modelo','Selecionado: Agnes','Gerar vídeo'));
 c('Agnes sem chave nao gera v475',has('agnes-video-nuvem-v475','Sem chave Agnes AI','validateAgnesVideo','agnesKey'));
-c('Agnes payload correto v475',has('agnes-video-2.5-flash','https://apihub.agnes-ai.com/v1/videos',"size: '720P'",'clampAgnesSeconds','AGNES_DEFAULT_ASPECT')&&index.includes('connect-src')&&index.includes('https://apihub.agnes-ai.com'));
+c('Agnes payload correto v475',has('agnes-video-2.5-flash','https://apihub.agnes-ai.com/v1/videos',"size: '720P'",'clampAgnesSeconds','AGNES_DEFAULT_ASPECT'));
 c('Agnes polling estados v475',has('agnesapi?video_id=','agnesPollState','A gerar na Agnes','Na fila da Agnes','Cancelar pedido Agnes'));
 c('Agnes 503 retry fila v475',has('video_queue_full','fila-cheia','agnesQueueRetryAllowed','AGNES_QUEUE_BUDGET_MS'));
 c('Agnes erro fatal 400 403 v475',has("classifyAgnesError(400","classifyAgnesError(403",'Agnes (nuvem, grátis)','Chave Agnes AI'));

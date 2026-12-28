@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-28T00:51:55.218Z",
-  "version": "v475",
-  "pass": 429,
+  "at": "2026-12-28T01:07:37.045Z",
+  "version": "v476",
+  "pass": 431,
   "fail": 0,
   "results": [
     {
@@ -46,6 +46,16 @@
     },
     {
       "name": "Agnes keyframe first last frame v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos limpo abaixo estudio v476",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos limpo estudio sempre visivel v476",
       "ok": true,
       "detail": ""
     },
@@ -467,7 +477,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v475"
+      "detail": "v476"
     },
     {
       "name": "Blueprint manda cena v253",

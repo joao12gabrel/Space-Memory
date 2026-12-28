@@ -1,6 +1,6 @@
-# Teste Space Memory v475
+# Teste Space Memory v476
 
-✅ 429 · ❌ 0
+✅ 431 · ❌ 0
 
 - ✅ Videos Flow topo logo sino avatar v475
 - ✅ Videos Flow importar video referencia v475
@@ -11,6 +11,8 @@
 - ✅ Videos Flow frame inicial final v475
 - ✅ Videos Flow biblioteca vazia novo v475
 - ✅ Agnes keyframe first last frame v475
+- ✅ Videos limpo abaixo estudio v476
+- ✅ Videos limpo estudio sempre visivel v476
 - ✅ Videos Flow biblioteca visivel v475
 - ✅ Videos Flow adicionar imagem com nome v475
 - ✅ Videos Flow selecionar insere nome v475

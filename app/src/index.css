@@ -1475,3 +1475,16 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
   .sm-menu-drawer button { font-size: 16px !important; }
   .sm-menu-drawer p, .sm-menu-drawer span { font-size: 14px !important; }
 }
+
+/* videos-limpo-v476: Estudio no topo em qualquer largura; abaixo so
+   essencial compacto, paineis longos fechados de uma linha. */
+.sm-videos-composer { order: -9999 !important; }
+.sm-videos-fold > summary::-webkit-details-marker,
+.sm-videos details > summary::-webkit-details-marker { display: none; }
+.sm-videos details > summary { list-style: none; }
+.sm-videos > div > [role="alert"], .sm-videos > div > [role="status"] { order: 5 !important; }
+.sm-videos > div > [data-areas-compactas] { order: 10 !important; }
+.sm-videos > div > [data-rascunhos-compactos],
+.sm-videos > div > [data-biblioteca-compacta] { order: 20 !important; }
+.sm-videos > div > section[aria-label="Trazer clipe"] { order: 21 !important; }
+.sm-videos > div > details[data-videos-limpo] { order: 40 !important; }

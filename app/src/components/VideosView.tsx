@@ -21,6 +21,9 @@ import { loadCharacters, saveCharacters, expandCharacterMentions, applyCharacter
 import { AGNES_ASPECTS, AGNES_DEFAULT_ASPECT, clampAgnesSeconds, generateAgnesVideo, type AgnesAspect } from '../services/agnesVideo'; // agnes-video-nuvem-v475
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
+// videos-limpo-v476: abaixo do Estudio so o essencial visivel
+// (Rascunhos/Biblioteca compactos + estado honesto); paineis longos
+// fechados em <details> de uma linha, nada apagado funcionalmente.
 const btn = 'min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-center gap-2';
 const chip = 'min-h-[44px] px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5';
 
@@ -187,6 +190,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
   const [retention, setRetention] = useState<VideoRetention>(() => loadVideoRetention());
   const [refThumb, setRefThumb] = useState<string | undefined>(undefined);
   const [area, setArea] = useState<'rascunhos' | 'biblioteca'>('rascunhos');
+  const [showAllReqs, setShowAllReqs] = useState(false); // videos-limpo-v476 lista curta
+  const [showAllClips, setShowAllClips] = useState(false); // videos-limpo-v476 lista curta
   const [libFilter, setLibFilter] = useState<VideoLibraryFilter>('todos');
   const [selected, setSelected] = useState<string[]>([]);
   const [pending, setPending] = useState<{ title: string; message: string; detail?: string; confirmLabel: string; onConfirm: () => void; onCancel?: () => void } | null>(null);
@@ -489,6 +494,9 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
   return (
     <div className="sm-videos h-full overflow-y-auto px-3 py-2 pb-24 bg-[#070a12]">
       <div className="max-w-[880px] mx-auto flex flex-col gap-3">
+        <details data-videos-limpo="videos-limpo-v476" className="sm-videos-fold order-[40] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+          <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">ℹ️ Como funciona — Space Memory Video</summary>
+          <div className="pb-3">
         <header className="sm-videos-intro rounded-3xl border border-emerald-400/25 bg-emerald-500/10 p-4">
           <h2 className="text-xl font-black flex items-center gap-2"><Clapperboard className="w-6 h-6 text-violet-300" /> {SPACE_MEMORY_VIDEO.titulo.replace('🎬 ','')}</h2>
           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
@@ -516,21 +524,23 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             </div>
           </div>
         </header>
+          </div>
+        </details>
 
 {pendingReqs.length > 0 && !guideReq && (
-          <p role="alert" className="text-xs font-bold rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-3 leading-relaxed break-words">
+          <p role="alert" className="order-[5] text-xs font-bold rounded-2xl border border-amber-400/40 bg-amber-500/15 px-3 py-3 leading-relaxed break-words">
             ⚠️ {stats.porGerar} pedido(s) por gerar — não estão a gerar sozinhos
             (mais antigo {videoWaitLabel(Math.min(...pendingReqs.map((r) => r.createdAt)), now)}).
             Toca em «▶ Gerar» no pedido e segue a folha de passos.
           </p>
         )}
         {msg && (
-          <p role="status" className="text-xs rounded-2xl border border-violet-400/30 bg-violet-500/10 px-3 py-3 leading-relaxed break-words flex gap-2">
+          <p role="status" className="order-[5] text-xs rounded-2xl border border-violet-400/30 bg-violet-500/10 px-3 py-3 leading-relaxed break-words flex gap-2">
             <span className="flex-1">{msg}</span>
             <button type="button" aria-label="Fechar aviso" onClick={() => setMsg('')} className="min-h-[48px] min-w-[48px] -my-2 rounded-full bg-white/10 shrink-0">✕</button>
           </p>
         )}
-        <nav aria-label="Áreas de vídeo" className="sm-videos-areas grid grid-cols-2 gap-2">
+        <nav aria-label="Áreas de vídeo" data-areas-compactas="videos-limpo-v476" className="sm-videos-areas order-[10] grid grid-cols-2 gap-2">
           <button type="button" aria-pressed={area === 'rascunhos'} onClick={() => setArea('rascunhos')}
             className={`${btn} ${area === 'rascunhos' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>
             <PenLine className="w-4 h-4" /> Rascunhos ({requests.length})
@@ -540,12 +550,14 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             <Library className="w-4 h-4" /> Biblioteca ({clips.length})
           </button>
         </nav>
-        <p className="text-[11px] text-zinc-400 -mt-2">{area === 'rascunhos'
+        <p className="sr-only">{area === 'rascunhos'
           ? 'Rascunhos: pedidos e fila à espera de gerar no Kaggle/Colab.'
           : 'Biblioteca: vídeos gerados guardados dentro da app — seleciona, valida Fixe/Não fixe e treina sem gastar Google nem sistema externo.'}</p>
 
+        <details data-videos-limpo="videos-limpo-v476" className="order-[41] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+          <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">📥 Recetor automático — o clipe volta sozinho</summary>
+          <div className="pb-3">
         <section aria-label="Recetor automático de vídeo" className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-3 flex flex-col gap-2">
-          <h3 className="text-sm font-black">📥 Recetor automático — o clipe volta sozinho</h3>
           {inboxReady ? (<>
             <p className="text-[11px] text-zinc-300 leading-relaxed">Ligado ao teu servidor. Quando o notebook terminar, envia o clipe para a caixa e ele entra aqui na Biblioteca sem importares à mão. A app procura ao abrir e de minuto a minuto.</p>
             <button type="button" disabled={inboxBusy} onClick={() => void checkInbox(true)} className={`${btn} bg-emerald-500 text-zinc-950 disabled:opacity-50`}>
@@ -560,9 +572,13 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
           {inboxMsg && <p className="text-xs text-emerald-200" role="status">{inboxMsg}</p>}
           <p className="text-[11px] text-zinc-500 leading-relaxed">{VIDEO_INBOX_NOTE}</p>
         </section>
+          </div>
+        </details>
 
+        <details data-videos-limpo="videos-limpo-v476" className="order-[42] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+          <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">{VIDEO_NOTIFICATIONS.titulo}</summary>
+          <div className="pb-3">
         <section aria-label="Notificações de vídeo" className="rounded-2xl border border-amber-400/30 bg-amber-500/5 p-3 flex flex-col gap-2">
-          <h3 className="text-sm font-black">{VIDEO_NOTIFICATIONS.titulo}</h3>
           <p className="text-[11px] text-zinc-300 leading-relaxed">{VIDEO_NOTIFICATIONS.detalhe}</p>
           <ol className="flex flex-wrap gap-1.5" aria-label="Estados do vídeo">{VIDEO_NOTIFICATIONS.estados.map((e)=><li key={e} className="min-h-[32px] px-2.5 rounded-full bg-black/35 border border-white/10 text-[11px] font-bold flex items-center">{e}</li>)}</ol>
           {notifyPerm === 'granted' ? (<>
@@ -577,7 +593,12 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
           )}
           <p className="text-[11px] text-zinc-500 leading-relaxed">{VIDEO_NOTIFICATIONS.honesto}</p>
         </section>
+          </div>
+        </details>
 
+        <details data-videos-limpo="videos-limpo-v476" className="order-[43] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+          <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">▶️ Player — palco do estúdio</summary>
+          <div className="pb-3">
         <section aria-label="Palco do estúdio" className="rounded-3xl border border-white/10 bg-black/60 overflow-hidden">
           <div className="relative aspect-video max-h-[420px] w-full flex items-center justify-center bg-gradient-to-br from-violet-900/60 via-black to-emerald-900/40">
 {(() => { const stage = videoStageState({ hasPhoto: !!refUrl && mode === 'imagem', prompt, requests, clips }); return (<>
@@ -605,10 +626,14 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             ))}
           </ol>
         </section>
+          </div>
+        </details>
 
         {area === 'biblioteca' && <>
+        <details data-videos-limpo="videos-limpo-v476" className="order-[30] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+          <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none"><HardDrive className="w-4 h-4" /> Espaço no telemóvel: {formatBytes(usage.bytes)}</summary>
+          <div className="pb-3">
         <section aria-label="Espaço e retenção" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
-          <h3 className="text-sm font-black flex items-center gap-2"><HardDrive className="w-4 h-4" /> Espaço no telemóvel: {formatBytes(usage.bytes)}</h3>
           <p className="text-[11px] text-zinc-400 leading-relaxed">
             {usage.localClips} clipe(s) guardado(s) aqui ({formatBytes(usage.clipBytes)}), {usage.linkClips} só por link (não gastam memória),
             miniaturas {formatBytes(usage.thumbBytes)}. Para não carregar dados/memória, a app mantém os últimos clipes e apaga os antigos —
@@ -639,9 +664,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             <Trash2 className="w-4 h-4" /> Apagar antigos agora{prunePlan.length ? ` (${prunePlan.length})` : ''}
           </button>
         </section>
+          </div>
+        </details>
 
         </>}
-        {area === 'rascunhos' && <>
         <section id="videos-compositor" aria-label="Novo pedido" data-mockup-estudio="videos-mockup-joao-v475" className="sm-videos-composer order-first flex flex-col gap-2 pt-0.5">
           <div className="flex items-center gap-2" data-topo-estudio="videos-flow-topo-sino-v475">
             <span className="flex items-center gap-2 min-w-0 flex-1">
@@ -825,7 +851,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               <p className="hidden">Honesto: na Agnes, frame inicial/final precisa de URL pública da imagem (ponte é a fase seguinte) — fotos do telemóvel ficam registadas no pedido para o Kaggle, nunca fingimos que foram enviadas.</p>
             </div>
           )}
-          <div aria-label="Ideias rápidas" className="order-10 flex flex-col gap-1.5">
+          <details data-videos-limpo="videos-limpo-v476" className="order-10 rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+            <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">💡 Ideias rápidas e anexar foto</summary>
+            <div className="pb-3 flex flex-col gap-2">
+          <div aria-label="Ideias rápidas" className="flex flex-col gap-1.5">
             <div className="flex items-center gap-2">
               <button type="button" aria-label="Ideia anterior" onClick={() => setIdeaIdx((i) => (i - 1 + VIDEO_STUDIO_IDEAS.length) % VIDEO_STUDIO_IDEAS.length)}
                 className="min-h-[48px] min-w-[48px] rounded-full bg-white/10 text-base font-black shrink-0">‹</button>
@@ -849,6 +878,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             <input ref={photoRef} type="file" accept="image/*" className="hidden" aria-label="Anexar foto"
               onChange={(e) => { onOwnPhoto(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
+            </div>
+          </details>
           <div aria-label="Escolher modelo de vídeo" data-seletor-modelo="seletor-modelo-video-v475" className="flex flex-col gap-1.5">
             <p className="sr-only">Modelo</p>
             <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Qual IA gera o vídeo?">
@@ -936,7 +967,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             <Sparkles className="w-5 h-5" /> {agnesBusy ? 'A gerar na Agnes…' : 'Gerar vídeo'}
           </button>
           </div>
-          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">⚙️ Mais opções do prompt — variantes, sugestões, segundos</summary><div className="flex flex-col gap-3 pt-1">
+          <details data-videos-limpo="videos-limpo-v476" className="rounded-2xl border border-white/10 bg-white/[0.03] px-3"><summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">⚙️ Mais opções do prompt — variantes, sugestões, segundos</summary><div className="flex flex-col gap-3 pt-1">
           <HarnessPanel kind="video" prompt={prompt} onUse={(t) => { setPromptBefore(prompt); setPrompt(t); setMsg('🔁 Variante escolhida no prompt. Revê e guarda o pedido — isto não gerou vídeo.'); }} />
           <div aria-label="Sugestões para o prompt">
             <p className="text-[11px] font-black text-zinc-300 mb-1.5">Sugestões — toca para juntar ao prompt:</p>
@@ -969,7 +1000,16 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               </select>
             </label>
           </div></div></details>
+          {modelId === 'agnes' && (agnesBusy || agnesStatus) && (
+            <p role="status" data-agnes-estado="videos-limpo-v476" className="text-xs rounded-2xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2.5 leading-relaxed flex items-center gap-2">
+              <span className="flex-1">{agnesStatus || 'A gerar na Agnes…'}</span>
+              {agnesBusy && <button type="button" onClick={() => agnesAbortRef.current?.abort()} className="min-h-[44px] px-3 rounded-xl bg-red-500/15 text-red-200 text-xs font-black shrink-0">Cancelar</button>}
+            </p>
+          )}
           {modelId === 'agnes' && (
+            <details data-videos-limpo="videos-limpo-v476" className="rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+            <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">☁️ Agnes (nuvem, grátis) — detalhes e formato</summary>
+            <div className="pb-3">
             <div className="rounded-2xl border border-emerald-400/30 bg-emerald-500/5 p-3 flex flex-col gap-2" aria-label="Motor Agnes nuvem grátis" data-agnes="agnes-video-nuvem-v475">
               <p className="text-xs font-black">☁️ Agnes (nuvem, grátis) — texto→vídeo 4–12s · 720P</p>
               <p className="text-[11px] text-zinc-300 leading-relaxed">Gera na nuvem da Agnes com a tua chave gratuita e volta sozinho à Biblioteca — sem Kaggle. {agnesKey?.trim() ? '✓ Chave guardada neste telemóvel.' : '⚠️ Sem chave: cola a tua chave gratuita em Definições (☰) → Chaves API. Sem chave, nada gera.'} Primeiro frame com a foto da @mia é fase 3; agora entram os traços de texto da personagem.</p>
@@ -985,13 +1025,20 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
                 <button type="button" onClick={() => agnesAbortRef.current?.abort()} className={`${btn} bg-red-500/15 text-red-200`}>Cancelar pedido Agnes</button>
               )}
             </div>
+            </div>
+            </details>
           )}
+          <details data-videos-limpo="videos-limpo-v476" className="rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+            <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">🧠 Aprendizagem/dataset — {training.bons} Fixe · {training.maus} Não fixe</summary>
+            <div className="pb-3">
           <div className="rounded-2xl bg-black/30 border border-emerald-400/25 p-3 flex flex-col gap-2">
             <p className="text-xs font-black">{VIDEO_LEARNING.titulo}</p>
             <p className="text-[11px] text-zinc-400 leading-relaxed">👍 {training.bons} Fixe = exemplos bons · 👎 {training.maus} Não fixe = correções · {training.porValidar} por validar. {VIDEO_LEARNING.honesto}</p>
             <button type="button" onClick={downloadLessons} className={`${btn} bg-white/10`}><Download className="w-4 h-4" /> {VIDEO_LEARNING.botao}</button>
           </div>
-          <details><summary className="min-h-[48px] flex items-center text-xs font-black cursor-pointer">Como funciona (4 passos)</summary><ol className="list-none grid gap-1.5" aria-label="Como funciona">
+            </div>
+          </details>
+          <details data-videos-limpo="videos-limpo-v476" className="rounded-2xl border border-white/10 bg-white/[0.03] px-3"><summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">ℹ️ Como funciona (4 passos)</summary><ol className="list-none grid gap-1.5" aria-label="Como funciona">
             {VIDEO_QUEUE_STEPS.map((step, i) => (
               <li key={step} className="flex gap-2.5 rounded-xl bg-black/25 border border-white/5 px-3 py-2">
                 <span className="shrink-0 w-6 h-6 rounded-full bg-violet-500/30 text-violet-100 text-[11px] font-black flex items-center justify-center">{i + 1}</span>
@@ -1001,7 +1048,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
           </ol></details>
         </section>
 
-        <details className="rounded-2xl border border-white/10 bg-white/5 px-3">
+        {area === 'rascunhos' && <>
+        <details data-videos-limpo="videos-limpo-v476" className="order-[44] rounded-2xl border border-white/10 bg-white/5 px-3">
           <summary className="min-h-[52px] flex items-center text-sm font-black cursor-pointer">⚙️ Opções avançadas — preset, modelo e detalhes</summary>
           <div className="flex flex-col gap-3 pb-3">
         <section aria-label="Geração real" className="rounded-2xl border border-violet-400/40 bg-violet-500/10 p-3 flex flex-col gap-2">
@@ -1056,9 +1104,12 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
           </div>
         </details>
 
-        <section aria-label="Rascunhos e fila de pedidos" className="flex flex-col gap-2">
+        <section aria-label="Rascunhos e fila de pedidos" data-rascunhos-compactos="videos-limpo-v476" className="order-[20] flex flex-col gap-2">
           <h3 className="text-sm font-black">Rascunhos / fila ({requests.length})</h3>
-          <p className="text-[11px] leading-relaxed text-zinc-400">🔑 O token é <b className="text-zinc-200">um só para todos os pedidos</b> — não é um por vídeo. Colas uma vez por sessão do Kaggle/Colab, ou guardas nos <b className="text-zinc-200">Kaggle Secrets (RENDER_TOKEN)</b> e nunca mais colas.</p>
+          <details data-videos-limpo="videos-limpo-v476" className="rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+            <summary className="min-h-[48px] flex items-center gap-2 text-xs font-black cursor-pointer list-none">🔑 Token Kaggle/Colab — um só para todos os pedidos</summary>
+            <p className="pb-3 text-[11px] leading-relaxed text-zinc-400">O token é <b className="text-zinc-200">um só para todos os pedidos</b> — não é um por vídeo. Colas uma vez por sessão do Kaggle/Colab, ou guardas nos <b className="text-zinc-200">Kaggle Secrets (RENDER_TOKEN)</b> e nunca mais colas.</p>
+          </details>
           {pendingReqs.length > 1 && <button type="button" onClick={downloadBatch} className="w-full min-h-[52px] rounded-xl bg-emerald-500 text-zinc-950 text-sm font-black">▶ Gerar todos ({pendingReqs.length}) numa sessão — token uma vez</button>}
           {requests.length === 0 && (
             <div className="rounded-2xl border border-dashed border-white/15 bg-white/[0.02] px-4 py-5 text-center" data-estado-vazio="videos-pedidos-v442">
@@ -1067,7 +1118,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               <button type="button" onClick={() => document.getElementById('videos-compositor')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-3 min-h-[48px] px-4 rounded-2xl bg-violet-500 text-white text-sm font-black">Criar o primeiro pedido</button>
             </div>
           )}
-          {requests.map((r) => (
+          {(showAllReqs ? requests : requests.slice(0, 5)).map((r) => (
             <article key={r.id} className="rounded-2xl border border-white/10 bg-white/5 p-3">
               <div className="flex gap-3">
                 {referenceThumbFor(r, gallery) ? (
@@ -1094,11 +1145,16 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               </div>
             </article>
           ))}
+          {requests.length > 5 && (
+            <button type="button" onClick={() => setShowAllReqs((v) => !v)} className={`${btn} bg-white/10`}>
+              {showAllReqs ? 'Mostrar só os 5 recentes' : `Ver todos os pedidos (${requests.length})`}
+            </button>
+          )}
         </section>
 
         </>}
         {area === 'biblioteca' && <>
-        <section aria-label="Trazer clipe" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
+        <section aria-label="Trazer clipe" className="order-[21] rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
           <h3 className="text-sm font-black flex items-center gap-2"><Film className="w-4 h-4" /> Trazer o clipe gerado</h3>
           <div className="flex flex-col sm:flex-row gap-2">
             <input value={clipUrl} onChange={(e) => setClipUrl(e.target.value)} placeholder="Link do clipe (mp4/webm)"
@@ -1114,7 +1170,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
           </div>
         </section>
 
-        <section aria-label="Biblioteca de vídeos gerados" className="flex flex-col gap-2">
+        <section aria-label="Biblioteca de vídeos gerados" data-biblioteca-compacta="videos-limpo-v476" className="order-[20] flex flex-col gap-2">
           <h3 className="text-sm font-black">Biblioteca de vídeos ({clips.length})</h3>
           <p className="text-[11px] text-zinc-400">Treino local: 👍 {training.bons} bons · 👎 {training.maus} a evitar · {training.porValidar} por validar. Tudo dentro da app, sem gastar Google.</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar biblioteca">
@@ -1147,7 +1203,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             </div>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            {shownClips.map((c) => (
+            {(showAllClips ? shownClips : shownClips.slice(0, 6)).map((c) => (
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
@@ -1174,10 +1230,17 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               </article>
             ))}
           </div>
+          {shownClips.length > 6 && (
+            <button type="button" onClick={() => setShowAllClips((v) => !v)} className={`${btn} bg-white/10`}>
+              {showAllClips ? 'Mostrar só os 6 recentes' : `Ver todos os clipes (${shownClips.length})`}
+            </button>
+          )}
         </section>
 
+        <details data-videos-limpo="videos-limpo-v476" className="order-[31] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
+          <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">🎞️ Sequência — {seqClips.length} clipe(s), ≈{sequenceTotalSeconds(clips, sequence)}s</summary>
+          <div className="pb-3">
         <section aria-label="Sequência" className="rounded-2xl border border-white/10 bg-white/5 p-3 flex flex-col gap-2">
-          <h3 className="text-sm font-black">Sequência — {seqClips.length} clipe(s), ≈{sequenceTotalSeconds(clips, sequence)}s</h3>
           <p className="text-[11px] text-zinc-400">Junta clipes validados: 6×5s ≈ 30s com a mesma personagem/referência.</p>
           <div className="h-2.5 rounded-full bg-black/40 overflow-hidden" role="progressbar" aria-valuenow={Math.min(30, sequenceTotalSeconds(clips, sequence))} aria-valuemin={0} aria-valuemax={30} aria-label="Progresso para 30 segundos">
             <div className="h-full rounded-full bg-gradient-to-r from-violet-400 to-emerald-400" style={{ width: `${Math.min(100, sequenceTotalSeconds(clips, sequence) / 30 * 100)}%` }} />
@@ -1198,6 +1261,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
             </div>
           ))}
         </section>
+          </div>
+        </details>
         </>}
       </div>
 {guideReq && (() => { const guide = videoGenerateGuide(guideReq); const steps = guideWhere === 'kaggle' ? guide.kaggle : guide.colab; return (
