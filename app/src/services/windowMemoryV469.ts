@@ -78,7 +78,7 @@ export function windowMemoryContext(m: WindowMemory | null): string {
 }
 
 export function parseWindowRecall(text: string): boolean {
-  return /o que (lembras|recordas|sabes) (deste|desta|do|da) (projeto|janela|conversa)|memoria (deste|desta) (projeto|janela)/i
+  return /o que (lembras|recordas|sabes) (deste|desta|do|da) (projeto|janela|conversa)|memoria (deste|desta) (projeto|janela)|o que (decidimos|combinamos|escolhemos|falamos) (nesta|neste|na|no) (janela|conversa|projeto)|quais (foram )?as decisoes (desta|deste|da|do) (janela|conversa|projeto)|qual foi a decisao (desta|deste) (janela|conversa|projeto)|lembras-te do que (decidimos|combinamos|falamos)|resume (esta|a) (conversa|janela)|o que ficou (combinado|decidido) (aqui|(nesta|neste) (conversa|janela|projeto))|quais foram as decisoes daqui|o que (e que )?(ja )?(decidimos|combinamos) aqui( dentro)?|lembra-me do que (assentamos|decidimos|combinamos|falamos) aqui/i
     .test(norm(text || ''));
 }
 
@@ -106,6 +106,17 @@ export function validateWindowMemoryV469(): boolean {
   return ctx.includes('MEMÓRIA DESTA JANELA') && ctx.includes('nunca anime')
     && windowMemoryContext(null) === ''
     && parseWindowRecall('o que lembras deste projeto?')
+    && parseWindowRecall('o que decidimos nesta janela?')
+    && parseWindowRecall('o que falámos nesta conversa?')
+    && parseWindowRecall('lembras-te do que decidimos?')
+    && parseWindowRecall('qual foi a decisão desta janela?')
+    && parseWindowRecall('o que ficou combinado aqui?')
+    && parseWindowRecall('quais foram as decisões daqui?')
+    && parseWindowRecall('o que é que já decidimos aqui dentro?')
+    && parseWindowRecall('o que ficou decidido nesta conversa?')
+    && parseWindowRecall('lembra-me do que assentámos aqui')
+    && !parseWindowRecall('o que decidimos ontem no café?')
+    && !parseWindowRecall('o que combinámos para amanhã no trabalho?')
     && !parseWindowRecall('Oii, tudo bem?')
     && windowRecallReply(m, 'Mia').includes('Preferências')
     && PREF.test(norm('prefiro imagens reais'));

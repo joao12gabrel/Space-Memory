@@ -40,7 +40,7 @@ export function validateSpaceMemoryVideo(): boolean {
     && nb.includes('/video/inbox?') && !/api[_-]?key|sk-/i.test(nb);
 }
 
-export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video';
+export type VideoModelId = 'ecto-wan' | 'cogvideox-2b' | 'ltx-video' | 'agnes'; // agnes-video-nuvem-v475
 export interface VideoModel {
   id: VideoModelId; name: string; engine: string;
   maxSeconds: number; resolutions: string[]; fps: number;
@@ -70,6 +70,14 @@ export const VIDEO_MODELS: VideoModel[] = [
     limits: 'Clipe curto (até ~5s); rápido a gerar, mas qualidade/consistência variáveis; confirmar licença da versão usada.',
     bestFor: 'Iterar depressa: várias tentativas do mesmo prompt.',
     repo: 'github.com/Lightricks/LTX-Video', imageToVideo: true,
+  },
+  {
+    id: 'agnes', name: 'Agnes (nuvem, grátis)', engine: 'Agnes AI agnes-video-2.5-flash (nuvem, chave gratuita tua)',
+    maxSeconds: 12, resolutions: ['720P'], fps: 24,
+    license: 'Serviço Agnes AI com termos próprios; modelo Flash grátis em promoção (preço pode mudar). App de referência MIT.',
+    limits: 'Texto→vídeo 4–12s a 720P com a tua chave gratuita nas Definições. Fila gratuita pode encher (retry ~15 min). 9:16 tem defeito de rotação conhecido — 3:4 é o vertical seguro. Primeiro frame @mia é fase 3.',
+    bestFor: 'Vídeo rápido sem Kaggle nem quota GPU: gera na nuvem e volta sozinho à Biblioteca.',
+    repo: 'github.com/lcy362/agnes-video-generator', imageToVideo: false,
   },
 ];
 export const videoModel = (id: VideoModelId): VideoModel =>
@@ -158,20 +166,29 @@ export function validateVideoOnDeviceRoadmap(): boolean {
 
 export type VideoRequestStatus = 'fila' | 'enviado' | 'pronto' | 'falhou';
 /** v362 modos claros do estúdio (Joao: texto→vídeo ou imagem→vídeo). */
-export type VideoMode = 'texto' | 'imagem';
+export type VideoMode = 'texto' | 'imagem' | 'frames'; // videos-flow-frame-frame-v475
 export const VIDEO_MODES: { id: VideoMode; label: string; hint: string }[] = [
   { id: 'texto', label: '✍️ Texto → Vídeo', hint: 'Descreve a cena; o modelo inventa tudo a partir do texto.' },
   { id: 'imagem', label: '🖼️ Imagem → Vídeo', hint: 'A tua foto/Galeria ganha movimento; a pessoa e o lugar vêm da imagem.' },
+  { id: 'frames', label: '🎞️ Frame → Frame', hint: 'Imagem inicial + imagem final: o modelo cria o movimento entre as duas.' },
 ];
 export const videoModeOf = (r: { mode?: VideoMode; referenceName?: string; referenceThumb?: string }): VideoMode =>
   r.mode || (r.referenceName || r.referenceThumb ? 'imagem' : 'texto');
 /** Image-to-video exige foto e modelo que o suporte (CogVideoX-2B é só texto). */
-export function validateVideoMode(mode: VideoMode, modelId: VideoModelId, hasReference: boolean): string | null {
+export function validateVideoMode(mode: VideoMode, modelId: VideoModelId, hasReference: boolean, hasLastFrame = false): string | null {
   if (mode === 'imagem' && !hasReference) return 'Imagem → Vídeo precisa de uma foto: escolhe da Galeria ou carrega a tua.';
   if (mode === 'imagem' && !videoModel(modelId).imageToVideo)
     return `${videoModel(modelId).name} é só texto→vídeo. Para imagem→vídeo escolhe Ecto/Wan ou LTX-Video.`;
+  // videos-flow-frame-frame-v475
+  if (mode === 'frames' && !hasReference) return 'Frame → Frame precisa da imagem inicial: escolhe da Biblioteca ou importa.';
+  if (mode === 'frames' && !hasLastFrame) return 'Frame → Frame precisa da imagem final: escolhe da Biblioteca ou importa.';
+  if (mode === 'frames' && modelId === 'cogvideox-2b')
+    return 'CogVideoX-2B é só texto→vídeo. Para Frame → Frame escolhe Agnes, Wan ou LTX.';
   return null;
 }
+/** Frame inicial/final registado no pedido/clipe (miniatura leve). */
+export interface VideoFrameRef { name: string; thumb?: string; handle?: string }
+export interface VideoCharacterRef { handle: string; name: string; roles: string[] } // biblioteca-personagens-fotos-v475 origem
 export interface VideoRequest {
   id: string; modelId: VideoModelId; prompt: string; negative?: string; mode?: VideoMode;
   seconds: number; resolution: string; referenceName?: string;
@@ -179,6 +196,9 @@ export interface VideoRequest {
   // (nunca a imagem inteira, para não carregar a memória do telemóvel).
   referenceId?: string; referenceThumb?: string;
   status: VideoRequestStatus; createdAt: number; statusAt?: number; note?: string; preset?: VideoPresetId; // v400 idade real do estado
+  characterRefs?: VideoCharacterRef[]; // biblioteca-personagens-fotos-v475
+  frameStart?: VideoFrameRef; frameEnd?: VideoFrameRef; // videos-flow-frame-frame-v475
+  referenceVideo?: { name: string; handle?: string }; // videos-flow-video-referencia-v475 vídeo de referência (estilo/movimento)
 }
 export interface VideoClip {
   id: string; title: string; modelId: VideoModelId; prompt: string; mode?: VideoMode;
@@ -190,6 +210,9 @@ export interface VideoClip {
   // v372 id na caixa do servidor (dedupe da importação automática).
   inboxId?: string; requestId?: string; // v400 liga clipe ao pedido
   preset?: VideoPresetId; // v381 lição de destilação guarda preset usado
+  characterRefs?: VideoCharacterRef[]; // biblioteca-personagens-fotos-v475
+  frameStart?: VideoFrameRef; frameEnd?: VideoFrameRef; // videos-flow-frame-frame-v475
+  referenceVideo?: { name: string; handle?: string }; // videos-flow-video-referencia-v475 vídeo de referência (estilo/movimento)
 }
 const REQ_KEY = 'sm_video_requests_v357';
 const CLIP_KEY = 'sm_video_clips_v357';
@@ -215,9 +238,12 @@ export function clampSeconds(modelId: VideoModelId, seconds: number): number {
 export function videoRequestPackage(req: VideoRequest): string {
   const m = videoModel(req.modelId);
   return JSON.stringify({
-    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 381, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 381, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'frames' ? 'frame-para-frame' : videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
+    frameInicial: req.frameStart ? { nome: req.frameStart.name, personagem: req.frameStart.handle || null } : null, // videos-flow-frame-frame-v475
+    frameFinal: req.frameEnd ? { nome: req.frameEnd.name, personagem: req.frameEnd.handle || null } : null,
+    videoReferencia: req.referenceVideo ? { nome: req.referenceVideo.name, handle: req.referenceVideo.handle || null, uso: 'copiar estilo/movimento desta referência' } : null, // videos-flow-video-referencia-v475
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
-    prompt: req.prompt, negativo: req.negative || '',
+    prompt: req.prompt, negativo: req.negative || '', personagens: req.characterRefs || [], // biblioteca-personagens-fotos-v475 origem (sem fotos no pacote)
     segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
     preset: videoPreset(req.preset).id, passos: videoPreset(req.preset).steps, estimativa: videoPreset(req.preset).estimativa,
     imagemReferencia: videoModeOf(req) === 'imagem' ? (req.referenceName || 'referencia.jpg') : null,
@@ -444,7 +470,7 @@ export function validateVideoRetention(): boolean {
 export function validateVideoStudio(): boolean {
   const req: VideoRequest = { id: 't', modelId: 'cogvideox-2b', prompt: 'gato a correr', seconds: 99, resolution: '480p', status: 'fila', createdAt: 0 };
   const pkg = videoRequestPackage(req);
-  return VIDEO_MODELS.length === 3
+  return VIDEO_MODELS.length === 4
     && VIDEO_MODELS.every((m) => m.license.length > 10 && m.limits.length > 20 && m.maxSeconds >= 5)
     && clampSeconds('ecto-wan', 99) === 5 && clampSeconds('cogvideox-2b', 99) === 6 && clampSeconds('ltx-video', 1) === 2
     && pkg.includes('Kaggle/Colab') && pkg.includes('Apache') && !/api[_-]?key|sk-/i.test(pkg)
@@ -539,7 +565,7 @@ export const VIDEO_MOBILE_LAYOUT_V382 = {
   ideias: 'ideias navegáveis com anterior/seguinte e contador',
 } as const;
 export function validateVideoMobileLayoutV382(): boolean {
-  return VIDEO_MODELS.length === 3 && VIDEO_STUDIO_IDEAS.length >= 4
+  return VIDEO_MODELS.length === 4 && VIDEO_STUDIO_IDEAS.length >= 4
     && VIDEO_MOBILE_LAYOUT_V382.modelos.includes('wrap')
     && VIDEO_MOBILE_LAYOUT_V382.ideias.includes('anterior/seguinte');
 }
@@ -579,7 +605,10 @@ export function validateVideoModeStudio(): boolean {
   const imgPkg = JSON.parse(videoRequestPackage(imgReq));
   const imgNb = videoRequestNotebook(imgReq);
   const txtNb = videoRequestNotebook(txtReq);
-  return VIDEO_MODES.length === 2
+  return VIDEO_MODES.length === 3
+    && validateVideoMode('frames', 'agnes', true, true) === null
+    && validateVideoMode('frames', 'agnes', true, false) !== null
+    && validateVideoMode('frames', 'cogvideox-2b', true, true) !== null
     && validateVideoMode('imagem', 'ltx-video', true) === null
     && validateVideoMode('imagem', 'ltx-video', false) !== null
     && validateVideoMode('imagem', 'cogvideox-2b', true) !== null
@@ -637,7 +666,7 @@ export function validateVideoQueueHonesty():boolean{
 /** v367 composer tipo chat: modelo compacto + foto anexada visível. */
 export const VIDEO_COMPOSER = { attachLabel: 'Anexar foto', sendLabel: 'Criar vídeo', placeholder: 'Descreve o vídeo… ou anexa uma foto e diz o movimento' };
 export function validateVideoComposerDesign(): boolean {
-  return VIDEO_MODELS.length === 3 && VIDEO_COMPOSER.attachLabel.includes('foto')
+  return VIDEO_MODELS.length === 4 && VIDEO_COMPOSER.attachLabel.includes('foto')
     && VIDEO_COMPOSER.placeholder.includes('anexa') && validateVideoStudioChat();
 }
 
@@ -679,7 +708,46 @@ export function improveVideoPromptLocal(prompt: string, mode: VideoMode): { text
   if (!has(/cinematogr|realista|detalhe/)) add('estilo cinematográfico, detalhe realista', 'qualidade');
   return { text, added };
 }
-export const VIDEO_PROMPT_HELPER_NOTE = 'Melhorar prompt só melhora o texto — não gera o vídeo. Com modelo disponível usa IA real; sem modelo usa regras locais de escrita, ditas como tal.';
+export const VIDEO_PROMPT_HELPER_NOTE = '✨ Aprimorar prompt só melhora o texto — não gera o vídeo. Escreve em português: com modelo disponível usa IA real e passa a inglês; sem modelo usa regras locais de escrita, ditas como tal. Os @nomes selecionados ficam.';
+// videos-flow-aprimorar-prompt-v475: PT -> EN local honesto (dicionario
+// de cenas comuns + camara/luz/qualidade), @nomes intactos.
+const PT_EN: [RegExp, string][] = [
+  [/a dançar|dançando|danca/g, 'dancing'], [/a andar|andando|caminhando/g, 'walking'],
+  [/a correr|correndo/g, 'running'], [/a sorrir|sorrindo/g, 'smiling'],
+  [/a acenar|acenando/g, 'waving'], [/a olhar para a câmara/g, 'looking at the camera'],
+  [/na praia/g, 'on the beach'], [/na rua/g, 'on the street'], [/em lisboa/g, 'in Lisbon'],
+  [/no jardim/g, 'in the garden'], [/em casa/g, 'at home'], [/no quarto/g, 'in the bedroom'],
+  [/ao pôr do sol/g, 'at sunset'], [/de manhã/g, 'in the morning'], [/à noite/g, 'at night'],
+  [/um gato/g, 'a cat'], [/uma mulher/g, 'a woman'], [/um homem/g, 'a man'],
+  [/gato laranja/g, 'orange cat'], [/cabelo ruivo/g, 'red hair'],
+  [/câmara lenta/g, 'slow camera movement'], [/luz natural/g, 'natural light'],
+  [/estilo cinematográfico/g, 'cinematic style'], [/detalhe realista/g, 'realistic detail'],
+  [/movimento natural/g, 'natural movement'], [/com alegria/g, 'joyfully'],
+  [/e depois/g, 'and then'], [/depois/g, 'then'], [/com /g, 'with '], [/ na /g, ' in the '],
+  [/ no /g, ' in the '], [/ em /g, ' in '], [/ a /g, ' '],
+];
+export function aprimorarPromptLocalEn(prompt: string, mode: VideoMode): { text: string; added: string[] } {
+  const mentions = (prompt.match(/@[a-zA-Z][a-zA-Z0-9_-]*(?::[a-zA-Z][a-zA-Z0-9_-]*)?/g) || []);
+  let text = ` ${prompt.trim().toLowerCase()} `;
+  for (const [re, en] of PT_EN) text = text.replace(re, en);
+  text = text.replace(/\s{2,}/g, ' ').trim();
+  // repoe @nomes exatamente como estavam (minusculas forcadas acima)
+  for (const m of mentions) text = text.replace(new RegExp(m.toLowerCase().replace(':', '\\:'), 'g'), m);
+  const added: string[] = ['inglês'];
+  const has = (re: RegExp) => re.test(text);
+  const add = (frag: string, label: string) => { text = appendPromptSuggestion(text, frag); added.push(label); };
+  if (!has(/camera|shot|zoom/)) add(mode === 'imagem' || mode === 'frames' ? 'slow smooth camera push-in' : 'smooth slow camera movement', 'câmara');
+  if (!has(/light|sunset|night|shadow/)) add('soft natural light', 'luz');
+  if (!has(/cinematic|photorealistic|realistic/)) add('cinematic style, photorealistic detail', 'qualidade');
+  return { text, added };
+}
+export function validateAprimorarPromptV475(): boolean {
+  const r = aprimorarPromptLocalEn('@mia a dançar na praia ao pôr do sol com @bigodes', 'texto');
+  const g = aprimorarPromptLocalEn('um gato laranja a andar na rua', 'texto');
+  return r.text.includes('@mia') && r.text.includes('@bigodes') && /dancing/.test(r.text)
+    && /beach/.test(r.text) && /sunset/.test(r.text) && /camera/.test(r.text)
+    && /orange cat/.test(g.text) && /walking/.test(g.text) && /street/.test(g.text);
+}
 export function validateVideoPromptHelper(): boolean {
   const local = improveVideoPromptLocal('um gato na rua', 'texto');
   const img = improveVideoPromptLocal('o meu gato', 'imagem');

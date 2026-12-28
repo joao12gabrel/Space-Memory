@@ -1,7 +1,27 @@
-# Teste Space Memory v474
+# Teste Space Memory v475
 
-✅ 399 · ❌ 0
+✅ 429 · ❌ 0
 
+- ✅ Videos Flow topo logo sino avatar v475
+- ✅ Videos Flow importar video referencia v475
+- ✅ Videos Flow previsualizacao e chat fixo v475
+- ✅ Videos Flow aprimorar prompt ingles v475
+- ✅ Videos Flow estudio mockup v475
+- ✅ Videos Flow modos texto imagem frames v475
+- ✅ Videos Flow frame inicial final v475
+- ✅ Videos Flow biblioteca vazia novo v475
+- ✅ Agnes keyframe first last frame v475
+- ✅ Videos Flow biblioteca visivel v475
+- ✅ Videos Flow adicionar imagem com nome v475
+- ✅ Videos Flow selecionar insere nome v475
+- ✅ Videos Flow selecionado registado pedido v475
+- ✅ Seletor modelo video visivel v475
+- ✅ Seletor modelo junto ao criar v475
+- ✅ Agnes sem chave nao gera v475
+- ✅ Agnes payload correto v475
+- ✅ Agnes polling estados v475
+- ✅ Agnes 503 retry fila v475
+- ✅ Agnes erro fatal 400 403 v475
 - ✅ Videos estudio composer v367
 - ✅ Imagens layout limpo v387
 - ✅ Chat sem jogo Imagens SD unico v388
@@ -401,3 +421,13 @@
 - ✅ Saudacao local sugestoes limpas v473
 - ✅ Apagar objeto nitido sem blur v474
 - ✅ Apagar qualidade aviso complexo v474
+- ✅ Personagens Opsis leve registo e defaults v475
+- ✅ Personagens mencao expande look elenco v475
+- ✅ Personagens sem foto nao inventa cara v475
+- ✅ Personagens chat imagens videos ligados v475
+- ✅ Personagens export import JSON v475
+- ✅ Biblioteca personagens importar fotos v475
+- ✅ Biblioteca personagens papeis principal apagar v475
+- ✅ Biblioteca personagens mencao anexa principal v475
+- ✅ Biblioteca personagens prateleira videos origem v475
+- ✅ Biblioteca personagens export metadados fotos telemovel v475

@@ -1,9 +1,109 @@
 {
-  "at": "2026-12-22T23:33:03.430Z",
-  "version": "v474",
-  "pass": 399,
+  "at": "2026-12-28T00:51:55.218Z",
+  "version": "v475",
+  "pass": 429,
   "fail": 0,
   "results": [
+    {
+      "name": "Videos Flow topo logo sino avatar v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow importar video referencia v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow previsualizacao e chat fixo v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow aprimorar prompt ingles v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow estudio mockup v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow modos texto imagem frames v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow frame inicial final v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow biblioteca vazia novo v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agnes keyframe first last frame v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow biblioteca visivel v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow adicionar imagem com nome v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow selecionar insere nome v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Videos Flow selecionado registado pedido v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Seletor modelo video visivel v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Seletor modelo junto ao criar v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agnes sem chave nao gera v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agnes payload correto v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agnes polling estados v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agnes 503 retry fila v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Agnes erro fatal 400 403 v475",
+      "ok": true,
+      "detail": ""
+    },
     {
       "name": "Videos estudio composer v367",
       "ok": true,
@@ -367,7 +467,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v474"
+      "detail": "v475"
     },
     {
       "name": "Blueprint manda cena v253",
@@ -1996,6 +2096,56 @@
     },
     {
       "name": "Apagar qualidade aviso complexo v474",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Personagens Opsis leve registo e defaults v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Personagens mencao expande look elenco v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Personagens sem foto nao inventa cara v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Personagens chat imagens videos ligados v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Personagens export import JSON v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biblioteca personagens importar fotos v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biblioteca personagens papeis principal apagar v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biblioteca personagens mencao anexa principal v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biblioteca personagens prateleira videos origem v475",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biblioteca personagens export metadados fotos telemovel v475",
       "ok": true,
       "detail": ""
     }
