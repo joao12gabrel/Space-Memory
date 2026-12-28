@@ -5,7 +5,7 @@
 export const AGNES_VIDEO_ID = 'agnes-video-nuvem-v475';
 export const AGNES_MODEL = 'agnes-video-2.5-flash';
 export const AGNES_CREATE_URL = 'https://apihub.agnes-ai.com/v1/videos';
-export const AGNES_ASPECTS = ['3:4', '9:16', '16:9', '1:1'] as const;
+export const AGNES_ASPECTS = ['9:16', '3:4', '1:1', '16:9'] as const; // formato-todos-modelos-v477 mesma ordem dos outros modelos
 export type AgnesAspect = typeof AGNES_ASPECTS[number];
 export const AGNES_DEFAULT_ASPECT: AgnesAspect = '3:4'; // vertical seguro (9:16 tem defeito de rotação)
 export const AGNES_QUEUE_BUDGET_MS = 15 * 60 * 1000; // retry fila ~15 min

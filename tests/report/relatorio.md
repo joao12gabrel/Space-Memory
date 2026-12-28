@@ -1,6 +1,6 @@
-# Teste Space Memory v476
+# Teste Space Memory v477
 
-✅ 431 · ❌ 0
+✅ 440 · ❌ 0
 
 - ✅ Videos Flow topo logo sino avatar v475
 - ✅ Videos Flow importar video referencia v475
@@ -13,6 +13,15 @@
 - ✅ Agnes keyframe first last frame v475
 - ✅ Videos limpo abaixo estudio v476
 - ✅ Videos limpo estudio sempre visivel v476
+- ✅ Formato todos modelos pill v477
+- ✅ Formato ordem 916 primeiro v477
+- ✅ Formato registado pedido pacote notebook v477
+- ✅ Formato Agnes aviso rotacao v477
+- ✅ Duracao maior honesta modelos v477
+- ✅ Duracao 15s GPU forte futuro v477
+- ✅ Estender video auto extend v477
+- ✅ Estender cadeia juntar cenas v477
+- ✅ Estender Agnes ponte honesto v477
 - ✅ Videos Flow biblioteca visivel v475
 - ✅ Videos Flow adicionar imagem com nome v475
 - ✅ Videos Flow selecionar insere nome v475

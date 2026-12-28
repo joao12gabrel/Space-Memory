@@ -15,6 +15,15 @@ c('Videos Flow biblioteca vazia novo v475',has('data-biblioteca-vazia','A tua Bi
 c('Agnes keyframe first last frame v475',has('first_frame','last_frame','agnesFrameUrlOk','mode: \'keyframe\'','URL pública da imagem'));
 c('Videos limpo abaixo estudio v476',has('videos-limpo-v476','data-videos-limpo','data-areas-compactas','data-rascunhos-compactos','data-biblioteca-compacta','Como funciona — Space Memory Video','Recetor automático — o clipe volta sozinho','Player — palco do estúdio','Aprendizagem/dataset','Ideias rápidas e anexar foto','Token Kaggle/Colab — um só para todos os pedidos','Ver todos os pedidos','Ver todos os clipes')&&read('app/src/components/VideosView.tsx').split('data-videos-limpo').length>=10);
 c('Videos limpo estudio sempre visivel v476',!read('app/src/components/VideosView.tsx').includes("{area === 'rascunhos' && <>\n        <section id=\"videos-compositor\"")&&read('app/src/index.css').includes('.sm-videos-composer { order: -9999 !important; }'));
+c('Formato todos modelos pill v477',has('formato-todos-modelos-v477','data-formato-modelos','Formato do vídeo','VIDEO_ASPECTS','Tamanho real do vídeo')&&!read('app/src/components/VideosView.tsx').includes("modelId === 'agnes' ? agnesAspect : resolution"));
+c('Formato ordem 916 primeiro v477',has("VIDEO_ASPECTS = ['9:16', '3:4', '1:1', '16:9']","AGNES_ASPECTS = ['9:16', '3:4', '1:1', '16:9']",'validateVideoAspectV477','videoDimensions'));
+c('Formato registado pedido pacote notebook v477',has('aspect, preset','formato: normalizeVideoAspect(req.aspect)','largura:','altura:','tamanhoReal:','height=${dims.height}, width=${dims.width}'));
+c('Formato Agnes aviso rotacao v477',has('9:16 na Agnes tem defeito conhecido','pode vir rodado 90°','nos outros modelos o 9:16 é normal'));
+c('Duracao maior honesta modelos v477',has('duracao-maior-v477','VIDEO_DURATIONS','validateVideoDurationsV477','data-duracao-estimativa','Mais segundos = mais frames','Wan fica curto (2–5s) na GPU grátis de propósito','até 12s'));
+c('Duracao 15s GPU forte futuro v477',has('duracao-gpu-forte-v477','VIDEO_FREE_MAX_SECONDS','videoNeedsStrongGpu','precisa GPU forte','GPU alugada','precisaGpuForte'));
+c('Estender video auto extend v477',has('estender-video-v477','data-estender-botao','⏩ Estender','extractLastFrame','Último frame','autoExtendPrompt','validateExtendVideoV477','sem regenerar a anterior'));
+c('Estender cadeia juntar cenas v477',has('extendsClipId','sceneNumber','cadeia ligada','joinScenes','Juntar cenas','Cenas juntas num vídeo só'));
+c('Estender Agnes ponte honesto v477',has('Estender na Agnes precisa do último frame com URL pública','Kaggle, que usa o frame no pacote'));
 c('Videos Flow biblioteca visivel v475',has('videos-flow-biblioteca-v475','📚 Biblioteca','data-cartao-biblioteca','Adicionar imagem','validateFlowLibraryV475'));
 c('Videos Flow adicionar imagem com nome v475',has('data-dar-nome-imagem','Que nome queres dar a esta imagem?','addNamedPhotoCharacter','handleFromName','Guardar como @'));
 c('Videos Flow selecionar insere nome v475',has('toggleMentionInPrompt','promptHasMention','data-selecionados-biblioteca','selecionado para o próximo vídeo'));

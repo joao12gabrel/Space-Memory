@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-28T01:07:37.045Z",
-  "version": "v476",
-  "pass": 431,
+  "at": "2026-12-28T01:19:28.948Z",
+  "version": "v477",
+  "pass": 440,
   "fail": 0,
   "results": [
     {
@@ -56,6 +56,51 @@
     },
     {
       "name": "Videos limpo estudio sempre visivel v476",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Formato todos modelos pill v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Formato ordem 916 primeiro v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Formato registado pedido pacote notebook v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Formato Agnes aviso rotacao v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Duracao maior honesta modelos v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Duracao 15s GPU forte futuro v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estender video auto extend v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estender cadeia juntar cenas v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Estender Agnes ponte honesto v477",
       "ok": true,
       "detail": ""
     },
@@ -477,7 +522,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v476"
+      "detail": "v477"
     },
     {
       "name": "Blueprint manda cena v253",

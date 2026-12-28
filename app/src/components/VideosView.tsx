@@ -14,11 +14,12 @@ import {
   VIDEO_PROMPT_SUGGESTIONS, VIDEO_PROMPT_HELPER_NOTE, appendPromptSuggestion, improveVideoPromptLocal, aprimorarPromptLocalEn,
   loadVideoDraft, saveVideoDraft, videoGenerateGuide, videoNotebookName, videoStageState, SPACE_MEMORY_VIDEO, VIDEO_LEARNING, videoDistillationDataset, VIDEO_MOBILE_LAYOUT_V382, VIDEO_WEAK_GPU, weakGpuPlan, VIDEO_PRESETS, videoPreset, VIDEO_MOBILE_ADVANTAGE, VIDEO_REAL_GENERATION, VIDEO_ON_DEVICE_ROADMAP, type VideoPresetId,
   type VideoClip, type VideoLibraryFilter, type VideoMode, type VideoModelId, type VideoRequest, type VideoRetention,
+  VIDEO_ASPECTS, VIDEO_DURATIONS, VIDEO_FREE_MAX_SECONDS, videoNeedsStrongGpu, normalizeVideoAspect, videoDimensions, type VideoAspect, // formato-todos-modelos-v477
 } from '../services/videoStudio';
 import { WEBGPU_PROTOTYPE, probeWebGpuCaps, runWebGpuPrototype, type WebGpuCaps } from '../services/videoWebGpuPrototype'; // video-webgpu-prototipo-v380
 import { VIDEO_NOTIFICATIONS, estimateVideoMinutes, notifyVideo, requestVideoNotifyPermission, videoNotifyPermission, videoStateLabel, type VideoNotifyPermission } from '../services/videoNotifications'; // video-notificacoes-v384
 import { loadCharacters, saveCharacters, expandCharacterMentions, applyCharacterFragment, CHARACTERS_EVENT, CHARACTERS_PHOTOS_EVENT, loadCharacterPhotos, primaryReference, referenceImageUrl, referenceRoleLabel, mentionOrigin, toggleMentionInPrompt, promptHasMention, handleFromName, addNamedPhotoCharacter, importCharacterPhoto } from '../services/charactersV475'; // personagens-opsis-leve-v475 + biblioteca-personagens-fotos-v475 + videos-flow-biblioteca-v475
-import { AGNES_ASPECTS, AGNES_DEFAULT_ASPECT, clampAgnesSeconds, generateAgnesVideo, type AgnesAspect } from '../services/agnesVideo'; // agnes-video-nuvem-v475
+import { clampAgnesSeconds, generateAgnesVideo } from '../services/agnesVideo'; // formato-todos-modelos-v477 formato unificado // agnes-video-nuvem-v475
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
 
 // videos-limpo-v476: abaixo do Estudio so o essencial visivel
@@ -114,7 +115,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
   const [promptBefore, setPromptBefore] = useState('');
   const [ideaIdx, setIdeaIdx] = useState(0); // v382 ideias navegáveis
   const [notifyPerm, setNotifyPerm] = useState<VideoNotifyPermission>(() => videoNotifyPermission()); // v384
-  const [agnesAspect, setAgnesAspect] = useState<AgnesAspect>(AGNES_DEFAULT_ASPECT); // agnes-video-nuvem-v475
+  const [aspect, setAspect] = useState<VideoAspect>(normalizeVideoAspect(draft0.aspect)); // formato-todos-modelos-v477 todos os modelos
   const [agnesBusy, setAgnesBusy] = useState(false);
   const [agnesStatus, setAgnesStatus] = useState('');
   const agnesAbortRef = useRef<AbortController | null>(null);
@@ -143,6 +144,85 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
     const pr = primaryReference(c); const u = pr ? referenceImageUrl(pr, gallery) : undefined;
     if (!u) { setMsg(`⚠️ @${handle} ainda não tem foto na Biblioteca — adiciona uma imagem com esse nome primeiro.`); return; }
     (which === 'start' ? setFrameStart : setFrameEnd)({ name: `${c.name} (@${c.handle})`, url: u, handle: c.handle });
+  };
+  // estender-video-v477 Auto Extend: último frame do clipe vira frame
+  // inicial da cena seguinte; gera só a cena nova, ligada ao original.
+  const [extendFrom, setExtendFrom] = useState<VideoClip | null>(null);
+  const [extendFrame, setExtendFrame] = useState<string>('');
+  const [joinBusy, setJoinBusy] = useState('');
+  const extractLastFrame = (url: string): Promise<string> => new Promise((resolve, reject) => {
+    const v = document.createElement('video');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous'; v.src = url;
+    const fail = () => reject(new Error('sem acesso ao último frame'));
+    v.onerror = fail;
+    v.onloadedmetadata = () => { try { v.currentTime = Math.max(0, (v.duration || 1) - 0.05); } catch { fail(); } };
+    v.onseeked = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = v.videoWidth || 480; c.height = v.videoHeight || 832;
+        c.getContext('2d')?.drawImage(v, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.85));
+      } catch { fail(); }
+    };
+    setTimeout(fail, 12000);
+  });
+  const startExtend = async (clip: VideoClip) => {
+    setExtendFrom(clip); setArea('rascunhos');
+    setAspect(normalizeVideoAspect(clip.aspect));
+    setPrompt('');
+    try {
+      const frame = await extractLastFrame(clip.url);
+      setExtendFrame(frame);
+      setOwnPhoto({ name: `Último frame de «${clip.title}»`, url: frame });
+      setFrameStart({ name: `Último frame de «${clip.title}»`, url: frame });
+      setMode(videoModel(modelId).imageToVideo || modelId === 'agnes' ? 'imagem' : 'texto');
+      setMsg(`⏩ Estender «${clip.title}» (cena ${(clip.sceneNumber || 1) + 1}): último frame guardado como frame inicial. Escreve a continuação no prompt ou toca Auto. Gera só a cena nova, sem regenerar a anterior.`);
+    } catch {
+      setExtendFrame('');
+      setMsg(`⏩ Estender «${clip.title}»: não consegui ler o último frame deste clipe (link externo/CORS). A continuação fica ligada ao original e o frame vai nomeado no pacote Kaggle; na Agnes precisa de URL pública/ponte.`);
+    }
+    document.querySelector('[data-caixa-chat]')?.scrollIntoView({ block: 'center' });
+  };
+  const autoExtendPrompt = () => {
+    if (!extendFrom) return;
+    setPrompt(`Continua exatamente o movimento e a cena de «${extendFrom.title}» a partir do último frame, mesma personagem, roupa, lugar e luz, câmara suave, sem corte visível`);
+  };
+  // Juntar cena anterior + esta num vídeo só (local, tempo real).
+  const joinScenes = async (child: VideoClip) => {
+    const parent = clips.find((c) => c.id === child.extendsClipId);
+    if (!parent || joinBusy) return;
+    if (!parent.url.startsWith('data:') || !child.url.startsWith('data:')) {
+      setMsg('⚠️ Juntar só com os dois clipes guardados localmente neste telemóvel. Um deles é só link — importa o ficheiro primeiro.'); return;
+    }
+    setJoinBusy(child.id);
+    try {
+      const load = (url: string) => new Promise<HTMLVideoElement>((res, rej) => {
+        const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.src = url;
+        v.onloadedmetadata = () => res(v); v.onerror = () => rej(new Error('clipe ilegível'));
+      });
+      const a = await load(parent.url); const b = await load(child.url);
+      const canvas = document.createElement('canvas');
+      canvas.width = a.videoWidth || 480; canvas.height = a.videoHeight || 832;
+      const ctx = canvas.getContext('2d'); if (!ctx) throw new Error('sem canvas');
+      const stream = canvas.captureStream(24);
+      const rec = new MediaRecorder(stream, { mimeType: MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm' });
+      const chunks: Blob[] = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      const done = new Promise<Blob>((res) => { rec.onstop = () => res(new Blob(chunks, { type: 'video/webm' })); });
+      const play = (v: HTMLVideoElement) => new Promise<void>((res) => {
+        const tick = () => { ctx.drawImage(v, 0, 0, canvas.width, canvas.height); if (!v.ended) requestAnimationFrame(tick); };
+        v.onended = () => res(); void v.play(); tick();
+      });
+      rec.start(); await play(a); await play(b); rec.stop();
+      const blob = await done;
+      if (blob.size > 6 * 1024 * 1024) { setMsg('⚠️ Vídeo junto ficou grande demais para guardar no telemóvel (>6MB). As cenas separadas continuam na Biblioteca.'); return; }
+      const joined: VideoClip = { id: `clip_${Date.now()}`, title: `${parent.title} + cena ${child.sceneNumber || 2} (junto)`,
+        modelId: child.modelId, mode: child.mode, prompt: child.prompt, url: await blobToDataUrl(blob),
+        seconds: (parent.seconds || 0) + (child.seconds || 0), createdAt: Date.now(), sizeBytes: blob.size,
+        aspect: child.aspect, extendsClipId: parent.id, sceneNumber: child.sceneNumber, extendFromTitle: parent.title };
+      if (persistClips([joined, ...clips])) setMsg('🎞️ Cenas juntas num vídeo só, guardado na Biblioteca. As cenas separadas ficam também.');
+    } catch (e) {
+      setMsg(`⚠️ Não consegui juntar: ${e instanceof Error ? e.message : 'erro'}. As cenas separadas continuam guardadas.`);
+    } finally { setJoinBusy(''); }
   };
   const [flowBusy, setFlowBusy] = useState(false);
   const flowFileRef = useRef<HTMLInputElement>(null);
@@ -201,9 +281,9 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
   const refName = ownPhoto?.name || reference?.name || reference?.visionTitle || undefined;
   const refUrl = ownPhoto?.url || reference?.imageUrl;
   useEffect(() => { let live = true; void makeReferenceThumb(refUrl).then((t) => { if (live) setRefThumb(t); }); return () => { live = false; }; }, [refUrl]);
-  useEffect(() => { saveVideoDraft({ modelId, mode, prompt, negative, seconds, resolution, referenceId, preset,
+  useEffect(() => { saveVideoDraft({ modelId, mode, prompt, negative, seconds, resolution, aspect, referenceId, preset,
     ownPhotoName: ownPhoto?.name, ownPhotoUrl: ownPhoto && ownPhoto.url.length <= 400000 ? ownPhoto.url : refThumb }); },
-    [modelId, mode, prompt, negative, seconds, resolution, referenceId, preset, ownPhoto, refThumb]);
+    [modelId, mode, prompt, negative, seconds, resolution, aspect, referenceId, preset, ownPhoto, refThumb]);
   const usage = videoStorageUsage(clips, requests);
   const prunePlan = planRetention(clips, retention.keep);
   const seqClips = useMemo(() => sequence.map((id) => clips.find((c) => c.id === id)).filter(Boolean) as VideoClip[], [sequence, clips]);
@@ -283,7 +363,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
     const charOrigin = charExp.mentions.map(mentionOrigin);
     const req: VideoRequest = {
       id: `vid_${Date.now()}`, modelId, mode, prompt: finalPrompt, negative: negative.trim() || undefined,
-      seconds: clampSeconds(modelId, seconds), resolution, preset,
+      seconds: clampSeconds(modelId, seconds), resolution, aspect, preset, // formato-todos-modelos-v477
       referenceName: mode === 'imagem' ? refName : charPrimary ? `Personagem @${charExp.mentions[0].character.handle} · ${referenceRoleLabel(charPrimary.role)}` : undefined,
       referenceId: mode === 'imagem' ? reference?.id : charRef?.id,
       referenceThumb: mode === 'imagem' ? refThumb : charThumb,
@@ -291,7 +371,8 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
       referenceVideo: selectedVideoRef ? { name: selectedVideoRef.name, handle: selectedVideoRef.handle } : undefined, // videos-flow-video-referencia-v475
       frameStart: mode === 'frames' && frameStart ? { name: frameStart.name, handle: frameStart.handle, thumb: await makeReferenceThumb(frameStart.url) } : undefined, // videos-flow-frame-frame-v475
       frameEnd: mode === 'frames' && frameEnd ? { name: frameEnd.name, handle: frameEnd.handle, thumb: await makeReferenceThumb(frameEnd.url) } : undefined,
-      status: 'fila', createdAt: Date.now(), statusAt: Date.now(),
+      status: 'fila', createdAt: Date.now(), statusAt: Date.now(), extendsClipId: extendFrom?.id, sceneNumber: extendFrom ? (extendFrom.sceneNumber || 1) + 1 : undefined, extendFromTitle: extendFrom?.title, // estender-video-v477
+      note: videoNeedsStrongGpu(modelId, seconds) ? `Precisa GPU forte: ${seconds}s acima do limite grátis (${VIDEO_FREE_MAX_SECONDS[modelId]}s) — pedido preparado para a GPU alugada.` : undefined,
     };
     persistReq([req, ...requests]);
     setPrompt(''); setNegative(''); setPromptBefore(''); // v371 limpa o composer
@@ -302,10 +383,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
     if (!prompt.trim()) { setMsg('Escreve primeiro o que queres ver no vídeo.'); return; }
     if (!agnesKey?.trim()) { setAgnesStatus('Sem chave Agnes AI — cola a tua chave gratuita em Definições (☰) → Chaves API. Nada foi gerado.'); setMsg('⚠️ Sem chave Agnes AI — cola a tua chave gratuita em Definições (☰) → Chaves API. Nada foi gerado.'); return; }
     if (mode === 'frames' && (!frameStart || !frameEnd)) { setMsg('⚠️ Frame → Frame precisa da imagem inicial e da imagem final. Nada foi gerado.'); return; }
-    const agnesFirst = mode === 'frames' && frameStart && /^https:\/\//.test(frameStart.url) ? frameStart.url : undefined;
+    const agnesFirst = ((mode === 'frames' && frameStart) || extendFrom) && frameStart && /^https:\/\//.test(frameStart.url) ? frameStart.url : undefined; // estender-video-v477
     const agnesLast = mode === 'frames' && frameEnd && /^https:\/\//.test(frameEnd.url) ? frameEnd.url : undefined;
-    if (mode === 'frames' && !agnesFirst && !agnesLast) {
-      const label = 'Frame inicial/final do telemóvel ainda não vai para a Agnes: ela precisa de URL pública da imagem e a ponte é a fase seguinte. Guarda o pedido para o Kaggle ou gera em Texto→Vídeo. Nada foi gerado.';
+    if ((mode === 'frames' || extendFrom) && !agnesFirst && !agnesLast) {
+      const label = extendFrom ? 'Estender na Agnes precisa do último frame com URL pública (ponte, fase seguinte) — o frame do telemóvel ainda não vai. Guarda o pedido para o Kaggle, que usa o frame no pacote. Nada foi gerado.' : 'Frame inicial/final do telemóvel ainda não vai para a Agnes: ela precisa de URL pública da imagem e a ponte é a fase seguinte. Guarda o pedido para o Kaggle ou gera em Texto→Vídeo. Nada foi gerado.';
       setAgnesStatus(label); setMsg(`⚠️ ${label}`); return;
     }
     const charExp = expandCharacterMentions(prompt.trim(), characters);
@@ -315,7 +396,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
     setAgnesBusy(true); setAgnesStatus('A pedir à Agnes (nuvem)…');
     try {
       const { url } = await generateAgnesVideo(
-        { apiKey: agnesKey, prompt: finalPrompt, seconds: secs, aspect: agnesAspect, signal: ctrl.signal, firstFrameUrl: agnesFirst, lastFrameUrl: agnesLast,
+        { apiKey: agnesKey, prompt: finalPrompt, seconds: secs, aspect, signal: ctrl.signal, firstFrameUrl: agnesFirst, lastFrameUrl: agnesLast,
           onProgress: (pr) => setAgnesStatus(pr.label) });
       setAgnesStatus('Vídeo pronto — a guardar na Biblioteca…');
       let clipUrl = url; let sizeBytes = 0;
@@ -328,7 +409,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
         modelId: 'agnes', mode, prompt: finalPrompt, url: clipUrl,
         frameStart: mode === 'frames' && frameStart ? { name: frameStart.name, handle: frameStart.handle } : undefined, // videos-flow-frame-frame-v475
         frameEnd: mode === 'frames' && frameEnd ? { name: frameEnd.name, handle: frameEnd.handle } : undefined,
-        seconds: secs, createdAt: Date.now(), sizeBytes,
+        seconds: secs, createdAt: Date.now(), sizeBytes, aspect, extendsClipId: extendFrom?.id, sceneNumber: extendFrom ? (extendFrom.sceneNumber || 1) + 1 : undefined, extendFromTitle: extendFrom?.title, // estender-video-v477
         characterRefs: charExp.mentions.length ? charExp.mentions.map(mentionOrigin) : undefined,
         referenceVideo: selectedVideoRef ? { name: selectedVideoRef.name, handle: selectedVideoRef.handle } : undefined, // videos-flow-video-referencia-v475
       };
@@ -937,6 +1018,14 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
                 </button> ); })}
             </div>
           )}
+          {extendFrom && (
+            <div data-estender="estender-video-v477" className="flex items-center gap-2 rounded-2xl border border-lime-400/40 bg-lime-400/10 p-2">
+              {extendFrame && <img src={extendFrame} alt="Último frame do clipe anterior" className="w-12 h-12 rounded-xl object-cover bg-black shrink-0" />}
+              <p className="flex-1 text-[11px] leading-snug"><b>⏩ Estender «{extendFrom.title}» — cena {(extendFrom.sceneNumber || 1) + 1}</b><br />Último frame = frame inicial. Escreve a continuação ou usa Auto. Só gera a cena nova.</p>
+              <button type="button" onClick={autoExtendPrompt} className="min-h-[44px] px-3 rounded-xl bg-lime-400 text-zinc-950 text-xs font-black shrink-0">Auto</button>
+              <button type="button" aria-label="Cancelar estender" onClick={() => { setExtendFrom(null); setExtendFrame(''); }} className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 shrink-0">✕</button>
+            </div>
+          )}
           <label className="sr-only" htmlFor="vid-prompt"><Wand2 className="w-4 h-4 text-violet-300" /> {mode === 'imagem' ? 'Que movimento queres dar à foto?' : 'O que queres ver?'}</label>
           <textarea id="vid-prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={2}
             placeholder="Descreve o que acontece no vídeo..."
@@ -953,16 +1042,22 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
           <div className="flex flex-wrap gap-2" aria-label="Duração formato e qualidade" data-mockup-pills="videos-mockup-joao-v475">
             <label className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-bold flex items-center gap-1.5">🕐
               <select value={seconds} aria-label="Duração em segundos" onChange={(e) => setSeconds(clampSeconds(modelId, Number(e.target.value)))} className="bg-transparent text-xs font-black outline-none">
-                {[4,5,6,8,10,12].filter((n) => n <= model.maxSeconds).map((n) => <option key={n} value={n} className="bg-zinc-900">{n}s</option>)}
+                {VIDEO_DURATIONS[modelId].map((n) => <option key={n} value={n} className="bg-zinc-900">{n}s{n > VIDEO_FREE_MAX_SECONDS[modelId] ? ' · GPU forte' : ''}</option>)}
               </select>
             </label>
-            <label className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-bold flex items-center gap-1.5">▦
-              <select value={modelId === 'agnes' ? agnesAspect : resolution} aria-label="Formato" onChange={(e) => modelId === 'agnes' ? setAgnesAspect(e.target.value as AgnesAspect) : setResolution(e.target.value)} className="bg-transparent text-xs font-black outline-none">
-                {(modelId === 'agnes' ? AGNES_ASPECTS : model.resolutions).map((r) => <option key={r} value={r} className="bg-zinc-900">{r}</option>)}
+            <label data-formato-modelos="formato-todos-modelos-v477" className="min-h-[48px] px-3 rounded-full border border-lime-400/50 bg-[#101623] text-xs font-bold flex items-center gap-1.5">▦ Formato
+              <select value={aspect} aria-label="Formato do vídeo" onChange={(e) => setAspect(normalizeVideoAspect(e.target.value))} className="bg-transparent text-xs font-black outline-none">
+                {VIDEO_ASPECTS.map((a) => <option key={a} value={a} className="bg-zinc-900">{a}</option>)}
               </select>
             </label>
-            <span className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-black flex items-center gap-1.5">⚙ {modelId === 'agnes' ? '720P HD' : resolution}</span>
+            <span aria-label="Tamanho real do vídeo" className="min-h-[48px] px-3 rounded-full border border-white/15 bg-[#101623] text-xs font-black flex items-center gap-1.5">⚙ {videoDimensions(modelId, resolution, aspect).label}{modelId === 'agnes' ? ' · 720P HD' : ` · ${resolution}`}</span>
           </div>
+{<p role="status" data-duracao-estimativa="duracao-maior-v477" className="text-[11px] text-zinc-400 leading-snug">{modelId === 'agnes'
+              ? `⏱ ${seconds}s na Agnes (nuvem, até 12s) — fila gratuita pode demorar minutos nas horas de pico.`
+              : videoNeedsStrongGpu(modelId, seconds)
+                ? `⚠️ ${seconds}s no ${model.name} precisa GPU forte (alugada, futuro) — na GPU grátis atual o limite é ${VIDEO_FREE_MAX_SECONDS[modelId]}s. O pedido fica guardado preparado; não finge gerar agora.`
+                : `⏱ ${seconds}s no ${model.name}: ${estimateVideoMinutes(modelId, seconds, resolution).label}.${seconds > 5 ? ' Mais segundos = mais frames e mais tempo de GPU.' : ''}${modelId === 'ecto-wan' ? ' Wan fica curto (2–5s) na GPU grátis de propósito: é o mais pesado; 8–15s fica preparado para a GPU forte.' : ''}`}</p>}
+          {modelId === 'agnes' && aspect === '9:16' && <p role="status" className="text-[11px] rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ 9:16 na Agnes tem defeito conhecido: pode vir rodado 90°. O 3:4 é o vertical seguro nela; nos outros modelos o 9:16 é normal.</p>}
           <button type="button" disabled={agnesBusy} onClick={() => void (modelId === 'agnes' ? generateAgnes() : addRequest())} className="min-h-[50px] w-full px-4 rounded-[18px] bg-lime-400 text-zinc-950 text-lg font-black flex items-center justify-center gap-2 disabled:opacity-50">
             <Sparkles className="w-5 h-5" /> {agnesBusy ? 'A gerar na Agnes…' : 'Gerar vídeo'}
           </button>
@@ -1014,12 +1109,12 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               <p className="text-xs font-black">☁️ Agnes (nuvem, grátis) — texto→vídeo 4–12s · 720P</p>
               <p className="text-[11px] text-zinc-300 leading-relaxed">Gera na nuvem da Agnes com a tua chave gratuita e volta sozinho à Biblioteca — sem Kaggle. {agnesKey?.trim() ? '✓ Chave guardada neste telemóvel.' : '⚠️ Sem chave: cola a tua chave gratuita em Definições (☰) → Chaves API. Sem chave, nada gera.'} Primeiro frame com a foto da @mia é fase 3; agora entram os traços de texto da personagem.</p>
               <label className="text-xs font-bold">Formato
-                <select value={agnesAspect} onChange={(e) => setAgnesAspect(e.target.value as AgnesAspect)} aria-label="Formato Agnes"
+                <select value={aspect} onChange={(e) => setAspect(normalizeVideoAspect(e.target.value))} aria-label="Formato Agnes"
                   className="mt-1 w-full min-h-[48px] rounded-xl bg-black/40 border border-white/10 px-3 text-base">
-                  {AGNES_ASPECTS.map((a) => <option key={a} value={a}>{a}{a === '3:4' ? ' vertical seguro (recomendado)' : a === '9:16' ? ' vertical — defeito de rotação conhecido' : ''}</option>)}
+                  {VIDEO_ASPECTS.map((a) => <option key={a} value={a}>{a}{a === '3:4' ? ' vertical seguro (recomendado)' : a === '9:16' ? ' vertical — defeito de rotação conhecido' : ''}</option>)}
                 </select>
               </label>
-              {agnesAspect === '9:16' && <p role="status" className="text-[11px] rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ 9:16 na Agnes tem defeito conhecido: pode vir rodado 90°. O 3:4 é o vertical seguro.</p>}
+              {aspect === '9:16' && <p role="status" className="text-[11px] rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2">⚠️ 9:16 na Agnes tem defeito conhecido: pode vir rodado 90°. O 3:4 é o vertical seguro.</p>}
               {agnesStatus && <p role="status" className="text-xs text-emerald-200 leading-relaxed">{agnesStatus}</p>}
               {agnesBusy && (
                 <button type="button" onClick={() => agnesAbortRef.current?.abort()} className={`${btn} bg-red-500/15 text-red-200`}>Cancelar pedido Agnes</button>
@@ -1207,6 +1302,7 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
               <article key={c.id} className={`rounded-3xl border bg-white/5 p-2.5 ${c.feedback === 'fixe' ? 'border-emerald-400/50' : c.feedback === 'nao-fixe' ? 'border-red-400/40' : 'border-white/10'}`}>
                 <video src={c.url} controls playsInline preload="metadata" className="w-full max-h-64 rounded-xl bg-black" />
                 <p className="text-xs font-bold mt-2">{c.title}</p>
+                {c.extendsClipId && <p className="text-[11px] text-lime-300">⏩ Cena {c.sceneNumber || 2} — continua «{c.extendFromTitle || 'clipe anterior'}» (cadeia ligada)</p>}
                 <p className="text-[11px] text-zinc-400">{videoModeOf(c) === 'frames' ? '🎞️ Frame → Frame' : videoModeOf(c) === 'imagem' ? '🖼️ Imagem → Vídeo' : '✍️ Texto → Vídeo'} · {videoModel(c.modelId).name} · {c.seconds}s{c.feedback ? ` · ${c.feedback === 'fixe' ? '👍 Fixe' : '👎 Não fixe'}` : ''} · {c.url.startsWith('data:') ? formatBytes(c.sizeBytes ?? 0) : 'link (sem memória)'}</p>
                 {(c.referenceName || referenceThumbFor(c, gallery)) && (
                   <p className="flex items-center gap-2 mt-1.5 text-[11px] text-zinc-400">
@@ -1220,6 +1316,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
                   <button type="button" aria-pressed={selected.includes(c.id)} onClick={() => toggleSel(c.id)} className={`${chip} ${selected.includes(c.id) ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}>{selected.includes(c.id) ? <CheckSquare className="w-4 h-4" /> : <Square className="w-4 h-4" />} Selecionar</button>
                   <button type="button" onClick={() => vote(c, 'fixe')} className={`${chip} ${c.feedback === 'fixe' ? 'bg-emerald-500 text-zinc-950' : 'bg-white/10'}`}><ThumbsUp className="w-4 h-4" /> Fixe</button>
                   <button type="button" onClick={() => vote(c, 'nao-fixe')} className={`${chip} ${c.feedback === 'nao-fixe' ? 'bg-red-500 text-white' : 'bg-white/10'}`}><ThumbsDown className="w-4 h-4" /> Não fixe</button>
+                  <button type="button" data-estender-botao="estender-video-v477" onClick={() => void startExtend(c)} className={`${chip} bg-lime-400 text-zinc-950 font-black`}>⏩ Estender</button>
+                  {c.extendsClipId && clips.some((x) => x.id === c.extendsClipId) && (
+                    <button type="button" disabled={!!joinBusy} onClick={() => void joinScenes(c)} className={`${chip} bg-violet-500/25 disabled:opacity-50`}>{joinBusy === c.id ? 'A juntar…' : '🎞️ Juntar cenas'}</button>
+                  )}
                   <button type="button" onClick={() => persistSeq([...sequence, c.id].slice(0, 40))} className={`${chip} bg-violet-500/20`}><ListVideo className="w-4 h-4" /> Sequência</button>
                   <button type="button" aria-label="Apagar clipe" onClick={() => {
                     const del = () => { persistClips(clips.filter((x) => x.id !== c.id)); persistSeq(sequence.filter((id) => id !== c.id)); };

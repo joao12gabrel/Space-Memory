@@ -49,25 +49,25 @@ export interface VideoModel {
 export const VIDEO_MODELS: VideoModel[] = [
   {
     id: 'ecto-wan', name: 'Ecto / Wan', engine: 'Motor Ecto (Apache 2.0) + Wan 2.1/2.2',
-    maxSeconds: 5, resolutions: ['480p', '720p'], fps: 16,
+    maxSeconds: 15, resolutions: ['480p', '720p'], fps: 16, // duracao-gpu-forte-v477 arquitetura até 15s
     license: 'Ecto e Wan Apache 2.0 (uso livre, comercial incluído)',
-    limits: 'Clipe curto (3–5s) por pedido; minutos de espera na GPU grátis; sessão Kaggle/Colab desliga ao fim de horas e a quota semanal acaba.',
+    limits: 'Curto de propósito (2–5s): o Wan é o mais pesado na GPU grátis e clipes longos estouram memória/tempo. Para mais segundos usa LTX, CogVideoX ou Agnes.', // duracao-maior-v477
     bestFor: 'Qualidade geral e imagem→vídeo com a mesma personagem.',
     repo: 'github.com/SVJSimplify/Ecto-Inference-Engine · Wan-Video/Wan2.2', imageToVideo: true,
   },
   {
     id: 'cogvideox-2b', name: 'CogVideoX-2B', engine: 'CogVideoX 2B (GPU pequena)',
-    maxSeconds: 6, resolutions: ['480p', '720p'], fps: 8,
+    maxSeconds: 15, resolutions: ['480p', '720p'], fps: 8, // duracao-gpu-forte-v477
     license: 'Pesos 2B Apache 2.0 (a versão 5B tem licença própria — não usamos)',
-    limits: 'Até ~6s a 720×480; corre em GPU pequena (4GB), mas é lento e o movimento é mais simples.',
+    limits: 'Até ~10s (8fps, mais frames = mais minutos de GPU); nativo 720×480, corre em GPU pequena, movimento mais simples.', // duracao-maior-v477
     bestFor: 'Testes rápidos e leves de texto→vídeo quando a GPU grátis é fraca (2B não faz imagem→vídeo).',
     repo: 'github.com/zai-org/CogVideo', imageToVideo: false,
   },
   {
     id: 'ltx-video', name: 'LTX-Video', engine: 'LTX-Video (rápido)',
-    maxSeconds: 5, resolutions: ['480p', '720p'], fps: 24,
+    maxSeconds: 15, resolutions: ['480p', '720p'], fps: 24, // duracao-gpu-forte-v477
     license: 'Código Apache 2.0; pesos com licença comunitária (grátis abaixo do limite de receita indicado)',
-    limits: 'Clipe curto (até ~5s); rápido a gerar, mas qualidade/consistência variáveis; confirmar licença da versão usada.',
+    limits: 'Até ~10s a 24fps (240 frames — demora mais na GPU grátis); 5s é o rápido provado. Qualidade/consistência variáveis.', // duracao-maior-v477
     bestFor: 'Iterar depressa: várias tentativas do mesmo prompt.',
     repo: 'github.com/Lightricks/LTX-Video', imageToVideo: true,
   },
@@ -82,6 +82,83 @@ export const VIDEO_MODELS: VideoModel[] = [
 ];
 export const videoModel = (id: VideoModelId): VideoModel =>
   VIDEO_MODELS.find((m) => m.id === id) || VIDEO_MODELS[0];
+
+/** formato-todos-modelos-v477: perspetiva do vídeo igual em TODOS os
+ *  modelos (Joao: Agnes tinha 16:9, LTX/Wan/CogVideoX não tinham).
+ *  9:16 primeiro — é o formato dele. Tamanho real honesto por modelo:
+ *  cada motor tem limites (CogVideoX-2B nativo 720×480; LTX múltiplos
+ *  de 32; Wan 480×832 vertical provado; Agnes 720P). */
+export const VIDEO_ASPECTS = ['9:16', '3:4', '1:1', '16:9'] as const;
+export type VideoAspect = typeof VIDEO_ASPECTS[number];
+export const VIDEO_DEFAULT_ASPECT: VideoAspect = '9:16';
+export const normalizeVideoAspect = (v: unknown): VideoAspect =>
+  (VIDEO_ASPECTS as readonly string[]).includes(String(v)) ? v as VideoAspect : VIDEO_DEFAULT_ASPECT;
+export function videoDimensions(modelId: VideoModelId, resolution: string, aspect?: VideoAspect): { width: number; height: number; label: string } {
+  const a = normalizeVideoAspect(aspect);
+  const table: Record<string, Record<VideoAspect, [number, number]>> = {
+    agnes: { '9:16': [720, 1280], '3:4': [720, 960], '1:1': [720, 720], '16:9': [1280, 720] },
+    'cogvideox-2b': { '9:16': [272, 480], '3:4': [368, 480], '1:1': [480, 480], '16:9': [720, 480] },
+    'ltx-video-720p': { '9:16': [704, 1248], '3:4': [704, 960], '1:1': [704, 704], '16:9': [1248, 704] },
+    'ecto-wan-720p': { '9:16': [720, 1280], '3:4': [720, 960], '1:1': [720, 720], '16:9': [1280, 720] },
+    kaggle480: { '9:16': [480, 832], '3:4': [480, 640], '1:1': [480, 480], '16:9': [832, 480] },
+  };
+  const key = modelId === 'agnes' ? 'agnes'
+    : modelId === 'cogvideox-2b' ? 'cogvideox-2b'
+    : resolution === '720p' ? `${modelId}-720p` : 'kaggle480';
+  const [width, height] = table[key][a];
+  return { width, height, label: `${width}×${height}` };
+}
+/** duracao-maior-v477: durações honestas por modelo (Joao pediu >5s).
+ *  Agnes até 12s (limite dela); LTX/CogVideoX até 10s com mais frames
+ *  e mais tempo de GPU; Wan fica curto 2–5s (pesado na GPU grátis).
+ *  Nunca 15s onde o modelo/GPU não aguenta. */
+export const VIDEO_DURATIONS: Record<VideoModelId, number[]> = {
+  agnes: [4, 5, 6, 8, 10, 12],
+  'ltx-video': [4, 5, 6, 8, 10, 15],
+  'cogvideox-2b': [4, 5, 6, 8, 10, 15],
+  'ecto-wan': [2, 4, 5, 8, 10, 15],
+};
+/** Limite honesto HOJE na GPU grátis; acima disto a UI marca
+ *  «precisa GPU forte» (preparado para a GPU alugada futura) e não
+ *  finge que gera agora. Agnes 12s já é real na nuvem. */
+export const VIDEO_FREE_MAX_SECONDS: Record<VideoModelId, number> = {
+  agnes: 12, 'ltx-video': 10, 'cogvideox-2b': 10, 'ecto-wan': 5,
+};
+export const videoNeedsStrongGpu = (modelId: VideoModelId, seconds: number): boolean =>
+  seconds > VIDEO_FREE_MAX_SECONDS[modelId];
+export function validateVideoDurationsV477(): boolean {
+  return VIDEO_DURATIONS.agnes.at(-1) === 12
+    && VIDEO_DURATIONS['ltx-video'].includes(15) && VIDEO_DURATIONS['cogvideox-2b'].includes(15)
+    && VIDEO_DURATIONS['ecto-wan'].at(-1) === 15
+    && clampSeconds('ltx-video', 99) === 15 && clampSeconds('agnes', 99) === 12
+    && videoNeedsStrongGpu('ltx-video', 15) && !videoNeedsStrongGpu('ltx-video', 10)
+    && videoNeedsStrongGpu('ecto-wan', 8) && !videoNeedsStrongGpu('ecto-wan', 5)
+    && !videoNeedsStrongGpu('agnes', 12);
+}
+export function validateExtendVideoV477(): boolean {
+  const req: VideoRequest = { id: 'e2', modelId: 'ltx-video', mode: 'imagem', prompt: 'continua a dançar',
+    seconds: 5, resolution: '480p', aspect: '9:16', status: 'fila', createdAt: 0,
+    extendsClipId: 'clip_cena1', sceneNumber: 2, extendFromTitle: 'Dança cena 1' };
+  const pkg = JSON.parse(videoRequestPackage(req));
+  return pkg.extensao?.deClipe === 'clip_cena1' && pkg.extensao?.cena === 2
+    && String(pkg.extensao?.uso).includes('sem regenerar')
+    && videoRequestNotebook(req).includes('extensao');
+}
+export function validateVideoAspectV477(): boolean {
+  const reqs = (['agnes', 'ltx-video', 'ecto-wan', 'cogvideox-2b'] as VideoModelId[]).map((modelId) => {
+    const req: VideoRequest = { id: 'f', modelId, mode: 'texto', prompt: 'gato', seconds: 5,
+      resolution: modelId === 'agnes' ? '720P' : '480p', aspect: '9:16', status: 'fila', createdAt: 0 };
+    return { req, pkg: JSON.parse(videoRequestPackage(req)), nb: videoRequestNotebook(req) };
+  });
+  return VIDEO_ASPECTS[0] === '9:16' && VIDEO_ASPECTS.length === 4
+    && videoDimensions('ltx-video', '480p', '9:16').label === '480×832'
+    && videoDimensions('ecto-wan', '480p', '1:1').label === '480×480'
+    && videoDimensions('cogvideox-2b', '720p', '16:9').label === '720×480'
+    && videoDimensions('agnes', '720P', '9:16').label === '720×1280'
+    && reqs.every(({ pkg, nb }) => pkg.formato === '9:16' && pkg.largura > 0 && pkg.altura > pkg.largura
+      && nb.includes('formato') && nb.includes('height=') && nb.includes('width='))
+    && normalizeVideoDraft({ aspect: 'lixo' as VideoAspect }).aspect === '9:16';
+}
 
 /** v376 concorrência mobile (pesquisa 2026-12-17, space-memory-video/
  *  CONCORRENCIA.md): concorrentes cobram créditos/marca de água/filas
@@ -191,7 +268,7 @@ export interface VideoFrameRef { name: string; thumb?: string; handle?: string }
 export interface VideoCharacterRef { handle: string; name: string; roles: string[] } // biblioteca-personagens-fotos-v475 origem
 export interface VideoRequest {
   id: string; modelId: VideoModelId; prompt: string; negative?: string; mode?: VideoMode;
-  seconds: number; resolution: string; referenceName?: string;
+  seconds: number; resolution: string; aspect?: VideoAspect; referenceName?: string; // formato-todos-modelos-v477
   // v360: foto da referência na fila — id da Galeria + miniatura leve
   // (nunca a imagem inteira, para não carregar a memória do telemóvel).
   referenceId?: string; referenceThumb?: string;
@@ -199,10 +276,11 @@ export interface VideoRequest {
   characterRefs?: VideoCharacterRef[]; // biblioteca-personagens-fotos-v475
   frameStart?: VideoFrameRef; frameEnd?: VideoFrameRef; // videos-flow-frame-frame-v475
   referenceVideo?: { name: string; handle?: string }; // videos-flow-video-referencia-v475 vídeo de referência (estilo/movimento)
+  extendsClipId?: string; sceneNumber?: number; extendFromTitle?: string; // estender-video-v477 Auto Extend
 }
 export interface VideoClip {
   id: string; title: string; modelId: VideoModelId; prompt: string; mode?: VideoMode;
-  url: string; seconds: number; createdAt: number;
+  url: string; seconds: number; createdAt: number; aspect?: VideoAspect; // formato-todos-modelos-v477
   feedback?: 'fixe' | 'nao-fixe'; feedbackNote?: string;
   // v360: referência que gerou o clipe + tamanho local (0 = só link).
   referenceId?: string; referenceName?: string; referenceThumb?: string;
@@ -213,6 +291,7 @@ export interface VideoClip {
   characterRefs?: VideoCharacterRef[]; // biblioteca-personagens-fotos-v475
   frameStart?: VideoFrameRef; frameEnd?: VideoFrameRef; // videos-flow-frame-frame-v475
   referenceVideo?: { name: string; handle?: string }; // videos-flow-video-referencia-v475 vídeo de referência (estilo/movimento)
+  extendsClipId?: string; sceneNumber?: number; extendFromTitle?: string; // estender-video-v477 cadeia cena 1 → cena 2
 }
 const REQ_KEY = 'sm_video_requests_v357';
 const CLIP_KEY = 'sm_video_clips_v357';
@@ -241,10 +320,11 @@ export function videoRequestPackage(req: VideoRequest): string {
     tipo: 'space-memory-pedido-video', gerador: SPACE_MEMORY_VIDEO.nome, versao: 381, pipeline: SPACE_MEMORY_VIDEO.pipeline.map((x) => x.label), modo: videoModeOf(req) === 'frames' ? 'frame-para-frame' : videoModeOf(req) === 'imagem' ? 'imagem-para-video' : 'texto-para-video',
     frameInicial: req.frameStart ? { nome: req.frameStart.name, personagem: req.frameStart.handle || null } : null, // videos-flow-frame-frame-v475
     frameFinal: req.frameEnd ? { nome: req.frameEnd.name, personagem: req.frameEnd.handle || null } : null,
+    extensao: req.extendsClipId ? { deClipe: req.extendsClipId, deTitulo: req.extendFromTitle || null, cena: req.sceneNumber || 2, uso: 'último frame do clipe anterior como frame inicial; gerar só a cena nova, sem regenerar a anterior' } : null, // estender-video-v477
     videoReferencia: req.referenceVideo ? { nome: req.referenceVideo.name, handle: req.referenceVideo.handle || null, uso: 'copiar estilo/movimento desta referência' } : null, // videos-flow-video-referencia-v475
     modelo: m.name, motor: m.engine, repo: m.repo, licenca: m.license,
     prompt: req.prompt, negativo: req.negative || '', personagens: req.characterRefs || [], // biblioteca-personagens-fotos-v475 origem (sem fotos no pacote)
-    segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, fps: m.fps,
+    segundos: clampSeconds(req.modelId, req.seconds), resolucao: req.resolution, formato: normalizeVideoAspect(req.aspect), largura: videoDimensions(req.modelId, req.resolution, req.aspect).width, altura: videoDimensions(req.modelId, req.resolution, req.aspect).height, tamanhoReal: videoDimensions(req.modelId, req.resolution, req.aspect).label, precisaGpuForte: videoNeedsStrongGpu(req.modelId, clampSeconds(req.modelId, req.seconds)), fps: m.fps, // formato-todos-modelos-v477
     preset: videoPreset(req.preset).id, passos: videoPreset(req.preset).steps, estimativa: videoPreset(req.preset).estimativa,
     imagemReferencia: videoModeOf(req) === 'imagem' ? (req.referenceName || 'referencia.jpg') : null,
     destino: 'Kaggle/Colab (GPU grátis) — gerar fora do telemóvel e devolver o clipe para validar na app',
@@ -316,41 +396,41 @@ function videoPedidoCode(req:VideoRequest):string{
   const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds);
   const code=[
     '# 🎬 Space Memory Video — o nosso gerador (v374)','import json, torch','print("🎬 Space Memory Video — a gerar na GPU aberta; no fim o clipe volta à Biblioteca da app.")',
-    `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,fps:m.fps,referencia:req.referenceName||null,modo:videoModeOf(req)}))})`,
+    `PEDIDO = json.loads(${JSON.stringify(JSON.stringify({modelo:m.name,prompt:req.prompt,negativo:req.negative||'',segundos:secs,resolucao:req.resolution,formato:normalizeVideoAspect(req.aspect),largura:videoDimensions(req.modelId,req.resolution,req.aspect).width,altura:videoDimensions(req.modelId,req.resolution,req.aspect).height,precisaGpuForte:videoNeedsStrongGpu(req.modelId,secs),extensao:req.extendsClipId?{deClipe:req.extendsClipId,cena:req.sceneNumber||2,uso:'ultimo frame como frame inicial'}:null,fps:m.fps,referencia:req.referenceName||null,modo:videoModeOf(req)}))})`,
     'print(PEDIDO)','print("GPU:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "SEM GPU — ativa GPU grátis nas definições do notebook")',
   ].join('\n');
   return code;
 }
 function videoGenCode(req:VideoRequest, outFile='clipe.mp4'):string{
   const m=videoModel(req.modelId); const secs=clampSeconds(req.modelId,req.seconds); const steps=videoPreset(req.preset).steps;
-  const frames=Math.max(17,Math.round(secs*m.fps));
+  const frames=Math.max(17,Math.round(secs*m.fps)); const dims=videoDimensions(req.modelId,req.resolution,req.aspect); // formato-todos-modelos-v477
   const isImage = videoModeOf(req)==='imagem';
   const genImage = req.modelId==='ltx-video'
     ? ['from diffusers import LTXImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
        'pipe = LTXImageToVideoPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula',
        'img = load_image("referencia.jpg")',
-       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
+       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, height=${dims.height}, width=${dims.width}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanImageToVideoPipeline','from diffusers.utils import export_to_video, load_image',
        'pipe = WanImageToVideoPipeline.from_pretrained("Wan-AI/Wan2.1-I2V-14B-480P-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
        '# Carrega a tua foto como referencia.jpg nesta sessão antes desta célula (modelo pesado: pode pedir GPU forte)',
        'img = load_image("referencia.jpg")',
-       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
+       `frames = pipe(image=img, prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, height=${dims.height}, width=${dims.width}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n');
   const genText = req.modelId==='cogvideox-2b'
     ? ['from diffusers import CogVideoXPipeline','from diffusers.utils import export_to_video',
        'pipe = CogVideoXPipeline.from_pretrained("THUDM/CogVideoX-2b", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
-       `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=${steps}, num_frames=${frames}, guidance_scale=6).frames[0]`,
+       `frames = pipe(prompt=PEDIDO["prompt"], num_videos_per_prompt=1, num_inference_steps=${steps}, num_frames=${frames}, height=${dims.height}, width=${dims.width}, guidance_scale=6).frames[0]`,
        `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n')
     : req.modelId==='ltx-video'
     ? ['from diffusers import LTXPipeline','from diffusers.utils import export_to_video',
        'pipe = LTXPipeline.from_pretrained("Lightricks/LTX-Video", torch_dtype=torch.bfloat16)\npipe.enable_model_cpu_offload()',
-       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
+       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "worst quality, deformed", num_frames=${frames}, height=${dims.height}, width=${dims.width}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n')
     : ['from diffusers import WanPipeline','from diffusers.utils import export_to_video',
        'pipe = WanPipeline.from_pretrained("Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16)\npipe.enable_model_cpu_offload()',
-       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, num_inference_steps=${steps}).frames[0]`,
+       `frames = pipe(prompt=PEDIDO["prompt"], negative_prompt=PEDIDO["negativo"] or "blurry, deformed", num_frames=${frames}, height=${dims.height}, width=${dims.width}, num_inference_steps=${steps}).frames[0]`,
        `export_to_video(frames, "${outFile}", fps=${m.fps})`].join('\n');
   const thumbB64 = isImage && req.referenceThumb?.startsWith('data:') ? req.referenceThumb.split(',')[1] : '';
   const embedPhoto = thumbB64 ? ['import base64',`open("referencia.jpg","wb").write(base64.b64decode("${thumbB64}"))`,'print("referencia.jpg pronta (foto do pedido embutida)")'].join('\n')+'\n' : '';
@@ -804,10 +884,10 @@ export function videoStageState(o: { hasPhoto: boolean; prompt: string; requests
 }
 /** Formulário do estúdio persistente (não se perde ao sair/recarregar). */
 export interface VideoDraft { modelId: VideoModelId; mode: VideoMode; prompt: string; negative: string; preset?: VideoPresetId;
-  seconds: number; resolution: string; referenceId: string; ownPhotoName?: string; ownPhotoUrl?: string }
+  seconds: number; resolution: string; aspect?: VideoAspect; referenceId: string; ownPhotoName?: string; ownPhotoUrl?: string } // formato-todos-modelos-v477
 const DRAFT_KEY = 'sm_video_draft_v371';
 export const VIDEO_DRAFT_DEFAULT: VideoDraft = { modelId: 'ecto-wan', mode: 'texto', prompt: '', preset: 'equilibrado',
-  negative: '', seconds: 5, resolution: '720p', referenceId: '' };
+  negative: '', seconds: 5, resolution: '720p', aspect: VIDEO_DEFAULT_ASPECT, referenceId: '' };
 export function normalizeVideoDraft(v: Partial<VideoDraft> | null | undefined): VideoDraft {
   const d = { ...VIDEO_DRAFT_DEFAULT, ...(v || {}) };
   if (!VIDEO_MODELS.some((m) => m.id === d.modelId)) d.modelId = 'ecto-wan';
@@ -815,6 +895,7 @@ export function normalizeVideoDraft(v: Partial<VideoDraft> | null | undefined): 
   d.preset = videoPreset(d.preset).id;
   d.seconds = clampSeconds(d.modelId, Number(d.seconds) || 5);
   if (!videoModel(d.modelId).resolutions.includes(d.resolution)) d.resolution = videoModel(d.modelId).resolutions[0];
+  d.aspect = normalizeVideoAspect(d.aspect); // formato-todos-modelos-v477
   d.prompt = String(d.prompt || '').slice(0, 2000); d.negative = String(d.negative || '').slice(0, 500);
   d.referenceId = String(d.referenceId || '');
   // foto própria só persiste se leve (miniatura); nunca encher o telemóvel
