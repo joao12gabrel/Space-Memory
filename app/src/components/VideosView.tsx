@@ -21,6 +21,8 @@ import { VIDEO_NOTIFICATIONS, estimateVideoMinutes, notifyVideo, requestVideoNot
 import { loadCharacters, saveCharacters, expandCharacterMentions, applyCharacterFragment, CHARACTERS_EVENT, CHARACTERS_PHOTOS_EVENT, loadCharacterPhotos, primaryReference, referenceImageUrl, referenceRoleLabel, mentionOrigin, toggleMentionInPrompt, promptHasMention, handleFromName, addNamedPhotoCharacter, importCharacterPhoto } from '../services/charactersV475'; // personagens-opsis-leve-v475 + biblioteca-personagens-fotos-v475 + videos-flow-biblioteca-v475
 import { clampAgnesSeconds, generateAgnesVideo } from '../services/agnesVideo'; // formato-todos-modelos-v477 formato unificado // agnes-video-nuvem-v475
 import { VIDEO_INBOX_NOTE, VIDEO_INBOX_SETUP, blobToDataUrl, deleteVideoInboxClip, fetchVideoInboxClip, inboxItemToClip, listVideoInbox, planInboxImport, videoInboxConfigured, type VideoInboxConfig } from '../services/videoInbox'; // video-recetor-automatico-v372
+import { CincoBlocosPanel } from './CincoBlocosPanel'; // cinco-blocos-v478
+import { cincoTool, loadCincoRequests, saveCincoRequests, type CincoToolId } from '../services/cincoBlocosV478'; // cinco-blocos-v478 acabamento por clipe
 
 // videos-limpo-v476: abaixo do Estudio so o essencial visivel
 // (Rascunhos/Biblioteca compactos + estado honesto); paineis longos
@@ -536,6 +538,16 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
     reader.onload = () => addClip(String(reader.result || ''), file.name.replace(/\.[^.]+$/, ''), file.size);
     reader.readAsDataURL(file);
   };
+  // cinco-blocos-v478 acabamento por clipe: pedido Kaggle honesto,
+  // resultado volta como clipe novo ligado ao original.
+  const finishClip = (clip: VideoClip, tool: CincoToolId) => {
+    const req = { id: `cinco_${Date.now()}`, tool, status: 'fila' as const, createdAt: Date.now(),
+      title: `${cincoTool(tool).nome}: ${clip.title}`, clipId: clip.id, clipTitle: clip.title };
+    saveCincoRequests([req, ...loadCincoRequests()]);
+    window.dispatchEvent(new Event('sm-cinco-pedidos-v478'));
+    setMsg(`${cincoTool(tool).bloco} «${clip.title}» guardado na fila das ferramentas — ainda não gerou. Corre o notebook no Kaggle grátis (${cincoTool(tool).tempoEstimado}) e o resultado volta como clipe novo ligado ao original.`);
+    document.querySelector('[data-cinco-blocos]')?.scrollIntoView({ block: 'center' });
+  };
   const vote = (clip: VideoClip, v: 'fixe' | 'nao-fixe') => {
     persistClips(clips.map((c) => c.id === clip.id ? { ...c, feedback: v } : c));
     onFeedback?.(clip, v);
@@ -634,6 +646,10 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
         <p className="sr-only">{area === 'rascunhos'
           ? 'Rascunhos: pedidos e fila à espera de gerar no Kaggle/Colab.'
           : 'Biblioteca: vídeos gerados guardados dentro da app — seleciona, valida Fixe/Não fixe e treina sem gastar Google nem sistema externo.'}</p>
+
+        <CincoBlocosPanel personagens={characters.map((c) => c.handle)}
+          videosReferencia={videoRefs.map((r) => r.handle)}
+          clips={clips.map((c) => ({ id: c.id, title: c.title, url: c.url, seconds: c.seconds }))} onMsg={setMsg} />
 
         <details data-videos-limpo="videos-limpo-v476" className="order-[41] rounded-2xl border border-white/10 bg-white/[0.03] px-3">
           <summary className="min-h-[52px] flex items-center gap-2 text-sm font-black cursor-pointer list-none">📥 Recetor automático — o clipe volta sozinho</summary>
@@ -1320,6 +1336,11 @@ export function VideosView({ gallery, onFeedback, onImprovePrompt, inbox, agnesK
                   {c.extendsClipId && clips.some((x) => x.id === c.extendsClipId) && (
                     <button type="button" disabled={!!joinBusy} onClick={() => void joinScenes(c)} className={`${chip} bg-violet-500/25 disabled:opacity-50`}>{joinBusy === c.id ? 'A juntar…' : '🎞️ Juntar cenas'}</button>
                   )}
+                  <a href={c.url} download={`${c.title.slice(0, 40) || 'clipe'}.mp4`} className={`${chip} bg-white/10`}>⬇ Descarregar</a>
+                  <button type="button" onClick={() => { const share = navigator.share?.bind(navigator); if (share) void share({ title: c.title, text: c.prompt, url: c.url.startsWith('http') ? c.url : undefined }).catch(() => {}); else { void navigator.clipboard?.writeText(c.url.startsWith('http') ? c.url : c.title); setMsg('📋 Sem partilha neste browser — copiei o link/título. Descarrega o clipe para partilhar o ficheiro.'); } }} className={`${chip} bg-white/10`}>↗ Partilhar</button>
+                  <button type="button" data-acabamento-botao="cinco-blocos-v478" onClick={() => finishClip(c, 'melhorar-qualidade')} className={`${chip} bg-lime-400/20 text-lime-200`}>✨ Melhorar qualidade</button>
+                  <button type="button" data-acabamento-botao="cinco-blocos-v478" onClick={() => finishClip(c, 'legendas')} className={`${chip} bg-white/10`}>💬 Legendas</button>
+                  <button type="button" data-acabamento-botao="cinco-blocos-v478" onClick={() => finishClip(c, 'remover-fundo')} className={`${chip} bg-white/10`}>🪄 Remover fundo</button>
                   <button type="button" onClick={() => persistSeq([...sequence, c.id].slice(0, 40))} className={`${chip} bg-violet-500/20`}><ListVideo className="w-4 h-4" /> Sequência</button>
                   <button type="button" aria-label="Apagar clipe" onClick={() => {
                     const del = () => { persistClips(clips.filter((x) => x.id !== c.id)); persistSeq(sequence.filter((id) => id !== c.id)); };

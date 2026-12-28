@@ -206,6 +206,22 @@ export function validateMessage(raw: unknown, idx = 0): ChatMessage | null {
       ? { vote: raw.feedback.vote, note: asStr(raw.feedback.note, 1000) || undefined, savedAt: asNum(raw.feedback.savedAt, Date.now()) } : undefined,
     suggestions: asStrArray(raw.suggestions, 8, 240).length ? asStrArray(raw.suggestions, 8, 240) : undefined,
     generatedImage,
+    // chat-audio-v478/chat-video-estudio-v478 cartoes validados campo a campo
+    generatedAudio: isRecord(raw.generatedAudio) && (raw.generatedAudio.kind==='musica'||raw.generatedAudio.kind==='narracao') ? {
+      id: asId(raw.generatedAudio.id, `audio_${idx}`), kind: raw.generatedAudio.kind,
+      title: asStr(raw.generatedAudio.title, 500), motor: asStr(raw.generatedAudio.motor, 120),
+      licenca: asStr(raw.generatedAudio.licenca, 60),
+      state: raw.generatedAudio.state==='pronto' ? 'pronto' as const : 'fila' as const,
+      requestId: asStr(raw.generatedAudio.requestId, 120) || undefined,
+      url: typeof raw.generatedAudio.url==='string' && raw.generatedAudio.url.startsWith('data:audio') ? raw.generatedAudio.url : undefined,
+    } : undefined,
+    generatedVideo: isRecord(raw.generatedVideo) ? {
+      id: asId(raw.generatedVideo.id, `video_${idx}`), title: asStr(raw.generatedVideo.title, 500),
+      modelId: asStr(raw.generatedVideo.modelId, 60), seconds: asNum(raw.generatedVideo.seconds, 0),
+      aspect: asStr(raw.generatedVideo.aspect, 20) || '9:16',
+      requestId: asStr(raw.generatedVideo.requestId, 120) || undefined,
+      url: typeof raw.generatedVideo.url==='string' && raw.generatedVideo.url.startsWith('data:video') ? raw.generatedVideo.url : undefined,
+    } : undefined,
   };
 }
 export function validateProjects(input: unknown): Project[] {

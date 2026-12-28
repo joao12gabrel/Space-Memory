@@ -139,6 +139,22 @@ export interface ChatMessage {
     queueRequestId?: string; engine?: 'flux'|'kaggle'|'ambas'; // chat-imagem-obrigatoria-v428 SDXL pendente no chat
     candidates?: Array<{ id: string; url: string; prompt: string; provider: string; width: number; height: number; licensedFallback?: boolean; saved?: boolean; best?: boolean; reason?: string; tags?: string[]; validation?: { status: 'matches' | 'mismatch' | 'unverified'; score?: number; missing: string[]; note: string; at: number } }>; // v340
   };
+  // chat-audio-v478: musica/narracao pedida no chat, cartao de audio
+  generatedAudio?: {
+    id: string;
+    kind: 'musica' | 'narracao';
+    title: string;
+    motor: string;
+    licenca: string;
+    state: 'fila' | 'pronto';
+    requestId?: string;
+    url?: string;
+  };
+  // chat-video-estudio-v478: video pedido no chat, cartao na conversa
+  generatedVideo?: {
+    id: string; title: string; modelId: string; seconds: number;
+    aspect: string; requestId?: string; url?: string;
+  };
   projectAction?: {
     projectId: string;
     projectName: string;

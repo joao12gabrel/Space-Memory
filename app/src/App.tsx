@@ -26,7 +26,10 @@ import { hasAnyChatKeyV465, NO_KEY_CHAT_MESSAGE_V465 } from './services/coherenc
 import { buildVideoFeedbackPrompt, isVideoFeedbackRequest } from './services/videoFeedback'; // feedback-video-chat-v429
 import { importImageInbox } from './services/imageInbox'; // chat-imagem-obrigatoria-v428 chegada SDXL à bolha do chat
 import { learnedPromptRules } from './services/localLightImage'; // v404 só regras aprendidas; sem Leve
-import { chatVideoReply, createChatVideoDraft, makeChatReferenceThumb, parseChatVideoRequest } from './services/chatVideoRequest'; // v363 vídeo no chat
+import { chatVideoReply, createChatVideoDraft, createVideoPlanRequests, loadPendingVideoPlan, loadVideoPrefs, makeChatReferenceThumb, parseChatVideoRequest, planScenes, savePendingVideoPlan, saveVideoPrefs, videoPlanReply, type PendingVideoPlan } from './services/chatVideoRequest'; // v363 vídeo no chat + chat-video-plano-v478
+import { chatAudioReply, parseChatAudioRequest } from './services/chatAudioV478'; // chat-audio-v478 musica/voz no chat
+import { chatEditReply, createChatEditRequest, parseChatEditCommand } from './services/chatEditV478'; // chat-edicao-v478
+import { loadCincoRequests, saveCincoRequests } from './services/cincoBlocosV478'; // cinco-blocos-v478 mesma fila
 import { GAME_CHAT_ROUTES_ENABLED, isGameResidueRequest, noGameResidueReply, NO_GAME_RESIDUE_SUGGESTIONS } from './services/noGameResidue'; // v388 chat sem rotas de jogo
 import { applyGame3DChatCommand, GAME3D_HELP, parseGame3DChatCommand } from './services/game3d'; // jogo-3d-chat-preview-v188
 import { addGlbToProject, applyGameStudioAiCommand, attachGlbSource, parseGameStudioAiCommand } from './services/gameStudioAi'; // glb-datasets-gamestudio-ai-v198 threejs-glb-texturas-skinning-v208
@@ -1669,13 +1672,118 @@ export default function App() {
       return;
     }
 
+    // chat-edicao-v478: edicao pedida no chat -> pedido de acabamento
+    const chatEdit = localCmdsEnabled ? parseChatEditCommand(text) : null;
+    if (chatEdit) {
+      const { request, clipTitle, error } = createChatEditRequest(chatEdit, text);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Edição · chat',
+        content: request && clipTitle ? chatEditReply(chatEdit, clipTitle) : `✂️ Não criei o pedido de edição: ${error}`,
+        generatedVideo: request && clipTitle ? { id: request.id, title: request.title, modelId: 'ltx-video', seconds: 0, aspect: '9:16', requestId: request.id } : undefined,
+        suggestions: ['põe legendas neste vídeo', 'melhora a qualidade do clipe'],
+      }]);
+      return;
+    }
+
+    // chat-audio-v478: musica/narracao pedida no chat cria pedido na
+    // mesma fila Cinco Blocos (ACE-Step/Kokoro Kaggle gratis) e cartao
+    // de audio na conversa — honesto, ainda nao gerou.
+    const chatAudio = localCmdsEnabled ? parseChatAudioRequest(text) : null;
+    if (chatAudio) {
+      const reqId = `cinco_${Date.now()}`;
+      saveCincoRequests([{
+        id: reqId, tool: chatAudio.kind === 'musica' ? 'musica' : 'voz',
+        title: chatAudio.kind === 'musica' ? `Música: ${chatAudio.prompt.slice(0, 50)}` : `Voz: ${chatAudio.texto.slice(0, 50)}`,
+        prompt: chatAudio.prompt || undefined, texto: chatAudio.texto || undefined,
+        vozMotor: chatAudio.kind === 'narracao' ? 'kokoro' : undefined,
+        segundos: chatAudio.kind === 'musica' ? chatAudio.segundos : undefined,
+        status: 'fila', createdAt: Date.now(),
+      }, ...loadCincoRequests()]);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: chatAudio.kind === 'musica' ? 'Música · ACE-Step (MIT)' : 'Voz · Kokoro (Apache-2.0)',
+        content: chatAudioReply(chatAudio),
+        generatedAudio: {
+          id: reqId, kind: chatAudio.kind, state: 'fila', requestId: reqId,
+          title: chatAudio.kind === 'musica' ? chatAudio.prompt : chatAudio.texto,
+          motor: chatAudio.kind === 'musica' ? 'ACE-Step 1.5' : 'Kokoro-82M',
+          licenca: chatAudio.kind === 'musica' ? 'MIT' : 'Apache-2.0',
+        },
+        suggestions: ['cria uma música pop alegre de 30 segundos', 'abre a aba Vídeos'],
+      }]);
+      return;
+    }
+
     // v363: pedido de vídeo no chat principal cria rascunho na aba
     // Vídeos (texto→vídeo ou imagem→vídeo com foto anexada), estado
     // honesto ainda-não-gerado + próximo passo Kaggle/Colab.
+    // chat-video-plano-v478: resposta aos botoes de formato/duracao/modelo
+    const pendingVideoPlan478 = localCmdsEnabled ? loadPendingVideoPlan() : null;
+    if (pendingVideoPlan478 && /^(9:16|1:1|16:9|3:4|10 segundos|30 segundos|60 segundos|LTX|Wan|Agnes|CogVideoX)\b/i.test(text.trim())) {
+      const plan: PendingVideoPlan = { ...pendingVideoPlan478 };
+      const t = text.trim();
+      if (/^9:16/.test(t)) plan.aspect = '9:16'; else if (/^1:1/.test(t)) plan.aspect = '1:1';
+      else if (/^16:9/.test(t)) plan.aspect = '16:9'; else if (/^3:4/.test(t)) plan.aspect = '3:4';
+      else if (/^\d+ segundos/.test(t)) plan.totalSeconds = Number(t.match(/\d+/)![0]);
+      else if (/^LTX/i.test(t)) plan.modelId = 'ltx-video'; else if (/^Wan/i.test(t)) plan.modelId = 'ecto-wan';
+      else if (/^Agnes/i.test(t)) plan.modelId = 'agnes'; else if (/^CogVideoX/i.test(t)) plan.modelId = 'cogvideox-2b';
+      const prefs = loadVideoPrefs();
+      if (!plan.aspect && prefs.aspect) plan.aspect = prefs.aspect;
+      if (!plan.modelId && prefs.modelId) plan.modelId = prefs.modelId;
+      const falta = !plan.aspect ? { q: 'Qual formato queres? (guardo como tua preferência para redes sociais)', opts: ['9:16 vertical', '1:1 quadrado', '16:9 horizontal'] }
+        : !plan.modelId ? { q: 'Qual modelo? (guardo como tua preferência)', opts: ['LTX', 'Agnes', 'Wan', 'CogVideoX'] } : null;
+      if (falta) {
+        savePendingVideoPlan(plan);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Vídeo · plano no chat', content: videoPlanReply(plan, falta.q), suggestions: falta.opts,
+        }]);
+        return;
+      }
+      const reqs = createVideoPlanRequests(plan);
+      mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+        id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+        providerLabel: 'Vídeo · plano no chat',
+        content: videoPlanReply(plan, `✅ ${reqs.length} pedido(s) em cadeia guardados no Estúdio/Biblioteca (${plan.aspect}, ${plan.modelId}). Preferências guardadas para os próximos pedidos. Estado honesto: na fila, ainda não gerou — corre os notebooks cena a cena.`),
+        generatedVideo: { id: reqs[0].id, title: reqs[0].prompt, modelId: reqs[0].modelId, seconds: plan.totalSeconds, aspect: plan.aspect || '9:16', requestId: reqs[0].id },
+        suggestions: ['abre a aba Vídeos'],
+      }]);
+      return;
+    }
     const chatVideoDraft = localCmdsEnabled
       ? parseChatVideoRequest(text, { hasImageAttachment: attachments.some((a) => a.kind === 'image' && a.dataUrl) })
       : null;
     if (chatVideoDraft) {
+      // chat-video-plano-v478: longo ou sem formato/modelo -> plano + pergunta
+      const prefs = loadVideoPrefs();
+      const aspect = chatVideoDraft.aspectExplicit ? chatVideoDraft.aspect : prefs.aspect;
+      const modelId = chatVideoDraft.modelExplicit ? chatVideoDraft.modelId : prefs.modelId;
+      const longo = chatVideoDraft.seconds > planScenes(chatVideoDraft.seconds, modelId || 'ltx-video')[0];
+      if (longo || !aspect || !modelId) {
+        const plan: PendingVideoPlan = { prompt: chatVideoDraft.prompt, mode: chatVideoDraft.mode,
+          totalSeconds: chatVideoDraft.seconds, aspect, modelId, createdAt: Date.now() };
+        if (aspect && modelId) {
+          const reqs = createVideoPlanRequests(plan);
+          mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+            id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+            providerLabel: 'Vídeo · plano no chat',
+            content: videoPlanReply(plan, `✅ ${reqs.length} pedido(s) em cadeia no Estúdio/Biblioteca com as tuas preferências (${aspect}, ${modelId}). Na fila, ainda não gerou.`),
+            generatedVideo: { id: reqs[0].id, title: reqs[0].prompt, modelId: reqs[0].modelId, seconds: plan.totalSeconds, aspect, requestId: reqs[0].id },
+            suggestions: ['abre a aba Vídeos'],
+          }]);
+          return;
+        }
+        savePendingVideoPlan(plan);
+        const falta = !aspect ? { q: 'Qual formato queres? (guardo como tua preferência para redes sociais)', opts: ['9:16 vertical', '1:1 quadrado', '16:9 horizontal'] }
+          : { q: 'Qual modelo? (guardo como tua preferência)', opts: ['LTX', 'Agnes', 'Wan', 'CogVideoX'] };
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Vídeo · plano no chat', content: videoPlanReply(plan, falta.q), suggestions: falta.opts,
+        }]);
+        return;
+      }
+      if (chatVideoDraft.aspectExplicit || chatVideoDraft.modelExplicit) saveVideoPrefs({ aspect: chatVideoDraft.aspect, modelId: chatVideoDraft.modelId });
       // personagens-opsis-leve-v475: @mia/@bigodes no vídeo do chat
       const charExpVideo = expandCharacterMentions(chatVideoDraft.prompt);
       if (charExpVideo.mentions.length) {
@@ -1696,6 +1804,10 @@ export default function App() {
         providerLabel: 'Vídeo · rascunho no chat',
         content: request ? chatVideoReply(request) + (charExpVideo.notes.length ? `\n\n${charExpVideo.notes.join('\n')}` : '')
           : `🎬 Não criei o rascunho ainda: ${error} Anexa a foto aqui no chat ou escolhe-a em **Vídeos → Rascunhos → Imagem → Vídeo**.`,
+        generatedVideo: request ? { // chat-video-estudio-v478 cartao na conversa
+          id: request.id, title: request.prompt, modelId: request.modelId,
+          seconds: request.seconds, aspect: request.aspect || '3:4', requestId: request.id,
+        } : undefined,
         suggestions: ['faz um vídeo de um gato a dançar na rua', 'abre a aba Vídeos'],
       }]);
       if (request) addLessonSilently({ category: 'style', sentiment: 'positive', summary: `Pedido de vídeo no chat: “${request.prompt.slice(0, 110)}”`, context: 'chat-video-rascunho-v363: chat cria rascunho texto/imagem→vídeo na aba Vídeos, estado ainda-não-gerado, Kaggle/Colab é o próximo passo; nunca geração instantânea fingida.' });

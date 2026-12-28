@@ -52,6 +52,8 @@ import { loadCharacters, expandCharacterMentions, applyCharacterFragment, CHARAC
 import { LinkVideoModal } from './LinkVideoModal';
 import { Mascot } from './Mascot';
 import BeforeAfterCompare, { ExactDownloadButtons } from './BeforeAfterCompare'; // antes-depois-download-exato-v182
+import { ChatAudioCard } from './ChatAudioCard'; // chat-audio-v478
+import { ChatVideoCard } from './ChatVideoCard'; // chat-video-estudio-v478
 import { appendTimedStep, formatTaskSeconds, recordTaskEfficiency, stepSeconds, type TimedStep } from '../services/taskSteps'; // v193+v246 tempo por passo
 import { MESSAGE_PHASES, parseMarkdownLink, phaseForStatus, phaseIndex, safeMessageText, trimUrlPunctuation } from '../services/messageFlow'; // fluxo-mensagem-formatacao-sem-fugas-v240
 import { isDefaultProject, PROJECT_ICON_CHOICES, type ProjectSuggestion } from '../services/projectAuto'; // chat-limpo-projeto-automatico-v208 projetos-so-quando-existem-icone-v210
@@ -818,6 +820,9 @@ const MemoMessageBubble: React.FC<MemoMessageBubbleProps> = React.memo(({
           </div>
           );
         })()}
+
+        {!isUser && msg.generatedAudio && <ChatAudioCard audio={msg.generatedAudio} />}
+        {!isUser && msg.generatedVideo && <ChatVideoCard video={msg.generatedVideo} />}
 
         {!isUser && msg.projectAction && (
           <div className="mt-3 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex flex-wrap items-center justify-between gap-2">
