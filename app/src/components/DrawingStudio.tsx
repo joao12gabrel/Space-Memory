@@ -1038,8 +1038,8 @@ export const DrawingStudio: React.FC<{
 
       {notice && <p role="status" aria-live="polite" className="relative z-30 shrink-0 mx-2 mt-2 rounded-xl border border-sky-300/30 bg-sky-400/10 px-3 py-2 text-[11px] font-semibold text-sky-50">{notice}</p>}
       <div className={`sm-drawing-body relative z-0 flex-1 min-h-0 px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] mx-auto w-full flex flex-col gap-2.5 [&>*]:shrink-0 ${wide ? 'overflow-hidden max-w-none [&>section]:hidden [&>.assist]:hidden' : 'overflow-y-auto overscroll-contain scroll-pt-3 max-w-7xl landscape:grid landscape:grid-cols-[minmax(0,1fr)_300px] lg:grid-cols-[minmax(0,1fr)_330px] landscape:items-start'}`}>
-        <div className={`sm-drawing-canvas-wrap relative mx-auto w-full ${wide ? 'flex-1 min-h-0 flex flex-col' : 'max-w-[560px] landscape:max-w-[min(100%,calc(100dvh-110px))] lg:max-w-[min(74dvh,760px)] landscape:col-start-1 landscape:row-start-1 landscape:row-span-8 landscape:sticky landscape:top-0'}`}>
-          <div className="sticky top-0 z-20 mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl bg-[#050706]/95 backdrop-blur px-1 py-1" aria-label="Zoom do trace e auto-correção do desenho">
+        <div data-drawing-format={format} className={`sm-drawing-canvas-wrap relative mx-auto w-full ${wide ? 'flex-1 min-h-0 flex flex-col' : 'max-w-[560px] landscape:max-w-[min(100%,calc(100dvh-110px))] lg:max-w-[min(74dvh,760px)] landscape:col-start-1 landscape:row-start-1 landscape:row-span-8 landscape:sticky landscape:top-0'}`}>
+          <div className="sm-drawing-zoombar sticky top-0 z-20 mb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl bg-[#050706]/95 backdrop-blur px-1 py-1" aria-label="Zoom do trace e auto-correção do desenho">
             <button type="button" onClick={() => zoomBy(0.8)} aria-label="Afastar zoom" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomOut className="w-5 h-5" /></button>
             <span className="text-xs font-bold text-zinc-200 min-w-[74px] text-center shrink-0">Zoom {Math.round(view.scale * 100)}%</span>
             <button type="button" onClick={() => zoomBy(1.25)} aria-label="Aproximar zoom" className="min-h-[48px] min-w-[48px] rounded-xl bg-white/8 border border-white/10 text-zinc-100 flex items-center justify-center shrink-0"><ZoomIn className="w-5 h-5" /></button>
@@ -1062,7 +1062,7 @@ export const DrawingStudio: React.FC<{
 
         {/* v343 ferramentas rápidas sempre visíveis: lápis no primeiro ecrã, sem corte à direita (scroll contido) */}
         {!wide && (
-          <div className="shrink-0 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-2 max-w-full" aria-label="Ferramentas rápidas de desenho">
+          <div className="sm-drawing-quick shrink-0 flex items-center gap-1.5 overflow-x-auto rounded-2xl border border-white/10 bg-white/[0.04] p-2 max-w-full" aria-label="Ferramentas rápidas de desenho">
             {toolBtn('pencil', 'Lápis', Pencil)}{toolBtn('pen', 'Caneta', PenTool)}{toolBtn('brush', 'Pincel', Brush)}{toolBtn('eraser', 'Borracha', Eraser)}{toolBtn('fill', 'Balde', PaintBucket)}{toolBtn('shape', 'Forma', Shapes)}{toolBtn('text', 'Texto', Type)}{toolBtn('hand', 'Mover', Hand)}
           </div>
         )}

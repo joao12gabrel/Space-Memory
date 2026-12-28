@@ -1488,3 +1488,59 @@ body:has([data-preview]) .sm-app-nav { display: none !important; }
 .sm-videos > div > [data-biblioteca-compacta] { order: 20 !important; }
 .sm-videos > div > section[aria-label="Trazer clipe"] { order: 21 !important; }
 .sm-videos > div > details[data-videos-limpo] { order: 40 !important; }
+
+/* desenho-paisagem-v479: captura Android landscape do Joao — folha
+   pequena/descentrada, ferramentas rapidas sobre o Assistente, barra
+   superior cortada e a pagina de tras visivel em baixo. Causas: a
+   grelha paisagem auto-colocava as ferramentas rapidas na coluna 2
+   (a do assistente) e a raiz fixa media 100dvh dentro da app ja
+   escalada uniformemente, deixando faixa por cobrir. Correcao so em
+   paisagem baixa: raiz cobre a app escalada inteira, grelha explicita
+   folha+ferramentas a esquerda e paineis a direita sem sobrepor,
+   folha centrada dimensionada pela altura real, barras compactas e
+   rolaveis na horizontal sem cortes. Retrato intacto. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-drawing-root {
+    height: 100% !important; max-height: 100% !important;
+    width: 100% !important; max-width: 100% !important;
+  }
+  .sm-drawing-header {
+    flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden;
+    padding-block: .35rem !important; scrollbar-width: none;
+  }
+  .sm-drawing-header::-webkit-scrollbar { display: none; }
+  .sm-drawing-header > p { flex: 0 0 auto !important; min-width: 0 !important; }
+  .sm-drawing-header button { min-height: 40px !important; min-width: 40px !important; }
+  .sm-drawing-body {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) 300px !important;
+    grid-auto-rows: min-content;
+    align-items: start !important;
+    gap: .5rem !important; padding: .5rem !important;
+    overflow-y: auto !important; overflow-x: hidden !important;
+  }
+  .sm-drawing-canvas-wrap {
+    grid-column: 1 !important; grid-row: 1 !important;
+    position: sticky !important; top: 0 !important;
+    width: 100% !important; margin-inline: auto !important;
+    max-width: min(100%, calc(var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .85) - 175px)) !important;
+  }
+  .sm-drawing-zoombar { position: static !important; margin-bottom: .35rem !important; padding-block: .2rem !important; }
+  .sm-drawing-zoombar button { min-height: 40px !important; min-width: 40px !important; }
+  .sm-drawing-quick {
+    grid-column: 1 !important; grid-row: 2 !important;
+    position: relative !important; z-index: 25; padding: .35rem !important;
+    background: rgba(10, 14, 12, .96) !important;
+  }
+  .sm-drawing-quick button { min-height: 42px !important; }
+  .sm-drawing-body > .assist,
+  .sm-drawing-body > section { grid-column: 2 !important; min-width: 0; }
+  .sm-drawing-body > .assist { grid-row: 1 !important; }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 600px) {
+  .sm-drawing-canvas-wrap[data-drawing-format="landscape"] { max-width: 100% !important; }
+  .sm-drawing-canvas-wrap[data-drawing-format="portrait"] {
+    max-width: min(100%, calc((var(--sm-vvh, 100dvh) / var(--sm-escala-paisagem, .85) - 175px) * 9 / 16)) !important;
+  }
+}

@@ -40,6 +40,9 @@ c('Chat edicao comandos v478',has('chat-edicao-v478','parseChatEditCommand','val
 c('Chat video completo descarregar v478',has('Vídeo completo aqui na conversa','Vídeo completo: guardado na Biblioteca','clipe-space-memory.mp4'));
 c('Edicao leve local ffmpeg wasm v478',has('edicao-leve-local-v478','ffmpeg.wasm','LOCAL_EDIT_NOTE','validateLocalEditV478','data-edicao-local','Editar aqui no telemóvel','sem GPU nem tokens','Vídeos longos demoram'));
 c('Edicao leve lazy load v478',has('@vite-ignore','cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg','só quando editas','Cortar início 2s','Converter 9:16'));
+c('Desenho paisagem folha centrada v479',has('desenho-paisagem-v479','sm-drawing-canvas-wrap','data-drawing-format','grid-column: 1 !important; grid-row: 1 !important','--sm-escala-paisagem'));
+c('Desenho paisagem ferramentas sem sobrepor assistente v479',has('sm-drawing-quick','grid-column: 1 !important; grid-row: 2 !important','.sm-drawing-body > .assist','grid-column: 2 !important'));
+c('Desenho paisagem raiz cobre app escalada v479',has('.sm-drawing-root {','height: 100% !important; max-height: 100% !important','sm-drawing-zoombar','flex-wrap: nowrap !important; overflow-x: auto'));
 c('Videos Flow biblioteca visivel v475',has('videos-flow-biblioteca-v475','📚 Biblioteca','data-cartao-biblioteca','Adicionar imagem','validateFlowLibraryV475'));
 c('Videos Flow adicionar imagem com nome v475',has('data-dar-nome-imagem','Que nome queres dar a esta imagem?','addNamedPhotoCharacter','handleFromName','Guardar como @'));
 c('Videos Flow selecionar insere nome v475',has('toggleMentionInPrompt','promptHasMention','data-selecionados-biblioteca','selecionado para o próximo vídeo'));

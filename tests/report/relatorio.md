@@ -1,6 +1,6 @@
-# Teste Space Memory v477
+# Teste Space Memory v479
 
-✅ 440 · ❌ 0
+✅ 459 · ❌ 0
 
 - ✅ Videos Flow topo logo sino avatar v475
 - ✅ Videos Flow importar video referencia v475
@@ -22,6 +22,25 @@
 - ✅ Estender video auto extend v477
 - ✅ Estender cadeia juntar cenas v477
 - ✅ Estender Agnes ponte honesto v477
+- ✅ Cinco blocos copiar movimento v478
+- ✅ Cinco blocos musica voz v478
+- ✅ Cinco blocos lipsync v478
+- ✅ Cinco blocos acabamento clipe v478
+- ✅ Cinco blocos licencas honestas v478
+- ✅ Chat audio musica voz v478
+- ✅ Chat audio ouvir descarregar usar video v478
+- ✅ Biblioteca audio estudio clipe v478
+- ✅ Chat video estudio formato modelo v478
+- ✅ Chat video plano 30s cenas v478
+- ✅ Chat video pergunta formato botoes v478
+- ✅ Chat video preferencias guardadas v478
+- ✅ Chat edicao comandos v478
+- ✅ Chat video completo descarregar v478
+- ✅ Edicao leve local ffmpeg wasm v478
+- ✅ Edicao leve lazy load v478
+- ✅ Desenho paisagem folha centrada v479
+- ✅ Desenho paisagem ferramentas sem sobrepor assistente v479
+- ✅ Desenho paisagem raiz cobre app escalada v479
 - ✅ Videos Flow biblioteca visivel v475
 - ✅ Videos Flow adicionar imagem com nome v475
 - ✅ Videos Flow selecionar insere nome v475

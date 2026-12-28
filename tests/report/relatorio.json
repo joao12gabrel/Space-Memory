@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-28T01:19:28.948Z",
-  "version": "v477",
-  "pass": 440,
+  "at": "2026-12-28T16:57:55.441Z",
+  "version": "v479",
+  "pass": 459,
   "fail": 0,
   "results": [
     {
@@ -101,6 +101,101 @@
     },
     {
       "name": "Estender Agnes ponte honesto v477",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cinco blocos copiar movimento v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cinco blocos musica voz v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cinco blocos lipsync v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cinco blocos acabamento clipe v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Cinco blocos licencas honestas v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat audio musica voz v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat audio ouvir descarregar usar video v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Biblioteca audio estudio clipe v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat video estudio formato modelo v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat video plano 30s cenas v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat video pergunta formato botoes v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat video preferencias guardadas v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat edicao comandos v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat video completo descarregar v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Edicao leve local ffmpeg wasm v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Edicao leve lazy load v478",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho paisagem folha centrada v479",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho paisagem ferramentas sem sobrepor assistente v479",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Desenho paisagem raiz cobre app escalada v479",
       "ok": true,
       "detail": ""
     },
@@ -522,7 +617,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v477"
+      "detail": "v479"
     },
     {
       "name": "Blueprint manda cena v253",
