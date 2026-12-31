@@ -28,6 +28,7 @@ import {
   Type,
   Undo2,
   WandSparkles,
+  Wrench,
   X,
   ZoomIn,
   ZoomOut,
@@ -78,6 +79,7 @@ type EditorTool =
   | 'objects'
   | 'clean'
   | 'adjust'
+  | 'cv' // cv-visivel-v482 aba propria visivel
   | 'effects'
   | 'layers'
   | 'backgrounds' // fundos-biblioteca-v171
@@ -3314,6 +3316,19 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           </div>
         )}
 
+        {activeTool === 'cv' && (
+          <div className="max-w-lg mx-auto space-y-2.5" aria-label="Ferramentas locais tipo OpenCV">
+            <p className="text-sm font-black text-zinc-50">🧰 Ferramentas locais (tipo OpenCV, sem IA)</p>
+            <p className="text-[11px] leading-tight text-zinc-300">{CV_LOCAL_NOTE} Toca numa ferramenta para aplicar já nesta foto. Para linhas de desenho usa Contornos.</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {CV_LOCAL_OPS.map((op) => (
+                <button key={op.id} type="button" disabled={upscaleBusy} onClick={() => void handleCvLocal(op.id, op.label.replace(/^\S+\s/, ''))} className="min-h-[52px] px-3 rounded-2xl bg-emerald-500/15 border border-emerald-400/35 text-[13px] font-black text-emerald-50 disabled:opacity-50">{op.label}</button>
+              ))}
+            </div>
+            {naturalStatus && <p role="status" className="text-[11px] text-emerald-200">{naturalStatus}</p>}
+          </div>
+        )}
+
         {activeTool === 'adjust' && (
           <div className="max-w-lg mx-auto space-y-2.5">
             <button type="button" disabled={upscaleBusy} onClick={() => void handleUpscaleImage()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-60">{upscaleBusy ? 'A melhorar…' : '✨ Melhorar imagem 2× · detalhe'}</button>
@@ -4176,6 +4191,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
             { id: 'backgrounds', label: 'Fundos', icon: ImageIcon },
             { id: 'text', label: 'Texto', icon: Type },
             { id: 'adjust', label: 'Luz', icon: SlidersHorizontal },
+            { id: 'cv', label: 'Ferram. locais', icon: Wrench }, // cv-visivel-v482
             { id: 'effects', label: 'Efeitos', icon: Sparkles },
             { id: 'transform', label: 'Rodar/Cortar', icon: Crop },
           ] as const

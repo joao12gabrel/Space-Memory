@@ -1,7 +1,7 @@
 {
-  "at": "2026-12-31T22:42:58.314Z",
-  "version": "v481",
-  "pass": 463,
+  "at": "2026-12-31T22:52:36.319Z",
+  "version": "v482",
+  "pass": 464,
   "fail": 0,
   "results": [
     {
@@ -617,7 +617,7 @@
     {
       "name": "Versão atual coerente (appVersion=version.json=CURRENT)",
       "ok": true,
-      "detail": "v481"
+      "detail": "v482"
     },
     {
       "name": "Blueprint manda cena v253",
@@ -2316,6 +2316,11 @@
     },
     {
       "name": "CV local sem IA editor v481",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "CV visivel aba editor desenho chat trace v482",
       "ok": true,
       "detail": ""
     }

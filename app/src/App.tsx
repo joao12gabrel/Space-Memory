@@ -9,7 +9,8 @@ import { loadVideoClips } from './services/videoStudio';
 import { SD_IMPROVE_SYSTEM, createSdRequest, parseSdImproved, loadSdRequests, parseChatSdRequest, isPromptOnlyRequest, saveSdRequests, sdChatReply, validateDirectPrompt } from './services/imageStudioSd'; // estudio-imagem-sd-v385
 import { getChatImageEngine, resolveChatImageEngine } from './services/chatImageEngine'; // tres-modos-imagem-v417
 import { buildSdxlImproveRequest, enqueueImageRequest, queueHonestNote } from './services/imageQueue'; // fila-kaggle-v417 fila-honesta-config-v420 sdxl-galeria-melhorar-v427
-import { chatRefusalIfBlocked } from './services/contentSafetyV458'; // filtro-conteudo-v458 chat
+import { chatRefusalIfBlocked } from './services/contentSafetyV458';
+import { isTraceChatRequest, traceLinesDataUrl } from './services/cvLocalV481'; // cv-visivel-v482 trace no chat // filtro-conteudo-v458 chat
 import { recordNaoFixeFailure } from './services/evalToolV459'; // avaliacao-nossa-v459
 import { parseFirstResultRequest, firstResultReply } from './services/firstResultV460'; // primeiro-resultado-sem-chaves-v460
 import { parseForecastRequest, forecastReply } from './services/forecastV469'; // previsao-timesfm-v469
@@ -1446,6 +1447,40 @@ export default function App() {
         id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
         providerLabel: 'Segurança · filtro local v458', content: chatRefusal,
       }]);
+      return;
+    }
+    // cv-visivel-v482: foto anexada + palavra trace/tracamento = linhas
+    // locais (Sobel tipo OpenCV), sem IA/quota, guardadas na galeria.
+    if (isTraceChatRequest(text)) {
+      const photo = attachments.find((a) => a.kind === 'image' && a.dataUrl);
+      if (!photo?.dataUrl) {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Trace local · sem IA v482',
+          content: '✒️ Para fazer o trace: anexa uma foto aqui no chat (📎 ou 📷) e escreve só **trace**. Eu extraio as linhas localmente, sem IA nem quota, e guardo na galeria para desenhares por cima no Desenho.',
+          suggestions: ['trace'],
+        }]);
+        return;
+      }
+      setIsThinking(true); setThinkingStatus('✒️ A extrair linhas da foto no aparelho (sem IA)…');
+      try {
+        const out = await traceLinesDataUrl(photo.dataUrl);
+        const item: GalleryItem = { id: `img_trace_${Date.now()}`, projectId, prompt: 'Trace local da foto (contornos, sem IA)', mode: 'code', provider: 'Trace local · OpenCV-like sem IA', imageUrl: out.url, originalUrl: photo.dataUrl, createdAt: Date.now(), width: out.width, height: out.height };
+        setGallery((prev) => capGalleryItems([item, ...prev])); setHighlightedImageId(item.id);
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Trace local · sem IA v482',
+          content: '✒️ **Trace feito** — linhas extraídas da tua foto no aparelho, sem IA nem quota, e guardadas na galeria. Abre no **Desenho** para desenhar por cima, ou no Editor → **Ferram. locais** para mais ferramentas.',
+          generatedImage: { id: item.id, url: out.url, prompt: item.prompt, mode: 'code', projectId, originalUrl: photo.dataUrl, provider: item.provider, width: out.width, height: out.height, saved: true, state: 'pronta' },
+          suggestions: ['trace'],
+        }]);
+      } catch {
+        mutateProjectConversation(projectId, convId, (msgs) => [...msgs, userMessage, {
+          id: `msg_${Date.now()}_a`, role: 'assistant' as const, createdAt: Date.now(),
+          providerLabel: 'Trace local · sem IA v482',
+          content: 'Não consegui ler essa foto para o trace. Tenta outra foto (JPG/PNG) anexada aqui e escreve **trace**.',
+        }]);
+      } finally { setIsThinking(false); setThinkingStatus(''); }
       return;
     }
     // saudacao-local-sem-chaves-v473: saudação pura sem chave responde

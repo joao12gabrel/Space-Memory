@@ -1076,6 +1076,18 @@ export const DrawingStudio: React.FC<{
             <button type="button" onClick={redo} disabled={!future.length} className="min-h-[48px] px-2.5 rounded-xl bg-white/6 border border-white/10 text-zinc-200 text-xs font-bold flex items-center gap-1 shrink-0 disabled:opacity-40"><Redo2 className="w-4 h-4" />Refazer</button>
           </div>
         )}
+        {!wide && (
+          <section aria-label="Ferramentas locais trace sem IA" className="rounded-2xl border border-emerald-300/35 bg-emerald-400/10 p-3 space-y-2">
+            <p className="text-sm font-black text-emerald-50">🧰 Ferramentas locais · Trace sem IA</p>
+            <p className="text-[11px] text-zinc-200">Carrega uma foto (ex.: Mona Lisa), extrai as linhas e desenha por cima. Sem IA, sem quota, no telemóvel.</p>
+            <div className="flex flex-wrap gap-1.5">
+              <label className="min-h-[52px] px-3 rounded-xl bg-sky-500 text-zinc-950 text-xs font-black flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
+                <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value=''; if (!f || !(await inspectUpload(f, 'image')).ok) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); setNotice('Foto carregada. Agora toca em Extrair linhas da foto.'); }; r.readAsDataURL(f); }} /></label>
+              <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[52px] px-3 rounded-xl bg-violet-500 text-white text-xs font-black disabled:opacity-40">✒️ Extrair linhas da foto</button>
+              {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[52px] px-3 rounded-xl bg-white/10 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}
+            </div>
+          </section>
+        )}
         <div className="assist rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-xs text-zinc-200 landscape:col-start-2">
           <div className="flex items-center gap-2">
             <p className="flex-1 min-w-0">🤖 <b>Assistente suave (opcional)</b> — sugere, tu decides; só sugere depois de parares de desenhar. Nada é desenhado sem tocares. <span className="text-zinc-500">Princípios open-source, código próprio, sem copiar.</span>{(() => { const sk = loadSkills().find((x) => x.id === DRAWING_SKILL_ID); return sk && sk.evidence > 0 ? <span className="block mt-1 text-emerald-200/90">🎨 Skill de desenho ({sk.confidence}% · {sk.evidence} sinais): {sk.instructions.split('Lógica do artista aprendida:')[1] || 'a aprender a tua lógica e os teus projetos para sugerir melhor.'}</span> : <span className="block mt-1 text-zinc-400">🎨 Skill de desenho a aprender: guarda desenhos e ela aprende a tua lógica/projetos para assistir, sem fazer tudo.</span>; })()}</p>
@@ -1379,7 +1391,7 @@ export const DrawingStudio: React.FC<{
         </section>
 
         <section aria-label="Trace de foto e antes depois" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-2 landscape:col-start-2">
-          <p className="text-xs font-bold text-sky-100">🖼️ Desenhar por cima de uma imagem (trace)</p>
+          <p className="text-xs font-bold text-sky-100">🧰 Ferramentas locais · Desenhar por cima de uma imagem (trace)</p>
           <div className="flex flex-wrap gap-1.5">
             <label className="min-h-[48px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Imagem para desenhar por cima
               <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value=''; if (!f || !(await inspectUpload(f, 'image')).ok) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>

@@ -1,4 +1,4 @@
-// cv-local-v481: ferramentas tipo OpenCV sem IA e sem biblioteca pesada.
+// cv-local-v481 cv-visivel-v482: ferramentas tipo OpenCV sem IA e sem biblioteca pesada.
 // Operacoes classicas sobre pixeis (canvas), no telemovel, sem quota:
 // auto-contraste (histograma), nitidez (convolucao), suavizar ruido
 // (blur 3x3 misturado), contornos (Sobel) e posterizar. Nao inventa
@@ -123,4 +123,27 @@ export function validateCvLocalV481(): boolean {
     if (changed < 10) return false;
   }
   return CV_LOCAL_NOTE.includes('sem IA') && CV_LOCAL_OPS.length === 10;
+}
+
+// cv-visivel-v482: palavra-chave no chat — foto anexada + "trace" gera
+// as linhas de tracamento localmente (Sobel), sem IA nem quota.
+export function isTraceChatRequest(text: string): boolean {
+  const t = (text || '').toLowerCase();
+  return /(^|\s)-?trace\b|tra[çc]amento|extrai(r)? (as )?linhas|contornos da (foto|imagem)|desenhar por cima/.test(t);
+}
+export async function traceLinesDataUrl(dataUrl: string): Promise<{ url: string; width: number; height: number }> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = dataUrl;
+  });
+  const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(3, Math.round(img.naturalWidth * scale));
+  const h = Math.max(3, Math.round(img.naturalHeight * scale));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h);
+  applyCvLocalOp(d.data, w, h, 'contornos');
+  ctx.putImageData(d, 0, 0);
+  return { url: c.toDataURL('image/png'), width: w, height: h };
 }
