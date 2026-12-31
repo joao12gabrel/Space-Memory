@@ -1379,9 +1379,9 @@ export const DrawingStudio: React.FC<{
         </section>
 
         <section aria-label="Trace de foto e antes depois" className="rounded-2xl border border-white/10 bg-white/[0.04] p-3 space-y-2 landscape:col-start-2">
-          <p className="text-xs font-bold text-sky-100">🖼️ Trace: copiar uma foto linha a linha</p>
+          <p className="text-xs font-bold text-sky-100">🖼️ Desenhar por cima de uma imagem (trace)</p>
           <div className="flex flex-wrap gap-1.5">
-            <label className="min-h-[48px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Foto para trace
+            <label className="min-h-[48px] px-3 rounded-xl bg-sky-500/20 border border-sky-400/30 text-sky-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Imagem para desenhar por cima
               <input type="file" accept="image/*" className="hidden" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value=''; if (!f || !(await inspectUpload(f, 'image')).ok) return; const r = new FileReader(); r.onload = () => { setTraceUrl(String(r.result)); setIncludeTrace(true); setTraceLinesUrl(''); setShowTraceLines(false); }; r.readAsDataURL(f); e.target.value = ''; }} /></label>
             <button type="button" onClick={makeLines} disabled={!traceUrl} className="min-h-[48px] px-3 rounded-xl bg-violet-500/25 border border-violet-400/30 text-violet-50 text-xs font-bold disabled:opacity-40">✒️ Extrair linhas da foto</button>
             {traceLinesUrl && <button type="button" onClick={() => setShowTraceLines((v) => !v)} className="min-h-[48px] px-3 rounded-xl bg-white/8 text-zinc-100 text-xs font-bold">{showTraceLines ? 'Esconder linhas' : 'Mostrar linhas'}</button>}

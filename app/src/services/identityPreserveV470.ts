@@ -31,12 +31,16 @@ const SCENES: Array<{ pt: RegExp; en: string }> = [
   { pt: /\bcafe\b/, en: 'in a cosy café' },
   { pt: /\bparque\b/, en: 'in a green park' },
   { pt: /\bmanha\b/, en: 'in the morning, soft early light' },
+  { pt: /casaco de ganga azul/, en: 'wearing a blue denim jacket' },
+  { pt: /casaco de ganga(?! azul)/, en: 'wearing a denim jacket' },
   { pt: /casaco vermelho/, en: 'wearing a red coat' },
   { pt: /casaco azul/, en: 'wearing a blue coat' },
   { pt: /casaco verde/, en: 'wearing a green coat' },
   { pt: /casaco (preto|escuro)/, en: 'wearing a black coat' },
   { pt: /casaco branco/, en: 'wearing a white coat' },
-  { pt: /\bcasaco\b(?! (vermelho|azul|verde|preto|escuro|branco))/, en: 'wearing a coat' },
+  { pt: /\bcasaco\b(?! (vermelho|azul|verde|preto|escuro|branco|de ganga))/, en: 'wearing a coat' },
+  { pt: /bone preto/, en: 'wearing a black cap' },
+  { pt: /\bbone\b(?! preto)/, en: 'wearing a cap' },
   { pt: /\bgorro\b/, en: 'wearing a winter beanie hat' },
   { pt: /\bcachecol\b/, en: 'wearing a scarf' },
   { pt: /\bluvas\b/, en: 'wearing gloves' },
@@ -45,8 +49,20 @@ const SCENES: Array<{ pt: RegExp; en: string }> = [
   { pt: /\broupa\b/, en: 'wearing a new stylish outfit' },
   { pt: /camisa branca/, en: 'wearing a white shirt' },
   { pt: /\bcamisa\b(?! branca)/, en: 'wearing a shirt' },
-  { pt: /\bchapeu\b/, en: 'wearing a hat' },
-  { pt: /\boculos\b/, en: 'wearing sunglasses' },
+  { pt: /chapeu de palha/, en: 'wearing a straw hat' },
+  { pt: /\bchapeu\b(?! de palha)/, en: 'wearing a hat' },
+  { pt: /camisola amarela/, en: 'wearing a yellow sweater' },
+  { pt: /camisola (vermelha|azul|verde|preta|branca)/, en: 'wearing a coloured sweater' },
+  { pt: /\bcamisola\b(?! (amarela|vermelha|azul|verde|preta|branca))/, en: 'wearing a sweater' },
+  { pt: /oculos de sol pretos/, en: 'wearing black sunglasses' },
+  { pt: /\boculos\b(?! de sol pretos)/, en: 'wearing sunglasses' },
+  { pt: /mercado ao ar livre/, en: 'in an open-air market' },
+  { pt: /\bmercado\b(?! ao ar livre)/, en: 'in a market' },
+  { pt: /lenco verde/, en: 'wearing a green scarf' },
+  { pt: /\blenco\b(?! verde)/, en: 'wearing a scarf' },
+  { pt: /estacao de comboios/, en: 'in a train station' },
+  { pt: /mochila castanha/, en: 'with a brown backpack' },
+  { pt: /\bmochila\b(?! castanha)/, en: 'with a backpack' },
 ];
 
 /** Prompt profissional completo. Só com foto: sem foto devolve null
@@ -87,6 +103,10 @@ export function validateIdentityV470(): boolean {
   const campo = buildIdentityPrompt('põe-me no campo à noite com camisa branca', true);
   const montanha = buildIdentityPrompt('põe-me na montanha com neve ao fim da tarde', true);
   const neveAzul = buildIdentityPrompt('põe-me na neve de manhã com casaco azul e gorro', true);
+  const praiaPalha = buildIdentityPrompt('põe-me na praia com chapéu de palha ao fim da tarde, camisola amarela e óculos de sol', true);
+  const cafeGanga = buildIdentityPrompt('põe-me num café em Lisboa com casaco de ganga azul e boné preto', true);
+  const estacao = buildIdentityPrompt('põe-me numa estação de comboios com casaco vermelho e mochila castanha', true);
+  const mercado = buildIdentityPrompt('põe-me num mercado ao ar livre com lenço verde e óculos de sol pretos', true);
   return isIdentityRequest('põe-me numa praia') && isIdentityRequest('muda a roupa')
     && !isIdentityRequest('cria uma imagem de um farol')
     && !!praia && praia.includes('same face') && praia.includes('preserve identity exactly')
@@ -99,5 +119,9 @@ export function validateIdentityV470(): boolean {
     && !!campo && campo.includes('field') && campo.includes('at night') && campo.includes('white shirt') && !campo.includes('city')
     && !!montanha && montanha.includes('mountains') && montanha.includes('snow') && montanha.includes('late afternoon')
     && !!neveAzul && neveAzul.includes('snow') && neveAzul.includes('morning') && neveAzul.includes('blue coat') && neveAzul.includes('beanie')
+    && !!praiaPalha && praiaPalha.includes('straw hat') && praiaPalha.includes('yellow sweater') && praiaPalha.includes('sunglasses') && praiaPalha.includes('late afternoon')
+    && !!cafeGanga && cafeGanga.includes('blue denim jacket') && cafeGanga.includes('black cap') && cafeGanga.includes('café')
+    && !!estacao && estacao.includes('train station') && estacao.includes('red coat') && estacao.includes('brown backpack')
+    && !!mercado && mercado.includes('open-air market') && mercado.includes('green scarf') && mercado.includes('black sunglasses')
     && semFoto === null;
 }

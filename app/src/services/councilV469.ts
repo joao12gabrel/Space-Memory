@@ -15,7 +15,7 @@ export interface CouncilRequest {
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const TRIGGER = /\b(valida isto|validar isto|valida(r)? (esta |a )?ideia|modo validar|avalia(r)? (esta |a )?ideia|o que achas (desta|da) ideia|conselho|simula|simulacao de perfis|testa (esta |a )?(ideia|preco|titulo)|testa isto|o que acham|critica (esta|a) (ideia|resposta)|passa (esta|a) ideia pelo validar|poe (esta|a) ideia a prova|por (esta|a) ideia a prova|(tres|3) olhares (sobre|para)|olhares sobre (esta|a) ideia)\b/;
+const TRIGGER = /\b(valida isto|validar isto|valida(r)? (esta |a )?ideia|modo validar|avalia(r)? (esta |a )?ideia|o que achas (desta|da) ideia|conselho|simula|simulacao de perfis|testa (esta |a )?(ideia|preco|titulo)|testa isto|o que acham|critica (esta|a) (ideia|resposta)|passa (esta|a) ideia pelo validar|poe (esta|a) ideia a prova|por (esta|a) ideia a prova|(tres|3) olhares (sobre|para)|olhares sobre (esta|a) ideia|opiniao de (varios|varias|diferentes) (lados|angulos|perspetivas)|varios lados sobre|mete (esta|a) ideia a prova|(varios|diferentes) pontos de vista (sobre|de)|pontos de vista sobre (esta|a) ideia|(varias|diferentes) (perspetivas|perspectivas|vozes)|perspetivas em cima da mesa|pros e contras de (varias|diferentes) vozes|debate de ideias( sobre)?|(varias|diferentes) cabecas( pensantes)?|opiniao (a|de) (varias|diferentes) cabecas)\b/;
 
 export function parseCouncilRequest(text: string): CouncilRequest | null {
   const t = norm(text || '');
@@ -79,6 +79,14 @@ export function validateCouncilV469(): boolean {
   const passe = parseCouncilRequest('valida o meu passe de autocarro');
   const tresOlhares = parseCouncilRequest('quero três olhares sobre esta ideia: app de postais');
   const metro = parseCouncilRequest('valida o bilhete do metro');
+  const variosLados = parseCouncilRequest('quero a opinião de vários lados sobre abrir uma loja de bicicletas');
+  const meteProva = parseCouncilRequest('mete esta ideia à prova com vários pontos de vista: abrir uma banca no mercado');
+  const perspetivas = parseCouncilRequest('põe várias perspetivas em cima da mesa sobre eu abrir um canal de culinária');
+  const variasVozes = parseCouncilRequest('quero ouvir prós e contras de várias vozes antes de decidir');
+  const senha = parseCouncilRequest('podes validar a minha senha do autocarro?');
+  const debate = parseCouncilRequest('quero um debate de ideias sobre trocar de emprego');
+  const cabecas = parseCouncilRequest('pede opinião a várias cabeças pensantes sobre o meu plano');
+  const bilheteValido = parseCouncilRequest('confirma se o meu bilhete de autocarro está válido');
   const sim = simulateProfiles('app nova a 6€ por mês', 30);
   const reply = formatCouncilReply('ideia', LOCAL_CHECKLIST, sim);
   return !!valida && valida.idea.includes('6€')
@@ -88,6 +96,9 @@ export function validateCouncilV469(): boolean {
     && !!modoValidar && !!avalia && bilhete === null && passe === null
     && !!peloValidar && peloValidar.idea.includes('app de fotos') && !!aProva
     && !!tresOlhares && tresOlhares.idea.includes('postais') && metro === null
+    && !!variosLados && variosLados.idea.includes('bicicletas')
+    && !!meteProva && meteProva.idea.includes('banca no mercado')
+    && !!perspetivas && !!variasVozes && senha === null && !!debate && !!cabecas && bilheteValido === null
     && sim.includes('Termómetro')
     && sim.includes('não inquérito real')
     && reply.includes('Céptico') && reply.includes('decisão final é tua');

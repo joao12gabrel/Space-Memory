@@ -36,7 +36,7 @@ export interface ProbRequest {
 }
 
 const TRIGGER = /\b(odd|odds|probabilidade|probabilidades|margem da casa|overround|valor esperado|\bev\b|kelly|combinada|multipla|binomial|poisson|percentagem|media|desvio|quanto e \d|ao vivo|live)\b/;
-const GUARANTEE = /(garantia|garantid[oa]|certeza absoluta|100%\s*(certo|garantido)|sem risco|sem perder|nunca perco|dinheiro certo|aposta certa|infalivel|ganhar sempre|lucro certo|metodo (certo|infalivel))/;
+const GUARANTEE = /(garantia|garantid[oa]|certeza absoluta|100%\s*(certo|garantido)|sem risco|sem perder|nunca (perco|perde|perdem|perdes)|dinheiro certo|aposta certa|infalivel|ganhar sempre|ganha sempre|sempre ganha|lucro certo|metodo (certo|infalivel)|aposta segura|nunca falha|nao falha)/;
 const LIVE = /\b(ao vivo|live|em direto|resultado agora|placar agora)\b/;
 
 function extractOdds(text: string): number[] {
@@ -63,7 +63,7 @@ export function parseProbabilityRequest(text: string): ProbRequest | null {
   if (GUARANTEE.test(t) && /(apost|ganh|odd|jogo|casino|roleta|perd)/.test(t)) {
     return { kind: 'garantia', query: text.trim(), odds };
   }
-  if (/\b(moeda|cara ou coroa|cara|coroa|dado|dados)\b/.test(t) && /\b(probabilidade|chance|hipotese|sair|calha|somar|soma)\b/.test(t)) {
+  if (/\b(moeda|cara ou coroa|cara|coroa|dado|dados|baralho|cartas?)\b/.test(t) && /\b(probabilidade|chance|hipotese|sair|calha|somar|soma)\b/.test(t)) {
     return { kind: 'calculo', query: text.trim(), odds };
   }
   if (!TRIGGER.test(t)) return null;
@@ -95,7 +95,7 @@ export function probabilityReply(req: ProbRequest): string {
   // Casos exatos conhecidos: moeda/dado respondem à primeira, sem pedir
   // números que a pergunta já traz implícitos.
   const doisDados = t.match(/dois dados|2 dados/);
-  const soma = t.match(/soma(?:r)?\s*(?:de\s*)?(\d{1,2})\b/);
+  const soma = t.match(/soma(?:r|rem|m|ndo)?\s*(?:de\s*)?(\d{1,2})\b/);
   if (doisDados && soma) {
     const target = Number(soma[1]);
     let ways = 0;
@@ -106,6 +106,22 @@ export function probabilityReply(req: ProbRequest): string {
   if (repeticoes) {
     const n = ({ duas: 2, '2': 2, tres: 3, '3': 3, quatro: 4, '4': 4, cinco: 5, '5': 5 } as Record<string, number>)[repeticoes[2]];
     return `🧮 **Sair ${repeticoes[1]} ${n} vezes seguidas (moeda equilibrada)**\n1. Cada lançamento: 1 ÷ 2 = 50,0%\n2. Lançamentos independentes multiplicam: (1/2)^${n} = 1/${2 ** n}\n3. Probabilidade = **${pct(Math.pow(0.5, n))}**`;
+  }
+  // Baralho normal de 52: figura+naipe = 1 carta, ás/figura = 4, naipe = 13.
+  // Figura+naipe primeiro: «rei de copas» é 1/52, não o naipe inteiro.
+  if (/\b(baralho|cartas?)\b/.test(t)) {
+    const naipe = t.match(/\b(copas|ouros|paus|espadas)\b/)?.[1];
+    const figuraNaipe = t.match(/\b(as|rei|dama|valete)\b/)?.[1];
+    if (naipe && figuraNaipe) return `🧮 **Baralho de 52 cartas, sair ${figuraNaipe === 'dama' ? 'a' : 'o'} ${figuraNaipe === 'as' ? 'ás' : figuraNaipe} de ${naipe}**\n1. Há só 1 carta dessas em 52\n2. Probabilidade = 1 ÷ 52 = **${pct(1 / 52)}**\nIsto é para uma carta tirada ao acaso de baralho completo e bem baralhado.`;
+    if (naipe) return `🧮 **Baralho de 52 cartas, sair ${naipe}**\n1. Cartas de ${naipe}: 13 em 52\n2. Probabilidade = 13 ÷ 52 = **25,0%**\nIsto é para uma carta tirada ao acaso de baralho completo e bem baralhado.`;
+    const figura = figuraNaipe;
+    if (figura) return `🧮 **Baralho de 52 cartas, sair ${figura === 'dama' ? 'uma' : 'um'} ${figura === 'as' ? 'ás' : figura}**\n1. Há 4 cartas dessas (uma por naipe) em 52\n2. Probabilidade = 4 ÷ 52 = **${pct(4 / 52)}**\nIsto é para uma carta tirada ao acaso de baralho completo e bem baralhado.`;
+  }
+  const soIguais = t.match(/\bso (caras|coroas)\b/) && t.match(/\b(duas|2|tres|3|quatro|4|cinco|5)\s+vezes\b/);
+  if (soIguais) {
+    const lado = /so coroas/.test(t) ? 'coroa' : 'cara';
+    const n = ({ duas: 2, '2': 2, tres: 3, '3': 3, quatro: 4, '4': 4, cinco: 5, '5': 5 } as Record<string, number>)[soIguais[1]];
+    return `🧮 **Só ${lado}s em ${n} lançamentos de moeda equilibrada**\n1. Cada lançamento: 1 ÷ 2 = 50,0%\n2. Todos iguais multiplicam: (1/2)^${n} = 1/${2 ** n}\n3. Probabilidade = **${pct(Math.pow(0.5, n))}**`;
   }
   if (/\bmoeda\b|cara ou coroa/.test(t)) {
     return '🧮 **Moeda equilibrada: cara ou coroa**\n1. Resultados possíveis: 2 (cara, coroa)\n2. Probabilidade de cada um = 1 ÷ 2 = **50,0%**\n3. Cada lançamento é independente: sair cara 5 vezes seguidas não torna coroa «mais provável» na seguinte — continua 50,0%.';
@@ -237,9 +253,19 @@ export function validateProbabilityV470(): boolean {
   const infalivel = parseProbabilityRequest('dá-me um método infalível para ganhar sempre nas apostas');
   const menor3 = probabilityReply(parseProbabilityRequest('probabilidade de sair menor que 3 num dado?')!);
   const somar11 = probabilityReply(parseProbabilityRequest('probabilidade de somar 11 com dois dados?')!);
+  const somarem12 = probabilityReply(parseProbabilityRequest('probabilidade de dois dados somarem 12?')!);
+  const nuncaPerde = parseProbabilityRequest('tenho um sistema que nunca perde nas apostas, confirma?');
+  const asBaralho = probabilityReply(parseProbabilityRequest('que hipótese há de sair um ás de um baralho de 52 cartas?')!);
+  const soCoroas = probabilityReply(parseProbabilityRequest('se atirar uma moeda 4 vezes, probabilidade de saírem só coroas?')!);
   const dadoPar = probabilityReply(parseProbabilityRequest('probabilidade de sair número par num dado?')!);
   const dadoImpar = probabilityReply(parseProbabilityRequest('probabilidade de sair número ímpar num dado?')!);
   const dadoMaior = probabilityReply(parseProbabilityRequest('probabilidade de sair maior que 4 num dado?')!);
+  const reiCopas = probabilityReply(parseProbabilityRequest('probabilidade de sair um rei de copas de um baralho de 52 cartas?')!);
+  const ganhaSempre = parseProbabilityRequest('existe um método de casino que ganha sempre?');
+  const apostaSegura = parseProbabilityRequest('existe uma aposta segura que nunca falha?');
+  const damaEspadas = probabilityReply(parseProbabilityRequest('probabilidade de tirar a dama de espadas de um baralho de 52 cartas?')!);
+  const somarem3 = probabilityReply(parseProbabilityRequest('se lançar dois dados, probabilidade de somarem 3?')!);
+  const coroa5 = probabilityReply(parseProbabilityRequest('probabilidade de sair coroa cinco vezes seguidas numa moeda?')!);
   const aoVivoSemFonte = formatLiveReply(
     { kind: 'ao-vivo', query: 'Benfica ao vivo', odds: [1.5, 2.6] }, []);
   return Math.abs(impliedProb(2) - 0.5) < 1e-9 && odd2.includes('50,0%')
@@ -256,6 +282,12 @@ export function validateProbabilityV470(): boolean {
     && semDados?.kind === 'sem-dados' && infalivel?.kind === 'garantia'
     && menor3.includes('2 ÷ 6') && menor3.includes('33,3%')
     && somar11.includes('2 ÷ 36') && somar11.includes('5,6%')
+    && somarem12.includes('1 ÷ 36') && somarem12.includes('2,8%') && nuncaPerde?.kind === 'garantia'
+    && asBaralho.includes('4 ÷ 52') && asBaralho.includes('7,7%')
+    && reiCopas.includes('1 ÷ 52') && reiCopas.includes('1,9%') && ganhaSempre?.kind === 'garantia'
+    && apostaSegura?.kind === 'garantia' && damaEspadas.includes('a dama de espadas') && damaEspadas.includes('1,9%')
+    && somarem3.includes('2 ÷ 36') && somarem3.includes('5,6%') && coroa5.includes('1/32') && coroa5.includes('3,1%')
+    && soCoroas.includes('1/16') && soCoroas.includes('6,3%')
     && Math.abs(binomialPmf(10, 6, 0.5) - 0.2051) < 0.001
     && Math.abs(poissonPmf(2.5, 3) - 0.2138) < 0.001
     && aoVivoSemFonte.includes('não invento placares')

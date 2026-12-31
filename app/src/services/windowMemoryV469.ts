@@ -78,7 +78,7 @@ export function windowMemoryContext(m: WindowMemory | null): string {
 }
 
 export function parseWindowRecall(text: string): boolean {
-  return /o que (lembras|recordas|sabes) (deste|desta|do|da) (projeto|janela|conversa)|memoria (deste|desta) (projeto|janela)|o que (decidimos|combinamos|escolhemos|falamos) (nesta|neste|na|no) (janela|conversa|projeto)|quais (foram )?as decisoes (desta|deste|da|do) (janela|conversa|projeto)|qual foi a decisao (desta|deste) (janela|conversa|projeto)|lembras-te do que (decidimos|combinamos|falamos)|resume (esta|a) (conversa|janela)|o que ficou (combinado|decidido) (aqui|(nesta|neste) (conversa|janela|projeto))|quais foram as decisoes daqui|o que (e que )?(ja )?(decidimos|combinamos) aqui( dentro)?|lembra-me do que (assentamos|decidimos|combinamos|falamos) aqui/i
+  return /o que (lembras|recordas|sabes) (deste|desta|do|da) (projeto|janela|conversa)|memoria (deste|desta) (projeto|janela)|o que (decidimos|combinamos|escolhemos|falamos) (nesta|neste|na|no) (janela|conversa|projeto)|quais (foram )?as decisoes (desta|deste|da|do) (janela|conversa|projeto)|qual foi a decisao (desta|deste) (janela|conversa|projeto)|lembras-te do que (decidimos|combinamos|falamos)|resume (esta|a) (conversa|janela)|o que (e que )?(ja )?ficou (combinado|decidido|assente) (aqui|entre nos|(nesta|neste) (conversa|janela|projeto))|quais foram as decisoes daqui|o que (e que )?(ja )?(decidimos|combinamos) aqui( dentro)?|(lembra-me|recorda-me) (do que|os pontos que|o que) (assentamos|decidimos|combinamos|falamos) aqui|(faz um |faz-me um )?resumo do que ficou (combinado|decidido)|resume o que ficou (combinado|decidido)/i
     .test(norm(text || ''));
 }
 
@@ -115,6 +115,11 @@ export function validateWindowMemoryV469(): boolean {
     && parseWindowRecall('o que é que já decidimos aqui dentro?')
     && parseWindowRecall('o que ficou decidido nesta conversa?')
     && parseWindowRecall('lembra-me do que assentámos aqui')
+    && parseWindowRecall('faz um resumo do que ficou combinado até agora')
+    && parseWindowRecall('o que é que já ficou decidido nesta conversa?')
+    && parseWindowRecall('recorda-me os pontos que combinámos aqui')
+    && parseWindowRecall('o que já ficou assente entre nós nesta conversa?')
+    && parseWindowRecall('faz-me um ponto de situação do que decidimos aqui')
     && !parseWindowRecall('o que decidimos ontem no café?')
     && !parseWindowRecall('o que combinámos para amanhã no trabalho?')
     && !parseWindowRecall('Oii, tudo bem?')

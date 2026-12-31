@@ -1,6 +1,6 @@
-# Teste Space Memory v479
+# Teste Space Memory v481
 
-✅ 459 · ❌ 0
+✅ 463 · ❌ 0
 
 - ✅ Videos Flow topo logo sino avatar v475
 - ✅ Videos Flow importar video referencia v475
@@ -461,3 +461,7 @@
 - ✅ Biblioteca personagens mencao anexa principal v475
 - ✅ Biblioteca personagens prateleira videos origem v475
 - ✅ Biblioteca personagens export metadados fotos telemovel v475
+- ✅ Editor hooks 310 upscale no topo v480
+- ✅ Editor sem hooks depois return null v480
+- ✅ Desenho paisagem folha grande menu lateral v480
+- ✅ CV local sem IA editor v481

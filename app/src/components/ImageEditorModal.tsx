@@ -49,6 +49,7 @@ import { clampEraseBrush, eraseCoverageVerdict, eraseStatusFor, ERASE_BRUSH_DEFA
 import { ERASE_QUALITY_DEFAULT, ERASE_QUALITY_LABELS, ERASE_SHARP_NOTE, eraseDoneNoteV474, type EraseQuality } from '../services/eraseObjectV474'; // apagar-nitido-v474
 import BeforeAfterCompare from './BeforeAfterCompare'; // apagar-objeto-v471 antes/depois
 import { sharpenPixels, upscalePlan, UPSCALE_NOTE } from '../services/imageUpscaleV475'; // melhorar-imagem-v475
+import { applyCvLocalOp, CV_LOCAL_NOTE, CV_LOCAL_OPS, type CvLocalOp } from '../services/cvLocalV481'; // cv-local-v481
 import { TEXT_STYLES, applyTextStyle, textStylePreset, type TextStyleId } from '../services/textStyles'; // estilos-texto-v169
 import { BACKGROUND_PRESETS, FRAME_PRESETS, coverSize, framedScale, imageUrlToBackgroundDataUrl, isFrameLayerName, isLibraryBackgroundName, loadBackgroundLibrary, makeBackgroundDataUrl, makeFrameDataUrl, parseBackgroundLibrary, saveBackgroundLibrary, serializeBackgroundLibrary, type BackgroundLibraryItem } from '../services/backgrounds'; // fundos-biblioteca-v171
 import { searchLicensedImages, triggerUnsplashDownload, type LicensedImageResult } from '../services/imageWebSearch'; // fundos-web-licenciados-v171
@@ -1171,6 +1172,31 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
         ? `✓ Já estava grande (${plan.width}×${plan.height}): detalhe reforçado. ${UPSCALE_NOTE} Desfazer volta atrás.`
         : `✓ Imagem melhorada: ${img.naturalWidth}×${img.naturalHeight} → ${plan.width}×${plan.height}. ${UPSCALE_NOTE} Desfazer volta atrás.`);
     } catch (err) { failStatus('Melhorar imagem falhou', err); } finally { setUpscaleBusy(false); }
+  };
+
+  // cv-local-v481: ferramentas tipo OpenCV sem IA (histograma, convolucao,
+  // Sobel) sobre a camada alvo; teto 1600px p/ nao congelar o telemovel.
+  const handleCvLocal = async (op: CvLocalOp, label: string) => {
+    const target = getTargetImageLayerIn(layers);
+    if (!target?.dataUrl || upscaleBusy) { setNaturalStatus('Abre uma imagem primeiro.'); return; }
+    setUpscaleBusy(true); setNaturalStatus(`A aplicar ${label} no aparelho…`);
+    await yieldToPaint();
+    try {
+      const img = await loadImage(target.dataUrl);
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.max(3, Math.round(img.naturalWidth * scale));
+      const h = Math.max(3, Math.round(img.naturalHeight * scale));
+      const out = document.createElement('canvas'); out.width = w; out.height = h;
+      const ctx = out.getContext('2d')!;
+      ctx.drawImage(img, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h);
+      applyCvLocalOp(data.data, w, h, op);
+      ctx.putImageData(data, 0, 0);
+      const nextLayers = layers.map((l) => (l.id === target.id ? { ...l, dataUrl: out.toDataURL('image/png') } : l));
+      setLayers(nextLayers);
+      pushHistory(nextLayers, adjustments, label);
+      setNaturalStatus(`✓ ${label} aplicado (${w}×${h}), sem IA nem quota. Desfazer volta atrás.`);
+    } catch (err) { failStatus(`${label} falhou`, err); } finally { setUpscaleBusy(false); }
   };
 
   // apagar-objeto-v471: marcar com pincel (várias passagens acumulam),
@@ -3292,6 +3318,15 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
           <div className="max-w-lg mx-auto space-y-2.5">
             <button type="button" disabled={upscaleBusy} onClick={() => void handleUpscaleImage()} className="w-full min-h-[52px] px-3 rounded-2xl bg-emerald-500 text-zinc-950 text-sm font-black disabled:opacity-60">{upscaleBusy ? 'A melhorar…' : '✨ Melhorar imagem 2× · detalhe'}</button>
             <p className="text-[10px] leading-tight text-zinc-400">{UPSCALE_NOTE} Sem quota, no aparelho.</p>
+            <div className="space-y-1.5" aria-label="Ferramentas locais tipo OpenCV">
+              <span className="text-[11px] font-bold text-zinc-200 block">🧰 Ferramentas locais (tipo OpenCV, sem IA)</span>
+              <div className="flex flex-wrap gap-1.5">
+                {CV_LOCAL_OPS.map((op) => (
+                  <button key={op.id} type="button" disabled={upscaleBusy} onClick={() => void handleCvLocal(op.id, op.label.replace(/^\S+\s/, ''))} className="min-h-[44px] px-3 rounded-full bg-white/6 border border-white/12 text-[12px] font-bold text-zinc-100 disabled:opacity-50">{op.label}</button>
+                ))}
+              </div>
+              <p className="text-[10px] leading-tight text-zinc-400">{CV_LOCAL_NOTE}</p>
+            </div>
             <div className="space-y-1.5" aria-label="Ajuste por linguagem natural">
               <span className="text-[11px] font-bold text-zinc-200 block">✨ Diz o ajuste ou a cor da camada (ex.: “pinta o carro de vermelho”)</span>
               <div className="flex gap-1.5">

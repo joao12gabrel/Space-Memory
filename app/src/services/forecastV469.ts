@@ -15,7 +15,7 @@ export interface ForecastResult { points: ForecastPoint[]; source: 'timesfm' | '
 
 const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-const INTENT = /\b(preve|prever|previsao|previsoes|tendencia|forecast|projecao|projecta|projeta)\b|proxim[oa]s?\s+(mes|meses|semana|semanas|dia|dias|ano|anos|valores|pontos|passos)\b|estima(r)?\s+(os\s+)?proxim|(estima(r)?|preve|projeta)\s+mais\s+\d{1,2}\s+(valores|pontos|passos|dias|semanas|meses)\b|vai\s+(subir|descer|aumentar|diminuir|vender)\b/;
+const INTENT = /\b(preve|prever|previsao|previsoes|tendencia|forecast|projecao|projecta|projeta)\b|proxim[oa]s?\s+(mes|meses|semana|semanas|dia|dias|ano|anos|valores|pontos|passos)\b|estima(r)?\s+(os\s+)?proxim|(estima(r)?|preve|projeta)\s+mais\s+\d{1,2}\s+(valores|pontos|passos|dias|semanas|meses)\b|vai\s+(subir|descer|aumentar|diminuir|vender)\b|continua(r)?\s+(a\s+)?(serie|sequencia)\b|proxim[oa]\s+(valor|numero|ponto)\b|(valor|numero|ponto)\s+seguinte\b|seguinte\s+(valor|numero|ponto)\b/;
 
 /** Extrai números pt-PT: «10, 12, 14» lista; «1.234,56» decimal;
  *  «12,5» decimal quando isolado por espaços. */
@@ -52,7 +52,7 @@ export function parseForecastRequest(text: string): ForecastRequest | null {
   } else if (passos) {
     horizon = Math.max(1, Math.min(24, Number(passos[1])));
     masked = text.replace(new RegExp(`\\b${passos[1]}\\s+passos\\b`, 'i'), ' ');
-  } else if (/proxim[oa]\s+(mes|semana|dia|ano)\b/.test(t)) horizon = 1;
+  } else if (/proxim[oa]\s+(mes|semana|dia|ano|valor|numero|ponto)\b|(valor|numero|ponto)\s+seguinte\b/.test(t)) horizon = 1;
   const series = extractSeries(masked).slice(-512);
   const unit = /€|euros?\b/.test(t) ? ' €' : /%|por cento/.test(t) ? '%' : '';
   return { series, horizon, unit, needsData: series.length < 3 };
@@ -70,12 +70,30 @@ export function localForecast(series: number[], horizon: number): ForecastPoint[
   const intercept = my - slope * mx;
   const ma = series.slice(-3).reduce((a, b) => a + b, 0) / Math.min(3, n);
   const resid = Math.sqrt(series.reduce((a, y, i) => a + (y - (intercept + slope * i)) ** 2, 0) / Math.max(1, n - 2));
+  // Série monótona: âncora no último valor (a média dos últimos 3
+  // arrastava a previsão para trás: 10,12,15,19 previa só ≈20,2).
+  // Com ruído, mantém a média móvel. Aceleração consistente (2ªs
+  // diferenças todas do mesmo sinal) entra amortecida — nunca a
+  // extrapolação quadrática cheia, que explode — e alarga o intervalo.
+  const diffs = series.slice(1).map((y, i) => y - series[i]);
+  const monotone = diffs.every((d) => d >= 0) || diffs.every((d) => d <= 0);
+  const anchor = monotone ? series[n - 1] : ma;
+  const second = diffs.slice(1).map((d, i) => d - diffs[i]).slice(-3);
+  const consistentAccel = second.length > 0
+    && (second.every((d) => d > 0) || second.every((d) => d < 0));
+  const accel = consistentAccel
+    ? (second.reduce((a, b) => a + b, 0) / second.length) * (n / (n + 2))
+    : 0;
   return Array.from({ length: horizon }, (_, k) => {
     const i = n + k;
-    const value = 0.6 * (intercept + slope * i) + 0.4 * (ma + slope * (k + 1));
+    const step = k + 1;
+    const accelAdj = Math.max(-2 * Math.abs(slope) * step,
+      Math.min(2 * Math.abs(slope) * step, 0.5 * accel * step * (step + 1)));
+    const value = 0.6 * (intercept + slope * i) + 0.4 * (anchor + slope * step) + accelAdj;
     // Intervalo nunca zero: serie perfeita no passado nao e certeza
     // no futuro — piso heuristico de 3% do valor, rotulado estimativa.
-    const band = Math.max(1.28 * resid, Math.abs(value) * 0.03) * Math.sqrt(k + 1);
+    const band = Math.max(1.28 * resid, Math.abs(value) * 0.03) * Math.sqrt(step)
+      + Math.abs(accelAdj) * 0.5;
     return { value, low: value - band, high: value + band };
   });
 }
@@ -144,18 +162,31 @@ export function validateForecastV469(): boolean {
   const estima = parseForecastRequest('estima os próximos 4 valores: 10, 20, 30, 40');
   const passos = parseForecastRequest('prevê 2 passos: 5; 7; 9');
   const mais = parseForecastRequest('estima mais 2 valores: 4; 6; 8');
+  const continua = parseForecastRequest('continua a série 20, 18, 16 com mais 2 valores');
+  const proximoValor = parseForecastRequest('com os números 100, 90, 81, qual é o próximo valor?');
   const perfeita = localForecast([10, 20, 30, 40], 2);
   const local = localForecast([10, 12, 14, 16, 18], 3);
+  const acelera = localForecast([10, 12, 15, 19], 3);
+  const tendencia = parseForecastRequest('para onde vai esta tendência: 5, 6, 8, 11, 15?');
+  const seguinte = parseForecastRequest('estima o valor seguinte desta sequência: 50, 48, 45, 41');
+  const seguintePts = seguinte ? localForecast(seguinte.series, seguinte.horizon) : [];
   return !!vendas && !vendas.needsData && vendas.horizon === 3
     && JSON.stringify(vendas.series) === JSON.stringify([120, 135, 128, 150, 162, 158])
     && !!negativos && negativos.horizon === 2 && JSON.stringify(negativos.series) === JSON.stringify([-5, -3, -4])
     && !!estima && estima.horizon === 4 && JSON.stringify(estima.series) === JSON.stringify([10, 20, 30, 40])
     && !!passos && passos.horizon === 2 && JSON.stringify(passos.series) === JSON.stringify([5, 7, 9])
     && !!mais && mais.horizon === 2 && JSON.stringify(mais.series) === JSON.stringify([4, 6, 8])
+    && !!continua && continua.horizon === 2 && JSON.stringify(continua.series) === JSON.stringify([20, 18, 16])
+    && !!proximoValor && proximoValor.horizon === 1 && JSON.stringify(proximoValor.series) === JSON.stringify([100, 90, 81])
     && perfeita.every((p) => (p.high ?? 0) > (p.low ?? 0))
     && !!semDados && semDados.needsData
     && saudacao === null && conversa === null
     && local.length === 3 && local[0].value > 18 && local[2].value > local[0].value
+    && acelera[0].value > 21 && acelera[2].value > acelera[0].value
+    && (acelera[0].high ?? 0) - (acelera[0].low ?? 0) > 2
+    && !!tendencia && JSON.stringify(tendencia.series) === JSON.stringify([5, 6, 8, 11, 15])
+    && !!seguinte && seguinte.horizon === 1 && JSON.stringify(seguinte.series) === JSON.stringify([50, 48, 45, 41])
+    && seguintePts.length === 1 && seguintePts[0].value < 41 && seguintePts[0].value > 30
     && (local[0].low ?? 0) <= local[0].value && (local[0].high ?? 0) >= local[0].value
     && LOCAL_FORECAST_LABEL.includes('TimesFM ainda não ligado');
 }
