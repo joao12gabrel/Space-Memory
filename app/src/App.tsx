@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Clapperboard, Image as ImageIcon, Menu, MessageSquare } from 'lucide-react';
 import { ChatView } from './components/ChatView';
 import { ImageEditorModal } from './components/ImageEditorModal';
+import { DrawingStudio } from './components/DrawingStudio'; // cv-visivel-v482 editor->desenho
 import { ErrorBoundary } from './components/ErrorBoundary'; // error-boundary-v145
 import { ImagesView } from './components/ImagesView';
 import { VideosView } from './components/VideosView'; // v357 aba Vídeos
@@ -438,6 +439,7 @@ export default function App() {
   const [charactersOpen, setCharactersOpen] = useState(false); // personagens-opsis-leve-v475
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
   const [editingImage, setEditingImage] = useState<GalleryItem | null>(null);
+  const [drawingTrace, setDrawingTrace] = useState<{ traceUrl: string; prompt?: string } | null>(null); // cv-visivel-v482
   // v239: boas-vindas so instalacao nova sem chaves e sem trabalho anterior.
   const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowWelcomeOwnKeys(settings, welcomeOwnKeysDone(), projects.some((project) => (project.conversations || []).some((conversation) => conversation.messages.length > 0)) || gallery.length > 0));
   const [pendingSharedGame, setPendingSharedGame] = useState<{ name: string; scene: unknown; world?: unknown } | null>(null);
@@ -4471,6 +4473,7 @@ export default function App() {
           item={editingImage}
           onClose={() => setEditingImage(null)}
           onSave={handleSaveEditedImage}
+          onSendToDrawing={(it) => { setEditingImage(null); setDrawingTrace({ traceUrl: it.imageUrl, prompt: it.prompt }); }}
           onPatchItem={(id, patch) => {
             const safe = { pinned: patch.pinned, feedback: patch.feedback, bgRemovalFeedback: patch.bgRemovalFeedback };
             setGallery((prev) => prev.map((g) => g.id === id ? { ...g, ...Object.fromEntries(Object.entries(safe).filter(([, v]) => v !== undefined)) } : g));
@@ -4478,6 +4481,14 @@ export default function App() {
           }}
         />
       </ErrorBoundary>
+      {drawingTrace && (
+        <DrawingStudio settings={settings} initialTraceUrl={drawingTrace.traceUrl} initialPrompt={drawingTrace.prompt}
+          onClose={() => setDrawingTrace(null)}
+          onSave={(p) => {
+            const item: GalleryItem = { id: `img_draw_${Date.now()}`, projectId: activeProject.id, prompt: p.traced ? `Desenho trace manual: ${p.guess}` : `Desenho manual: ${p.guess}`, mode: 'code', provider: 'Estúdio de desenho manual', imageUrl: p.dataUrl, createdAt: Date.now(), width: p.width, height: p.height, tags: ['desenho-manual', 'trace'] };
+            setGallery((prev) => capGalleryItems([item, ...prev])); setHighlightedImageId(item.id); setDrawingTrace(null);
+          }} />
+      )}
 
       <WelcomeKeysModal
         open={welcomeOpen}

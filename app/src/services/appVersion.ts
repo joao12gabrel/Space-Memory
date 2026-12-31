@@ -1,11 +1,11 @@
 // v263: versão central — cabeçalho, banner de atualização e testes leem daqui.
 // Antes o número vivia solto no JSX e o telemóvel ficava em cache antiga
 // sem aviso (v255/v259/v261 vistos com ?v= novo).
-export const APP_VERSION = 482; // cv-local-v482
+export const APP_VERSION = 483; // cv-local-v483
 // v329 hash de build (segundas opiniões): version.json traz o mesmo hash;
 // mesma versão com hash diferente = redeploy novo e o banner avisa na
 // mesma — ataca o anunciado≠servido do Pages/cache.
-export const APP_BUILD_HASH = 'g482cvvisivel';
+export const APP_BUILD_HASH = 'g483cvvisivel2';
 export const APP_VERSION_LABEL = `v${APP_VERSION}`;
 export interface LatestVersion { version: number; hash: string }
 export async function fetchLatestVersion(): Promise<LatestVersion | null> {

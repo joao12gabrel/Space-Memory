@@ -129,7 +129,7 @@ export function validateCvLocalV481(): boolean {
 // as linhas de tracamento localmente (Sobel), sem IA nem quota.
 export function isTraceChatRequest(text: string): boolean {
   const t = (text || '').toLowerCase();
-  return /(^|\s)-?trace\b|tra[çc]amento|extrai(r)? (as )?linhas|contornos da (foto|imagem)|desenhar por cima/.test(t);
+  return /(^|\s)[\/-]?trace\b|tra[çc]amento|extrai(r)? (as )?linhas|contornos da (foto|imagem)|desenhar por cima/.test(t);
 }
 export async function traceLinesDataUrl(dataUrl: string): Promise<{ url: string; width: number; height: number }> {
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {

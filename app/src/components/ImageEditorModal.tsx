@@ -73,6 +73,7 @@ interface ImageEditorModalProps {
   // NÃO chamam onSave com o item antigo (apagaria edições por guardar);
   // ficam locais e entram no Guardar. App deve ligar onPatchItem.
   onPatchItem?: (id: string, patch: Partial<GalleryItem>) => void;
+  onSendToDrawing?: (item: GalleryItem) => void; // cv-visivel-v482 editor->desenho
 }
 
 type EditorTool =
@@ -154,6 +155,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
   onClose,
   onSave,
   onPatchItem,
+  onSendToDrawing,
 }) => {
   const [layers, setLayers] = useState<EditorLayer[]>([]);
   const [activeLayerId, setActiveLayerId] = useState<string>('');
@@ -3326,6 +3328,7 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               ))}
             </div>
             {naturalStatus && <p role="status" className="text-[11px] text-emerald-200">{naturalStatus}</p>}
+            {onSendToDrawing && item && <button type="button" onClick={() => onSendToDrawing(item)} className="w-full min-h-[52px] px-3 rounded-2xl bg-violet-500 text-white text-sm font-black">✒️ Enviar esta foto para o Desenho (trace)</button>}
           </div>
         )}
 

@@ -1033,7 +1033,7 @@ export const ImagesView: React.FC<ImagesViewProps> = ({
                           Editar
                         </button>
 
-                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Desenhar por cima / trace desta imagem" className="sm-card-secondary min-h-[48px] px-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-[11px] font-semibold flex items-center justify-center gap-1">🎨 Desenhar por cima</button>
+                        <button type="button" onClick={() => setStudio({ traceUrl: item.imageUrl, prompt: item.prompt })} title="Enviar esta foto para o Desenho e desenhar por cima (trace)" className="flex-1 min-h-[52px] px-2 rounded-xl bg-violet-500 text-white text-xs font-black flex items-center justify-center gap-1">✒️ Enviar p/ Desenho (trace)</button>
                         {!item.svgCode && onLearnItem && (
                           <button
                             type="button"

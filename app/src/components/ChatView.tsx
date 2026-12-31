@@ -428,7 +428,7 @@ const STARTER_CARDS = [
 // banner-chat-galeria-v179: novidade a largura total por baixo dos 4 cartões
 const CHAT_GALLERY_EXAMPLES = [
   { label: '📸 /myphotos', prompt: '/myphotos' },
-  { label: '✒️ Trace da foto', prompt: 'trace' }, // cv-visivel-v482 anexa foto e escreve trace
+  { label: '✒️ Trace da foto', prompt: '/trace' }, // cv-visivel-v482 anexa foto e escreve trace
   { label: '✨ Editar @foto', prompt: 'Quero editar uma imagem: aplica Animé a @foto e guarda na galeria.' },
   { label: '🌃 -fundo noite', prompt: '-fundo noite' },
   { label: '🌐 /search praia', prompt: '/search praia' },
